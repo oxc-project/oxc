@@ -723,6 +723,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
+    pub(crate) fn parse_type_literal_node(&mut self) -> ArenaBox<'a, TSTypeLiteral<'a>> {
+        let start = self.cur_start();
+        let member_list =
+            self.parse_normal_list(Kind::LCurly, Kind::RCurly, Self::parse_ts_type_signature);
+        TSTypeLiteral::boxed(self.end_span(start), member_list, self)
+    }
+
     fn parse_type_literal(&mut self, opening_span: Span) -> TSType<'a> {
         let member_list = self.collect_list(|p| {
             if p.at(Kind::RCurly) || p.has_fatal_error() {
