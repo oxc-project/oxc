@@ -2309,6 +2309,7 @@ dependencies = [
  "serde_json",
  "simdutf8",
  "smallvec 2.0.0",
+ "tempfile",
  "unicode-segmentation",
  "url",
 ]
