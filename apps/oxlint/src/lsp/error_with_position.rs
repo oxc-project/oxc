@@ -281,7 +281,7 @@ pub fn create_unused_directives_report(
                         rule.name_span,
                         severity,
                         line_index,
-                        Some(rule.create_fix(source_text, span).with_message(fix_message)),
+                        Some(rule.create_fix_with_span(source_text, span, unused_comment.fix_span).with_message(fix_message)),
                     ));
                 }
             }

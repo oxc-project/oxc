@@ -219,6 +219,15 @@ pub struct RuleCommentRule {
 impl RuleCommentRule {
     #[expect(clippy::cast_possible_truncation)] // for `as u32`
     pub fn create_fix(&self, source_text: &str, comment_span: Span) -> Fix {
+        self.create_fix_with_span(source_text, comment_span, comment_span)
+    }
+
+    pub fn create_fix_with_span(
+        &self,
+        source_text: &str,
+        comment_span: Span,
+        fix_span: Span,
+    ) -> Fix {
         let before_source =
             &source_text[comment_span.start as usize..self.name_span.start as usize];
         let before_trimmed = before_source.trim_end();
@@ -263,9 +272,11 @@ impl RuleCommentRule {
             .with_kind(self.directive_prefix.unused_directive_fix_kind());
         }
 
-        unreachable!(
-            "A `RuleCommentRule` should have another rule in the same directive, because only one rule should be RuleCommentType::All"
-        );
+        // Last remaining named rule: remove the whole directive comment,
+        // preserving line removal and inline separators via `delete_comment_fix`.
+        // Named all-unused comments are `Single` so rule names appear in the
+        // diagnostic (#26764); only blanket `eslint-disable` stays `All`.
+        delete_comment_fix(source_text, comment_span, fix_span, self.directive_prefix)
     }
 
     fn previous_token_is_rule(&self, text: &str) -> bool {
@@ -304,34 +315,41 @@ pub struct DisableRuleComment {
     pub r#type: RuleCommentType,
 }
 
+fn delete_comment_fix(
+    source_text: &str,
+    span: Span,
+    fix_span: Span,
+    directive_prefix: DirectivePrefix,
+) -> Fix {
+    let has_code_before = source_text[..span.start as usize]
+        .rsplit(is_line_terminator)
+        .next()
+        .is_some_and(|text| !text.trim().is_empty());
+    let has_code_after = source_text[span.end as usize..]
+        .split(is_line_terminator)
+        .next()
+        .is_some_and(|text| !text.trim().is_empty());
+    let replacement = if has_code_before || has_code_after {
+        let line_terminators: String = span
+            .source_text(source_text)
+            .chars()
+            .filter(|&ch| is_line_terminator(ch))
+            .collect();
+        if line_terminators.is_empty() {
+            Cow::Borrowed(" ")
+        } else {
+            Cow::Owned(line_terminators)
+        }
+    } else {
+        Cow::Borrowed("")
+    };
+    Fix::new(replacement, fix_span).with_kind(directive_prefix.unused_directive_fix_kind())
+}
+
 impl DisableRuleComment {
     /// Remove the comment, preserving separators when it shares a line with code.
     pub fn create_fix(&self, source_text: &str) -> Fix {
-        let has_code_before = source_text[..self.span.start as usize]
-            .rsplit(is_line_terminator)
-            .next()
-            .is_some_and(|text| !text.trim().is_empty());
-        let has_code_after = source_text[self.span.end as usize..]
-            .split(is_line_terminator)
-            .next()
-            .is_some_and(|text| !text.trim().is_empty());
-        let replacement = if has_code_before || has_code_after {
-            let line_terminators: String = self
-                .span
-                .source_text(source_text)
-                .chars()
-                .filter(|&ch| is_line_terminator(ch))
-                .collect();
-            if line_terminators.is_empty() {
-                Cow::Borrowed(" ")
-            } else {
-                Cow::Owned(line_terminators)
-            }
-        } else {
-            Cow::Borrowed("")
-        };
-        Fix::new(replacement, self.fix_span)
-            .with_kind(self.directive_prefix.unused_directive_fix_kind())
+        delete_comment_fix(source_text, self.span, self.fix_span, self.directive_prefix)
     }
 }
 
@@ -482,7 +500,15 @@ impl DisableDirectives {
                     return None;
                 }
 
-                if rules.len() == group_vec.len() {
+                // Blanket `eslint-disable` (no rule names) stays `All` so the
+                // diagnostic remains the bare ESLint wording. Named directives
+                // that are entirely unused must stay `Single` so each rule is
+                // listed — collapsing them to `All` dropped the names (#26764).
+                let is_blanket_all = rules.iter().all(|rule| rule.rule_name == "all")
+                    && group_vec
+                        .iter()
+                        .all(|interval| matches!(interval.val, DisabledRule::All { .. }));
+                if is_blanket_all {
                     return Some(DisableRuleComment {
                         directive_prefix: group_vec[0].val.directive_prefix(),
                         span: *comment_span,
@@ -1458,7 +1484,7 @@ pub fn create_unused_directives_messages(
                 for rule in rules {
                     let fixes = if let Some(source_text) = fix_source_text {
                         PossibleFixes::Single(
-                            rule.create_fix(source_text, span).with_message(fix_message),
+                            rule.create_fix_with_span(source_text, span, unused_comment.fix_span).with_message(fix_message),
                         )
                     } else {
                         PossibleFixes::None
@@ -1802,7 +1828,15 @@ mod tests {
                     );
                 }
 
-                assert_eq!(comment.r#type, RuleCommentType::All);
+                match &comment.r#type {
+                    RuleCommentType::Single(rules) => {
+                        let names: Vec<_> = rules.iter().map(|r| r.rule_name.as_str()).collect();
+                        assert_eq!(names, ["no-console", "no-debugger"]);
+                    }
+                    RuleCommentType::All => {
+                        panic!("expected Single with named rules, got All")
+                    }
+                }
             },
         );
     }
@@ -2022,22 +2056,19 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "A `RuleCommentRule` should have another rule in the same directive, because only one rule should be RuleCommentType::All"
-    )]
     #[expect(clippy::cast_possible_truncation)] // for `as u32`
-    fn test_rule_comment_rule_create_fix_panic() {
-        // This test is expected to panic because it is a standalone rule.
-        // Standalone rules should be `RuleCommentType::All`.
+    fn test_rule_comment_rule_create_fix_last_named_rule_deletes_comment() {
         let source_text = "// eslint-disable-next-line max-params";
         let comment_span = Span::new(0, source_text.len() as u32);
 
-        RuleCommentRule {
+        let fix = RuleCommentRule {
             directive_prefix: DirectivePrefix::Eslint,
             rule_name: "max-params".to_string(),
             name_span: Span::sized(28, 10),
         }
         .create_fix(source_text, comment_span);
+
+        assert_eq!(fix.span, comment_span);
     }
 
     #[test]
