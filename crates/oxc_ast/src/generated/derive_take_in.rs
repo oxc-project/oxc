@@ -438,8 +438,6 @@ impl<'a> TakeIn<'a> for TSModuleDeclarationAttributeClause<'a> {}
 
 impl<'a> TakeIn<'a> for TSModuleDeclarationAttribute<'a> {}
 
-impl<'a> TakeIn<'a> for TSModuleDeclarationAttributeValue<'a> {}
-
 impl<'a> TakeIn<'a> for TSNamespaceDeclaration<'a> {}
 
 impl<'a> TakeIn<'a> for TSNamespaceDeclarationBody<'a> {}
