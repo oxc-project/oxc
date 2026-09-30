@@ -9072,7 +9072,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9102,7 +9102,7 @@ impl<'a> Statement<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -9967,7 +9967,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -9997,7 +9997,7 @@ impl<'a> Declaration<'a> {
     pub fn new_ts_external_module_declaration_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -25376,7 +25376,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -25408,7 +25408,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         builder: &impl GetAstBuilder<'a>,
@@ -25436,7 +25436,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn new_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -25470,7 +25470,7 @@ impl<'a> TSExternalModuleDeclaration<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         id: StringLiteral<'a>,
-        attributes: Option<ArenaBox<'a, TSModuleDeclarationAttributeClause<'a>>>,
+        attributes: Option<ArenaBox<'a, WithClause<'a>>>,
         body: Option<ArenaBox<'a, TSModuleBlock<'a>>>,
         declare: bool,
         scope_id: ScopeId,
@@ -25481,75 +25481,6 @@ impl<'a> TSExternalModuleDeclaration<'a> {
             Self::new_with_scope_id(span, id, attributes, body, declare, scope_id, builder),
             &builder.allocator(),
         )
-    }
-}
-
-impl<'a> TSModuleDeclarationAttributeClause<'a> {
-    /// Build a [`TSModuleDeclarationAttributeClause`].
-    ///
-    /// If you want the built node to be allocated in the memory arena,
-    /// use [`TSModuleDeclarationAttributeClause::boxed`] instead.
-    ///
-    /// ## Parameters
-    /// * `span`: The [`Span`] covering this node
-    /// * `entries`
-    #[inline]
-    pub fn new(
-        span: Span,
-        entries: impl IntoIn<'a, ArenaVec<'a, TSModuleDeclarationAttribute<'a>>>,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        let builder = builder.builder();
-        TSModuleDeclarationAttributeClause {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            entries: entries.into_in(builder.allocator()),
-        }
-    }
-
-    /// Build a [`TSModuleDeclarationAttributeClause`], and store it in the memory arena.
-    ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
-    /// If you want a stack-allocated node, use [`TSModuleDeclarationAttributeClause::new`] instead.
-    ///
-    /// ## Parameters
-    /// * `span`: The [`Span`] covering this node
-    /// * `entries`
-    #[inline]
-    pub fn boxed(
-        span: Span,
-        entries: impl IntoIn<'a, ArenaVec<'a, TSModuleDeclarationAttribute<'a>>>,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
-        let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, entries, builder), &builder.allocator())
-    }
-}
-
-impl<'a> TSModuleDeclarationAttribute<'a> {
-    /// Build a [`TSModuleDeclarationAttribute`].
-    ///
-    /// ## Parameters
-    /// * `span`: The [`Span`] covering this node
-    /// * `readonly`
-    /// * `key`
-    /// * `value`
-    #[inline]
-    pub fn new(
-        span: Span,
-        readonly: bool,
-        key: ImportAttributeKey<'a>,
-        value: StringLiteral<'a>,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        let builder = builder.builder();
-        TSModuleDeclarationAttribute {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            readonly,
-            key,
-            value,
-        }
     }
 }
 

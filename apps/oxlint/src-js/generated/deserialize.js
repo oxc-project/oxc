@@ -5495,6 +5495,8 @@ function deserializeTSExternalModuleDeclaration(pos) {
       (node$0.parent = parent),
       node$0));
   node.id = deserializeStringLiteral(pos + 16);
+  let attributes = deserializeOptionBoxWithClause(pos + 64);
+  attributes !== null && (node.attributes = attributes.attributes);
   body !== null && (body.parent = node);
   parent = previousParent;
   return node;

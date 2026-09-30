@@ -10695,6 +10695,11 @@ export class TSExternalModuleDeclaration {
     return new StringLiteral(internal.pos + 16, internal.ast);
   }
 
+  get attributes() {
+    const internal = this.#internal;
+    return constructOptionBoxWithClause(internal.pos + 64, internal.ast);
+  }
+
   get body() {
     const internal = this.#internal;
     return constructOptionBoxTSModuleBlock(internal.pos + 72, internal.ast);
@@ -10711,6 +10716,7 @@ export class TSExternalModuleDeclaration {
       start: this.start,
       end: this.end,
       id: this.id,
+      attributes: this.attributes,
       body: this.body,
       declare: this.declare,
     };
