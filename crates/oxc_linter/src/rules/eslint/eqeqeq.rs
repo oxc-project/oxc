@@ -278,18 +278,23 @@ fn is_type_of_binary(binary_expr: &BinaryExpression) -> bool {
     is_type_of(&binary_expr.left) || is_type_of(&binary_expr.right)
 }
 
+/// The `typeof` result of a literal, or `None` if the expression is not a literal.
+/// Static template literals count as strings.
+fn get_literal_type(expr: &Expression) -> Option<&'static str> {
+    match expr {
+        Expression::BooleanLiteral(_) => Some("boolean"),
+        Expression::NullLiteral(_) | Expression::RegExpLiteral(_) => Some("object"),
+        Expression::StringLiteral(_) => Some("string"),
+        Expression::NumericLiteral(_) => Some("number"),
+        Expression::BigIntLiteral(_) => Some("bigint"),
+        Expression::TemplateLiteral(template) if template.expressions.is_empty() => Some("string"),
+        _ => None,
+    }
+}
+
 /// Checks if operands are literals of the same type
 fn are_literals_and_same_type(left: &Expression, right: &Expression) -> bool {
-    matches!(
-        (left, right),
-        (Expression::BooleanLiteral(_), Expression::BooleanLiteral(_))
-            | (Expression::NullLiteral(_), Expression::NullLiteral(_))
-            | (Expression::StringLiteral(_), Expression::StringLiteral(_))
-            | (Expression::NumericLiteral(_), Expression::NumericLiteral(_))
-            | (Expression::BigIntLiteral(_), Expression::BigIntLiteral(_))
-            | (Expression::RegExpLiteral(_), Expression::RegExpLiteral(_))
-            | (Expression::TemplateLiteral(_), Expression::TemplateLiteral(_))
-    )
+    get_literal_type(left).is_some_and(|left_type| Some(left_type) == get_literal_type(right))
 }
 
 fn is_null_check(binary_expr: &BinaryExpression) -> bool {
@@ -309,6 +314,8 @@ fn test() {
         ("'hello' != 'world'", Some(json!(["smart"]))),
         ("0 == 0", Some(json!(["smart"]))),
         ("true == true", Some(json!(["smart"]))),
+        ("`hello` != `world`", Some(json!(["smart"]))),
+        ("`hello` == 'hello'", Some(json!(["smart"]))),
         ("foo == null", Some(json!(["smart"]))),
         ("foo === null", None),
         // Always use === or !== with `null`
@@ -335,6 +342,10 @@ fn test() {
         ("a == null", Some(serde_json::json!(["always", { "null": "never" }]))),
         ("a != null", Some(serde_json::json!(["always", { "null": "never" }]))),
         ("null != null", Some(serde_json::json!(["always", { "null": "never" }]))),
+        ("a >= null", Some(serde_json::json!(["always", { "null": "never" }]))),
+        ("a + null", Some(serde_json::json!(["always", { "null": "never" }]))),
+        ("null + null", Some(serde_json::json!(["always", { "null": "never" }]))),
+        ("null instanceof Foo", Some(serde_json::json!(["always", { "null": "never" }]))),
         ("foo === /abc/u", Some(serde_json::json!(["always", { "null": "never" }]))), // { "ecmaVersion": 2015 },
         ("foo === 1n", Some(serde_json::json!(["always", { "null": "never" }]))), // { "ecmaVersion": 2020 }
         // Originally for issue: <https://github.com/oxc-project/oxc/issues/8773>
@@ -344,6 +355,9 @@ fn test() {
     ];
 
     let fail = vec![
+        ("a === null", Some(json!(["always", { "null": "never" }]))),
+        ("a !== null", Some(json!(["always", { "null": "never" }]))),
+        ("`${a}` == 'x'", Some(json!(["smart"]))),
         ("typeof foo == 'undefined'", None),
         ("'hello' != 'world'", None),
         ("0 == 0", None),
