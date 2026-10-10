@@ -212,8 +212,6 @@ fn test() {
         ("function foo() { }", None),
         ("if (foo) {/* empty */}", None),
         ("while (foo) {/* empty */}", None),
-        ("switch (foo) {/* empty */}", None),
-        ("switch (foo) { /* empty */ }", None),
         ("for (;foo;) {/* empty */}", None),
         ("try { foo() } catch (ex) {/* empty */}", None),
         ("try { foo() } catch (ex) {// empty\n}", None),
@@ -229,6 +227,8 @@ fn test() {
             "try { foo(); } catch (ex) {} finally { bar(); }",
             Some(json!([ { "allowEmptyCatch": true }])),
         ),
+        ("switch (foo) {/* empty */}", None),
+        ("switch (foo) { /* empty */ }", None),
     ];
 
     let fail = vec![
@@ -239,11 +239,12 @@ fn test() {
         ("while (foo) {}", None),
         ("for (;foo;) {}", None),
         ("switch(foo) {}", None),
-        ("switch /* empty */ (/* empty */ foo /* empty */) /* empty */ {} /* empty */", None),
         ("try {} catch (ex) {}", Some(json!([ { "allowEmptyCatch": true }]))),
         ("try { foo(); } catch (ex) {} finally {}", Some(json!([ { "allowEmptyCatch": true }]))),
         ("try {} catch (ex) {} finally {}", Some(json!([ { "allowEmptyCatch": true }]))),
         ("try { foo(); } catch (ex) {} finally {}", None),
+        ("switch /* empty */ (/* empty */ foo /* empty */) /* empty */ {} /* empty */", None),
+        ("switch (foo) /* { outside } */ {}", None),
     ];
 
     let fix = vec![
@@ -259,11 +260,6 @@ fn test() {
         ("while (foo) {}", "", None),
         ("for (;foo;) {}", "", None),
         ("switch(foo) {}", "", None),
-        (
-            "switch /* empty */ (/* empty */ foo /* empty */) /* empty */ {} /* empty */",
-            " /* empty */",
-            None,
-        ),
         ("try {} catch (ex) {}", "", Some(json!([ { "allowEmptyCatch": true }]))),
         (
             "try { foo(); } catch (ex) {} finally {}",
@@ -308,6 +304,11 @@ fn test() {
         ("function f() { g(); {} }", "function f() { g();  }", None),
         ("{ g(); {} }", "{ g();  }", None),
         ("try {} finally { g(); }", "try {} finally { g(); }", None),
+        (
+            "switch /* empty */ (/* empty */ foo /* empty */) /* empty */ {} /* empty */",
+            " /* empty */",
+            None,
+        ),
     ];
 
     Tester::new(NoEmpty::NAME, NoEmpty::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();
