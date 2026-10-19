@@ -82,16 +82,17 @@ omitted.
 
 ### JSX options
 
-| Option             | Type                               | Default                 | Description                                                                                    |
-| ------------------ | ---------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
-| `runtime`          | `"classic"` or `"automatic"`       | `"automatic"`           | Select the JSX runtime. The automatic runtime imports JSX factories; the classic one does not. |
-| `development`      | `boolean`                          | `false`                 | Emit development information such as `__source` and `__self`.                                  |
-| `throwIfNamespace` | `boolean`                          | `true`                  | Report an error for XML namespace syntax such as `<svg:path>`.                                 |
-| `pure`             | `boolean`                          | `true`                  | Add pure annotations to JSX and top-level React calls for tree shaking.                        |
-| `importSource`     | `string`                           | `"react"`               | Set the package imported by the automatic runtime.                                             |
-| `pragma`           | `string`                           | `"React.createElement"` | Set the JSX factory used by the classic runtime.                                               |
-| `pragmaFrag`       | `string`                           | `"React.Fragment"`      | Set the JSX fragment used by the classic runtime.                                              |
-| `refresh`          | `boolean` or `ReactRefreshOptions` | `false`                 | Enable React Fast Refresh, optionally with custom identifiers and signature output.            |
+| Option                  | Type                               | Default                 | Description                                                                                    |
+| ----------------------- | ---------------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `runtime`               | `"classic"` or `"automatic"`       | `"automatic"`           | Select the JSX runtime. The automatic runtime imports JSX factories; the classic one does not. |
+| `development`           | `boolean`                          | `false`                 | Enable JSX development mode. The automatic runtime uses `jsxDEV`.                              |
+| `developmentSourceSelf` | `boolean`                          | `false`                 | Include source location and `this` metadata in development mode.                               |
+| `throwIfNamespace`      | `boolean`                          | `true`                  | Report an error for XML namespace syntax such as `<svg:path>`.                                 |
+| `pure`                  | `boolean`                          | `true`                  | Add pure annotations to JSX and top-level React calls for tree shaking.                        |
+| `importSource`          | `string`                           | `"react"`               | Set the package imported by the automatic runtime.                                             |
+| `pragma`                | `string`                           | `"React.createElement"` | Set the JSX factory used by the classic runtime.                                               |
+| `pragmaFrag`            | `string`                           | `"React.Fragment"`      | Set the JSX fragment used by the classic runtime.                                              |
+| `refresh`               | `boolean` or `ReactRefreshOptions` | `false`                 | Enable React Fast Refresh, optionally with custom identifiers and signature output.            |
 
 `refresh: true` uses these defaults:
 

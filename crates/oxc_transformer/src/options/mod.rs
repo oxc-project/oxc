@@ -105,6 +105,7 @@ impl TransformOptions {
             },
             jsx: JsxOptions {
                 development: true,
+                development_source_self: true,
                 refresh: Some(ReactRefreshOptions::default()),
                 ..JsxOptions::default()
             },

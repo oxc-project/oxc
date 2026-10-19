@@ -3,7 +3,8 @@
     [
       "transform-react-jsx-development",
       {
-        "runtime": "classic"
+        "runtime": "classic",
+        "sourceSelf": true
       }
     ]
   ]

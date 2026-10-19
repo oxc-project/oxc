@@ -565,6 +565,15 @@ export function Component({ value }: { value: string }) {
     expect(preserved.code).toContain("<button");
   });
 
+  it("forwards the developmentSourceSelf option to the JSX transform", () => {
+    const result = transformSync("Component.jsx", "export default <div />", {
+      jsx: { development: true, developmentSourceSelf: true },
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.code).toContain("_jsxFileName");
+    expect(result.code).toContain("this");
+  });
+
   it("reports invalid JSX modes without emitting code", () => {
     const result = transformSync("Component.tsx", fixture, {
       reactCompiler: false,
