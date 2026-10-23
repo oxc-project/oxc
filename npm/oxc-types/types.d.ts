@@ -1505,6 +1505,7 @@ export interface TSModuleDeclaration extends Span {
   type: "TSModuleDeclaration";
   id: BindingIdentifier | StringLiteral | TSQualifiedName;
   body?: TSModuleBlock;
+  attributes?: Array<ImportAttribute>;
   kind: TSModuleDeclarationKind;
   declare: boolean;
   global: false;
