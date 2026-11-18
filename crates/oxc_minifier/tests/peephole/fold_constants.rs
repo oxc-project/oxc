@@ -6,7 +6,7 @@ static NEG_MAX_SAFE_INT: i64 = -9_007_199_254_740_991_i64;
 
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use crate::{Compressor, default_options, test, test_same, test_smallest};
@@ -1616,7 +1616,7 @@ fn test_inline_nested_template_literals() {
 fn inline_nested_template_literals_preserves_quasi_mappings() {
     let source = "export function demo(x, y) { return `${x}${`INNER${y}`}OUTER`; }";
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source, SourceType::mjs()).parse();
+    let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
     assert!(ret.diagnostics.is_empty());
     let mut program = ret.program;
     Compressor::new(&allocator).build(&mut program, default_options());
