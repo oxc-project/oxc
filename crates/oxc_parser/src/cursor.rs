@@ -15,6 +15,7 @@ pub struct ParserCheckpoint<'a> {
     lexer: LexerCheckpoint<'a>,
     cur_token: Token,
     prev_token_end: u32,
+    assigned_comments: u32,
     errors_pos: usize,
     cover_parenthesized_len: usize,
     parenthesized_targets_len: usize,
@@ -378,6 +379,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             lexer: self.lexer.checkpoint(),
             cur_token: self.token,
             prev_token_end: self.prev_token_end,
+            assigned_comments: self.assigned_comments,
             errors_pos: self.errors.len(),
             cover_parenthesized_len: self.state.cover_parenthesized.len(),
             parenthesized_targets_len: self.state.parenthesized_targets.len(),
@@ -392,6 +394,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             lexer,
             cur_token,
             prev_token_end,
+            assigned_comments,
             errors_pos,
             cover_parenthesized_len,
             parenthesized_targets_len,
@@ -399,6 +402,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             import_metas_len,
             has_fatal_error,
         } = checkpoint;
+
+        if self.assigned_comments != assigned_comments {
+            self.rewind_comments(prev_token_end, cur_token.start());
+            debug_assert_eq!(self.assigned_comments, assigned_comments);
+        }
 
         // A fatal error set after the checkpoint is discarded. If it is a lexer error that
         // `set_unexpected` took from the lexer, give it back.
@@ -430,6 +438,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.lexer.resume(&checkpoint.lexer);
         self.token = checkpoint.cur_token;
         self.prev_token_end = checkpoint.prev_token_end;
+        self.resume_comments();
     }
 
     pub(crate) fn lookahead<U>(&mut self, predicate: impl Fn(&mut ParserImpl<'a, C>) -> U) -> U {
