@@ -491,6 +491,31 @@ pub fn create_variable_declaration<'a>(
     Statement::new_variable_declaration(span, kind, [declarator], false, ctx)
 }
 
+/// Create `let` declaration. The binding keeps its symbol's span.
+pub fn create_let_declaration<'a>(
+    binding: &BoundIdentifier<'a>,
+    init: Expression<'a>,
+    span: Span,
+    ctx: &TraverseCtx<'a>,
+) -> Statement<'a> {
+    let binding_span = ctx.scoping().symbol_span(binding.symbol_id);
+    let declarator = VariableDeclarator::new(
+        span,
+        binding.create_spanned_binding_pattern(binding_span, ctx),
+        None,
+        Some(init),
+        false,
+        ctx,
+    );
+    Statement::new_variable_declaration(
+        span,
+        VariableDeclarationKind::Let,
+        [declarator],
+        false,
+        ctx,
+    )
+}
+
 /// Create `new WeakSet()` expression.
 pub fn create_new_weakset<'a>(ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
     let weak_set = static_ident!("WeakSet");
