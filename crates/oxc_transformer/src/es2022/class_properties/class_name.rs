@@ -67,7 +67,7 @@ impl<'a> ClassProperties<'a> {
         // Legacy decorators also lower classes with decorated method parameters.
         // Auto-accessors are lowered here when standard decorator lowering owns them.
         let lowers_auto_accessors =
-            ctx.state.class_lowering_before_entry(class).handles_standard_decorators();
+            ctx.state.class_lowering_before_entry(class).needs_per_evaluation_state();
         if class.id.is_some()
             || class.declare
             || class_has_decorators(class)
