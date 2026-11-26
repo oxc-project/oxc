@@ -2,7 +2,7 @@ commit: 017fbdf9
 
 node: v26.15.1
 
-Passed: 94 of 390 (24.10%)
+Passed: 97 of 394 (24.62%)
 
 Failures:
 
@@ -280,11 +280,11 @@ SyntaxError: Invalid or unexpected token
     at async VitestModuleRunner.cachedRequest (./node_modules/vite/dist/node/module-runner.js:1195:73)
 
 ./fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-class-decorators-basic-expression-instance-auto-accessor-initializer-exec.test.js
-./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-class-decorators-basic-expression-instance-auto-accessor-initializer-exec.test.js:62
-    accessor Foo = @dec("Foo") class {};
-             ^^^
+./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-class-decorators-basic-expression-instance-auto-accessor-initializer-exec.test.js:70
+      (0,__vite_ssr_import_1__.default)(this, _Foo_accessor_storage, @dec("Foo") class {});
+                                                                     ^
 
-SyntaxError: Unexpected identifier 'Foo'
+SyntaxError: Invalid or unexpected token
     at new Script (node:vm:118:7)
     at createScript (node:vm:270:10)
     at Object.runInThisContext (node:vm:318:10)
@@ -332,11 +332,11 @@ SyntaxError: Invalid or unexpected token
     at async VitestModuleRunner.cachedRequest (./node_modules/vite/dist/node/module-runner.js:1195:73)
 
 ./fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-class-decorators-basic-expression-static-auto-accessor-initializer-exec.test.js
-./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-class-decorators-basic-expression-static-auto-accessor-initializer-exec.test.js:62
-    static accessor Foo = @dec("Foo") class {};
-                    ^^^
+./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-class-decorators-basic-expression-static-auto-accessor-initializer-exec.test.js:73
+  var _Foo_accessor_storage = { _: @dec("Foo") class {} };
+                                   ^
 
-SyntaxError: Unexpected identifier 'Foo'
+SyntaxError: Invalid or unexpected token
     at new Script (node:vm:118:7)
     at createScript (node:vm:270:10)
     at Object.runInThisContext (node:vm:318:10)
@@ -1880,10 +1880,10 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-native-class-decorators-basic-expression-instance-auto-accessor-initializer-exec.test.js
 ./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-native-class-decorators-basic-expression-instance-auto-accessor-initializer-exec.test.js:62
-    accessor Foo = @dec("Foo") class {};
-             ^^^
+    #_Foo_accessor_storage = @dec("Foo") class {};
+                             ^
 
-SyntaxError: Unexpected identifier 'Foo'
+SyntaxError: Invalid or unexpected token
     at new Script (node:vm:118:7)
     at createScript (node:vm:270:10)
     at Object.runInThisContext (node:vm:318:10)
@@ -1932,10 +1932,10 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-native-class-decorators-basic-expression-static-auto-accessor-initializer-exec.test.js
 ./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-esbuild-native-class-decorators-basic-expression-static-auto-accessor-initializer-exec.test.js:62
-    static accessor Foo = @dec("Foo") class {};
-                    ^^^
+    static #_Foo_accessor_storage = @dec("Foo") class {};
+                                    ^
 
-SyntaxError: Unexpected identifier 'Foo'
+SyntaxError: Invalid or unexpected token
     at new Script (node:vm:118:7)
     at createScript (node:vm:270:10)
     at Object.runInThisContext (node:vm:318:10)
@@ -3827,6 +3827,10 @@ SyntaxError: Invalid or unexpected token
     at VitestModuleRunner.directRequest (./node_modules/vite/dist/node/module-runner.js:1288:80)
     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
     at async VitestModuleRunner.cachedRequest (./node_modules/vite/dist/node/module-runner.js:1195:73)
+
+./fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-oxc-native-auto-accessor-exec.test.js
+AssertionError: expected [ 'item1', 'item1' ] to deeply equal [ 'item0', 'item1' ]
+    at ./tasks/transform_conformance/fixtures/oxc/babel-plugin-proposal-decorators-test-fixtures-oxc-native-auto-accessor-exec.test.js:266:85
 
 ./fixtures/oxc/babel-plugin-transform-class-properties-test-fixtures-private-field-resolve-to-method-in-computed-key-exec.test.js
 AssertionError: expected [Function] to throw error including 'Receiver must be an instance of class…' but got 'Private element is not present on thi…'
