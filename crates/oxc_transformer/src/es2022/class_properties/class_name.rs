@@ -65,10 +65,13 @@ impl<'a> ClassProperties<'a> {
         };
         // Leave classes which are lowered by other transforms (decorators) unchanged.
         // Legacy decorators also lower classes with decorated method parameters.
+        // Auto-accessors are lowered here when standard decorator lowering owns them.
+        let lowers_auto_accessors =
+            ctx.state.class_lowering_before_entry(class).handles_standard_decorators();
         if class.id.is_some()
             || class.declare
             || class_has_decorators(class)
-            || class_body_has_auto_accessors(&class.body)
+            || (!lowers_auto_accessors && class_body_has_auto_accessors(&class.body))
             || Self::class_has_decorated_parameters(class)
         {
             return;
@@ -89,7 +92,9 @@ impl<'a> ClassProperties<'a> {
                 method.r#static && method.key.is_private_identifier()
             }
             ClassElement::StaticBlock(_) => self.transform_static_blocks,
-            ClassElement::AccessorProperty(_) | ClassElement::TSIndexSignature(_) => false,
+            // A lowered static auto-accessor initializes its storage after the class.
+            ClassElement::AccessorProperty(prop) => prop.r#static && !prop.r#type.is_abstract(),
+            ClassElement::TSIndexSignature(_) => false,
         });
         if !needs_temp_var {
             return;
