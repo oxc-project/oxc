@@ -77,6 +77,11 @@ impl ES2022<'_> {
         };
         Self { top_level_await, class_static_block, class_properties }
     }
+
+    /// Standard decorators must inspect every statement to scope unbraced loop bodies.
+    pub(crate) fn needs_all_statement_entry(&self) -> bool {
+        self.class_properties.as_ref().is_some_and(ClassProperties::lowers_standard_decorators)
+    }
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ES2022<'a> {
@@ -96,6 +101,13 @@ impl<'a> Traverse<'a, TransformState<'a>> for ES2022<'a> {
         }
         if let Some(class_static_block) = &mut self.class_static_block {
             class_static_block.enter_statement(stmt, ctx);
+        }
+    }
+
+    #[inline]
+    fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(class_properties) = &mut self.class_properties {
+            class_properties.exit_statement(stmt, ctx);
         }
     }
 
@@ -145,6 +157,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for ES2022<'a> {
     fn enter_object_property(&mut self, prop: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(class_properties) = &mut self.class_properties {
             class_properties.enter_object_property(prop, ctx);
+        }
+    }
+
+    fn enter_decorator(&mut self, decorator: &mut Decorator<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(class_properties) = &mut self.class_properties {
+            class_properties.enter_decorator(decorator, ctx);
         }
     }
 
