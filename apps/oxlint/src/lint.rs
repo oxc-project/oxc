@@ -196,7 +196,8 @@ impl CliRunner {
 
         // If explicit paths were provided but all have been filtered,
         // or the default cwd target is gitignored, return early.
-        if paths.is_empty() {
+        // `--rules` does not lint files, so it must not depend on file discovery.
+        if paths.is_empty() && !self.options.list_rules {
             if debug_files {
                 return crate::mode::run_debug_files(
                     std::iter::empty::<&Path>(),
@@ -214,8 +215,12 @@ impl CliRunner {
             );
         }
 
-        let walker = Walk::new(&paths, &self.cwd, &ignore_options, override_builder);
-        let mut paths = walker.paths();
+        // Paths can only be empty here for `--rules`, which needs no files.
+        let mut paths = if paths.is_empty() {
+            Vec::new()
+        } else {
+            Walk::new(&paths, &self.cwd, &ignore_options, override_builder).paths()
+        };
 
         // NAPI tests build `oxlint` with `testing` feature enabled.
         // In NAPI tests, sort file paths if oxlint is run with `--threads 1`.
@@ -892,6 +897,29 @@ mod test {
             Tester::new().with_cwd(pkg_path).test_output(&["-D", "no-debugger", "index.ts"]);
         assert!(matches!(result, CliRunResult::LintFoundErrors), "{result:?}\n{stdout}");
         assert!(stdout.contains("on 1 file"), "{stdout}");
+    }
+
+    #[test]
+    // https://github.com/oxc-project/oxc/issues/29589
+    fn list_rules_in_gitignored_walk_root() {
+        use crate::cli::CliRunResult;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let repo_path = temp_dir.path().join("repo");
+        let ignored_path = repo_path.join("ignored");
+        fs::create_dir_all(&ignored_path).unwrap();
+        fs::create_dir(repo_path.join(".git")).unwrap();
+        fs::write(repo_path.join(".gitignore"), "ignored/\n").unwrap();
+
+        // `--rules` does not depend on file discovery.
+        let (stdout, result) = Tester::new().with_cwd(ignored_path).test_output(&["--rules"]);
+        assert!(matches!(result, CliRunResult::None), "{result:?}\n{stdout}");
+        assert!(stdout.contains("Total:"), "{stdout}");
+
+        let (stdout, result) =
+            Tester::new().with_cwd(repo_path).test_output(&["--rules", "ignored"]);
+        assert!(matches!(result, CliRunResult::None), "{result:?}\n{stdout}");
+        assert!(stdout.contains("Total:"), "{stdout}");
     }
 
     #[cfg(unix)]
