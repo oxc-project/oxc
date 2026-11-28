@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use oxc_css_parser::{ParserBuilder, ParserOptions, TemplatePlaceholder, ast::Stylesheet};
 
 use oxc_allocator::{Allocator, ArenaVec};
@@ -26,7 +28,7 @@ use crate::{
 /// so a single error is enough to bail out.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
 ) -> Result<Formatted<'a, CssFormatContext<'a>>, OxcDiagnostic> {
     // NOTE: this wrapper labels the run `PhysicalFile` with NO services:
@@ -51,7 +53,7 @@ pub fn format<'a>(
 /// Same as [`format()`].
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
 ) -> Result<Formatted<'a, CssFormatContext<'a>>, OxcDiagnostic> {
     // The envelope matrix has one decision input, the session's `InputKind`:
@@ -88,7 +90,7 @@ pub struct ParsedCss<'a> {
     pub stylesheet: Stylesheet<'a>,
     /// Sorted comments; oxc-css-parser keeps them out of the AST.
     pub comments: &'a [CssComment],
-    /// Normalized arena source every span indexes into.
+    /// Normalized source every span indexes into.
     source: &'a str,
     has_bom: bool,
     front_matter: Option<FrontMatter<'a>>,
@@ -105,18 +107,24 @@ pub struct ParsedCss<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
     root: CssRoot,
 ) -> Result<ParsedCss<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = split_bom(source_text);
 
+    // A text with no `\r` is already normalized, so it is not copied
+    let normalized = match oxc_formatter_core::normalize_newlines(stripped, ['\r']) {
+        Cow::Borrowed(normalized) => normalized,
+        Cow::Owned(normalized) => allocator.alloc_str(&normalized),
+    };
+
     // A document root owns front matter;
     // the session's dispatcher decides whether its body actually formats (`write_front_matter`).
-    let PreparedSource { source, parse_source, front_matter } = prepare_source(allocator, stripped);
-    let (stylesheet, comments) =
-        parse_stylesheet(allocator, parse_source, options, root).map_err(|mut err| {
-            oxc_formatter_core::restore_crlf_labels(&mut err.labels, stripped);
+    let PreparedSource { source, parse_source, front_matter } =
+        prepare_source(allocator, normalized);
+    let (stylesheet, comments) = parse_stylesheet(allocator, parse_source, stripped, options, root)
+        .map_err(|mut err| {
             oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
             err
         })?;
@@ -145,15 +153,22 @@ pub fn format_to_ir<'a>(
     options: CssFormatOptions,
     embedded_in: Option<CssEmbeddedIn>,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
-    // `FormatSession::dispatch` never hands a BOM-headed input to an embedded part,
-    // so the BOM split inside `parse_for_format` is a no-op here.
     let root = if embedded_in == Some(CssEmbeddedIn::CssInJsTemplate) {
         CssRoot::CssInJsTemplate
     } else {
         CssRoot::Fragment
     };
-    let ParsedCss { stylesheet, comments, source, front_matter, .. } =
-        parse_for_format(session.allocator(), source_text, options, root)?;
+    let allocator = session.allocator();
+    // The text can be a temporary, and the IR joins the parent's document,
+    // so it is copied into the session's arena (normalized first when it has a `\r`)
+    let normalized = oxc_formatter_core::normalize_newlines(source_text, ['\r']);
+    let normalized = allocator.alloc_str(&normalized);
+    // `FormatSession::dispatch` never hands a BOM-headed input to an embedded part,
+    // so there is no BOM to split off here
+    let PreparedSource { source, parse_source, front_matter } =
+        prepare_source(allocator, normalized);
+    let (stylesheet, comments) =
+        parse_stylesheet(allocator, parse_source, source_text, options, root)?;
     if front_matter.is_some() && !session.input_kind().owns_front_matter() {
         // A fragment (css-in-js, JSDoc fence) never acquires file envelope semantics:
         // refuse the whole child instead of partially treating its head as front matter.
@@ -193,7 +208,7 @@ pub enum CssRoot {
     CssInJsTemplate,
 }
 
-/// Normalized arena source, its front matter (when present),
+/// Normalized source, its front matter (when present),
 /// and the copy the CSS parser actually sees
 /// (front matter blanked byte-preservingly so every span, comment, and source-gap scan aligns with `source`).
 struct PreparedSource<'a> {
@@ -202,15 +217,14 @@ struct PreparedSource<'a> {
     front_matter: Option<FrontMatter<'a>>,
 }
 
-fn prepare_source<'a>(allocator: &'a Allocator, source_text: &str) -> PreparedSource<'a> {
-    // NOTE: Normalize line endings BEFORE parsing like Prettier, unlike other `oxc_formatter_xxx`.
-    // For CSS formatter, the printer slices verbatim text from the source in many places.
-    // (comments, progid, custom properties, ...etc)
-    // And a raw `\r` reaching the core `text()` builder panics.
-    // Spans stay consistent because parse and print both use the normalized copy.
-    let normalized = oxc_formatter_core::normalize_newlines(source_text, ['\r']);
-    let source: &'a str = allocator.alloc_str(&normalized);
-
+/// Detect the front matter of `source`, and blank it in the copy the parser sees.
+///
+/// NOTE: Entries normalize line endings BEFORE parsing like Prettier, unlike other `oxc_formatter_xxx`.
+/// For CSS formatter, the printer slices verbatim text from the source in many places.
+/// (comments, progid, custom properties, ...etc)
+/// And a raw `\r` reaching the core `text()` builder panics.
+/// Spans stay consistent because parse and print both use the normalized source.
+fn prepare_source<'a>(allocator: &'a Allocator, source: &'a str) -> PreparedSource<'a> {
     // Front matter is not CSS:
     // blank it out for the parser and keep the detection for the print side
     // (verbatim or dispatched, `write_front_matter`).
@@ -230,10 +244,14 @@ fn prepare_source<'a>(allocator: &'a Allocator, source_text: &str) -> PreparedSo
 /// arrive here (physical entries split the whole BOM run, `FormatSession::dispatch`
 /// preserves BOM-headed embedded inputs), and this parser needs that guarantee:
 /// `oxc-css-parser` strips a leading `\u{feff}` from the source itself, which
-/// would desync every span from the arena copy the printer slices.
+/// would desync every span from the source the printer slices.
+///
+/// `source_text_before_normalize` is the text before normalization.
+/// Error labels are moved back onto it.
 fn parse_stylesheet<'a>(
     allocator: &'a Allocator,
     parse_source: &'a str,
+    source_text_before_normalize: &str,
     options: CssFormatOptions,
     root: CssRoot,
 ) -> Result<(Stylesheet<'a>, &'a [CssComment]), OxcDiagnostic> {
@@ -259,11 +277,13 @@ fn parse_stylesheet<'a>(
         .comments()
         .build();
 
-    let stylesheet = parser.parse::<Stylesheet>().map_err(|error| to_diagnostic(&error))?;
+    let stylesheet = parser
+        .parse::<Stylesheet>()
+        .map_err(|error| to_diagnostic(&error, source_text_before_normalize))?;
     // Any recoverable error rejects the file, a root declaration included;
     // a fragment never emits one (AGENTS.md "Error semantics").
     if let Some(error) = parser.recoverable_errors().first() {
-        return Err(to_diagnostic(error));
+        return Err(to_diagnostic(error, source_text_before_normalize));
     }
 
     let comments: &'a [CssComment] = ArenaVec::from_iter_in(
@@ -278,8 +298,16 @@ fn parse_stylesheet<'a>(
     Ok((stylesheet, comments))
 }
 
-fn to_diagnostic(error: &oxc_css_parser::error::Error) -> OxcDiagnostic {
-    OxcDiagnostic::error(format!("Syntax error: {}", error.kind)).with_label(to_span(error.span))
+/// Convert a parser error to an [`OxcDiagnostic`], with its label moved back
+/// onto `source_text_before_normalize`.
+fn to_diagnostic(
+    error: &oxc_css_parser::error::Error,
+    source_text_before_normalize: &str,
+) -> OxcDiagnostic {
+    let mut err = OxcDiagnostic::error(format!("Syntax error: {}", error.kind))
+        .with_label(to_span(error.span));
+    oxc_formatter_core::restore_crlf_labels(&mut err.labels, source_text_before_normalize);
+    err
 }
 
 pub fn to_span(span: oxc_css_parser::Span) -> Span {

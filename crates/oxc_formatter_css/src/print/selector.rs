@@ -333,7 +333,7 @@ fn write_text_with_placeholders<'a>(source: &'a str, f: &mut CssFormatter<'_, 'a
 
 /// `raw` split at its line breaks outside a string or a block comment (one in them stays in its line),
 /// each line through [`normalize_whitespace`].
-/// Source newlines are normalized to `\n` by `parse_stylesheet`, so splitting on `\n` is enough.
+/// Source newlines are normalized to `\n` before parsing, so splitting on `\n` is enough.
 fn collapsed_lines(raw: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let (mut start, mut offset) = (0, 0);
