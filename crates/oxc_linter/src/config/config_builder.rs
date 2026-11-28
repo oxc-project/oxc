@@ -601,7 +601,15 @@ impl ConfigStoreBuilder {
         })?;
         let plugin_path = resolved.full_path();
 
-        if external_plugin_store.is_plugin_registered(&plugin_path) {
+        // Skip if this plugin file has already been loaded.
+        // The same file can be registered under multiple aliases, so if an alias is provided,
+        // only skip if the file has already been registered under this alias.
+        // https://github.com/oxc-project/oxc/issues/30459
+        if external_plugin_store.is_plugin_registered(&plugin_path)
+            && alias.is_none_or(|alias| {
+                external_plugin_store.is_plugin_registered_as(&plugin_path, alias)
+            })
+        {
             return Ok(());
         }
 

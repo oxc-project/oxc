@@ -1,0 +1,13 @@
+{
+  "categories": {
+    "correctness": "off"
+  },
+  "jsPlugins": [
+    { "name": "first", "specifier": "./plugins/plugin.ts" },
+    { "name": "second", "specifier": "./plugins/plugin.ts" }
+  ],
+  "rules": {
+    "first/marker": ["error", "first"],
+    "second/marker": ["warn", "second"]
+  }
+}
