@@ -2,7 +2,7 @@ use std::{path::Path, sync::Arc};
 
 use tracing::instrument;
 
-use oxc_allocator::{Allocator, AllocatorPool};
+use oxc_allocator::Allocator;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{FormatContext, FormatSession, Formatted, InputKind, Printed};
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
@@ -45,24 +45,29 @@ pub enum FormatResult {
     Error(Vec<OxcDiagnostic>),
 }
 
+#[derive(Default)]
 pub struct SourceFormatter {
-    allocator_pool: AllocatorPool,
     #[cfg(feature = "napi")]
     external_services: Option<super::ExternalServices>,
 }
 
 impl SourceFormatter {
-    pub fn new(num_of_threads: usize) -> Self {
-        Self {
-            allocator_pool: AllocatorPool::new(num_of_threads),
-            #[cfg(feature = "napi")]
-            external_services: None,
-        }
+    /// Create a [`SourceFormatter`].
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Format a file following its plan.
+    ///
+    /// Formatting allocates in `allocator`. The caller provides it,
+    /// so that a caller which formats many files can reuse allocators.
     #[instrument(level = "debug", name = "oxfmt::format", skip_all, fields(path = %plan.path.display(), strategy = %plan.strategy.trace_label()))]
-    pub fn format(&self, source_text: &str, plan: FormatPlan) -> FormatResult {
+    pub fn format(
+        &self,
+        source_text: &str,
+        plan: FormatPlan,
+        allocator: &Allocator,
+    ) -> FormatResult {
         // > Editors must not insert newlines in empty files when saving those files,
         // > even if insert_final_newline = true.
         // https://spec.editorconfig.org/#supported-pairs
@@ -79,10 +84,9 @@ impl SourceFormatter {
         // others map them directly without building one.
         let result = match strategy {
             FormatStrategy::Native(NativeLanguage::Js(source_type)) => {
-                let allocator = self.allocator_pool.get();
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(&allocator, &dispatch_config);
+                let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.js_options();
                 let result =
                     oxc_formatter::format_with_session(&session, source_text, source_type, options)
@@ -97,7 +101,8 @@ impl SourceFormatter {
                 result
             }
             FormatStrategy::Native(NativeLanguage::Json(variant)) => {
-                self.format_json(source_text, &path, to_oxc_formatter_json(&config, core, variant))
+                let options = to_oxc_formatter_json(&config, core, variant);
+                Self::format_json(source_text, &path, options, allocator)
             }
             FormatStrategy::PackageJson => {
                 // `sort_package_json` only accepts strictly valid JSON,
@@ -106,66 +111,59 @@ impl SourceFormatter {
                 let sorted = to_sort_package_json(&config).and_then(|options| {
                     sort_package_json::sort_package_json_with_options(source_text, &options).ok()
                 });
-                self.format_json(
+                let options = to_oxc_formatter_json(&config, core, JsonVariant::JsonStringify);
+                Self::format_json(
                     sorted.as_deref().unwrap_or(source_text),
                     &path,
-                    to_oxc_formatter_json(&config, core, JsonVariant::JsonStringify),
+                    options,
+                    allocator,
                 )
             }
             FormatStrategy::Native(NativeLanguage::Graphql) => {
                 let options = to_oxc_formatter_graphql(&config, core);
-                let allocator = self.allocator_pool.get();
-                oxc_formatter_graphql::format(&allocator, source_text, options)
+                oxc_formatter_graphql::format(allocator, source_text, options)
                     .and_then(|formatted| print(formatted, &path))
             }
             FormatStrategy::Native(NativeLanguage::Css(variant)) => {
-                let allocator = self.allocator_pool.get();
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(&allocator, &dispatch_config);
+                let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.css_options(variant);
                 oxc_formatter_css::format_with_session(&session, source_text, options)
                     .and_then(|formatted| print(formatted, &path))
             }
             FormatStrategy::Native(NativeLanguage::Yaml) => {
-                self.format_yaml(source_text, &path, to_oxc_formatter_yaml(&config, core))
+                let options = to_oxc_formatter_yaml(&config, core);
+                Self::format_yaml(source_text, &path, options, allocator)
             }
             // Mirroring Prettier's yaml embed: JSON if the whole text parses as JSON, YAML otherwise
-            FormatStrategy::YamlRc => self
-                .format_json(
-                    source_text,
-                    &path,
-                    to_oxc_formatter_json(&config, core, JsonVariant::Json),
-                )
-                .or_else(|_| {
-                    self.format_yaml(source_text, &path, to_oxc_formatter_yaml(&config, core))
-                }),
+            FormatStrategy::YamlRc => {
+                let options = to_oxc_formatter_json(&config, core, JsonVariant::Json);
+                Self::format_json(source_text, &path, options, allocator).or_else(|_| {
+                    let options = to_oxc_formatter_yaml(&config, core);
+                    Self::format_yaml(source_text, &path, options, allocator)
+                })
+            }
             FormatStrategy::Native(NativeLanguage::Markdown) => {
-                let allocator = self.allocator_pool.get();
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(&allocator, &dispatch_config);
+                let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.markdown_options();
                 oxc_formatter_markdown::format_with_session(&session, source_text, options)
                     .and_then(|formatted| print(formatted, &path))
             }
             FormatStrategy::Native(NativeLanguage::Html(variant)) => {
-                let allocator = self.allocator_pool.get();
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(&allocator, &dispatch_config);
+                let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.htmlish_options(variant);
                 oxc_formatter_htmlish::format_with_session(&session, source_text, options)
                     .and_then(|formatted| print(formatted, &path))
             }
             FormatStrategy::Native(NativeLanguage::Toml) => {
-                let allocator = self.allocator_pool.get();
-                oxc_formatter_toml::format(
-                    &allocator,
-                    source_text,
-                    to_oxc_formatter_toml(&config, core),
-                )
-                .and_then(|formatted| print(formatted, &path))
+                let options = to_oxc_formatter_toml(&config, core);
+                oxc_formatter_toml::format(allocator, source_text, options)
+                    .and_then(|formatted| print(formatted, &path))
             }
             #[cfg(feature = "napi")]
             FormatStrategy::Prettier(language) => {
@@ -201,25 +199,25 @@ impl SourceFormatter {
         FormatSession::with_services(allocator, InputKind::PhysicalFile, services)
     }
 
+    /// Format `source_text` as JSON.
     fn format_json(
-        &self,
         source_text: &str,
         path: &Path,
         options: JsonFormatOptions,
+        allocator: &Allocator,
     ) -> Result<String, OxcDiagnostic> {
-        let allocator = self.allocator_pool.get();
-        oxc_formatter_json::format(&allocator, source_text, options)
+        oxc_formatter_json::format(allocator, source_text, options)
             .and_then(|formatted| print(formatted, path))
     }
 
+    /// Format `source_text` as YAML.
     fn format_yaml(
-        &self,
         source_text: &str,
         path: &Path,
         options: YamlFormatOptions,
+        allocator: &Allocator,
     ) -> Result<String, OxcDiagnostic> {
-        let allocator = self.allocator_pool.get();
-        oxc_formatter_yaml::format(&allocator, source_text, options)
+        oxc_formatter_yaml::format(allocator, source_text, options)
             .and_then(|formatted| print(formatted, path))
     }
 }
