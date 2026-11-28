@@ -7,6 +7,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{FormatContext, FormatSession, Formatted, InputKind, Printed};
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_yaml::YamlFormatOptions;
+use oxc_parser::Source;
 
 #[cfg(feature = "napi")]
 use super::options::{
@@ -40,9 +41,23 @@ pub struct FormatPlan {
 
 // ---
 
-pub enum FormatResult {
-    Success { is_changed: bool, code: String },
-    Error(Vec<OxcDiagnostic>),
+/// Result of [`SourceFormatter::format`].
+///
+/// Both variants contain the source text which was formatted.
+/// Formatting consumes the [`Source`], so this is how the caller gets the source text back.
+pub enum FormatResult<'a> {
+    Success {
+        // Only the language server reads this, and it's only compiled with `napi` feature
+        #[cfg_attr(not(feature = "napi"), expect(dead_code))]
+        source_text: &'a str,
+        is_changed: bool,
+        code: String,
+    },
+    Error {
+        /// This is an empty string if the source is not valid UTF-8.
+        source_text: &'a str,
+        diagnostics: Vec<OxcDiagnostic>,
+    },
 }
 
 #[derive(Default)]
@@ -59,24 +74,38 @@ impl SourceFormatter {
 
     /// Format a file following its plan.
     ///
-    /// Formatting allocates in `allocator`. The caller provides it,
+    /// `source` holds the file's source text. Its `SourceType` is not used.
+    /// The plan says what language the file is, and for JS/TS, the real `SourceType`.
+    ///
+    /// Formatting allocates in `source`'s allocator. The caller provides it,
     /// so that a caller which formats many files can reuse allocators.
+    ///
+    /// Formatting consumes `source`. The source text is returned in the [`FormatResult`].
     #[instrument(level = "debug", name = "oxfmt::format", skip_all, fields(path = %plan.path.display(), strategy = %plan.strategy.trace_label()))]
-    pub fn format(
-        &self,
-        source_text: &str,
-        plan: FormatPlan,
-        allocator: &Allocator,
-    ) -> FormatResult {
+    pub fn format<'a>(&self, mut source: Source<'a>, plan: FormatPlan) -> FormatResult<'a> {
         // > Editors must not insert newlines in empty files when saving those files,
         // > even if insert_final_newline = true.
         // https://spec.editorconfig.org/#supported-pairs
-        if source_text.trim().is_empty() {
+        if source.is_all_whitespace() {
+            // Blank source is always valid UTF-8, so `into_str` cannot fail
+            let source_text = source.into_str().unwrap();
             return FormatResult::Success {
+                source_text,
                 is_changed: !source_text.is_empty(),
                 code: String::new(),
             };
         }
+
+        let allocator = source.allocator();
+
+        // All the formatters take the source text as a `&str`
+        let Ok(source_text) = source.into_str() else {
+            // The error has no labels, so it's reported without a code frame, which is what
+            // shows the file's path. So include the path in the message.
+            let message = format!("File is not valid UTF-8: {}", plan.path.display());
+            let error = OxcDiagnostic::error(message);
+            return FormatResult::Error { source_text: "", diagnostics: vec![error] };
+        };
 
         let FormatPlan { path, strategy, config, validated } = plan;
         let core = validated.core;
@@ -178,9 +207,9 @@ impl SourceFormatter {
                 if !config.insert_final_newline.unwrap_or(true) {
                     code.truncate(code.trim_end().len());
                 }
-                FormatResult::Success { is_changed: source_text != code, code }
+                FormatResult::Success { source_text, is_changed: source_text != code, code }
             }
-            Err(err) => FormatResult::Error(vec![err]),
+            Err(err) => FormatResult::Error { source_text, diagnostics: vec![err] },
         }
     }
 
