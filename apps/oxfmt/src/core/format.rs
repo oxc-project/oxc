@@ -54,10 +54,31 @@ pub enum FormatResult<'a> {
         code: String,
     },
     Error {
-        /// This is an empty string if the source is not valid UTF-8.
+        /// This is an empty string if the source is not valid UTF-8, or is too long to be parsed.
         source_text: &'a str,
         diagnostics: Vec<OxcDiagnostic>,
     },
+}
+
+impl<'a> FormatResult<'a> {
+    /// Create a [`FormatResult`] from the source text, and the formatted code or an error.
+    fn new(
+        source_text: &'a str,
+        result: Result<String, OxcDiagnostic>,
+        config: &FormatConfig,
+    ) -> Self {
+        match result {
+            Ok(mut code) => {
+                // Every formatter always ends with a newline (no option to disable it),
+                // so trimming is enough without allocating a new string.
+                if !config.insert_final_newline.unwrap_or(true) {
+                    code.truncate(code.trim_end().len());
+                }
+                Self::Success { source_text, is_changed: source_text != code, code }
+            }
+            Err(err) => Self::Error { source_text, diagnostics: vec![err] },
+        }
+    }
 }
 
 #[derive(Default)]
@@ -97,37 +118,31 @@ impl SourceFormatter {
         }
 
         let allocator = source.allocator();
+        let FormatPlan { path, strategy, config, validated } = plan;
 
-        // All the formatters take the source text as a `&str`
+        // JS/TS is parsed directly from the `Source`, without copying the source text.
+        // The parser checks that the source is valid UTF-8.
+        if let FormatStrategy::Native(NativeLanguage::Js(source_type)) = strategy {
+            source.set_source_type(source_type);
+            let (source_text, result) = self.format_js(source, &path, &config, validated);
+            return FormatResult::new(source_text, result, &config);
+        }
+
+        // All the other formatters take the source text as a `&str`
         let Ok(source_text) = source.into_str() else {
             // The error has no labels, so it's reported without a code frame, which is what
             // shows the file's path. So include the path in the message.
-            let message = format!("File is not valid UTF-8: {}", plan.path.display());
+            let message = format!("File is not valid UTF-8: {}", path.display());
             let error = OxcDiagnostic::error(message);
             return FormatResult::Error { source_text: "", diagnostics: vec![error] };
         };
 
-        let FormatPlan { path, strategy, config, validated } = plan;
         let core = validated.core;
         // Roots with a session take options from their dispatch config,
         // others map them directly without building one.
         let result = match strategy {
-            FormatStrategy::Native(NativeLanguage::Js(source_type)) => {
-                let dispatch_config =
-                    ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
-                let session = self.root_session(allocator, &dispatch_config);
-                let options = dispatch_config.js_options();
-                let result =
-                    oxc_formatter::format_with_session(&session, source_text, source_type, options)
-                        .and_then(|formatted| print(formatted, &path));
-                #[cfg(feature = "detect_code_removal")]
-                if let Ok(code) = &result
-                    && let Some(diff) =
-                        oxc_formatter::detect_code_removal(source_text, code, source_type)
-                {
-                    unreachable!("Code removal detected in `{}`:\n{diff}", path.display());
-                }
-                result
+            FormatStrategy::Native(NativeLanguage::Js(_)) => {
+                unreachable!("JS/TS is formatted above")
             }
             FormatStrategy::Native(NativeLanguage::Json(variant)) => {
                 let options = to_oxc_formatter_json(&config, core, variant);
@@ -200,17 +215,7 @@ impl SourceFormatter {
             }
         };
 
-        match result {
-            Ok(mut code) => {
-                // Every formatter always ends with a newline (no option to disable it),
-                // so trimming is enough without allocating a new string.
-                if !config.insert_final_newline.unwrap_or(true) {
-                    code.truncate(code.trim_end().len());
-                }
-                FormatResult::Success { source_text, is_changed: source_text != code, code }
-            }
-            Err(err) => FormatResult::Error { source_text, diagnostics: vec![err] },
-        }
+        FormatResult::new(source_text, result, &config)
     }
 
     /// A `PhysicalFile` root session carrying the build's default services
@@ -226,6 +231,46 @@ impl SourceFormatter {
         #[cfg(not(feature = "napi"))]
         let services = super::embed::services::for_root(dispatch_config);
         FormatSession::with_services(allocator, InputKind::PhysicalFile, services)
+    }
+
+    /// Format JS/TS source.
+    ///
+    /// `source` is parsed in place. Returns the source text, and the formatted code or an error.
+    fn format_js<'a>(
+        &self,
+        source: Source<'a>,
+        path: &Path,
+        config: &Arc<FormatConfig>,
+        validated: Arc<ValidatedOptions>,
+    ) -> (&'a str, Result<String, OxcDiagnostic>) {
+        #[cfg(feature = "detect_code_removal")]
+        let source_type = source.source_type();
+
+        let dispatch_config = ResolvedDispatchConfig::for_root(Arc::clone(config), validated, path);
+        let session = self.root_session(source.allocator(), &dispatch_config);
+        let options = dispatch_config.js_options();
+        let (source_text, result) =
+            match oxc_formatter::format_with_session(&session, source, options) {
+                Ok((formatted, source_text)) => (source_text, print(formatted, path)),
+                // `source_text` is empty if the source could not be parsed at all, because it's
+                // not valid UTF-8, or is too long. That error has no labels, so it's reported
+                // without a code frame, which is what shows the file's path.
+                // So add the path to the message.
+                Err((err, "")) => {
+                    let message = format!("{}: {}", err.message, path.display());
+                    ("", Err(OxcDiagnostic::error(message)))
+                }
+                Err((err, source_text)) => (source_text, Err(err)),
+            };
+
+        #[cfg(feature = "detect_code_removal")]
+        if let Ok(code) = &result
+            && let Some(diff) = oxc_formatter::detect_code_removal(source_text, code, source_type)
+        {
+            unreachable!("Code removal detected in `{}`:\n{diff}", path.display());
+        }
+
+        (source_text, result)
     }
 
     /// Format `source_text` as JSON.
