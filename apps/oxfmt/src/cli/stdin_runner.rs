@@ -56,8 +56,7 @@ impl StdinRunner {
         // Read stdin directly into the arena
         let allocator = Allocator::default();
         let stdin = io::stdin().lock();
-        let source = Source::read_from_reader(stdin, SourceType::default(), &allocator)
-            .and_then(utils::ensure_source_is_utf8);
+        let source = Source::read_from_reader(stdin, SourceType::default(), &allocator);
         let source = match source {
             Ok(source) => source,
             Err(err) => {
