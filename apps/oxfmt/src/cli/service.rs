@@ -9,6 +9,7 @@ use cow_utils::CowUtils;
 use rayon::prelude::*;
 use tracing::debug_span;
 
+use oxc_allocator::AllocatorPool;
 use oxc_diagnostics::{DiagnosticSender, DiagnosticService};
 
 use super::command::OutputMode;
@@ -24,14 +25,25 @@ pub struct FormatService {
     cwd: Box<Path>,
     format_mode: OutputMode,
     formatter: SourceFormatter,
+    /// Pool of allocators. Each file is formatted in an allocator from the pool.
+    allocator_pool: AllocatorPool,
 }
 
 impl FormatService {
-    pub fn new<T>(cwd: T, format_mode: OutputMode, formatter: SourceFormatter) -> Self
+    /// Create a [`FormatService`].
+    ///
+    /// `num_of_threads` is the number of threads which files are formatted on.
+    pub fn new<T>(
+        cwd: T,
+        format_mode: OutputMode,
+        formatter: SourceFormatter,
+        num_of_threads: usize,
+    ) -> Self
     where
         T: Into<Box<Path>>,
     {
-        Self { cwd: cwd.into(), format_mode, formatter }
+        let allocator_pool = AllocatorPool::new(num_of_threads);
+        Self { cwd: cwd.into(), format_mode, formatter, allocator_pool }
     }
 
     /// Process entries as they are received from the channel
@@ -66,7 +78,8 @@ impl FormatService {
                 return;
             };
 
-            let (code, is_changed) = match self.formatter.format(&source_text, plan) {
+            let allocator = self.allocator_pool.get();
+            let (code, is_changed) = match self.formatter.format(&source_text, plan, &allocator) {
                 FormatResult::Success { code, is_changed } => (code, is_changed),
                 FormatResult::Error(diagnostics) => {
                     let errors = DiagnosticService::wrap_diagnostics(
