@@ -15,7 +15,7 @@ use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use super::command::OutputMode;
-use crate::core::{FormatPlan, FormatResult, SourceFormatter, utils};
+use crate::core::{FormatPlan, FormatResult, SourceFormatter};
 
 pub enum SuccessResult {
     /// Path with elapsed time, only measured in check mode
@@ -63,22 +63,16 @@ impl FormatService {
             let allocator = self.allocator_pool.get();
             let source = debug_span!("oxfmt::read", path = %path.display()).in_scope(|| {
                 Source::read_from_file_with_source_type(&path, SourceType::default(), &allocator)
-                    .and_then(utils::ensure_source_is_utf8)
             });
             let Ok(source) = source else {
-                // This happens if binary file is attempted to be formatted
-                // e.g. `.ts` for MPEG-TS video file
                 let diagnostics = DiagnosticService::wrap_diagnostics(
                     self.cwd.clone(),
                     &path,
                     "",
-                    vec![
-                        oxc_diagnostics::OxcDiagnostic::error(format!(
-                            "Failed to read file: {}",
-                            path.display()
-                        ))
-                        .with_help("This may be due to the file being a binary or inaccessible."),
-                    ],
+                    vec![oxc_diagnostics::OxcDiagnostic::error(format!(
+                        "Failed to read file: {}",
+                        path.display()
+                    ))],
                 );
                 let _ = tx_error.send(diagnostics);
                 return;
