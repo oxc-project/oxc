@@ -11,6 +11,8 @@ use tracing::debug_span;
 
 use oxc_allocator::AllocatorPool;
 use oxc_diagnostics::{DiagnosticSender, DiagnosticService};
+use oxc_parser::Source;
+use oxc_span::SourceType;
 
 use super::command::OutputMode;
 use crate::core::{FormatPlan, FormatResult, SourceFormatter, utils};
@@ -25,7 +27,7 @@ pub struct FormatService {
     cwd: Box<Path>,
     format_mode: OutputMode,
     formatter: SourceFormatter,
-    /// Pool of allocators. Each file is formatted in an allocator from the pool.
+    /// Pool of allocators. Each file is read into an allocator from the pool, and formatted in it.
     allocator_pool: AllocatorPool,
 }
 
@@ -57,9 +59,13 @@ impl FormatService {
             let start_time = matches!(self.format_mode, OutputMode::Check).then(Instant::now);
 
             let path = Arc::clone(&plan.path);
-            let Ok(source_text) = debug_span!("oxfmt::read", path = %path.display())
-                .in_scope(|| utils::read_to_string(&path))
-            else {
+            // Read the file directly into the arena
+            let allocator = self.allocator_pool.get();
+            let source = debug_span!("oxfmt::read", path = %path.display()).in_scope(|| {
+                Source::read_from_file_with_source_type(&path, SourceType::default(), &allocator)
+                    .and_then(utils::ensure_source_is_utf8)
+            });
+            let Ok(source) = source else {
                 // This happens if binary file is attempted to be formatted
                 // e.g. `.ts` for MPEG-TS video file
                 let diagnostics = DiagnosticService::wrap_diagnostics(
@@ -78,14 +84,13 @@ impl FormatService {
                 return;
             };
 
-            let allocator = self.allocator_pool.get();
-            let (code, is_changed) = match self.formatter.format(&source_text, plan, &allocator) {
-                FormatResult::Success { code, is_changed } => (code, is_changed),
-                FormatResult::Error(diagnostics) => {
+            let (code, is_changed) = match self.formatter.format(source, plan) {
+                FormatResult::Success { code, is_changed, .. } => (code, is_changed),
+                FormatResult::Error { source_text, diagnostics } => {
                     let errors = DiagnosticService::wrap_diagnostics(
                         self.cwd.clone(),
                         &path,
-                        &source_text,
+                        source_text,
                         diagnostics,
                     );
                     let _ = tx_error.send(errors);
