@@ -4,6 +4,7 @@ use std::{
     path::PathBuf,
 };
 
+use oxc_allocator::Allocator;
 use oxc_diagnostics::{DiagnosticService, GraphicalReportHandler};
 
 use super::{CliRunResult, FormatCommand, Mode};
@@ -129,11 +130,14 @@ impl StdinRunner {
             }
         };
 
-        let source_formatter = SourceFormatter::new(num_of_threads)
-            .with_external_services(Some(self.external_services));
+        let source_formatter =
+            SourceFormatter::new().with_external_services(Some(self.external_services));
+        let allocator = Allocator::default();
 
         // Use `block_in_place()` to avoid nested async runtime access
-        match tokio::task::block_in_place(|| source_formatter.format(&source_text, plan)) {
+        match tokio::task::block_in_place(|| {
+            source_formatter.format(&source_text, plan, &allocator)
+        }) {
             FormatResult::Success { code, .. } => {
                 utils::print_and_flush(stdout, &code);
                 CliRunResult::FormatSucceeded

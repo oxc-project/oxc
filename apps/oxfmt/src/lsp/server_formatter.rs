@@ -10,6 +10,7 @@ use tower_lsp_server::gen_lsp_types::{
 };
 use tracing::{debug, error, warn};
 
+use oxc_allocator::AllocatorPool;
 use oxc_language_server::{
     Capabilities, ClientMessage, LanguageId, TextDocument, Tool, ToolBuildResult, ToolBuilder,
     ToolRestartChanges, offset_to_position, uri_utils::uri_to_file_path,
@@ -75,12 +76,13 @@ impl ServerFormatterBuilder {
         {
             error!("Failed to setup external services.\n{err}\n");
         }
-        let source_formatter = SourceFormatter::new(num_of_threads)
-            .with_external_services(Some(self.external_services.clone()));
+        let source_formatter =
+            SourceFormatter::new().with_external_services(Some(self.external_services.clone()));
 
         let (formatter, client_message) = ServerFormatter::new(
             root_path.to_path_buf(),
             source_formatter,
+            num_of_threads,
             JsConfigLoaderCb::clone(&self.js_config_loader),
             explicit_config_path,
             use_nested_config,
@@ -110,6 +112,8 @@ impl ToolBuilder for ServerFormatterBuilder {
 pub struct ServerFormatter {
     root_path: PathBuf,
     source_formatter: SourceFormatter,
+    /// Pool of allocators. Each document is formatted in an allocator from the pool.
+    allocator_pool: AllocatorPool,
     js_config_loader: JsConfigLoaderCb,
     /// Explicit `fmt.configPath` from LSP settings.
     /// When set, all files use this single config.
@@ -278,6 +282,7 @@ impl ServerFormatter {
     pub fn new(
         root_path: PathBuf,
         source_formatter: SourceFormatter,
+        num_of_threads: usize,
         js_config_loader: JsConfigLoaderCb,
         explicit_config_path: Option<PathBuf>,
         use_nested_config: bool,
@@ -292,6 +297,7 @@ impl ServerFormatter {
             Self {
                 root_path,
                 source_formatter,
+                allocator_pool: AllocatorPool::new(num_of_threads),
                 js_config_loader,
                 explicit_config_path,
                 use_nested_config,
@@ -411,7 +417,11 @@ impl ServerFormatter {
         };
         debug!("plan = {plan:?}");
 
-        Ok(Some(tokio::task::block_in_place(|| self.source_formatter.format(source_text, plan))))
+        let allocator = self.allocator_pool.get();
+        let result = tokio::task::block_in_place(|| {
+            self.source_formatter.format(source_text, plan, &allocator)
+        });
+        Ok(Some(result))
     }
 
     fn format_file(&self, path: &Path, source_text: &str) -> Result<Option<FormatResult>, String> {
