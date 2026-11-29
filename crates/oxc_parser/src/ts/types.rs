@@ -626,7 +626,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Import
             | Kind::Asserts
             | Kind::NoSubstitutionTemplate
-            | Kind::TemplateHead => true,
+            | Kind::TemplateHead
+            | Kind::Await
+            | Kind::Yield => true,
             Kind::Function => !in_start_of_parameter,
             Kind::Minus => !in_start_of_parameter && self.lexer.peek_token().kind().is_number(),
             Kind::LParen => {
