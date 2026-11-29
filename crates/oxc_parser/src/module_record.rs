@@ -435,7 +435,6 @@ impl<'a> ModuleRecordBuilder<'a> {
             export_name: ExportExportName::Default(default_keyword_span),
             local_name,
             is_type: match &decl.declaration {
-                // An abstract class is still a runtime value.
                 ExportDefaultDeclarationKind::ClassDeclaration(class) => class.declare,
                 _ => decl.is_typescript_syntax(),
             },
