@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 199/199 (100.00%)
 Positive Passed: 199/199 (100.00%)
-Negative Passed: 340/340 (100.00%)
+Negative Passed: 341/341 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6189,6 +6189,14 @@ Negative Passed: 340/340 (100.00%)
  2 │ @d export type * from 'm';
    · ──
    ╰────
+
+  × `await` is only allowed within async functions and at the top levels of modules
+   ╭─[misc/fail/ts-enum-member-top-level-await.ts:2:21]
+ 1 │ declare const x: Promise<number>;
+ 2 │ export enum E { A = await x }
+   ·                     ─────
+   ╰────
+  help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × Expected function name
    ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:1:9]
