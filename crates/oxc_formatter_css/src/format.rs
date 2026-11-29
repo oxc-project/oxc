@@ -26,7 +26,7 @@ use crate::{
 /// so a single error is enough to bail out.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
 ) -> Result<Formatted<'a, CssFormatContext<'a>>, OxcDiagnostic> {
     // NOTE: this wrapper labels the run `PhysicalFile` with NO services:
@@ -51,7 +51,7 @@ pub fn format<'a>(
 /// Same as [`format()`].
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
 ) -> Result<Formatted<'a, CssFormatContext<'a>>, OxcDiagnostic> {
     // The envelope matrix has one decision input, the session's `InputKind`:
@@ -88,7 +88,7 @@ pub struct ParsedCss<'a> {
     pub stylesheet: Stylesheet<'a>,
     /// Sorted comments; oxc-css-parser keeps them out of the AST.
     pub comments: &'a [CssComment],
-    /// Normalized arena source every span indexes into.
+    /// Normalized source every span indexes into.
     source: &'a str,
     has_bom: bool,
     front_matter: Option<FrontMatter<'a>>,
@@ -105,7 +105,7 @@ pub struct ParsedCss<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
     root: CssRoot,
 ) -> Result<ParsedCss<'a>, OxcDiagnostic> {
@@ -141,7 +141,7 @@ pub fn parse_for_format<'a>(
 /// Same as [`format()`].
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: CssFormatOptions,
     embedded_in: Option<CssEmbeddedIn>,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
@@ -193,7 +193,7 @@ pub enum CssRoot {
     CssInJsTemplate,
 }
 
-/// Normalized arena source, its front matter (when present),
+/// Normalized source, its front matter (when present),
 /// and the copy the CSS parser actually sees
 /// (front matter blanked byte-preservingly so every span, comment, and source-gap scan aligns with `source`).
 struct PreparedSource<'a> {
@@ -202,14 +202,13 @@ struct PreparedSource<'a> {
     front_matter: Option<FrontMatter<'a>>,
 }
 
-fn prepare_source<'a>(allocator: &'a Allocator, source_text: &str) -> PreparedSource<'a> {
+fn prepare_source<'a>(allocator: &'a Allocator, source_text: &'a str) -> PreparedSource<'a> {
     // NOTE: Normalize line endings BEFORE parsing like Prettier, unlike other `oxc_formatter_xxx`.
     // For CSS formatter, the printer slices verbatim text from the source in many places.
     // (comments, progid, custom properties, ...etc)
     // And a raw `\r` reaching the core `text()` builder panics.
-    // Spans stay consistent because parse and print both use the normalized copy.
-    let normalized = oxc_formatter_core::normalize_newlines(source_text, ['\r']);
-    let source: &'a str = allocator.alloc_str(&normalized);
+    // Spans stay consistent because parse and print both use the normalized source.
+    let source = oxc_formatter_core::normalize_newlines_in(source_text, ['\r'], allocator);
 
     // Front matter is not CSS:
     // blank it out for the parser and keep the detection for the print side
@@ -230,7 +229,7 @@ fn prepare_source<'a>(allocator: &'a Allocator, source_text: &str) -> PreparedSo
 /// arrive here (physical entries split the whole BOM run, `FormatSession::dispatch`
 /// preserves BOM-headed embedded inputs), and this parser needs that guarantee:
 /// `oxc-css-parser` strips a leading `\u{feff}` from the source itself, which
-/// would desync every span from the arena copy the printer slices.
+/// would desync every span from the source the printer slices.
 fn parse_stylesheet<'a>(
     allocator: &'a Allocator,
     parse_source: &'a str,
