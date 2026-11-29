@@ -1036,10 +1036,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// reference otherwise accepts any identifier name, as in `let a: class`, but `A<class>`
     /// is not a type-argument list.
     fn parse_type_argument(&mut self) -> TSType<'a> {
-        if is_reserved_non_type_start(self.cur_kind()) {
+        if self.is_reserved_type_argument_start(self.cur_kind()) {
             return self.unexpected();
         }
         self.parse_ts_type()
+    }
+
+    /// Whether `kind` is a reserved word which cannot start a type argument here.
+    ///
+    /// TypeScript checks the first token before it leaves the `await` and `yield` contexts
+    /// for the type, so where they are reserved they rule out the list: `g<await>()`.
+    fn is_reserved_type_argument_start(&self, kind: Kind) -> bool {
+        is_reserved_non_type_start(kind)
+            || (kind == Kind::Await && self.ctx.has_await())
+            || (kind == Kind::Yield && self.ctx.has_yield())
     }
 
     /// Speculatively parse a `<T, U>` type-argument list in an expression
@@ -1192,7 +1202,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             && !matches!(first, Kind::Null | Kind::This | Kind::Str | Kind::True | Kind::False)
             && !first.is_number()
         {
-            return !is_reserved_non_type_start(first);
+            return !self.is_reserved_type_argument_start(first);
         }
         let mut next = self.lexer.next_token().kind();
         while is_name && next == Kind::Dot {
