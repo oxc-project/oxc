@@ -271,8 +271,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let expr = self.parse_expr();
         // Section 14.13 Labelled Statement
-        // Avoids lookahead for a labeled statement, which is on a hot path.
-        // Without `preserve_parens`, the identifier of `(x):` starts after the statement does.
+        // Avoids lookahead for a labeled statement, which is on a hot path
+        // Without `preserve_parens`, the identifier from `(x)` starts after the `(`.
         if let Expression::Identifier(ident) = &expr
             && ident.span.start == start
             && self.eat(Kind::Colon)
