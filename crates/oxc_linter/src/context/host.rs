@@ -14,7 +14,7 @@ use oxc_span::SourceType;
 use crate::{
     AllowWarnDeny, FrameworkFlags,
     config::{
-        LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings,
+        LintConfig, LintPlugins, OxlintEnv, OxlintGlobals, OxlintSettings, RuleFixMode,
         plugins::plugin_display_name,
     },
     disable_directives::{
@@ -425,7 +425,12 @@ impl<'a> ContextHost<'a> {
     }
 
     /// Creates a new [`LintContext`] for a specific rule.
-    pub fn spawn(self: Rc<Self>, rule: &RuleEnum, severity: AllowWarnDeny) -> LintContext<'a> {
+    pub fn spawn(
+        self: Rc<Self>,
+        rule: &RuleEnum,
+        severity: AllowWarnDeny,
+        fix_mode: Option<RuleFixMode>,
+    ) -> LintContext<'a> {
         let rule_name = rule.name();
         let plugin_name = rule.plugin_name();
 
@@ -437,6 +442,7 @@ impl<'a> ContextHost<'a> {
             #[cfg(debug_assertions)]
             current_rule_fix_capabilities: rule.fix(),
             severity: severity.into(),
+            fix_mode,
         }
     }
 
@@ -455,7 +461,7 @@ impl<'a> ContextHost<'a> {
             return;
         }
 
-        let ctx = self.spawn(rule, severity);
+        let ctx = self.spawn(rule, severity, None);
         if run_info.is_run_once_implemented() {
             rule.run_once::<false>(&ctx, None);
         }
@@ -479,6 +485,7 @@ impl<'a> ContextHost<'a> {
             #[cfg(debug_assertions)]
             current_rule_fix_capabilities: crate::rule::RuleFixMeta::None,
             severity: oxc_diagnostics::Severity::Warning,
+            fix_mode: None,
         }
     }
 

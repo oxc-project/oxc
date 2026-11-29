@@ -678,10 +678,34 @@ Example
       {
         "ignoreReadBeforeAssign": true
       }
-    ]
+    ],
+    "no-console": {
+      "severity": "warn",
+      "options": [
+        {
+          "allow": [
+            "error"
+          ]
+        }
+      ],
+      "fix": "none"
+    }
   }
 }
 ```
+
+A rule value is a severity, an array of a severity followed by options, or an object
+with `severity`, optional `options`, and optional `fix`. `fix` controls how the rule's
+fixes and suggestions are applied:
+
+- `"none"`: report the diagnostic, but emit no fix or suggestion.
+- `"safe"`: drop the dangerous flag, so a dangerous fix is applied with `--fix`
+and a dangerous suggestion with `--fix-suggestions`.
+- `"dangerous"`: add the dangerous flag, so fixes and suggestions are applied only
+with `--fix-dangerously`.
+
+An entry in `overrides` or a config that `extends` another replaces the whole
+rule entry, including `fix`.
 
 See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of
 rules.

@@ -101,14 +101,14 @@
       "markdownDescription": "Enabled built-in plugins for Oxlint.\nYou can view the list of available plugins on\n[the website](https://oxc.rs/docs/guide/usage/linter/plugins.html#supported-plugins).\n\nNOTE: Setting the `plugins` field will overwrite the base set of plugins.\nThe `plugins` array should reflect all of the plugins you want to use."
     },
     "rules": {
-      "description": "Example\n\n`.oxlintrc.json`\n\n```json\n{\n\"$schema\": \"./node_modules/oxlint/configuration_schema.json\",\n\"rules\": {\n\"eqeqeq\": \"warn\",\n\"import/no-cycle\": \"error\",\n\"prefer-const\": [\"error\", { \"ignoreReadBeforeAssign\": true }]\n}\n}\n```\n\nSee [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of\nrules.",
+      "description": "Example\n\n`.oxlintrc.json`\n\n```json\n{\n\"$schema\": \"./node_modules/oxlint/configuration_schema.json\",\n\"rules\": {\n\"eqeqeq\": \"warn\",\n\"import/no-cycle\": \"error\",\n\"prefer-const\": [\"error\", { \"ignoreReadBeforeAssign\": true }],\n\"no-console\": { \"severity\": \"warn\", \"options\": [{ \"allow\": [\"error\"] }], \"fix\": \"none\" }\n}\n}\n```\n\nA rule value is a severity, an array of a severity followed by options, or an object\nwith `severity`, optional `options`, and optional `fix`. `fix` controls how the rule's\nfixes and suggestions are applied:\n\n- `\"none\"`: report the diagnostic, but emit no fix or suggestion.\n- `\"safe\"`: drop the dangerous flag, so a dangerous fix is applied with `--fix`\nand a dangerous suggestion with `--fix-suggestions`.\n- `\"dangerous\"`: add the dangerous flag, so fixes and suggestions are applied only\nwith `--fix-dangerously`.\n\nAn entry in `overrides` or a config that `extends` another replaces the whole\nrule entry, including `fix`.\n\nSee [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of\nrules.",
       "default": {},
       "allOf": [
         {
           "$ref": "#/definitions/OxlintRules"
         }
       ],
-      "markdownDescription": "Example\n\n`.oxlintrc.json`\n\n```json\n{\n\"$schema\": \"./node_modules/oxlint/configuration_schema.json\",\n\"rules\": {\n\"eqeqeq\": \"warn\",\n\"import/no-cycle\": \"error\",\n\"prefer-const\": [\"error\", { \"ignoreReadBeforeAssign\": true }]\n}\n}\n```\n\nSee [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of\nrules."
+      "markdownDescription": "Example\n\n`.oxlintrc.json`\n\n```json\n{\n\"$schema\": \"./node_modules/oxlint/configuration_schema.json\",\n\"rules\": {\n\"eqeqeq\": \"warn\",\n\"import/no-cycle\": \"error\",\n\"prefer-const\": [\"error\", { \"ignoreReadBeforeAssign\": true }],\n\"no-console\": { \"severity\": \"warn\", \"options\": [{ \"allow\": [\"error\"] }], \"fix\": \"none\" }\n}\n}\n```\n\nA rule value is a severity, an array of a severity followed by options, or an object\nwith `severity`, optional `options`, and optional `fix`. `fix` controls how the rule's\nfixes and suggestions are applied:\n\n- `\"none\"`: report the diagnostic, but emit no fix or suggestion.\n- `\"safe\"`: drop the dangerous flag, so a dangerous fix is applied with `--fix`\nand a dangerous suggestion with `--fix-suggestions`.\n- `\"dangerous\"`: add the dangerous flag, so fixes and suggestions are applied only\nwith `--fix-dangerously`.\n\nAn entry in `overrides` or a config that `extends` another replaces the whole\nrule entry, including `fix`.\n\nSee [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of\nrules."
     },
     "settings": {
       "description": "Plugin-specific configuration for both built-in and custom plugins.\nThis includes settings for built-in plugins such as `react` and `jsdoc`\nas well as configuring settings for JS custom plugins loaded via `jsPlugins`.",
@@ -2260,6 +2260,9 @@
           ],
           "additionalItems": true,
           "minItems": 1
+        },
+        {
+          "$ref": "#/definitions/RuleConfigObject"
         }
       ]
     },
@@ -2284,6 +2287,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2304,6 +2310,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2327,6 +2336,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2353,6 +2365,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2373,6 +2388,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2393,6 +2411,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2419,6 +2440,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2439,6 +2463,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2468,6 +2495,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2524,6 +2554,9 @@
                   "minItems": 2
                 }
               ]
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2547,6 +2580,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2570,6 +2606,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2590,6 +2629,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2613,6 +2655,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2636,6 +2681,9 @@
               },
               "minItems": 1,
               "uniqueItems": true
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2656,6 +2704,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2679,6 +2730,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2699,6 +2753,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2761,6 +2818,9 @@
                   "minItems": 2
                 }
               ]
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2781,6 +2841,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2804,6 +2867,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2827,6 +2893,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2847,6 +2916,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2867,6 +2939,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2890,6 +2965,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2910,6 +2988,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2930,6 +3011,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2953,6 +3037,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -2973,6 +3060,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3011,6 +3101,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3031,6 +3124,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3057,6 +3153,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3080,6 +3179,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3106,6 +3208,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3126,6 +3231,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3146,6 +3254,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3166,6 +3277,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3186,6 +3300,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3221,6 +3338,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3256,6 +3376,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3285,6 +3408,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3308,6 +3434,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3328,6 +3457,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3348,6 +3480,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3413,6 +3548,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3436,6 +3574,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3465,6 +3606,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3488,6 +3632,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3514,6 +3661,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3558,6 +3708,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3581,6 +3734,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3604,6 +3760,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3636,6 +3795,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3656,6 +3818,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3679,6 +3844,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3699,6 +3867,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3719,6 +3890,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3739,6 +3913,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3762,6 +3939,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3794,6 +3974,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3829,6 +4012,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3855,6 +4041,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3875,6 +4064,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3895,6 +4087,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3915,6 +4110,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3944,6 +4142,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3967,6 +4168,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -3990,6 +4194,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4010,6 +4217,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4036,6 +4246,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4056,6 +4269,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4076,6 +4292,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4099,6 +4318,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4119,6 +4341,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4145,6 +4370,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4165,6 +4393,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4185,6 +4416,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4205,6 +4439,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4225,6 +4462,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4245,6 +4485,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4265,6 +4508,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4285,6 +4531,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4323,6 +4572,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4343,6 +4595,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4363,6 +4618,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4383,6 +4641,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4403,6 +4664,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4423,6 +4687,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4443,6 +4710,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4463,6 +4733,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4483,6 +4756,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4578,6 +4854,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4610,6 +4889,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4630,6 +4912,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4653,6 +4938,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4673,6 +4961,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4723,6 +5014,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4743,6 +5037,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4763,6 +5060,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4786,6 +5086,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4806,6 +5109,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4832,6 +5138,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4855,6 +5164,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4878,6 +5190,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4901,6 +5216,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4924,6 +5242,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4944,6 +5265,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4964,6 +5288,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -4990,6 +5317,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5013,6 +5343,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5033,6 +5366,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5053,6 +5389,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5079,6 +5418,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5111,6 +5453,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5131,6 +5476,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5151,6 +5499,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5201,6 +5552,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5221,6 +5575,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5241,6 +5598,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5267,6 +5627,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5290,6 +5653,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5308,6 +5674,9 @@
                 "$ref": "#/definitions/NoRestrictedGlobalsConfigEnum"
               },
               "minItems": 1
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5326,6 +5695,9 @@
                 "$ref": "#/definitions/NoRestrictedImportsConfigEnum"
               },
               "minItems": 1
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5344,6 +5716,9 @@
                 "$ref": "#/definitions/PropertyDetails"
               },
               "minItems": 1
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5364,6 +5739,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5387,6 +5765,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5410,6 +5791,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5433,6 +5817,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5453,6 +5840,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5491,6 +5881,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5514,6 +5907,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5537,6 +5933,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5557,6 +5956,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5580,6 +5982,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5603,6 +6008,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5623,6 +6031,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5643,6 +6054,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5669,6 +6083,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5689,6 +6106,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5721,6 +6141,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5747,6 +6170,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5767,6 +6193,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5793,6 +6222,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5813,6 +6245,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5836,6 +6271,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5859,6 +6297,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5882,6 +6323,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5905,6 +6349,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5931,6 +6378,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5951,6 +6401,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5971,6 +6424,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -5994,6 +6450,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6014,6 +6473,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6034,6 +6496,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6105,6 +6570,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6125,6 +6593,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6148,6 +6619,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6168,6 +6642,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6188,6 +6665,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6220,6 +6700,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6240,6 +6723,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6263,6 +6749,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6298,6 +6787,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6318,6 +6810,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6347,6 +6842,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6367,6 +6865,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6390,6 +6891,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6410,6 +6914,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6439,6 +6946,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6462,6 +6972,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6482,6 +6995,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6505,6 +7021,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6528,6 +7047,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6551,6 +7073,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6571,6 +7096,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6591,6 +7119,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6611,6 +7142,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6631,6 +7165,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6651,6 +7188,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6671,6 +7211,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6691,6 +7234,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6711,6 +7257,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6734,6 +7283,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6757,6 +7309,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6777,6 +7332,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6797,6 +7355,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6820,6 +7381,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6843,6 +7407,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6881,6 +7448,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6901,6 +7471,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6921,6 +7494,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6941,6 +7517,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6961,6 +7540,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -6981,6 +7563,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7001,6 +7586,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7030,6 +7618,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7073,6 +7664,9 @@
                   "minItems": 2
                 }
               ]
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7093,6 +7687,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7116,6 +7713,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7136,6 +7736,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7159,6 +7762,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7200,6 +7806,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7220,6 +7829,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7249,6 +7861,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7287,6 +7902,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7313,6 +7931,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7333,6 +7954,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7353,6 +7977,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7373,6 +8000,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7393,6 +8023,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7413,6 +8046,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7433,6 +8069,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7474,6 +8113,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7500,6 +8142,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7523,6 +8168,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7564,6 +8212,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7587,6 +8238,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7610,6 +8264,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7630,6 +8287,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7656,6 +8316,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7676,6 +8339,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7696,6 +8362,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7722,6 +8391,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7742,6 +8414,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7762,6 +8437,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7782,6 +8460,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7802,6 +8483,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7822,6 +8506,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7842,6 +8529,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7862,6 +8552,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7882,6 +8575,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7902,6 +8598,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7922,6 +8621,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7942,6 +8644,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7962,6 +8667,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -7985,6 +8693,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8008,6 +8719,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8028,6 +8742,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8051,6 +8768,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8074,6 +8794,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8094,6 +8817,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8114,6 +8840,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8137,6 +8866,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8157,6 +8889,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8189,6 +8924,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8209,6 +8947,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8229,6 +8970,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8252,6 +8996,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8272,6 +9019,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8295,6 +9045,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8327,6 +9080,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8347,6 +9103,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8367,6 +9126,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8387,6 +9149,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8407,6 +9172,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8439,6 +9207,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8492,6 +9263,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8536,6 +9310,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8556,6 +9333,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8594,6 +9374,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8617,6 +9400,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8637,6 +9423,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8657,6 +9446,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8677,6 +9469,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8697,6 +9492,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8726,6 +9524,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8749,6 +9550,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8772,6 +9576,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8795,6 +9602,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8815,6 +9625,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8835,6 +9648,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8855,6 +9671,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8875,6 +9694,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8895,6 +9717,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8915,6 +9740,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8935,6 +9763,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8955,6 +9786,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8978,6 +9812,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -8998,6 +9835,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9030,6 +9870,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9065,6 +9908,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9085,6 +9931,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9108,6 +9957,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9128,6 +9980,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9172,6 +10027,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9192,6 +10050,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9212,6 +10073,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9259,6 +10123,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9309,6 +10176,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9347,6 +10217,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9400,6 +10273,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9426,6 +10302,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9452,6 +10331,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9490,6 +10372,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9546,6 +10431,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9608,6 +10496,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9628,6 +10519,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9654,6 +10548,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9689,6 +10586,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9727,6 +10627,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9747,6 +10650,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9773,6 +10679,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9808,6 +10717,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9831,6 +10743,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9854,6 +10769,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9874,6 +10792,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9897,6 +10818,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9917,6 +10841,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9937,6 +10864,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9957,6 +10887,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -9977,6 +10910,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10000,6 +10936,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10020,6 +10959,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10064,6 +11006,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10096,6 +11041,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10119,6 +11067,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10139,6 +11090,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10159,6 +11113,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10236,6 +11193,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10268,6 +11228,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10291,6 +11254,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10317,6 +11283,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10373,6 +11342,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10396,6 +11368,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10422,6 +11397,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10445,6 +11423,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10474,6 +11455,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10494,6 +11478,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10514,6 +11501,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10534,6 +11524,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10554,6 +11547,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10574,6 +11570,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10597,6 +11596,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10632,6 +11634,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10658,6 +11663,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10696,6 +11704,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10716,6 +11727,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10736,6 +11750,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10774,6 +11791,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10800,6 +11820,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10835,6 +11858,9 @@
               ],
               "maxItems": 2,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         },
@@ -10873,6 +11899,9 @@
               ],
               "maxItems": 3,
               "minItems": 2
+            },
+            {
+              "$ref": "#/definitions/RuleConfigObject"
             }
           ]
         }
@@ -19185,6 +20214,51 @@
       },
       "additionalProperties": false
     },
+    "RuleConfigObject": {
+      "description": "Object form of a rule configuration.\n\n```json\n{ \"severity\": \"error\", \"options\": [{ \"allow\": [\"warn\"] }], \"fix\": \"none\" }\n```",
+      "type": "object",
+      "required": [
+        "severity"
+      ],
+      "properties": {
+        "fix": {
+          "description": "How the rule's fixes and suggestions are classified. If omitted, the rule\ndecides.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RuleFixMode"
+            }
+          ],
+          "markdownDescription": "How the rule's fixes and suggestions are classified. If omitted, the rule\ndecides."
+        },
+        "options": {
+          "description": "Options passed to the rule, same as the elements after the severity in the\narray form.",
+          "type": "array",
+          "items": true,
+          "markdownDescription": "Options passed to the rule, same as the elements after the severity in the\narray form."
+        },
+        "severity": {
+          "description": "Severity of the rule.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AllowWarnDeny"
+            }
+          ],
+          "markdownDescription": "Severity of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "markdownDescription": "Object form of a rule configuration.\n\n```json\n{ \"severity\": \"error\", \"options\": [{ \"allow\": [\"warn\"] }], \"fix\": \"none\" }\n```"
+    },
+    "RuleFixMode": {
+      "description": "How a rule's fixes and suggestions are classified.\n\n- `\"none\"`: report the diagnostic, but emit no fix or suggestion.\n- `\"safe\"`: drop the dangerous flag, so a dangerous fix is applied with `--fix`\nand a dangerous suggestion with `--fix-suggestions`.\n- `\"dangerous\"`: add the dangerous flag, so fixes and suggestions are applied only\nwith `--fix-dangerously`.",
+      "type": "string",
+      "enum": [
+        "none",
+        "safe",
+        "dangerous"
+      ],
+      "markdownDescription": "How a rule's fixes and suggestions are classified.\n\n- `\"none\"`: report the diagnostic, but emit no fix or suggestion.\n- `\"safe\"`: drop the dangerous flag, so a dangerous fix is applied with `--fix`\nand a dangerous suggestion with `--fix-suggestions`.\n- `\"dangerous\"`: add the dangerous flag, so fixes and suggestions are applied only\nwith `--fix-dangerously`."
+    },
     "RuleNoConfig": {
       "anyOf": [
         {
@@ -19200,8 +20274,40 @@
           "additionalItems": false,
           "maxItems": 1,
           "minItems": 1
+        },
+        {
+          "$ref": "#/definitions/RuleNoConfigObject"
         }
       ]
+    },
+    "RuleNoConfigObject": {
+      "description": "Object form of a rule configuration, for a rule without options.\n\n```json\n{ \"severity\": \"error\", \"fix\": \"none\" }\n```",
+      "type": "object",
+      "required": [
+        "severity"
+      ],
+      "properties": {
+        "fix": {
+          "description": "How the rule's fixes and suggestions are classified. If omitted, the rule\ndecides.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RuleFixMode"
+            }
+          ],
+          "markdownDescription": "How the rule's fixes and suggestions are classified. If omitted, the rule\ndecides."
+        },
+        "severity": {
+          "description": "Severity of the rule.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AllowWarnDeny"
+            }
+          ],
+          "markdownDescription": "Severity of the rule."
+        }
+      },
+      "additionalProperties": false,
+      "markdownDescription": "Object form of a rule configuration, for a rule without options.\n\n```json\n{ \"severity\": \"error\", \"fix\": \"none\" }\n```"
     },
     "SelfClosingComp": {
       "type": "object",

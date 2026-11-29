@@ -15,7 +15,7 @@ use oxc_span::Span;
 use crate::rule::RuleFixMeta;
 use crate::{
     FrameworkFlags, ModuleRecord, OxlintEnv, OxlintGlobals, OxlintSettings, WEBSITE_BASE_RULES_URL,
-    config::GlobalValue,
+    config::{GlobalValue, RuleFixMode},
     disable_directives::DisableDirectives,
     fixer::{Fix, FixKind, Message, PossibleFixes, RuleFix, RuleFixer},
     frameworks::FrameworkOptions,
@@ -60,6 +60,8 @@ pub struct LintContext<'a> {
     /// }
     /// ```
     severity: Severity,
+    /// User override for how this rule's fixes are classified, from the rule's `fix` setting.
+    fix_mode: Option<RuleFixMode>,
 }
 
 impl<'a> Deref for LintContext<'a> {
@@ -461,8 +463,9 @@ impl<'a> LintContext<'a> {
                     rule_fix.kind()
                 );
 
-                if self.parent.fix.can_apply(rule_fix.kind()) && !rule_fix.is_empty() {
-                    Some(rule_fix.into_fix(self.source_text()))
+                let kind = self.effective_fix_kind(rule_fix.kind());
+                if kind.is_some() && self.parent.fix.can_apply(kind) && !rule_fix.is_empty() {
+                    Some(rule_fix.into_fix(self.source_text()).with_kind(kind))
                 } else {
                     None
                 }
@@ -516,8 +519,9 @@ impl<'a> LintContext<'a> {
             _ => diagnostic,
         };
 
-        if self.parent.fix.can_apply(rule_fix.kind()) && !rule_fix.is_empty() {
-            let fix = rule_fix.into_fix(self.source_text());
+        let kind = self.effective_fix_kind(rule_fix.kind());
+        if kind.is_some() && self.parent.fix.can_apply(kind) && !rule_fix.is_empty() {
+            let fix = rule_fix.into_fix(self.source_text()).with_kind(kind);
             #[cfg(debug_assertions)]
             {
                 if fix.span.size() > 1 {
@@ -536,6 +540,11 @@ impl<'a> LintContext<'a> {
         } else {
             (diagnostic, None)
         }
+    }
+
+    /// The kind of a fix the current rule emits, after the rule's `fix` setting is applied.
+    fn effective_fix_kind(&self, kind: FixKind) -> FixKind {
+        self.fix_mode.map_or(kind, |mode| mode.apply(kind))
     }
 
     /// Framework flags, indicating front-end frameworks that might be in use.

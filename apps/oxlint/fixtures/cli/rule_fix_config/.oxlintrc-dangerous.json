@@ -1,0 +1,6 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": {
+    "prefer-exponentiation-operator": { "severity": "warn", "fix": "dangerous" }
+  }
+}
