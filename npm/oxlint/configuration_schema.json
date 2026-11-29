@@ -2273,7 +2273,7 @@
         "accessor-pairs": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2296,7 +2296,7 @@
         "array-callback-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2319,7 +2319,7 @@
         "arrow-body-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2348,7 +2348,7 @@
         "capitalized-comments": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2374,7 +2374,7 @@
         "class-methods-use-this": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2397,7 +2397,7 @@
         "complexity": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2423,7 +2423,7 @@
         "curly": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2449,7 +2449,7 @@
         "default-case": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2478,7 +2478,7 @@
         "eqeqeq": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2507,7 +2507,7 @@
         "func-name-matching": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "anyOf": [
@@ -2563,7 +2563,7 @@
         "func-names": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2589,7 +2589,7 @@
         "func-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2615,7 +2615,7 @@
         "getter-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2638,7 +2638,7 @@
         "grouped-accessor-pairs": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2667,7 +2667,7 @@
         "id-denylist": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2690,7 +2690,7 @@
         "id-length": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2713,7 +2713,7 @@
         "id-match": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2739,7 +2739,7 @@
         "import/consistent-type-specifier-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2771,7 +2771,7 @@
         "import/extensions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "anyOf": [
@@ -2827,7 +2827,7 @@
         "import/first": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2853,7 +2853,7 @@
         "import/max-dependencies": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2879,7 +2879,7 @@
         "import/namespace": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2902,7 +2902,7 @@
         "import/newline-after-import": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2925,7 +2925,7 @@
         "import/no-absolute-path": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2951,7 +2951,7 @@
         "import/no-anonymous-default-export": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2974,7 +2974,7 @@
         "import/no-commonjs": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -2997,7 +2997,7 @@
         "import/no-cycle": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3023,7 +3023,7 @@
         "import/no-duplicates": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3046,7 +3046,7 @@
         "import/no-dynamic-require": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3087,7 +3087,7 @@
         "import/no-namespace": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3110,7 +3110,7 @@
         "import/no-nodejs-modules": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3139,7 +3139,7 @@
         "import/no-unassigned-import": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3165,7 +3165,7 @@
         "import/prefer-default-export": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3191,7 +3191,7 @@
         "init-declarations": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3217,7 +3217,7 @@
         "jest/consistent-test-it": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3240,7 +3240,7 @@
         "jest/expect-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3263,7 +3263,7 @@
         "jest/max-expects": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3286,7 +3286,7 @@
         "jest/max-nested-describe": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3324,7 +3324,7 @@
         "jest/no-deprecated-functions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3362,7 +3362,7 @@
         "jest/no-hooks": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3394,7 +3394,7 @@
         "jest/no-large-snapshots": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3420,7 +3420,7 @@
         "jest/no-restricted-jest-methods": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3443,7 +3443,7 @@
         "jest/no-restricted-matchers": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3466,7 +3466,7 @@
         "jest/no-standalone-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3534,7 +3534,7 @@
         "jest/prefer-ending-with-an-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3560,7 +3560,7 @@
         "jest/prefer-expect-assertions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3592,7 +3592,7 @@
         "jest/prefer-importing-jest-globals": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3618,7 +3618,7 @@
         "jest/prefer-lowercase-title": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3647,7 +3647,7 @@
         "jest/prefer-snapshot-hint": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3694,7 +3694,7 @@
         "jest/require-hook": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3720,7 +3720,7 @@
         "jest/require-top-level-describe": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3746,7 +3746,7 @@
         "jest/valid-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3781,7 +3781,7 @@
         "jsdoc/check-tag-names": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3804,7 +3804,7 @@
         "jsdoc/empty-tags": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3830,7 +3830,7 @@
         "jsdoc/no-blank-blocks": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3853,7 +3853,7 @@
         "jsdoc/no-defaults": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3876,7 +3876,7 @@
         "jsdoc/require-param": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3899,7 +3899,7 @@
         "jsdoc/require-param-description": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3925,7 +3925,7 @@
         "jsdoc/require-param-type": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3960,7 +3960,7 @@
         "jsdoc/require-returns": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -3998,7 +3998,7 @@
         "jsdoc/require-yields": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4027,7 +4027,7 @@
         "jsx-a11y/alt-text": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4050,7 +4050,7 @@
         "jsx-a11y/anchor-ambiguous-text": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4073,7 +4073,7 @@
         "jsx-a11y/anchor-has-content": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4096,7 +4096,7 @@
         "jsx-a11y/anchor-is-valid": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4128,7 +4128,7 @@
         "jsx-a11y/aria-role": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4154,7 +4154,7 @@
         "jsx-a11y/autocomplete-valid": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4180,7 +4180,7 @@
         "jsx-a11y/control-has-associated-label": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4203,7 +4203,7 @@
         "jsx-a11y/heading-has-content": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4232,7 +4232,7 @@
         "jsx-a11y/img-redundant-alt": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4255,7 +4255,7 @@
         "jsx-a11y/interactive-supports-focus": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4278,7 +4278,7 @@
         "jsx-a11y/label-has-associated-control": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4304,7 +4304,7 @@
         "jsx-a11y/media-has-caption": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4327,7 +4327,7 @@
         "jsx-a11y/mouse-events-have-key-events": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4356,7 +4356,7 @@
         "jsx-a11y/no-autofocus": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4379,7 +4379,7 @@
         "jsx-a11y/no-distracting-elements": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4402,7 +4402,7 @@
         "jsx-a11y/no-interactive-element-to-noninteractive-role": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4425,7 +4425,7 @@
         "jsx-a11y/no-noninteractive-element-interactions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4448,7 +4448,7 @@
         "jsx-a11y/no-noninteractive-element-to-interactive-role": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4471,7 +4471,7 @@
         "jsx-a11y/no-noninteractive-tabindex": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4494,7 +4494,7 @@
         "jsx-a11y/no-redundant-roles": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4517,7 +4517,7 @@
         "jsx-a11y/no-static-element-interactions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4555,7 +4555,7 @@
         "logical-assignment-operators": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4581,7 +4581,7 @@
         "max-classes-per-file": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4604,7 +4604,7 @@
         "max-depth": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4627,7 +4627,7 @@
         "max-lines": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4650,7 +4650,7 @@
         "max-lines-per-function": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4673,7 +4673,7 @@
         "max-nested-callbacks": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4696,7 +4696,7 @@
         "max-params": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4719,7 +4719,7 @@
         "max-statements": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4742,7 +4742,7 @@
         "new-cap": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4840,7 +4840,7 @@
         "no-bitwise": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4875,7 +4875,7 @@
         "no-cond-assign": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4898,7 +4898,7 @@
         "no-console": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4924,7 +4924,7 @@
         "no-constant-binary-expression": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -4947,7 +4947,7 @@
         "no-constant-condition": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5000,7 +5000,7 @@
         "no-duplicate-imports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5023,7 +5023,7 @@
         "no-else-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5046,7 +5046,7 @@
         "no-empty": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5072,7 +5072,7 @@
         "no-empty-function": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5095,7 +5095,7 @@
         "no-empty-pattern": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5124,7 +5124,7 @@
         "no-eval": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5150,7 +5150,7 @@
         "no-extend-native": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5176,7 +5176,7 @@
         "no-extra-boolean-cast": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5202,7 +5202,7 @@
         "no-fallthrough": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5228,7 +5228,7 @@
         "no-global-assign": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5251,7 +5251,7 @@
         "no-implicit-coercion": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5274,7 +5274,7 @@
         "no-implicit-globals": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5303,7 +5303,7 @@
         "no-inline-comments": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5326,7 +5326,7 @@
         "no-inner-declarations": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5352,7 +5352,7 @@
         "no-invalid-regexp": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5375,7 +5375,7 @@
         "no-irregular-whitespace": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5404,7 +5404,7 @@
         "no-labels": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5439,7 +5439,7 @@
         "no-magic-numbers": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5462,7 +5462,7 @@
         "no-misleading-character-class": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5485,7 +5485,7 @@
         "no-multi-assign": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5538,7 +5538,7 @@
         "no-param-reassign": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5561,7 +5561,7 @@
         "no-plusplus": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5584,7 +5584,7 @@
         "no-promise-executor-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5613,7 +5613,7 @@
         "no-redeclare": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5639,7 +5639,7 @@
         "no-restricted-exports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5662,7 +5662,7 @@
         "no-restricted-globals": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "items": [
@@ -5683,7 +5683,7 @@
         "no-restricted-imports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "items": [
@@ -5704,7 +5704,7 @@
         "no-restricted-properties": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "items": [
@@ -5725,7 +5725,7 @@
         "no-return-assign": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5751,7 +5751,7 @@
         "no-self-assign": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5777,7 +5777,7 @@
         "no-sequences": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5803,7 +5803,7 @@
         "no-shadow": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5826,7 +5826,7 @@
         "no-shadow-restricted-names": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5867,7 +5867,7 @@
         "no-undef": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5893,7 +5893,7 @@
         "no-underscore-dangle": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5919,7 +5919,7 @@
         "no-unmodified-loop-condition": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5942,7 +5942,7 @@
         "no-unneeded-ternary": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5968,7 +5968,7 @@
         "no-unreachable-loop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -5994,7 +5994,7 @@
         "no-unsafe-negation": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6017,7 +6017,7 @@
         "no-unsafe-optional-chaining": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6040,7 +6040,7 @@
         "no-unused-expressions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6069,7 +6069,7 @@
         "no-unused-vars": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6092,7 +6092,7 @@
         "no-use-before-define": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6127,7 +6127,7 @@
         "no-useless-computed-key": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6156,7 +6156,7 @@
         "no-useless-escape": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6179,7 +6179,7 @@
         "no-useless-rename": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6208,7 +6208,7 @@
         "no-void": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6231,7 +6231,7 @@
         "no-warning-comments": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6257,7 +6257,7 @@
         "node/callback-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6280,7 +6280,7 @@
         "node/exports-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6309,7 +6309,7 @@
         "node/handle-callback-err": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6335,7 +6335,7 @@
         "node/no-mixed-requires": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6364,7 +6364,7 @@
         "node/no-process-env": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6387,7 +6387,7 @@
         "node/no-sync": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6410,7 +6410,7 @@
         "node/no-top-level-await": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6433,7 +6433,7 @@
         "object-shorthand": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6459,7 +6459,7 @@
         "one-var": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6482,7 +6482,7 @@
         "operator-assignment": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6556,7 +6556,7 @@
         "oxc/no-async-endpoint-handlers": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6579,7 +6579,7 @@
         "oxc/no-barrel-file": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6605,7 +6605,7 @@
         "oxc/no-map-spread": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6628,7 +6628,7 @@
         "oxc/no-optional-chaining": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6651,7 +6651,7 @@
         "oxc/no-rest-spread-properties": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6686,7 +6686,7 @@
         "prefer-arrow-callback": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6709,7 +6709,7 @@
         "prefer-const": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6732,7 +6732,7 @@
         "prefer-destructuring": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6773,7 +6773,7 @@
         "prefer-promise-reject-errors": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6796,7 +6796,7 @@
         "prefer-regex-literals": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6828,7 +6828,7 @@
         "preserve-caught-error": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6851,7 +6851,7 @@
         "promise/always-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6877,7 +6877,7 @@
         "promise/catch-or-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6900,7 +6900,7 @@
         "promise/no-callback-in-promise": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6932,7 +6932,7 @@
         "promise/no-promise-in-callback": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6958,7 +6958,7 @@
         "promise/no-return-wrap": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -6981,7 +6981,7 @@
         "promise/param-names": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7007,7 +7007,7 @@
         "promise/prefer-await-to-then": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7033,7 +7033,7 @@
         "promise/spec-only": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7059,7 +7059,7 @@
         "radix": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7082,7 +7082,7 @@
         "react-perf/jsx-no-jsx-as-prop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7105,7 +7105,7 @@
         "react-perf/jsx-no-new-array-as-prop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7128,7 +7128,7 @@
         "react-perf/jsx-no-new-function-as-prop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7151,7 +7151,7 @@
         "react-perf/jsx-no-new-object-as-prop": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7174,7 +7174,7 @@
         "react/button-has-type": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7197,7 +7197,7 @@
         "react/capitalized-calls": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7220,7 +7220,7 @@
         "react/checked-requires-onchange-or-readonly": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7243,7 +7243,7 @@
         "react/display-name": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7269,7 +7269,7 @@
         "react/exhaustive-deps": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7295,7 +7295,7 @@
         "react/forbid-component-props": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7318,7 +7318,7 @@
         "react/forbid-dom-props": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7341,7 +7341,7 @@
         "react/forbid-elements": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7367,7 +7367,7 @@
         "react/function-component-definition": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7393,7 +7393,7 @@
         "react/hook-use-state": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7431,7 +7431,7 @@
         "react/jsx-boolean-value": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7457,7 +7457,7 @@
         "react/jsx-curly-brace-presence": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7480,7 +7480,7 @@
         "react/jsx-filename-extension": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7503,7 +7503,7 @@
         "react/jsx-fragments": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7526,7 +7526,7 @@
         "react/jsx-handler-names": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7549,7 +7549,7 @@
         "react/jsx-key": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7572,7 +7572,7 @@
         "react/jsx-max-depth": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7604,7 +7604,7 @@
         "react/jsx-no-literals": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7627,7 +7627,7 @@
         "react/jsx-no-script-url": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "anyOf": [
@@ -7673,7 +7673,7 @@
         "react/jsx-no-target-blank": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7699,7 +7699,7 @@
         "react/jsx-no-useless-fragment": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7722,7 +7722,7 @@
         "react/jsx-pascal-case": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7748,7 +7748,7 @@
         "react/jsx-props-no-spreading": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7792,7 +7792,7 @@
         "react/no-did-mount-set-state": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7815,7 +7815,7 @@
         "react/no-did-update-set-state": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7847,7 +7847,7 @@
         "react/no-multi-comp": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7888,7 +7888,7 @@
         "react/no-string-refs": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7917,7 +7917,7 @@
         "react/no-unknown-property": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7940,7 +7940,7 @@
         "react/no-unsafe": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7963,7 +7963,7 @@
         "react/no-unstable-nested-components": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -7986,7 +7986,7 @@
         "react/no-will-update-set-state": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8009,7 +8009,7 @@
         "react/only-export-components": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8032,7 +8032,7 @@
         "react/prefer-es6-class": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8055,7 +8055,7 @@
         "react/prefer-function-component": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8099,7 +8099,7 @@
         "react/self-closing-comp": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8128,7 +8128,7 @@
         "react/state-in-constructor": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8154,7 +8154,7 @@
         "react/style-prop-object": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8198,7 +8198,7 @@
         "require-unicode-regexp": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8224,7 +8224,7 @@
         "sort-imports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8247,7 +8247,7 @@
         "sort-keys": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8273,7 +8273,7 @@
         "sort-vars": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8302,7 +8302,7 @@
         "typescript/array-type": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8325,7 +8325,7 @@
         "typescript/await-thenable": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8348,7 +8348,7 @@
         "typescript/ban-ts-comment": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8377,7 +8377,7 @@
         "typescript/class-literal-property-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8400,7 +8400,7 @@
         "typescript/consistent-generic-constructors": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8423,7 +8423,7 @@
         "typescript/consistent-indexed-object-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8446,7 +8446,7 @@
         "typescript/consistent-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8469,7 +8469,7 @@
         "typescript/consistent-type-assertions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8492,7 +8492,7 @@
         "typescript/consistent-type-definitions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8515,7 +8515,7 @@
         "typescript/consistent-type-exports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8538,7 +8538,7 @@
         "typescript/consistent-type-imports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8561,7 +8561,7 @@
         "typescript/dot-notation": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8584,7 +8584,7 @@
         "typescript/explicit-function-return-type": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8607,7 +8607,7 @@
         "typescript/explicit-member-accessibility": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8630,7 +8630,7 @@
         "typescript/explicit-module-boundary-types": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8653,7 +8653,7 @@
         "typescript/method-signature-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8679,7 +8679,7 @@
         "typescript/no-base-to-string": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8705,7 +8705,7 @@
         "typescript/no-confusing-void-expression": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8728,7 +8728,7 @@
         "typescript/no-deprecated": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8754,7 +8754,7 @@
         "typescript/no-duplicate-type-constituents": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8780,7 +8780,7 @@
         "typescript/no-empty-interface": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8803,7 +8803,7 @@
         "typescript/no-empty-object-type": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8826,7 +8826,7 @@
         "typescript/no-explicit-any": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8852,7 +8852,7 @@
         "typescript/no-extraneous-class": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8875,7 +8875,7 @@
         "typescript/no-floating-promises": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8910,7 +8910,7 @@
         "typescript/no-inferrable-types": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8933,7 +8933,7 @@
         "typescript/no-invalid-void-type": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8956,7 +8956,7 @@
         "typescript/no-meaningless-void-operator": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -8982,7 +8982,7 @@
         "typescript/no-misused-promises": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9005,7 +9005,7 @@
         "typescript/no-misused-spread": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9031,7 +9031,7 @@
         "typescript/no-namespace": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9066,7 +9066,7 @@
         "typescript/no-require-imports": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9089,7 +9089,7 @@
         "typescript/no-restricted-types": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9112,7 +9112,7 @@
         "typescript/no-this-alias": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9135,7 +9135,7 @@
         "typescript/no-unnecessary-boolean-literal-compare": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9158,7 +9158,7 @@
         "typescript/no-unnecessary-condition": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9193,7 +9193,7 @@
         "typescript/no-unnecessary-type-assertion": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9249,7 +9249,7 @@
         "typescript/no-unsafe-member-access": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9296,7 +9296,7 @@
         "typescript/only-throw-error": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9319,7 +9319,7 @@
         "typescript/parameter-properties": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9360,7 +9360,7 @@
         "typescript/prefer-literal-enum-member": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9386,7 +9386,7 @@
         "typescript/prefer-nullish-coalescing": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9409,7 +9409,7 @@
         "typescript/prefer-optional-chain": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9432,7 +9432,7 @@
         "typescript/prefer-promise-reject-errors": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9455,7 +9455,7 @@
         "typescript/prefer-readonly": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9478,7 +9478,7 @@
         "typescript/prefer-readonly-parameter-types": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9510,7 +9510,7 @@
         "typescript/prefer-string-starts-ends-with": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9536,7 +9536,7 @@
         "typescript/promise-function-async": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9562,7 +9562,7 @@
         "typescript/require-array-sort-compare": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9588,7 +9588,7 @@
         "typescript/restrict-plus-operands": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9611,7 +9611,7 @@
         "typescript/restrict-template-expressions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9634,7 +9634,7 @@
         "typescript/return-await": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9657,7 +9657,7 @@
         "typescript/strict-boolean-expressions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9680,7 +9680,7 @@
         "typescript/strict-void-return": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9703,7 +9703,7 @@
         "typescript/switch-exhaustiveness-check": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9726,7 +9726,7 @@
         "typescript/triple-slash-reference": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9749,7 +9749,7 @@
         "typescript/unbound-method": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9772,7 +9772,7 @@
         "typescript/unified-signatures": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9798,7 +9798,7 @@
         "unicode-bom": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9821,7 +9821,7 @@
         "unicorn/catch-error-name": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9856,7 +9856,7 @@
         "unicorn/consistent-function-scoping": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9894,7 +9894,7 @@
         "unicorn/explicit-length-check": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9917,7 +9917,7 @@
         "unicorn/explicit-timer-delay": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9943,7 +9943,7 @@
         "unicorn/import-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -9966,7 +9966,7 @@
         "unicorn/max-nested-calls": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10013,7 +10013,7 @@
         "unicorn/no-array-reduce": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10036,7 +10036,7 @@
         "unicorn/no-array-reverse": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10059,7 +10059,7 @@
         "unicorn/no-array-sort": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10109,7 +10109,7 @@
         "unicorn/no-instanceof-builtins": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10162,7 +10162,7 @@
         "unicorn/no-null": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10203,7 +10203,7 @@
         "unicorn/no-typeof-undefined": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10259,7 +10259,7 @@
         "unicorn/no-useless-promise-resolve-reject": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10288,7 +10288,7 @@
         "unicorn/no-useless-undefined": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10317,7 +10317,7 @@
         "unicorn/numeric-separators-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10358,7 +10358,7 @@
         "unicorn/prefer-at": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10417,7 +10417,7 @@
         "unicorn/prefer-export-from": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10482,7 +10482,7 @@
         "unicorn/prefer-number-properties": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10505,7 +10505,7 @@
         "unicorn/prefer-object-from-entries": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10534,7 +10534,7 @@
         "unicorn/prefer-query-selector": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10572,7 +10572,7 @@
         "unicorn/prefer-single-call": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10613,7 +10613,7 @@
         "unicorn/prefer-structured-clone": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10636,7 +10636,7 @@
         "unicorn/prefer-ternary": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10665,7 +10665,7 @@
         "unicorn/relative-url-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10703,7 +10703,7 @@
         "unicorn/switch-case-braces": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10729,7 +10729,7 @@
         "unicorn/text-encoding-identifier-case": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10755,7 +10755,7 @@
         "use-isnan": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10778,7 +10778,7 @@
         "valid-typeof": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10804,7 +10804,7 @@
         "vitest/consistent-each-for": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10827,7 +10827,7 @@
         "vitest/consistent-test-filename": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10850,7 +10850,7 @@
         "vitest/consistent-test-it": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10873,7 +10873,7 @@
         "vitest/consistent-vitest-vi": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10896,7 +10896,7 @@
         "vitest/expect-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10922,7 +10922,7 @@
         "vitest/max-expects": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10945,7 +10945,7 @@
         "vitest/max-nested-describe": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -10992,7 +10992,7 @@
         "vitest/no-hooks": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11027,7 +11027,7 @@
         "vitest/no-large-snapshots": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11053,7 +11053,7 @@
         "vitest/no-restricted-matchers": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11076,7 +11076,7 @@
         "vitest/no-restricted-vi-methods": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11099,7 +11099,7 @@
         "vitest/no-standalone-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11179,7 +11179,7 @@
         "vitest/prefer-expect-assertions": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11214,7 +11214,7 @@
         "vitest/prefer-import-in-mock": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11240,7 +11240,7 @@
         "vitest/prefer-lowercase-title": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11269,7 +11269,7 @@
         "vitest/prefer-snapshot-hint": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11328,7 +11328,7 @@
         "vitest/require-hook": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11354,7 +11354,7 @@
         "vitest/require-mock-type-parameters": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11383,7 +11383,7 @@
         "vitest/require-top-level-describe": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11409,7 +11409,7 @@
         "vitest/valid-expect": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11441,7 +11441,7 @@
         "vue/component-definition-name-casing": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11464,7 +11464,7 @@
         "vue/define-emits-declaration": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11487,7 +11487,7 @@
         "vue/define-props-declaration": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11510,7 +11510,7 @@
         "vue/define-props-destructuring": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11533,7 +11533,7 @@
         "vue/max-props": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11556,7 +11556,7 @@
         "vue/next-tick-style": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11582,7 +11582,7 @@
         "vue/no-async-in-computed-properties": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11620,7 +11620,7 @@
         "vue/no-deprecated-model-definition": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11649,7 +11649,7 @@
         "vue/no-dupe-keys": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11690,7 +11690,7 @@
         "vue/no-reserved-component-names": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11713,7 +11713,7 @@
         "vue/no-reserved-keys": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11736,7 +11736,7 @@
         "vue/no-reserved-props": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11774,7 +11774,7 @@
         "vue/prop-name-casing": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11806,7 +11806,7 @@
         "vue/require-direct-export": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11844,7 +11844,7 @@
         "vue/return-in-computed-property": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -11882,7 +11882,7 @@
         "yoda": {
           "anyOf": [
             {
-              "$ref": "#/definitions/RuleToggle"
+              "$ref": "#/definitions/RuleNoConfig"
             },
             {
               "type": "array",
@@ -20308,24 +20308,6 @@
       },
       "additionalProperties": false,
       "markdownDescription": "Object form of a rule configuration, for a rule without options.\n\n```json\n{ \"severity\": \"error\", \"fix\": \"none\" }\n```"
-    },
-    "RuleToggle": {
-      "anyOf": [
-        {
-          "$ref": "#/definitions/AllowWarnDeny"
-        },
-        {
-          "type": "array",
-          "items": [
-            {
-              "$ref": "#/definitions/AllowWarnDeny"
-            }
-          ],
-          "additionalItems": false,
-          "maxItems": 1,
-          "minItems": 1
-        }
-      ]
     },
     "SelfClosingComp": {
       "type": "object",

@@ -406,14 +406,6 @@ impl JsonSchema for OxlintRules {
         #[expect(unused)]
         #[derive(Debug, Clone, JsonSchema)]
         #[serde(untagged)]
-        enum RuleToggle {
-            Toggle(AllowWarnDeny),
-            ToggleOnly(ToggleOnly),
-        }
-
-        #[expect(unused)]
-        #[derive(Debug, Clone, JsonSchema)]
-        #[serde(untagged)]
         enum RuleNoConfig {
             Toggle(AllowWarnDeny),
             ToggleOnly(ToggleOnly),
@@ -542,7 +534,7 @@ impl JsonSchema for OxlintRules {
                         SchemaObject {
                             subschemas: Some(Box::new(schemars::schema::SubschemaValidation {
                                 any_of: Some(vec![
-                                    r#gen.subschema_for::<RuleToggle>(),
+                                    r#gen.subschema_for::<RuleNoConfig>(),
                                     config_schema,
                                     r#gen.subschema_for::<RuleConfigObject>(),
                                 ]),
