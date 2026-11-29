@@ -1,7 +1,7 @@
 use oxc_allocator::ArenaStringBuilder;
 use oxc_ast::Comment;
 use oxc_formatter_core::{
-    Format, LINE_TERMINATORS, SourceText, SpanCursor,
+    Format, LineTerminators, SourceText, SpanCursor,
     builders::{
         block_indent, empty_line, expand_parent, group, hard_line_break, line_suffix, maybe_space,
         soft_block_indent, space, text,
@@ -359,7 +359,7 @@ impl<'a> Format<'a, JsonFormatContext<'a>> for FormatSuppressedNode {
         // The IR only supports `\n` as a line break. Normalize CRLF / CR / LS / PS to LF;
         // the printer will re-emit the configured `LineEnding` at the final stage.
         let raw = f.context().source_text().text_for(&self.0);
-        let normalized = normalize_newlines_in(raw, LINE_TERMINATORS, f.allocator());
+        let normalized = normalize_newlines_in(raw, LineTerminators, f.allocator());
         write!(f, text(normalized));
         // The verbatim text already includes inside-span comments;
         // advance the cursor so they aren't re-emitted as leading comments of a later node.

@@ -79,7 +79,7 @@
 //! 3. Preserves comment relationships and spacing
 //! 4. Advances cursor for processed comments
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_formatter_core::{LINE_TERMINATORS, SourceText, normalize_newlines_in};
+use oxc_formatter_core::{LineTerminators, SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
@@ -583,8 +583,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatCommentText<'_> {
                         }
                     }
                 } else {
-                    let normalized =
-                        normalize_newlines_in(content, LINE_TERMINATORS, f.allocator());
+                    let normalized = normalize_newlines_in(content, LineTerminators, f.allocator());
                     write!(f, [text(normalized)]);
                 }
             } else {
