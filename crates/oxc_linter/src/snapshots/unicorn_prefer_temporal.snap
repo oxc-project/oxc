@@ -282,6 +282,13 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Use the `Temporal` API to hold a date or a time.
 
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.now()`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ Date.now(track())
+   · ─────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
   ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date`
    ╭─[prefer_temporal.tsx:1:14]
  1 │ x instanceof Date

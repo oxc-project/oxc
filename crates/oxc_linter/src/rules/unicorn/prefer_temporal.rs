@@ -84,7 +84,7 @@ declare_oxc_lint!(
     /// const now = Temporal.Now.instant();
     /// const date = Temporal.PlainDate.from('2024-08-16');
     /// const christmas = Temporal.PlainDate.from({year: 2000, month: 12, day: 25});
-    /// const timestamp = Temporal.PlainDate.from('2024-08-16');
+    /// const timestamp = Temporal.Instant.from('2024-08-16T00:00:00Z').epochMilliseconds;
     /// ```
     ///
     /// ### Options
@@ -166,7 +166,8 @@ impl PreferTemporal {
                 let diagnostic = prefer_temporal_diagnostic(span, "Date.now()");
                 // `Date.now()` and `Temporal.Now.instant().epochMilliseconds` both return the
                 // epoch milliseconds as a number, so the replacement is exact.
-                if holds_comment(span, ctx) {
+                // Arguments are ignored by `Date.now()`, but dropping them would drop their side effects.
+                if holds_comment(span, ctx) || !call_expr.arguments.is_empty() {
                     ctx.diagnostic(diagnostic);
                 } else {
                     ctx.diagnostic_with_fix(diagnostic, |fixer| {
@@ -263,7 +264,7 @@ fn check_bare_reference<'a>(
     ident: &IdentifierReference<'a>,
     ctx: &LintContext<'a>,
 ) {
-    if ident.name != "Date" || !ctx.is_reference_to_global_variable(ident) {
+    if ident.name != "Date" || !is_unmodified_global(ident, ctx) {
         return;
     }
 
@@ -298,7 +299,7 @@ fn is_global_date<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
     let expr = expr.get_inner_expression();
 
     if let Expression::Identifier(ident) = expr {
-        return ident.name == "Date" && ctx.is_reference_to_global_variable(ident);
+        return ident.name == "Date" && is_unmodified_global(ident, ctx);
     }
 
     let Some(member_expr) = expr.as_member_expression() else {
@@ -308,7 +309,16 @@ fn is_global_date<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
         return false;
     };
     GLOBAL_OBJECT_NAMES.contains(&object.name.as_str())
+        && is_unmodified_global(object, ctx)
         && member_expr.static_property_name().is_some_and(|name| name == "Date")
+}
+
+/// A global that the code reassigns, such as a mocked `Date`, is no longer the built-in.
+fn is_unmodified_global(ident: &IdentifierReference, ctx: &LintContext) -> bool {
+    ctx.is_reference_to_global_variable(ident)
+        && !ctx.scoping().root_unresolved_references().get(ident.name.as_str()).is_some_and(
+            |refs| refs.iter().any(|&ref_id| ctx.scoping().get_reference(ref_id).is_write()),
+        )
 }
 
 /// Build a fixer for `span`, unless a replacement would drop a comment.
@@ -457,6 +467,12 @@ fn test() {
         ("function f(date: Date) { return date.setUTCFullYear(2024); }", check_methods()),
         (r#"function f(date: Date) { return date["getTime"](); }"#, check_methods()),
         ("function f(date: Date | undefined) { return date?.getMonth(); }", check_methods()),
+        // A local binding named like a global object does not hold the global `Date`
+        ("function f(window) { return new window.Date(); }", None),
+        ("const self = {Date}; self.Date.now();", check_date_now()),
+        // A reassigned `Date` is no longer the built-in
+        ("Date = FakeDate; new Date(0);", None),
+        ("Date = FakeDate; x instanceof Date;", check_references()),
     ];
 
     let fail = vec![
@@ -521,6 +537,8 @@ fn test() {
         (r#"Date["now"]()"#, check_date_now()),
         ("Date?.now()", check_date_now()),
         ("globalThis.Date.now()", check_date_now()),
+        // Arguments may have side effects, so no fix
+        ("Date.now(track())", check_date_now()),
         // `checkReferences`
         ("x instanceof Date", check_references()),
         ("const d = Date;", check_references()),
@@ -546,6 +564,7 @@ fn test() {
             None,
         ),
         ("Date.now()", "Temporal.Now.instant().epochMilliseconds", check_date_now()),
+        ("Date.now(track())", "Date.now(track())", check_date_now()),
         ("new Date((1))", "Temporal.Instant.fromEpochMilliseconds((1))", None),
         (
             "new Date((/* keep */ 1000))",
