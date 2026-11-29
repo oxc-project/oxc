@@ -1,7 +1,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use oxc_ast::{AstKind, ast::JSXAttributeName};
+use oxc_ast::{
+    AstKind,
+    ast::{Expression, JSXAttributeName},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::NodeId;
@@ -10,6 +13,7 @@ use oxc_span::{GetSpan, Span};
 use crate::{
     AstNode,
     context::LintContext,
+    fixer::RuleFixer,
     rule::{DefaultRuleConfig, Rule},
 };
 
@@ -77,7 +81,7 @@ declare_oxc_lint!(
     unicorn,
     style,
     recommended,
-    fix,
+    conditional_fix_suggestion,
     config = TextEncodingIdentifierCase,
     version = "0.0.15",
     short_description = "Enforce consistent case for text encoding identifiers.",
@@ -103,10 +107,15 @@ impl Rule for TextEncodingIdentifierCase {
         if let Some(replacement) = get_replacement(s, with_dash)
             && replacement != s
         {
-            ctx.diagnostic_with_fix(
-                text_encoding_identifier_case_diagnostic(span, replacement, s),
-                |fixer| fixer.replace(Span::new(span.start + 1, span.end - 1), replacement),
-            );
+            let diagnostic = text_encoding_identifier_case_diagnostic(span, replacement, s);
+            let fix = |fixer: RuleFixer<'_, 'a>| {
+                fixer.replace(Span::new(span.start + 1, span.end - 1), replacement)
+            };
+            if is_fs_read_file_encoding(node, ctx) {
+                ctx.diagnostic_with_fix(diagnostic, fix);
+            } else {
+                ctx.diagnostic_with_suggestion(diagnostic, fix);
+            }
         }
     }
 }
@@ -119,6 +128,20 @@ fn get_replacement(encoding: &str, with_dash: bool) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+fn is_fs_read_file_encoding(node: &AstNode, ctx: &LintContext) -> bool {
+    let AstKind::CallExpression(call) = ctx.nodes().parent_kind(node.id()) else {
+        return false;
+    };
+    let Expression::StaticMemberExpression(member) = &call.callee else {
+        return false;
+    };
+    !call.optional
+        && !member.optional
+        && matches!(member.property.name.as_str(), "readFile" | "readFileSync")
+        && call.arguments.first().is_some_and(|argument| !argument.is_spread())
+        && call.arguments.get(1).is_some_and(|argument| argument.span() == node.span())
 }
 
 /// Check if this context requires `utf-8` (with dash) regardless of the option.
@@ -177,7 +200,10 @@ fn is_jsx_element_with_charset_attr(
 fn test() {
     use serde_json::json;
 
-    use crate::tester::Tester;
+    use crate::{
+        fixer::FixKind,
+        tester::{ExpectFixTestCase, Tester},
+    };
 
     let with_dash = Some(json!([{ "withDash": true }]));
     let no_dash = Some(json!([{ "withDash": false }]));
@@ -231,6 +257,7 @@ fn test() {
         (r"'utf-8'", None),
         (r#""Utf8""#, None),
         (r#""ASCII""#, None),
+        (r#"document.characterSet === "UTF-8""#, None),
         (r#"fs.readFile?.(file, "UTF-8")"#, None),
         (r#"fs?.readFile(file, "UTF-8")"#, None),
         (r#"readFile(file, "UTF-8")"#, None),
@@ -343,6 +370,33 @@ fn test() {
         (r#"<not-meta charset="utf8" />"#, r#"<not-meta charset="utf-8" />"#, with_dash.clone()),
         (r#"<not-meta notCharset="utf8" />"#, r#"<not-meta notCharset="utf-8" />"#, with_dash),
     ];
+
+    let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(Into::into).collect();
+    fix.extend(
+        [
+            (r#""UTF-8""#, r#""UTF-8""#, None),
+            (r#"document.characterSet === "UTF-8""#, r#"document.characterSet === "UTF-8""#, None),
+            (r#"fs.readFile?.(file, "UTF-8")"#, r#"fs.readFile?.(file, "UTF-8")"#, None),
+            (r#"fs.readFile(...file, "UTF-8")"#, r#"fs.readFile(...file, "UTF-8")"#, None),
+            (r#"fs["readFile"](file, "UTF-8")"#, r#"fs["readFile"](file, "UTF-8")"#, None),
+            (r#"new TextDecoder("UTF-8")"#, r#"new TextDecoder("UTF-8")"#, None),
+            (r#"<meta charset="UTF-8" />"#, r#"<meta charset="UTF-8" />"#, None),
+            (r#"fs.readFile(file, "UTF-8")"#, r#"fs.readFile(file, "utf8")"#, None),
+            (r#"fs.readFileSync(file, "UTF-8")"#, r#"fs.readFileSync(file, "utf8")"#, None),
+            (
+                r#"fs.readFile(file, "UTF-8", () => {})"#,
+                r#"fs.readFile(file, "utf8", () => {})"#,
+                None,
+            ),
+            (
+                r#"whatever.readFile(file, "UTF8",)"#,
+                r#"whatever.readFile(file, "utf-8",)"#,
+                Some(json!([{ "withDash": true }])),
+            ),
+        ]
+        .into_iter()
+        .map(|(source, expected, config)| (source, expected, config, FixKind::SafeFix).into()),
+    );
 
     Tester::new(TextEncodingIdentifierCase::NAME, TextEncodingIdentifierCase::PLUGIN, pass, fail)
         .change_rule_path_extension("jsx")
