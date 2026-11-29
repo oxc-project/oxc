@@ -30983,10 +30983,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:2:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:2:5]
  1 │ declare namespace N {
  2 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
-   ·                 ─
+   ·     ─────────────────────────────────────────────────────────
  3 │     await using y: null;
    ╰────
 
@@ -31000,10 +31000,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:3:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:3:5]
  2 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
  3 │     await using y: null;
-   ·                 ─
+   ·     ───────────────────
  4 │ }
    ╰────
 
@@ -31017,10 +31017,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:6:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:6:5]
  5 │ declare module 'M' {
  6 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
-   ·                 ─
+   ·     ─────────────────────────────────────────────────────────
  7 │     await using y: null;
    ╰────
 
@@ -31034,10 +31034,10 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:7:17]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.16.ts:7:5]
  6 │     await using x: { [Symbol.asyncDispose](): Promise<void> };
  7 │     await using y: null;
-   ·                 ─
+   ·     ───────────────────
  8 │ }
    ╰────
 
@@ -31187,34 +31187,34 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Remove the `export` here and add `export { x }` as a separate statement to export the declaration
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:2:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:2:5]
  1 │ declare namespace N {
  2 │     using x: { [Symbol.dispose](): void };
-   ·           ─
+   ·     ─────────────────────────────────────
  3 │     using y: null;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:3:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:3:5]
  2 │     using x: { [Symbol.dispose](): void };
  3 │     using y: null;
-   ·           ─
+   ·     ─────────────
  4 │ }
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:6:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:6:5]
  5 │ declare module 'M' {
  6 │     using x: { [Symbol.dispose](): void };
-   ·           ─
+   ·     ─────────────────────────────────────
  7 │     using y: null;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:7:11]
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.16.ts:7:5]
  6 │     using x: { [Symbol.dispose](): void };
  7 │     using y: null;
-   ·           ─
+   ·     ─────────────
  8 │ }
    ╰────
 
