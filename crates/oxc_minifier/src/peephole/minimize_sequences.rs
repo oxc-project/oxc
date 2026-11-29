@@ -63,7 +63,7 @@ impl<'a> PeepholeOptimizations {
         seq.expressions.pop()
     }
 
-    /// Whether `read` evaluated right after `prev` observes the value `prev` last assigned,
+    /// Whether `read` evaluated right after `prev` yields the same value as `prev`,
     /// so the read can be replaced by `prev`: `x = e, x` -> `x = e`.
     ///
     /// Named function expression self-names are skipped because sloppy writes to them are
