@@ -1255,7 +1255,7 @@ pub enum TSTypePredicateName<'a> {
         export interface TSModuleDeclaration extends Span {
             type: 'TSModuleDeclaration';
             id: BindingIdentifier | StringLiteral | TSQualifiedName;
-            body: TSModuleBlock | null;
+            body?: TSModuleBlock;
             kind: TSModuleDeclarationKind;
             declare: boolean;
             global: false;
