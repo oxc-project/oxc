@@ -6298,7 +6298,7 @@ Negative Passed: 345/345 (100.00%)
    ╭─[misc/fail/ts-optional-definite-property-trivia.ts:2:4]
  1 │ class C {
  2 │   a? !: number;
-   ·    ───
+   ·    ─ ─
  3 │   b? /* comment */ !: number;
    ╰────
   help: Remove either the `?` or the `!`
@@ -6307,7 +6307,7 @@ Negative Passed: 345/345 (100.00%)
    ╭─[misc/fail/ts-optional-definite-property-trivia.ts:3:4]
  2 │   a? !: number;
  3 │   b? /* comment */ !: number;
-   ·    ─────────────────
+   ·    ─               ─
  4 │ }
    ╰────
   help: Remove either the `?` or the `!`

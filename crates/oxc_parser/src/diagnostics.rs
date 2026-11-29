@@ -552,10 +552,10 @@ parser_diagnostics! {
         OxcDiagnostic::error("Classes may not have a field named 'constructor'").with_label(span)
     };
 
-    optional_definite_property(span: Span) => {
+    optional_definite_property(optional_span: Span, definite_span: Span) => {
         // NOTE: could not find an error code when tsc parses this; its parser panics.
         OxcDiagnostic::error("A property cannot be both optional and definite.")
-            .with_label(span)
+            .with_labels([optional_span, definite_span])
             .with_help("Remove either the `?` or the `!`")
     };
 

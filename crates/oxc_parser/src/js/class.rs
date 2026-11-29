@@ -696,11 +696,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let is_definite = self.eat(Kind::Bang);
         let definite = is_definite.then_some(self.prev_token_end - 1);
 
-        if is_definite && let Some(optional_span) = optional_span {
-            self.error(diagnostics::optional_definite_property(Span::new(
-                optional_span.start,
-                self.prev_token_end,
-            )));
+        if let (Some(optional_span), Some(definite_start)) = (optional_span, definite) {
+            self.error(diagnostics::optional_definite_property(
+                optional_span,
+                Span::sized(definite_start, 1),
+            ));
         }
 
         if modifiers.contains(ModifierKind::Accessor) {
