@@ -1192,6 +1192,33 @@ mod test {
         }
     }
 
+    /// A label is a bare identifier, also when the parentheses are not preserved.
+    #[test]
+    fn parenthesized_label() {
+        let allocator = Allocator::default();
+        for preserve_parens in [true, false] {
+            let options = ParseOptions { preserve_parens, ..ParseOptions::default() };
+            let ret = Parser::new(&allocator, "x: /* comment */ y:;", SourceType::default())
+                .with_options(options)
+                .parse();
+            assert!(ret.diagnostics.is_empty(), "preserve_parens={preserve_parens}");
+            let Some(Statement::LabeledStatement(outer)) = ret.program.body.first() else {
+                panic!("preserve_parens={preserve_parens}");
+            };
+            assert!(
+                matches!(outer.body, Statement::LabeledStatement(_)),
+                "preserve_parens={preserve_parens}"
+            );
+
+            for source in ["(x):;", "((x)):;", "x: (y):;"] {
+                let ret = Parser::new(&allocator, source, SourceType::default())
+                    .with_options(options)
+                    .parse();
+                assert_eq!(ret.diagnostics.len(), 1, "{source}, preserve_parens={preserve_parens}");
+            }
+        }
+    }
+
     #[test]
     fn v8_intrinsics() {
         let allocator = Allocator::default();

@@ -270,14 +270,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(super) fn parse_expression_or_labeled_statement(&mut self) -> Statement<'a> {
         let start = self.cur_start();
         let expr = self.parse_expr();
-        if let Expression::Identifier(ident) = &expr {
-            // Section 14.13 Labelled Statement
-            // Avoids lookahead for a labeled statement, which is on a hot path
-            if self.eat(Kind::Colon) {
-                let label = LabelIdentifier::new(ident.span, ident.name, self);
-                let body = self.parse_statement_list_item(StatementContext::Label);
-                return Statement::new_labeled_statement(self.end_span(start), label, body, self);
-            }
+        // Section 14.13 Labelled Statement
+        // Avoids lookahead for a labeled statement, which is on a hot path
+        // Without `preserve_parens`, the identifier from `(x)` starts after the `(`.
+        if let Expression::Identifier(ident) = &expr
+            && ident.span.start == start
+            && self.eat(Kind::Colon)
+        {
+            let label = LabelIdentifier::new(ident.span, ident.name, self);
+            let body = self.parse_statement_list_item(StatementContext::Label);
+            return Statement::new_labeled_statement(self.end_span(start), label, body, self);
         }
         self.parse_expression_statement(start, expr)
     }
