@@ -41,9 +41,9 @@
 //!   fatal error, which moves the lexer to the end, or at the `Undetermined` token of a lexer
 //!   error, which ends the statements like `Eof`, with no fatal error. So once the source is a
 //!   script, nothing is left to parse.
-//! * `ParserCheckpoint` does not cover deferred errors, module records, or the parser state keyed
-//!   by source position. They are handled here, as they are where `arrow.rs` parses the arguments
-//!   of `async(…)` again.
+//! * `ParserCheckpoint` covers dynamic imports and `import.meta`s, but not deferred errors, the
+//!   other module records, or the parser state keyed by source position. They are handled here,
+//!   as they are where `arrow.rs` parses the arguments of `async(…)` again.
 //! * Some errors are reported only at the end of parsing: the deferred errors of whichever of a
 //!   module or a script the source turns out to be, and the remaining `cover_initialized_name`s.
 
