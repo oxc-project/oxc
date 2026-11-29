@@ -80,6 +80,17 @@ impl<'a> ModuleRecordBuilder<'a> {
         self.import_metas.len()
     }
 
+    /// Keep the first `dynamic_imports_len` dynamic imports and `import_metas_len` `import.meta`s.
+    #[inline]
+    pub fn truncate_expression_records(
+        &mut self,
+        dynamic_imports_len: usize,
+        import_metas_len: usize,
+    ) {
+        self.dynamic_imports.truncate(dynamic_imports_len);
+        self.import_metas.truncate(import_metas_len);
+    }
+
     /// Remove the dynamic imports and `import.meta`s, and return them.
     pub fn take_expression_records(&mut self) -> (ArenaVec<'a, DynamicImport>, ArenaVec<'a, Span>) {
         let dynamic_imports = std::mem::replace(
@@ -985,6 +996,11 @@ mod module_record_tests {
         assert_eq!(module_record.import_metas.len(), 2);
         assert_eq!(module_record.import_metas[0], Span::new(0, 11));
         assert_eq!(module_record.import_metas[1], Span::new(17, 28));
+
+        // Not an arrow function with return type `b`, so that parse is discarded
+        let module_record = build(&allocator, "c ? (a) : b => import.meta;");
+        assert_eq!(module_record.import_metas.len(), 1);
+        assert_eq!(module_record.import_metas[0], Span::new(15, 26));
     }
 
     #[test]
@@ -994,6 +1010,27 @@ mod module_record_tests {
         assert_eq!(module_record.dynamic_imports.len(), 1);
         assert_eq!(module_record.dynamic_imports[0].span, Span::new(0, 13));
         assert_eq!(module_record.dynamic_imports[0].module_request, Span::new(7, 12));
+
+        // Not an arrow function with return type `b`, so that parse is discarded
+        let module_record = build(&allocator, "c ? (a) : b => import('m');");
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(15, 26));
+        assert_eq!(module_record.dynamic_imports[0].module_request, Span::new(22, 25));
+
+        // The discarded import is the fifth, which spills the inline buffer
+        let module_record = build(
+            &allocator,
+            "import('a'); import('b'); import('c'); import('d'); c ? (a) : b => import('m');",
+        );
+        assert_eq!(module_record.dynamic_imports.len(), 5);
+        assert_eq!(module_record.dynamic_imports[4].span, Span::new(67, 78));
+
+        // `await` is an identifier in the nested arrow, so the head is parsed again as parameters
+        let source_text = "async (x = () => await, y = import('m')) => 0;";
+        let ret = Parser::new(&allocator, source_text, SourceType::script()).parse();
+        assert!(ret.diagnostics.is_empty());
+        assert_eq!(ret.module_record.dynamic_imports.len(), 1);
+        assert_eq!(ret.module_record.dynamic_imports[0].span, Span::new(28, 39));
     }
 
     #[test]

@@ -3,7 +3,7 @@
 /// Backing storage for a [`BufferedVec`].
 ///
 /// Implementations must preserve insertion order and follow [`Vec`] semantics for
-/// reserving capacity, pushing, extending, and consuming elements.
+/// reserving capacity, pushing, extending, truncating, popping, and consuming elements.
 pub trait BufferedVecBacking: IntoIterator {
     /// Whether the backing vector contains no elements.
     fn is_empty(&self) -> bool;
@@ -22,6 +22,12 @@ pub trait BufferedVecBacking: IntoIterator {
 
     /// Append all elements from an iterator.
     fn extend(&mut self, iter: impl IntoIterator<Item = Self::Item>);
+
+    /// Keep the first `len` elements, dropping the rest.
+    fn truncate(&mut self, len: usize);
+
+    /// Remove and return the last element.
+    fn pop(&mut self) -> Option<Self::Item>;
 }
 
 /// Buffer the first `N` elements inline before using a backing vector.
@@ -102,6 +108,28 @@ impl<V: BufferedVecBacking, const N: usize> BufferedVec<V, N> {
         self.len += 1;
     }
 
+    /// Keep the first `len` elements, dropping the rest.
+    ///
+    /// Does nothing if there are at most `len` elements. When the list shrinks to fit the
+    /// inline buffer, its elements move back into the buffer.
+    #[inline]
+    pub fn truncate(&mut self, len: usize) {
+        if len >= self.len {
+            return;
+        }
+        if self.len <= N {
+            self.buffer[len..self.len].fill_with(|| None);
+        } else {
+            self.vec.truncate(len);
+            if len <= N {
+                for slot in self.buffer[..len].iter_mut().rev() {
+                    *slot = self.vec.pop();
+                }
+            }
+        }
+        self.len = len;
+    }
+
     /// Move all elements into the backing vector, reserving only the final length
     /// if the list still fits in the inline buffer.
     #[inline]
@@ -154,5 +182,15 @@ impl<T> BufferedVecBacking for Vec<T> {
     #[inline]
     fn extend(&mut self, iter: impl IntoIterator<Item = T>) {
         Extend::extend(self, iter);
+    }
+
+    #[inline]
+    fn truncate(&mut self, len: usize) {
+        self.truncate(len);
+    }
+
+    #[inline]
+    fn pop(&mut self) -> Option<T> {
+        self.pop()
     }
 }
