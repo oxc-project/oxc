@@ -957,7 +957,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     #[inline]
-    pub(crate) fn parse_type_arguments_of_type_reference(
+    fn parse_type_arguments_of_type_reference(
         &mut self,
     ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
         // Type references attach `<...>` only when `<` is on the same line as the name.
