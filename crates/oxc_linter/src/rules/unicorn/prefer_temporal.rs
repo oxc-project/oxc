@@ -473,6 +473,16 @@ fn test() {
         // A reassigned `Date` is no longer the built-in
         ("Date = FakeDate; new Date(0);", None),
         ("Date = FakeDate; x instanceof Date;", check_references()),
+        ("new Date(); var Date = Foo;", None),
+        ("function f(Date) { return Date.now(); }", check_date_now()),
+        // Other members of `Date`, and `Date` on a non-global object
+        ("Date.foo()", None),
+        ("Date.prototype.getTime.call(x)", None),
+        ("new Foo.Date()", None),
+        ("new globalThis.Date.foo()", None),
+        ("Date.now()", Some(serde_json::json!([{ "checkDateNow": false }]))),
+        // A type query is not a value use of `Date`
+        ("type T = typeof Date;", check_references()),
     ];
 
     let fail = vec![
@@ -530,6 +540,28 @@ fn test() {
         ("Date.UTC(2000, 11, 25)", None),
         ("Date()", None),
         ("new Date(x as number)", None),
+        // A string built from literals is still parsed
+        (r#"new Date("2024" + "-08-16")"#, None),
+        ("new Date(`${year}-08-16`)", None),
+        ("new Date(undefined)", None),
+        ("new Date(null)", None),
+        // The inner `new Date()` is reported on its own
+        ("new Date(new Date())", None),
+        // `Date` through a global object, parentheses or a TypeScript wrapper
+        ("new globalThis.Date()", None),
+        ("new window.Date(0)", None),
+        (r#"self.Date.parse("2024-08-16")"#, None),
+        (r#"globalThis["Date"].UTC(2000, 0)"#, None),
+        ("globalThis.Date()", None),
+        ("new (Date)()", None),
+        ("new (Date as DateConstructor)(0)", None),
+        (r#"(Date as DateConstructor).parse("2024-08-16")"#, None),
+        // Optional calls
+        (r#"Date.parse?.("2024-08-16")"#, None),
+        ("Date?.UTC(2000, 0)", None),
+        ("Date(0)", None),
+        ("Date.parse()", None),
+        ("<span>{new Date().toISOString()}</span>", None),
         // `checkDateNow`
         ("Date.now()", check_date_now()),
         ("const start = Date.now();", check_date_now()),
@@ -541,6 +573,9 @@ fn test() {
         ("Date.now(track())", check_date_now()),
         // `checkReferences`
         ("x instanceof Date", check_references()),
+        ("class X extends Date {}", check_references()),
+        ("(0, Date)()", check_references()),
+        ("Date`x`", check_references()),
         ("const d = Date;", check_references()),
         ("foo(Date)", check_references()),
         ("[Date]", check_references()),
@@ -586,17 +621,78 @@ fn test() {
             "new (Temporal.Instant.fromEpochMilliseconds(0)).constructor(0);",
             None,
         ),
+        // Only a call that would take over the arguments of an enclosing `new` needs parentheses
+        ("new Foo(new Date(0))", "new Foo(Temporal.Instant.fromEpochMilliseconds(0))", None),
+        ("new Foo[new Date(0)]()", "new Foo[Temporal.Instant.fromEpochMilliseconds(0)]()", None),
+        ("new new Date(0)`x`;", "new (Temporal.Instant.fromEpochMilliseconds(0))`x`;", None),
+        (
+            r#"new new Date(0)["constructor"](0);"#,
+            r#"new (Temporal.Instant.fromEpochMilliseconds(0))["constructor"](0);"#,
+            None,
+        ),
+        (
+            "new (new Date(0) as any).constructor(0);",
+            "new (Temporal.Instant.fromEpochMilliseconds(0) as any).constructor(0);",
+            None,
+        ),
+        // The largest values that `Date` holds, and the source text of the number kept as is
+        (
+            "new Date(8_640_000_000_000_000)",
+            "Temporal.Instant.fromEpochMilliseconds(8_640_000_000_000_000)",
+            None,
+        ),
+        (
+            "new Date(-8_640_000_000_000_000)",
+            "Temporal.Instant.fromEpochMilliseconds(-8_640_000_000_000_000)",
+            None,
+        ),
+        ("new Date(0x10)", "Temporal.Instant.fromEpochMilliseconds(0x10)", None),
+        ("new Date(1e3)", "Temporal.Instant.fromEpochMilliseconds(1e3)", None),
+        ("new Date(+1000)", "Temporal.Instant.fromEpochMilliseconds(+1000)", None),
+        ("new Date(-(-1000))", "Temporal.Instant.fromEpochMilliseconds(-(-1000))", None),
+        ("new Date(-0)", "Temporal.Instant.fromEpochMilliseconds(-0)", None),
+        ("new globalThis.Date(0)", "Temporal.Instant.fromEpochMilliseconds(0)", None),
+        ("globalThis.Date.now()", "Temporal.Now.instant().epochMilliseconds", check_date_now()),
+        // Reported, but `Temporal.Instant.fromEpochMilliseconds()` would throw or differ
+        ("new Date(8_640_000_000_000_001)", "new Date(8_640_000_000_000_001)", None),
+        ("new Date(NaN)", "new Date(NaN)", None),
+        ("new Date(1.5)", "new Date(1.5)", None),
+        ("new Date(1e21)", "new Date(1e21)", None),
+        ("new Date(0n)", "new Date(0n)", None),
+        ("const ms = 1.5; new Date(ms);", "const ms = 1.5; new Date(ms);", None),
+        // Reported, with no replacement to offer
+        ("let ms = 1000; new Date(ms);", "let ms = 1000; new Date(ms);", None),
+        ("new Date(...timestamps)", "new Date(...timestamps)", None),
+        ("new Date(input)", "new Date(input)", None),
+        (r#"new Date("2024-08-16")"#, r#"new Date("2024-08-16")"#, None),
+        ("new Date(2024, 0, 1)", "new Date(2024, 0, 1)", None),
+        // Reported, but the replacement would drop a comment
+        ("new Date(/* epoch */ 1000)", "new Date(/* epoch */ 1000)", None),
+        ("new Date(1000 /* epoch */)", "new Date(1000 /* epoch */)", None),
+        ("new /* c */ Date(0)", "new /* c */ Date(0)", None),
+        ("new Date(/* c */)", "new Date(/* c */)", None),
+        ("Date./* c */now()", "Date./* c */now()", check_date_now()),
     ];
 
     // `new Date()` carries three replacements for one diagnostic.
-    let fix_current_moment = vec![(
-        "new Date()",
+    let fix_current_moment = vec![
         (
-            "Temporal.Now.instant()",
-            "Temporal.Now.zonedDateTimeISO()",
-            "Temporal.Now.plainDateTimeISO()",
+            "new Date()",
+            (
+                "Temporal.Now.instant()",
+                "Temporal.Now.zonedDateTimeISO()",
+                "Temporal.Now.plainDateTimeISO()",
+            ),
         ),
-    )];
+        (
+            "new new Date().constructor()",
+            (
+                "new (Temporal.Now.instant()).constructor()",
+                "new (Temporal.Now.zonedDateTimeISO()).constructor()",
+                "new (Temporal.Now.plainDateTimeISO()).constructor()",
+            ),
+        ),
+    ];
 
     Tester::new(PreferTemporal::NAME, PreferTemporal::PLUGIN, pass, fail)
         .expect_fix(fix)

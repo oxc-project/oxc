@@ -240,6 +240,139 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Use the `Temporal` API to hold a date or a time.
 
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date("2024" + "-08-16")
+   · ───────────────────────────
+   ╰────
+  help: Date string parsing is inconsistent across implementations. Use `Temporal.PlainDate.from()` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date(`${year}-08-16`)
+   · ─────────────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date(undefined)
+   · ───────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date(null)
+   · ──────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date(new Date())
+   · ────────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date()`
+   ╭─[prefer_temporal.tsx:1:10]
+ 1 │ new Date(new Date())
+   ·          ──────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date()`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new globalThis.Date()
+   · ─────────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new window.Date(0)
+   · ──────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.parse(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ self.Date.parse("2024-08-16")
+   · ─────────────────────────────
+   ╰────
+  help: Date string parsing is inconsistent across implementations. Use `Temporal.PlainDate.from()` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.UTC(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ globalThis["Date"].UTC(2000, 0)
+   · ───────────────────────────────
+   ╰────
+  help: The month argument of `Date` is zero-indexed, which is error-prone. Use `Temporal.PlainDate.from({year, month, day})` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date()`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ globalThis.Date()
+   · ─────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date()`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new (Date)()
+   · ────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new (Date as DateConstructor)(0)
+   · ────────────────────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.parse(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ (Date as DateConstructor).parse("2024-08-16")
+   · ─────────────────────────────────────────────
+   ╰────
+  help: Date string parsing is inconsistent across implementations. Use `Temporal.PlainDate.from()` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.parse(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ Date.parse?.("2024-08-16")
+   · ──────────────────────────
+   ╰────
+  help: Date string parsing is inconsistent across implementations. Use `Temporal.PlainDate.from()` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.UTC(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ Date?.UTC(2000, 0)
+   · ──────────────────
+   ╰────
+  help: The month argument of `Date` is zero-indexed, which is error-prone. Use `Temporal.PlainDate.from({year, month, day})` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date()`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ Date(0)
+   · ───────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.parse(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ Date.parse()
+   · ────────────
+   ╰────
+  help: Date string parsing is inconsistent across implementations. Use `Temporal.PlainDate.from()` instead.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date()`
+   ╭─[prefer_temporal.tsx:1:8]
+ 1 │ <span>{new Date().toISOString()}</span>
+   ·        ──────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
   ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.now()`
    ╭─[prefer_temporal.tsx:1:1]
  1 │ Date.now()
@@ -293,6 +426,27 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[prefer_temporal.tsx:1:14]
  1 │ x instanceof Date
    ·              ────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date`
+   ╭─[prefer_temporal.tsx:1:17]
+ 1 │ class X extends Date {}
+   ·                 ────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date`
+   ╭─[prefer_temporal.tsx:1:5]
+ 1 │ (0, Date)()
+   ·     ────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ Date`x`
+   · ────
    ╰────
   help: Use the `Temporal` API to hold a date or a time.
 
