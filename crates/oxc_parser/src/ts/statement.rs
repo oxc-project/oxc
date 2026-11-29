@@ -782,7 +782,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let reference_start = self.cur_start();
         let module_reference =
             if self.at(Kind::Require) && self.eat_if_next(|next| next.kind() == Kind::LParen) {
-                self.expect(Kind::LParen);
+                self.advance(Kind::LParen);
                 let expression = self.parse_literal_string();
                 self.expect(Kind::RParen);
                 // `import x = require("x")` makes a TypeScript source a module, like `export =`.
