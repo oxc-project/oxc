@@ -107,8 +107,17 @@ working directory: fixtures/cli/report_unused_directives_oxlint_only
  17 | 
     `----
 
-Found 12 warnings and 0 errors.
-Finished in <variable>ms on 2 files with 2 rules using 1 threads.
+  ! eslint(no-debugger): `debugger` statement is not allowed
+   ,-[two_scripts.vue:8:1]
+ 7 | <script setup>
+ 8 | debugger;
+   : ^^^^^^^^^
+ 9 | console.log(a);
+   `----
+  help: Remove the debugger statement
+
+Found 13 warnings and 0 errors.
+Finished in <variable>ms on 3 files with 2 rules using 1 threads.
 ----------
 CLI result: LintSucceeded
 ----------

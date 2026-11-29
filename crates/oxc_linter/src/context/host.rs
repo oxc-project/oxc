@@ -9,7 +9,7 @@ use std::{
 use oxc_allocator::{Allocator, ArenaBox};
 use oxc_parser::Token;
 use oxc_semantic::Semantic;
-use oxc_span::SourceType;
+use oxc_span::{SourceType, Span};
 
 use crate::{
     AllowWarnDeny, FrameworkFlags,
@@ -22,6 +22,7 @@ use crate::{
     },
     fixer::{FixKind, Message},
     frameworks::FrameworkOptions,
+    loader::DIRECTIVES_ACROSS_SCRIPTS_EXTENSIONS,
     module_record::ModuleRecord,
     options::LintOptions,
     rules::RuleEnum,
@@ -50,6 +51,11 @@ pub struct ContextSubHost<'a> {
     pub(super) parser_tokens: ArenaBox<'a, [Token]>,
     /// The source text offset of the sub host
     pub(super) source_text_offset: u32,
+    /// Source text of the whole file, if the caller gave it.
+    /// See [`ContextSubHostOptions::file_source_text`].
+    file_source_text: Option<&'a str>,
+    /// Whether `eslint-` directives are recognized, in addition to `oxlint-` directives.
+    respect_eslint_disable_directives: bool,
 }
 
 impl<'a> ContextSubHost<'a> {
@@ -84,6 +90,8 @@ impl<'a> ContextSubHost<'a> {
             disable_directives,
             framework_options: options.framework_options,
             parser_tokens: options.parser_tokens,
+            file_source_text: options.file_source_text,
+            respect_eslint_disable_directives: options.respect_eslint_disable_directives,
         }
     }
 
@@ -110,6 +118,15 @@ pub struct ContextSubHostOptions<'a> {
     pub framework_options: FrameworkOptions,
     pub parser_tokens: ArenaBox<'a, [Token]>,
     pub respect_eslint_disable_directives: bool,
+    /// Source text of the whole file that contains this script block.
+    ///
+    /// Give it for every block of a Vue or Svelte file, so that a disable directive in one
+    /// `<script>` block also applies to the blocks after it, like in ESLint. Without it, each
+    /// directive applies only in its own block.
+    ///
+    /// [`ContextHost`] reads this value and `respect_eslint_disable_directives` from the first
+    /// block only.
+    pub file_source_text: Option<&'a str>,
 }
 
 impl Default for ContextSubHostOptions<'_> {
@@ -118,8 +135,16 @@ impl Default for ContextSubHostOptions<'_> {
             framework_options: FrameworkOptions::Default,
             parser_tokens: ArenaBox::new_empty_boxed_slice(),
             respect_eslint_disable_directives: true,
+            file_source_text: None,
         }
     }
+}
+
+/// Disable directives of all the script blocks of a file, with positions in the whole file.
+struct FileDisableDirectives<'a> {
+    directives: DisableDirectives,
+    /// Source text of the whole file. Fixes for unused directives use it.
+    source_text: &'a str,
 }
 
 /// Stores shared information about a file being linted.
@@ -146,6 +171,13 @@ pub struct ContextHost<'a> {
     /// A file can have multiple script entries.
     /// Some rules (like vue) need the information of the other entries.
     pub(super) sub_hosts: Vec<ContextSubHost<'a>>,
+    /// Disable directives of all the script blocks, for files with two or more script blocks
+    /// where a directive in one `<script>` block also applies to the blocks after it (Vue and
+    /// Svelte).
+    ///
+    /// If this is `Some`, it decides which diagnostics are suppressed and which directives are
+    /// unused, instead of the directives of each [`ContextSubHost`].
+    file_disable_directives: Option<FileDisableDirectives<'a>>,
     /// Allocator that owns the parsed AST and related semantic data.
     pub(super) allocator: &'a Allocator,
     /// The current index which will be linted.
@@ -205,9 +237,13 @@ impl<'a> ContextHost<'a> {
 
         let file_path = file_path.as_ref().to_path_buf().into_boxed_path();
         let file_extension = file_path.extension().map(|ext| ext.to_owned().into_boxed_os_str());
+        // Build the table now: running JS plugins later converts the comment spans to UTF-16.
+        let file_disable_directives =
+            Self::build_file_disable_directives(&sub_hosts, file_extension.as_deref());
 
         Self {
             sub_hosts,
+            file_disable_directives,
             allocator,
             current_sub_host_index: Cell::new(0),
             diagnostics: RefCell::new(Vec::with_capacity(DIAGNOSTICS_INITIAL_CAPACITY)),
@@ -221,6 +257,35 @@ impl<'a> ContextHost<'a> {
             react_compiler_env_options: ReactCompilerEnvOptions::default(),
         }
         .sniff_for_frameworks()
+    }
+
+    /// Builds one table of disable directives for all the script blocks of a Vue or Svelte file.
+    ///
+    /// Returns `None` for other files, for files with one script block (they use the table of
+    /// their block), and if the caller did not give the source text of the whole file.
+    fn build_file_disable_directives(
+        sub_hosts: &[ContextSubHost<'a>],
+        file_extension: Option<&OsStr>,
+    ) -> Option<FileDisableDirectives<'a>> {
+        let extension = file_extension?.to_str()?;
+        if !DIRECTIVES_ACROSS_SCRIPTS_EXTENSIONS.contains(&extension) || sub_hosts.len() < 2 {
+            return None;
+        }
+        let first = &sub_hosts[0];
+        let source_text = first.file_source_text?;
+        debug_assert!(
+            sub_hosts.is_sorted_by_key(|sub_host| sub_host.source_text_offset),
+            "script blocks must be in file order"
+        );
+        let directives = DisableDirectivesBuilder::new()
+            .with_respect_eslint_disable_directives(first.respect_eslint_disable_directives)
+            .build_for_sections(
+                source_text,
+                sub_hosts
+                    .iter()
+                    .map(|sub_host| (sub_host.semantic.comments(), sub_host.source_text_offset)),
+            );
+        Some(FileDisableDirectives { directives, source_text })
     }
 
     /// Set the config-derived environment additions for the shared React
@@ -276,8 +341,23 @@ impl<'a> ContextHost<'a> {
     }
 
     /// Shared reference to the [`DisableDirectives`] of the current script block.
+    ///
+    /// Its spans are positions in the current script block. To check whether a directive turns
+    /// off a rule, use [`ContextHost::is_rule_disabled`]: in Vue and Svelte files, a directive in
+    /// an earlier script block can also turn off a rule.
     pub fn disable_directives(&self) -> &DisableDirectives {
         &self.current_sub_host().disable_directives
+    }
+
+    /// Whether a disable directive turns off `rule_name` at `span`, a span in the current script
+    /// block. Marks the matching directives as used.
+    pub fn is_rule_disabled(&self, rule_name: &str, span: Span) -> bool {
+        match &self.file_disable_directives {
+            Some(file) => file
+                .directives
+                .contains(rule_name, span.move_right(self.current_sub_host().source_text_offset)),
+            None => self.disable_directives().contains(rule_name, span),
+        }
     }
 
     /// Shared reference to the parser tokens collected for this script block.
@@ -382,13 +462,33 @@ impl<'a> ContextHost<'a> {
         }
     }
 
-    /// report unused enable/disable directives, add these as Messages to diagnostics
+    /// Report unused enable/disable directives of all the script blocks, and add them as
+    /// messages to the diagnostics.
+    ///
+    /// This changes the current script block.
     pub fn report_unused_directives(&self, severity: AllowWarnDeny) {
-        self.append_diagnostics(create_unused_directives_messages(
-            self.disable_directives(),
-            severity,
-            Some((self.fix, self.source_text())),
-        ));
+        if let Some(file) = &self.file_disable_directives {
+            // The spans are positions in the whole file, so do not move them.
+            self.diagnostics.borrow_mut().extend(create_unused_directives_messages(
+                &file.directives,
+                severity,
+                Some((self.fix, file.source_text)),
+            ));
+            return;
+        }
+
+        self.rewind_sub_hosts();
+        loop {
+            self.append_diagnostics(create_unused_directives_messages(
+                self.disable_directives(),
+                severity,
+                Some((self.fix, self.source_text())),
+            ));
+
+            if !self.next_sub_host() {
+                break;
+            }
+        }
     }
 
     /// Take ownership of all diagnostics collected during linting.

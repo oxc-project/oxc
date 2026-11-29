@@ -508,14 +508,7 @@ impl Linter {
             && severity.is_warn_deny()
             && is_partial_loader_file
         {
-            ctx_host.rewind_sub_hosts();
-            loop {
-                ctx_host.report_unused_directives(severity);
-
-                if !ctx_host.next_sub_host() {
-                    break;
-                }
-            }
+            ctx_host.report_unused_directives(severity);
         }
 
         let diagnostics = ctx_host.take_diagnostics();
@@ -893,10 +886,7 @@ impl Linter {
                     let (plugin_name, rule_name) =
                         self.config.resolve_plugin_rule_names(external_rule_id);
 
-                    if ctx_host
-                        .disable_directives()
-                        .contains(&format!("{plugin_name}/{rule_name}"), span)
-                    {
+                    if ctx_host.is_rule_disabled(&format!("{plugin_name}/{rule_name}"), span) {
                         continue;
                     }
 

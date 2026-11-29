@@ -550,6 +550,31 @@ impl DisableDirectivesBuilder {
         }
     }
 
+    /// Builds one table for a file with more than one section, such as a Vue file with
+    /// `<script>` and `<script setup>` blocks.
+    ///
+    /// `sections` gives the comments of each section and the offset of the section in
+    /// `file_source_text`, in file order. The table uses positions in the whole file, so a
+    /// directive in one section also applies to the sections after it: a lone `eslint-disable`
+    /// applies until the end of the file, and an `eslint-enable` in a later section ends it.
+    pub fn build_for_sections<'c>(
+        self,
+        file_source_text: &str,
+        sections: impl IntoIterator<Item = (&'c [Comment], u32)>,
+    ) -> DisableDirectives {
+        let comments = sections
+            .into_iter()
+            .flat_map(|(comments, offset)| {
+                comments.iter().map(move |comment| {
+                    let mut comment = comment.clone();
+                    comment.span = comment.span.move_right(offset);
+                    comment
+                })
+            })
+            .collect::<Vec<_>>();
+        self.build(file_source_text, &comments)
+    }
+
     fn add_interval(&mut self, start: u32, stop: u32, val: DisabledRule) {
         self.intervals.insert(Interval { start, stop, val });
     }
@@ -1410,6 +1435,63 @@ semi*/
             .intentionally_allow_no_fix_tests()
             .test();
     }
+}
+
+#[test]
+fn test_directives_across_script_blocks() {
+    use crate::{rule::RuleMeta, rules::EslintNoDebugger, tester::Tester};
+
+    let test = |extension: &str, pass: Vec<String>, fail: Vec<String>| {
+        Tester::new(EslintNoDebugger::NAME, EslintNoDebugger::PLUGIN, pass, fail)
+            .change_rule_path_extension(extension)
+            .intentionally_allow_no_fix_tests()
+            .test();
+    };
+
+    // ESLint parses a Vue or Svelte file as one source, so a directive in one `<script>` block
+    // also applies to the blocks after it.
+    for (extension, first, second) in
+        [("vue", "<script>", "<script setup>"), ("svelte", "<script module>", "<script>")]
+    {
+        let pass = vec![
+            format!(
+                "{first}\n/* eslint-disable no-debugger */\n</script>\n{second}\ndebugger;\n</script>\n"
+            ),
+            format!("{first}\n// oxlint-disable\n</script>\n{second}\ndebugger;\n</script>\n"),
+            // The second block comes first in the file.
+            format!("{second}\n/* eslint-disable */\n</script>\n{first}\ndebugger;\n</script>\n"),
+            // A directive in the second block ends a directive of the first block.
+            format!(
+                "{first}\n/* eslint-disable */\n</script>\n{second}\ndebugger;\n/* eslint-enable */\n</script>\n"
+            ),
+        ];
+        let fail = vec![
+            format!(
+                "{first}\n/* eslint-disable no-debugger */\n</script>\n{second}\n/* eslint-enable no-debugger */\ndebugger;\n</script>\n"
+            ),
+            // A directive does not apply before its position.
+            format!(
+                "{first}\ndebugger;\n</script>\n{second}\n/* eslint-disable no-debugger */\n</script>\n"
+            ),
+            // The next line of the last line in a block is the `</script>` line.
+            format!(
+                "{first}\n// eslint-disable-next-line no-debugger\n</script>\n{second}\ndebugger;\n</script>\n"
+            ),
+        ];
+        test(extension, pass, fail);
+    }
+
+    // `eslint-plugin-astro` lints each client-side `<script>` block of an Astro file as a separate
+    // file.
+    let pass = vec![
+        "---\n/* eslint-disable no-debugger */\ndebugger;\n---\n<script>\nconst a = 1;\n</script>\n".to_string(),
+    ];
+    let fail = vec![
+        "---\n/* eslint-disable no-debugger */\n---\n<script>\ndebugger;\n</script>\n".to_string(),
+        "<script>\n/* eslint-disable no-debugger */\n</script>\n<script>\ndebugger;\n</script>\n"
+            .to_string(),
+    ];
+    test("astro", pass, fail);
 }
 
 /// Create messages for unused disable and enable directives.
