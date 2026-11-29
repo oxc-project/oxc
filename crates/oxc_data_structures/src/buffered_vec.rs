@@ -194,3 +194,39 @@ impl<T> BufferedVecBacking for Vec<T> {
         self.pop()
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::BufferedVec;
+
+    fn push_all(vec: &mut BufferedVec<Vec<u32>, 4>, values: impl IntoIterator<Item = u32>) {
+        for value in values {
+            vec.push(value);
+        }
+    }
+
+    #[test]
+    fn truncate_inline() {
+        let mut vec = BufferedVec::<Vec<u32>, 4>::new(Vec::new());
+        push_all(&mut vec, 0..3);
+        vec.truncate(3);
+        assert_eq!(vec.len(), 3);
+        vec.truncate(1);
+        assert_eq!(vec.len(), 1);
+        vec.push(9);
+        assert_eq!(vec.into_vec(), [0, 9]);
+    }
+
+    #[test]
+    fn truncate_spilled() {
+        let mut vec = BufferedVec::<Vec<u32>, 4>::new(Vec::new());
+        push_all(&mut vec, 0..6);
+        vec.truncate(5);
+        assert_eq!(vec.len(), 5);
+        vec.truncate(3);
+        assert_eq!(vec.len(), 3);
+        assert_eq!(vec.vec, []);
+        push_all(&mut vec, 6..9);
+        assert_eq!(vec.into_vec(), [0, 1, 2, 6, 7, 8]);
+    }
+}
