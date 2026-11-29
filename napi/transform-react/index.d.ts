@@ -50,12 +50,12 @@ export interface JSONSourceMap {
    */
   sourceRoot?: string
   /** A list of original sources used by the "mappings" entry, with `None` for unknown names. */
-  sources: Array<string | undefined | null>
+  sources: Array<string | null>
   /**
    * An optional list of source content, useful when the "source" can't be hosted.
    * The contents are listed in the same order as the sources in line 5. "null" may be used if some original sources should be retrieved by name.
    */
-  sourcesContent?: Array<string | undefined | null>
+  sourcesContent?: Array<string | null>
   /** A list of symbol names used by the "mappings" entry. */
   names: Array<string>
   /** An optional field containing the debugId for this sourcemap. */
@@ -74,7 +74,7 @@ export interface SourceMap {
   mappings: string
   names: Array<string>
   sourceRoot?: string
-  sources: Array<string | undefined | null>
+  sources: Array<string | null>
   sourcesContent?: Array<string>
   version: number
   ignoreList?: Array<number>
@@ -275,7 +275,9 @@ export interface ReactCompilerOptions {
   /**
    * ESLint rule names whose suppressions opt a function out of compilation.
    * Defaults to `react-hooks/exhaustive-deps` and `react-hooks/rules-of-hooks`;
-   * pass an empty array to disable this behavior.
+   * pass an empty array to disable this behavior. Ignored unless
+   * `environment.validateHooksUsage` or
+   * `environment.validateExhaustiveMemoizationDependencies` is disabled.
    */
   eslintSuppressionRules?: Array<string>
   /**
@@ -329,10 +331,16 @@ export interface ReactRefreshOptions {
 }
 
 /**
- * Compile a JavaScript or TypeScript React module asynchronously.
+ * Compile a JavaScript or TypeScript React module, asynchronously on a separate thread.
  *
- * This uses a worker-pool thread and can be slower than `transformSync` for a
- * single small module.
+ * Note: This function can be slower than `transformSync`,
+ * due to the overhead of running on another thread.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link TransformOptions}.
+ * @returns A `Promise` that resolves to an object containing the transformed code, source map,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function transform(filename: string, sourceText: string, options?: TransformOptions | undefined | null): Promise<TransformResult>
 
@@ -397,10 +405,16 @@ export interface TransformResult {
 }
 
 /**
- * Compile a JavaScript or TypeScript React module synchronously.
+ * Compile a JavaScript or TypeScript React module, synchronously on current thread.
  *
  * The React Compiler runs first on the pristine AST. TypeScript syntax is
  * removed and configured JSX transforms run afterwards.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link TransformOptions}.
+ * @returns An object containing the transformed code, source map,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function transformSync(filename: string, sourceText: string, options?: TransformOptions | undefined | null): TransformResult
 
