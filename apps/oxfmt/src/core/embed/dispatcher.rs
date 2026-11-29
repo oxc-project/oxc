@@ -276,7 +276,7 @@ pub fn build_dispatcher(
     dispatch_config: Arc<ResolvedDispatchConfig>,
     fallback: Option<PrettierDocFallback>,
 ) -> FormatDispatcher {
-    Arc::new(move |session: &FormatSession<'_>, request: DispatchRequest<'_>| {
+    into_dispatcher(move |session, request| {
         let text = request.text;
         match route_embedded(request.language) {
             Route::Native(language) => {
@@ -411,8 +411,26 @@ pub fn build_dispatcher(
     })
 }
 
+/// Create a [`FormatDispatcher`] from a closure.
+///
+/// Passing the closure to this function gives it the signature which `FormatDispatcher` requires,
+/// where the request's text has the same lifetime as the session's arena.
+/// Rust does not infer that from type annotations on the closure's parameters.
+fn into_dispatcher<F>(dispatch: F) -> FormatDispatcher
+where
+    F: for<'a, 'r> Fn(
+            &FormatSession<'a>,
+            DispatchRequest<'a, 'r>,
+        ) -> Result<DispatchResponse<'a>, String>
+        + Send
+        + Sync
+        + 'static,
+{
+    Arc::new(dispatch)
+}
+
 /// What the JS a request carries is ([`JsRoot`]) and what it is embedded in ([`JsEmbeddedIn`]), from the parent's marker.
-fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
+fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     // An attribute's statements, on their own lines when they break
     let in_attribute = |semicolons| JsRoot::Program { semicolons, layout: ProgramLayout::Indented };
     let expression = |layout| ExpressionRoot {
