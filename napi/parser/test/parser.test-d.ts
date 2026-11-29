@@ -1,6 +1,6 @@
 import { assertType, describe, it } from "vitest";
 
-import type { Node, Statement, TSModuleBlock, TSModuleDeclaration } from "../src-js/index.js";
+import type { Node, Statement } from "../src-js/index.js";
 import { parseSync } from "../src-js/index.js";
 
 describe("parse", () => {
