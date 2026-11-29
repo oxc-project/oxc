@@ -170,6 +170,7 @@ fn collapse_assignment_into_following_read() {
     );
 
     test("function f(a) { a = g(); return a < 16 }", "function f(a) { return a = g(), a < 16 }");
+    test("function f(a) { a = g(); h(); return a }", "function f(a) { return a = g(), h(), a }");
     test("function f(a, b) { a = g(); return b }", "function f(a, b) { return a = g(), b }");
     test("function f(a) { a.b = g(); return a.b }", "function f(a) { return a.b = g(), a.b }");
     test("function f(a) { a.b = g(); return a }", "function f(a) { return a.b = g(), a }");
