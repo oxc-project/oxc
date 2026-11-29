@@ -9,6 +9,34 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Replace it with `Number.parseInt`
 
+  ⚠ unicorn(prefer-number-properties): Use `Number.parseInt` instead of the global `parseInt`
+   ╭─[prefer_number_properties.tsx:1:1]
+ 1 │ parseInt("10", 0);
+   · ────────
+   ╰────
+  help: Replace it with `Number.parseInt`
+
+  ⚠ unicorn(prefer-number-properties): Use `Number.parseInt` instead of the global `parseInt`
+   ╭─[prefer_number_properties.tsx:1:1]
+ 1 │ parseInt(value, radix);
+   · ────────
+   ╰────
+  help: Replace it with `Number.parseInt`
+
+  ⚠ unicorn(prefer-number-properties): Use `Number.parseInt` instead of the global `parseInt`
+   ╭─[prefer_number_properties.tsx:1:1]
+ 1 │ parseInt(value, ...radix);
+   · ────────
+   ╰────
+  help: Replace it with `Number.parseInt`
+
+  ⚠ unicorn(prefer-number-properties): Use `Number.parseInt` instead of the global `parseInt`
+   ╭─[prefer_number_properties.tsx:1:19]
+ 1 │ const radix = 10; parseInt(value, radix);
+   ·                   ────────
+   ╰────
+  help: Replace it with `Number.parseInt`
+
   ⚠ unicorn(prefer-number-properties): Use `Number.parseFloat` instead of the global `parseFloat`
    ╭─[prefer_number_properties.tsx:1:1]
  1 │ parseFloat("10.5");
