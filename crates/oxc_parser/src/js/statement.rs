@@ -483,15 +483,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // `async` is allowed as `for (async of ...)` if `async` is escaped
         let is_async = self.at(Kind::Async) && !self.cur_token().escaped();
         let expr_start = self.cur_start();
+        let init_parenthesized = self.at(Kind::LParen);
 
         let init_expression = self.context_remove(Context::In, ParserImpl::parse_expr);
 
-        // `for (([x]) of xs)`: only a bare array or object is a pattern.
-        // Without `preserve_parens`, a parenthesized one starts after the `(`.
-        if matches!(
-            init_expression,
-            Expression::ArrayExpression(_) | Expression::ObjectExpression(_)
-        ) && init_expression.span().start != expr_start
+        // Without `preserve_parens`, `([x])` parses to a bare array, which
+        // `AssignmentTarget::cover` would accept as a pattern in `for (([x]) of xs)`.
+        if init_parenthesized
+            && matches!(
+                init_expression,
+                Expression::ArrayExpression(_) | Expression::ObjectExpression(_)
+            )
             && matches!(self.cur_kind(), Kind::In | Kind::Of)
         {
             return self.fatal_error(diagnostics::invalid_assignment(self.end_span(expr_start)));
