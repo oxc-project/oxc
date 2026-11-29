@@ -39,4 +39,19 @@ describe("LSP multi workspace linting", () => {
       expect(await lintMultiWorkspaceFixture(FIXTURES_DIR, paths)).toMatchSnapshot();
     });
   });
+
+  // Each workspace folder's linter has its own fixed-size allocator pool, but the JS plugins
+  // code identifies buffers by a process-wide ID. If the same ID is reused by another pool,
+  // a JS plugin rule can run against the AST of a file from a different workspace folder.
+  // `workspace1/clean.js` has no `debugger` statement, so the JS plugin rule must report
+  // nothing for it, even after `workspace2/test.js` was linted.
+  // See https://github.com/oxc-project/oxc/issues/30522.
+  it("should not run a JS plugin rule on another workspace's AST when buffer IDs collide", async () => {
+    const paths = [
+      { path: "same-js-plugin/workspace1/test.js", languageId: "javascript" },
+      { path: "same-js-plugin/workspace2/test.js", languageId: "javascript" },
+      { path: "same-js-plugin/workspace1/clean.js", languageId: "javascript" },
+    ];
+    expect(await lintMultiWorkspaceFixture(FIXTURES_DIR, paths)).toMatchSnapshot();
+  });
 });
