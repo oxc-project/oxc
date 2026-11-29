@@ -78,6 +78,19 @@ impl Rule for PreferArrayFind {
                         call_expr_member_expr_property_span(call_expr),
                     ));
                 }
+
+                // `array.filter().slice(-1)[0]`
+                if computed_member_expr.expression.is_number_0()
+                    && !computed_member_expr.optional
+                    && let Expression::CallExpression(slice_call_expr) =
+                        &computed_member_expr.object
+                    && let Some(filter_call_expr) = get_filter_slice_last_call(slice_call_expr)
+                    && !is_left_hand_side(node, ctx)
+                {
+                    ctx.diagnostic(prefer_array_find_diagnostic(
+                        call_expr_member_expr_property_span(filter_call_expr),
+                    ));
+                }
             }
             AstKind::CallExpression(call_expr) => {
                 if is_method_call(call_expr, None, Some(&["shift"]), Some(0), Some(0))
@@ -97,14 +110,9 @@ impl Rule for PreferArrayFind {
                 // `array.filter().at(-1)`
                 if is_method_call(call_expr, None, Some(&["at"]), Some(1), Some(1))
                     && call_expr.arguments.first().is_some_and(|arg| {
-                        arg.as_expression().is_some_and(|x| match x {
-                            Expression::NumericLiteral(_) if x.is_number_value(0.0) => true,
-                            Expression::UnaryExpression(u)
-                                if u.operator == UnaryOperator::UnaryNegation =>
-                            {
-                                u.argument.is_number_value(1.0)
-                            }
-                            _ => false,
+                        arg.as_expression().is_some_and(|x| {
+                            matches!(x, Expression::NumericLiteral(_)) && x.is_number_value(0.0)
+                                || is_negative_one(x)
                         })
                     })
                     && let Some(Expression::CallExpression(filter_call_expr)) = call_expr
@@ -127,6 +135,20 @@ impl Rule for PreferArrayFind {
                         .as_member_expression()
                         .map(|expression| expression.object().get_inner_expression())
                     && is_filter_call(filter_call_expr)
+                {
+                    ctx.diagnostic(prefer_array_find_diagnostic(
+                        call_expr_member_expr_property_span(filter_call_expr),
+                    ));
+                }
+
+                // `array.filter().slice(-1).pop()`
+                // `array.filter().slice(-1).shift()`
+                if is_method_call(call_expr, None, Some(&["pop", "shift"]), Some(0), Some(0))
+                    && !call_expr.optional
+                    && let Expression::StaticMemberExpression(member_expr) = &call_expr.callee
+                    && !member_expr.optional
+                    && let Expression::CallExpression(slice_call_expr) = &member_expr.object
+                    && let Some(filter_call_expr) = get_filter_slice_last_call(slice_call_expr)
                 {
                     ctx.diagnostic(prefer_array_find_diagnostic(
                         call_expr_member_expr_property_span(filter_call_expr),
@@ -234,6 +256,35 @@ impl Rule for PreferArrayFind {
 fn is_filter_call(call_expr: &CallExpression) -> bool {
     is_method_call(call_expr, None, Some(&["filter"]), Some(1), Some(2))
         && call_expr.arguments.first().is_some_and(|arg| !matches!(arg, Argument::SpreadElement(_)))
+}
+
+fn is_negative_one(expr: &Expression) -> bool {
+    matches!(expr, Expression::UnaryExpression(u)
+        if u.operator == UnaryOperator::UnaryNegation && u.argument.is_number_value(1.0))
+}
+
+fn get_filter_slice_last_call<'a, 'b>(
+    slice_call_expr: &'b CallExpression<'a>,
+) -> Option<&'b CallExpression<'a>> {
+    if !is_method_call(slice_call_expr, None, Some(&["slice"]), Some(1), Some(1))
+        || slice_call_expr.optional
+    {
+        return None;
+    }
+    let Expression::StaticMemberExpression(member_expr) = &slice_call_expr.callee else {
+        return None;
+    };
+    if member_expr.optional
+        || !slice_call_expr.arguments[0].as_expression().is_some_and(is_negative_one)
+    {
+        return None;
+    }
+    match &member_expr.object {
+        Expression::CallExpression(filter_call_expr) if is_filter_call(filter_call_expr) => {
+            Some(filter_call_expr)
+        }
+        _ => None,
+    }
 }
 
 fn is_left_hand_side<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
@@ -446,9 +497,49 @@ fn test() {
         "array.filter(...foo).at(0)",
         // oxc-project/oxc#12399
         "{a.pop!()}",
+        "array.filter(foo).slice[0]",
+        "array.filter(foo)[slice](-1)[0]",
+        "array.filter(foo).notSlice(-1)[0]",
+        "array.filter(foo).slice()[0]",
+        "array.filter(foo).slice(-1, 1)[0]",
+        "array.filter(foo).slice(...[-1])[0]",
+        "array.filter(foo)?.slice(-1)[0]",
+        "array.filter(foo).slice?.(-1)[0]",
+        "array.filter(foo).slice(1)[0]",
+        "array.filter(foo).slice(+1)[0]",
+        "const ONE = 1; array.filter(foo).slice(-ONE)[0]",
+        "const MINUS_ONE = -1; array.filter(foo).slice(MINUS_ONE)[0]",
+        "array.filter(foo).slice(-2)[0]",
+        "array.filter(foo).slice(0)[0]",
+        "array.filter(foo).slice(-(-1))[0]",
+        r#"array.filter(foo).slice(-"1")[0]"#,
+        "array.filter(foo).slice(-1)[1]",
+        r#"array.filter(foo).slice(-1)["0"]"#,
+        "array.filter(foo).slice(-1)?.[0]",
+        "array.filter(foo).slice(-1).find(foo)",
+        "array.filter(foo).slice(-1).pop(extraArgument)",
+        "array.filter(foo).slice(-1).shift(extraArgument)",
+        "array.filter(foo).slice(-1)?.pop()",
+        "array.filter(foo).slice(-1).shift?.()",
+        "array.filter(foo).slice(-1)[0] = bar",
+        "array.filter(foo).slice(-1)[0] += bar",
+        "++ array.filter(foo).slice(-1)[0]",
+        "array.filter(foo).slice(-1)[0]--",
+        "delete array.filter(foo).slice(-1)[0]",
+        "array.notFilter(foo).slice(-1)[0]",
+        "array.notFilter(foo).slice(-1).pop()",
+        "array.filter().slice(-1)[0]",
+        "array.filter(foo, thisArgument, extraArgument).slice(-1)[0]",
+        "array.filter(...foo).slice(-1)[0]",
     ];
 
     let fail = vec![
+        "array.filter(foo).slice(-1)[0]",
+        "array.filter(foo).slice(-1).pop()",
+        "array.filter(foo).slice(-1).shift()",
+        "array?.filter(foo).slice(-1)[0]",
+        "array?.filter(foo).slice(-1).pop()",
+        "array.filter(x => isUnicorn(x)).slice(-1)[0]",
         "array.filter(foo)[0]",
         "array?.filter(foo)[0]",
         "array.filter(foo, thisArgument)[0]",
