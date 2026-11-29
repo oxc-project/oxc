@@ -1,6 +1,6 @@
 semantic_misc Summary:
-AST Parsed     : 202/202 (100.00%)
-Positive Passed: 196/202 (97.03%)
+AST Parsed     : 203/203 (100.00%)
+Positive Passed: 197/203 (97.04%)
 semantic Error: tasks/coverage/misc/pass/declare-let-private.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["private"]

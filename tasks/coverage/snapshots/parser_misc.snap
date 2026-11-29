@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 202/202 (100.00%)
-Positive Passed: 202/202 (100.00%)
-Negative Passed: 341/341 (100.00%)
+AST Parsed     : 203/203 (100.00%)
+Positive Passed: 203/203 (100.00%)
+Negative Passed: 344/344 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6264,6 +6264,14 @@ Negative Passed: 341/341 (100.00%)
    ·             ╰── `=>` expected
    ╰────
 
+  × Unexpected token
+   ╭─[misc/fail/ts-heritage-type-arguments-await.cts:2:21]
+ 1 │ async function f() {
+ 2 │   class C extends B<await> {}
+   ·                     ─────
+ 3 │ }
+   ╰────
+
   × TS(1009): Trailing comma not allowed.
    ╭─[misc/fail/ts-interface-invalid-heritage.ts:1:22]
  1 │ interface A extends B, {}
@@ -6284,6 +6292,22 @@ Negative Passed: 341/341 (100.00%)
  2 │ interface B extends this {}
  3 │ interface C extends this.D {}
    ·                     ──────
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-type-arguments-await.cts:2:10]
+ 1 │ async function f() {
+ 2 │   g<await>();
+   ·          ─
+ 3 │ }
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-type-arguments-yield.cts:2:13]
+ 1 │ function* f() {
+ 2 │   g<T, yield>();
+   ·             ─
+ 3 │ }
    ╰────
 
   × `await` is only allowed within async functions and at the top levels of modules
