@@ -1,6 +1,6 @@
 import { assertType, describe, it } from "vitest";
 
-import type { Node, Statement } from "../src-js/index.js";
+import type { Node, Statement, TSModuleBlock, TSModuleDeclaration } from "../src-js/index.js";
 import { parseSync } from "../src-js/index.js";
 
 describe("parse", () => {
@@ -30,5 +30,18 @@ describe("parse", () => {
     }
     const ret = parseSync("test.js", code);
     example(ret.program);
+  });
+
+  // oxlint-disable-next-line jest/expect-expect
+  it("body-less module declaration has no `body` key", () => {
+    const ret = parseSync("shims.d.ts", "declare module '*.css';");
+    const statement = ret.program.body[0] as TSModuleDeclaration;
+    // Both serializers omit the `body` key for `declare module 'x';`, so the
+    // value is `undefined` - never `null`. TS-ESTree types it as
+    // `body?: TSModuleBlock`, so the type must mark the field optional.
+    type AssertTrue<T extends true> = T;
+    type _bodyIsOptional = AssertTrue<{} extends Pick<TSModuleDeclaration, "body"> ? true : false>;
+    const body: TSModuleBlock | undefined = statement.body;
+    body satisfies TSModuleBlock | undefined;
   });
 });
