@@ -150,31 +150,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         self.expect(Kind::Eq);
 
-        let intrinsic_token = self.cur_token();
-        let ty = if self.at(Kind::Intrinsic) {
+        let ty = if self.at(Kind::Intrinsic) && self.lexer.peek_token().kind() != Kind::Dot {
+            let span = self.cur_token().span();
             self.bump_any();
-            if self.at(Kind::Dot) {
-                // `type something = intrinsic. ...`
-                let left_name = TSTypeName::new_identifier_reference(
-                    intrinsic_token.span(),
-                    self.ident(self.token_source(&intrinsic_token)),
-                    self,
-                );
-                let type_name =
-                    self.parse_ts_qualified_type_name(intrinsic_token.start(), left_name);
-                let type_parameters = self.parse_type_arguments_of_type_reference();
-                TSType::new_ts_type_reference(
-                    self.end_span(intrinsic_token.start()),
-                    type_name,
-                    type_parameters,
-                    self,
-                )
-            } else {
-                // `type something = intrinsic`
-                TSType::new_ts_intrinsic_keyword(intrinsic_token.span(), self)
-            }
+            TSType::new_ts_intrinsic_keyword(span, self)
         } else {
-            // `type something = ...`
             self.parse_ts_type()
         };
 
