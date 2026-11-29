@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 203/203 (100.00%)
 Positive Passed: 203/203 (100.00%)
-Negative Passed: 345/345 (100.00%)
+Negative Passed: 346/346 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6102,6 +6102,20 @@ Negative Passed: 345/345 (100.00%)
  1 │ type F = abstract new () + number;
    ·                          ┬
    ·                          ╰── `=>` expected
+   ╰────
+
+  × TS(1545): 'using' declarations are not allowed in ambient contexts.
+   ╭─[misc/fail/ts-ambient-using-declarations.d.mts:1:1]
+ 1 │ using resource: null;
+   · ────────────────────
+ 2 │ await using pending: null;
+   ╰────
+
+  × TS(1546): 'await using' declarations are not allowed in ambient contexts.
+   ╭─[misc/fail/ts-ambient-using-declarations.d.mts:2:1]
+ 1 │ using resource: null;
+ 2 │ await using pending: null;
+   · ─────────────────────────
    ╰────
 
   × Expected `=>` but found `:`

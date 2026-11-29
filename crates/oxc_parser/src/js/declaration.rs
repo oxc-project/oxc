@@ -204,14 +204,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         };
 
         self.expect(Kind::Using);
-        if self.ctx.has_ambient() {
-            let using_span = self.cur_token().span();
-            self.error(if kind.is_await_using() {
-                diagnostics::await_using_declarations_not_allowed_in_ambient_contexts(using_span)
-            } else {
-                diagnostics::using_declarations_not_allowed_in_ambient_contexts(using_span)
-            });
-        }
 
         // BindingList[?In, ?Yield, ?Await, ~Pattern]
         let decl_parent = if matches!(statement_ctx, StatementContext::For) {
@@ -220,7 +212,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             VariableDeclarationParent::Statement
         };
         let declarations = self.parse_variable_declarators(decl_parent, kind);
+        let span = self.end_span(start);
 
-        VariableDeclaration::boxed(self.end_span(start), kind, declarations, false, self)
+        if self.ctx.has_ambient() {
+            self.error(if kind.is_await_using() {
+                diagnostics::await_using_declarations_not_allowed_in_ambient_contexts(span)
+            } else {
+                diagnostics::using_declarations_not_allowed_in_ambient_contexts(span)
+            });
+        }
+
+        VariableDeclaration::boxed(span, kind, declarations, false, self)
     }
 }
