@@ -486,6 +486,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let init_expression = self.context_remove(Context::In, ParserImpl::parse_expr);
 
+        // `for (([x]) of xs)`: only a bare array or object is a pattern.
+        // Without `preserve_parens`, a parenthesized one starts after the `(`.
+        if matches!(
+            init_expression,
+            Expression::ArrayExpression(_) | Expression::ObjectExpression(_)
+        ) && init_expression.span().start != expr_start
+            && matches!(self.cur_kind(), Kind::In | Kind::Of)
+        {
+            self.error(diagnostics::invalid_assignment(self.end_span(expr_start)));
+        }
+
         match self.cur_kind() {
             Kind::In => {
                 let target = AssignmentTarget::cover(init_expression, self);
