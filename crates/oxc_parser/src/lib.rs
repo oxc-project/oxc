@@ -1198,10 +1198,17 @@ mod test {
         let allocator = Allocator::default();
         for preserve_parens in [true, false] {
             let options = ParseOptions { preserve_parens, ..ParseOptions::default() };
-            let ret =
-                Parser::new(&allocator, "x:;", SourceType::default()).with_options(options).parse();
+            let ret = Parser::new(&allocator, "x: /* comment */ y:;", SourceType::default())
+                .with_options(options)
+                .parse();
             assert!(ret.diagnostics.is_empty(), "preserve_parens={preserve_parens}");
-            assert!(matches!(ret.program.body[0], Statement::LabeledStatement(_)));
+            let Some(Statement::LabeledStatement(outer)) = ret.program.body.first() else {
+                panic!("preserve_parens={preserve_parens}");
+            };
+            assert!(
+                matches!(outer.body, Statement::LabeledStatement(_)),
+                "preserve_parens={preserve_parens}"
+            );
 
             for source in ["(x):;", "((x)):;", "x: (y):;"] {
                 let ret = Parser::new(&allocator, source, SourceType::default())
