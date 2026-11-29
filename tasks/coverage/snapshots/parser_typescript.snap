@@ -20638,6 +20638,15 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
+  × A 'yield' expression is only allowed in a generator body.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/enums/awaitAndYield.ts:4:15]
+ 3 │         foo = await x,
+ 4 │         baz = yield 1,
+   ·               ─────
+ 5 │     }
+   ╰────
+  help: Either remove this `yield` or change the enclosing function to a generator function (`function*`)
+
   × TS(2431): Enum name cannot be 'any'
    ╭─[typescript/tsc/testdata/tests/cases/conformance/enums/enumErrors.ts:2:6]
  1 │ // Enum named with PredefinedTypes

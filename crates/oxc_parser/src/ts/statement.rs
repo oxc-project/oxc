@@ -49,12 +49,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LCurly);
-        let (members, _) = self.parse_delimited_list(
-            Kind::RCurly,
-            Kind::Comma,
-            opening_span,
-            Self::parse_ts_enum_member,
-        );
+        let (members, _) = self.context_remove(Context::Await | Context::Yield, |p| {
+            p.parse_delimited_list(
+                Kind::RCurly,
+                Kind::Comma,
+                opening_span,
+                Self::parse_ts_enum_member,
+            )
+        });
         self.expect(Kind::RCurly);
         TSEnumBody::new(self.end_span(start), members, self)
     }
