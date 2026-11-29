@@ -1,5 +1,5 @@
 transformer_misc Summary:
-AST Parsed     : 201/201 (100.00%)
-Positive Passed: 200/201 (99.50%)
+AST Parsed     : 202/202 (100.00%)
+Positive Passed: 201/202 (99.50%)
 Mismatch: tasks/coverage/misc/pass/ts-dotted-namespace-keyword-segments.ts
 

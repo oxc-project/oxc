@@ -780,22 +780,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.expect(Kind::Eq);
 
         let reference_start = self.cur_start();
-        let module_reference = if self.eat(Kind::Require) {
-            self.expect(Kind::LParen);
-            let expression = self.parse_literal_string();
-            self.expect(Kind::RParen);
-            // `import x = require("x")` makes a TypeScript source a module, like `export =`.
-            if self.ctx.has_top_level() {
-                self.module_record_builder.set_module_syntax();
-            }
-            TSModuleReference::new_external_module_reference(
-                self.end_span(reference_start),
-                expression,
-                self,
-            )
-        } else {
-            self.parse_ts_module_reference(reference_start)
-        };
+        let module_reference =
+            if self.at(Kind::Require) && self.eat_if_next(|next| next.kind() == Kind::LParen) {
+                self.advance(Kind::LParen);
+                let expression = self.parse_literal_string();
+                self.expect(Kind::RParen);
+                // `import x = require("x")` makes a TypeScript source a module, like `export =`.
+                if self.ctx.has_top_level() {
+                    self.module_record_builder.set_module_syntax();
+                }
+                TSModuleReference::new_external_module_reference(
+                    self.end_span(reference_start),
+                    expression,
+                    self,
+                )
+            } else {
+                self.parse_ts_module_reference(reference_start)
+            };
 
         self.asi();
 
