@@ -997,7 +997,7 @@ mod module_record_tests {
         assert_eq!(module_record.import_metas[0], Span::new(0, 11));
         assert_eq!(module_record.import_metas[1], Span::new(17, 28));
 
-        // Not an arrow function with return type `b`, so that parse is discarded
+        // The arrow function with return type `b` is discarded after its body: no `:` follows
         let module_record = build(&allocator, "c ? (a) : b => import.meta;");
         assert_eq!(module_record.import_metas.len(), 1);
         assert_eq!(module_record.import_metas[0], Span::new(15, 26));
@@ -1011,19 +1011,27 @@ mod module_record_tests {
         assert_eq!(module_record.dynamic_imports[0].span, Span::new(0, 13));
         assert_eq!(module_record.dynamic_imports[0].module_request, Span::new(7, 12));
 
-        // Not an arrow function with return type `b`, so that parse is discarded
+        // The arrow function with return type `b` is discarded after its body: no `:` follows
         let module_record = build(&allocator, "c ? (a) : b => import('m');");
         assert_eq!(module_record.dynamic_imports.len(), 1);
         assert_eq!(module_record.dynamic_imports[0].span, Span::new(15, 26));
         assert_eq!(module_record.dynamic_imports[0].module_request, Span::new(22, 25));
 
-        // The discarded import is the fifth, which spills the inline buffer
+        // The discarded fifth import spills the inline buffer, and is recorded again after it
         let module_record = build(
             &allocator,
             "import('a'); import('b'); import('c'); import('d'); c ? (a) : b => import('m');",
         );
-        assert_eq!(module_record.dynamic_imports.len(), 5);
-        assert_eq!(module_record.dynamic_imports[4].span, Span::new(67, 78));
+        assert_eq!(
+            module_record.dynamic_imports.iter().map(|import| import.span).collect::<Vec<_>>(),
+            [
+                Span::new(0, 11),
+                Span::new(13, 24),
+                Span::new(26, 37),
+                Span::new(39, 50),
+                Span::new(67, 78)
+            ]
+        );
 
         // `await` is an identifier in the nested arrow, so the head is parsed again as parameters
         let source_text = "async (x = () => await, y = import('m')) => 0;";
