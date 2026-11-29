@@ -5,6 +5,25 @@ use oxc_span::Span;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
 
+/// Returns `true` if the value of `node` is discarded, i.e. it is a direct
+/// child of an expression statement (or of an optional chain used as one).
+///
+/// `Node#appendChild()` returns the appended node while `ParentNode#append()`
+/// returns `undefined`, so the rewrite is only a safe fix when the call's
+/// value is not used.
+///
+/// Mirrors `isValueNotUsable` from eslint-plugin-unicorn's
+/// `prefer-dom-node-append` rule.
+fn is_value_not_usable(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
+    let parent_node = ctx.nodes().parent_node(node.id());
+    let grandparent_node = ctx.nodes().parent_node(parent_node.id());
+    matches!(
+        (parent_node.kind(), grandparent_node.kind()),
+        (AstKind::ExpressionStatement(_), _)
+            | (AstKind::ChainExpression(_), AstKind::ExpressionStatement(_))
+    )
+}
+
 fn prefer_dom_node_append_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Prefer `Node#append()` over `Node#appendChild()` for DOM nodes.")
         .with_help("Replace `Node#appendChild()` with `Node#append()`.")
@@ -38,7 +57,7 @@ declare_oxc_lint!(
     unicorn,
     pedantic,
     recommended,
-    fix,
+    conditional_fix,
     version = "0.0.18",
     short_description = "Enforces the use of, for example, `document.body.append(div);` over `document.body.appendChild(div);` for DOM nodes.",
 );
@@ -75,14 +94,21 @@ impl Rule for PreferDomNodeAppend {
             return;
         }
 
-        ctx.diagnostic_with_fix(prefer_dom_node_append_diagnostic(span), |fixer| {
-            fixer.replace(span, "append")
-        });
+        let diagnostic = prefer_dom_node_append_diagnostic(span);
+        if is_value_not_usable(node, ctx) {
+            // `Node#appendChild()` returns the appended node while
+            // `ParentNode#append()` returns `undefined`, so only rewrite when
+            // the call's return value is discarded.
+            ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.replace(span, "append"));
+        } else {
+            ctx.diagnostic(diagnostic);
+        }
     }
 }
 
 #[test]
 fn test() {
+    use crate::fixer::FixKind;
     use crate::tester::Tester;
 
     let pass = vec![
@@ -121,16 +147,30 @@ fn test() {
     ];
 
     let fix = vec![
+        ("node.appendChild(child);", "node.append(child);", None, FixKind::Fix),
+        // The return value is used by the outer call, so only the outer call
+        // (whose value is discarded by the expression statement) is fixed.
         (
             "node.appendChild(child).appendChild(grandchild);",
-            "node.append(child).append(grandchild);",
+            "node.appendChild(child).append(grandchild);",
+            None,
+            FixKind::Fix,
         ),
-        ("node?.appendChild(child);", "node?.append(child);"),
+        ("node?.appendChild(child);", "node?.append(child);", None, FixKind::Fix),
+        // The return value is used, so the rewrite is not applied as a fix
+        // (`append()` returns `undefined` while `appendChild()` returns the node).
         (
             "function foo() { return node.appendChild(child); }",
-            "function foo() { return node.append(child); }",
+            "function foo() { return node.appendChild(child); }",
+            None,
+            FixKind::Fix,
         ),
-        ("const foo = [node.appendChild(child)]", "const foo = [node.append(child)]"),
+        (
+            "const foo = [node.appendChild(child)]",
+            "const foo = [node.appendChild(child)]",
+            None,
+            FixKind::Fix,
+        ),
     ];
 
     Tester::new(PreferDomNodeAppend::NAME, PreferDomNodeAppend::PLUGIN, pass, fail)
