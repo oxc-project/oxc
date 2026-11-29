@@ -21,8 +21,9 @@ use oxc_span::{SourceType, Span};
 use super::{AllowWarnDeny, ConfigStore, DisableDirectives, ResolvedLinterState, read_to_string};
 
 use crate::{
-    CompositeFix, FixKind, Fixer, Message, PossibleFixes, RuleFixMode, RuleTimingRecord,
-    RuleTimingSource, RuleTimingStore, WEBSITE_BASE_RULES_URL, suppression::DiffManager,
+    CompositeFix, FixKind, Fixer, Message, PossibleFixes, RuleConfig, RuleFixMode,
+    RuleTimingRecord, RuleTimingSource, RuleTimingStore, WEBSITE_BASE_RULES_URL,
+    suppression::DiffManager,
 };
 
 /// State required to initialize the `tsgolint` linter.
@@ -37,11 +38,7 @@ pub struct TsGoLintState {
     /// If `oxlint` will output the diagnostics or not.
     /// When `silent` is true, we do not need to access the file system for nice diagnostics messages.
     silent: bool,
-    /// If `true`, request that fixes be returned from `tsgolint`.
-    fix: bool,
-    /// If `true`, request that suggestions be returned from `tsgolint`.
-    fix_suggestions: bool,
-    /// The kinds of fixes to apply, used to filter fixes reclassified by a rule's `fix` setting.
+    /// The kinds of fixes to request from `tsgolint` and apply.
     fix_kind: FixKind,
     /// If `true`, include TypeScript compiler syntactic and semantic diagnostics.
     type_check: bool,
@@ -70,8 +67,6 @@ impl TsGoLintState {
             executable_path,
             cwd: cwd.to_path_buf(),
             silent: false,
-            fix: fix_kind.contains(FixKind::Fix),
-            fix_suggestions: fix_kind.contains(FixKind::Suggestion),
             fix_kind,
             type_check: false,
             type_check_only: false,
@@ -224,7 +219,6 @@ impl TsGoLintRun {
             return Ok(());
         };
 
-        let should_fix = state.fix || state.fix_suggestions;
         let cwd = state.cwd.clone();
         let sender_for_fixes = error_sender.clone();
 
@@ -241,7 +235,6 @@ impl TsGoLintRun {
                 let mut diagnostic_handler = DiagnosticHandler::new(
                     state.cwd.clone(),
                     state.silent,
-                    should_fix,
                     state.fix_kind,
                     error_sender,
                 );
@@ -264,20 +257,13 @@ impl TsGoLintRun {
                                                 None
                                             })
                                             .and_then(|resolved_config| {
-                                                resolved_config
-                                                    .rules
-                                                    .iter()
-                                                    .find(|(rule, _)| {
-                                                        rule.is_tsgolint_rule()
-                                                            && rule.name() == tsgolint_diagnostic.rule
-                                                    })
-                                                    .map(|(_, config)| (config.severity, config.fix))
+                                                tsgolint_rule_config(resolved_config, &tsgolint_diagnostic.rule)
                                             })
                                             .or_else(|| {
                                                 debug_assert!(false, "resolved_config should have a matching rule for every diagnostic we received {tsgolint_diagnostic:?}");
                                                 None
                                             });
-                                    let Some((severity, fix_mode)) = rule_config else {
+                                    let Some(rule_config) = rule_config else {
                                         // If the severity is not found, we should not report
                                         // the diagnostic
                                         continue;
@@ -293,8 +279,7 @@ impl TsGoLintRun {
 
                                     diagnostic_handler.handle_rule_diagnostic(
                                         tsgolint_diagnostic,
-                                        severity,
-                                        fix_mode,
+                                        rule_config,
                                         diff_manager_clone_to_ts_go.skip(),
                                     );
                                 }
@@ -440,11 +425,11 @@ impl TsGoLintState {
             cmd.args(["-debug", "timings"]);
         }
 
-        if self.fix {
+        if self.fix_kind.contains(FixKind::Fix) {
             cmd.arg("-fix");
         }
 
-        if self.fix_suggestions {
+        if self.fix_kind.contains(FixKind::Suggestion) {
             cmd.arg("-fix-suggestions");
         }
 
@@ -550,17 +535,10 @@ impl TsGoLintState {
                                     continue;
                                 };
 
-                                let rule_config =
-                                    resolved_config.rules.iter().find_map(|(rule, config)| {
-                                        if rule.is_tsgolint_rule()
-                                            && rule.name() == tsgolint_diagnostic.rule
-                                        {
-                                            Some((config.severity, config.fix))
-                                        } else {
-                                            None
-                                        }
-                                    });
-                                let Some((severity, fix_mode)) = rule_config else {
+                                let Some(rule_config) = tsgolint_rule_config(
+                                    resolved_config,
+                                    &tsgolint_diagnostic.rule,
+                                ) else {
                                     // If the severity is not found, we should not report the diagnostic
                                     continue;
                                 };
@@ -587,22 +565,12 @@ impl TsGoLintState {
                                 let mut message = Message::from_tsgo_lint_diagnostic(
                                     tsgolint_diagnostic,
                                     &source_text_owned,
-                                );
-
-                                if let Some(fix_mode) = fix_mode {
-                                    message.fixes =
-                                        message.fixes.with_rule_fix_mode(fix_mode, self.fix_kind);
-                                }
+                                )
+                                .with_rule_config(rule_config, self.fix_kind);
 
                                 if self.with_ignore_fixes {
                                     message.add_ignore_fix(0, &source_text_owned);
                                 }
-
-                                message.error.severity = if severity == AllowWarnDeny::Deny {
-                                    Severity::Error
-                                } else {
-                                    Severity::Warning
-                                };
 
                                 result.push(message);
                             }
@@ -940,6 +908,17 @@ impl From<TsGoLintInternalDiagnostic> for OxcDiagnostic {
 }
 
 impl Message {
+    /// Applies a rule's severity and `fix` setting to a message from `tsgolint`.
+    fn with_rule_config(mut self, config: &RuleConfig, allowed: FixKind) -> Self {
+        self.error.severity = if config.severity == AllowWarnDeny::Deny {
+            Severity::Error
+        } else {
+            Severity::Warning
+        };
+        self.fixes = self.fixes.with_rule_fix_mode(config.fix, allowed);
+        self
+    }
+
     /// Converts a `TsGoLintDiagnostic` into a `Message` with possible fixes.
     fn from_tsgo_lint_diagnostic(mut val: TsGoLintRuleDiagnostic, source_text: &str) -> Self {
         let fix = if val.fixes.is_empty() {
@@ -1145,7 +1124,6 @@ struct TsGoLintOutput {
 struct DiagnosticHandler {
     cwd: PathBuf,
     silent: bool,
-    should_fix: bool,
     fix_kind: FixKind,
     source_text_cache: SourceTextCache,
     /// One source per file, shared by every diagnostic of that file that is sent as it arrives.
@@ -1157,17 +1135,10 @@ struct DiagnosticHandler {
 }
 
 impl DiagnosticHandler {
-    fn new(
-        cwd: PathBuf,
-        silent: bool,
-        should_fix: bool,
-        fix_kind: FixKind,
-        error_sender: DiagnosticSender,
-    ) -> Self {
+    fn new(cwd: PathBuf, silent: bool, fix_kind: FixKind, error_sender: DiagnosticSender) -> Self {
         Self {
             cwd,
             silent,
-            should_fix,
             fix_kind,
             source_text_cache: SourceTextCache::default(),
             named_sources: FxHashMap::default(),
@@ -1177,8 +1148,12 @@ impl DiagnosticHandler {
         }
     }
 
+    fn should_fix(&self) -> bool {
+        self.fix_kind.intersects(FixKind::SafeFixOrSuggestion)
+    }
+
     fn get_source_text(&mut self, path: &Path) -> &str {
-        if self.silent && !self.should_fix {
+        if self.silent && !self.should_fix() {
             // The source text is not needed in silent mode, the diagnostic isn't printed.
             ""
         } else {
@@ -1189,23 +1164,20 @@ impl DiagnosticHandler {
     fn handle_rule_diagnostic(
         &mut self,
         diagnostic: TsGoLintRuleDiagnostic,
-        severity: AllowWarnDeny,
-        fix_mode: Option<RuleFixMode>,
+        rule_config: &RuleConfig,
         ignore_suppression: bool,
     ) {
         let path = diagnostic.file_path.clone();
-        let has_fixes =
-            self.should_fix && (!diagnostic.fixes.is_empty() || !diagnostic.suggestions.is_empty());
+        let severity = rule_config.severity;
+        let has_fixes = self.should_fix()
+            && rule_config.fix != Some(RuleFixMode::None)
+            && (!diagnostic.fixes.is_empty() || !diagnostic.suggestions.is_empty());
 
         if has_fixes {
             // Collect for later fix application
-            let mut message =
-                Message::from_tsgo_lint_diagnostic(diagnostic, self.get_source_text(&path));
-            message.error.severity =
-                if severity == AllowWarnDeny::Deny { Severity::Error } else { Severity::Warning };
-            if let Some(fix_mode) = fix_mode {
-                message.fixes = message.fixes.with_rule_fix_mode(fix_mode, self.fix_kind);
-            }
+            let message =
+                Message::from_tsgo_lint_diagnostic(diagnostic, self.get_source_text(&path))
+                    .with_rule_config(rule_config, self.fix_kind);
 
             let entry = self.messages_requiring_fixes.entry(path).or_default();
 
@@ -1271,7 +1243,8 @@ impl DiagnosticHandler {
         diff_manager: &Arc<DiffManager>,
         paths: Vec<PathBuf>,
     ) -> Vec<(PathBuf, String, Vec<Message>)> {
-        let Self { messages_requiring_fixes, mut source_text_cache, should_fix, silent, .. } = self;
+        let should_fix = self.should_fix();
+        let Self { messages_requiring_fixes, mut source_text_cache, silent, .. } = self;
 
         if !diff_manager.skip() {
             for path in paths {
@@ -1336,6 +1309,17 @@ impl DiagnosticHandler {
             })
             .collect()
     }
+}
+
+fn tsgolint_rule_config<'c>(
+    resolved_config: &'c ResolvedLinterState,
+    rule_name: &str,
+) -> Option<&'c RuleConfig> {
+    resolved_config
+        .rules
+        .iter()
+        .find(|(rule, _)| rule.is_tsgolint_rule() && rule.name() == rule_name)
+        .map(|(_, config)| config)
 }
 
 fn should_skip_diagnostic(

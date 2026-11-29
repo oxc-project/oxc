@@ -58,7 +58,7 @@ export type LintPluginOptionsSchema =
   | "node"
   | "vue";
 export type LintPlugins = LintPluginOptionsSchema[];
-export type RuleNoConfig = AllowWarnDeny | [AllowWarnDeny] | RuleNoConfigObject;
+export type RuleToggle = AllowWarnDeny | [AllowWarnDeny];
 /**
  * How a rule's fixes and suggestions are classified.
  *
@@ -70,6 +70,7 @@ export type RuleNoConfig = AllowWarnDeny | [AllowWarnDeny] | RuleNoConfigObject;
  */
 export type RuleFixMode = "none" | "safe" | "dangerous";
 export type Mode2 = "as-needed" | "always" | "never";
+export type RuleNoConfig = AllowWarnDeny | [AllowWarnDeny] | RuleNoConfigObject;
 export type AlwaysNever = "always" | "never";
 export type OptionsJsonEnum =
   | CommentConfigJson
@@ -919,24 +920,24 @@ export interface OxlintOverride {
  * See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html)
  */
 export interface DummyRuleMap {
-  "accessor-pairs"?: RuleNoConfig | [AllowWarnDeny, AccessorPairsConfig] | RuleConfigObject;
-  "array-callback-return"?: RuleNoConfig | [AllowWarnDeny, ArrayCallbackReturn] | RuleConfigObject;
+  "accessor-pairs"?: RuleToggle | [AllowWarnDeny, AccessorPairsConfig] | RuleConfigObject;
+  "array-callback-return"?: RuleToggle | [AllowWarnDeny, ArrayCallbackReturn] | RuleConfigObject;
   "arrow-body-style"?:
-    RuleNoConfig | [AllowWarnDeny, Mode2] | [AllowWarnDeny, Mode2, ArrowBodyStyleConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, Mode2] | [AllowWarnDeny, Mode2, ArrowBodyStyleConfig] | RuleConfigObject;
   "block-scoped-var"?: RuleNoConfig;
   "capitalized-comments"?:
-    RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, OptionsJsonEnum] | RuleConfigObject;
-  "class-methods-use-this"?: RuleNoConfig | [AllowWarnDeny, ClassMethodsUseThisConfig] | RuleConfigObject;
-  complexity?: RuleNoConfig | [AllowWarnDeny, ComplexityConfigEnum] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, OptionsJsonEnum] | RuleConfigObject;
+  "class-methods-use-this"?: RuleToggle | [AllowWarnDeny, ClassMethodsUseThisConfig] | RuleConfigObject;
+  complexity?: RuleToggle | [AllowWarnDeny, ComplexityConfigEnum] | RuleConfigObject;
   "constructor-super"?: RuleNoConfig;
-  curly?: RuleNoConfig | [AllowWarnDeny, CurlyType] | [AllowWarnDeny, CurlyType, CurlyConsistent] | RuleConfigObject;
-  "default-case"?: RuleNoConfig | [AllowWarnDeny, DefaultCaseConfig] | RuleConfigObject;
+  curly?: RuleToggle | [AllowWarnDeny, CurlyType] | [AllowWarnDeny, CurlyType, CurlyConsistent] | RuleConfigObject;
+  "default-case"?: RuleToggle | [AllowWarnDeny, DefaultCaseConfig] | RuleConfigObject;
   "default-case-last"?: RuleNoConfig;
   "default-param-last"?: RuleNoConfig;
-  eqeqeq?: RuleNoConfig | [AllowWarnDeny, CompareType] | [AllowWarnDeny, CompareType, EqeqeqOptions] | RuleConfigObject;
+  eqeqeq?: RuleToggle | [AllowWarnDeny, CompareType] | [AllowWarnDeny, CompareType, EqeqeqOptions] | RuleConfigObject;
   "for-direction"?: RuleNoConfig;
   "func-name-matching"?:
-    | RuleNoConfig
+    | RuleToggle
     | (
         | [AllowWarnDeny, FuncNameMatchingMode]
         | [AllowWarnDeny, FuncNameMatchingMode, FuncNameMatchingConfig]
@@ -945,27 +946,24 @@ export interface DummyRuleMap {
       )
     | RuleConfigObject;
   "func-names"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, FuncNamesConfigType]
     | [AllowWarnDeny, FuncNamesConfigType, FuncNamesGeneratorsConfig]
     | RuleConfigObject;
-  "func-style"?: RuleNoConfig | [AllowWarnDeny, Style] | [AllowWarnDeny, Style, FuncStyleConfig] | RuleConfigObject;
-  "getter-return"?: RuleNoConfig | [AllowWarnDeny, GetterReturn] | RuleConfigObject;
+  "func-style"?: RuleToggle | [AllowWarnDeny, Style] | [AllowWarnDeny, Style, FuncStyleConfig] | RuleConfigObject;
+  "getter-return"?: RuleToggle | [AllowWarnDeny, GetterReturn] | RuleConfigObject;
   "grouped-accessor-pairs"?:
-    | RuleNoConfig
-    | [AllowWarnDeny, PairOrder]
-    | [AllowWarnDeny, PairOrder, GroupedAccessorPairsConfig]
-    | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, PairOrder] | [AllowWarnDeny, PairOrder, GroupedAccessorPairsConfig] | RuleConfigObject;
   "guard-for-in"?: RuleNoConfig;
-  "id-denylist"?: RuleNoConfig | [AllowWarnDeny, ...string[]] | RuleConfigObject;
-  "id-length"?: RuleNoConfig | [AllowWarnDeny, IdLengthConfig] | RuleConfigObject;
-  "id-match"?: RuleNoConfig | [AllowWarnDeny, string] | [AllowWarnDeny, string, IdMatchOptions] | RuleConfigObject;
-  "import/consistent-type-specifier-style"?: RuleNoConfig | [AllowWarnDeny, Mode] | RuleConfigObject;
+  "id-denylist"?: RuleToggle | [AllowWarnDeny, ...string[]] | RuleConfigObject;
+  "id-length"?: RuleToggle | [AllowWarnDeny, IdLengthConfig] | RuleConfigObject;
+  "id-match"?: RuleToggle | [AllowWarnDeny, string] | [AllowWarnDeny, string, IdMatchOptions] | RuleConfigObject;
+  "import/consistent-type-specifier-style"?: RuleToggle | [AllowWarnDeny, Mode] | RuleConfigObject;
   "import/default"?: RuleNoConfig;
   "import/export"?: RuleNoConfig;
   "import/exports-last"?: RuleNoConfig;
   "import/extensions"?:
-    | RuleNoConfig
+    | RuleToggle
     | (
         | [AllowWarnDeny, ExtensionRule]
         | [AllowWarnDeny, ExtensionRule, ImportExtensionsObject]
@@ -973,63 +971,60 @@ export interface DummyRuleMap {
         | [AllowWarnDeny, ImportExtensionsObject]
       )
     | RuleConfigObject;
-  "import/first"?: RuleNoConfig | [AllowWarnDeny, AbsoluteFirst] | RuleConfigObject;
+  "import/first"?: RuleToggle | [AllowWarnDeny, AbsoluteFirst] | RuleConfigObject;
   "import/group-exports"?: RuleNoConfig;
-  "import/max-dependencies"?: RuleNoConfig | [AllowWarnDeny, MaxDependenciesConfigJson] | RuleConfigObject;
+  "import/max-dependencies"?: RuleToggle | [AllowWarnDeny, MaxDependenciesConfigJson] | RuleConfigObject;
   "import/named"?: RuleNoConfig;
-  "import/namespace"?: RuleNoConfig | [AllowWarnDeny, Namespace] | RuleConfigObject;
-  "import/newline-after-import"?: RuleNoConfig | [AllowWarnDeny, NewlineAfterImport] | RuleConfigObject;
-  "import/no-absolute-path"?: RuleNoConfig | [AllowWarnDeny, NoAbsolutePath] | RuleConfigObject;
+  "import/namespace"?: RuleToggle | [AllowWarnDeny, Namespace] | RuleConfigObject;
+  "import/newline-after-import"?: RuleToggle | [AllowWarnDeny, NewlineAfterImport] | RuleConfigObject;
+  "import/no-absolute-path"?: RuleToggle | [AllowWarnDeny, NoAbsolutePath] | RuleConfigObject;
   "import/no-amd"?: RuleNoConfig;
-  "import/no-anonymous-default-export"?: RuleNoConfig | [AllowWarnDeny, NoAnonymousDefaultExport] | RuleConfigObject;
-  "import/no-commonjs"?: RuleNoConfig | [AllowWarnDeny, NoCommonjs] | RuleConfigObject;
-  "import/no-cycle"?: RuleNoConfig | [AllowWarnDeny, NoCycle] | RuleConfigObject;
+  "import/no-anonymous-default-export"?: RuleToggle | [AllowWarnDeny, NoAnonymousDefaultExport] | RuleConfigObject;
+  "import/no-commonjs"?: RuleToggle | [AllowWarnDeny, NoCommonjs] | RuleConfigObject;
+  "import/no-cycle"?: RuleToggle | [AllowWarnDeny, NoCycle] | RuleConfigObject;
   "import/no-default-export"?: RuleNoConfig;
-  "import/no-duplicates"?: RuleNoConfig | [AllowWarnDeny, NoDuplicates] | RuleConfigObject;
-  "import/no-dynamic-require"?: RuleNoConfig | [AllowWarnDeny, NoDynamicRequire] | RuleConfigObject;
+  "import/no-duplicates"?: RuleToggle | [AllowWarnDeny, NoDuplicates] | RuleConfigObject;
+  "import/no-dynamic-require"?: RuleToggle | [AllowWarnDeny, NoDynamicRequire] | RuleConfigObject;
   "import/no-empty-named-blocks"?: RuleNoConfig;
   "import/no-mutable-exports"?: RuleNoConfig;
   "import/no-named-as-default"?: RuleNoConfig;
   "import/no-named-as-default-member"?: RuleNoConfig;
   "import/no-named-default"?: RuleNoConfig;
   "import/no-named-export"?: RuleNoConfig;
-  "import/no-namespace"?: RuleNoConfig | [AllowWarnDeny, NoNamespaceConfig] | RuleConfigObject;
-  "import/no-nodejs-modules"?: RuleNoConfig | [AllowWarnDeny, NoNodejsModulesConfig] | RuleConfigObject;
+  "import/no-namespace"?: RuleToggle | [AllowWarnDeny, NoNamespaceConfig] | RuleConfigObject;
+  "import/no-nodejs-modules"?: RuleToggle | [AllowWarnDeny, NoNodejsModulesConfig] | RuleConfigObject;
   "import/no-relative-parent-imports"?: RuleNoConfig;
   "import/no-self-import"?: RuleNoConfig;
-  "import/no-unassigned-import"?: RuleNoConfig | [AllowWarnDeny, NoUnassignedImportConfig] | RuleConfigObject;
+  "import/no-unassigned-import"?: RuleToggle | [AllowWarnDeny, NoUnassignedImportConfig] | RuleConfigObject;
   "import/no-webpack-loader-syntax"?: RuleNoConfig;
-  "import/prefer-default-export"?: RuleNoConfig | [AllowWarnDeny, PreferDefaultExport] | RuleConfigObject;
+  "import/prefer-default-export"?: RuleToggle | [AllowWarnDeny, PreferDefaultExport] | RuleConfigObject;
   "import/unambiguous"?: RuleNoConfig;
   "init-declarations"?:
-    | RuleNoConfig
-    | [AllowWarnDeny, AlwaysNever]
-    | [AllowWarnDeny, AlwaysNever, InitDeclarationsConfig]
-    | RuleConfigObject;
-  "jest/consistent-test-it"?: RuleNoConfig | [AllowWarnDeny, ConsistentTestItConfig] | RuleConfigObject;
-  "jest/expect-expect"?: RuleNoConfig | [AllowWarnDeny, ExpectExpectConfig] | RuleConfigObject;
-  "jest/max-expects"?: RuleNoConfig | [AllowWarnDeny, MaxExpectsConfig] | RuleConfigObject;
-  "jest/max-nested-describe"?: RuleNoConfig | [AllowWarnDeny, MaxNestedDescribeConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, InitDeclarationsConfig] | RuleConfigObject;
+  "jest/consistent-test-it"?: RuleToggle | [AllowWarnDeny, ConsistentTestItConfig] | RuleConfigObject;
+  "jest/expect-expect"?: RuleToggle | [AllowWarnDeny, ExpectExpectConfig] | RuleConfigObject;
+  "jest/max-expects"?: RuleToggle | [AllowWarnDeny, MaxExpectsConfig] | RuleConfigObject;
+  "jest/max-nested-describe"?: RuleToggle | [AllowWarnDeny, MaxNestedDescribeConfig] | RuleConfigObject;
   "jest/no-alias-methods"?: RuleNoConfig;
   "jest/no-commented-out-tests"?: RuleNoConfig;
   "jest/no-conditional-expect"?: RuleNoConfig;
   "jest/no-conditional-in-test"?: RuleNoConfig;
   "jest/no-confusing-set-timeout"?: RuleNoConfig;
-  "jest/no-deprecated-functions"?: RuleNoConfig | [AllowWarnDeny, NoDeprecatedFunctionsConfig] | RuleConfigObject;
+  "jest/no-deprecated-functions"?: RuleToggle | [AllowWarnDeny, NoDeprecatedFunctionsConfig] | RuleConfigObject;
   "jest/no-disabled-tests"?: RuleNoConfig;
   "jest/no-done-callback"?: RuleNoConfig;
   "jest/no-duplicate-hooks"?: RuleNoConfig;
   "jest/no-export"?: RuleNoConfig;
   "jest/no-focused-tests"?: RuleNoConfig;
-  "jest/no-hooks"?: RuleNoConfig | [AllowWarnDeny, NoHooksConfig] | RuleConfigObject;
+  "jest/no-hooks"?: RuleToggle | [AllowWarnDeny, NoHooksConfig] | RuleConfigObject;
   "jest/no-identical-title"?: RuleNoConfig;
   "jest/no-interpolation-in-snapshots"?: RuleNoConfig;
   "jest/no-jasmine-globals"?: RuleNoConfig;
-  "jest/no-large-snapshots"?: RuleNoConfig | [AllowWarnDeny, NoLargeSnapshotsConfig] | RuleConfigObject;
+  "jest/no-large-snapshots"?: RuleToggle | [AllowWarnDeny, NoLargeSnapshotsConfig] | RuleConfigObject;
   "jest/no-mocks-import"?: RuleNoConfig;
-  "jest/no-restricted-jest-methods"?: RuleNoConfig | [AllowWarnDeny, NoRestrictedTestMethodsConfig] | RuleConfigObject;
-  "jest/no-restricted-matchers"?: RuleNoConfig | [AllowWarnDeny, NoRestrictedMatchersConfig] | RuleConfigObject;
-  "jest/no-standalone-expect"?: RuleNoConfig | [AllowWarnDeny, NoStandaloneExpectConfig] | RuleConfigObject;
+  "jest/no-restricted-jest-methods"?: RuleToggle | [AllowWarnDeny, NoRestrictedTestMethodsConfig] | RuleConfigObject;
+  "jest/no-restricted-matchers"?: RuleToggle | [AllowWarnDeny, NoRestrictedMatchersConfig] | RuleConfigObject;
+  "jest/no-standalone-expect"?: RuleToggle | [AllowWarnDeny, NoStandaloneExpectConfig] | RuleConfigObject;
   "jest/no-test-prefixes"?: RuleNoConfig;
   "jest/no-test-return-statement"?: RuleNoConfig;
   "jest/no-unneeded-async-expect-function"?: RuleNoConfig;
@@ -1045,20 +1040,19 @@ export interface DummyRuleMap {
   "jest/prefer-called-with"?: RuleNoConfig;
   "jest/prefer-comparison-matcher"?: RuleNoConfig;
   "jest/prefer-each"?: RuleNoConfig;
-  "jest/prefer-ending-with-an-expect"?:
-    RuleNoConfig | [AllowWarnDeny, PreferEndingWithAnExpectConfig] | RuleConfigObject;
+  "jest/prefer-ending-with-an-expect"?: RuleToggle | [AllowWarnDeny, PreferEndingWithAnExpectConfig] | RuleConfigObject;
   "jest/prefer-equality-matcher"?: RuleNoConfig;
-  "jest/prefer-expect-assertions"?: RuleNoConfig | [AllowWarnDeny, PreferExpectAssertionsConfig] | RuleConfigObject;
+  "jest/prefer-expect-assertions"?: RuleToggle | [AllowWarnDeny, PreferExpectAssertionsConfig] | RuleConfigObject;
   "jest/prefer-expect-resolves"?: RuleNoConfig;
   "jest/prefer-hooks-in-order"?: RuleNoConfig;
   "jest/prefer-hooks-on-top"?: RuleNoConfig;
   "jest/prefer-importing-jest-globals"?:
-    RuleNoConfig | [AllowWarnDeny, PreferImportingJestGlobalsConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, PreferImportingJestGlobalsConfig] | RuleConfigObject;
   "jest/prefer-jest-mocked"?: RuleNoConfig;
-  "jest/prefer-lowercase-title"?: RuleNoConfig | [AllowWarnDeny, PreferLowercaseTitleConfig] | RuleConfigObject;
+  "jest/prefer-lowercase-title"?: RuleToggle | [AllowWarnDeny, PreferLowercaseTitleConfig] | RuleConfigObject;
   "jest/prefer-mock-promise-shorthand"?: RuleNoConfig;
   "jest/prefer-mock-return-shorthand"?: RuleNoConfig;
-  "jest/prefer-snapshot-hint"?: RuleNoConfig | [AllowWarnDeny, SnapshotHintMode] | RuleConfigObject;
+  "jest/prefer-snapshot-hint"?: RuleToggle | [AllowWarnDeny, SnapshotHintMode] | RuleConfigObject;
   "jest/prefer-spy-on"?: RuleNoConfig;
   "jest/prefer-strict-equal"?: RuleNoConfig;
   "jest/prefer-to-be"?: RuleNoConfig;
@@ -1067,95 +1061,95 @@ export interface DummyRuleMap {
   "jest/prefer-to-have-been-called-times"?: RuleNoConfig;
   "jest/prefer-to-have-length"?: RuleNoConfig;
   "jest/prefer-todo"?: RuleNoConfig;
-  "jest/require-hook"?: RuleNoConfig | [AllowWarnDeny, RequireHookConfig] | RuleConfigObject;
+  "jest/require-hook"?: RuleToggle | [AllowWarnDeny, RequireHookConfig] | RuleConfigObject;
   "jest/require-to-throw-message"?: RuleNoConfig;
-  "jest/require-top-level-describe"?: RuleNoConfig | [AllowWarnDeny, RequireTopLevelDescribeConfig] | RuleConfigObject;
+  "jest/require-top-level-describe"?: RuleToggle | [AllowWarnDeny, RequireTopLevelDescribeConfig] | RuleConfigObject;
   "jest/valid-describe-callback"?: RuleNoConfig;
-  "jest/valid-expect"?: RuleNoConfig | [AllowWarnDeny, ValidExpectConfig] | RuleConfigObject;
+  "jest/valid-expect"?: RuleToggle | [AllowWarnDeny, ValidExpectConfig] | RuleConfigObject;
   "jest/valid-expect-in-promise"?: RuleNoConfig;
   "jest/valid-title"?: DummyRule;
   "jsdoc/check-access"?: RuleNoConfig;
   "jsdoc/check-property-names"?: RuleNoConfig;
-  "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig] | RuleConfigObject;
-  "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig] | RuleConfigObject;
+  "jsdoc/check-tag-names"?: RuleToggle | [AllowWarnDeny, CheckTagNamesConfig] | RuleConfigObject;
+  "jsdoc/empty-tags"?: RuleToggle | [AllowWarnDeny, EmptyTagsConfig] | RuleConfigObject;
   "jsdoc/implements-on-classes"?: RuleNoConfig;
-  "jsdoc/no-blank-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBlankBlocks] | RuleConfigObject;
-  "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig] | RuleConfigObject;
-  "jsdoc/require-param"?: RuleNoConfig | [AllowWarnDeny, RequireParamConfig] | RuleConfigObject;
-  "jsdoc/require-param-description"?: RuleNoConfig | [AllowWarnDeny, RequireParamDescriptionConfig] | RuleConfigObject;
+  "jsdoc/no-blank-blocks"?: RuleToggle | [AllowWarnDeny, NoBlankBlocks] | RuleConfigObject;
+  "jsdoc/no-defaults"?: RuleToggle | [AllowWarnDeny, NoDefaultsConfig] | RuleConfigObject;
+  "jsdoc/require-param"?: RuleToggle | [AllowWarnDeny, RequireParamConfig] | RuleConfigObject;
+  "jsdoc/require-param-description"?: RuleToggle | [AllowWarnDeny, RequireParamDescriptionConfig] | RuleConfigObject;
   "jsdoc/require-param-name"?: RuleNoConfig;
-  "jsdoc/require-param-type"?: RuleNoConfig | [AllowWarnDeny, RequireParamTypeConfig] | RuleConfigObject;
+  "jsdoc/require-param-type"?: RuleToggle | [AllowWarnDeny, RequireParamTypeConfig] | RuleConfigObject;
   "jsdoc/require-property"?: RuleNoConfig;
   "jsdoc/require-property-description"?: RuleNoConfig;
   "jsdoc/require-property-name"?: RuleNoConfig;
   "jsdoc/require-property-type"?: RuleNoConfig;
-  "jsdoc/require-returns"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsConfig] | RuleConfigObject;
+  "jsdoc/require-returns"?: RuleToggle | [AllowWarnDeny, RequireReturnsConfig] | RuleConfigObject;
   "jsdoc/require-returns-description"?: RuleNoConfig;
   "jsdoc/require-returns-type"?: RuleNoConfig;
   "jsdoc/require-template-description"?: RuleNoConfig;
   "jsdoc/require-throws-description"?: RuleNoConfig;
   "jsdoc/require-throws-type"?: RuleNoConfig;
-  "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig] | RuleConfigObject;
+  "jsdoc/require-yields"?: RuleToggle | [AllowWarnDeny, RequireYieldsConfig] | RuleConfigObject;
   "jsdoc/require-yields-description"?: RuleNoConfig;
   "jsdoc/require-yields-type"?: RuleNoConfig;
-  "jsx-a11y/alt-text"?: RuleNoConfig | [AllowWarnDeny, AltTextConfigSchema] | RuleConfigObject;
-  "jsx-a11y/anchor-ambiguous-text"?: RuleNoConfig | [AllowWarnDeny, AnchorAmbiguousTextConfig] | RuleConfigObject;
-  "jsx-a11y/anchor-has-content"?: RuleNoConfig | [AllowWarnDeny, AnchorHasContentConfig] | RuleConfigObject;
-  "jsx-a11y/anchor-is-valid"?: RuleNoConfig | [AllowWarnDeny, AnchorIsValidConfig] | RuleConfigObject;
+  "jsx-a11y/alt-text"?: RuleToggle | [AllowWarnDeny, AltTextConfigSchema] | RuleConfigObject;
+  "jsx-a11y/anchor-ambiguous-text"?: RuleToggle | [AllowWarnDeny, AnchorAmbiguousTextConfig] | RuleConfigObject;
+  "jsx-a11y/anchor-has-content"?: RuleToggle | [AllowWarnDeny, AnchorHasContentConfig] | RuleConfigObject;
+  "jsx-a11y/anchor-is-valid"?: RuleToggle | [AllowWarnDeny, AnchorIsValidConfig] | RuleConfigObject;
   "jsx-a11y/aria-activedescendant-has-tabindex"?: RuleNoConfig;
   "jsx-a11y/aria-props"?: RuleNoConfig;
   "jsx-a11y/aria-proptypes"?: RuleNoConfig;
-  "jsx-a11y/aria-role"?: RuleNoConfig | [AllowWarnDeny, AriaRoleConfig] | RuleConfigObject;
+  "jsx-a11y/aria-role"?: RuleToggle | [AllowWarnDeny, AriaRoleConfig] | RuleConfigObject;
   "jsx-a11y/aria-unsupported-elements"?: RuleNoConfig;
-  "jsx-a11y/autocomplete-valid"?: RuleNoConfig | [AllowWarnDeny, AutocompleteValidConfig] | RuleConfigObject;
+  "jsx-a11y/autocomplete-valid"?: RuleToggle | [AllowWarnDeny, AutocompleteValidConfig] | RuleConfigObject;
   "jsx-a11y/click-events-have-key-events"?: RuleNoConfig;
   "jsx-a11y/control-has-associated-label"?:
-    RuleNoConfig | [AllowWarnDeny, ControlHasAssociatedLabelConfig] | RuleConfigObject;
-  "jsx-a11y/heading-has-content"?: RuleNoConfig | [AllowWarnDeny, HeadingHasContentConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ControlHasAssociatedLabelConfig] | RuleConfigObject;
+  "jsx-a11y/heading-has-content"?: RuleToggle | [AllowWarnDeny, HeadingHasContentConfig] | RuleConfigObject;
   "jsx-a11y/html-has-lang"?: RuleNoConfig;
   "jsx-a11y/iframe-has-title"?: RuleNoConfig;
-  "jsx-a11y/img-redundant-alt"?: RuleNoConfig | [AllowWarnDeny, ImgRedundantAltConfig] | RuleConfigObject;
+  "jsx-a11y/img-redundant-alt"?: RuleToggle | [AllowWarnDeny, ImgRedundantAltConfig] | RuleConfigObject;
   "jsx-a11y/interactive-supports-focus"?:
-    RuleNoConfig | [AllowWarnDeny, InteractiveSupportsFocusConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, InteractiveSupportsFocusConfig] | RuleConfigObject;
   "jsx-a11y/label-has-associated-control"?:
-    RuleNoConfig | [AllowWarnDeny, LabelHasAssociatedControlConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, LabelHasAssociatedControlConfig] | RuleConfigObject;
   "jsx-a11y/lang"?: RuleNoConfig;
-  "jsx-a11y/media-has-caption"?: RuleNoConfig | [AllowWarnDeny, MediaHasCaptionConfig] | RuleConfigObject;
+  "jsx-a11y/media-has-caption"?: RuleToggle | [AllowWarnDeny, MediaHasCaptionConfig] | RuleConfigObject;
   "jsx-a11y/mouse-events-have-key-events"?:
-    RuleNoConfig | [AllowWarnDeny, MouseEventsHaveKeyEventsConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, MouseEventsHaveKeyEventsConfig] | RuleConfigObject;
   "jsx-a11y/no-access-key"?: RuleNoConfig;
   "jsx-a11y/no-aria-hidden-on-focusable"?: RuleNoConfig;
-  "jsx-a11y/no-autofocus"?: RuleNoConfig | [AllowWarnDeny, NoAutofocus] | RuleConfigObject;
-  "jsx-a11y/no-distracting-elements"?: RuleNoConfig | [AllowWarnDeny, NoDistractingElementsConfig] | RuleConfigObject;
+  "jsx-a11y/no-autofocus"?: RuleToggle | [AllowWarnDeny, NoAutofocus] | RuleConfigObject;
+  "jsx-a11y/no-distracting-elements"?: RuleToggle | [AllowWarnDeny, NoDistractingElementsConfig] | RuleConfigObject;
   "jsx-a11y/no-interactive-element-to-noninteractive-role"?:
-    RuleNoConfig | [AllowWarnDeny, NoInteractiveElementToNoninteractiveRoleConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoInteractiveElementToNoninteractiveRoleConfig] | RuleConfigObject;
   "jsx-a11y/no-noninteractive-element-interactions"?:
-    RuleNoConfig | [AllowWarnDeny, NoNoninteractiveElementInteractionsConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoNoninteractiveElementInteractionsConfig] | RuleConfigObject;
   "jsx-a11y/no-noninteractive-element-to-interactive-role"?:
-    RuleNoConfig | [AllowWarnDeny, NoNoninteractiveElementToInteractiveRoleConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoNoninteractiveElementToInteractiveRoleConfig] | RuleConfigObject;
   "jsx-a11y/no-noninteractive-tabindex"?:
-    RuleNoConfig | [AllowWarnDeny, NoNoninteractiveTabindexConfig] | RuleConfigObject;
-  "jsx-a11y/no-redundant-roles"?: RuleNoConfig | [AllowWarnDeny, NoRedundantRolesConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoNoninteractiveTabindexConfig] | RuleConfigObject;
+  "jsx-a11y/no-redundant-roles"?: RuleToggle | [AllowWarnDeny, NoRedundantRolesConfig] | RuleConfigObject;
   "jsx-a11y/no-static-element-interactions"?:
-    RuleNoConfig | [AllowWarnDeny, NoStaticElementInteractionsConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoStaticElementInteractionsConfig] | RuleConfigObject;
   "jsx-a11y/prefer-tag-over-role"?: RuleNoConfig;
   "jsx-a11y/role-has-required-aria-props"?: RuleNoConfig;
   "jsx-a11y/role-supports-aria-props"?: RuleNoConfig;
   "jsx-a11y/scope"?: RuleNoConfig;
   "jsx-a11y/tabindex-no-positive"?: RuleNoConfig;
   "logical-assignment-operators"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, AlwaysNever]
     | [AllowWarnDeny, AlwaysNever, LogicalAssignmentOperatorsConfig]
     | RuleConfigObject;
-  "max-classes-per-file"?: RuleNoConfig | [AllowWarnDeny, MaxClassesPerFileConfigEnum] | RuleConfigObject;
-  "max-depth"?: RuleNoConfig | [AllowWarnDeny, MaxDepthConfigEnum] | RuleConfigObject;
-  "max-lines"?: RuleNoConfig | [AllowWarnDeny, MaxLinesConfigEnum] | RuleConfigObject;
-  "max-lines-per-function"?: RuleNoConfig | [AllowWarnDeny, MaxLinesPerFunctionConfigEnum] | RuleConfigObject;
-  "max-nested-callbacks"?: RuleNoConfig | [AllowWarnDeny, MaxNestedCallbacksConfigEnum] | RuleConfigObject;
-  "max-params"?: RuleNoConfig | [AllowWarnDeny, MaxParamsConfigEnum] | RuleConfigObject;
-  "max-statements"?: RuleNoConfig | [AllowWarnDeny, MaxStatementsConfigEnum] | RuleConfigObject;
-  "new-cap"?: RuleNoConfig | [AllowWarnDeny, NewCapConfig] | RuleConfigObject;
+  "max-classes-per-file"?: RuleToggle | [AllowWarnDeny, MaxClassesPerFileConfigEnum] | RuleConfigObject;
+  "max-depth"?: RuleToggle | [AllowWarnDeny, MaxDepthConfigEnum] | RuleConfigObject;
+  "max-lines"?: RuleToggle | [AllowWarnDeny, MaxLinesConfigEnum] | RuleConfigObject;
+  "max-lines-per-function"?: RuleToggle | [AllowWarnDeny, MaxLinesPerFunctionConfigEnum] | RuleConfigObject;
+  "max-nested-callbacks"?: RuleToggle | [AllowWarnDeny, MaxNestedCallbacksConfigEnum] | RuleConfigObject;
+  "max-params"?: RuleToggle | [AllowWarnDeny, MaxParamsConfigEnum] | RuleConfigObject;
+  "max-statements"?: RuleToggle | [AllowWarnDeny, MaxStatementsConfigEnum] | RuleConfigObject;
+  "new-cap"?: RuleToggle | [AllowWarnDeny, NewCapConfig] | RuleConfigObject;
   "nextjs/google-font-display"?: RuleNoConfig;
   "nextjs/google-font-preconnect"?: RuleNoConfig;
   "nextjs/inline-script-id"?: RuleNoConfig;
@@ -1181,16 +1175,16 @@ export interface DummyRuleMap {
   "no-array-constructor"?: RuleNoConfig;
   "no-async-promise-executor"?: RuleNoConfig;
   "no-await-in-loop"?: RuleNoConfig;
-  "no-bitwise"?: RuleNoConfig | [AllowWarnDeny, NoBitwiseConfig] | RuleConfigObject;
+  "no-bitwise"?: RuleToggle | [AllowWarnDeny, NoBitwiseConfig] | RuleConfigObject;
   "no-caller"?: RuleNoConfig;
   "no-case-declarations"?: RuleNoConfig;
   "no-class-assign"?: RuleNoConfig;
   "no-compare-neg-zero"?: RuleNoConfig;
-  "no-cond-assign"?: RuleNoConfig | [AllowWarnDeny, NoCondAssignConfig] | RuleConfigObject;
-  "no-console"?: RuleNoConfig | [AllowWarnDeny, NoConsoleConfig] | RuleConfigObject;
+  "no-cond-assign"?: RuleToggle | [AllowWarnDeny, NoCondAssignConfig] | RuleConfigObject;
+  "no-console"?: RuleToggle | [AllowWarnDeny, NoConsoleConfig] | RuleConfigObject;
   "no-const-assign"?: RuleNoConfig;
-  "no-constant-binary-expression"?: RuleNoConfig | [AllowWarnDeny, NoConstantBinaryExpressionConfig] | RuleConfigObject;
-  "no-constant-condition"?: RuleNoConfig | [AllowWarnDeny, NoConstantCondition] | RuleConfigObject;
+  "no-constant-binary-expression"?: RuleToggle | [AllowWarnDeny, NoConstantBinaryExpressionConfig] | RuleConfigObject;
+  "no-constant-condition"?: RuleToggle | [AllowWarnDeny, NoConstantCondition] | RuleConfigObject;
   "no-constructor-return"?: RuleNoConfig;
   "no-continue"?: RuleNoConfig;
   "no-control-regex"?: RuleNoConfig;
@@ -1201,45 +1195,45 @@ export interface DummyRuleMap {
   "no-dupe-else-if"?: RuleNoConfig;
   "no-dupe-keys"?: RuleNoConfig;
   "no-duplicate-case"?: RuleNoConfig;
-  "no-duplicate-imports"?: RuleNoConfig | [AllowWarnDeny, NoDuplicateImports] | RuleConfigObject;
-  "no-else-return"?: RuleNoConfig | [AllowWarnDeny, NoElseReturn] | RuleConfigObject;
-  "no-empty"?: RuleNoConfig | [AllowWarnDeny, NoEmpty] | RuleConfigObject;
+  "no-duplicate-imports"?: RuleToggle | [AllowWarnDeny, NoDuplicateImports] | RuleConfigObject;
+  "no-else-return"?: RuleToggle | [AllowWarnDeny, NoElseReturn] | RuleConfigObject;
+  "no-empty"?: RuleToggle | [AllowWarnDeny, NoEmpty] | RuleConfigObject;
   "no-empty-character-class"?: RuleNoConfig;
-  "no-empty-function"?: RuleNoConfig | [AllowWarnDeny, NoEmptyFunctionConfig] | RuleConfigObject;
-  "no-empty-pattern"?: RuleNoConfig | [AllowWarnDeny, NoEmptyPattern] | RuleConfigObject;
+  "no-empty-function"?: RuleToggle | [AllowWarnDeny, NoEmptyFunctionConfig] | RuleConfigObject;
+  "no-empty-pattern"?: RuleToggle | [AllowWarnDeny, NoEmptyPattern] | RuleConfigObject;
   "no-empty-static-block"?: RuleNoConfig;
   "no-eq-null"?: RuleNoConfig;
-  "no-eval"?: RuleNoConfig | [AllowWarnDeny, NoEval] | RuleConfigObject;
+  "no-eval"?: RuleToggle | [AllowWarnDeny, NoEval] | RuleConfigObject;
   "no-ex-assign"?: RuleNoConfig;
-  "no-extend-native"?: RuleNoConfig | [AllowWarnDeny, NoExtendNativeConfig] | RuleConfigObject;
+  "no-extend-native"?: RuleToggle | [AllowWarnDeny, NoExtendNativeConfig] | RuleConfigObject;
   "no-extra-bind"?: RuleNoConfig;
-  "no-extra-boolean-cast"?: RuleNoConfig | [AllowWarnDeny, NoExtraBooleanCast] | RuleConfigObject;
+  "no-extra-boolean-cast"?: RuleToggle | [AllowWarnDeny, NoExtraBooleanCast] | RuleConfigObject;
   "no-extra-label"?: RuleNoConfig;
-  "no-fallthrough"?: RuleNoConfig | [AllowWarnDeny, NoFallthroughConfig] | RuleConfigObject;
+  "no-fallthrough"?: RuleToggle | [AllowWarnDeny, NoFallthroughConfig] | RuleConfigObject;
   "no-func-assign"?: RuleNoConfig;
-  "no-global-assign"?: RuleNoConfig | [AllowWarnDeny, NoGlobalAssignConfig] | RuleConfigObject;
-  "no-implicit-coercion"?: RuleNoConfig | [AllowWarnDeny, NoImplicitCoercionConfig] | RuleConfigObject;
-  "no-implicit-globals"?: RuleNoConfig | [AllowWarnDeny, NoImplicitGlobalsConfig] | RuleConfigObject;
+  "no-global-assign"?: RuleToggle | [AllowWarnDeny, NoGlobalAssignConfig] | RuleConfigObject;
+  "no-implicit-coercion"?: RuleToggle | [AllowWarnDeny, NoImplicitCoercionConfig] | RuleConfigObject;
+  "no-implicit-globals"?: RuleToggle | [AllowWarnDeny, NoImplicitGlobalsConfig] | RuleConfigObject;
   "no-implied-eval"?: RuleNoConfig;
   "no-import-assign"?: RuleNoConfig;
-  "no-inline-comments"?: RuleNoConfig | [AllowWarnDeny, NoInlineCommentsConfig] | RuleConfigObject;
+  "no-inline-comments"?: RuleToggle | [AllowWarnDeny, NoInlineCommentsConfig] | RuleConfigObject;
   "no-inner-declarations"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, NoInnerDeclarationsConfig]
     | [AllowWarnDeny, NoInnerDeclarationsConfig, NoInnerDeclarationsOptions]
     | RuleConfigObject;
-  "no-invalid-regexp"?: RuleNoConfig | [AllowWarnDeny, NoInvalidRegexpConfig] | RuleConfigObject;
-  "no-irregular-whitespace"?: RuleNoConfig | [AllowWarnDeny, NoIrregularWhitespaceConfig] | RuleConfigObject;
+  "no-invalid-regexp"?: RuleToggle | [AllowWarnDeny, NoInvalidRegexpConfig] | RuleConfigObject;
+  "no-irregular-whitespace"?: RuleToggle | [AllowWarnDeny, NoIrregularWhitespaceConfig] | RuleConfigObject;
   "no-iterator"?: RuleNoConfig;
   "no-label-var"?: RuleNoConfig;
-  "no-labels"?: RuleNoConfig | [AllowWarnDeny, NoLabels] | RuleConfigObject;
+  "no-labels"?: RuleToggle | [AllowWarnDeny, NoLabels] | RuleConfigObject;
   "no-lone-blocks"?: RuleNoConfig;
   "no-lonely-if"?: RuleNoConfig;
   "no-loop-func"?: RuleNoConfig;
   "no-loss-of-precision"?: RuleNoConfig;
-  "no-magic-numbers"?: RuleNoConfig | [AllowWarnDeny, NoMagicNumbersConfig] | RuleConfigObject;
-  "no-misleading-character-class"?: RuleNoConfig | [AllowWarnDeny, NoMisleadingCharacterClass] | RuleConfigObject;
-  "no-multi-assign"?: RuleNoConfig | [AllowWarnDeny, NoMultiAssign] | RuleConfigObject;
+  "no-magic-numbers"?: RuleToggle | [AllowWarnDeny, NoMagicNumbersConfig] | RuleConfigObject;
+  "no-misleading-character-class"?: RuleToggle | [AllowWarnDeny, NoMisleadingCharacterClass] | RuleConfigObject;
+  "no-multi-assign"?: RuleToggle | [AllowWarnDeny, NoMultiAssign] | RuleConfigObject;
   "no-multi-str"?: RuleNoConfig;
   "no-negated-condition"?: RuleNoConfig;
   "no-nested-ternary"?: RuleNoConfig;
@@ -1250,83 +1244,83 @@ export interface DummyRuleMap {
   "no-nonoctal-decimal-escape"?: RuleNoConfig;
   "no-obj-calls"?: RuleNoConfig;
   "no-object-constructor"?: RuleNoConfig;
-  "no-param-reassign"?: RuleNoConfig | [AllowWarnDeny, NoParamReassignConfig] | RuleConfigObject;
-  "no-plusplus"?: RuleNoConfig | [AllowWarnDeny, NoPlusplus] | RuleConfigObject;
-  "no-promise-executor-return"?: RuleNoConfig | [AllowWarnDeny, NoPromiseExecutorReturnConfig] | RuleConfigObject;
+  "no-param-reassign"?: RuleToggle | [AllowWarnDeny, NoParamReassignConfig] | RuleConfigObject;
+  "no-plusplus"?: RuleToggle | [AllowWarnDeny, NoPlusplus] | RuleConfigObject;
+  "no-promise-executor-return"?: RuleToggle | [AllowWarnDeny, NoPromiseExecutorReturnConfig] | RuleConfigObject;
   "no-proto"?: RuleNoConfig;
   "no-prototype-builtins"?: RuleNoConfig;
-  "no-redeclare"?: RuleNoConfig | [AllowWarnDeny, NoRedeclare] | RuleConfigObject;
+  "no-redeclare"?: RuleToggle | [AllowWarnDeny, NoRedeclare] | RuleConfigObject;
   "no-regex-spaces"?: RuleNoConfig;
-  "no-restricted-exports"?: RuleNoConfig | [AllowWarnDeny, NoRestrictedExportsConfig] | RuleConfigObject;
-  "no-restricted-globals"?: RuleNoConfig | [AllowWarnDeny, ...NoRestrictedGlobalsConfigEnum[]] | RuleConfigObject;
-  "no-restricted-imports"?: RuleNoConfig | [AllowWarnDeny, ...NoRestrictedImportsConfigEnum[]] | RuleConfigObject;
-  "no-restricted-properties"?: RuleNoConfig | [AllowWarnDeny, ...PropertyDetails[]] | RuleConfigObject;
-  "no-return-assign"?: RuleNoConfig | [AllowWarnDeny, NoReturnAssignMode] | RuleConfigObject;
+  "no-restricted-exports"?: RuleToggle | [AllowWarnDeny, NoRestrictedExportsConfig] | RuleConfigObject;
+  "no-restricted-globals"?: RuleToggle | [AllowWarnDeny, ...NoRestrictedGlobalsConfigEnum[]] | RuleConfigObject;
+  "no-restricted-imports"?: RuleToggle | [AllowWarnDeny, ...NoRestrictedImportsConfigEnum[]] | RuleConfigObject;
+  "no-restricted-properties"?: RuleToggle | [AllowWarnDeny, ...PropertyDetails[]] | RuleConfigObject;
+  "no-return-assign"?: RuleToggle | [AllowWarnDeny, NoReturnAssignMode] | RuleConfigObject;
   "no-script-url"?: RuleNoConfig;
-  "no-self-assign"?: RuleNoConfig | [AllowWarnDeny, NoSelfAssign] | RuleConfigObject;
+  "no-self-assign"?: RuleToggle | [AllowWarnDeny, NoSelfAssign] | RuleConfigObject;
   "no-self-compare"?: RuleNoConfig;
-  "no-sequences"?: RuleNoConfig | [AllowWarnDeny, NoSequences] | RuleConfigObject;
+  "no-sequences"?: RuleToggle | [AllowWarnDeny, NoSequences] | RuleConfigObject;
   "no-setter-return"?: RuleNoConfig;
-  "no-shadow"?: RuleNoConfig | [AllowWarnDeny, NoShadowConfig] | RuleConfigObject;
-  "no-shadow-restricted-names"?: RuleNoConfig | [AllowWarnDeny, NoShadowRestrictedNamesConfig] | RuleConfigObject;
+  "no-shadow"?: RuleToggle | [AllowWarnDeny, NoShadowConfig] | RuleConfigObject;
+  "no-shadow-restricted-names"?: RuleToggle | [AllowWarnDeny, NoShadowRestrictedNamesConfig] | RuleConfigObject;
   "no-sparse-arrays"?: RuleNoConfig;
   "no-template-curly-in-string"?: RuleNoConfig;
   "no-ternary"?: RuleNoConfig;
   "no-this-before-super"?: RuleNoConfig;
   "no-throw-literal"?: RuleNoConfig;
   "no-unassigned-vars"?: RuleNoConfig;
-  "no-undef"?: RuleNoConfig | [AllowWarnDeny, NoUndef] | RuleConfigObject;
+  "no-undef"?: RuleToggle | [AllowWarnDeny, NoUndef] | RuleConfigObject;
   "no-undefined"?: RuleNoConfig;
-  "no-underscore-dangle"?: RuleNoConfig | [AllowWarnDeny, NoUnderscoreDangleConfig] | RuleConfigObject;
+  "no-underscore-dangle"?: RuleToggle | [AllowWarnDeny, NoUnderscoreDangleConfig] | RuleConfigObject;
   "no-unexpected-multiline"?: RuleNoConfig;
-  "no-unmodified-loop-condition"?: RuleNoConfig | [AllowWarnDeny, NoUnmodifiedLoopCondition] | RuleConfigObject;
-  "no-unneeded-ternary"?: RuleNoConfig | [AllowWarnDeny, NoUnneededTernary] | RuleConfigObject;
+  "no-unmodified-loop-condition"?: RuleToggle | [AllowWarnDeny, NoUnmodifiedLoopCondition] | RuleConfigObject;
+  "no-unneeded-ternary"?: RuleToggle | [AllowWarnDeny, NoUnneededTernary] | RuleConfigObject;
   "no-unreachable"?: RuleNoConfig;
-  "no-unreachable-loop"?: RuleNoConfig | [AllowWarnDeny, NoUnreachableLoopConfig] | RuleConfigObject;
+  "no-unreachable-loop"?: RuleToggle | [AllowWarnDeny, NoUnreachableLoopConfig] | RuleConfigObject;
   "no-unsafe-finally"?: RuleNoConfig;
-  "no-unsafe-negation"?: RuleNoConfig | [AllowWarnDeny, NoUnsafeNegation] | RuleConfigObject;
-  "no-unsafe-optional-chaining"?: RuleNoConfig | [AllowWarnDeny, NoUnsafeOptionalChaining] | RuleConfigObject;
-  "no-unused-expressions"?: RuleNoConfig | [AllowWarnDeny, NoUnusedExpressionsConfig] | RuleConfigObject;
+  "no-unsafe-negation"?: RuleToggle | [AllowWarnDeny, NoUnsafeNegation] | RuleConfigObject;
+  "no-unsafe-optional-chaining"?: RuleToggle | [AllowWarnDeny, NoUnsafeOptionalChaining] | RuleConfigObject;
+  "no-unused-expressions"?: RuleToggle | [AllowWarnDeny, NoUnusedExpressionsConfig] | RuleConfigObject;
   "no-unused-labels"?: RuleNoConfig;
   "no-unused-private-class-members"?: RuleNoConfig;
-  "no-unused-vars"?: RuleNoConfig | [AllowWarnDeny, NoUnusedVarsConfig] | RuleConfigObject;
-  "no-use-before-define"?: RuleNoConfig | [AllowWarnDeny, NoUseBeforeDefineConfigJson] | RuleConfigObject;
+  "no-unused-vars"?: RuleToggle | [AllowWarnDeny, NoUnusedVarsConfig] | RuleConfigObject;
+  "no-use-before-define"?: RuleToggle | [AllowWarnDeny, NoUseBeforeDefineConfigJson] | RuleConfigObject;
   "no-useless-assignment"?: RuleNoConfig;
   "no-useless-backreference"?: RuleNoConfig;
   "no-useless-call"?: RuleNoConfig;
   "no-useless-catch"?: RuleNoConfig;
-  "no-useless-computed-key"?: RuleNoConfig | [AllowWarnDeny, NoUselessComputedKey] | RuleConfigObject;
+  "no-useless-computed-key"?: RuleToggle | [AllowWarnDeny, NoUselessComputedKey] | RuleConfigObject;
   "no-useless-concat"?: RuleNoConfig;
   "no-useless-constructor"?: RuleNoConfig;
-  "no-useless-escape"?: RuleNoConfig | [AllowWarnDeny, NoUselessEscapeConfig] | RuleConfigObject;
-  "no-useless-rename"?: RuleNoConfig | [AllowWarnDeny, NoUselessRenameConfig] | RuleConfigObject;
+  "no-useless-escape"?: RuleToggle | [AllowWarnDeny, NoUselessEscapeConfig] | RuleConfigObject;
+  "no-useless-rename"?: RuleToggle | [AllowWarnDeny, NoUselessRenameConfig] | RuleConfigObject;
   "no-useless-return"?: RuleNoConfig;
   "no-var"?: RuleNoConfig;
-  "no-void"?: RuleNoConfig | [AllowWarnDeny, NoVoid] | RuleConfigObject;
-  "no-warning-comments"?: RuleNoConfig | [AllowWarnDeny, NoWarningCommentsConfig] | RuleConfigObject;
+  "no-void"?: RuleToggle | [AllowWarnDeny, NoVoid] | RuleConfigObject;
+  "no-warning-comments"?: RuleToggle | [AllowWarnDeny, NoWarningCommentsConfig] | RuleConfigObject;
   "no-with"?: RuleNoConfig;
-  "node/callback-return"?: RuleNoConfig | [AllowWarnDeny, CallbackReturn] | RuleConfigObject;
+  "node/callback-return"?: RuleToggle | [AllowWarnDeny, CallbackReturn] | RuleConfigObject;
   "node/exports-style"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, ExportsStyleMode]
     | [AllowWarnDeny, ExportsStyleMode, ExportsStyleOptions]
     | RuleConfigObject;
   "node/global-require"?: RuleNoConfig;
-  "node/handle-callback-err"?: RuleNoConfig | [AllowWarnDeny, HandleCallbackErrConfig] | RuleConfigObject;
+  "node/handle-callback-err"?: RuleToggle | [AllowWarnDeny, HandleCallbackErrConfig] | RuleConfigObject;
   "node/no-exports-assign"?: RuleNoConfig;
-  "node/no-mixed-requires"?: RuleNoConfig | [AllowWarnDeny, NoMixedRequiresConfig] | RuleConfigObject;
+  "node/no-mixed-requires"?: RuleToggle | [AllowWarnDeny, NoMixedRequiresConfig] | RuleConfigObject;
   "node/no-new-require"?: RuleNoConfig;
   "node/no-path-concat"?: RuleNoConfig;
-  "node/no-process-env"?: RuleNoConfig | [AllowWarnDeny, NoProcessEnvConfig] | RuleConfigObject;
-  "node/no-sync"?: RuleNoConfig | [AllowWarnDeny, NoSyncConfig] | RuleConfigObject;
-  "node/no-top-level-await"?: RuleNoConfig | [AllowWarnDeny, NoTopLevelAwaitConfig] | RuleConfigObject;
+  "node/no-process-env"?: RuleToggle | [AllowWarnDeny, NoProcessEnvConfig] | RuleConfigObject;
+  "node/no-sync"?: RuleToggle | [AllowWarnDeny, NoSyncConfig] | RuleConfigObject;
+  "node/no-top-level-await"?: RuleToggle | [AllowWarnDeny, NoTopLevelAwaitConfig] | RuleConfigObject;
   "object-shorthand"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, ShorthandType]
     | [AllowWarnDeny, ShorthandType, ObjectShorthandOptions]
     | RuleConfigObject;
-  "one-var"?: RuleNoConfig | [AllowWarnDeny, OneVar] | RuleConfigObject;
-  "operator-assignment"?: RuleNoConfig | [AllowWarnDeny, AlwaysNever] | RuleConfigObject;
+  "one-var"?: RuleToggle | [AllowWarnDeny, OneVar] | RuleConfigObject;
+  "operator-assignment"?: RuleToggle | [AllowWarnDeny, AlwaysNever] | RuleConfigObject;
   "oxc/approx-constant"?: RuleNoConfig;
   "oxc/bad-array-method-on-arguments"?: RuleNoConfig;
   "oxc/bad-bitwise-operator"?: RuleNoConfig;
@@ -1344,20 +1338,20 @@ export interface DummyRuleMap {
   "oxc/missing-throw"?: RuleNoConfig;
   "oxc/no-accumulating-spread"?: RuleNoConfig;
   "oxc/no-async-await"?: RuleNoConfig;
-  "oxc/no-async-endpoint-handlers"?: RuleNoConfig | [AllowWarnDeny, NoAsyncEndpointHandlersConfig] | RuleConfigObject;
-  "oxc/no-barrel-file"?: RuleNoConfig | [AllowWarnDeny, NoBarrelFile] | RuleConfigObject;
+  "oxc/no-async-endpoint-handlers"?: RuleToggle | [AllowWarnDeny, NoAsyncEndpointHandlersConfig] | RuleConfigObject;
+  "oxc/no-barrel-file"?: RuleToggle | [AllowWarnDeny, NoBarrelFile] | RuleConfigObject;
   "oxc/no-const-enum"?: RuleNoConfig;
-  "oxc/no-map-spread"?: RuleNoConfig | [AllowWarnDeny, NoMapSpreadConfig] | RuleConfigObject;
-  "oxc/no-optional-chaining"?: RuleNoConfig | [AllowWarnDeny, NoOptionalChainingConfig] | RuleConfigObject;
-  "oxc/no-rest-spread-properties"?: RuleNoConfig | [AllowWarnDeny, NoRestSpreadPropertiesOptions] | RuleConfigObject;
+  "oxc/no-map-spread"?: RuleToggle | [AllowWarnDeny, NoMapSpreadConfig] | RuleConfigObject;
+  "oxc/no-optional-chaining"?: RuleToggle | [AllowWarnDeny, NoOptionalChainingConfig] | RuleConfigObject;
+  "oxc/no-rest-spread-properties"?: RuleToggle | [AllowWarnDeny, NoRestSpreadPropertiesOptions] | RuleConfigObject;
   "oxc/no-this-in-exported-function"?: RuleNoConfig;
   "oxc/number-arg-out-of-range"?: RuleNoConfig;
   "oxc/only-used-in-recursion"?: RuleNoConfig;
   "oxc/uninvoked-array-callback"?: RuleNoConfig;
-  "prefer-arrow-callback"?: RuleNoConfig | [AllowWarnDeny, PreferArrowCallbackConfig] | RuleConfigObject;
-  "prefer-const"?: RuleNoConfig | [AllowWarnDeny, PreferConstConfig] | RuleConfigObject;
+  "prefer-arrow-callback"?: RuleToggle | [AllowWarnDeny, PreferArrowCallbackConfig] | RuleConfigObject;
+  "prefer-const"?: RuleToggle | [AllowWarnDeny, PreferConstConfig] | RuleConfigObject;
   "prefer-destructuring"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, PreferDestructuringOption]
     | [AllowWarnDeny, PreferDestructuringOption, PreferDestructuringEnforcementConfig]
     | RuleConfigObject;
@@ -1366,83 +1360,83 @@ export interface DummyRuleMap {
   "prefer-numeric-literals"?: RuleNoConfig;
   "prefer-object-has-own"?: RuleNoConfig;
   "prefer-object-spread"?: RuleNoConfig;
-  "prefer-promise-reject-errors"?: RuleNoConfig | [AllowWarnDeny, PreferPromiseRejectErrors] | RuleConfigObject;
-  "prefer-regex-literals"?: RuleNoConfig | [AllowWarnDeny, PreferRegexLiteralsConfig] | RuleConfigObject;
+  "prefer-promise-reject-errors"?: RuleToggle | [AllowWarnDeny, PreferPromiseRejectErrors] | RuleConfigObject;
+  "prefer-regex-literals"?: RuleToggle | [AllowWarnDeny, PreferRegexLiteralsConfig] | RuleConfigObject;
   "prefer-rest-params"?: RuleNoConfig;
   "prefer-spread"?: RuleNoConfig;
   "prefer-template"?: RuleNoConfig;
-  "preserve-caught-error"?: RuleNoConfig | [AllowWarnDeny, PreserveCaughtErrorOptions] | RuleConfigObject;
-  "promise/always-return"?: RuleNoConfig | [AllowWarnDeny, AlwaysReturnConfig] | RuleConfigObject;
+  "preserve-caught-error"?: RuleToggle | [AllowWarnDeny, PreserveCaughtErrorOptions] | RuleConfigObject;
+  "promise/always-return"?: RuleToggle | [AllowWarnDeny, AlwaysReturnConfig] | RuleConfigObject;
   "promise/avoid-new"?: RuleNoConfig;
-  "promise/catch-or-return"?: RuleNoConfig | [AllowWarnDeny, CatchOrReturnConfig] | RuleConfigObject;
-  "promise/no-callback-in-promise"?: RuleNoConfig | [AllowWarnDeny, NoCallbackInPromiseConfig] | RuleConfigObject;
+  "promise/catch-or-return"?: RuleToggle | [AllowWarnDeny, CatchOrReturnConfig] | RuleConfigObject;
+  "promise/no-callback-in-promise"?: RuleToggle | [AllowWarnDeny, NoCallbackInPromiseConfig] | RuleConfigObject;
   "promise/no-multiple-resolved"?: RuleNoConfig;
   "promise/no-nesting"?: RuleNoConfig;
   "promise/no-new-statics"?: RuleNoConfig;
-  "promise/no-promise-in-callback"?: RuleNoConfig | [AllowWarnDeny, NoPromiseInCallbackConfig] | RuleConfigObject;
+  "promise/no-promise-in-callback"?: RuleToggle | [AllowWarnDeny, NoPromiseInCallbackConfig] | RuleConfigObject;
   "promise/no-return-in-finally"?: RuleNoConfig;
-  "promise/no-return-wrap"?: RuleNoConfig | [AllowWarnDeny, NoReturnWrap] | RuleConfigObject;
-  "promise/param-names"?: RuleNoConfig | [AllowWarnDeny, ParamNamesConfig] | RuleConfigObject;
+  "promise/no-return-wrap"?: RuleToggle | [AllowWarnDeny, NoReturnWrap] | RuleConfigObject;
+  "promise/param-names"?: RuleToggle | [AllowWarnDeny, ParamNamesConfig] | RuleConfigObject;
   "promise/prefer-await-to-callbacks"?: RuleNoConfig;
-  "promise/prefer-await-to-then"?: RuleNoConfig | [AllowWarnDeny, PreferAwaitToThenConfig] | RuleConfigObject;
+  "promise/prefer-await-to-then"?: RuleToggle | [AllowWarnDeny, PreferAwaitToThenConfig] | RuleConfigObject;
   "promise/prefer-catch"?: RuleNoConfig;
-  "promise/spec-only"?: RuleNoConfig | [AllowWarnDeny, SpecOnlyConfig] | RuleConfigObject;
+  "promise/spec-only"?: RuleToggle | [AllowWarnDeny, SpecOnlyConfig] | RuleConfigObject;
   "promise/valid-params"?: RuleNoConfig;
-  radix?: RuleNoConfig | [AllowWarnDeny, RadixType] | RuleConfigObject;
-  "react-perf/jsx-no-jsx-as-prop"?: RuleNoConfig | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
-  "react-perf/jsx-no-new-array-as-prop"?: RuleNoConfig | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
-  "react-perf/jsx-no-new-function-as-prop"?: RuleNoConfig | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
-  "react-perf/jsx-no-new-object-as-prop"?: RuleNoConfig | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
-  "react/button-has-type"?: RuleNoConfig | [AllowWarnDeny, ButtonHasType] | RuleConfigObject;
-  "react/capitalized-calls"?: RuleNoConfig | [AllowWarnDeny, CapitalizedCallsConfig] | RuleConfigObject;
+  radix?: RuleToggle | [AllowWarnDeny, RadixType] | RuleConfigObject;
+  "react-perf/jsx-no-jsx-as-prop"?: RuleToggle | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
+  "react-perf/jsx-no-new-array-as-prop"?: RuleToggle | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
+  "react-perf/jsx-no-new-function-as-prop"?: RuleToggle | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
+  "react-perf/jsx-no-new-object-as-prop"?: RuleToggle | [AllowWarnDeny, ReactPerfConfig] | RuleConfigObject;
+  "react/button-has-type"?: RuleToggle | [AllowWarnDeny, ButtonHasType] | RuleConfigObject;
+  "react/capitalized-calls"?: RuleToggle | [AllowWarnDeny, CapitalizedCallsConfig] | RuleConfigObject;
   "react/checked-requires-onchange-or-readonly"?:
-    RuleNoConfig | [AllowWarnDeny, CheckedRequiresOnchangeOrReadonly] | RuleConfigObject;
-  "react/display-name"?: RuleNoConfig | [AllowWarnDeny, DisplayNameConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, CheckedRequiresOnchangeOrReadonly] | RuleConfigObject;
+  "react/display-name"?: RuleToggle | [AllowWarnDeny, DisplayNameConfig] | RuleConfigObject;
   "react/error-boundaries"?: RuleNoConfig;
-  "react/exhaustive-deps"?: RuleNoConfig | [AllowWarnDeny, ExhaustiveDepsConfig] | RuleConfigObject;
+  "react/exhaustive-deps"?: RuleToggle | [AllowWarnDeny, ExhaustiveDepsConfig] | RuleConfigObject;
   "react/exhaustive-effect-dependencies"?: RuleNoConfig;
-  "react/forbid-component-props"?: RuleNoConfig | [AllowWarnDeny, ForbidComponentPropsConfig] | RuleConfigObject;
-  "react/forbid-dom-props"?: RuleNoConfig | [AllowWarnDeny, ForbidDomPropsConfig] | RuleConfigObject;
-  "react/forbid-elements"?: RuleNoConfig | [AllowWarnDeny, ForbidElementsConfig] | RuleConfigObject;
+  "react/forbid-component-props"?: RuleToggle | [AllowWarnDeny, ForbidComponentPropsConfig] | RuleConfigObject;
+  "react/forbid-dom-props"?: RuleToggle | [AllowWarnDeny, ForbidDomPropsConfig] | RuleConfigObject;
+  "react/forbid-elements"?: RuleToggle | [AllowWarnDeny, ForbidElementsConfig] | RuleConfigObject;
   "react/forward-ref-uses-ref"?: RuleNoConfig;
   "react/function-component-definition"?:
-    RuleNoConfig | [AllowWarnDeny, FunctionComponentDefinitionConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, FunctionComponentDefinitionConfig] | RuleConfigObject;
   "react/globals"?: RuleNoConfig;
-  "react/hook-use-state"?: RuleNoConfig | [AllowWarnDeny, HookUseStateConfig] | RuleConfigObject;
+  "react/hook-use-state"?: RuleToggle | [AllowWarnDeny, HookUseStateConfig] | RuleConfigObject;
   "react/hooks"?: RuleNoConfig;
   "react/iframe-missing-sandbox"?: RuleNoConfig;
   "react/immutability"?: RuleNoConfig;
   "react/incompatible-library"?: RuleNoConfig;
   "react/invariant"?: RuleNoConfig;
   "react/jsx-boolean-value"?:
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, EnforceBooleanAttribute]
     | [AllowWarnDeny, EnforceBooleanAttribute, JsxBooleanValueOptions]
     | RuleConfigObject;
-  "react/jsx-curly-brace-presence"?: RuleNoConfig | [AllowWarnDeny, JsxCurlyBracePresenceConfig] | RuleConfigObject;
-  "react/jsx-filename-extension"?: RuleNoConfig | [AllowWarnDeny, JsxFilenameExtensionConfig] | RuleConfigObject;
-  "react/jsx-fragments"?: RuleNoConfig | [AllowWarnDeny, FragmentMode] | RuleConfigObject;
-  "react/jsx-handler-names"?: RuleNoConfig | [AllowWarnDeny, JsxHandlerNamesConfig] | RuleConfigObject;
-  "react/jsx-key"?: RuleNoConfig | [AllowWarnDeny, JsxKeyConfig] | RuleConfigObject;
-  "react/jsx-max-depth"?: RuleNoConfig | [AllowWarnDeny, JsxMaxDepthConfig] | RuleConfigObject;
+  "react/jsx-curly-brace-presence"?: RuleToggle | [AllowWarnDeny, JsxCurlyBracePresenceConfig] | RuleConfigObject;
+  "react/jsx-filename-extension"?: RuleToggle | [AllowWarnDeny, JsxFilenameExtensionConfig] | RuleConfigObject;
+  "react/jsx-fragments"?: RuleToggle | [AllowWarnDeny, FragmentMode] | RuleConfigObject;
+  "react/jsx-handler-names"?: RuleToggle | [AllowWarnDeny, JsxHandlerNamesConfig] | RuleConfigObject;
+  "react/jsx-key"?: RuleToggle | [AllowWarnDeny, JsxKeyConfig] | RuleConfigObject;
+  "react/jsx-max-depth"?: RuleToggle | [AllowWarnDeny, JsxMaxDepthConfig] | RuleConfigObject;
   "react/jsx-no-comment-textnodes"?: RuleNoConfig;
   "react/jsx-no-constructed-context-values"?: RuleNoConfig;
   "react/jsx-no-duplicate-props"?: RuleNoConfig;
-  "react/jsx-no-literals"?: RuleNoConfig | [AllowWarnDeny, JsxNoLiteralsConfig] | RuleConfigObject;
+  "react/jsx-no-literals"?: RuleToggle | [AllowWarnDeny, JsxNoLiteralsConfig] | RuleConfigObject;
   "react/jsx-no-script-url"?:
-    | RuleNoConfig
+    | RuleToggle
     | (
         | [AllowWarnDeny, JsxNoScriptUrlComponent[]]
         | [AllowWarnDeny, JsxNoScriptUrlComponent[], JsxNoScriptUrlOptions]
         | [AllowWarnDeny, JsxNoScriptUrlOptions]
       )
     | RuleConfigObject;
-  "react/jsx-no-target-blank"?: RuleNoConfig | [AllowWarnDeny, JsxNoTargetBlank] | RuleConfigObject;
+  "react/jsx-no-target-blank"?: RuleToggle | [AllowWarnDeny, JsxNoTargetBlank] | RuleConfigObject;
   "react/jsx-no-undef"?: RuleNoConfig;
-  "react/jsx-no-useless-fragment"?: RuleNoConfig | [AllowWarnDeny, JsxNoUselessFragment] | RuleConfigObject;
-  "react/jsx-pascal-case"?: RuleNoConfig | [AllowWarnDeny, JsxPascalCaseConfig] | RuleConfigObject;
+  "react/jsx-no-useless-fragment"?: RuleToggle | [AllowWarnDeny, JsxNoUselessFragment] | RuleConfigObject;
+  "react/jsx-pascal-case"?: RuleToggle | [AllowWarnDeny, JsxPascalCaseConfig] | RuleConfigObject;
   "react/jsx-props-no-spread-multi"?: RuleNoConfig;
-  "react/jsx-props-no-spreading"?: RuleNoConfig | [AllowWarnDeny, JsxPropsNoSpreadingConfig] | RuleConfigObject;
+  "react/jsx-props-no-spreading"?: RuleToggle | [AllowWarnDeny, JsxPropsNoSpreadingConfig] | RuleConfigObject;
   "react/memo-dependencies"?: RuleNoConfig;
   "react/no-array-index-key"?: RuleNoConfig;
   "react/no-children-prop"?: RuleNoConfig;
@@ -1450,29 +1444,29 @@ export interface DummyRuleMap {
   "react/no-danger"?: RuleNoConfig;
   "react/no-danger-with-children"?: RuleNoConfig;
   "react/no-deriving-state-in-effects"?: RuleNoConfig;
-  "react/no-did-mount-set-state"?: RuleNoConfig | [AllowWarnDeny, AllowedOrDisallowInFunc] | RuleConfigObject;
-  "react/no-did-update-set-state"?: RuleNoConfig | [AllowWarnDeny, AllowedOrDisallowInFunc] | RuleConfigObject;
+  "react/no-did-mount-set-state"?: RuleToggle | [AllowWarnDeny, AllowedOrDisallowInFunc] | RuleConfigObject;
+  "react/no-did-update-set-state"?: RuleToggle | [AllowWarnDeny, AllowedOrDisallowInFunc] | RuleConfigObject;
   "react/no-direct-mutation-state"?: RuleNoConfig;
   "react/no-find-dom-node"?: RuleNoConfig;
   "react/no-is-mounted"?: RuleNoConfig;
-  "react/no-multi-comp"?: RuleNoConfig | [AllowWarnDeny, NoMultiCompConfig] | RuleConfigObject;
+  "react/no-multi-comp"?: RuleToggle | [AllowWarnDeny, NoMultiCompConfig] | RuleConfigObject;
   "react/no-namespace"?: RuleNoConfig;
   "react/no-object-type-as-default-prop"?: RuleNoConfig;
   "react/no-react-children"?: RuleNoConfig;
   "react/no-redundant-should-component-update"?: RuleNoConfig;
   "react/no-render-return-value"?: RuleNoConfig;
   "react/no-set-state"?: RuleNoConfig;
-  "react/no-string-refs"?: RuleNoConfig | [AllowWarnDeny, NoStringRefs] | RuleConfigObject;
+  "react/no-string-refs"?: RuleToggle | [AllowWarnDeny, NoStringRefs] | RuleConfigObject;
   "react/no-this-in-sfc"?: RuleNoConfig;
   "react/no-unescaped-entities"?: RuleNoConfig;
-  "react/no-unknown-property"?: RuleNoConfig | [AllowWarnDeny, NoUnknownPropertyConfig] | RuleConfigObject;
-  "react/no-unsafe"?: RuleNoConfig | [AllowWarnDeny, NoUnsafeConfig] | RuleConfigObject;
+  "react/no-unknown-property"?: RuleToggle | [AllowWarnDeny, NoUnknownPropertyConfig] | RuleConfigObject;
+  "react/no-unsafe"?: RuleToggle | [AllowWarnDeny, NoUnsafeConfig] | RuleConfigObject;
   "react/no-unstable-nested-components"?:
-    RuleNoConfig | [AllowWarnDeny, NoUnstableNestedComponentsConfig] | RuleConfigObject;
-  "react/no-will-update-set-state"?: RuleNoConfig | [AllowWarnDeny, AllowedOrDisallowInFunc] | RuleConfigObject;
-  "react/only-export-components"?: RuleNoConfig | [AllowWarnDeny, OnlyExportComponentsConfig] | RuleConfigObject;
-  "react/prefer-es6-class"?: RuleNoConfig | [AllowWarnDeny, AlwaysNever] | RuleConfigObject;
-  "react/prefer-function-component"?: RuleNoConfig | [AllowWarnDeny, PreferFunctionComponent] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoUnstableNestedComponentsConfig] | RuleConfigObject;
+  "react/no-will-update-set-state"?: RuleToggle | [AllowWarnDeny, AllowedOrDisallowInFunc] | RuleConfigObject;
+  "react/only-export-components"?: RuleToggle | [AllowWarnDeny, OnlyExportComponentsConfig] | RuleConfigObject;
+  "react/prefer-es6-class"?: RuleToggle | [AllowWarnDeny, AlwaysNever] | RuleConfigObject;
+  "react/prefer-function-component"?: RuleToggle | [AllowWarnDeny, PreferFunctionComponent] | RuleConfigObject;
   "react/preserve-manual-memoization"?: RuleNoConfig;
   "react/purity"?: RuleNoConfig;
   "react/react-in-jsx-scope"?: RuleNoConfig;
@@ -1480,12 +1474,12 @@ export interface DummyRuleMap {
   "react/require-render-return"?: RuleNoConfig;
   "react/rule-suppression"?: RuleNoConfig;
   "react/rules-of-hooks"?: RuleNoConfig;
-  "react/self-closing-comp"?: RuleNoConfig | [AllowWarnDeny, SelfClosingComp] | RuleConfigObject;
+  "react/self-closing-comp"?: RuleToggle | [AllowWarnDeny, SelfClosingComp] | RuleConfigObject;
   "react/set-state-in-effect"?: RuleNoConfig;
   "react/set-state-in-render"?: RuleNoConfig;
-  "react/state-in-constructor"?: RuleNoConfig | [AllowWarnDeny, AlwaysNever] | RuleConfigObject;
+  "react/state-in-constructor"?: RuleToggle | [AllowWarnDeny, AlwaysNever] | RuleConfigObject;
   "react/static-components"?: RuleNoConfig;
-  "react/style-prop-object"?: RuleNoConfig | [AllowWarnDeny, StylePropObjectConfig] | RuleConfigObject;
+  "react/style-prop-object"?: RuleToggle | [AllowWarnDeny, StylePropObjectConfig] | RuleConfigObject;
   "react/syntax"?: RuleNoConfig;
   "react/todo"?: RuleNoConfig;
   "react/unsupported-syntax"?: RuleNoConfig;
@@ -1493,85 +1487,84 @@ export interface DummyRuleMap {
   "react/void-dom-elements-no-children"?: RuleNoConfig;
   "react/void-use-memo"?: RuleNoConfig;
   "require-await"?: RuleNoConfig;
-  "require-unicode-regexp"?: RuleNoConfig | [AllowWarnDeny, RequireUnicodeRegexpConfig] | RuleConfigObject;
+  "require-unicode-regexp"?: RuleToggle | [AllowWarnDeny, RequireUnicodeRegexpConfig] | RuleConfigObject;
   "require-yield"?: RuleNoConfig;
-  "sort-imports"?: RuleNoConfig | [AllowWarnDeny, SortImportsOptions] | RuleConfigObject;
+  "sort-imports"?: RuleToggle | [AllowWarnDeny, SortImportsOptions] | RuleConfigObject;
   "sort-keys"?:
-    RuleNoConfig | [AllowWarnDeny, SortOrder] | [AllowWarnDeny, SortOrder, SortKeysOptions] | RuleConfigObject;
-  "sort-vars"?: RuleNoConfig | [AllowWarnDeny, SortVars] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, SortOrder] | [AllowWarnDeny, SortOrder, SortKeysOptions] | RuleConfigObject;
+  "sort-vars"?: RuleToggle | [AllowWarnDeny, SortVars] | RuleConfigObject;
   "symbol-description"?: RuleNoConfig;
   "typescript/adjacent-overload-signatures"?: RuleNoConfig;
-  "typescript/array-type"?: RuleNoConfig | [AllowWarnDeny, ArrayTypeConfig] | RuleConfigObject;
-  "typescript/await-thenable"?: RuleNoConfig | [AllowWarnDeny, AwaitThenableConfig] | RuleConfigObject;
-  "typescript/ban-ts-comment"?: RuleNoConfig | [AllowWarnDeny, BanTsCommentConfig] | RuleConfigObject;
+  "typescript/array-type"?: RuleToggle | [AllowWarnDeny, ArrayTypeConfig] | RuleConfigObject;
+  "typescript/await-thenable"?: RuleToggle | [AllowWarnDeny, AwaitThenableConfig] | RuleConfigObject;
+  "typescript/ban-ts-comment"?: RuleToggle | [AllowWarnDeny, BanTsCommentConfig] | RuleConfigObject;
   "typescript/ban-tslint-comment"?: RuleNoConfig;
   "typescript/ban-types"?: RuleNoConfig;
   "typescript/class-literal-property-style"?:
-    RuleNoConfig | [AllowWarnDeny, ClassLiteralPropertyStyleOption] | RuleConfigObject;
-  "typescript/consistent-generic-constructors"?: RuleNoConfig | [AllowWarnDeny, PreferGenericType] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ClassLiteralPropertyStyleOption] | RuleConfigObject;
+  "typescript/consistent-generic-constructors"?: RuleToggle | [AllowWarnDeny, PreferGenericType] | RuleConfigObject;
   "typescript/consistent-indexed-object-style"?:
-    RuleNoConfig | [AllowWarnDeny, ConsistentIndexedObjectStyleConfig] | RuleConfigObject;
-  "typescript/consistent-return"?: RuleNoConfig | [AllowWarnDeny, ConsistentReturnConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ConsistentIndexedObjectStyleConfig] | RuleConfigObject;
+  "typescript/consistent-return"?: RuleToggle | [AllowWarnDeny, ConsistentReturnConfig] | RuleConfigObject;
   "typescript/consistent-type-assertions"?:
-    RuleNoConfig | [AllowWarnDeny, ConsistentTypeAssertionsConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ConsistentTypeAssertionsConfig] | RuleConfigObject;
   "typescript/consistent-type-definitions"?:
-    RuleNoConfig | [AllowWarnDeny, ConsistentTypeDefinitionsConfig] | RuleConfigObject;
-  "typescript/consistent-type-exports"?: RuleNoConfig | [AllowWarnDeny, ConsistentTypeExportsConfig] | RuleConfigObject;
-  "typescript/consistent-type-imports"?: RuleNoConfig | [AllowWarnDeny, ConsistentTypeImportsConfig] | RuleConfigObject;
-  "typescript/dot-notation"?: RuleNoConfig | [AllowWarnDeny, DotNotationConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ConsistentTypeDefinitionsConfig] | RuleConfigObject;
+  "typescript/consistent-type-exports"?: RuleToggle | [AllowWarnDeny, ConsistentTypeExportsConfig] | RuleConfigObject;
+  "typescript/consistent-type-imports"?: RuleToggle | [AllowWarnDeny, ConsistentTypeImportsConfig] | RuleConfigObject;
+  "typescript/dot-notation"?: RuleToggle | [AllowWarnDeny, DotNotationConfig] | RuleConfigObject;
   "typescript/explicit-function-return-type"?:
-    RuleNoConfig | [AllowWarnDeny, ExplicitFunctionReturnTypeConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ExplicitFunctionReturnTypeConfig] | RuleConfigObject;
   "typescript/explicit-member-accessibility"?:
-    RuleNoConfig | [AllowWarnDeny, ExplicitMemberAccessibilityConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ExplicitMemberAccessibilityConfig] | RuleConfigObject;
   "typescript/explicit-module-boundary-types"?:
-    RuleNoConfig | [AllowWarnDeny, ExplicitModuleBoundaryTypesConfig] | RuleConfigObject;
-  "typescript/method-signature-style"?: RuleNoConfig | [AllowWarnDeny, MethodSignatureStyleConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, ExplicitModuleBoundaryTypesConfig] | RuleConfigObject;
+  "typescript/method-signature-style"?: RuleToggle | [AllowWarnDeny, MethodSignatureStyleConfig] | RuleConfigObject;
   "typescript/no-array-delete"?: RuleNoConfig;
-  "typescript/no-base-to-string"?: RuleNoConfig | [AllowWarnDeny, NoBaseToStringConfig] | RuleConfigObject;
+  "typescript/no-base-to-string"?: RuleToggle | [AllowWarnDeny, NoBaseToStringConfig] | RuleConfigObject;
   "typescript/no-confusing-non-null-assertion"?: RuleNoConfig;
   "typescript/no-confusing-void-expression"?:
-    RuleNoConfig | [AllowWarnDeny, NoConfusingVoidExpressionConfig] | RuleConfigObject;
-  "typescript/no-deprecated"?: RuleNoConfig | [AllowWarnDeny, NoDeprecatedConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoConfusingVoidExpressionConfig] | RuleConfigObject;
+  "typescript/no-deprecated"?: RuleToggle | [AllowWarnDeny, NoDeprecatedConfig] | RuleConfigObject;
   "typescript/no-duplicate-enum-values"?: RuleNoConfig;
   "typescript/no-duplicate-type-constituents"?:
-    RuleNoConfig | [AllowWarnDeny, NoDuplicateTypeConstituentsConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoDuplicateTypeConstituentsConfig] | RuleConfigObject;
   "typescript/no-dynamic-delete"?: RuleNoConfig;
-  "typescript/no-empty-interface"?: RuleNoConfig | [AllowWarnDeny, NoEmptyInterface] | RuleConfigObject;
-  "typescript/no-empty-object-type"?: RuleNoConfig | [AllowWarnDeny, NoEmptyObjectTypeConfig] | RuleConfigObject;
-  "typescript/no-explicit-any"?: RuleNoConfig | [AllowWarnDeny, NoExplicitAny] | RuleConfigObject;
+  "typescript/no-empty-interface"?: RuleToggle | [AllowWarnDeny, NoEmptyInterface] | RuleConfigObject;
+  "typescript/no-empty-object-type"?: RuleToggle | [AllowWarnDeny, NoEmptyObjectTypeConfig] | RuleConfigObject;
+  "typescript/no-explicit-any"?: RuleToggle | [AllowWarnDeny, NoExplicitAny] | RuleConfigObject;
   "typescript/no-extra-non-null-assertion"?: RuleNoConfig;
-  "typescript/no-extraneous-class"?: RuleNoConfig | [AllowWarnDeny, NoExtraneousClass] | RuleConfigObject;
-  "typescript/no-floating-promises"?: RuleNoConfig | [AllowWarnDeny, NoFloatingPromisesConfig] | RuleConfigObject;
+  "typescript/no-extraneous-class"?: RuleToggle | [AllowWarnDeny, NoExtraneousClass] | RuleConfigObject;
+  "typescript/no-floating-promises"?: RuleToggle | [AllowWarnDeny, NoFloatingPromisesConfig] | RuleConfigObject;
   "typescript/no-for-in-array"?: RuleNoConfig;
   "typescript/no-generated-empty-object-type"?: RuleNoConfig;
   "typescript/no-implied-eval"?: RuleNoConfig;
   "typescript/no-import-type-side-effects"?: RuleNoConfig;
-  "typescript/no-inferrable-types"?: RuleNoConfig | [AllowWarnDeny, NoInferrableTypes] | RuleConfigObject;
-  "typescript/no-invalid-void-type"?: RuleNoConfig | [AllowWarnDeny, NoInvalidVoidTypeConfig] | RuleConfigObject;
+  "typescript/no-inferrable-types"?: RuleToggle | [AllowWarnDeny, NoInferrableTypes] | RuleConfigObject;
+  "typescript/no-invalid-void-type"?: RuleToggle | [AllowWarnDeny, NoInvalidVoidTypeConfig] | RuleConfigObject;
   "typescript/no-meaningless-void-operator"?:
-    RuleNoConfig | [AllowWarnDeny, NoMeaninglessVoidOperatorConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoMeaninglessVoidOperatorConfig] | RuleConfigObject;
   "typescript/no-misused-new"?: RuleNoConfig;
-  "typescript/no-misused-promises"?: RuleNoConfig | [AllowWarnDeny, NoMisusedPromisesConfig] | RuleConfigObject;
-  "typescript/no-misused-spread"?: RuleNoConfig | [AllowWarnDeny, NoMisusedSpreadConfig] | RuleConfigObject;
+  "typescript/no-misused-promises"?: RuleToggle | [AllowWarnDeny, NoMisusedPromisesConfig] | RuleConfigObject;
+  "typescript/no-misused-spread"?: RuleToggle | [AllowWarnDeny, NoMisusedSpreadConfig] | RuleConfigObject;
   "typescript/no-mixed-enums"?: RuleNoConfig;
-  "typescript/no-namespace"?: RuleNoConfig | [AllowWarnDeny, NoNamespace] | RuleConfigObject;
+  "typescript/no-namespace"?: RuleToggle | [AllowWarnDeny, NoNamespace] | RuleConfigObject;
   "typescript/no-non-null-asserted-nullish-coalescing"?: RuleNoConfig;
   "typescript/no-non-null-asserted-optional-chain"?: RuleNoConfig;
   "typescript/no-non-null-assertion"?: RuleNoConfig;
   "typescript/no-redundant-type-constituents"?: RuleNoConfig;
-  "typescript/no-require-imports"?: RuleNoConfig | [AllowWarnDeny, NoRequireImportsConfig] | RuleConfigObject;
-  "typescript/no-restricted-types"?: RuleNoConfig | [AllowWarnDeny, NoRestrictedTypesConfig] | RuleConfigObject;
-  "typescript/no-this-alias"?: RuleNoConfig | [AllowWarnDeny, NoThisAliasConfig] | RuleConfigObject;
+  "typescript/no-require-imports"?: RuleToggle | [AllowWarnDeny, NoRequireImportsConfig] | RuleConfigObject;
+  "typescript/no-restricted-types"?: RuleToggle | [AllowWarnDeny, NoRestrictedTypesConfig] | RuleConfigObject;
+  "typescript/no-this-alias"?: RuleToggle | [AllowWarnDeny, NoThisAliasConfig] | RuleConfigObject;
   "typescript/no-unnecessary-boolean-literal-compare"?:
-    RuleNoConfig | [AllowWarnDeny, NoUnnecessaryBooleanLiteralCompareConfig] | RuleConfigObject;
-  "typescript/no-unnecessary-condition"?:
-    RuleNoConfig | [AllowWarnDeny, NoUnnecessaryConditionConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoUnnecessaryBooleanLiteralCompareConfig] | RuleConfigObject;
+  "typescript/no-unnecessary-condition"?: RuleToggle | [AllowWarnDeny, NoUnnecessaryConditionConfig] | RuleConfigObject;
   "typescript/no-unnecessary-parameter-property-assignment"?: RuleNoConfig;
   "typescript/no-unnecessary-qualifier"?: RuleNoConfig;
   "typescript/no-unnecessary-template-expression"?: RuleNoConfig;
   "typescript/no-unnecessary-type-arguments"?: RuleNoConfig;
   "typescript/no-unnecessary-type-assertion"?:
-    RuleNoConfig | [AllowWarnDeny, NoUnnecessaryTypeAssertionConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoUnnecessaryTypeAssertionConfig] | RuleConfigObject;
   "typescript/no-unnecessary-type-constraint"?: RuleNoConfig;
   "typescript/no-unnecessary-type-conversion"?: RuleNoConfig;
   "typescript/no-unnecessary-type-parameters"?: RuleNoConfig;
@@ -1583,7 +1576,7 @@ export interface DummyRuleMap {
   "typescript/no-unsafe-enum-assignment"?: RuleNoConfig;
   "typescript/no-unsafe-enum-comparison"?: RuleNoConfig;
   "typescript/no-unsafe-function-type"?: RuleNoConfig;
-  "typescript/no-unsafe-member-access"?: RuleNoConfig | [AllowWarnDeny, NoUnsafeMemberAccessConfig] | RuleConfigObject;
+  "typescript/no-unsafe-member-access"?: RuleToggle | [AllowWarnDeny, NoUnsafeMemberAccessConfig] | RuleConfigObject;
   "typescript/no-unsafe-return"?: RuleNoConfig;
   "typescript/no-unsafe-type-assertion"?: RuleNoConfig;
   "typescript/no-unsafe-unary-minus"?: RuleNoConfig;
@@ -1592,65 +1585,65 @@ export interface DummyRuleMap {
   "typescript/no-var-requires"?: RuleNoConfig;
   "typescript/no-wrapper-object-types"?: RuleNoConfig;
   "typescript/non-nullable-type-assertion-style"?: RuleNoConfig;
-  "typescript/only-throw-error"?: RuleNoConfig | [AllowWarnDeny, OnlyThrowErrorConfig] | RuleConfigObject;
-  "typescript/parameter-properties"?: RuleNoConfig | [AllowWarnDeny, ParameterPropertiesConfig] | RuleConfigObject;
+  "typescript/only-throw-error"?: RuleToggle | [AllowWarnDeny, OnlyThrowErrorConfig] | RuleConfigObject;
+  "typescript/parameter-properties"?: RuleToggle | [AllowWarnDeny, ParameterPropertiesConfig] | RuleConfigObject;
   "typescript/prefer-as-const"?: RuleNoConfig;
   "typescript/prefer-enum-initializers"?: RuleNoConfig;
   "typescript/prefer-find"?: RuleNoConfig;
   "typescript/prefer-for-of"?: RuleNoConfig;
   "typescript/prefer-function-type"?: RuleNoConfig;
   "typescript/prefer-includes"?: RuleNoConfig;
-  "typescript/prefer-literal-enum-member"?: RuleNoConfig | [AllowWarnDeny, PreferLiteralEnumMember] | RuleConfigObject;
+  "typescript/prefer-literal-enum-member"?: RuleToggle | [AllowWarnDeny, PreferLiteralEnumMember] | RuleConfigObject;
   "typescript/prefer-namespace-keyword"?: RuleNoConfig;
   "typescript/prefer-nullish-coalescing"?:
-    RuleNoConfig | [AllowWarnDeny, PreferNullishCoalescingConfig] | RuleConfigObject;
-  "typescript/prefer-optional-chain"?: RuleNoConfig | [AllowWarnDeny, PreferOptionalChainConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, PreferNullishCoalescingConfig] | RuleConfigObject;
+  "typescript/prefer-optional-chain"?: RuleToggle | [AllowWarnDeny, PreferOptionalChainConfig] | RuleConfigObject;
   "typescript/prefer-promise-reject-errors"?:
-    RuleNoConfig | [AllowWarnDeny, PreferPromiseRejectErrorsConfig] | RuleConfigObject;
-  "typescript/prefer-readonly"?: RuleNoConfig | [AllowWarnDeny, PreferReadonlyConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, PreferPromiseRejectErrorsConfig] | RuleConfigObject;
+  "typescript/prefer-readonly"?: RuleToggle | [AllowWarnDeny, PreferReadonlyConfig] | RuleConfigObject;
   "typescript/prefer-readonly-parameter-types"?:
-    RuleNoConfig | [AllowWarnDeny, PreferReadonlyParameterTypesConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, PreferReadonlyParameterTypesConfig] | RuleConfigObject;
   "typescript/prefer-reduce-type-parameter"?: RuleNoConfig;
   "typescript/prefer-regexp-exec"?: RuleNoConfig;
   "typescript/prefer-return-this-type"?: RuleNoConfig;
   "typescript/prefer-string-starts-ends-with"?:
-    RuleNoConfig | [AllowWarnDeny, PreferStringStartsEndsWithConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, PreferStringStartsEndsWithConfig] | RuleConfigObject;
   "typescript/prefer-ts-expect-error"?: RuleNoConfig;
-  "typescript/promise-function-async"?: RuleNoConfig | [AllowWarnDeny, PromiseFunctionAsyncConfig] | RuleConfigObject;
+  "typescript/promise-function-async"?: RuleToggle | [AllowWarnDeny, PromiseFunctionAsyncConfig] | RuleConfigObject;
   "typescript/related-getter-setter-pairs"?: RuleNoConfig;
   "typescript/require-array-sort-compare"?:
-    RuleNoConfig | [AllowWarnDeny, RequireArraySortCompareConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, RequireArraySortCompareConfig] | RuleConfigObject;
   "typescript/require-await"?: RuleNoConfig;
-  "typescript/restrict-plus-operands"?: RuleNoConfig | [AllowWarnDeny, RestrictPlusOperandsConfig] | RuleConfigObject;
+  "typescript/restrict-plus-operands"?: RuleToggle | [AllowWarnDeny, RestrictPlusOperandsConfig] | RuleConfigObject;
   "typescript/restrict-template-expressions"?:
-    RuleNoConfig | [AllowWarnDeny, RestrictTemplateExpressionsConfig] | RuleConfigObject;
-  "typescript/return-await"?: RuleNoConfig | [AllowWarnDeny, ReturnAwaitOption] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, RestrictTemplateExpressionsConfig] | RuleConfigObject;
+  "typescript/return-await"?: RuleToggle | [AllowWarnDeny, ReturnAwaitOption] | RuleConfigObject;
   "typescript/strict-boolean-expressions"?:
-    RuleNoConfig | [AllowWarnDeny, StrictBooleanExpressionsConfig] | RuleConfigObject;
-  "typescript/strict-void-return"?: RuleNoConfig | [AllowWarnDeny, StrictVoidReturnConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, StrictBooleanExpressionsConfig] | RuleConfigObject;
+  "typescript/strict-void-return"?: RuleToggle | [AllowWarnDeny, StrictVoidReturnConfig] | RuleConfigObject;
   "typescript/switch-exhaustiveness-check"?:
-    RuleNoConfig | [AllowWarnDeny, SwitchExhaustivenessCheckConfig] | RuleConfigObject;
-  "typescript/triple-slash-reference"?: RuleNoConfig | [AllowWarnDeny, TripleSlashReferenceConfig] | RuleConfigObject;
-  "typescript/unbound-method"?: RuleNoConfig | [AllowWarnDeny, UnboundMethodConfig] | RuleConfigObject;
-  "typescript/unified-signatures"?: RuleNoConfig | [AllowWarnDeny, UnifiedSignaturesOptions] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, SwitchExhaustivenessCheckConfig] | RuleConfigObject;
+  "typescript/triple-slash-reference"?: RuleToggle | [AllowWarnDeny, TripleSlashReferenceConfig] | RuleConfigObject;
+  "typescript/unbound-method"?: RuleToggle | [AllowWarnDeny, UnboundMethodConfig] | RuleConfigObject;
+  "typescript/unified-signatures"?: RuleToggle | [AllowWarnDeny, UnifiedSignaturesOptions] | RuleConfigObject;
   "typescript/use-unknown-in-catch-callback-variable"?: RuleNoConfig;
-  "unicode-bom"?: RuleNoConfig | [AllowWarnDeny, BomOptionType] | RuleConfigObject;
-  "unicorn/catch-error-name"?: RuleNoConfig | [AllowWarnDeny, CatchErrorNameConfig] | RuleConfigObject;
+  "unicode-bom"?: RuleToggle | [AllowWarnDeny, BomOptionType] | RuleConfigObject;
+  "unicorn/catch-error-name"?: RuleToggle | [AllowWarnDeny, CatchErrorNameConfig] | RuleConfigObject;
   "unicorn/consistent-assert"?: RuleNoConfig;
   "unicorn/consistent-date-clone"?: RuleNoConfig;
   "unicorn/consistent-empty-array-spread"?: RuleNoConfig;
   "unicorn/consistent-existence-index-check"?: RuleNoConfig;
-  "unicorn/consistent-function-scoping"?: RuleNoConfig | [AllowWarnDeny, ConsistentFunctionScoping] | RuleConfigObject;
+  "unicorn/consistent-function-scoping"?: RuleToggle | [AllowWarnDeny, ConsistentFunctionScoping] | RuleConfigObject;
   "unicorn/consistent-template-literal-escape"?: RuleNoConfig;
   "unicorn/custom-error-definition"?: RuleNoConfig;
   "unicorn/empty-brace-spaces"?: RuleNoConfig;
   "unicorn/error-message"?: RuleNoConfig;
   "unicorn/escape-case"?: RuleNoConfig;
-  "unicorn/explicit-length-check"?: RuleNoConfig | [AllowWarnDeny, ExplicitLengthCheck] | RuleConfigObject;
-  "unicorn/explicit-timer-delay"?: RuleNoConfig | [AllowWarnDeny, ExplicitTimerDelayMode] | RuleConfigObject;
+  "unicorn/explicit-length-check"?: RuleToggle | [AllowWarnDeny, ExplicitLengthCheck] | RuleConfigObject;
+  "unicorn/explicit-timer-delay"?: RuleToggle | [AllowWarnDeny, ExplicitTimerDelayMode] | RuleConfigObject;
   "unicorn/filename-case"?: DummyRule;
-  "unicorn/import-style"?: RuleNoConfig | [AllowWarnDeny, ImportStyleConfig] | RuleConfigObject;
-  "unicorn/max-nested-calls"?: RuleNoConfig | [AllowWarnDeny, MaxNestedCalls] | RuleConfigObject;
+  "unicorn/import-style"?: RuleToggle | [AllowWarnDeny, ImportStyleConfig] | RuleConfigObject;
+  "unicorn/max-nested-calls"?: RuleToggle | [AllowWarnDeny, MaxNestedCalls] | RuleConfigObject;
   "unicorn/new-for-builtins"?: RuleNoConfig;
   "unicorn/no-abusive-eslint-disable"?: RuleNoConfig;
   "unicorn/no-accessor-recursion"?: RuleNoConfig;
@@ -1659,9 +1652,9 @@ export interface DummyRuleMap {
   "unicorn/no-array-fill-with-reference-type"?: RuleNoConfig;
   "unicorn/no-array-for-each"?: RuleNoConfig;
   "unicorn/no-array-method-this-argument"?: RuleNoConfig;
-  "unicorn/no-array-reduce"?: RuleNoConfig | [AllowWarnDeny, NoArrayReduce] | RuleConfigObject;
-  "unicorn/no-array-reverse"?: RuleNoConfig | [AllowWarnDeny, NoArrayReverse] | RuleConfigObject;
-  "unicorn/no-array-sort"?: RuleNoConfig | [AllowWarnDeny, NoArraySort] | RuleConfigObject;
+  "unicorn/no-array-reduce"?: RuleToggle | [AllowWarnDeny, NoArrayReduce] | RuleConfigObject;
+  "unicorn/no-array-reverse"?: RuleToggle | [AllowWarnDeny, NoArrayReverse] | RuleConfigObject;
+  "unicorn/no-array-sort"?: RuleToggle | [AllowWarnDeny, NoArraySort] | RuleConfigObject;
   "unicorn/no-await-expression-member"?: RuleNoConfig;
   "unicorn/no-await-in-promise-methods"?: RuleNoConfig;
   "unicorn/no-confusing-array-with"?: RuleNoConfig;
@@ -1671,7 +1664,7 @@ export interface DummyRuleMap {
   "unicorn/no-hex-escape"?: RuleNoConfig;
   "unicorn/no-immediate-mutation"?: RuleNoConfig;
   "unicorn/no-instanceof-array"?: RuleNoConfig;
-  "unicorn/no-instanceof-builtins"?: RuleNoConfig | [AllowWarnDeny, NoInstanceofBuiltinsConfig] | RuleConfigObject;
+  "unicorn/no-instanceof-builtins"?: RuleToggle | [AllowWarnDeny, NoInstanceofBuiltinsConfig] | RuleConfigObject;
   "unicorn/no-invalid-fetch-options"?: RuleNoConfig;
   "unicorn/no-invalid-remove-event-listener"?: RuleNoConfig;
   "unicorn/no-length-as-slice-end"?: RuleNoConfig;
@@ -1682,14 +1675,14 @@ export interface DummyRuleMap {
   "unicorn/no-nested-ternary"?: RuleNoConfig;
   "unicorn/no-new-array"?: RuleNoConfig;
   "unicorn/no-new-buffer"?: RuleNoConfig;
-  "unicorn/no-null"?: RuleNoConfig | [AllowWarnDeny, NoNull] | RuleConfigObject;
+  "unicorn/no-null"?: RuleToggle | [AllowWarnDeny, NoNull] | RuleConfigObject;
   "unicorn/no-object-as-default-parameter"?: RuleNoConfig;
   "unicorn/no-process-exit"?: RuleNoConfig;
   "unicorn/no-single-promise-in-promise-methods"?: RuleNoConfig;
   "unicorn/no-static-only-class"?: RuleNoConfig;
   "unicorn/no-thenable"?: RuleNoConfig;
   "unicorn/no-this-assignment"?: RuleNoConfig;
-  "unicorn/no-typeof-undefined"?: RuleNoConfig | [AllowWarnDeny, NoTypeofUndefined] | RuleConfigObject;
+  "unicorn/no-typeof-undefined"?: RuleToggle | [AllowWarnDeny, NoTypeofUndefined] | RuleConfigObject;
   "unicorn/no-unnecessary-array-flat-depth"?: RuleNoConfig;
   "unicorn/no-unnecessary-array-splice-count"?: RuleNoConfig;
   "unicorn/no-unnecessary-await"?: RuleNoConfig;
@@ -1702,20 +1695,20 @@ export interface DummyRuleMap {
   "unicorn/no-useless-iterator-to-array"?: RuleNoConfig;
   "unicorn/no-useless-length-check"?: RuleNoConfig;
   "unicorn/no-useless-promise-resolve-reject"?:
-    RuleNoConfig | [AllowWarnDeny, NoUselessPromiseResolveRejectOptions] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoUselessPromiseResolveRejectOptions] | RuleConfigObject;
   "unicorn/no-useless-spread"?: RuleNoConfig;
   "unicorn/no-useless-switch-case"?: RuleNoConfig;
-  "unicorn/no-useless-undefined"?: RuleNoConfig | [AllowWarnDeny, NoUselessUndefined] | RuleConfigObject;
+  "unicorn/no-useless-undefined"?: RuleToggle | [AllowWarnDeny, NoUselessUndefined] | RuleConfigObject;
   "unicorn/no-zero-fractions"?: RuleNoConfig;
   "unicorn/number-literal-case"?: RuleNoConfig;
-  "unicorn/numeric-separators-style"?: RuleNoConfig | [AllowWarnDeny, NumericSeparatorsStyleConfig] | RuleConfigObject;
+  "unicorn/numeric-separators-style"?: RuleToggle | [AllowWarnDeny, NumericSeparatorsStyleConfig] | RuleConfigObject;
   "unicorn/prefer-add-event-listener"?: RuleNoConfig;
   "unicorn/prefer-array-find"?: RuleNoConfig;
   "unicorn/prefer-array-flat"?: RuleNoConfig;
   "unicorn/prefer-array-flat-map"?: RuleNoConfig;
   "unicorn/prefer-array-index-of"?: RuleNoConfig;
   "unicorn/prefer-array-some"?: RuleNoConfig;
-  "unicorn/prefer-at"?: RuleNoConfig | [AllowWarnDeny, PreferAtConfig] | RuleConfigObject;
+  "unicorn/prefer-at"?: RuleToggle | [AllowWarnDeny, PreferAtConfig] | RuleConfigObject;
   "unicorn/prefer-bigint-literals"?: RuleNoConfig;
   "unicorn/prefer-blob-reading-methods"?: RuleNoConfig;
   "unicorn/prefer-class-fields"?: RuleNoConfig;
@@ -1728,7 +1721,7 @@ export interface DummyRuleMap {
   "unicorn/prefer-dom-node-remove"?: RuleNoConfig;
   "unicorn/prefer-dom-node-text-content"?: RuleNoConfig;
   "unicorn/prefer-event-target"?: RuleNoConfig;
-  "unicorn/prefer-export-from"?: RuleNoConfig | [AllowWarnDeny, PreferExportFrom] | RuleConfigObject;
+  "unicorn/prefer-export-from"?: RuleToggle | [AllowWarnDeny, PreferExportFrom] | RuleConfigObject;
   "unicorn/prefer-global-this"?: RuleNoConfig;
   "unicorn/prefer-import-meta-properties"?: RuleNoConfig;
   "unicorn/prefer-includes"?: RuleNoConfig;
@@ -1743,50 +1736,48 @@ export interface DummyRuleMap {
   "unicorn/prefer-negative-index"?: RuleNoConfig;
   "unicorn/prefer-node-protocol"?: RuleNoConfig;
   "unicorn/prefer-number-coercion"?: RuleNoConfig;
-  "unicorn/prefer-number-properties"?: RuleNoConfig | [AllowWarnDeny, PreferNumberPropertiesConfig] | RuleConfigObject;
-  "unicorn/prefer-object-from-entries"?:
-    RuleNoConfig | [AllowWarnDeny, PreferObjectFromEntriesConfig] | RuleConfigObject;
+  "unicorn/prefer-number-properties"?: RuleToggle | [AllowWarnDeny, PreferNumberPropertiesConfig] | RuleConfigObject;
+  "unicorn/prefer-object-from-entries"?: RuleToggle | [AllowWarnDeny, PreferObjectFromEntriesConfig] | RuleConfigObject;
   "unicorn/prefer-optional-catch-binding"?: RuleNoConfig;
   "unicorn/prefer-prototype-methods"?: RuleNoConfig;
-  "unicorn/prefer-query-selector"?: RuleNoConfig | [AllowWarnDeny, PreferQuerySelector] | RuleConfigObject;
+  "unicorn/prefer-query-selector"?: RuleToggle | [AllowWarnDeny, PreferQuerySelector] | RuleConfigObject;
   "unicorn/prefer-reflect-apply"?: RuleNoConfig;
   "unicorn/prefer-regexp-test"?: RuleNoConfig;
   "unicorn/prefer-response-static-json"?: RuleNoConfig;
   "unicorn/prefer-set-has"?: RuleNoConfig;
   "unicorn/prefer-set-size"?: RuleNoConfig;
-  "unicorn/prefer-single-call"?: RuleNoConfig | [AllowWarnDeny, PreferSingleCallConfig] | RuleConfigObject;
+  "unicorn/prefer-single-call"?: RuleToggle | [AllowWarnDeny, PreferSingleCallConfig] | RuleConfigObject;
   "unicorn/prefer-spread"?: RuleNoConfig;
   "unicorn/prefer-string-raw"?: RuleNoConfig;
   "unicorn/prefer-string-replace-all"?: RuleNoConfig;
   "unicorn/prefer-string-slice"?: RuleNoConfig;
   "unicorn/prefer-string-starts-ends-with"?: RuleNoConfig;
   "unicorn/prefer-string-trim-start-end"?: RuleNoConfig;
-  "unicorn/prefer-structured-clone"?: RuleNoConfig | [AllowWarnDeny, PreferStructuredCloneConfig] | RuleConfigObject;
-  "unicorn/prefer-ternary"?: RuleNoConfig | [AllowWarnDeny, PreferTernaryOption] | RuleConfigObject;
+  "unicorn/prefer-structured-clone"?: RuleToggle | [AllowWarnDeny, PreferStructuredCloneConfig] | RuleConfigObject;
+  "unicorn/prefer-ternary"?: RuleToggle | [AllowWarnDeny, PreferTernaryOption] | RuleConfigObject;
   "unicorn/prefer-top-level-await"?: RuleNoConfig;
   "unicorn/prefer-type-error"?: RuleNoConfig;
-  "unicorn/relative-url-style"?: RuleNoConfig | [AllowWarnDeny, RelativeUrlStyleConfig] | RuleConfigObject;
+  "unicorn/relative-url-style"?: RuleToggle | [AllowWarnDeny, RelativeUrlStyleConfig] | RuleConfigObject;
   "unicorn/require-array-join-separator"?: RuleNoConfig;
   "unicorn/require-module-attributes"?: RuleNoConfig;
   "unicorn/require-module-specifiers"?: RuleNoConfig;
   "unicorn/require-number-to-fixed-digits-argument"?: RuleNoConfig;
   "unicorn/require-post-message-target-origin"?: RuleNoConfig;
-  "unicorn/switch-case-braces"?: RuleNoConfig | [AllowWarnDeny, SwitchCaseBracesConfig] | RuleConfigObject;
+  "unicorn/switch-case-braces"?: RuleToggle | [AllowWarnDeny, SwitchCaseBracesConfig] | RuleConfigObject;
   "unicorn/switch-case-break-position"?: RuleNoConfig;
-  "unicorn/text-encoding-identifier-case"?:
-    RuleNoConfig | [AllowWarnDeny, TextEncodingIdentifierCase] | RuleConfigObject;
+  "unicorn/text-encoding-identifier-case"?: RuleToggle | [AllowWarnDeny, TextEncodingIdentifierCase] | RuleConfigObject;
   "unicorn/throw-new-error"?: RuleNoConfig;
-  "use-isnan"?: RuleNoConfig | [AllowWarnDeny, UseIsnan] | RuleConfigObject;
-  "valid-typeof"?: RuleNoConfig | [AllowWarnDeny, ValidTypeof] | RuleConfigObject;
+  "use-isnan"?: RuleToggle | [AllowWarnDeny, UseIsnan] | RuleConfigObject;
+  "valid-typeof"?: RuleToggle | [AllowWarnDeny, ValidTypeof] | RuleConfigObject;
   "vars-on-top"?: RuleNoConfig;
-  "vitest/consistent-each-for"?: RuleNoConfig | [AllowWarnDeny, ConsistentEachForJson] | RuleConfigObject;
-  "vitest/consistent-test-filename"?: RuleNoConfig | [AllowWarnDeny, ConsistentTestFilenameConfig] | RuleConfigObject;
-  "vitest/consistent-test-it"?: RuleNoConfig | [AllowWarnDeny, ConsistentTestItConfig] | RuleConfigObject;
-  "vitest/consistent-vitest-vi"?: RuleNoConfig | [AllowWarnDeny, ConsistentVitestConfig] | RuleConfigObject;
-  "vitest/expect-expect"?: RuleNoConfig | [AllowWarnDeny, ExpectExpectConfig] | RuleConfigObject;
+  "vitest/consistent-each-for"?: RuleToggle | [AllowWarnDeny, ConsistentEachForJson] | RuleConfigObject;
+  "vitest/consistent-test-filename"?: RuleToggle | [AllowWarnDeny, ConsistentTestFilenameConfig] | RuleConfigObject;
+  "vitest/consistent-test-it"?: RuleToggle | [AllowWarnDeny, ConsistentTestItConfig] | RuleConfigObject;
+  "vitest/consistent-vitest-vi"?: RuleToggle | [AllowWarnDeny, ConsistentVitestConfig] | RuleConfigObject;
+  "vitest/expect-expect"?: RuleToggle | [AllowWarnDeny, ExpectExpectConfig] | RuleConfigObject;
   "vitest/hoisted-apis-on-top"?: RuleNoConfig;
-  "vitest/max-expects"?: RuleNoConfig | [AllowWarnDeny, MaxExpectsConfig] | RuleConfigObject;
-  "vitest/max-nested-describe"?: RuleNoConfig | [AllowWarnDeny, MaxNestedDescribeConfig] | RuleConfigObject;
+  "vitest/max-expects"?: RuleToggle | [AllowWarnDeny, MaxExpectsConfig] | RuleConfigObject;
+  "vitest/max-nested-describe"?: RuleToggle | [AllowWarnDeny, MaxNestedDescribeConfig] | RuleConfigObject;
   "vitest/no-alias-methods"?: RuleNoConfig;
   "vitest/no-commented-out-tests"?: RuleNoConfig;
   "vitest/no-conditional-expect"?: RuleNoConfig;
@@ -1795,16 +1786,16 @@ export interface DummyRuleMap {
   "vitest/no-disabled-tests"?: RuleNoConfig;
   "vitest/no-duplicate-hooks"?: RuleNoConfig;
   "vitest/no-focused-tests"?: RuleNoConfig;
-  "vitest/no-hooks"?: RuleNoConfig | [AllowWarnDeny, NoHooksConfig] | RuleConfigObject;
+  "vitest/no-hooks"?: RuleToggle | [AllowWarnDeny, NoHooksConfig] | RuleConfigObject;
   "vitest/no-identical-title"?: RuleNoConfig;
   "vitest/no-import-node-test"?: RuleNoConfig;
   "vitest/no-importing-vitest-globals"?: RuleNoConfig;
   "vitest/no-interpolation-in-snapshots"?: RuleNoConfig;
-  "vitest/no-large-snapshots"?: RuleNoConfig | [AllowWarnDeny, NoLargeSnapshotsConfig] | RuleConfigObject;
+  "vitest/no-large-snapshots"?: RuleToggle | [AllowWarnDeny, NoLargeSnapshotsConfig] | RuleConfigObject;
   "vitest/no-mocks-import"?: RuleNoConfig;
-  "vitest/no-restricted-matchers"?: RuleNoConfig | [AllowWarnDeny, NoRestrictedMatchersConfig] | RuleConfigObject;
-  "vitest/no-restricted-vi-methods"?: RuleNoConfig | [AllowWarnDeny, NoRestrictedTestMethodsConfig] | RuleConfigObject;
-  "vitest/no-standalone-expect"?: RuleNoConfig | [AllowWarnDeny, NoStandaloneExpectConfig] | RuleConfigObject;
+  "vitest/no-restricted-matchers"?: RuleToggle | [AllowWarnDeny, NoRestrictedMatchersConfig] | RuleConfigObject;
+  "vitest/no-restricted-vi-methods"?: RuleToggle | [AllowWarnDeny, NoRestrictedTestMethodsConfig] | RuleConfigObject;
+  "vitest/no-standalone-expect"?: RuleToggle | [AllowWarnDeny, NoStandaloneExpectConfig] | RuleConfigObject;
   "vitest/no-test-prefixes"?: RuleNoConfig;
   "vitest/no-test-return-statement"?: RuleNoConfig;
   "vitest/no-unneeded-async-expect-function"?: RuleNoConfig;
@@ -1824,17 +1815,17 @@ export interface DummyRuleMap {
   "vitest/prefer-describe-function-title"?: RuleNoConfig;
   "vitest/prefer-each"?: RuleNoConfig;
   "vitest/prefer-equality-matcher"?: RuleNoConfig;
-  "vitest/prefer-expect-assertions"?: RuleNoConfig | [AllowWarnDeny, PreferExpectAssertionsConfig] | RuleConfigObject;
+  "vitest/prefer-expect-assertions"?: RuleToggle | [AllowWarnDeny, PreferExpectAssertionsConfig] | RuleConfigObject;
   "vitest/prefer-expect-resolves"?: RuleNoConfig;
   "vitest/prefer-expect-type-of"?: RuleNoConfig;
   "vitest/prefer-hooks-in-order"?: RuleNoConfig;
   "vitest/prefer-hooks-on-top"?: RuleNoConfig;
-  "vitest/prefer-import-in-mock"?: RuleNoConfig | [AllowWarnDeny, PreferImportInMockConfig] | RuleConfigObject;
+  "vitest/prefer-import-in-mock"?: RuleToggle | [AllowWarnDeny, PreferImportInMockConfig] | RuleConfigObject;
   "vitest/prefer-importing-vitest-globals"?: RuleNoConfig;
-  "vitest/prefer-lowercase-title"?: RuleNoConfig | [AllowWarnDeny, PreferLowercaseTitleConfig] | RuleConfigObject;
+  "vitest/prefer-lowercase-title"?: RuleToggle | [AllowWarnDeny, PreferLowercaseTitleConfig] | RuleConfigObject;
   "vitest/prefer-mock-promise-shorthand"?: RuleNoConfig;
   "vitest/prefer-mock-return-shorthand"?: RuleNoConfig;
-  "vitest/prefer-snapshot-hint"?: RuleNoConfig | [AllowWarnDeny, SnapshotHintMode] | RuleConfigObject;
+  "vitest/prefer-snapshot-hint"?: RuleToggle | [AllowWarnDeny, SnapshotHintMode] | RuleConfigObject;
   "vitest/prefer-spy-on"?: RuleNoConfig;
   "vitest/prefer-strict-boolean-matchers"?: RuleNoConfig;
   "vitest/prefer-strict-equal"?: RuleNoConfig;
@@ -1847,77 +1838,77 @@ export interface DummyRuleMap {
   "vitest/prefer-to-have-length"?: RuleNoConfig;
   "vitest/prefer-todo"?: RuleNoConfig;
   "vitest/require-awaited-expect-poll"?: RuleNoConfig;
-  "vitest/require-hook"?: RuleNoConfig | [AllowWarnDeny, RequireHookConfig] | RuleConfigObject;
+  "vitest/require-hook"?: RuleToggle | [AllowWarnDeny, RequireHookConfig] | RuleConfigObject;
   "vitest/require-local-test-context-for-concurrent-snapshots"?: RuleNoConfig;
   "vitest/require-mock-type-parameters"?:
-    RuleNoConfig | [AllowWarnDeny, RequireMockTypeParametersConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, RequireMockTypeParametersConfig] | RuleConfigObject;
   "vitest/require-test-timeout"?: RuleNoConfig;
   "vitest/require-to-throw-message"?: RuleNoConfig;
-  "vitest/require-top-level-describe"?:
-    RuleNoConfig | [AllowWarnDeny, RequireTopLevelDescribeConfig] | RuleConfigObject;
+  "vitest/require-top-level-describe"?: RuleToggle | [AllowWarnDeny, RequireTopLevelDescribeConfig] | RuleConfigObject;
   "vitest/valid-describe-callback"?: RuleNoConfig;
-  "vitest/valid-expect"?: RuleNoConfig | [AllowWarnDeny, ValidExpectConfig] | RuleConfigObject;
+  "vitest/valid-expect"?: RuleToggle | [AllowWarnDeny, ValidExpectConfig] | RuleConfigObject;
   "vitest/valid-expect-in-promise"?: RuleNoConfig;
   "vitest/valid-title"?: DummyRule;
   "vitest/warn-todo"?: RuleNoConfig;
-  "vue/component-definition-name-casing"?: RuleNoConfig | [AllowWarnDeny, CaseType] | RuleConfigObject;
-  "vue/define-emits-declaration"?: RuleNoConfig | [AllowWarnDeny, DeclarationStyle] | RuleConfigObject;
-  "vue/define-props-declaration"?: RuleNoConfig | [AllowWarnDeny, DeclarationStyle2] | RuleConfigObject;
-  "vue/define-props-destructuring"?: RuleNoConfig | [AllowWarnDeny, DefinePropsDestructuring] | RuleConfigObject;
-  "vue/max-props"?: RuleNoConfig | [AllowWarnDeny, MaxProps] | RuleConfigObject;
-  "vue/next-tick-style"?: RuleNoConfig | [AllowWarnDeny, NextTickOption] | RuleConfigObject;
+  "vue/component-definition-name-casing"?: RuleToggle | [AllowWarnDeny, CaseType] | RuleConfigObject;
+  "vue/define-emits-declaration"?: RuleToggle | [AllowWarnDeny, DeclarationStyle] | RuleConfigObject;
+  "vue/define-props-declaration"?: RuleToggle | [AllowWarnDeny, DeclarationStyle2] | RuleConfigObject;
+  "vue/define-props-destructuring"?: RuleToggle | [AllowWarnDeny, DefinePropsDestructuring] | RuleConfigObject;
+  "vue/max-props"?: RuleToggle | [AllowWarnDeny, MaxProps] | RuleConfigObject;
+  "vue/next-tick-style"?: RuleToggle | [AllowWarnDeny, NextTickOption] | RuleConfigObject;
   "vue/no-arrow-functions-in-watch"?: RuleNoConfig;
   "vue/no-async-in-computed-properties"?:
-    RuleNoConfig | [AllowWarnDeny, NoAsyncInComputedPropertiesConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoAsyncInComputedPropertiesConfig] | RuleConfigObject;
   "vue/no-computed-properties-in-data"?: RuleNoConfig;
   "vue/no-deprecated-data-object-declaration"?: RuleNoConfig;
   "vue/no-deprecated-delete-set"?: RuleNoConfig;
   "vue/no-deprecated-destroyed-lifecycle"?: RuleNoConfig;
   "vue/no-deprecated-events-api"?: RuleNoConfig;
   "vue/no-deprecated-model-definition"?:
-    RuleNoConfig | [AllowWarnDeny, NoDeprecatedModelDefinitionConfig] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, NoDeprecatedModelDefinitionConfig] | RuleConfigObject;
   "vue/no-deprecated-props-default-this"?: RuleNoConfig;
   "vue/no-deprecated-vue-config-keycodes"?: RuleNoConfig;
-  "vue/no-dupe-keys"?: RuleNoConfig | [AllowWarnDeny, NoDupeKeysConfig] | RuleConfigObject;
+  "vue/no-dupe-keys"?: RuleToggle | [AllowWarnDeny, NoDupeKeysConfig] | RuleConfigObject;
   "vue/no-export-in-script-setup"?: RuleNoConfig;
   "vue/no-expose-after-await"?: RuleNoConfig;
   "vue/no-import-compiler-macros"?: RuleNoConfig;
   "vue/no-lifecycle-after-await"?: RuleNoConfig;
   "vue/no-multiple-slot-args"?: RuleNoConfig;
   "vue/no-required-prop-with-default"?: RuleNoConfig;
-  "vue/no-reserved-component-names"?: RuleNoConfig | [AllowWarnDeny, NoReservedComponentNames] | RuleConfigObject;
-  "vue/no-reserved-keys"?: RuleNoConfig | [AllowWarnDeny, NoReservedKeysConfig] | RuleConfigObject;
-  "vue/no-reserved-props"?: RuleNoConfig | [AllowWarnDeny, NoReservedPropsConfig] | RuleConfigObject;
+  "vue/no-reserved-component-names"?: RuleToggle | [AllowWarnDeny, NoReservedComponentNames] | RuleConfigObject;
+  "vue/no-reserved-keys"?: RuleToggle | [AllowWarnDeny, NoReservedKeysConfig] | RuleConfigObject;
+  "vue/no-reserved-props"?: RuleToggle | [AllowWarnDeny, NoReservedPropsConfig] | RuleConfigObject;
   "vue/no-shared-component-data"?: RuleNoConfig;
   "vue/no-side-effects-in-computed-properties"?: RuleNoConfig;
   "vue/no-this-in-before-route-enter"?: RuleNoConfig;
   "vue/no-watch-after-await"?: RuleNoConfig;
   "vue/prefer-import-from-vue"?: RuleNoConfig;
   "vue/prop-name-casing"?:
-    RuleNoConfig | [AllowWarnDeny, CaseType2] | [AllowWarnDeny, CaseType2, Options] | RuleConfigObject;
+    RuleToggle | [AllowWarnDeny, CaseType2] | [AllowWarnDeny, CaseType2, Options] | RuleConfigObject;
   "vue/require-default-export"?: RuleNoConfig;
   "vue/require-default-prop"?: RuleNoConfig;
-  "vue/require-direct-export"?: RuleNoConfig | [AllowWarnDeny, RequireDirectExport] | RuleConfigObject;
+  "vue/require-direct-export"?: RuleToggle | [AllowWarnDeny, RequireDirectExport] | RuleConfigObject;
   "vue/require-prop-type-constructor"?: RuleNoConfig;
   "vue/require-prop-types"?: RuleNoConfig;
   "vue/require-render-return"?: RuleNoConfig;
   "vue/require-slots-as-functions"?: RuleNoConfig;
   "vue/require-typed-ref"?: RuleNoConfig;
-  "vue/return-in-computed-property"?: RuleNoConfig | [AllowWarnDeny, ReturnInComputedPropertyConfig] | RuleConfigObject;
+  "vue/return-in-computed-property"?: RuleToggle | [AllowWarnDeny, ReturnInComputedPropertyConfig] | RuleConfigObject;
   "vue/return-in-emits-validator"?: RuleNoConfig;
   "vue/valid-define-emits"?: RuleNoConfig;
   "vue/valid-define-options"?: RuleNoConfig;
   "vue/valid-define-props"?: RuleNoConfig;
   "vue/valid-next-tick"?: RuleNoConfig;
-  yoda?: RuleNoConfig | [AllowWarnDeny, AllowYoda] | [AllowWarnDeny, AllowYoda, YodaOptions] | RuleConfigObject;
+  yoda?: RuleToggle | [AllowWarnDeny, AllowYoda] | [AllowWarnDeny, AllowYoda, YodaOptions] | RuleConfigObject;
   [k: string]:
     | DummyRule
-    | RuleNoConfig
+    | RuleToggle
     | [AllowWarnDeny, AccessorPairsConfig]
     | RuleConfigObject
     | [AllowWarnDeny, ArrayCallbackReturn]
     | [AllowWarnDeny, Mode2]
     | [AllowWarnDeny, Mode2, ArrowBodyStyleConfig]
+    | RuleNoConfig
     | [AllowWarnDeny, AlwaysNever]
     | [AllowWarnDeny, AlwaysNever, OptionsJsonEnum]
     | [AllowWarnDeny, ClassMethodsUseThisConfig]
@@ -2262,27 +2253,6 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, AllowYoda, YodaOptions]
     | undefined;
 }
-/**
- * Object form of a rule configuration, for a rule without options.
- *
- * ```json
- * {
- *   "severity": "error",
- *   "fix": "none"
- * }
- * ```
- */
-export interface RuleNoConfigObject {
-  /**
-   * How the rule's fixes and suggestions are classified. If omitted, the rule
-   * decides.
-   */
-  fix?: RuleFixMode;
-  /**
-   * Severity of the rule.
-   */
-  severity: AllowWarnDeny;
-}
 export interface AccessorPairsConfig {
   /**
    * Enforce the rule for class members.
@@ -2356,6 +2326,27 @@ export interface ArrowBodyStyleConfig {
    * the first option is `"as-needed"`.
    */
   requireReturnForObjectLiteral?: boolean;
+}
+/**
+ * Object form of a rule configuration, for a rule without options.
+ *
+ * ```json
+ * {
+ *   "severity": "error",
+ *   "fix": "none"
+ * }
+ * ```
+ */
+export interface RuleNoConfigObject {
+  /**
+   * How the rule's fixes and suggestions are classified. If omitted, the rule
+   * decides.
+   */
+  fix?: RuleFixMode;
+  /**
+   * Severity of the rule.
+   */
+  severity: AllowWarnDeny;
 }
 export interface CommentConfigJson {
   /**

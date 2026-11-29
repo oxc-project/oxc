@@ -105,15 +105,16 @@ pub enum RuleFixMode {
 }
 
 impl RuleFixMode {
-    /// Reclassifies a fix of `kind` emitted by a rule. Returns [`FixKind::None`] if the
-    /// fix must be dropped.
-    pub fn apply(self, kind: FixKind) -> FixKind {
-        match self {
-            Self::None => FixKind::None,
-            Self::Safe => kind.difference(FixKind::Dangerous),
-            Self::Dangerous if kind.is_some() => kind.union(FixKind::Dangerous),
-            Self::Dangerous => kind,
-        }
+    /// Reclassifies a fix of `kind` with a rule's `fix` setting. Returns the new kind, or
+    /// [`None`] if the fix must be dropped or is not in `allowed`.
+    pub fn admit(mode: Option<Self>, kind: FixKind, allowed: FixKind) -> Option<FixKind> {
+        let kind = match mode {
+            None => return allowed.can_apply(kind).then_some(kind),
+            Some(Self::None) => return None,
+            Some(Self::Safe) => kind.difference(FixKind::Dangerous),
+            Some(Self::Dangerous) => kind.union(FixKind::Dangerous),
+        };
+        (kind.intersects(FixKind::SafeFixOrSuggestion) && allowed.can_apply(kind)).then_some(kind)
     }
 }
 
@@ -346,6 +347,27 @@ fn transform_rule_and_plugin_name<'a>(
     (rule_name, plugin_name)
 }
 
+/// Object form of a rule configuration.
+///
+/// ```json
+/// { "severity": "error", "options": [{ "allow": ["warn"] }], "fix": "none" }
+/// ```
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RuleConfigObject {
+    /// Severity of the rule.
+    severity: AllowWarnDeny,
+    /// Options passed to the rule, same as the elements after the severity in the
+    /// array form.
+    #[serde(default, skip_serializing_if = "SmallVec::is_empty")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    options: SmallVec<[serde_json::Value; 1]>,
+    /// How the rule's fixes and suggestions are classified. If omitted, the rule
+    /// decides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fix: Option<RuleFixMode>,
+}
+
 impl JsonSchema for OxlintRules {
     fn schema_name() -> String {
         "OxlintRules".to_owned()
@@ -365,25 +387,6 @@ impl JsonSchema for OxlintRules {
             Object(RuleConfigObject),
         }
 
-        /// Object form of a rule configuration.
-        ///
-        /// ```json
-        /// { "severity": "error", "options": [{ "allow": ["warn"] }], "fix": "none" }
-        /// ```
-        #[expect(unused)]
-        #[derive(Debug, Clone, JsonSchema)]
-        #[serde(deny_unknown_fields)]
-        struct RuleConfigObject {
-            /// Severity of the rule.
-            severity: AllowWarnDeny,
-            /// Options passed to the rule, same as the elements after the severity in the
-            /// array form.
-            options: Option<Vec<serde_json::Value>>,
-            /// How the rule's fixes and suggestions are classified. If omitted, the rule
-            /// decides.
-            fix: Option<RuleFixMode>,
-        }
-
         /// Object form of a rule configuration, for a rule without options.
         ///
         /// ```json
@@ -398,6 +401,14 @@ impl JsonSchema for OxlintRules {
             /// How the rule's fixes and suggestions are classified. If omitted, the rule
             /// decides.
             fix: Option<RuleFixMode>,
+        }
+
+        #[expect(unused)]
+        #[derive(Debug, Clone, JsonSchema)]
+        #[serde(untagged)]
+        enum RuleToggle {
+            Toggle(AllowWarnDeny),
+            ToggleOnly(ToggleOnly),
         }
 
         #[expect(unused)]
@@ -531,7 +542,7 @@ impl JsonSchema for OxlintRules {
                         SchemaObject {
                             subschemas: Some(Box::new(schemars::schema::SubschemaValidation {
                                 any_of: Some(vec![
-                                    r#gen.subschema_for::<RuleNoConfig>(),
+                                    r#gen.subschema_for::<RuleToggle>(),
                                     config_schema,
                                     r#gen.subschema_for::<RuleConfigObject>(),
                                 ]),
@@ -722,14 +733,13 @@ struct RuleValueSer<'a>(&'a ESLintRule);
 impl Serialize for RuleValueSer<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let rule = self.0;
-        if let Some(fix) = rule.fix {
-            let mut map = serializer.serialize_map(None)?;
-            map.serialize_entry("severity", rule.severity.as_str())?;
-            if !rule.config.is_empty() {
-                map.serialize_entry("options", rule.config.as_slice())?;
-            }
-            map.serialize_entry("fix", &fix)?;
-            return map.end();
+        if rule.fix.is_some() {
+            let object = RuleConfigObject {
+                severity: rule.severity,
+                options: rule.config.clone(),
+                fix: rule.fix,
+            };
+            return object.serialize(serializer);
         }
         if rule.config.is_empty() {
             // Serialize a rule with no options as a single severity string.
@@ -773,7 +783,7 @@ impl<'de> Deserialize<'de> for OxlintRules {
                 let mut rules = vec![];
                 while let Some((key, value)) = map.next_entry::<String, serde_json::Value>()? {
                     let (plugin_name, rule_name) = parse_rule_key(&key);
-                    let (severity, config, fix) =
+                    let RuleConfigObject { severity, options: config, fix } =
                         parse_rule_value(value).map_err(de::Error::custom)?;
                     rules.push(ESLintRule { plugin_name, rule_name, severity, config, fix });
                 }
@@ -835,14 +845,11 @@ pub(super) fn unalias_plugin_name(plugin_name: &str, rule_name: &str) -> (String
     (plugin_name, rule_name.to_string())
 }
 
-/// Severity, options, and fix mode of a rule value.
-type ParsedRuleValue = (AllowWarnDeny, SmallVec<[serde_json::Value; 1]>, Option<RuleFixMode>);
-
-fn parse_rule_value(value: serde_json::Value) -> Result<ParsedRuleValue, Error> {
+fn parse_rule_value(value: serde_json::Value) -> Result<RuleConfigObject, Error> {
     match value {
         serde_json::Value::String(_) | serde_json::Value::Number(_) => {
             let severity = AllowWarnDeny::try_from(&value)?;
-            Ok((severity, SmallVec::new(), None))
+            Ok(RuleConfigObject { severity, options: SmallVec::new(), fix: None })
         }
 
         serde_json::Value::Array(mut v) => {
@@ -855,7 +862,7 @@ fn parse_rule_value(value: serde_json::Value) -> Result<ParsedRuleValue, Error> 
             };
 
             let severity = AllowWarnDeny::try_from(&*severity)?;
-            let config = match config {
+            let options = match config {
                 // e.g. ["warn"], [0]
                 [] => SmallVec::new(),
                 // e.g. ["error", { type: "whatever" }]
@@ -869,10 +876,12 @@ fn parse_rule_value(value: serde_json::Value) -> Result<ParsedRuleValue, Error> 
                 }
             };
 
-            Ok((severity, config, None))
+            Ok(RuleConfigObject { severity, options, fix: None })
         }
 
-        serde_json::Value::Object(map) => parse_rule_object(&map),
+        serde_json::Value::Object(_) => RuleConfigObject::deserialize(&value).map_err(|err| {
+            failed_to_parse_rule_value(&value.to_string(), &err.to_string()).into()
+        }),
 
         _ => Err(failed_to_parse_rule_value(
             &value.to_string(),
@@ -880,50 +889,6 @@ fn parse_rule_value(value: serde_json::Value) -> Result<ParsedRuleValue, Error> 
         )
         .into()),
     }
-}
-
-// e.g. { "severity": "error", "options": [{ "allow": ["warn"] }], "fix": "none" }
-fn parse_rule_object(
-    map: &serde_json::Map<String, serde_json::Value>,
-) -> Result<ParsedRuleValue, Error> {
-    let value_string = || serde_json::Value::Object(map.clone()).to_string();
-    let mut severity = None;
-    let mut config = SmallVec::new();
-    let mut fix = None;
-    for (key, value) in map {
-        match key.as_str() {
-            "severity" => severity = Some(AllowWarnDeny::try_from(value)?),
-            "options" => {
-                let serde_json::Value::Array(options) = value else {
-                    return Err(failed_to_parse_rule_value(
-                        &value_string(),
-                        "`options` should be an array",
-                    )
-                    .into());
-                };
-                config = options.iter().cloned().collect();
-            }
-            "fix" => {
-                fix = Some(RuleFixMode::deserialize(value).map_err(|_| {
-                    failed_to_parse_rule_value(
-                        &value_string(),
-                        "`fix` should be `\"none\" | \"safe\" | \"dangerous\"`",
-                    )
-                })?);
-            }
-            _ => {
-                return Err(failed_to_parse_rule_value(
-                    &value_string(),
-                    &format!("Unknown key `{key}`. Expected `severity`, `options` or `fix`"),
-                )
-                .into());
-            }
-        }
-    }
-    let Some(severity) = severity else {
-        return Err(failed_to_parse_rule_value(&value_string(), "`severity` is required").into());
-    };
-    Ok((severity, config, fix))
 }
 
 fn failed_to_parse_rule_value(value: &str, err: &str) -> OxcDiagnostic {
@@ -1466,42 +1431,12 @@ mod test {
     }
 
     #[test]
-    fn test_parse_rule_object_form() {
-        let rules = OxlintRules::deserialize(&json!({
-            "no-console": { "severity": "warn", "options": [{ "allow": ["warn"] }], "fix": "none" },
-            "no-debugger": { "severity": 2, "fix": "dangerous" },
-            "no-eq-null": { "severity": "error", "fix": "safe" },
-            "eqeqeq": { "severity": "off" },
-        }))
-        .unwrap();
-        let rules: Vec<_> = rules
-            .rules
-            .iter()
-            .map(|r| (r.rule_name.as_str(), r.severity, r.config.to_vec(), r.fix))
-            .collect();
-        assert_eq!(
-            rules,
-            [
-                (
-                    "no-console",
-                    AllowWarnDeny::Warn,
-                    vec![json!({ "allow": ["warn"] })],
-                    Some(RuleFixMode::None)
-                ),
-                ("no-debugger", AllowWarnDeny::Deny, vec![], Some(RuleFixMode::Dangerous)),
-                ("no-eq-null", AllowWarnDeny::Deny, vec![], Some(RuleFixMode::Safe)),
-                ("eqeqeq", AllowWarnDeny::Allow, vec![], None),
-            ]
-        );
-    }
-
-    #[test]
     fn test_parse_rule_object_form_errors() {
         for (value, expected) in [
-            (json!({ "fix": "none" }), "`severity` is required"),
-            (json!({ "severity": "warn", "fix": "always" }), "`fix` should be"),
-            (json!({ "severity": "warn", "options": {} }), "`options` should be an array"),
-            (json!({ "severity": "warn", "autofix": false }), "Unknown key `autofix`"),
+            (json!({ "fix": "none" }), "missing field `severity`"),
+            (json!({ "severity": "warn", "fix": "always" }), "unknown variant `always`"),
+            (json!({ "severity": "warn", "options": {} }), "invalid type: map"),
+            (json!({ "severity": "warn", "autofix": false }), "unknown field `autofix`"),
         ] {
             let err = OxlintRules::deserialize(&json!({ "no-console": value })).unwrap_err();
             assert!(err.to_string().contains(expected), "{value}: {err}");
@@ -1512,8 +1447,9 @@ mod test {
     fn test_serialize_rule_object_form_round_trip() {
         let rules: OxlintRules = serde_json::from_value(json!({
             "no-console": { "severity": "warn", "options": [{ "allow": ["warn"] }], "fix": "none" },
-            "no-debugger": { "severity": "error", "fix": "safe" },
+            "no-debugger": { "severity": 2, "fix": "safe" },
             "eqeqeq": { "severity": "error", "options": ["always"] },
+            "no-eq-null": { "severity": "off" },
         }))
         .unwrap();
         let serialized = serde_json::to_value(&rules).unwrap();
@@ -1523,6 +1459,7 @@ mod test {
                 "no-console": { "severity": "warn", "options": [{ "allow": ["warn"] }], "fix": "none" },
                 "no-debugger": { "severity": "deny", "fix": "safe" },
                 "eqeqeq": ["deny", "always"],
+                "no-eq-null": "allow",
             })
         );
         assert_eq!(serde_json::from_value::<OxlintRules>(serialized).unwrap(), rules);
@@ -1572,20 +1509,25 @@ mod test {
     }
 
     #[test]
-    fn test_rule_fix_mode_apply() {
+    fn test_rule_fix_mode_admit() {
         use crate::FixKind;
         for (mode, kind, expected) in [
-            (RuleFixMode::None, FixKind::SafeFix, FixKind::None),
-            (RuleFixMode::None, FixKind::DangerousSuggestion, FixKind::None),
-            (RuleFixMode::Safe, FixKind::DangerousFix, FixKind::SafeFix),
-            (RuleFixMode::Safe, FixKind::DangerousSuggestion, FixKind::Suggestion),
-            (RuleFixMode::Safe, FixKind::Suggestion, FixKind::Suggestion),
-            (RuleFixMode::Dangerous, FixKind::SafeFix, FixKind::DangerousFix),
-            (RuleFixMode::Dangerous, FixKind::Suggestion, FixKind::DangerousSuggestion),
-            (RuleFixMode::Dangerous, FixKind::DangerousFix, FixKind::DangerousFix),
-            (RuleFixMode::Dangerous, FixKind::None, FixKind::None),
+            (None, FixKind::DangerousFix, Some(FixKind::DangerousFix)),
+            (Some(RuleFixMode::None), FixKind::SafeFix, None),
+            (Some(RuleFixMode::None), FixKind::DangerousSuggestion, None),
+            (Some(RuleFixMode::Safe), FixKind::DangerousFix, Some(FixKind::SafeFix)),
+            (Some(RuleFixMode::Safe), FixKind::DangerousSuggestion, Some(FixKind::Suggestion)),
+            (Some(RuleFixMode::Safe), FixKind::Suggestion, Some(FixKind::Suggestion)),
+            (Some(RuleFixMode::Dangerous), FixKind::SafeFix, Some(FixKind::DangerousFix)),
+            (Some(RuleFixMode::Dangerous), FixKind::Suggestion, Some(FixKind::DangerousSuggestion)),
+            (Some(RuleFixMode::Dangerous), FixKind::DangerousFix, Some(FixKind::DangerousFix)),
+            (Some(RuleFixMode::Dangerous), FixKind::None, None),
         ] {
-            assert_eq!(mode.apply(kind), expected, "{mode:?} {kind:?}");
+            assert_eq!(RuleFixMode::admit(mode, kind, FixKind::All), expected, "{mode:?} {kind:?}");
         }
+        assert_eq!(
+            RuleFixMode::admit(Some(RuleFixMode::Dangerous), FixKind::SafeFix, FixKind::SafeFix),
+            None
+        );
     }
 }

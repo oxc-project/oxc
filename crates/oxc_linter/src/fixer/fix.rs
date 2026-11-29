@@ -397,15 +397,24 @@ impl PossibleFixes {
 
     /// Reclassifies each fix with a rule's `fix` setting, and drops fixes whose new kind
     /// is not in `allowed`.
-    pub(crate) fn with_rule_fix_mode(self, mode: RuleFixMode, allowed: FixKind) -> Self {
-        let reclassify = |fix: Fix| {
-            let kind = mode.apply(fix.kind);
-            (kind.is_some() && allowed.can_apply(kind)).then(|| fix.with_kind(kind))
+    pub(crate) fn with_rule_fix_mode(self, mode: Option<RuleFixMode>, allowed: FixKind) -> Self {
+        if mode.is_none() {
+            return self;
+        }
+        let admit = |fix: &mut Fix| {
+            RuleFixMode::admit(mode, fix.kind, allowed).map(|kind| fix.kind = kind).is_some()
         };
         match self {
             PossibleFixes::None => PossibleFixes::None,
-            PossibleFixes::Single(fix) => PossibleFixes::from(reclassify(fix)),
-            PossibleFixes::Multiple(fixes) => fixes.into_iter().filter_map(reclassify).collect(),
+            PossibleFixes::Single(mut fix) => PossibleFixes::from(admit(&mut fix).then_some(fix)),
+            PossibleFixes::Multiple(mut fixes) => {
+                fixes.retain_mut(admit);
+                if fixes.len() > 1 {
+                    PossibleFixes::Multiple(fixes)
+                } else {
+                    PossibleFixes::from(fixes.pop())
+                }
+            }
         }
     }
 
