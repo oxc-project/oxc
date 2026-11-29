@@ -227,9 +227,16 @@ export interface ManglePropertiesOptions {
 }
 
 /**
- * Minify asynchronously.
+ * Minify, asynchronously on a separate thread.
  *
- * Note: This function can be slower than `minifySync` due to the overhead of spawning a thread.
+ * Note: This function can be slower than `minifySync`,
+ * due to the overhead of running on another thread.
+ *
+ * @param filename - Name of the file being minified.
+ * @param sourceText - Source code
+ * @param options - Minification options. See {@link MinifyOptions}.
+ * @returns A `Promise` that resolves to an object containing the minified code, source map,
+ *   and any errors that occurred.
  */
 export declare function minify(filename: string, sourceText: string, options?: MinifyOptions | undefined | null): Promise<MinifyResult>
 
@@ -264,7 +271,14 @@ export interface MinifyResult {
   mangleCache?: Record<string, string | false>
 }
 
-/** Minify synchronously. */
+/**
+ * Minify, synchronously on current thread.
+ *
+ * @param filename - Name of the file being minified.
+ * @param sourceText - Source code
+ * @param options - Minification options. See {@link MinifyOptions}.
+ * @returns An object containing the minified code, source map, and any errors that occurred.
+ */
 export declare function minifySync(filename: string, sourceText: string, options?: MinifyOptions | undefined | null): MinifyResult
 
 export interface TreeShakeOptions {
@@ -359,13 +373,13 @@ export interface JSONSourceMap {
    * This value is prepended to the individual entries in the "source" field.
    */
   sourceRoot?: string
-  /** A list of original sources used by the "mappings" entry. */
-  sources: Array<string>
+  /** A list of original sources used by the "mappings" entry, with `None` for unknown names. */
+  sources: Array<string | null>
   /**
    * An optional list of source content, useful when the "source" can't be hosted.
    * The contents are listed in the same order as the sources in line 5. "null" may be used if some original sources should be retrieved by name.
    */
-  sourcesContent?: Array<string | undefined | null>
+  sourcesContent?: Array<string | null>
   /** A list of symbol names used by the "mappings" entry. */
   names: Array<string>
   /** An optional field containing the debugId for this sourcemap. */
@@ -384,7 +398,7 @@ export interface SourceMap {
   mappings: string
   names: Array<string>
   sourceRoot?: string
-  sources: Array<string>
+  sources: Array<string | null>
   sourcesContent?: Array<string>
   version: number
   ignoreList?: Array<number>
