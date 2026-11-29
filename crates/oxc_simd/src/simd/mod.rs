@@ -126,8 +126,8 @@ mod tests;
 /// So code for a feature set only runs for vectors of that feature set's type.
 ///
 /// On each platform, only one of the types which implement this trait can exist -
-/// [`Avx2`] on x86_64, [`Neon`] on aarch64, and [`Simd128`] on wasm32. The others are uninhabited.
-/// On other platforms, none can exist.
+/// [`Avx2`] on x86_64, [`Neon`] on little-endian aarch64, and [`Simd128`] on wasm32.
+/// The others are uninhabited. On other platforms, none can exist.
 ///
 /// Vector types' size and alignment reflect their native underlying types (e.g. `__m256i`).
 /// e.g. on platforms other than x86_64, `Vec256<Avx2>` stores a stand-in with

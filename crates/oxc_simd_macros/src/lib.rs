@@ -65,10 +65,10 @@ mod version;
 /// so there are none there.
 ///
 /// - `Generic` is uninhabited where a SIMD feature set is enabled at compile time
-///   (Neon on aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
+///   (Neon on little-endian aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
 ///   so the same applies to `__generic` there.
-/// - `Neon` is uninhabited on aarch64 with Neon disabled at compile time, so the same applies
-///   to `__neon` there, except that it keeps Neon's target feature.
+/// - `Neon` is uninhabited on big-endian aarch64, and on aarch64 with Neon disabled at compile
+///   time, so the same applies to `__neon` there, except that it keeps Neon's target feature.
 /// - `Simd128` is uninhabited on wasm32 with SIMD128 disabled, so the same applies to `__simd128`
 ///   there, and it doesn't keep SIMD128's target feature.
 ///   WebAssembly has no runtime feature detection, and a module which contains a SIMD instruction
@@ -111,7 +111,7 @@ mod version;
 ///
 /// They aren't methods of a trait defined inside the method, because rustc gives trait methods
 /// external linkage. That stops LLVM from inlining helpers into them, and from removing the
-/// generic entry point on aarch64 with Neon, where it can never be called.
+/// generic entry point on little-endian aarch64 with Neon, where it can never be called.
 ///
 /// Attributes go on the generated function where they take effect:
 ///
@@ -212,8 +212,8 @@ mod version;
 ///     #[allow(unreachable_code)]
 ///     #[inline(never)]
 ///     unsafe fn __neon(src: &[u8], n: usize, cpu: Neon) -> usize {
-///         // `Neon` is uninhabited except on aarch64 with Neon enabled. See above.
-///         #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+///         // `Neon` is uninhabited except on little-endian aarch64 with Neon enabled. See above.
+///         #[cfg(not(all(target_arch = "aarch64", target_endian = "little", target_feature = "neon")))]
 ///         unreachable!();
 ///         __impl(src, n, cpu)
 ///     }
@@ -243,7 +243,7 @@ mod version;
 ///                 target_arch = "x86_64",
 ///                 target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
 ///             ),
-///             all(target_arch = "aarch64", target_feature = "neon"),
+///             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
 ///             all(target_arch = "wasm32", target_feature = "simd128")
 ///         ))]
 ///         unreachable!();
@@ -486,8 +486,9 @@ pub fn cpu_version(args: TokenStream, item: TokenStream) -> TokenStream {
 /// `DynCpu::detect` returns, then with the generic one, if it's different.
 ///
 /// - On an x86_64 CPU with AVX2, that's AVX2, then generic.
-/// - On aarch64, that's Neon only.
+/// - On little-endian aarch64, that's Neon only.
 /// - On wasm32 with SIMD128 enabled, that's SIMD128 only.
+/// - Elsewhere, that's generic only.
 ///
 /// If the inner function panics, `for_each_supported` prints which feature set it panicked with,
 /// so a test failure says which one failed.
