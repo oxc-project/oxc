@@ -494,7 +494,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         ) && init_expression.span().start != expr_start
             && matches!(self.cur_kind(), Kind::In | Kind::Of)
         {
-            self.error(diagnostics::invalid_assignment(self.end_span(expr_start)));
+            return self.fatal_error(diagnostics::invalid_assignment(self.end_span(expr_start)));
         }
 
         match self.cur_kind() {

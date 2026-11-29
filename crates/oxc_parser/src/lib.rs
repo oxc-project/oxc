@@ -1016,7 +1016,7 @@ mod test {
                 assert!(ret.diagnostics.is_empty(), "{source}, preserve_parens={preserve_parens}");
             }
 
-            for target in ["([x])", "({x})"] {
+            for target in ["([x])", "({x})", "([1])"] {
                 for keyword in ["in", "of"] {
                     let source = format!("for ({target} {keyword} xs);");
                     let ret = Parser::new(&allocator, &source, SourceType::default())
