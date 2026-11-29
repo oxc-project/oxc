@@ -50,6 +50,17 @@ fn test() {
         ("it('should pass', () => somePromise().then(() => expect(true).toBeDefined()))", None),
         ("it('should pass', myTest); function myTest() { expect(true).toBeDefined() }", None),
         (
+            "
+                const myArrow = () => {
+                    expect(true).toBeDefined();
+                };
+
+                it('should pass', myArrow);
+                test.each([1, 2])('should pass', myArrow);
+            ",
+            None,
+        ),
+        (
             "test('via function declaration', async () => {
                 async function check() {
                     expect(1 + 1).toBe(2);
@@ -215,6 +226,8 @@ fn test() {
     let fail = vec![
         ("it(\"should fail\", () => {});", None),
         ("it(\"should fail\", myTest); function myTest() {}", None),
+        ("const myArrow = () => {}; it(\"should fail\", myArrow);", None),
+        ("const myFn = function () {}; it(\"should fail\", myFn);", None),
         ("test(\"should fail\", () => {});", None),
         ("test.skip(\"should fail\", () => {});", None),
         (
