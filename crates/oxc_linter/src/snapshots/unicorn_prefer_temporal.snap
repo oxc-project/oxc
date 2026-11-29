@@ -177,6 +177,41 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Use the `Temporal` API to hold a date or a time.
 
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date((/* keep */ 1000))
+   · ───────────────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date((1))
+   · ─────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date((0, 1))
+   · ────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:1]
+ 1 │ new Date((1, 2).length)
+   · ───────────────────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
+  ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `new Date(…)`
+   ╭─[prefer_temporal.tsx:1:5]
+ 1 │ new new Date(0).toString.constructor("return 42")();
+   ·     ───────────
+   ╰────
+  help: Use the `Temporal` API to hold a date or a time.
+
   ⚠ unicorn(prefer-temporal): Prefer `Temporal` over `Date.parse(…)`
    ╭─[prefer_temporal.tsx:1:1]
  1 │ Date.parse("2024-08-16")

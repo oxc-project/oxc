@@ -125,7 +125,7 @@ impl Rule for PreferTemporal {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::NewExpression(new_expr) => check_new_expression(new_expr, ctx),
+            AstKind::NewExpression(new_expr) => check_new_expression(node, new_expr, ctx),
             AstKind::CallExpression(call_expr) => {
                 self.check_call_expression(call_expr, ctx);
             }
@@ -179,17 +179,25 @@ impl PreferTemporal {
     }
 }
 
-fn check_new_expression<'a>(new_expr: &NewExpression<'a>, ctx: &LintContext<'a>) {
+fn check_new_expression<'a>(
+    node: &AstNode<'a>,
+    new_expr: &NewExpression<'a>,
+    ctx: &LintContext<'a>,
+) {
     if !is_global_date(&new_expr.callee, ctx) {
         return;
     }
 
     let span = new_expr.span;
+    let needs_parens = is_in_unparenthesized_new_callee(node, ctx);
+    let wrap = |replacement: &str| {
+        if needs_parens { format!("({replacement})") } else { replacement.to_string() }
+    };
 
     // `new Date()` reads the current moment.
     let Some(argument) = new_expr.arguments.first() else {
         let diagnostic = prefer_temporal_diagnostic(span, "new Date()");
-        let Some(fixer) = suggestion_fixer(span, ctx) else {
+        let Some(fixer) = suggestion_fixer(span, None, ctx) else {
             ctx.diagnostic(diagnostic);
             return;
         };
@@ -197,13 +205,13 @@ fn check_new_expression<'a>(new_expr: &NewExpression<'a>, ctx: &LintContext<'a>)
             diagnostic,
             [
                 fixer
-                    .replace(span, "Temporal.Now.instant()")
+                    .replace(span, wrap("Temporal.Now.instant()"))
                     .with_message("Replace with `Temporal.Now.instant()`."),
                 fixer
-                    .replace(span, "Temporal.Now.zonedDateTimeISO()")
+                    .replace(span, wrap("Temporal.Now.zonedDateTimeISO()"))
                     .with_message("Replace with `Temporal.Now.zonedDateTimeISO()`."),
                 fixer
-                    .replace(span, "Temporal.Now.plainDateTimeISO()")
+                    .replace(span, wrap("Temporal.Now.plainDateTimeISO()"))
                     .with_message("Replace with `Temporal.Now.plainDateTimeISO()`."),
             ],
         );
@@ -226,7 +234,7 @@ fn check_new_expression<'a>(new_expr: &NewExpression<'a>, ctx: &LintContext<'a>)
     if let Some(value) = resolved_number(argument_expr, ctx) {
         if is_epoch_milliseconds(value) {
             let diagnostic = prefer_temporal_diagnostic(span, "new Date(…)");
-            match suggestion_fixer(span, ctx) {
+            match suggestion_fixer(span, Some(argument.span()), ctx) {
                 Some(fixer) => {
                     let replacement = format!(
                         "Temporal.Instant.fromEpochMilliseconds({})",
@@ -235,7 +243,7 @@ fn check_new_expression<'a>(new_expr: &NewExpression<'a>, ctx: &LintContext<'a>)
                     let message = format!("Replace with `{replacement}`.");
                     ctx.diagnostic_with_suggestions(
                         diagnostic,
-                        [fixer.replace(span, replacement).with_message(message)],
+                        [fixer.replace(span, wrap(&replacement)).with_message(message)],
                     );
                 }
                 None => ctx.diagnostic(diagnostic),
@@ -304,11 +312,46 @@ fn is_global_date<'a>(expr: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
 }
 
 /// Build a fixer for `span`, unless a replacement would drop a comment.
-fn suggestion_fixer<'c, 'a>(span: Span, ctx: &'c LintContext<'a>) -> Option<RuleFixer<'c, 'a>> {
-    if holds_comment(span, ctx) {
+/// The replacement copies the text of `kept`, so a comment inside `kept` survives.
+fn suggestion_fixer<'c, 'a>(
+    span: Span,
+    kept: Option<Span>,
+    ctx: &'c LintContext<'a>,
+) -> Option<RuleFixer<'c, 'a>> {
+    let drops_comment = ctx
+        .comments_range(span.start..span.end)
+        .any(|comment| !kept.is_some_and(|kept| kept.contains_inclusive(comment.span)));
+    if drops_comment {
         return None;
     }
     Some(RuleFixer::new(FixKind::Suggestion, ctx))
+}
+
+/// Whether a call written in place of `node` would become the argument list of an enclosing
+/// `new`, as in `new new Date(0).constructor()`.
+fn is_in_unparenthesized_new_callee(node: &AstNode, ctx: &LintContext) -> bool {
+    let mut span = node.span();
+    for parent in ctx.nodes().ancestor_kinds(node.id()) {
+        match parent {
+            AstKind::NewExpression(new_expr) => return new_expr.callee.span() == span,
+            AstKind::TaggedTemplateExpression(tagged) if tagged.tag.span() == span => {}
+            AstKind::TSAsExpression(_)
+            | AstKind::TSSatisfiesExpression(_)
+            | AstKind::TSInstantiationExpression(_)
+            | AstKind::TSNonNullExpression(_)
+            | AstKind::TSTypeAssertion(_) => {}
+            parent => {
+                let is_object = parent
+                    .as_member_expression_kind()
+                    .is_some_and(|member_expr| member_expr.object().span() == span);
+                if !is_object {
+                    return false;
+                }
+            }
+        }
+        span = parent.span();
+    }
+    false
 }
 
 fn holds_comment(span: Span, ctx: &LintContext) -> bool {
@@ -459,6 +502,14 @@ fn test() {
         ("new Date(...timestamps)", None),
         // A comment inside prevents the suggestion, but the report stays
         ("new Date(/* epoch */ 1000)", None),
+        // A comment inside the kept argument does not prevent the suggestion
+        ("new Date((/* keep */ 1000))", None),
+        // The parentheses around the argument survive the suggestion
+        ("new Date((1))", None),
+        ("new Date((0, 1))", None),
+        ("new Date((1, 2).length)", None),
+        // The replacement call must not become the argument list of an enclosing `new`
+        (r#"new new Date(0).toString.constructor("return 42")();"#, None),
         (r#"Date.parse("2024-08-16")"#, None),
         ("Date.UTC(2000, 11, 25)", None),
         ("Date()", None),
@@ -495,6 +546,27 @@ fn test() {
             None,
         ),
         ("Date.now()", "Temporal.Now.instant().epochMilliseconds", check_date_now()),
+        ("new Date((1))", "Temporal.Instant.fromEpochMilliseconds((1))", None),
+        (
+            "new Date((/* keep */ 1000))",
+            "Temporal.Instant.fromEpochMilliseconds((/* keep */ 1000))",
+            None,
+        ),
+        (
+            r#"new new Date(0).toString.constructor("return 42")();"#,
+            r#"new (Temporal.Instant.fromEpochMilliseconds(0)).toString.constructor("return 42")();"#,
+            None,
+        ),
+        (
+            "new new Date(0)!.constructor(0);",
+            "new (Temporal.Instant.fromEpochMilliseconds(0))!.constructor(0);",
+            None,
+        ),
+        (
+            "new (new Date(0)).constructor(0);",
+            "new (Temporal.Instant.fromEpochMilliseconds(0)).constructor(0);",
+            None,
+        ),
     ];
 
     // `new Date()` carries three replacements for one diagnostic.
