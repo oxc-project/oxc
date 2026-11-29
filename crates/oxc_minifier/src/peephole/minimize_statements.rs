@@ -1478,7 +1478,13 @@ impl<'a> PeepholeOptimizations {
                 // in particular before a side-effecting replacement such as an
                 // `await` — can surface a `ReferenceError` that the original order
                 // avoids. https://github.com/rolldown/rolldown/issues/9959
-                if !Self::identifier_read_blocks_reorder(id, ctx) {
+                //
+                // A written local can still be read earlier if evaluating the
+                // replacement can't write it.
+                if !Self::identifier_read_blocks_reorder(id, ctx)
+                    || (replacement_has_side_effect
+                        && Self::replacement_cannot_write(id, replacement, ctx))
+                {
                     return None;
                 }
             }
@@ -1579,7 +1585,14 @@ impl<'a> PeepholeOptimizations {
                     // ```
                     return Some(false);
                 }
-                if assign_expr.operator != AssignmentOperator::Assign && replacement_has_side_effect
+                if assign_expr.operator != AssignmentOperator::Assign
+                    && replacement_has_side_effect
+                    && (assign_expr.operator.is_logical()
+                        || !matches!(
+                            &assign_expr.left,
+                            AssignmentTarget::AssignmentTargetIdentifier(id)
+                                if Self::replacement_cannot_write(id, replacement, ctx)
+                        ))
                 {
                     // If this is a read-modify-write assignment and the replacement has side
                     // effects, don't reorder it past the assignment target. The assignment
@@ -1589,6 +1602,8 @@ impl<'a> PeepholeOptimizations {
                     // let a = fn();
                     // foo += a;
                     // ```
+                    // A local that the replacement can't write is still safe, unless the
+                    // assignment is logical and would run the replacement conditionally.
                     return Some(false);
                 }
                 if replacement_has_side_effect {

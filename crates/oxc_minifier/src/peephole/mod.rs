@@ -21,11 +21,16 @@ mod remove_unused_private_members;
 mod replace_known_methods;
 mod substitute_alternate_syntax;
 
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    scope::{ScopeFlags, ScopeId},
+    symbol::SymbolId,
+};
 
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::constant_evaluation::IsLiteralValue;
+use oxc_semantic::Scoping;
 
 use crate::{Traverse, TraverseCtx, generated::ancestor::Ancestor, state::BodyFrame};
 
@@ -245,6 +250,42 @@ impl<'a> PeepholeOptimizations {
         })
     }
 
+    /// Whether evaluating `replacement` can't write the binding that `id` reads.
+    ///
+    /// Within the binding's own function, other code can only write it through a
+    /// closure (including a class field initializer), mapped `arguments`, or a
+    /// direct `eval`. Imported and Script-root bindings can also be written from
+    /// outside the program.
+    fn replacement_cannot_write(
+        id: &IdentifierReference<'a>,
+        replacement: &Expression<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let scoping = ctx.scoping();
+        let Some(symbol_id) = scoping.get_reference(id.reference_id()).symbol_id() else {
+            return false;
+        };
+        // Script-root bindings, exports and mapped parameters are implicitly observable.
+        if scoping.symbol_flags(symbol_id).is_import()
+            || ctx.state.symbols.is_implicitly_observable(symbol_id)
+        {
+            return false;
+        }
+        let binding_scope = scoping.symbol_scope_id(symbol_id);
+        if scoping.scope_flags(binding_scope).contains_direct_eval()
+            || Self::crosses_closure_boundary(ctx.current_scope_id(), binding_scope, ctx)
+            || scoping.get_resolved_references(symbol_id).any(|reference| {
+                reference.is_write()
+                    && Self::crosses_closure_boundary(reference.scope_id(), binding_scope, ctx)
+            })
+        {
+            return false;
+        }
+        let mut finder = SymbolWriteFinder { scoping, symbol_id, found: false };
+        finder.visit_expression(replacement);
+        !finder.found
+    }
+
     /// Whether evaluating a member assignment-target part earlier could observe
     /// a different binding value. This includes ordinary mutation and closed-over
     /// lexicals that could still be in their TDZ (e.g. `v.x = await f()` or
@@ -302,6 +343,23 @@ impl<'a> PeepholeOptimizations {
             .scope_ancestors(read_scope)
             .take_while(|&scope_id| scope_id != stop_scope)
             .any(|scope_id| scoping.scope_flags(scope_id).is_function())
+    }
+
+    /// True if a nested function, class static block or class body lies between
+    /// `scope` and `binding_scope`. Code there can run later, e.g. an instance
+    /// field initializer runs whenever the class is constructed.
+    fn crosses_closure_boundary(
+        scope: ScopeId,
+        binding_scope: ScopeId,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let scoping = ctx.scoping();
+        scoping.scope_ancestors(scope).take_while(|&scope_id| scope_id != binding_scope).any(
+            |scope_id| {
+                scoping.scope_flags(scope_id).is_var()
+                    || ctx.state.class_scopes.contains(scope_id.index())
+            },
+        )
     }
 }
 
@@ -837,4 +895,24 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
         ctx.state.private_member_usage.record_use(node.left.name);
     }
+}
+
+/// Finds a write to `symbol_id`. Nested functions are skipped because
+/// [`PeepholeOptimizations::replacement_cannot_write`] rejects any symbol written
+/// from a closure.
+struct SymbolWriteFinder<'s> {
+    scoping: &'s Scoping,
+    symbol_id: SymbolId,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for SymbolWriteFinder<'_> {
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        let reference = self.scoping.get_reference(it.reference_id());
+        self.found |= reference.is_write() && reference.symbol_id() == Some(self.symbol_id);
+    }
+
+    fn visit_function(&mut self, _: &Function<'a>, _: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _: &ArrowFunctionExpression<'a>) {}
 }

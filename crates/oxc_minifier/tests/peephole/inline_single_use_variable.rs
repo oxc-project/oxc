@@ -332,6 +332,34 @@ fn test_inline_past_readonly_variable() {
 }
 
 #[test]
+fn test_inline_past_local_that_replacement_cannot_write() {
+    test(
+        "function f(series, order, j, k, s3) { var sk = series[order[k]], a = sk[j][1] || 0, b = sk[j - 1][1] || 0; s3 += a - b; return s3 }",
+        "function f(series, order, j, k, s3) { var sk = series[order[k]]; return s3 += (sk[j][1] || 0) - (sk[j - 1][1] || 0) }",
+    );
+    test(
+        "function f(x) { x = g(); var a = h(); return x + a }",
+        "function f(x) { return x = g(), x + h() }",
+    );
+    test(
+        "function f(x) { x = g(); var a = h(arguments); return x + a }",
+        "function f(x) { return x = g(), x + h(arguments) }",
+    );
+
+    test_same("function f(s) { function inc() { s++ } var a = g(inc); return s += a }");
+    test_same("function f(s) { class C { x = (s = 1) } var a = g(new C()); return s += a }");
+    test_same("function f(s) { s = h(); var a = (s = 5, g()); return s += a }");
+    test_same("function f(s) { s = h(); var a = g(); return s ||= a }");
+    test_same("function* f(s) { s = yield function () { var a = g(); return s + a } }");
+    test_same(
+        "function f(s) { s = h(); var k = () => eval(\"s = 1\"); { let a = g(k); s += a } return s }",
+    );
+    test_same("import { s } from \"x\"; export function f() { var a = g(); return s + a }");
+    test_script_same("var s = h(), a = g(); s += a, console.log(s);");
+    test_script_same("function f(s) { s = h(); var a = g(arguments); return s += a }");
+}
+
+#[test]
 fn test_inline_into_tag_keeps_this() {
     test("function f(a) { let c = a?.b; return c`` }", "function f(a) { return (0, a?.b)`` }");
     test("function f(a) { let c = a[b]; return c`` }", "function f(a) { return (0, a[b])`` }");
