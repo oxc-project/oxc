@@ -282,9 +282,7 @@ parser_diagnostics! {
     };
 
     invalid_destructuring_declaration(span: Span) => {
-        OxcDiagnostic::error("Missing initializer in destructuring declaration")
-            .with_label(span)
-            .with_help("Add an initializer (e.g. ` = undefined`) here")
+        OxcDiagnostic::error("Missing initializer in destructuring declaration").with_label(span)
     };
 
     missing_initializer_in_const(span: Span) => {

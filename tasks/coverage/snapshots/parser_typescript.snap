@@ -11179,7 +11179,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ───
  2 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:1:10]
@@ -11187,7 +11186,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·          ───
  2 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:3:5]
@@ -11196,7 +11194,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ────────────────
  4 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:3:23]
@@ -11205,7 +11202,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                       ───────────
  4 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:5:5]
@@ -11214,7 +11210,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ────
  6 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:5:18]
@@ -11223,7 +11218,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                  ────
  6 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/compiler/noImplicitAnyDestructuringVarDeclaration.ts:7:5]
@@ -11232,7 +11226,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ────
  8 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Identifier `m1` has already been declared
    ╭─[typescript/tsc/testdata/tests/cases/compiler/nonMergedDeclarationsAndOverloads.ts:2:5]
@@ -21443,7 +21436,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·     ──────
  2 │ var {c, d};          // Error, no initializer
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/declarationWithNoInitializer.ts:2:5]
@@ -21451,7 +21443,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  2 │ var {c, d};          // Error, no initializer
    ·     ──────
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected `,` or `}` but found `?`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/destructuringObjectBindingPatternAndAssignment3.ts:2:7]
@@ -21669,7 +21660,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  3 │     let {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:3:9]
@@ -21678,7 +21668,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  4 │     const {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:4:11]
@@ -21687,7 +21676,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  5 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:6:9]
@@ -21696,7 +21684,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  7 │     let [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:7:9]
@@ -21705,7 +21692,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  8 │     const [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5.ts:8:11]
@@ -21714,7 +21700,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  9 │ })();
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:2:9]
@@ -21723,7 +21708,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  3 │     let {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:3:9]
@@ -21732,7 +21716,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  4 │     const {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:4:11]
@@ -21741,7 +21724,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  5 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:6:9]
@@ -21750,7 +21732,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  7 │     let [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:7:9]
@@ -21759,7 +21740,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  8 │     const [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES5iterable.ts:8:11]
@@ -21768,7 +21748,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  9 │ })();
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:2:9]
@@ -21777,7 +21756,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  3 │     let {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:3:9]
@@ -21786,7 +21764,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  4 │     const {};
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:4:11]
@@ -21795,7 +21772,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  5 │ 
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:6:9]
@@ -21804,7 +21780,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  7 │     let [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:7:9]
@@ -21813,7 +21788,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·         ──
  8 │     const [];
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/emptyVariableDeclarationBindingPatterns02_ES6.ts:8:11]
@@ -21822,7 +21796,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·           ──
  9 │ })();
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected `:` but found `}`
    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/destructuring/objectBindingPatternKeywordIdentifiers01.ts:1:13]
