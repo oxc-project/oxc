@@ -121,9 +121,19 @@ impl ScopedWalker {
         let (walk_targets, file_targets) = {
             let mut initial_targets: FxHashSet<PathBuf> = self.paths.iter().cloned().collect();
 
-            // When glob patterns exist, walk from cwd to find matching files during traversal.
+            // When glob patterns exist, add walk roots to find matching files during traversal:
+            // - relative globs walk from `cwd`
+            // - absolute globs walk from their longest non-glob directory prefix
             // Concrete file paths are still added individually as base paths.
-            if !self.glob_patterns.is_empty() {
+            let mut has_relative_glob = false;
+            for pattern in &self.glob_patterns {
+                if Path::new(pattern).is_absolute() {
+                    initial_targets.insert(glob_root_dir(pattern));
+                } else {
+                    has_relative_glob = true;
+                }
+            }
+            if has_relative_glob {
                 initial_targets.insert(self.cwd.clone());
             }
 
@@ -243,13 +253,33 @@ impl ScopedWalker {
 
 // ---
 
+fn has_glob_chars(s: &str) -> bool {
+    s.contains('*') || s.contains('?') || s.contains('[') || s.contains('{')
+}
+
+/// Extract the longest non-glob directory prefix from an absolute glob pattern.
+///
+/// e.g. `/home/user/Downloads/*.json` -> `/home/user/Downloads`
+fn glob_root_dir(pattern: &str) -> PathBuf {
+    let mut root = PathBuf::new();
+    for component in Path::new(pattern).components() {
+        if let std::path::Component::Normal(part) = component {
+            let s = part.to_string_lossy();
+            if has_glob_chars(&s) {
+                break;
+            }
+        }
+        root.push(component);
+    }
+    root
+}
+
 /// Check if a path string looks like a glob pattern.
 /// Glob-like characters are also valid path characters on some environments.
 /// If the path actually exists on disk, it is treated as a concrete path.
 /// e.g. `{config}.js`, `[id].tsx`
 fn is_glob_pattern(s: &str, cwd: &Path) -> bool {
-    let has_glob_chars = s.contains('*') || s.contains('?') || s.contains('[') || s.contains('{');
-    has_glob_chars && !cwd.join(s).exists()
+    has_glob_chars(s) && !cwd.join(s).exists()
 }
 
 /// Matches file paths against glob patterns during walk.
@@ -265,10 +295,12 @@ fn is_glob_pattern(s: &str, cwd: &Path) -> bool {
 /// (as direct base paths and during the cwd walk)
 /// This struct handles both acceptance and dedup of those paths via `matches()`.
 struct GlobMatcher {
-    /// cwd for computing relative paths for glob matching.
+    /// cwd for computing relative paths for relative glob matching.
     cwd: PathBuf,
-    /// Normalized glob pattern strings for matching via `fast_glob::glob_match`.
-    glob_patterns: Vec<String>,
+    /// Normalized relative glob pattern strings for matching via `fast_glob::glob_match`.
+    relative_patterns: Vec<String>,
+    /// Absolute glob pattern strings for matching against full paths via `fast_glob::glob_match`.
+    absolute_patterns: Vec<String>,
     /// Concrete target paths (absolute) specified via CLI.
     /// These are always accepted even when glob filtering is active.
     concrete_paths: FxHashSet<PathBuf>,
@@ -279,16 +311,29 @@ struct GlobMatcher {
 
 impl GlobMatcher {
     fn new(cwd: PathBuf, glob_patterns: Vec<String>, target_paths: &[PathBuf]) -> Self {
-        // Normalize glob patterns: patterns without `/` are prefixed with `**/`
+        // Normalize relative glob patterns: patterns without `/` are prefixed with `**/`
         // to match at any depth (gitignore/prettier semantics).
         // e.g., `*.js` → `**/*.js`, `foo/**/*.js` stays as-is.
-        let glob_patterns = glob_patterns
-            .into_iter()
-            .map(|pat| if pat.contains('/') { pat } else { format!("**/{pat}") })
-            .collect();
+        let mut relative_patterns = vec![];
+        let mut absolute_patterns = vec![];
+        for pat in glob_patterns {
+            if Path::new(&pat).is_absolute() {
+                absolute_patterns.push(pat);
+            } else if pat.contains('/') {
+                relative_patterns.push(pat);
+            } else {
+                relative_patterns.push(format!("**/{pat}"));
+            }
+        }
         // Store concrete paths (excluding cwd itself) for dedup and acceptance.
         let concrete_paths = target_paths.iter().filter(|p| p.as_path() != cwd).cloned().collect();
-        Self { cwd, glob_patterns, concrete_paths, seen: Mutex::new(FxHashSet::default()) }
+        Self {
+            cwd,
+            relative_patterns,
+            absolute_patterns,
+            concrete_paths,
+            seen: Mutex::new(FxHashSet::default()),
+        }
     }
 
     /// Returns `true` if the path matches any glob pattern or is a concrete target path.
@@ -299,8 +344,23 @@ impl GlobMatcher {
             return self.seen.lock().unwrap().insert(path.to_path_buf());
         }
 
-        let relative = path.strip_prefix(&self.cwd).unwrap_or(path).to_string_lossy();
-        self.glob_patterns.iter().any(|pattern| glob_match(pattern, relative.as_ref()))
+        if !self.absolute_patterns.is_empty() {
+            let full = path.to_string_lossy();
+            if self.absolute_patterns.iter().any(|pattern| glob_match(pattern, full.as_ref())) {
+                return true;
+            }
+        }
+
+        if !self.relative_patterns.is_empty()
+            && let Ok(relative) = path.strip_prefix(&self.cwd)
+        {
+            let relative = relative.to_string_lossy();
+            if self.relative_patterns.iter().any(|pattern| glob_match(pattern, relative.as_ref())) {
+                return true;
+            }
+        }
+
+        false
     }
 }
 
@@ -976,5 +1036,114 @@ mod tests_scope_resolution {
             err1.contains("simulated load failure"),
             "cached Err must surface the underlying loader message, got: {err1}"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_absolute_glob {
+    use std::{fs, sync::mpsc};
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn run_walk(cwd: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
+        let scopes = ConfigScopes::load(
+            cwd,
+            None,
+            true,
+            #[cfg(feature = "napi")]
+            None,
+        )
+        .expect("load scopes");
+        let walker = ScopedWalker::new(cwd.to_path_buf(), paths).expect("create walker");
+        let (tx_entry, rx_entry) = mpsc::channel();
+        let (tx_error, rx_error) = mpsc::channel();
+        walker.run(&scopes, &[], false, &tx_entry, &tx_error).expect("walk");
+
+        assert_eq!(rx_error.try_iter().count(), 0);
+        let mut walked: Vec<PathBuf> =
+            rx_entry.try_iter().map(|plan| plan.path.to_path_buf()).collect();
+        walked.sort();
+        walked
+    }
+
+    #[test]
+    fn glob_root_dir_extracts_static_prefix() {
+        #[cfg(not(windows))]
+        {
+            assert_eq!(
+                glob_root_dir("/home/user/Downloads/*.json"),
+                PathBuf::from("/home/user/Downloads")
+            );
+            assert_eq!(glob_root_dir("/home/user/**/*.ts"), PathBuf::from("/home/user"));
+            assert_eq!(glob_root_dir("/*.json"), PathBuf::from("/"));
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                glob_root_dir(r"C:\Users\user\Downloads\*.json"),
+                PathBuf::from(r"C:\Users\user\Downloads")
+            );
+            assert_eq!(glob_root_dir(r"C:\*.json"), PathBuf::from(r"C:\"));
+        }
+    }
+
+    #[test]
+    fn absolute_glob_inside_cwd() {
+        let tmp = TempDir::new().expect("tempdir");
+        let cwd = tmp.path();
+        let downloads = cwd.join("Downloads");
+        let other = cwd.join("other");
+        fs::create_dir_all(&downloads).expect("create downloads");
+        fs::create_dir_all(&other).expect("create other");
+
+        let target = downloads.join("a.json");
+        fs::write(&target, "{}").expect("write a.json");
+        fs::write(downloads.join("b.js"), "const x = 1;").expect("write b.js");
+        fs::write(other.join("c.json"), "{}").expect("write c.json");
+
+        let walked = run_walk(cwd, &[downloads.join("*.json")]);
+        assert_eq!(walked, vec![target]);
+    }
+
+    #[test]
+    fn absolute_glob_outside_cwd() {
+        let tmp = TempDir::new().expect("tempdir");
+        let cwd = tmp.path().join("project");
+        let external = tmp.path().join("Downloads");
+        fs::create_dir_all(&cwd).expect("create cwd");
+        fs::create_dir_all(&external).expect("create external");
+
+        fs::write(cwd.join("local.json"), "{}").expect("write local.json");
+        let target = external.join("a.json");
+        fs::write(&target, "{}").expect("write a.json");
+        fs::write(external.join("b.js"), "const x = 1;").expect("write b.js");
+
+        let walked = run_walk(&cwd, &[external.join("*.json")]);
+        assert_eq!(walked, vec![target]);
+    }
+
+    #[test]
+    fn absolute_glob_and_relative_glob_combined() {
+        let tmp = TempDir::new().expect("tempdir");
+        let cwd = tmp.path().join("project");
+        let external = tmp.path().join("Downloads");
+        fs::create_dir_all(&cwd).expect("create cwd");
+        fs::create_dir_all(&external).expect("create external");
+
+        let local_js = cwd.join("local.js");
+        fs::write(&local_js, "const x = 1;").expect("write local.js");
+        fs::write(cwd.join("local.json"), "{}").expect("write local.json");
+
+        let ext_json = external.join("a.json");
+        fs::write(&ext_json, "{}").expect("write a.json");
+        fs::write(external.join("b.js"), "const y = 2;").expect("write b.js");
+
+        let mut expected = vec![local_js, ext_json];
+        expected.sort();
+
+        let walked = run_walk(&cwd, &[PathBuf::from("*.js"), external.join("*.json")]);
+        assert_eq!(walked, expected);
     }
 }
