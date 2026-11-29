@@ -1039,6 +1039,16 @@ mod module_record_tests {
         assert!(ret.diagnostics.is_empty());
         assert_eq!(ret.module_record.dynamic_imports.len(), 1);
         assert_eq!(ret.module_record.dynamic_imports[0].span, Span::new(28, 39));
+
+        // Type arguments cannot be followed by `b` on the same line, so `<` is a comparison
+        let module_record = build(&allocator, "a < {[import('m')]: 1} > b;");
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(6, 17));
+
+        // No `=>` follows, so this is a type assertion rather than a generic arrow function
+        let module_record = build(&allocator, "<T>(x = import('m'));");
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(8, 19));
     }
 
     #[test]
