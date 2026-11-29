@@ -224,7 +224,10 @@ pub(super) fn format_type_via_formatter(
 
     // Handle rest/spread prefix: convert `...Type` to `(Type)[]`, format, then strip
     // the trailing `[]` and prepend `...`. Same approach as upstream's `formatType()`.
-    if let Some(rest) = type_str.strip_prefix("...") {
+    //
+    // As in upstream, a type which needs parentheses to be an array element keeps them
+    // (e.g. `...A | B` -> `...(A | B)`). The formatter removes them when they're not needed.
+    let formatted = if let Some(rest) = type_str.strip_prefix("...") {
         let rest = rest.trim_start();
         if rest.is_empty() {
             return None;
@@ -237,27 +240,25 @@ pub(super) fn format_type_via_formatter(
         formatted.replace_range(..3, "...");
 
         let inner = formatted.strip_suffix("[]")?;
-        if inner.strip_prefix("...(").and_then(|inner| inner.strip_suffix(')')) == Some(rest) {
-            return None;
-        }
         formatted.truncate(inner.len());
 
-        return Some(formatted);
-    }
+        formatted
+    } else {
+        // Fast path: skip the expensive parse+format cycle for types that the TS
+        // formatter won't change. Types without union/intersection operators, object
+        // literals, function arrows, or parenthesized expressions are already in
+        // their final form after `normalize_type()`.
+        if !needs_formatter_pass(type_str) {
+            return None;
+        }
 
-    // Fast path: skip the expensive parse+format cycle for types that the TS
-    // formatter won't change. Types without union/intersection operators, object
-    // literals, function arrows, or parenthesized expressions are already in
-    // their final form after `normalize_type()`.
-    if !needs_formatter_pass(type_str) {
-        return None;
-    }
-
-    // Let the TS formatter handle quote conversion naturally, matching Prettier's
-    // TS parser which uses the configured quote style (double by default).
-    // No string literal protection needed — the formatter should convert quotes.
-    let source = Source::from_strs(["type __t = ", type_str, ";"], SourceType::tsx(), allocator);
-    let formatted = format_type_via_formatter_impl(source, type_options, session, 0)?;
+        // Let the TS formatter handle quote conversion naturally, matching Prettier's
+        // TS parser which uses the configured quote style (double by default).
+        // No string literal protection needed — the formatter should convert quotes.
+        let source =
+            Source::from_strs(["type __t = ", type_str, ";"], SourceType::tsx(), allocator);
+        format_type_via_formatter_impl(source, type_options, session, 0)?
+    };
 
     if formatted == type_str {
         return None;
