@@ -434,7 +434,10 @@ impl<'a> ModuleRecordBuilder<'a> {
             import_name: ExportImportName::default(),
             export_name: ExportExportName::Default(default_keyword_span),
             local_name,
-            is_type: decl.is_typescript_syntax(),
+            is_type: match &decl.declaration {
+                ExportDefaultDeclarationKind::ClassDeclaration(class) => class.declare,
+                _ => decl.is_typescript_syntax(),
+            },
         };
         self.add_export_entry(export_entry);
         self.module_record.has_module_syntax = true;
@@ -1060,5 +1063,16 @@ mod module_record_tests {
         assert_eq!(entry.local_name.name().unwrap().as_str(), "Foo");
         assert!(entry.export_name.is_default());
         assert!(entry.is_type);
+    }
+
+    #[test]
+    fn export_default_abstract_class() {
+        let allocator = Allocator::default();
+        let module_record = build(&allocator, "export default abstract class Foo {}");
+        assert_eq!(module_record.local_export_entries.len(), 1);
+        let entry = &module_record.local_export_entries[0];
+        assert_eq!(entry.local_name.name().unwrap().as_str(), "Foo");
+        assert!(entry.export_name.is_default());
+        assert!(!entry.is_type);
     }
 }
