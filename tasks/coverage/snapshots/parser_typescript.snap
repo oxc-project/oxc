@@ -16284,20 +16284,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  3 │ }
    ╰────
 
-  × Identifier expected. 'debugger' is a reserved word that cannot be used here.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath.ts:3:26]
- 2 │ 
+  × TS(1038): A 'declare' modifier cannot be used in an already ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath.ts:4:5]
  3 │ declare namespace chrome.debugger {
-   ·                          ────────
  4 │     declare var tabId: number;
+   ·     ───────
+ 5 │ }
    ╰────
 
-  × Identifier expected. 'debugger' is a reserved word that cannot be used here.
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath2.ts:1:26]
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath.ts:11:8]
+ 10 │ 
+ 11 │ declare namespace debugger {} // still an error
+    ·        ▲
+    ╰────
+  help: Try inserting a semicolon here
+
+  × TS(1038): A 'declare' modifier cannot be used in an already ambient context.
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath2.ts:2:5]
  1 │ declare namespace chrome.debugger {
-   ·                          ────────
  2 │     declare var tabId: number;
+   ·     ───────
+ 3 │ }
    ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/ambient/ambientModuleDeclarationWithReservedIdentifierInDottedPath2.ts:9:8]
+ 8 │ 
+ 9 │ declare namespace debugger {} // still an error
+   ·        ▲
+   ╰────
+  help: Try inserting a semicolon here
 
   × Cannot use `await` as an identifier in an async context
    ╭─[typescript/tsc/testdata/tests/cases/conformance/async/es2017/asyncArrowFunction/asyncArrowFunction5_es2017.ts:1:18]

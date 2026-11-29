@@ -425,7 +425,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             TSNamespaceDeclarationKind::Module
         };
         Declaration::TSNamespaceDeclaration(
-            self.parse_module_or_namespace_declaration(start, kind, modifiers),
+            self.parse_module_or_namespace_declaration(
+                start, kind, modifiers, /* nested */ false,
+            ),
         )
     }
 
@@ -528,11 +530,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         kind: TSNamespaceDeclarationKind,
         modifiers: &Modifiers,
+        nested: bool,
     ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
-        let id = self.parse_binding_identifier();
+        // Only the first segment is a binding identifier; later segments are identifier names.
+        let id = if nested {
+            let name = self.parse_identifier_name();
+            BindingIdentifier::new(name.span, name.name, self)
+        } else {
+            self.parse_binding_identifier()
+        };
         let body = if self.eat(Kind::Dot) {
             let start = self.cur_start();
-            let decl = self.parse_module_or_namespace_declaration(start, kind, &Modifiers::empty());
+            let decl = self.parse_module_or_namespace_declaration(
+                start,
+                kind,
+                &Modifiers::empty(),
+                /* nested */ true,
+            );
             TSNamespaceDeclarationBody::TSNamespaceDeclaration(decl)
         } else {
             // Internal namespace body — validate each statement inline as it is parsed
