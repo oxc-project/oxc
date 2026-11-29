@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 203/203 (100.00%)
 Positive Passed: 203/203 (100.00%)
-Negative Passed: 344/344 (100.00%)
+Negative Passed: 345/345 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -6293,6 +6293,24 @@ Negative Passed: 344/344 (100.00%)
  3 │ interface C extends this.D {}
    ·                     ──────
    ╰────
+
+  × A property cannot be both optional and definite.
+   ╭─[misc/fail/ts-optional-definite-property-trivia.ts:2:4]
+ 1 │ class C {
+ 2 │   a? !: number;
+   ·    ─ ─
+ 3 │   b? /* comment */ !: number;
+   ╰────
+  help: Remove either the `?` or the `!`
+
+  × A property cannot be both optional and definite.
+   ╭─[misc/fail/ts-optional-definite-property-trivia.ts:3:4]
+ 2 │   a? !: number;
+ 3 │   b? /* comment */ !: number;
+   ·    ─               ─
+ 4 │ }
+   ╰────
+  help: Remove either the `?` or the `!`
 
   × Unexpected token
    ╭─[misc/fail/ts-type-arguments-await.cts:2:10]
