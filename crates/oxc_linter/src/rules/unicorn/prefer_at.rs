@@ -17,7 +17,7 @@ use oxc_syntax::precedence::Precedence;
 
 use crate::{
     AstNode,
-    ast_util::variable_declaration_kind,
+    ast_util::{is_method_call, variable_declaration_kind},
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
@@ -156,7 +156,7 @@ impl PreferAt {
                 ctx.diagnostic_with_fix(
                     prefer_at_diagnostic(computed.span(), "[index]"),
                     |fixer| {
-                        if is_arguments_object(&computed.object) {
+                        if lacks_at_method(&computed.object) {
                             return fixer.noop();
                         }
                         create_at_fix(
@@ -173,7 +173,7 @@ impl PreferAt {
             && !is_obviously_non_array_receiver(&computed.object, ctx)
         {
             ctx.diagnostic_with_fix(prefer_at_diagnostic(computed.span(), "[index]"), |fixer| {
-                if is_arguments_object(&computed.object) {
+                if lacks_at_method(&computed.object) {
                     return fixer.noop();
                 }
 
@@ -187,7 +187,7 @@ impl PreferAt {
                 ctx.diagnostic_with_fix(
                     prefer_at_diagnostic(computed.span(), "[index]"),
                     |fixer| {
-                        if is_arguments_object(&computed.object) {
+                        if lacks_at_method(&computed.object) {
                             return fixer.noop();
                         }
 
@@ -301,12 +301,20 @@ impl PreferAt {
         if let Some((object, negative_value)) = extract_length_minus_pattern(arg)
             && is_same_expression(static_member.object.get_inner_expression(), object, ctx)
         {
-            ctx.diagnostic_with_fix(prefer_at_diagnostic(call_expr.span, "charAt()"), |fixer| {
-                create_at_fix(&fixer, static_member.object.span(), call_expr.span, negative_value)
-            });
+            ctx.diagnostic_with_suggestion(
+                prefer_at_diagnostic(call_expr.span, "charAt()"),
+                |fixer| {
+                    create_at_fix(
+                        &fixer,
+                        static_member.object.span(),
+                        call_expr.span,
+                        negative_value,
+                    )
+                },
+            );
         } else if check_all_index_access {
             if let Some(index) = get_positive_index(arg) {
-                ctx.diagnostic_with_fix(
+                ctx.diagnostic_with_suggestion(
                     prefer_at_diagnostic(call_expr.span, "charAt()"),
                     |fixer| {
                         create_at_fix(&fixer, static_member.object.span(), call_expr.span, index)
@@ -378,7 +386,7 @@ impl PreferAt {
             ctx.diagnostic_with_fix(
                 prefer_at_diagnostic(call_expr.span, "slice().pop/shift"),
                 |fixer| {
-                    if is_arguments_object(&slice_static.object) {
+                    if lacks_at_method(&slice_static.object) {
                         return fixer.noop();
                     }
                     create_slice_at_fix(&fixer, slice_static.object.span(), call_expr.span, -1)
@@ -405,7 +413,7 @@ impl PreferAt {
             ctx.diagnostic_with_fix(
                 prefer_at_diagnostic(call_expr.span, "slice().pop/shift"),
                 |fixer| {
-                    if is_arguments_object(&slice_static.object) {
+                    if lacks_at_method(&slice_static.object) {
                         return fixer.noop();
                     }
                     create_slice_at_fix(
@@ -425,7 +433,7 @@ impl PreferAt {
                 ctx.diagnostic_with_fix(
                     prefer_at_diagnostic(call_expr.span, "slice().pop/shift"),
                     |fixer| {
-                        if is_arguments_object(&slice_static.object) {
+                        if lacks_at_method(&slice_static.object) {
                             return fixer.noop();
                         }
                         create_slice_at_fix(
@@ -485,7 +493,7 @@ impl PreferAt {
 
         if let Some(value) = negative_value {
             ctx.diagnostic_with_fix(prefer_at_diagnostic(computed.span(), "slice()[0]"), |fixer| {
-                if is_arguments_object(&static_member.object) {
+                if lacks_at_method(&static_member.object) {
                     return fixer.noop();
                 }
                 create_at_fix(&fixer, static_member.object.span(), computed.span(), value)
@@ -499,8 +507,33 @@ impl PreferAt {
 
 // Helper functions
 
-fn is_arguments_object(expr: &Expression) -> bool {
+fn lacks_at_method(expr: &Expression) -> bool {
     expr.get_identifier_reference().is_some_and(|ident| ident.name == "arguments")
+        || is_dom_collection(expr)
+}
+
+const DOM_COLLECTION_METHODS: [&str; 5] = [
+    "getElementsByClassName",
+    "getElementsByName",
+    "getElementsByTagName",
+    "getElementsByTagNameNS",
+    "querySelectorAll",
+];
+
+fn is_dom_collection(expr: &Expression) -> bool {
+    let call = match expr.get_inner_expression() {
+        Expression::CallExpression(call) => call,
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::CallExpression(call) => call,
+            element => return element.member_expression().is_some_and(is_dom_collection_property),
+        },
+        inner => return inner.as_member_expression().is_some_and(is_dom_collection_property),
+    };
+    is_method_call(call, None, Some(&DOM_COLLECTION_METHODS), None, None)
+}
+
+fn is_dom_collection_property(member: &MemberExpression) -> bool {
+    member.static_property_name().is_some_and(|name| name == "childNodes" || name == "children")
 }
 
 fn is_assignment_target<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
@@ -773,7 +806,7 @@ fn check_lodash_last<'a>(
             ctx.diagnostic_with_fix(
                 prefer_at_diagnostic(call_expr.span, &format!("{name}.last()")),
                 |fixer| {
-                    if is_arguments_object(arg) {
+                    if lacks_at_method(arg) {
                         return fixer.noop();
                     }
 
@@ -794,7 +827,10 @@ fn check_lodash_last<'a>(
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::{
+        fixer::FixKind,
+        tester::{ExpectFixTestCase, Tester},
+    };
 
     let pass = vec![
         ("array.at(-1)", None),
@@ -1061,6 +1097,8 @@ fn test() {
         ("result = array.slice(-2, -1)[0]", None),
         ("([a = array.slice(-1)[0]] = [])", None),
         ("({a: b = array.slice(-1)[0]} = {})", None),
+        ("el.children[el.children.length - 1]", None),
+        ("_.last(el.children)", None),
     ];
 
     let fix = vec![
@@ -1192,6 +1230,44 @@ fn test() {
         ("({slice(){return []}}.slice(-1)).pop()", "({slice(){return []}}.at(-1))", None),
         ("(function(){}.slice(-1)).pop()", "(function(){}.at(-1))", None),
     ];
+
+    let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(Into::into).collect();
+    fix.extend([
+        (
+            "string.charAt(string.length - 1)",
+            "string.charAt(string.length - 1)",
+            None,
+            FixKind::SafeFix,
+        )
+            .into(),
+        (
+            "string.charAt(9)",
+            "string.charAt(9)",
+            Some(serde_json::json!([{ "checkAllIndexAccess": true }])),
+            FixKind::SafeFix,
+        )
+            .into(),
+        ("el.children[el.children.length - 1]", "el.children[el.children.length - 1]", None).into(),
+        (
+            "el.childNodes[el.childNodes.length - 1]",
+            "el.childNodes[el.childNodes.length - 1]",
+            None,
+        )
+            .into(),
+        (
+            "document.querySelectorAll('li')[0]",
+            "document.querySelectorAll('li')[0]",
+            Some(serde_json::json!([{ "checkAllIndexAccess": true }])),
+        )
+            .into(),
+        ("_.last(el.children)", "_.last(el.children)", None).into(),
+        (
+            "_.last(document.getElementsByTagName('li'))",
+            "_.last(document.getElementsByTagName('li'))",
+            None,
+        )
+            .into(),
+    ]);
 
     Tester::new(PreferAt::NAME, PreferAt::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();
 }
