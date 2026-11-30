@@ -842,10 +842,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// Parse one part of a `TSModuleReference`, reporting reserved words like TypeScript's
-    /// `parseEntityName` with `allowReservedWords: false`.
     fn parse_ts_module_reference_name(&mut self) -> IdentifierName<'a> {
         let kind = self.cur_kind();
+        // TypeScript accepts `await` and `yield` here.
         if kind.is_reserved_keyword() && !matches!(kind, Kind::Await | Kind::Yield) {
             self.error(diagnostics::identifier_reserved_word(
                 self.cur_token().span(),
