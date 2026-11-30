@@ -134,12 +134,8 @@ The printer cannot tell:
 - `fits_text` measures a multiline text up to its first line break and `print_text` tracks the column through it, joined or not
 - A group around a single group, or one with no line break inside, decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
 
-What walks the texts after formatting sees them one by one, so a joined boundary must not change what it finds:
-
-- A host's re-escaping of its embedded IR (`escape_template_chars` in xxx-in-js): `${` spans two characters, so no text may end in `$` before one starting with `{`
-- Placeholder substitution (`Placeholder::pieces`, `are_sequential`): the sentinel is ASCII word characters, so a boundary between word characters may form or split one
-- A language's own scan of its IR (htmlish's `escape_script_end`: `</script` in one text)
-- Any other `map_text_in_ir` caller
+What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees them one by one,
+so a joined boundary must not form or split what it looks for (a `${` to escape, a placeholder's sentinel, ...).
 
 ## Error semantics
 
