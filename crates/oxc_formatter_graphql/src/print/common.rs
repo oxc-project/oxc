@@ -242,26 +242,33 @@ pub(super) fn write_spaced_keyword(
     write!(f, text(keyword));
 }
 
+/// A type is a unit (FORMATTER_POLICY's unit rule, `[String!]!`):
+/// a comment inside it, after a `[` or before a closer (`]`, `!`), prints after the whole type,
+/// keeping its line relation to the token before it (as Prettier does after the name):
+/// a same-line one stays on that line, an own-line one gets its own.
 pub(super) fn write_type<'a>(ty: &Type<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
-    // A wrapped type spelled as printed is one slice, claimed at its start like the piecewise path;
-    // a named one is a single text anyway
     let span = Piece::span(ty);
+    flush_leading_comments(span.start, f);
+    // A wrapped type spelled as printed is one slice; a named one is a single text anyway
     if !matches!(ty, Type::Named(_)) && ty.is_verbatim(f) {
-        flush_leading_comments(span.start, f);
         verbatim::write_slice(span, f);
         return;
     }
+    write_type_tokens(ty, f);
+    flush_trailing_inside_comments(span.start, span.end, f);
+}
+
+/// Writes the type's tokens without claiming a comment.
+fn write_type_tokens<'a>(ty: &Type<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     match ty {
-        Type::Named(named) => write_named_type(named, f),
+        Type::Named(named) => write!(f, text(named.name.value)),
         Type::List(list) => {
-            // Claim at the `[` so a leading comment lands before it, not inside at the first name
-            flush_leading_comments(to_span(list.span).start, f);
             write!(f, "[");
-            write_type(&list.ty, f);
+            write_type_tokens(&list.ty, f);
             write!(f, "]");
         }
         Type::NonNull(non_null) => {
-            write_type(&non_null.ty, f);
+            write_type_tokens(&non_null.ty, f);
             write!(f, "!");
         }
         Type::Missing(_) => {}

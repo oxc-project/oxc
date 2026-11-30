@@ -20,13 +20,15 @@
 ///
 /// - `Avx2` arm runs if the CPU type is [`Avx2`]. It's only compiled on x86_64.
 /// - `Neon` arm runs if the CPU type is [`Neon`]. It's only compiled on aarch64.
+/// - `Simd128` arm runs if the CPU type is [`Simd128`]. It's only compiled on wasm32.
 /// - `_` arm runs for any other CPU type. It's compiled on every platform,
 ///   so it can't use intrinsics, and it can't use `inner`, whose type depends on the platform.
 ///
 /// The `_` arm is compiled everywhere so that it's type-checked and borrow-checked
 /// everywhere, and rust-analyzer can resolve the names in it on any platform.
 ///
-/// The `Avx2` and `Neon` arms are optional, but must be in that order. The `_` arm is required.
+/// The `Avx2`, `Neon` and `Simd128` arms are optional, but must be in that order.
+/// The `_` arm is required.
 /// When no code works for every CPU type, use [`unused!`] for the `_` arm:
 /// `_ => unused!(n, cpu)`.
 ///
@@ -36,18 +38,20 @@
 ///
 /// The `Avx2` arm only runs if the CPU type is `Avx2`, and a value of that type exists,
 /// which proves that the CPU supports AVX2. So the arm can use AVX2 instructions.
-/// Likewise for the `Neon` arm. `C` is still generic in the arm, but a vector wraps
+/// Likewise for the `Neon` and `Simd128` arms. `C` is still generic in the arm, but a vector wraps
 /// the platform's SIMD type whatever `C` is, so the arm can pass `inner` to intrinsics.
 ///
 /// [`DynCpu::from`]: crate::cpu::DynCpu::from
 /// [`Avx2`]: crate::cpu::Avx2
 /// [`Neon`]: crate::cpu::Neon
+/// [`Simd128`]: crate::cpu::Simd128
 macro_rules! cpu_select {
     (
         $cpu:expr,
         {
             $(Avx2 => $avx2:block)?
             $(Neon => $neon:block)?
+            $(Simd128 => $simd128:block)?
             _ => $other:expr $(,)?
         }
     ) => {
@@ -59,6 +63,10 @@ macro_rules! cpu_select {
             $(
                 #[cfg(target_arch = "aarch64")]
                 $crate::DynCpu::Neon(_) => $neon
+            )?
+            $(
+                #[cfg(target_arch = "wasm32")]
+                $crate::DynCpu::Simd128(_) => $simd128
             )?
             _ => $other,
         }

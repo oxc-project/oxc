@@ -14,6 +14,8 @@ pub enum Cpu {
     Avx2,
     /// aarch64 with Neon
     Neon,
+    /// wasm32 with SIMD128
+    Simd128,
     /// No SIMD
     Generic,
 }
@@ -23,7 +25,7 @@ impl Cpu {
     ///
     /// The macros generate code for each feature set in this order,
     /// e.g. `#[cpu_multiversion]`'s entry points and the arms of its `match`.
-    pub const ALL: [Cpu; 3] = [Cpu::Avx2, Cpu::Neon, Cpu::Generic];
+    pub const ALL: [Cpu; 4] = [Cpu::Avx2, Cpu::Neon, Cpu::Simd128, Cpu::Generic];
 
     /// The feature set called `ident`, e.g. the `Avx2` in `#[cpu_version(Avx2)]`.
     pub fn from_ident(ident: &Ident) -> Option<Cpu> {
@@ -36,6 +38,7 @@ impl Cpu {
         match self {
             Cpu::Avx2 => "Avx2",
             Cpu::Neon => "Neon",
+            Cpu::Simd128 => "Simd128",
             Cpu::Generic => "Generic",
         }
     }
@@ -45,6 +48,7 @@ impl Cpu {
         match self {
             Cpu::Avx2 => "avx2",
             Cpu::Neon => "neon",
+            Cpu::Simd128 => "simd128",
             Cpu::Generic => "generic",
         }
     }
@@ -74,13 +78,15 @@ impl Cpu {
         match self {
             Cpu::Avx2 => quote!(not(target_arch = "x86_64")),
             Cpu::Neon => quote!(not(all(target_arch = "aarch64", target_feature = "neon"))),
+            Cpu::Simd128 => quote!(not(all(target_arch = "wasm32", target_feature = "simd128"))),
             Cpu::Generic => quote! {
                 any(
                     all(
                         target_arch = "x86_64",
                         target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
                     ),
-                    all(target_arch = "aarch64", target_feature = "neon")
+                    all(target_arch = "aarch64", target_feature = "neon"),
+                    all(target_arch = "wasm32", target_feature = "simd128")
                 )
             },
         }
@@ -97,6 +103,14 @@ impl Cpu {
             },
             Cpu::Neon => quote! {
                 #[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))]
+            },
+            // Only where SIMD128 is enabled for the whole crate: a wasm module which contains
+            // a SIMD instruction anywhere fails to load on an engine without SIMD support.
+            Cpu::Simd128 => quote! {
+                #[cfg_attr(
+                    all(target_arch = "wasm32", target_feature = "simd128"),
+                    target_feature(enable = "simd128")
+                )]
             },
             // Generic code has no target features of its own. This stops the MIR inliner
             // inlining a generic entry point into the function which calls it.

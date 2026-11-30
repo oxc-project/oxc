@@ -57,22 +57,6 @@ impl<'a> Document<'a> {
         let (elements, sorted_tailwind_classes) = self.into_elements_and_tailwind_classes();
         Printer::with_capacity(source_size_hint, options, &sorted_tailwind_classes).print(elements)
     }
-
-    /// Like [`Self::print`], but starts at the given indentation level.
-    ///
-    /// # Errors
-    /// Returns `PrintError` if the document contains invalid structure.
-    pub fn print_with_indent(
-        self,
-        source_size_hint: usize,
-        options: PrinterOptions,
-        indent: u16,
-    ) -> PrintResult<Printed> {
-        self.propagate_expand();
-        let (elements, sorted_tailwind_classes) = self.into_elements_and_tailwind_classes();
-        Printer::with_capacity(source_size_hint, options, &sorted_tailwind_classes)
-            .print_with_indent(elements, indent)
-    }
 }
 
 impl Document<'_> {

@@ -3,16 +3,17 @@
 //! The methods defined here are the ones which every CPU type has.
 //! Each method chooses its implementation depending on the CPU type, using [`cpu_select!`].
 //!
-//! [`avx2`] and [`neon`] modules add further methods which are exclusive to specific
-//! CPU feature sets, e.g. [`movemask`] on x86_64.
+//! [`avx2`], [`neon`] and [`simd128`] modules add further methods which are exclusive
+//! to specific CPU feature sets, e.g. [`movemask`] on x86_64 and wasm32.
 //!
-//! Neon registers are 128 bits, so on aarch64 a [`Vec256`] is a pair of registers,
-//! and most of its methods work on each half separately.
+//! Neon and SIMD128 registers are 128 bits, so on aarch64 and wasm32 a [`Vec256`] is a pair
+//! of registers, and most of its methods work on each half separately.
 //!
 //! The `!`, `&`, `|` and `^` operators for [`Vec256`] are implemented here too.
 //!
 //! [`avx2`]: super::avx2
 //! [`neon`]: super::neon
+//! [`simd128`]: super::simd128
 //! [`movemask`]: Vec256::movemask
 
 // These methods must be inlined to get the `target_feature`s of the functions calling them,
@@ -23,6 +24,8 @@ use std::ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXor, BitXorAssign, N
 
 #[cfg(target_arch = "aarch64")]
 use std::arch::aarch64::*;
+#[cfg(target_arch = "wasm32")]
+use std::arch::wasm32::*;
 #[cfg(target_arch = "x86_64")]
 use std::arch::{asm, x86_64::*};
 
@@ -39,7 +42,10 @@ use super::{
 /// `C` is zero-sized, so [`Vec256`] is the same size as the type it wraps.
 ///
 /// See comment on `Vec256Inner` explaining the `Vec256Storage` type.
-#[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(dead_code))]
+#[cfg_attr(
+    not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "wasm32")),
+    expect(dead_code)
+)]
 #[derive(Clone, Copy)]
 #[must_use]
 pub struct Vec256<C: CpuSimd> {
@@ -49,7 +55,7 @@ pub struct Vec256<C: CpuSimd> {
 
 /// The platform's SIMD type, which [`Vec256`] methods work with.
 ///
-/// [`__m256i`] on x86_64, and [`uint8x16x2_t`] on aarch64.
+/// [`__m256i`] on x86_64, [`uint8x16x2_t`] on aarch64, and a pair of [`v128`]s on wasm32.
 ///
 /// It doesn't depend on the CPU type, because only one CPU type's vectors can exist
 /// on each platform. See [`CpuSimd`].
@@ -68,12 +74,14 @@ pub struct Vec256<C: CpuSimd> {
 ///
 /// [`__m256i`]: https://doc.rust-lang.org/std/arch/x86_64/struct.__m256i.html
 /// [`uint8x16x2_t`]: https://doc.rust-lang.org/std/arch/aarch64/struct.uint8x16x2_t.html
+/// [`v128`]: https://doc.rust-lang.org/std/arch/wasm32/struct.v128.html
 /// [`Vec256Storage`]: super::CpuSimdPrivate::Vec256Storage
 /// [`vec256_storage`]: super::CpuSimdPrivate::vec256_storage
 /// [`vec256_inner`]: super::CpuSimdPrivate::vec256_inner
 pub(super) type Vec256Inner = cfg_select! {
     target_arch = "x86_64" => __m256i,
     target_arch = "aarch64" => uint8x16x2_t,
+    target_arch = "wasm32" => [v128; 2],
     _ => VecData256,
 };
 
@@ -85,8 +93,11 @@ impl<C: CpuSimd> Vec256<C> {
     /// Create a [`Vec256`] wrapping `inner`.
     ///
     /// Internal method only.
-    /// `pub(super)` so that the `avx2` and `neon` modules can use it.
-    #[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(dead_code))]
+    /// `pub(super)` so that the `avx2`, `neon` and `simd128` modules can use it.
+    #[cfg_attr(
+        not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "wasm32")),
+        expect(dead_code)
+    )]
     #[inline(always)]
     pub(super) fn new(inner: Vec256Inner, cpu: C) -> Self {
         Self { storage: C::vec256_storage(inner), cpu }
@@ -95,8 +106,11 @@ impl<C: CpuSimd> Vec256<C> {
     /// Get the platform's SIMD type which this [`Vec256`] wraps.
     ///
     /// Internal method only.
-    /// `pub(super)` so that the `avx2` and `neon` modules can use it.
-    #[cfg_attr(not(any(target_arch = "x86_64", target_arch = "aarch64")), expect(dead_code))]
+    /// `pub(super)` so that the `avx2`, `neon` and `simd128` modules can use it.
+    #[cfg_attr(
+        not(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "wasm32")),
+        expect(dead_code)
+    )]
     #[inline(always)]
     pub(super) fn inner(self) -> Vec256Inner {
         C::vec256_inner(self.storage)
@@ -182,6 +196,12 @@ impl<C: CpuSimd> Vec256<C> {
                 };
                 Self::new(inner, v.cpu())
             }
+            Simd128 => {
+                let u16s = u16x8_extend_low_u8x16(v.inner());
+                let low = u32x4_extend_low_u16x8(u16s);
+                let high = u32x4_extend_high_u16x8(u16s);
+                Self::new([low, high], v.cpu())
+            }
             _ => unused!(v)
         })
     }
@@ -207,7 +227,7 @@ impl<C: CpuSimd> Vec256<C> {
                 Self::new(unsafe { _mm256_load_si256(ptr) }, cpu)
             }
             _ => {
-                // Neon has no separate aligned load instruction,
+                // Neon and SIMD128 have no separate aligned load instruction,
                 // so this is the same as `load_unaligned`.
                 // SAFETY: Caller guarantees `ptr` is valid for reading 32 bytes.
                 unsafe { Self::load_unaligned(ptr, cpu) }
@@ -237,6 +257,15 @@ impl<C: CpuSimd> Vec256<C> {
                 // SAFETY: Caller guarantees `ptr` is valid for reading 32 bytes.
                 // `Neon` arm only runs if `cpu` is a `Neon`, so CPU supports Neon.
                 Self::new(unsafe { ptr.cast::<uint8x16x2_t>().read_unaligned() }, cpu)
+            }
+            Simd128 => {
+                #[expect(clippy::cast_ptr_alignment, reason = "intrinsic doesn't need alignment")]
+                let ptr = ptr.cast::<v128>();
+
+                // SAFETY: Caller guarantees `ptr` is valid for reading 32 bytes.
+                // `v128_load` has no alignment requirement.
+                // `Simd128` arm only runs if `cpu` is a `Simd128`, so CPU supports SIMD128.
+                Self::new(unsafe { [v128_load(ptr), v128_load(ptr.add(1))] }, cpu)
             }
             _ => unused!(ptr, cpu)
         })
@@ -279,7 +308,7 @@ impl<C: CpuSimd> Vec256<C> {
                 unsafe { _mm256_store_si256(ptr, self.inner()) }
             }
             _ => {
-                // Neon has no separate aligned store instruction,
+                // Neon and SIMD128 have no separate aligned store instruction,
                 // so this is the same as `store_unaligned`.
                 // SAFETY: Caller guarantees `ptr` is valid for writing 32 bytes.
                 unsafe { self.store_unaligned(ptr) }
@@ -308,6 +337,20 @@ impl<C: CpuSimd> Vec256<C> {
                 // but it's a function which the compiler has to instantiate and then inline.
                 // SAFETY: Caller guarantees `ptr` is valid for writing 32 bytes.
                 unsafe { ptr.cast::<uint8x16x2_t>().write_unaligned(self.inner()) }
+            }
+            Simd128 => {
+                #[expect(clippy::cast_ptr_alignment, reason = "intrinsic doesn't need alignment")]
+                let ptr = ptr.cast::<v128>();
+                let [low, high] = self.inner();
+
+                // SAFETY: Caller guarantees `ptr` is valid for writing 32 bytes.
+                // `v128_store` has no alignment requirement.
+                // `Simd128` arm only runs if `self` is a `Vec256<Simd128>`,
+                // so CPU supports SIMD128.
+                unsafe {
+                    v128_store(ptr, low);
+                    v128_store(ptr.add(1), high);
+                }
             }
             _ => unused!(self, ptr)
         });
@@ -681,6 +724,9 @@ impl<C: CpuSimd> Vec256<C> {
             Neon => {
                 Self::new(uint8x16x2_t(low.inner(), high.inner()), low.cpu())
             }
+            Simd128 => {
+                Self::new([low.inner(), high.inner()], low.cpu())
+            }
             _ => unused!(low, high)
         })
     }
@@ -701,6 +747,10 @@ impl<C: CpuSimd> Vec256<C> {
             }
             Neon => {
                 (Vec128::new(self.inner().0, self.cpu()), Vec128::new(self.inner().1, self.cpu()))
+            }
+            Simd128 => {
+                let [low, high] = self.inner();
+                (Vec128::new(low, self.cpu()), Vec128::new(high, self.cpu()))
             }
             _ => unused!(self)
         })

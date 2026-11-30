@@ -27,7 +27,8 @@ enum CpuParam {
     Impl,
     /// `cpu: DynCpu`: Run with each CPU feature set this CPU supports, as a `DynCpu`.
     Dyn,
-    /// `cpu: Avx2` or `cpu: Neon`: Run with that CPU feature set, if this CPU supports it.
+    /// `cpu: Avx2`, `cpu: Neon` or `cpu: Simd128`: Run with that CPU feature set,
+    /// if this CPU supports it.
     Simd(Cpu),
 }
 
@@ -134,7 +135,7 @@ pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
 fn cpu_param(sig: &Signature) -> Result<CpuParam> {
     let message = concat!(
         "a `#[test_cpus]` test takes one parameter: ",
-        "`cpu: impl Cpu`, `cpu: DynCpu`, `cpu: Avx2`, or `cpu: Neon`"
+        "`cpu: impl Cpu`, `cpu: DynCpu`, `cpu: Avx2`, `cpu: Neon`, or `cpu: Simd128`"
     );
 
     let mut params = sig.inputs.iter();
@@ -151,7 +152,7 @@ fn cpu_param(sig: &Signature) -> Result<CpuParam> {
             return Ok(CpuParam::Dyn);
         }
 
-        if let Some(cpu @ (Cpu::Avx2 | Cpu::Neon)) = Cpu::from_ident(name) {
+        if let Some(cpu @ (Cpu::Avx2 | Cpu::Neon | Cpu::Simd128)) = Cpu::from_ident(name) {
             return Ok(CpuParam::Simd(cpu));
         }
     }

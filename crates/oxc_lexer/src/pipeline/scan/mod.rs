@@ -28,7 +28,7 @@ pub(super) fn scan_block_comment(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => scan_block_comment_avx2(src, i, cpu),
         DynCpu::Neon(cpu) => scan_block_comment_neon(src, i, cpu),
-        DynCpu::Generic(_) => scan_block_comment_generic(src, i),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => scan_block_comment_generic(src, i),
     }
 }
 
@@ -40,6 +40,6 @@ pub(super) fn scan_line_comment(src: Source, i: usize, cpu: impl Cpu) -> (usize,
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => scan_line_comment_avx2(src, i, cpu),
         DynCpu::Neon(cpu) => scan_line_comment_neon(src, i, cpu),
-        DynCpu::Generic(_) => scan_line_comment_generic(src, i),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => scan_line_comment_generic(src, i),
     }
 }

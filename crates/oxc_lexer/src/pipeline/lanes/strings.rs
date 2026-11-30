@@ -279,7 +279,7 @@ fn short_needs_decode<const CR: bool>(window: &[u8; 32], len: usize, cpu: impl C
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => short_needs_decode_avx2::<CR>(window, len, cpu),
         DynCpu::Neon(cpu) => short_needs_decode_neon::<CR>(window, len, cpu),
-        DynCpu::Generic(_) => short_needs_decode_generic::<CR>(window, len),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => short_needs_decode_generic::<CR>(window, len),
     }
 }
 

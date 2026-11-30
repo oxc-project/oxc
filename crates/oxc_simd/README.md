@@ -3,7 +3,7 @@
 CPU feature sets, and SIMD vector types which work with them.
 
 - CPU feature sets:
-  - `Avx2`, `Neon` and `Generic`.
+  - `Avx2`, `Neon`, `Simd128` and `Generic`.
   - `DynCpu` which holds any of them.
   - `Cpu` trait which they all implement.
   - `BASELINE` const which is the most capable SIMD implementation statically known

@@ -691,7 +691,7 @@ pub(super) fn comma_group_is_multi(group: &[ComponentValue<'_>]) -> bool {
 /// a block comment between the group and its comma stays before the comma (`a /* c */, b`),
 /// a same-line `//` there rides past it (`a // c\n,` -> `a, // c`: the comma cannot follow a `//`),
 /// a same-line `//` right after it stays on its line (`a, // c`);
-/// own-line comments and anything past those lead the next group (the line-boundary invariant).
+/// own-line comments and anything past those lead the next group (FORMATTER_POLICY's best-effort "comment position kept").
 pub(super) fn write_group_comma(comma_start: Option<u32>, f: &mut CssFormatter<'_, '_>) {
     let Some(comma) = comma_start else {
         write!(f, ",");
@@ -730,7 +730,7 @@ enum LineCommentAs {
 }
 
 /// A `//` on the line of the comma just written (`a, // c`, `a, /* b */ // c`) stays on that line,
-/// the line-boundary invariant; the block comments glued before it on that line come along.
+/// FORMATTER_POLICY's best-effort "comment position kept"; the block comments glued before it on that line come along.
 /// Prettier's CSS moves them below as the next element's leading comments instead
 /// (its other printers keep them, and so do the other formatter crates), see DIVERGENCES.md#line-comment-after-comma.
 pub(super) fn flush_line_comment_after_comma(comma_start: u32, f: &mut CssFormatter<'_, '_>) {
@@ -795,7 +795,13 @@ fn flush_trailing_comments_while(
             write!(f, FormatLineCommentSuffix::new(comment).with_leading_space());
             return true;
         }
-        write!(f, [space(), FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)]);
+        // The break after it as written (`comments::breaks_after`): a glued comment ending its line keeps it
+        let block_after = if comments::breaks_after(comment, source) {
+            BlockCommentAfter::HardLine
+        } else {
+            BlockCommentAfter::None
+        };
+        write!(f, [space(), FormatCommentBeforeContent::new(comment, block_after)]);
         if comment.inline {
             return true;
         }
@@ -814,6 +820,12 @@ pub(super) fn write_comments_before_block(
 ) {
     flush_glued_comments(prelude_end, block_start, f);
     let own_line = f.context().comments().take_before(block_start);
+    // One inside the prelude is a missed claim there, printed after the tokens it preceded
+    debug_assert!(
+        own_line.iter().all(|c| c.span.start >= prelude_end),
+        "unclaimed prelude comment moved before the block: {:?}",
+        own_line.iter().map(|c| f.context().source_text().text_for(&c.span)).collect::<Vec<_>>()
+    );
     if own_line.is_empty() {
         return;
     }
@@ -923,7 +935,14 @@ pub(super) fn write_value_groups<'a>(
                             BlockCommentAfter::HardLine
                         };
                         write!(f, FormatCommentBeforeContent::new(comment, block_after));
-                        x = if !comment.inline && fits { x + 1 } else { 4 };
+                        x = if !comment.inline
+                            && fits
+                            && !comments::ends_source_line(comment, source)
+                        {
+                            x + 1
+                        } else {
+                            4
+                        };
                     }
                     write_comma_group(group_values, gctx, f);
                 }
@@ -958,19 +977,7 @@ pub(super) fn write_value_groups<'a>(
 }
 
 /// `true` when only whitespace including a newline precedes the comment.
-pub(super) fn comment_is_own_line(comment: comments::CssComment, source: SourceText<'_>) -> bool {
-    let bytes = source.as_bytes();
-    let mut i = comment.span.start as usize;
-    while i > 0 {
-        i -= 1;
-        match bytes[i] {
-            b'\n' | b'\r' => return true,
-            b' ' | b'\t' => {}
-            _ => return false,
-        }
-    }
-    true
-}
+pub(super) use comments::comment_is_own_line;
 
 /// Comments between the last element and its closing `)`.
 ///
@@ -1128,26 +1135,18 @@ pub(super) fn flush_trailing_value_comments(upper_bound: u32, f: &mut CssFormatt
     }
 }
 
-/// `!important`, normalized (`!  IMPORTANT` too), with a comment between `!` and the identifier kept there:
-/// `! /* c */ important` (DIVERGENCES.md#important-comment-run).
+/// `!important`, normalized (`!  IMPORTANT` too).
+/// It is a unit (FORMATTER_POLICY's unit rule): a comment between `!` and the keyword prints after it,
+/// as a comment trailing the value does (` /* c */` before the `;`, DIVERGENCES.md#important-comment-run).
 /// Comments BEFORE the `!` are the caller's (a trailing flush, or the value list's separator).
 pub(super) fn write_important_annotation(
     important: &ImportantAnnotation<'_>,
     f: &mut CssFormatter<'_, '_>,
 ) {
-    let ident_start = important.ident.span.start;
-    let has_inner_comment = f
-        .context()
-        .comments()
-        .peek()
-        .is_some_and(|c| c.span.start >= important.span.start && c.span.end <= ident_start);
-    if !has_inner_comment {
-        write!(f, "!important");
-        return;
+    write!(f, "!important");
+    if f.context().comments().peek().is_some_and(|c| c.span.start >= important.span.start) {
+        flush_trailing_value_comments(important.ident.span.start, f);
     }
-    write!(f, "!");
-    flush_trailing_value_comments(ident_start, f);
-    write!(f, [space(), "important"]);
 }
 
 /// A trailing `!important` (declaration, Less mixin call):
@@ -1156,9 +1155,20 @@ pub(super) fn write_trailing_important(
     important: &ImportantAnnotation<'_>,
     f: &mut CssFormatter<'_, '_>,
 ) {
-    flush_trailing_value_comments(important.span.start, f);
-    write!(f, space());
-    write_important_annotation(important, f);
+    if f.context().comments().peek().is_none_or(|c| c.span.end > important.span.start) {
+        write!(f, space());
+        write_important_annotation(important, f);
+        return;
+    }
+    // `!important` follows them: content, so their source line breaks hold (`BlockCommentAfter::Space`),
+    // one level in like a value's continuation
+    let content = format_with(move |f: &mut CssFormatter<'_, '_>| {
+        write!(f, space());
+        flush_value_comments(important.span.start, f);
+        write!(f, space());
+        write_important_annotation(important, f);
+    });
+    write!(f, indent(&content));
 }
 
 /// A value that is exactly one sass interpolation (`--p: #{fn(...)};`).
@@ -1288,8 +1298,9 @@ pub(super) fn write_comma_group<'a>(
                 for (j, v) in run.iter().enumerate() {
                     let sep =
                         (j > 0).then(|| separator_between(values, run_start + j, ctx, source));
+                    // `space()`, not text: a comment after it may break the line (`BlockCommentAfter::Space`)
                     if sep == Some(Separator::Space) {
-                        write!(f, " ");
+                        write!(f, space());
                     }
                     let is_word_continuation = sep == Some(Separator::Word);
                     // A comment inside the run stays where it is (`1px /* c */ / 2`), never past the next member;
@@ -1300,9 +1311,7 @@ pub(super) fn write_comma_group<'a>(
                             .peek()
                             .is_some_and(|c| c.span.end <= v.span().start)
                     {
-                        if sep != Some(Separator::Space) {
-                            write!(f, " ");
-                        }
+                        write!(f, space());
                         flush_value_comments(v.span().start, f);
                     }
                     // A word continuation or a glued number head prints raw, not normalized
@@ -1360,7 +1369,7 @@ pub(super) fn write_comma_group<'a>(
                             f.context().comments().take_before(comment.span.end);
                             write!(
                                 f,
-                                FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)
+                                FormatCommentBeforeContent::new(comment, BlockCommentAfter::Space)
                             );
                         }
                     });
@@ -1823,6 +1832,8 @@ pub(super) fn write_component_value<'a>(
             ) {
                 let name_span = to_span(kw.name.span());
                 write!(f, [text(source.text_for(&name_span)), ":", " "]);
+                // A comment after the `:` leads the value
+                flush_value_comments(kw.value.span().start, f);
                 write_component_value(&kw.value, ctx, f);
                 return;
             }
@@ -1837,6 +1848,7 @@ pub(super) fn write_component_value<'a>(
                     write!(f, [text(f.context().source_text().text_for(&name_span)), ":"]);
                 });
                 let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
+                    flush_value_comments(kw.value.span().start, f);
                     write_component_value(&kw.value, ctx, f);
                 });
                 filler.entry(&soft_line_break_or_space(), &key);
@@ -2088,8 +2100,9 @@ impl<'b, 'a> OpChunks<'b, 'a> {
                         write_parenthesized(&paren.operation, paren.span.end - 1, ctx, f);
                     }
                     OpPiece::Op { span, space_before } => {
+                        // `space()`, not text: a comment before the operator may break the line
                         if *space_before {
-                            write!(f, " ");
+                            write!(f, space());
                         }
                         write_text_with_leading_comments(to_span(*span), f);
                     }
@@ -2368,15 +2381,12 @@ pub(super) fn write_function<'a>(
                 // Anchor entry: lets the first comment's separator attach it
                 // to the last argument (a fill ignores the first separator).
                 filler.entry(&soft_line_break_or_space(), &format_with(|_| {}));
-                for &comment in tail {
-                    let entry = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-                        write!(
-                            f,
-                            FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)
-                        );
-                    });
-                    filler.entry(&soft_line_break_or_space(), &entry);
-                }
+                filler.entries(
+                    &soft_line_break_or_space(),
+                    tail.iter().copied().map(|comment| {
+                        FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)
+                    }),
+                );
                 filler.finish();
             });
             write!(f, [space(), indent(&inner)]);

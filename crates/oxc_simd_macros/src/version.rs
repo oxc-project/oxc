@@ -37,7 +37,8 @@ struct Proof {
 
 /// The expansion of `#[cpu_version(Avx2)]` on a function.
 ///
-/// `args` is the attribute's argument: `Avx2`, `Neon` or `Generic`. `item` is the function.
+/// `args` is the attribute's argument: `Avx2`, `Neon`, `Simd128` or `Generic`.
+/// `item` is the function.
 pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
     let cpu = parse_cpu(args)?;
     let func = Func::parse(item, Macro::Version)?;
@@ -177,7 +178,8 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
 /// The feature set in the macro's arguments, e.g. `Cpu::Avx2` for `#[cpu_version(Avx2)]`.
 fn parse_cpu(args: TokenStream) -> Result<Cpu> {
     let cpu = parse2::<Ident>(args.clone()).ok().and_then(|ident| Cpu::from_ident(&ident));
-    cpu.ok_or_else(|| Error::new_spanned(args, "`cpu_version` takes `Avx2`, `Neon` or `Generic`"))
+    let message = "`cpu_version` takes `Avx2`, `Neon`, `Simd128` or `Generic`";
+    cpu.ok_or_else(|| Error::new_spanned(args, message))
 }
 
 /// Find a parameter which proves that the CPU supports `cpu`'s feature set.
@@ -224,11 +226,11 @@ fn find_proof(func: &Func, cpu: Cpu) -> Result<Proof> {
 /// A `DynCpu` parameter is allowed. It's one type, so the function is still only compiled once,
 /// and it can pass the `DynCpu` on to code which picks an implementation at runtime.
 fn check_no_cpu_params(func: &Func) -> Result<()> {
-    const CPU_TYPES: [&str; 5] = ["Avx2", "Neon", "Generic", "Vec128", "Vec256"];
-
     let has_cpu_type = |ty: &Type| {
         is_impl_cpu(ty)
-            || type_name(ty).is_some_and(|(name, _)| CPU_TYPES.iter().any(|cpu_ty| name == cpu_ty))
+            || type_name(ty).is_some_and(|(name, _)| {
+                name == "Vec128" || name == "Vec256" || Cpu::from_ident(name).is_some()
+            })
     };
 
     match func.params.iter().find(|param| has_cpu_type(&param.ty)) {
