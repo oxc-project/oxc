@@ -4,10 +4,11 @@
 //!
 //! [`Vec128`] and [`Vec256`] wrap a platform's SIMD vector types and intrinsics in a safe API.
 //!
-//! They're generic over a CPU feature set `C` which implements [`CpuSimd`] ([`Avx2`] or [`Neon`]).
-//! The CPU feature set types ([`Avx2`] and [`Neon`]) can only be created when the CPU is proven
-//! to support these features. Vector types hold a `C: CpuSimd`, so a [`Vec128<Avx2>`]
-//! or [`Vec256<Avx2>`] can only be created on a system which supports AVX2. Ditto for Neon.
+//! They're generic over a CPU feature set `C` which implements [`CpuSimd`]
+//! ([`Avx2`], [`Neon`] or [`Simd128`]). The CPU feature set types can only be created when the CPU
+//! is proven to support these features. Vector types hold a `C: CpuSimd`, so a [`Vec128<Avx2>`]
+//! or [`Vec256<Avx2>`] can only be created on a system which supports AVX2.
+//! Ditto for Neon and SIMD128.
 //!
 //! # Methods
 //!
@@ -26,7 +27,7 @@
 //!
 //! - [`Vec128::shuffle_u8s`]:
 //!   - AVX2: Control byte with the top bit set gives 0, and otherwise only its low 4 bits count.
-//!   - Neon: Control byte of 16 or more gives 0.
+//!   - Neon and SIMD128: Control byte of 16 or more gives 0.
 //! - [`Vec256::shuffle_u8s`]:
 //!   - AVX2: 2 separate lookups in 16-entry tables, with a 32-byte control and 32-byte result.
 //!     Control bytes work the same as AVX2's [`Vec128::shuffle_u8s`].
@@ -34,7 +35,7 @@
 //!     Control byte of 32 or more gives 0.
 //! - [`Vec128::blend`] and [`Vec256::blend`]:
 //!   - AVX2: Selects whole bytes, using the top bit of each byte of `mask`.
-//!   - Neon: Selects each bit separately, using the same bit of `mask`.
+//!   - Neon and SIMD128: Selects each bit separately, using the same bit of `mask`.
 //!
 //! # Compilation
 //!
@@ -60,6 +61,8 @@
 //! `#[target_feature(enable = "neon")]` attribute, or be inlined into functions which do.
 //! The attribute is essential on x86_64 (AVX2), but less important on aarch64 (Neon),
 //! as every aarch64 target with `std` enables `neon` by default.
+//! SIMD128 is only used where it's enabled for the whole crate, so the attribute changes nothing
+//! on wasm32.
 //!
 //! `#[cpu_version]` and `#[cpu_multiversion]` macros can be used to ensure functions
 //! are annotated with the right `#[target_feature(...)]` attributes.
@@ -80,6 +83,7 @@
 //!
 //! [`Avx2`]: crate::cpu::Avx2
 //! [`Neon`]: crate::cpu::Neon
+//! [`Simd128`]: crate::cpu::Simd128
 //! [`movemask`]: Vec256::movemask
 //! [`shuffle_u32s`]: Vec256::shuffle_u32s
 //! [`shl_u8`]: Vec128::shl_u8
@@ -100,6 +104,7 @@ mod data;
 mod macros;
 mod neon;
 mod operand;
+mod simd128;
 mod vec128;
 mod vec256;
 
@@ -118,8 +123,8 @@ mod tests;
 /// So code for a feature set only runs for vectors of that feature set's type.
 ///
 /// On each platform, only one of the types which implement this trait can exist -
-/// [`Avx2`] on x86_64, and [`Neon`] on aarch64. The other is uninhabited.
-/// On other platforms, neither can exist.
+/// [`Avx2`] on x86_64, [`Neon`] on aarch64, and [`Simd128`] on wasm32. The others are uninhabited.
+/// On other platforms, none can exist.
 ///
 /// Vector types' size and alignment reflect their native underlying types (e.g. `__m256i`).
 /// e.g. on platforms other than x86_64, `Vec256<Avx2>` stores a stand-in with
@@ -132,6 +137,7 @@ mod tests;
 ///
 /// [`Avx2`]: crate::cpu::Avx2
 /// [`Neon`]: crate::cpu::Neon
+/// [`Simd128`]: crate::cpu::Simd128
 /// [`cpu_select!`]: macros::cpu_select
 #[expect(private_bounds)]
 pub trait CpuSimd: CpuSimdPrivate + Cpu {}
@@ -142,7 +148,8 @@ pub trait CpuSimd: CpuSimdPrivate + Cpu {}
 /// between it and the platform's SIMD type - all of which is private to this module.
 ///
 /// Conversion methods are no-ops. This conversion infrastructure is required just to ensure
-/// that [`Vec256<Avx2>`] and [`Vec256<Neon>`] always have the same layout, no matter what
+/// that [`Vec256<Avx2>`], [`Vec256<Neon>`] and [`Vec256<Simd128>`] always have the same layout,
+/// no matter what
 /// platform the code is compiled on. So e.g. structs containing them always show the correct
 /// size and alignment in IDEs, and assertions about the size and alignment of types work
 /// on any platform.
@@ -151,7 +158,8 @@ trait CpuSimdPrivate {
     ///
     /// On its own platform, it's the platform's SIMD type ([`Vec256Inner`]).
     /// On other platforms, it's a stand-in with the same size and alignment,
-    /// so a [`Vec256<Avx2>`] or [`Vec256<Neon>`] has the same layout on every platform.
+    /// so a [`Vec256<Avx2>`], [`Vec256<Neon>`] or [`Vec256<Simd128>`] has the same layout
+    /// on every platform.
     type Vec256Storage: Copy;
 
     /// Convert the platform's SIMD type to a [`Vec256Storage`].

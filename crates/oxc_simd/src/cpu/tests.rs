@@ -485,11 +485,18 @@ fn is_zero_neon(v: Vec128<Neon>) -> bool {
     v.is_zero()
 }
 
+#[cpu_version(Simd128)]
+#[inline]
+fn is_zero_simd128(v: Vec128<Simd128>) -> bool {
+    v.is_zero()
+}
+
 fn is_zero(cpu: impl Cpu) -> bool {
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => is_zero_avx2(Vec128::splat(0, cpu)),
         DynCpu::Neon(cpu) => is_zero_neon(Vec128::splat(0, cpu)),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => true,
+        DynCpu::Simd128(cpu) => is_zero_simd128(Vec128::splat(0, cpu)),
+        DynCpu::Generic(_) => true,
     }
 }
 
@@ -508,11 +515,19 @@ fn add_if_zero_neon(x: u32, v: Vec256<Neon>, y: u32) -> u32 {
     if v.into_halves().0.is_zero() { x + y } else { x }
 }
 
+#[cpu_version(Simd128)]
+#[expect(clippy::inline_always, reason = "tests an `#[inline(always)]` function")]
+#[inline(always)]
+fn add_if_zero_simd128(x: u32, v: Vec256<Simd128>, y: u32) -> u32 {
+    if v.is_zero() { x + y } else { x }
+}
+
 fn add_if_zero(x: u32, y: u32, cpu: impl Cpu) -> u32 {
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => add_if_zero_avx2(x, Vec256::splat(0, cpu), y),
         DynCpu::Neon(cpu) => add_if_zero_neon(x, Vec256::splat(0, cpu), y),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => x + y,
+        DynCpu::Simd128(cpu) => add_if_zero_simd128(x, Vec256::splat(0, cpu), y),
+        DynCpu::Generic(_) => x + y,
     }
 }
 
@@ -702,9 +717,10 @@ macro_rules! wrapped_tests {
             #[test]
             fn wrapped() {
                 // This module can see the CPU types' private fields. So where a SIMD feature set
-                // is enabled at compile time (Neon on aarch64, or AVX2 on x86_64), rustc knows that
-                // `Generic` and the other SIMD feature set are uninhabited, and for that SIMD
-                // feature set this always matches. `allow`, not `expect`, because it doesn't always.
+                // is enabled at compile time (Neon on aarch64, SIMD128 on wasm32, or AVX2 on
+                // x86_64), rustc knows that `Generic` and the other SIMD feature sets are
+                // uninhabited, and for that SIMD feature set this always matches.
+                // `allow`, not `expect`, because it doesn't always.
                 #[allow(irrefutable_let_patterns, clippy::allow_attributes)]
                 let DynCpu::$cpu(cpu) = DynCpu::detect() else { return };
 
@@ -735,6 +751,7 @@ macro_rules! wrapped_tests {
 
 wrapped_tests!(wrapped_avx2, Avx2);
 wrapped_tests!(wrapped_neon, Neon);
+wrapped_tests!(wrapped_simd128, Simd128);
 
 /// Takes a `DynCpu`, and passes it to code which picks an implementation at runtime.
 #[cpu_version(Generic)]
