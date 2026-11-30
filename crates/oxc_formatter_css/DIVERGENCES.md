@@ -1582,7 +1582,7 @@ A `$var` value the typed grammar cannot read therefore prints verbatim, like a r
 
 ## important-comment-run
 
-- Why: uniform-rule (same construct, same output: `!IMPORTANT`, which Prettier prints `!important`)
+- Why: uniform-rule (unit rule)
 - Pin: `tests/fixtures/format/css/important-comments.css`
 
 ```css
@@ -1594,8 +1594,8 @@ a {
 
 /* ours */
 a {
-  y: red ! /* a */ important;
-  v: red ! /* glued */ important;
+  y: red !important /* a */;
+  v: red !important /* glued */;
 }
 
 /* prettier */
@@ -1605,8 +1605,8 @@ a {
 }
 ```
 
-`!important` is normalized the same way whether or not a comment sits between `!` and the keyword:
-lowercase keyword, one space around the comment.
+`!important` is a unit (AGENTS.md "Comment placement"): a comment between `!` and the keyword prints after it,
+as a comment trailing the value does (` /* c */` before the `;`), and the keyword is lowercased as without a comment.
 Prettier normalizes only the plain shape (`raws.important` is replaced when it matches `\s*!\s*important`)
 and prints any other run verbatim, so a comment inside freezes the keyword's case and the glue.
 

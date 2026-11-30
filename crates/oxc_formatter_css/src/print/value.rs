@@ -1129,26 +1129,18 @@ pub(super) fn flush_trailing_value_comments(upper_bound: u32, f: &mut CssFormatt
     }
 }
 
-/// `!important`, normalized (`!  IMPORTANT` too), with a comment between `!` and the identifier kept there:
-/// `! /* c */ important` (DIVERGENCES.md#important-comment-run).
+/// `!important`, normalized (`!  IMPORTANT` too).
+/// It is a unit (FORMATTER_POLICY's unit rule): a comment between `!` and the keyword prints after it,
+/// as a comment trailing the value does (` /* c */` before the `;`, DIVERGENCES.md#important-comment-run).
 /// Comments BEFORE the `!` are the caller's (a trailing flush, or the value list's separator).
 pub(super) fn write_important_annotation(
     important: &ImportantAnnotation<'_>,
     f: &mut CssFormatter<'_, '_>,
 ) {
-    let ident_start = important.ident.span.start;
-    let has_inner_comment = f
-        .context()
-        .comments()
-        .peek()
-        .is_some_and(|c| c.span.start >= important.span.start && c.span.end <= ident_start);
-    if !has_inner_comment {
-        write!(f, "!important");
-        return;
+    write!(f, "!important");
+    if f.context().comments().peek().is_some_and(|c| c.span.start >= important.span.start) {
+        flush_trailing_value_comments(important.ident.span.start, f);
     }
-    write!(f, "!");
-    flush_trailing_value_comments(ident_start, f);
-    write!(f, [space(), "important"]);
 }
 
 /// A trailing `!important` (declaration, Less mixin call):

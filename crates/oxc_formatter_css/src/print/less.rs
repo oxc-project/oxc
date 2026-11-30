@@ -190,6 +190,8 @@ pub(super) fn write_less_mixin_call_statement<'a>(
     if let Some(important) = &call.important {
         value::write_trailing_important(important, f);
     }
+    // A comment before the `;` is outside the call's span: unclaimed, the statement would drop it
+    write_terminator_tail_comments(span.end, f);
 }
 
 /// `.mixin(args) !important` in VALUE / namespace-callee position only
