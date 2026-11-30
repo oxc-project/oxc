@@ -345,6 +345,11 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///         // ...
 ///     }
 ///
+///     // `Avx2` is uninhabited except on x86_64. See below.
+///     #[cfg(not(target_arch = "x86_64"))]
+///     unreachable!();
+///
+///     #[allow(unreachable_code)]
 ///     let _: ::oxc_simd::Avx2 = cpu;
 ///
 ///     // SAFETY: The check above shows this parameter is a type which guarantees
@@ -352,6 +357,18 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///     unsafe { __impl::<N>(arr, cpu) }
 /// }
 /// ```
+///
+/// Where the proof's type is uninhabited, the wrapper starts with `unreachable!()`, like
+/// [`cpu_multiversion`]'s entry points, and for the same reason: otherwise `__impl` is part of
+/// the call graph, and changes how rustc's MIR inliner treats the code which calls the wrapper,
+/// even though it can never run. Without it, adding a SIMD128 version of a function which many
+/// AVX2 functions inline changed their x86_64 code.
+///
+/// rustc only reports the first unreachable statement after it, so that statement (the `let _`)
+/// has `#[allow(unreachable_code)]`. The lint still covers `__impl`, which holds the original body.
+///
+/// `unsafe fn` and `#[inline(always)]` versions aren't wrapped, and get no `unreachable!()`:
+/// their parameters are used in the original body, which rustc would then report as unused.
 ///
 /// The `let _` is required for soundness. The macro only sees the type's name, so it can't tell
 /// that a parameter's type `Avx2` is really `::oxc_simd::Avx2`. It might be a type alias or

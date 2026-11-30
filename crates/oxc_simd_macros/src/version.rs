@@ -79,6 +79,10 @@ pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
 ///     // ... original function body ...
 /// }
 /// ```
+///
+/// It gets no `unreachable!()` where `cpu`'s type is uninhabited, unlike a wrapped function.
+/// Its parameters are used in the original body, so after `unreachable!()` rustc would report
+/// them as unused, and the lint can't be allowed for them without allowing it for the body too.
 fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
     // Everything but the body
     let mut head = func.original.clone().into_iter().collect::<Vec<_>>();
@@ -110,6 +114,10 @@ fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
 ///         // ... original function body ...
 ///     }
 ///
+///     #[cfg(not(target_arch = "x86_64"))]
+///     unreachable!();
+///
+///     #[allow(unreachable_code)]
 ///     let _: ::oxc_simd::Avx2 = cpu;
 ///
 ///     unsafe { __impl::<N, T>(arr, cpu) }
@@ -145,9 +153,13 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
     let impl_path = func.generated_path("impl");
     let turbofish = func.turbofish();
     let args = func.args();
+    let guard = guard(cpu);
     let checked_call = quote! {
+        #guard
+
         // `find_proof` only matched the type's name.
         // This fails to compile if it's not the real type.
+        #[allow(unreachable_code)]
         let _: #proof_ty = #proof_param_name;
 
         // SAFETY: The check above shows this parameter is a type which guarantees
@@ -172,6 +184,22 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
                 #checked_call
             }
         }
+    }
+}
+
+/// `unreachable!()` where `cpu`'s type is uninhabited, at the start of a wrapper's body.
+///
+/// The wrapper can never be called there. Without this, `__impl` would be part of the call graph,
+/// and change how rustc's MIR inliner treats the code which calls the wrapper, as for
+/// `cpu_multiversion`'s entry points.
+///
+/// Only the first unreachable statement after it gets a lint, so the statement which follows
+/// has `#[allow(unreachable_code)]`, and the lint still covers `__impl`, the original body.
+fn guard(cpu: Cpu) -> TokenStream {
+    let uninhabited_cfg = cpu.uninhabited_cfg();
+    quote! {
+        #[cfg(#uninhabited_cfg)]
+        unreachable!();
     }
 }
 
