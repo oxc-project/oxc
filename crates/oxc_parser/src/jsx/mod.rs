@@ -628,6 +628,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(always)] // A piece of `parse_jsx_identifier`, not a call from it.
     fn bump_jsx_identifier(&mut self) -> (Span, &'a str, bool) {
         debug_assert!(self.at(Kind::Ident) || self.cur_kind().is_any_keyword());
+        // Re-lexing a dashed name replaces the token, so read its escaped flag first
         let escaped = self.cur_token().escaped();
         // Currently at a valid normal Ident or Keyword, keep on lexing for `-` in `<component-name />`
         let contains_dash = self.continue_lex_jsx_identifier();
