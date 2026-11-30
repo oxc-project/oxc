@@ -58,6 +58,15 @@ pub struct ParserState<'a> {
     /// Keyed by the expression start and consumed when checked.
     pub trailing_commas: FxHashMap<u32, Span>,
 
+    /// Array, object and assignment expressions directly inside parentheses, which
+    /// `preserve_parens: false` omits from the AST. Keyed by the expression start.
+    /// Used for error reporting when covering a nested assignment target,
+    /// as in `[([])] = x` and `[(a = b)] = x`.
+    ///
+    /// The span is what `preserve_parens` reports: the innermost parentheses around an array or
+    /// object, or the assignment itself.
+    pub parenthesized_targets: FxHashMap<u32, Span>,
+
     /// Checkpoints of the top-level statements from the first with an `await` identifier on,
     /// when `sourceType` is `unambiguous` and no module syntax has been found yet.
     ///
@@ -82,6 +91,7 @@ impl<'a> ParserState<'a> {
             type_argument_lookahead: None,
             cover_initialized_name: FxHashMap::default(),
             trailing_commas: FxHashMap::default(),
+            parenthesized_targets: FxHashMap::default(),
             statement_checkpoints: Vec::new(),
             encountered_await_identifier: false,
         }

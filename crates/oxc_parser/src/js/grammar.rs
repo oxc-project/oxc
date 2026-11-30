@@ -3,7 +3,7 @@
 
 use oxc_allocator::{ArenaBox, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use super::cover::{Cover, CoverCheck, CoverElement};
 use crate::{ParserConfig as Config, ParserImpl, diagnostics};
@@ -131,7 +131,10 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         ) {
                             p.error(diagnostics::invalid_rest_assignment_target(argument.span()));
                         }
-                        let target = AssignmentTarget::cover(argument, p);
+                        let target = match p.parenthesized_target(&argument) {
+                            Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
+                            None => AssignmentTarget::cover(argument, p),
+                        };
                         rest = Some(AssignmentTargetRest::boxed(span, target, p));
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
@@ -151,6 +154,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
 
 impl<'a, C: Config> CoverGrammar<'a, Expression<'a>, C> for AssignmentTargetMaybeDefault<'a> {
     fn cover(expr: Expression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
+        if let Some(span) = p.parenthesized_target(&expr) {
+            return p.fatal_error(diagnostics::invalid_assignment(span));
+        }
         match expr {
             Expression::AssignmentExpression(assignment_expr) => {
                 if assignment_expr.operator != AssignmentOperator::Assign {
@@ -219,7 +225,10 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
                         }
-                        let target = AssignmentTarget::cover(argument, p);
+                        let target = match p.parenthesized_target(&argument) {
+                            Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
+                            None => AssignmentTarget::cover(argument, p),
+                        };
                         rest = Some(AssignmentTargetRest::boxed(span, target, p));
                     } else {
                         return p.fatal_error(diagnostics::spread_last_element(spread.span));
@@ -264,6 +273,13 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectProperty<'a>, C> for AssignmentTarget
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
+    /// The span to report if `expr` is an array, object or assignment directly inside
+    /// parentheses that were not kept as a `ParenthesizedExpression`.
+    /// Such an expression cannot be a nested assignment target.
+    fn parenthesized_target(&self, expr: &Expression<'a>) -> Option<Span> {
+        self.state.parenthesized_targets.get(&expr.span().start).copied()
+    }
+
     // `ObjectLiteral`, `ArrayLiteral` and `IdentifierReference` cover the matching binding
     // patterns. A conversion must only be given an expression that passed its check.
 

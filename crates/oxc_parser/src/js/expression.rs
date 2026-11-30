@@ -2027,7 +2027,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if let Some(span) = left_parenthesized_span {
             //  `({}) = x;`, `([]) = x;`
             if matches!(lhs, Expression::ObjectExpression(_) | Expression::ArrayExpression(_)) {
-                self.error(diagnostics::invalid_assignment(span));
+                return self.fatal_error(diagnostics::invalid_assignment(span));
             }
         }
         // A destructuring pattern target is only valid with `=`, not a compound operator.

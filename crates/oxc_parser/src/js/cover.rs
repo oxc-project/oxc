@@ -805,6 +805,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.options.preserve_parens {
             Expression::new_parenthesized_expression(self.end_span(start), expression, self)
         } else {
+            let target_span = match &expression {
+                Expression::ArrayExpression(_) | Expression::ObjectExpression(_) => {
+                    Some(self.end_span(start))
+                }
+                Expression::AssignmentExpression(assignment) => Some(assignment.span),
+                _ => None,
+            };
+            if let Some(span) = target_span {
+                self.state.parenthesized_targets.entry(expression.span().start).or_insert(span);
+            }
             expression
         }
     }
