@@ -102,7 +102,8 @@ MUST (a violation is a bug even where Prettier disagrees: fixed once found, or l
   - Semantics: neither moving a comment nor keeping its place changes the code's meaning (e.g. a JS cast `/** @type {T} */ (x)` binds to the parens after it; a break after `return` changes what it returns)
   - The next node: a suppression comment, `/*#__PURE__*/`, `istanbul ignore next`, ...
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
-    moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`)
+    moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`);
+    a line starting inside a unit binds nothing (the unit rule below)
   - Best effort instead: a directive bound to its own line (`-line`, `NOLINT`, ...; a `-next-line` variant covers it),
     and any binding this list does not name (range directives, file pragmas, ...) unless a crate's AGENTS.md names it
 - A suppression comment (`prettier-ignore` / `oxfmt-ignore`) targets what follows it, which prints as written
@@ -113,8 +114,8 @@ Best effort, the comment's position: it stays on its source side of every token,
 
 - A site keeps it where it can do so predictably, never at a MUST's expense
 - Every placement is one of two, which keeps it explainable:
-  - Ours, placed by the rules below (the position kept, or the separator and opener rules): a difference from Prettier is a divergence under (3),
-    `uniform-rule (comment position kept)`, or `uniform-rule (opener rule)` for the opener rule
+  - Ours, placed by the rules below (the position kept, or the separator, opener and unit rules): a difference from Prettier is a divergence under (3),
+    `uniform-rule (comment position kept)`, or the rule's name (`uniform-rule (opener rule)`, `uniform-rule (unit rule)`)
   - Prettier's: a site not keeping it prints what Prettier prints, which is neither a violation nor an issue;
     where Prettier's placement breaks a MUST, the site places it otherwise, a divergence under (1) or (2)
 - A site keeping the position is never changed to Prettier's, recorded or not (many JS sites are not): record it instead
@@ -136,6 +137,10 @@ Best effort, the comment's position: it stays on its source side of every token,
     - A same-line comment right after an opening delimiter (`{ // c`, `( # c`, `[ // c`) is the body's first leading comment and moves to its own line;
     - A `-line` directive there loses its target (`-next-line` variants do not)
     - Applies to every opener uniformly; where Prettier's attachment does something else for a particular opener, that is an artifact to pin as a divergence, not a table to extend
+  - The unit rule: a construct read as one value and never broken inside (e.g. a GraphQL type `[String!]!`)
+    prints a comment inside it after the whole unit, a same-line one on that line, an own-line one on a line of its own
+    - Each crate's AGENTS.md lists its units; a construct is not a unit unless listed there
+    - No tool binds a comment to a line starting mid-unit (tools report at a node's start), so the move keeps every MUST
 - Compat tables record measured Prettier behavior that is not derivable from principle: extend them by measuring Prettier, never by analogy, and pin every entry in a fixture
 
 Per-language translations (which tokens are terminators, the compat tables, cursor bounds disciplines) live in each crate's AGENTS.md.
