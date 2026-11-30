@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 204/204 (100.00%)
-Positive Passed: 204/204 (100.00%)
-Negative Passed: 348/348 (100.00%)
+AST Parsed     : 205/205 (100.00%)
+Positive Passed: 205/205 (100.00%)
+Negative Passed: 350/350 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1799,6 +1799,18 @@ Negative Passed: 348/348 (100.00%)
    ╭─[misc/fail/infer-reserved-type-name.ts:1:29]
  1 │ type T<X> = X extends infer string ? string : never;
    ·                             ──────
+   ╰────
+
+  × Invalid Character ``
+   ╭─[misc/fail/irregular-whitespace-nel.js:1:4]
+ 1 │ varx;
+   ·    ─
+   ╰────
+
+  × Invalid Character `​`
+   ╭─[misc/fail/irregular-whitespace-zwsp.js:1:4]
+ 1 │ var​x;
+   ·    ─
    ╰────
 
   × TS(8009): The 'abstract' modifier can only be used in TypeScript files.
