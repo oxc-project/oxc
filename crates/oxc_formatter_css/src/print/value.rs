@@ -2368,15 +2368,12 @@ pub(super) fn write_function<'a>(
                 // Anchor entry: lets the first comment's separator attach it
                 // to the last argument (a fill ignores the first separator).
                 filler.entry(&soft_line_break_or_space(), &format_with(|_| {}));
-                for &comment in tail {
-                    let entry = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-                        write!(
-                            f,
-                            FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)
-                        );
-                    });
-                    filler.entry(&soft_line_break_or_space(), &entry);
-                }
+                filler.entries(
+                    &soft_line_break_or_space(),
+                    tail.iter().copied().map(|comment| {
+                        FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)
+                    }),
+                );
                 filler.finish();
             });
             write!(f, [space(), indent(&inner)]);

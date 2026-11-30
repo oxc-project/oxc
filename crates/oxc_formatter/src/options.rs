@@ -349,10 +349,6 @@ pub enum TrailingCommas {
 }
 
 impl TrailingCommas {
-    pub const fn is_es5(self) -> bool {
-        matches!(self, TrailingCommas::Es5)
-    }
-
     pub const fn is_all(self) -> bool {
         matches!(self, TrailingCommas::All)
     }
@@ -397,10 +393,6 @@ pub enum Semicolons {
 impl Semicolons {
     pub const fn is_as_needed(self) -> bool {
         matches!(self, Self::AsNeeded)
-    }
-
-    pub const fn is_always(self) -> bool {
-        matches!(self, Self::Always)
     }
 }
 

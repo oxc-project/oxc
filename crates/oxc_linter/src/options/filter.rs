@@ -30,11 +30,6 @@ impl LintFilter {
     }
 
     #[must_use]
-    pub fn allow<F: Into<LintFilterKind>>(kind: F) -> Self {
-        Self { severity: AllowWarnDeny::Allow, kind: kind.into() }
-    }
-
-    #[must_use]
     pub fn warn<F: Into<LintFilterKind>>(kind: F) -> Self {
         Self { severity: AllowWarnDeny::Warn, kind: kind.into() }
     }

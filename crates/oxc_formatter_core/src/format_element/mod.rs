@@ -121,12 +121,6 @@ pub enum LineMode {
 }
 
 impl LineMode {
-    /// Exactly [Self::Hard], excludes [Self::HardWithoutExpand];
-    /// ask [Self::will_break] for "does this always print a newline".
-    pub const fn is_hard(self) -> bool {
-        matches!(self, LineMode::Hard)
-    }
-
     /// The line always prints as a line break, regardless of print mode.
     pub const fn will_break(self) -> bool {
         matches!(

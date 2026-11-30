@@ -88,25 +88,10 @@ impl<'a> Printer<'a> {
     /// # Errors
     ///
     /// Returns a [`PrintError`] if the document contains invalid or unbalanced elements.
-    pub fn print(self, document: &'a [FormatElement<'a>]) -> PrintResult<Printed> {
-        self.print_with_indent(document, 0)
-    }
-
-    /// Prints the passed in element as well as all its content,
-    /// starting at the specified indentation level
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`PrintError`] if the document contains invalid or unbalanced elements.
-    pub fn print_with_indent(
-        mut self,
-        document: &'a [FormatElement<'a>],
-        indent: u16,
-    ) -> PrintResult<Printed> {
+    pub fn print(mut self, document: &'a [FormatElement<'a>]) -> PrintResult<Printed> {
         let mut stack = PrintCallStack::new(PrintElementArgs::new());
         let mut queue: PrintQueue<'a> = PrintQueue::new(document);
-        let mut indent_stack =
-            PrintIndentStack::new(Indention { level: indent, ..Indention::default() });
+        let mut indent_stack = PrintIndentStack::new(Indention::default());
 
         while let Some(element) = queue.pop() {
             self.print_element(&mut stack, &mut indent_stack, &mut queue, element)?;
