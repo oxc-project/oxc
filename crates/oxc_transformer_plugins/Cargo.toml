@@ -48,4 +48,3 @@ oxc_semantic = { workspace = true }
 oxc_sourcemap = { workspace = true }
 oxc_tasks_common = { workspace = true }
 oxc_transformer = { workspace = true }
-
