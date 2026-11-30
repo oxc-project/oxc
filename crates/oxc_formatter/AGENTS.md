@@ -329,6 +329,7 @@ Meant to be fixed, deferred (FORMATTER_POLICY "Fixing").
 - In a class without a name, an own-line comment right after `extends` is flushed past the whole statement, not a fixpoint (`should_group` sees no span before the superclass).
   The class head claims every comment before the superclass as the name's trailing ones; the fix bounds that at the keyword
   and breaks + indents after it, as after `=` (Prettier prints that for an `implements` after an `extends`)
+- An own-line block comment before a conditional's `?` (`cond` + break + `/* c */` + break + `? a : b`) prints after the `?` with the consequent on the next line, then joins on a second pass: not a fixpoint (Prettier too)
 - A trailing comment in a short JSX arrow body's parens (`x = (a) => (<div /> /* c */)`) or a `;`-less return argument whose parenthesized binary fits flat
   settles only on the second pass, not a fixpoint (shared with upstream): whether the parens survive is a group-fit decision, unknown when the content end is chosen (DIVERGENCES.md#paren-comment-fixpoint)
 
