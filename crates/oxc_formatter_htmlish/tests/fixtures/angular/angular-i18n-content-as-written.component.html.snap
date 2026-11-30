@@ -10,6 +10,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <p i18n-title title="a">  not   a   message </p>
 <span>{count, plural, =0 {none} other {many}}</span>
 <p i18n-title title="  a   {{ b }}  " i18n="A description longer than the line, which Prettier fills over lines of its own">x</p>
+<span class="note" i18n [hidden]="false">The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span i18n (click)="toggle()">The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span class="note" i18n [hidden]="false">Hello world.</span>
 
 ==================== Output ====================
 ------------------
@@ -33,6 +36,11 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   title="  a   {{ b }}  "
   i18n="A description longer than the line, which Prettier fills over lines of its own"
 >x</p>
+<span class="note" i18n [hidden]="false"
+  >The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span i18n (click)="toggle()"
+  >The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span class="note" i18n [hidden]="false">Hello world.</span>
 
 -------------------
 { printWidth: 100 }
@@ -55,5 +63,10 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   title="  a   {{ b }}  "
   i18n="A description longer than the line, which Prettier fills over lines of its own"
 >x</p>
+<span class="note" i18n [hidden]="false"
+  >The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span i18n (click)="toggle()"
+  >The quick brown fox jumps over the lazy dog, then runs back into the forest before sunset.</span>
+<span class="note" i18n [hidden]="false">Hello world.</span>
 
 ===================== End =====================

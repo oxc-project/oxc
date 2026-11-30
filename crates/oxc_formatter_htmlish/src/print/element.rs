@@ -45,7 +45,7 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         match formatted {
             Some(ir) if ir.is_empty() => {}
             Some(ir) => write!(f, [hard_line_break(), format_ir(ir), hard_line_break()]),
-            None => write!(f, text(content)),
+            None => write_preserved_content(t, id, content, f),
         }
         write_closing_tag(t, id, f);
         return;
@@ -216,6 +216,34 @@ fn node_content<'a>(t: &'a Tree<'a>, id: NodeId) -> &'a str {
         end -= closing_end_marker(t, item.last_child.expect("borrowed by the last child")).len();
     }
     &t.source()[start..end]
+}
+
+/// A tag's content as written, its borrowed `>` before it on the line it breaks to, indented:
+/// the content's first word's own `>` breaks the same way (`line_before` below).
+/// The break sits outside the content, which an `i18n` message's ID hashes as written.
+/// Glued into the content instead, the `>` leaves no line break after the start tag,
+/// so a group inside it — a binding's value, `write_quoted`'s — whose line overflows breaks
+/// within the value, its `fits` running past the quote to the end of the unbreakable content.
+fn write_preserved_content<'a>(
+    t: &'a Tree<'a>,
+    id: NodeId,
+    content: &'a str,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    let marker = opening_end_marker(t, id);
+    // The marker stays glued where the content starts the line itself:
+    // a self-closing `/>` the source wrote (DIVERGENCES.md#pre-content-without-end-tag),
+    // or whitespace of a `pre` body it swallowed
+    let glued = t[id].self_closing
+        || content
+            .get(marker.len()..)
+            .is_none_or(|rest| rest.starts_with(|c: char| c.is_ascii_whitespace()));
+    if !opening_end_borrowed(t, id) || glued {
+        write!(f, text(content));
+        return;
+    }
+    let content = &content[marker.len()..];
+    write!(f, indent(&format_with(|f| write!(f, [soft_line_break(), marker, text(content)]))));
 }
 
 /// Called only for a node with children, as is `force_break_content`.
