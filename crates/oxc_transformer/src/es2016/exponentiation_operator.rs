@@ -34,10 +34,10 @@
 
 use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
-use oxc_semantic::ReferenceFlags;
+use oxc_semantic::{IsGlobalReference, ReferenceFlags};
 use oxc_span::{SPAN, Span};
 use oxc_str::static_ident;
-use oxc_syntax::operator::{AssignmentOperator, BinaryOperator};
+use oxc_syntax::operator::{AssignmentOperator, BinaryOperator, UnaryOperator};
 use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 
 use crate::{
@@ -56,14 +56,15 @@ impl ExponentiationOperator<'_> {
 }
 
 impl<'a> Traverse<'a, TransformState<'a>> for ExponentiationOperator<'a> {
-    // Note: Do not transform to `Math.pow` with BigInt arguments - that's a runtime error
+    // Note: Do not transform to `Math.pow` with BigInt arguments - that's a runtime error.
+    // Only operands that are statically known to be BigInts are detected.
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         match expr {
             // `left ** right`
             Expression::BinaryExpression(binary_expr) => {
                 if binary_expr.operator != BinaryOperator::Exponential
-                    || binary_expr.left.is_big_int_literal()
-                    || binary_expr.right.is_big_int_literal()
+                    || Self::is_big_int_expression(&binary_expr.left, ctx)
+                    || Self::is_big_int_expression(&binary_expr.right, ctx)
                 {
                     return;
                 }
@@ -73,7 +74,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExponentiationOperator<'a> {
             // `left **= right`
             Expression::AssignmentExpression(assign_expr) => {
                 if assign_expr.operator != AssignmentOperator::Exponential
-                    || assign_expr.right.is_big_int_literal()
+                    || Self::is_big_int_expression(&assign_expr.right, ctx)
                 {
                     return;
                 }
@@ -108,6 +109,24 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExponentiationOperator<'a> {
 }
 
 impl<'a> ExponentiationOperator<'a> {
+    /// Returns `true` if `expr` always evaluates to a BigInt (or throws):
+    /// a BigInt literal, a call to the global `BigInt`, or `-` / `~` applied to one of those.
+    fn is_big_int_expression(expr: &Expression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        match expr.without_parentheses() {
+            Expression::BigIntLiteral(_) => true,
+            Expression::CallExpression(call) => {
+                !call.optional
+                    && matches!(&call.callee, Expression::Identifier(ident)
+                        if ident.name == "BigInt" && ident.is_global_reference(ctx.scoping()))
+            }
+            Expression::UnaryExpression(unary) => {
+                matches!(unary.operator, UnaryOperator::UnaryNegation | UnaryOperator::BitwiseNot)
+                    && Self::is_big_int_expression(&unary.argument, ctx)
+            }
+            _ => false,
+        }
+    }
+
     fn needs_parameter_scope(assignment: &AssignmentExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
         let in_parameters = ctx.ancestors().find_map(|ancestor| match ancestor {
             Ancestor::FormalParametersItems(_) | Ancestor::FormalParametersRest(_) => Some(true),
