@@ -5982,15 +5982,22 @@ Negative Passed: 348/348 (100.00%)
 
   × Unexpected flag é in regular expression literal
    ╭─[misc/fail/regex-non-ascii-flag.js:1:4]
- 1 │ /a/ég;
+ 1 │ /a/é·g;
    ·    ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected flag · in regular expression literal
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:6]
+ 1 │ /a/é·g;
+   ·     ─
    ╰────
   help: The allowed flags are `gimsuydv`
 
   × Unexpected token
    ╭─[misc/fail/regex-non-ascii-flag.js:1:1]
- 1 │ /a/ég;
-   · ─────
+ 1 │ /a/é·g;
+   · ──────
    ╰────
 
   × Invalid regular expression: Duplicated capturing group names
