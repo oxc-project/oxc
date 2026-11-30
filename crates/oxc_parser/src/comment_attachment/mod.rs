@@ -11,16 +11,18 @@
 //! * If neither is, the comment is dangling on the containing node.
 //!
 //! Annotation comments (`@__PURE__` and `#__NO_SIDE_EFFECTS__`) instead lead the call or function
-//! they apply to. They are assigned while parsing, when they are applied, and unassigned if that
-//! node is discarded, as when the parser rewinds.
+//! they apply to.
+//!
+//! Leading comments in delimited lists, object property values, and computed member expressions
+//! are assigned during parsing when their owner follows directly from the preceding delimiter.
+//! These produce the same result as the general rules.
 //!
 //! Lists without separators (statements, class elements and switch cases) keep a
 //! [`ListComments`]. When an element is complete, comments between the previous element and it
 //! lead it or trail the previous element. Comments inside it which no nested node took are
 //! assigned by walking the element. The walk only descends into children containing unassigned
 //! comments. Checking whether there is any such comment is a single comparison with the number of
-//! comments lexed, so elements without comments around them cost almost nothing. Comments after
-//! the last element, before the closing `}` or the end of the source, trail it.
+//! comments lexed, so elements without comments around them cost almost nothing.
 //!
 //! Some comments are left for the walk of the enclosing list element, or for a walk of Program
 //! after parsing if there is none:
@@ -29,6 +31,8 @@
 //!   `export`.
 //! * Comments before an empty class element `;`, which is not a node.
 //! * Comments lexed before a rewind.
+//! * Annotation comments after a delimiter which were not applied to the following node, e.g.
+//!   `f(a, /* @__PURE__ */ b)`. Applied annotations lead the node they apply to instead.
 //! * Comments not inside any list element.
 //!
 //! A comment whose owner is [`NodeId::ROOT`] is unassigned until parsing finishes. Program is the
@@ -364,6 +368,95 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
+    /// Parse a node which follows a token without a node of its own, such as an opening bracket
+    /// or a separator. Comments after that token lead the node.
+    ///
+    /// ```text
+    /// f(/* x */ g(a))
+    ///   |       ^   ^
+    ///   |       g   end of g(a)
+    ///   save gap -> parse g(a) -> attach /* x */ to the completed call
+    /// ```
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn parse_after_delimiter<T: GetSpan + GetNodeId>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        if self.cur_token().follows_comment() {
+            self.parse_after_delimiter_cold(parse)
+        } else {
+            parse(self)
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn parse_after_delimiter_cold<T: GetSpan + GetNodeId>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let start = self.lexer.trivia_builder.token_comments_start as usize;
+        let end = self.lexer.trivia_builder.comments.len();
+        debug_assert_eq!(start, self.leading_comments_start() as usize);
+        self.parse_with_leading_comments(start..end, parse)
+    }
+
+    /// Parse an element in a delimited list when comments precede the current token.
+    ///
+    /// Comments after the opening delimiter all lead the element. Comments after a separator may
+    /// begin with a same-line trailing prefix that belongs to the preceding element, which is
+    /// left unassigned for the enclosing walk.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn parse_delimited_list_element_with_comments<T: GetSpan + GetNodeId>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> T,
+        opening_end: u32,
+    ) -> T {
+        let trivia = &self.lexer.trivia_builder;
+        let mut start = trivia.token_comments_start as usize;
+        let end = trivia.comments.len();
+        debug_assert_eq!(start, self.leading_comments_start() as usize);
+        if self.prev_token_end != opening_end {
+            start = trailing_prefix_end(&trivia.comments, start..end);
+        }
+        self.parse_with_leading_comments(start..end, parse)
+    }
+
+    #[inline]
+    fn parse_with_leading_comments<T: GetSpan + GetNodeId>(
+        &mut self,
+        range: Range<usize>,
+        parse: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let to = self.cur_token().start();
+        let node = parse(self);
+        if !range.is_empty() {
+            self.assign_delimited_leading_comments(range, to, node.span(), node.node_id());
+        }
+        node
+    }
+
+    fn assign_delimited_leading_comments(
+        &mut self,
+        range: Range<usize>,
+        to: u32,
+        span: Span,
+        node_id: NodeId,
+    ) {
+        // The node does not own the comments if they are inside it, e.g. `(/* c */ a)` without
+        // parenthesized expressions, or if parsing failed without consuming the token at `to`.
+        if span.start == to && self.cur_token().start() != to {
+            for index in range {
+                let comment = &self.lexer.trivia_builder.comments[index];
+                if comment.node_id.get() == NodeId::ROOT && !is_unapplied_annotation(comment) {
+                    self.assign_comment(index, node_id, CommentPlacement::Leading);
+                }
+            }
+        }
+    }
+
     /// Index of the first comment between the previous token and the current token.
     #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32 offsets")]
     fn leading_comments_start(&self) -> u32 {
@@ -387,20 +480,40 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline]
     pub(crate) fn unassign_comments(&mut self, span: Span) {
         if self.has_assigned_comments() {
-            self.unassign_comments_cold(span);
+            self.unassign_comments_in(span, false);
+        }
+    }
+
+    /// Unassign comments in a node which is discarded, except applied annotation comments, when
+    /// the calls and functions which own them are kept.
+    ///
+    /// ```text
+    /// ({ a = /* @__PURE__ */ f() } = obj)
+    ///        |               |
+    ///        annotation      call survives conversion to a target
+    ///
+    /// applied annotation -> keeps the call ID
+    /// ordinary assigned comment in the converted span -> ROOT (pending)
+    /// ```
+    #[inline]
+    pub(crate) fn unassign_comments_keeping_annotations(&mut self, span: Span) {
+        if self.has_assigned_comments() {
+            self.unassign_comments_in(span, true);
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn unassign_comments_cold(&mut self, span: Span) {
+    fn unassign_comments_in(&mut self, span: Span, keep_annotations: bool) {
         let trivia = &mut self.lexer.trivia_builder;
         let start = trivia.comments.partition_point(|comment| comment.span.start < span.start);
         for comment in &mut trivia.comments[start..] {
             if comment.span.start >= span.end {
                 break;
             }
-            if comment.node_id.get() != NodeId::ROOT {
+            if comment.node_id.get() != NodeId::ROOT
+                && !(keep_annotations && (comment.is_pure() || comment.is_no_side_effects()))
+            {
                 comment.node_id.set(NodeId::ROOT);
                 trivia.unassigned_comments += 1;
             }
@@ -533,6 +646,15 @@ pub fn attach_comments_to_program(comments: &mut [Comment]) {
         comment.node_id.set(NodeId::ROOT);
         comment.placement = CommentPlacement::Dangling;
     }
+}
+
+/// Whether the comment is an annotation which has not been applied. Annotations are assigned when
+/// they are applied to the following node, and by a walk if they are not.
+fn is_unapplied_annotation(comment: &Comment) -> bool {
+    matches!(
+        comment.content,
+        CommentContent::PureNotApplied | CommentContent::NoSideEffectsNotApplied
+    )
 }
 
 /// Assign all unassigned comments in `range` between a list element with ID `sibling` and one
