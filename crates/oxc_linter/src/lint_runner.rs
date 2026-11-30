@@ -53,6 +53,14 @@ impl DirectivesStore {
         self.map.lock().expect("DirectivesStore mutex poisoned in insert").insert(path, directives);
     }
 
+    /// Returns a clone of the directives for the given path, if they exist.
+    ///
+    /// # Panics
+    /// Panics if the mutex is poisoned.
+    pub fn get(&self, path: &Path) -> Option<DisableDirectives> {
+        self.map.lock().expect("DirectivesStore mutex poisoned in get").get(path).cloned()
+    }
+
     /// Report unused disable directives, removing them according to `fix_kind`.
     ///
     /// Fixes are skipped for files that changed after their directives were collected

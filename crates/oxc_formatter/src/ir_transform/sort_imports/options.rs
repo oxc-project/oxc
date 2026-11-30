@@ -124,6 +124,10 @@ pub enum SortOrder {
 }
 
 impl SortOrder {
+    pub const fn is_asc(self) -> bool {
+        matches!(self, Self::Asc)
+    }
+
     pub const fn is_desc(self) -> bool {
         matches!(self, Self::Desc)
     }
