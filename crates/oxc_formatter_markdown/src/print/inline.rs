@@ -400,7 +400,7 @@ pub fn collect_inlines<'a>(
                         has_cjk,
                         ..words::TextContext::default()
                     };
-                    words::push_whitespace("\n", &cx, parts, f);
+                    words::push_whitespace(true, &cx, parts, f);
                 }
             }
             Inline::HardBreak(b) => {
