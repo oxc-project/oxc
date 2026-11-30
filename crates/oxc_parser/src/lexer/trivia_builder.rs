@@ -108,6 +108,10 @@ pub struct TriviaBuilder<'a> {
 
     pub(crate) irregular_whitespaces: Vec<Span>,
 
+    /// Number of comments lexed before the first comment preceding the current token, if the
+    /// token follows a comment.
+    pub(crate) token_comments_start: u32,
+
     // states
     /// index of processed comments
     processed: usize,
@@ -127,6 +131,7 @@ pub struct TriviaBuilder<'a> {
 pub(super) struct TriviaCheckpoint {
     pub(super) comments_len: usize,
     pub(super) irregular_whitespaces_len: usize,
+    token_comments_start: u32,
     previous_token: Token,
     annotation_comments: AnnotationComments,
 }
@@ -148,6 +153,7 @@ impl<'a> TriviaBuilder<'a> {
         Self {
             comments: Comments::new_in(allocator),
             irregular_whitespaces: vec![],
+            token_comments_start: 0,
             processed: 0,
             unassigned_comments: 0,
             previous_token,
@@ -165,6 +171,7 @@ impl<'a> TriviaBuilder<'a> {
         TriviaCheckpoint {
             comments_len: self.comments.len(),
             irregular_whitespaces_len: self.irregular_whitespaces.len(),
+            token_comments_start: self.token_comments_start,
             previous_token: self.previous_token,
             annotation_comments: self.annotation_comments,
         }
@@ -183,6 +190,7 @@ impl<'a> TriviaBuilder<'a> {
             self.comments.truncate(checkpoint.comments_len);
         }
         self.irregular_whitespaces.truncate(checkpoint.irregular_whitespaces_len);
+        self.token_comments_start = checkpoint.token_comments_start;
         self.processed = self.comments.len();
         self.previous_token = checkpoint.previous_token;
         self.annotation_comments = checkpoint.annotation_comments;
