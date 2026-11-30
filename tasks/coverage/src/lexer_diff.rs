@@ -111,6 +111,9 @@ pub fn run_lexer_misc(files: &[MiscFile]) -> Vec<CoverageResult> {
         "unambiguous-await-reparse-regex-statements.js",
         "unambiguous-await-reparse-regex-string.js",
         "unambiguous-await-reparse-trailing-comma.js",
+        // `oxc_lexer` doesn't support escapes in JSX identifiers.
+        // See `unicodeEscapesInJsxtags.tsx` in `run_lexer_typescript`.
+        "jsx-escaped-identifier.jsx",
     ];
 
     files
