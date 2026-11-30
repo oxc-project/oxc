@@ -795,7 +795,13 @@ fn flush_trailing_comments_while(
             write!(f, FormatLineCommentSuffix::new(comment).with_leading_space());
             return true;
         }
-        write!(f, [space(), FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)]);
+        // The break after it as written (`comments::breaks_after`): a glued comment ending its line keeps it
+        let block_after = if comments::breaks_after(comment, source) {
+            BlockCommentAfter::HardLine
+        } else {
+            BlockCommentAfter::None
+        };
+        write!(f, [space(), FormatCommentBeforeContent::new(comment, block_after)]);
         if comment.inline {
             return true;
         }
@@ -923,7 +929,14 @@ pub(super) fn write_value_groups<'a>(
                             BlockCommentAfter::HardLine
                         };
                         write!(f, FormatCommentBeforeContent::new(comment, block_after));
-                        x = if !comment.inline && fits { x + 1 } else { 4 };
+                        x = if !comment.inline
+                            && fits
+                            && !comments::ends_source_line(comment, source)
+                        {
+                            x + 1
+                        } else {
+                            4
+                        };
                     }
                     write_comma_group(group_values, gctx, f);
                 }
@@ -958,19 +971,7 @@ pub(super) fn write_value_groups<'a>(
 }
 
 /// `true` when only whitespace including a newline precedes the comment.
-pub(super) fn comment_is_own_line(comment: comments::CssComment, source: SourceText<'_>) -> bool {
-    let bytes = source.as_bytes();
-    let mut i = comment.span.start as usize;
-    while i > 0 {
-        i -= 1;
-        match bytes[i] {
-            b'\n' | b'\r' => return true,
-            b' ' | b'\t' => {}
-            _ => return false,
-        }
-    }
-    true
-}
+pub(super) use comments::comment_is_own_line;
 
 /// Comments between the last element and its closing `)`.
 ///
@@ -1156,9 +1157,20 @@ pub(super) fn write_trailing_important(
     important: &ImportantAnnotation<'_>,
     f: &mut CssFormatter<'_, '_>,
 ) {
-    flush_trailing_value_comments(important.span.start, f);
-    write!(f, space());
-    write_important_annotation(important, f);
+    if f.context().comments().peek().is_none_or(|c| c.span.end > important.span.start) {
+        write!(f, space());
+        write_important_annotation(important, f);
+        return;
+    }
+    // `!important` follows them: content, so their source line breaks hold (`BlockCommentAfter::Space`),
+    // one level in like a value's continuation
+    let content = format_with(move |f: &mut CssFormatter<'_, '_>| {
+        write!(f, space());
+        flush_value_comments(important.span.start, f);
+        write!(f, space());
+        write_important_annotation(important, f);
+    });
+    write!(f, indent(&content));
 }
 
 /// A value that is exactly one sass interpolation (`--p: #{fn(...)};`).
@@ -1288,8 +1300,9 @@ pub(super) fn write_comma_group<'a>(
                 for (j, v) in run.iter().enumerate() {
                     let sep =
                         (j > 0).then(|| separator_between(values, run_start + j, ctx, source));
+                    // `space()`, not text: a comment after it may break the line (`BlockCommentAfter::Space`)
                     if sep == Some(Separator::Space) {
-                        write!(f, " ");
+                        write!(f, space());
                     }
                     let is_word_continuation = sep == Some(Separator::Word);
                     // A comment inside the run stays where it is (`1px /* c */ / 2`), never past the next member;
@@ -1300,9 +1313,7 @@ pub(super) fn write_comma_group<'a>(
                             .peek()
                             .is_some_and(|c| c.span.end <= v.span().start)
                     {
-                        if sep != Some(Separator::Space) {
-                            write!(f, " ");
-                        }
+                        write!(f, space());
                         flush_value_comments(v.span().start, f);
                     }
                     // A word continuation or a glued number head prints raw, not normalized
@@ -1360,7 +1371,7 @@ pub(super) fn write_comma_group<'a>(
                             f.context().comments().take_before(comment.span.end);
                             write!(
                                 f,
-                                FormatCommentBeforeContent::new(comment, BlockCommentAfter::None)
+                                FormatCommentBeforeContent::new(comment, BlockCommentAfter::Space)
                             );
                         }
                     });
@@ -2088,8 +2099,9 @@ impl<'b, 'a> OpChunks<'b, 'a> {
                         write_parenthesized(&paren.operation, paren.span.end - 1, ctx, f);
                     }
                     OpPiece::Op { span, space_before } => {
+                        // `space()`, not text: a comment before the operator may break the line
                         if *space_before {
-                            write!(f, " ");
+                            write!(f, space());
                         }
                         write_text_with_leading_comments(to_span(*span), f);
                     }

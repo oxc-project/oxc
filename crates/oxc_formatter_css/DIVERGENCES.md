@@ -2205,3 +2205,51 @@ A block comment spanning lines inside a value expands its enclosing groups,
 like Prettier's JS, JSONC, HTML and Markdown comments (`literalline` / `hardline` carry a break-parent).
 Prettier's CSS prints the `value-comment` as a raw string with `\n`, so only its width decides:
 the group stays flat when the whole comment, measured as one line, fits.
+
+## block-comment-ending-line
+
+- Why: invariant
+- Pin: `tests/fixtures/format/scss/block-comment-ending-line.scss`
+- Conformance:
+  - `externals/prettier/less/parens/2.less`
+  - `externals/prettier/scss/map/comment.scss`
+  - `externals/prettier/css/comments/at-rules.css`
+  - `externals/prettier/css/comments/declaration.css`
+  - `externals/prettier/less/comments/between-decl.less`
+  - `externals/prettier/scss/comments/between-decl.scss`
+
+```scss
+/* input */
+a {
+  margin:
+    /* stylelint-disable-next-line */
+    1px 2px;
+  padding: 1px
+    /* stylelint-disable-next-line */
+    2px;
+}
+
+/* ours */
+a {
+  margin:
+    /* stylelint-disable-next-line */
+    1px 2px;
+  padding: 1px
+    /* stylelint-disable-next-line */
+    2px;
+}
+
+/* prettier */
+a {
+  margin:
+    /* stylelint-disable-next-line */ 1px 2px;
+  padding: 1px /* stylelint-disable-next-line */ 2px;
+}
+```
+
+Prettier's output glues the content after a block comment ending its source line onto the comment's line, so it no longer starts the line after it (a `-next-line` target lost).
+Ours keeps the policy's line breaks wherever a block comment precedes content
+(declaration values after the `:`, between words, inside an operation, after a comma, before `!important`, at-rule preludes, map items, call arguments):
+the break after one ending its line, and the break before one alone on its line too.
+An own-line one with content after it on its line stays a fill item (`inset: 1px /* c */ 2px`, the policy's E5),
+and one right before `;`, `,` or a closer trails the content (E1).

@@ -1618,10 +1618,16 @@ fn write_media_query_list<'a>(list: &MediaQueryList<'a>, f: &mut CssFormatter<'_
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         write_media_query_list_inner(list, f);
     });
-    // The indent governs the inter-query `,`-breaks and a `//` break inside a query;
+    // The indent governs the inter-query `,`-breaks and a comment's break inside a query
+    // (a `//`, or a block comment ending its line, see `BlockCommentAfter::Space`);
     // without either a single query never breaks, and dropping the indent avoids
     // leaking a level into an embedded `${}` placeholder break (a media value is flat text, like Prettier).
-    let breaks_inside = f.context().comments().iter_before(list.span().end).any(|c| c.inline);
+    let source = f.context().source_text();
+    let breaks_inside = f
+        .context()
+        .comments()
+        .iter_before(list.span().end)
+        .any(|&c| comments::breaks_after(c, source));
     if list.queries.len() > 1 || breaks_inside {
         write!(f, group(&indent(&body)));
     } else {
