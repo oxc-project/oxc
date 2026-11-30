@@ -832,7 +832,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 TSTypeName::new_qualified_name(self.end_span(start), type_name, right, self);
         }
 
-        // Convert TSTypeName to TSModuleReference
         match type_name {
             TSTypeName::IdentifierReference(ident) => TSModuleReference::IdentifierReference(ident),
             TSTypeName::QualifiedName(qualified) => TSModuleReference::QualifiedName(qualified),
