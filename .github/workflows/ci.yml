@@ -722,10 +722,11 @@ jobs:
           git diff --exit-code
 
   lexer-arm64:
-    # `oxc_lexer` has 3 implementations:
+    # `oxc_lexer` has 4 implementations:
     # 1. AVX2 on x86_64 with `avx2` + `bmi2` + `popcnt`.
     # 2. Neon on aarch64.
-    # 3. Generic everywhere else.
+    # 3. SIMD128 on wasm32 with `simd128`. The "Lexer WASM" job covers it.
+    # 4. Generic everywhere else.
     #
     # On x86_64, a build contains both AVX2 and generic, and picks one at runtime, depending on
     # what the CPU supports. The lexer's tests, and lexer conformance, run with each implementation
