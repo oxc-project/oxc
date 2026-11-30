@@ -154,10 +154,14 @@ pub(super) fn write_statement_sequence_bounded<'a>(
         } else {
             swallowed || matches!(stmt, Statement::Placeholder(_))
         };
-        // Discard comments inside spans the statement printer didn't claim
-        // (e.g. inside selectors/values that are still printed verbatim),
-        // so the cursor never points before an already-printed position.
-        let _ = f.context().comments().take_before(end);
+        // A suppressed statement printed its comments verbatim; any other comment left here is LOST:
+        // a position the statement printer does not claim (verbatim paths drain their own)
+        let unclaimed = f.context().comments().take_before(end);
+        debug_assert!(
+            is_suppressed || unclaimed.is_empty(),
+            "unclaimed comment dropped: {:?}",
+            unclaimed.iter().map(|c| source.text_for(&c.span)).collect::<Vec<_>>()
+        );
     }
     if let Some(last) = statements.last() {
         write_trailing_same_line_comments(stmt_end(last, f), upper, f);
@@ -269,6 +273,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             let span = to_span(stmt.span());
             let source = f.context().source_text();
             write!(f, text(source.text_for(&span)));
+            f.context().comments().take_before(span.end);
             write!(f, ";");
         }
     }
