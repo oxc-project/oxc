@@ -28,7 +28,7 @@ pub(super) fn find<const K: usize>(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => find_avx2(src, i, needles, cpu),
         DynCpu::Neon(cpu) => find_neon(src, i, needles, cpu),
-        DynCpu::Generic(_) => find_generic(src, i, needles),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => find_generic(src, i, needles),
     }
 }
 
@@ -39,6 +39,6 @@ pub(super) fn bracket_bits(src: &[u8], base: usize, cpu: impl Cpu) -> u64 {
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => bracket_bits_avx2(src, base, cpu),
         DynCpu::Neon(cpu) => bracket_bits_neon(src, base, cpu),
-        DynCpu::Generic(_) => bracket_bits_generic(src, base),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => bracket_bits_generic(src, base),
     }
 }
