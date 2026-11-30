@@ -336,6 +336,11 @@ fn remove_unused_function_declaration() {
         SourceType::cjs(),
         &options,
     );
+    test_same_options("function foo() {} console.log(eval('foo()'))", &options);
+    test_same_options(
+        "function outer() { function foo() {} eval('foo()') } eval('outer()')",
+        &options,
+    );
 }
 
 #[test]

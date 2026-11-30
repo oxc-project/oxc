@@ -55,11 +55,14 @@
 //!    is monotonic. Transforms may duplicate an already-live reference, but
 //!    must not make an unreachable binding reachable; debug builds assert that
 //!    a dead function never becomes live again.
-//! 4. **Do not form a direct eval call.** Semantic flags propagate any direct
-//!    eval to the root scope, disabling the analysis for the whole program. The
-//!    analysis relies on that flag only ever clearing (dropping an eval
-//!    re-triggers analysis). An eval created after deadness was published could
-//!    reach a removed function. Debug builds assert this never happens.
+//! 4. **Do not form a direct eval call.** While any direct eval remains in the
+//!    program, cyclic function-graph deadness publication is disabled and
+//!    `live_direct_eval_scopes` tracks scopes reachable by a live direct eval so
+//!    unused function declarations outside those scopes can still be removed.
+//!    The analysis relies on the root direct-eval flag only ever clearing
+//!    (dropping an eval re-triggers analysis); an eval created after deadness
+//!    was published could reach a removed function. Debug builds assert this
+//!    never happens.
 //!
 //! A transform that needs to violate one of these invariants must first extend
 //! function registration or the pass-change analysis signal. Keeping this boundary
@@ -85,8 +88,9 @@
 //!   caused most of the wrong-code hazards, and class removal has no stable
 //!   proof (`remove_unused_class` extracts static values, and heritage
 //!   classification can change between passes).
-//! - Any direct eval propagates to the root scope and disables the analysis for
-//!   the whole program. There is no per-scope granularity.
+//! - While any direct eval remains in the program, cyclic function-graph
+//!   deadness is not published; only function declarations outside
+//!   `live_direct_eval_scopes` can be removed until all direct evals are gone.
 //! - Sloppy unhoisted Annex B block functions are always kept, even when
 //!   nothing can reach them. Removing them requires modeling the runtime
 //!   var-alias write.
