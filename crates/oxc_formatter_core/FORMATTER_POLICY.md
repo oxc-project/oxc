@@ -93,7 +93,7 @@ Rules:
 
 ## Comment placement
 
-Comments are the user's: what they mean to machines is a MUST, where they sit is best effort.
+Comments are the user's: what they mean to machines is a MUST, the line breaks around them are kept by rule, their side of each token is best effort.
 
 MUST (a violation is a bug even where Prettier disagrees: fixed once found, or listed in "Known issues" while deferred, see "Fixing"):
 
@@ -111,15 +111,28 @@ MUST (a violation is a bug even where Prettier disagrees: fixed once found, or l
   - A trailing one (after content on its line, the opener rule below aside) is an ordinary comment, even where Prettier honors it
   - JS/TS is the one exception: a trailing one also targets the node it trails (`oxc_formatter`'s AGENTS.md "Suppression")
 
-Best effort, the comment's position: it stays on its source side of every token, own-line comments stay own-line, and a same-line comment keeps its line.
+Terms, by the comment's source line: own-line, only whitespace precedes it; ending its line, only whitespace then a line break follows it; alone on its line, both.
+
+The line breaks around a comment are kept as written (`uniform-rule (comment line breaks kept)` where Prettier differs):
+
+- A comment ending its line keeps the break after it; one alone on its line keeps the break before it too
+  - The break after is what keeps the next-line MUST once an own-line comment moves to the end of the previous line, and what makes that move idempotent
+- Only these drop a break, a closed list; a site dropping one otherwise is a low-priority bug (see "Fixing" for "Known issues"):
+  - E1, closers, terminators and separators: a comment right before one trails the content before it (`1px /* c */;`, `calc(a /* c */)`, `a /* c */, b`; the token rules below)
+  - E2, the opener rule (below)
+  - E3, the unit rule (below)
+  - E4, a break the language forbids or that would change the code's meaning (JS's `return` + break)
+  - E5, an own-line comment with content after it on its line belongs to that content's line: the break before it is the layout's (e.g. CSS's value fill, where keeping it would not be idempotent)
+
+Best effort, the comment's side of each token: it stays on its source side of every token.
 
 - A site keeps it where it can do so predictably, never at a MUST's expense
 - Every placement is one of two, which keeps it explainable:
-  - Ours, placed by the rules below (the position kept, or the separator, opener and unit rules): a difference from Prettier is a divergence under (3),
-    `uniform-rule (comment position kept)`, or the rule's name (`uniform-rule (opener rule)`, `uniform-rule (unit rule)`)
-  - Prettier's: a site not keeping it prints what Prettier prints, which is neither a violation nor an issue;
+  - Ours, placed by the rules here (the side kept, the line breaks, or the separator, opener and unit rules): a difference from Prettier is a divergence under (3),
+    `uniform-rule (comment position kept)`, or the rule's name (`uniform-rule (comment line breaks kept)`, `uniform-rule (opener rule)`, `uniform-rule (unit rule)`)
+  - Prettier's: a site not keeping the side prints what Prettier prints, which is neither a violation nor an issue;
     where Prettier's placement breaks a MUST, the site places it otherwise, a divergence under (1) or (2)
-- A site keeping the position is never changed to Prettier's, recorded or not (many JS sites are not): record it instead
+- A site keeping more than this (a comment's side, or a break E1 would let go) is never changed to Prettier's, recorded or not (many JS sites are not): record it instead
 - A placement that is neither is a bug of low priority, unless it also breaks a MUST (see "Fixing" for "Known issues")
 - How a site places a comment, relative to the tokens around it:
   - Line comments print via `line_suffix`

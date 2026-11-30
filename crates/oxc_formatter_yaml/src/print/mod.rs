@@ -129,8 +129,8 @@ pub fn write_node<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_, 'a>) {
 
     // Prettier: `[middles.len() == 1 ? "" : hardline, join(hardline, middles), hardline]`.
     //
-    // NOTE: The single-middle case does not apply FORMATTER_POLICY's best-effort
-    // "comment position kept", as Prettier: an own-line `# c` inlines after the props
+    // NOTE: The single-middle case drops the break before an own-line comment, which FORMATTER_POLICY's
+    // line-break rule keeps (a low-priority bug, as Prettier): an own-line `# c` inlines after the props
     // ```yaml
     // key: &a
     //   # c

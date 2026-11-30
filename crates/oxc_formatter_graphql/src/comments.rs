@@ -40,7 +40,7 @@ fn write_gap(gap: &[u8], f: &mut GraphqlFormatter<'_, '_>) {
 /// Emit comments that precede a node,
 /// preserving the source's vertical spacing (0/1/blank) between each comment and the next position.
 ///
-/// NOTE: FORMATTER_POLICY's best-effort "comment position kept" is not applied, as Prettier:
+/// NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
 /// the line break BEFORE the first comment is never reproduced,
 /// so an own-line comment claimed mid-line (right after `type`, `:`, `=`) inlines onto that line
 /// ```graphql

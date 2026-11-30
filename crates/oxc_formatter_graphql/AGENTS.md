@@ -46,8 +46,8 @@ This crate instead collects comment spans into a positional cursor, drained in s
   - Prettier's attachment differs for some openers, see DIVERGENCES.md
 - Positions no printer claims fall back to a trailing comment after the node, which may cross remaining in-span tokens (`flush_overlooked_inside_comments`):
   the position is not kept there (best effort), but the fallback keeps the cursor monotonic
-- The policy's best-effort "comment position kept" is not applied right after a printed literal:
-  the comment inlines on that literal's line, as Prettier (`write_leading_comments`)
+- Right after a printed literal, an own-line comment inlines on that literal's line, as Prettier (`write_leading_comments`):
+  it drops the break the policy's line-break rule keeps, a low-priority bug
 - Two constraints the code cannot show:
   - the cursor is monotonic: every claim point must drain everything inside the span it just printed, or a later flush point's gap range inverts and panics (issue #24927)
   - trailing claims are bounded at the literal's SOURCE position, or re-formatting is not idempotent (`g: # c` must not become `g # c` + `:`)
