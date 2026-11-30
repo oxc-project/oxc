@@ -11,7 +11,7 @@ use oxc_ecmascript::{
         MayHaveSideEffects, MayHaveSideEffectsContext, PropertyReadSideEffects, is_pure_function,
     },
 };
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_span::SourceType;
 
 struct Ctx {
@@ -116,8 +116,27 @@ fn test_with_target(source_text: &str, target: &str, expected: bool) {
 
 #[track_caller]
 fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
+    test_with_ctx_and_parse_options(source_text, ctx, ParseOptions::default(), expected);
+}
+
+/// Like [`test_with_ctx`], with both `preserve_parens: true` and `false` (as Rolldown uses).
+#[track_caller]
+fn test_with_ctx_with_and_without_parens(source_text: &str, ctx: &Ctx, expected: bool) {
+    for preserve_parens in [true, false] {
+        let options = ParseOptions { preserve_parens, ..ParseOptions::default() };
+        test_with_ctx_and_parse_options(source_text, ctx, options, expected);
+    }
+}
+
+#[track_caller]
+fn test_with_ctx_and_parse_options(
+    source_text: &str,
+    ctx: &Ctx,
+    options: ParseOptions,
+    expected: bool,
+) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).with_options(options).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -1420,6 +1439,31 @@ fn test_throwing_global_calls() {
     test("Number.parseInt(10n)", false);
     test("Date.parse(10n)", false);
     test("Symbol.for(10n)", false);
+}
+
+/// A pure annotation before `(` applies only when the parentheses contain nothing but a call.
+/// <https://github.com/oxc-project/oxc/issues/30331>
+#[test]
+fn test_pure_comment_before_parentheses() {
+    let ctx = Ctx { property_read_side_effects: PropertyReadSideEffects::None, ..Ctx::default() };
+    let test = |source_text, expected| {
+        test_with_ctx_with_and_without_parens(source_text, &ctx, expected);
+    };
+    test("/*#__PURE__*/ (a().b)", true);
+    test("/*#__PURE__*/ (a().b).c", true);
+    test("/*#__PURE__*/ (new Foo().b)", true);
+    test("/*#__PURE__*/ (a(), b())", true);
+    test("/*#__PURE__*/ ((a().b))", true);
+    test("/*#__PURE__*/ (a?.().b)", true);
+    test("/*#__PURE__*/ (a())", false);
+    test("/*#__PURE__*/ ((a()))", false);
+    test("/*#__PURE__*/ (new Foo())", false);
+    test("/*#__PURE__*/ (a?.())", false);
+    test("/*#__PURE__*/ (a?.b())", false);
+    test("/*#__PURE__*/ (a()).b.c", false);
+    test("/*#__PURE__*/ (a().b)()", false);
+    // Unparenthesized, the annotation still applies to the innermost call.
+    test("/*#__PURE__*/ a().b", false);
 }
 
 #[test]

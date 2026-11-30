@@ -740,22 +740,28 @@ mod test {
     use oxc_span::{SourceType, Span};
     use oxc_syntax::node::NodeId;
 
-    use crate::Parser;
+    use crate::{ParseOptions, Parser};
+
+    /// Parse with `preserve_parens` on and off, and check that both give the same comments.
+    fn get_comments_with_source_type(source_text: &str, source_type: SourceType) -> Vec<Comment> {
+        let [with_parens, without_parens] = [true, false].map(|preserve_parens| {
+            let allocator = Allocator::default();
+            let options = ParseOptions { preserve_parens, ..ParseOptions::default() };
+            let ret =
+                Parser::new(&allocator, source_text, source_type).with_options(options).parse();
+            assert!(ret.diagnostics.is_empty());
+            ret.program.comments.into_iter().collect::<Vec<_>>()
+        });
+        assert_eq!(with_parens, without_parens, "preserve_parens changed comments: {source_text}");
+        with_parens
+    }
 
     fn get_comments(source_text: &str) -> Vec<Comment> {
-        let allocator = Allocator::default();
-        let source_type = SourceType::default();
-        let ret = Parser::new(&allocator, source_text, source_type).parse();
-        assert!(ret.diagnostics.is_empty());
-        ret.program.comments.into_iter().collect::<Vec<_>>()
+        get_comments_with_source_type(source_text, SourceType::default())
     }
 
     fn get_comments_typescript(source_text: &str) -> Vec<Comment> {
-        let allocator = Allocator::default();
-        let source_type = SourceType::default().with_typescript(true);
-        let ret = Parser::new(&allocator, source_text, source_type).parse();
-        assert!(ret.diagnostics.is_empty());
-        ret.program.comments.into_iter().collect::<Vec<_>>()
+        get_comments_with_source_type(source_text, SourceType::default().with_typescript(true))
     }
 
     #[test]
@@ -1204,6 +1210,17 @@ function bar() {}";
             "foo\n/* #__PURE__ */ + bar;",
             "foo // #__PURE__\n+ bar;",
             "(a = foo /* #__PURE__ */ + bar)",
+            // Before `(`, the parentheses must contain nothing but a call.
+            "/*#__PURE__*/ (a().b);",
+            "/*#__PURE__*/ (a().b).c;",
+            "/*#__PURE__*/ (new Foo().b);",
+            "/*#__PURE__*/ (a(), b());",
+            "/*#__PURE__*/ ((a().b));",
+            "/*#__PURE__*/ (a?.().b);",
+            "/*#__PURE__*/ (a().b as any);",
+            "/*#__PURE__*/ (a().b)!;",
+            "x = /*#__PURE__*/ (a().b);",
+            "class C extends /*#__PURE__*/ (a().b) {}",
         ];
         for source_text in cases {
             let comments = get_comments_typescript(source_text);
@@ -1228,6 +1245,14 @@ function bar() {}";
             "/* #__PURE__ */ foo();",
             "/* #__PURE__ */ (foo)();",
             "/* #__PURE__ */ (new Foo());",
+            "/*#__PURE__*/ (a());",
+            "/*#__PURE__*/ ((a()));",
+            "/*#__PURE__*/ (a?.());",
+            "/*#__PURE__*/ (a?.b());",
+            "/*#__PURE__*/ (a() as any);",
+            "/*#__PURE__*/ (a().b)();",
+            "x = /*#__PURE__*/ (a());",
+            "class C extends /*#__PURE__*/ (a()) {}",
             "a + /* #__PURE__ */ <T>foo(), bar;",
             "x = /* #__PURE__ */ pureOperation() || y;",
             "y || (x = /* #__PURE__ */ pureOperation());",
@@ -1268,6 +1293,8 @@ function bar() {}";
             "/*#__PURE__*/ foo()?.a.b;",
             "/*#__PURE__*/ foo?.().a.b;",
             "/*#__PURE__*/ foo?.()[0];",
+            // The parentheses contain nothing but the call.
+            "/*#__PURE__*/ (test()).a.b;",
         ];
         for source_text in cases {
             let comments = get_comments(source_text);
