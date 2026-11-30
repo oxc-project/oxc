@@ -1,4 +1,6 @@
-use oxc_simd::{Avx2, BASELINE, Cpu, DynCpu, Neon, Vec128, Vec256, cpu_multiversion, cpu_version};
+use oxc_simd::{
+    Avx2, BASELINE, Cpu, DynCpu, Neon, Simd128, Vec128, Vec256, cpu_multiversion, cpu_version,
+};
 use oxc_syntax::identifier::{is_identifier_part, is_identifier_start};
 
 use crate::{
@@ -279,7 +281,8 @@ fn short_needs_decode<const CR: bool>(window: &[u8; 32], len: usize, cpu: impl C
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => short_needs_decode_avx2::<CR>(window, len, cpu),
         DynCpu::Neon(cpu) => short_needs_decode_neon::<CR>(window, len, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => short_needs_decode_generic::<CR>(window, len),
+        DynCpu::Simd128(cpu) => short_needs_decode_simd128::<CR>(window, len, cpu),
+        DynCpu::Generic(_) => short_needs_decode_generic::<CR>(window, len),
     }
 }
 
@@ -302,6 +305,19 @@ fn short_needs_decode_neon<const CR: bool>(window: &[u8; 32], len: usize, cpu: N
 #[cpu_version(Avx2)]
 #[inline]
 fn short_needs_decode_avx2<const CR: bool>(window: &[u8; 32], len: usize, cpu: Avx2) -> bool {
+    let v = Vec256::read_unaligned(window, cpu);
+    let mut hit = v.eq_u8(b'\\');
+    if CR {
+        // Templates also decode when a raw CR needs LF-normalizing.
+        hit |= v.eq_u8(b'\r');
+    }
+    hit.movemask() & ((1u32 << len) - 1) != 0
+}
+
+/// short_needs_decode for SIMD128.
+#[cpu_version(Simd128)]
+#[inline]
+fn short_needs_decode_simd128<const CR: bool>(window: &[u8; 32], len: usize, cpu: Simd128) -> bool {
     let v = Vec256::read_unaligned(window, cpu);
     let mut hit = v.eq_u8(b'\\');
     if CR {
