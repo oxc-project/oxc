@@ -103,7 +103,7 @@ jobs:
     name: Test Windows
     runs-on: windows-latest
     env:
-      # Fail if the CPU doesn't support Neon, so Neon can't quietly go untested.
+      # Fail if the CPU doesn't support AVX2, so AVX2 can't quietly go untested.
       # See `DynCpu::for_each_supported` in `oxc_simd` crate.
       OXC_SIMD_EXPECT: Avx2
     steps:
