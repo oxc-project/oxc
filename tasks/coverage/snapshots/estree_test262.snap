@@ -1,8 +1,8 @@
-commit: ebf6ae62
+commit: d23f81a2
 
 estree_test262 Summary:
-AST Parsed     : 47637/47637 (100.00%)
-Positive Passed: 47628/47637 (99.98%)
+AST Parsed     : 47659/47659 (100.00%)
+Positive Passed: 47650/47659 (99.98%)
 Mismatch: tasks/coverage/test262/test/language/expressions/assignment/fn-name-lhs-cover.js
 
 Mismatch: tasks/coverage/test262/test/language/expressions/assignment/target-cover-id.js
