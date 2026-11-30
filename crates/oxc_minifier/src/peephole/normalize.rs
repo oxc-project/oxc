@@ -144,7 +144,7 @@ impl<'a> Traverse<'a> for Normalize {
         // argument subtrees may contain resolved references) into `PassChanges`.
         if ctx.options().drop_console
             && let Expression::CallExpression(call_expr) = &*expr
-            && Self::is_console_call_expression(call_expr)
+            && Self::is_console_call_expression(call_expr, ctx)
         {
             let new_expr = Expression::new_void_0(call_expr.span, ctx);
             ctx.replace_expression(expr, new_expr);
@@ -256,11 +256,11 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>) -> bool {
+    fn is_console_call_expression(call_expr: &CallExpression<'_>, ctx: &TraverseCtx<'a>) -> bool {
         let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
         let obj = member_expr.object();
         let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console"
+        ident.name == "console" && ident.is_global_reference(ctx.scoping())
     }
 
     fn replace_bound_console_method(
@@ -280,7 +280,7 @@ impl<'a> Normalize {
         let Some(console) = console_member.object().get_identifier_reference() else {
             return false;
         };
-        if console.name != "console" {
+        if console.name != "console" || !console.is_global_reference(ctx.scoping()) {
             return false;
         }
 

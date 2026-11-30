@@ -1,5 +1,6 @@
 use crate::{
     CompressOptions, default_options, test, test_options, test_options_source_type, test_same,
+    test_same_options,
 };
 
 #[test]
@@ -72,6 +73,14 @@ fn drop_console() {
         "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
         &options,
     );
+    // A shadowed `console` is not the global console.
+    test_same_options("function f(console) { console.log('x') }", &options);
+    test_options(
+        "{ let console = { log() {} }; console.log('x') }",
+        "({ log() {} }).log('x');",
+        &options,
+    );
+    test_same_options("const console = foo(); console.log.bind(console)", &options);
 }
 
 // Same leak class as `test_void_ident_does_not_leak_reference`: dropped
