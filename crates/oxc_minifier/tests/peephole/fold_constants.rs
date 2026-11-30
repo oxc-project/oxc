@@ -1964,6 +1964,18 @@ mod bigint {
         fold_same("({ ...{ m(a = super.x) {} } })");
         fold_same("({ ...{ m() { return () => super.x } } })");
         fold_same("({ a: 0, ...{ b: 1, m() { return super.x } } })");
+        // Computed keys are evaluated in the enclosing method, so they see its `super`.
+        fold_same("({ ...{ m() { return { [super.x]() {} } } } })");
+        fold_same("({ ...{ m() { return class { [super.x] = 1 } } } })");
+        // Nested methods and class fields have their own `super`, so the outer method still folds.
+        fold(
+            "({ __proto__: a, ...{ m() { return { __proto__: b, n() { return super.x } } } } })",
+            "({ __proto__: a, m() { return { __proto__: b, n() { return super.x } } } })",
+        );
+        fold(
+            "({ ...{ m() { return class extends A { x = super.x } } } })",
+            "({ m() { return class extends A { x = super.x } } })",
+        );
         // Methods without `super` still fold.
         fold("({ ...{ m() { return this.x } } })", "({ m() { return this.x } })");
         fold("({ a: 0, ...{ m() {}, b: 1 } })", "({ a: 0, m() {}, b: 1 })");

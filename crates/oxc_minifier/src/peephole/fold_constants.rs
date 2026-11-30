@@ -2,9 +2,8 @@ use std::mem;
 
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
-use oxc_ast_visit::Visit;
 use oxc_ecmascript::{
-    GlobalContext, ToJsString,
+    ContainsSuper, GlobalContext, ToJsString,
     constant_evaluation::{
         ConstantEvaluation, ConstantValue, DetermineValueType, IsInt32OrUint32, ValueType,
         evaluate_to_js_string,
@@ -17,7 +16,6 @@ use oxc_span::{GetSpan, SPAN};
 use oxc_str::JSStr;
 use oxc_syntax::operator::{BinaryOperator, LogicalOperator};
 use oxc_syntax::precedence::{GetPrecedence, Precedence};
-use oxc_syntax::scope::ScopeFlags;
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
@@ -1173,7 +1171,7 @@ impl<'a> PeepholeOptimizations {
             // A method's `super` is bound to the object literal it was defined in, so moving a
             // method that uses `super` into another object would change what `super` refers to.
             ObjectPropertyKind::MethodProperty(p) => {
-                matches!(p.kind, ObjectMethodKind::Method) && !function_uses_super(&p.value)
+                matches!(p.kind, ObjectMethodKind::Method) && !p.value.contains_super()
             }
         })
     }
@@ -1465,24 +1463,4 @@ pub(super) fn is_cjs_module_exports_hint(expr: &Expression<'_>) -> bool {
             .left
             .as_member_expression()
             .is_some_and(|m| m.is_specific_member_access("module", "exports"))
-}
-
-/// Whether `super` appears anywhere in `func`, including its parameters.
-///
-/// Nested methods with their own `super` are counted too. That over-approximates, which is safe
-/// here: it only stops an optimization.
-fn function_uses_super(func: &Function<'_>) -> bool {
-    struct SuperFinder {
-        found: bool,
-    }
-
-    impl Visit<'_> for SuperFinder {
-        fn visit_super(&mut self, _it: &Super) {
-            self.found = true;
-        }
-    }
-
-    let mut finder = SuperFinder { found: false };
-    finder.visit_function(func, ScopeFlags::empty());
-    finder.found
 }
