@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 204/204 (100.00%)
-Positive Passed: 204/204 (100.00%)
-Negative Passed: 347/347 (100.00%)
+AST Parsed     : 205/205 (100.00%)
+Positive Passed: 205/205 (100.00%)
+Negative Passed: 348/348 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -5978,6 +5978,19 @@ Negative Passed: 347/347 (100.00%)
    ╭─[misc/fail/readonly-constructor.ts:1:11]
  1 │ class C { readonly constructor() {} }
    ·           ────────
+   ╰────
+
+  × Unexpected flag é in regular expression literal
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:4]
+ 1 │ /a/ég;
+   ·    ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected token
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:1]
+ 1 │ /a/ég;
+   · ─────
    ╰────
 
   × Invalid regular expression: Duplicated capturing group names
