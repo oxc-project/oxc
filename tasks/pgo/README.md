@@ -29,11 +29,13 @@ All JS/TS/JSX files are collected, including installed dependencies, hidden pack
 stores, and build output. Symlinks are skipped to avoid collecting linked packages
 repeatedly. Preparation prints file counts for each extension. Supported TS/JSX is
 lowered to JavaScript for minifier training. Inputs with diagnostics or no runtime
-output still train parser and transformer.
+output still train parser and transformer. Inputs with preparation diagnostics
+use ordinary transform during training when a declaration workload is scheduled.
 
 Preparation identifies JavaScript bundles by `.bundle` or `.chunk` filename
-suffixes and by adjacent source maps with multiple inputs for files at least
-16 KiB. Files named with a `.min` suffix still enter the ordinary corpus.
+suffixes and by adjacent source maps with distinct input paths for files at least
+16 KiB. Indexed maps count distinct paths across their sections. Files named with
+a `.min` suffix still enter the ordinary corpus.
 Recognized bundles get their own rotation and count in the manifest.
 
 The corpus lives in `target/pgo/corpus` as gzip-compressed JSONL shards. Its manifest
@@ -52,7 +54,8 @@ collection to bound disk usage.
   prettier-oxc-parser, and raw transfer in Knip and Storybook. The default
   wrapper still runs Rust AST serialization and native-to-JS transfer. Its
   lazy `JSON.parse` runs in the smoke check because it contributes no Rust
-  profile counters.
+  profile counters. The trainer retries with raw transfer if the JSON AST
+  exceeds V8's string limit.
   [unimport](https://github.com/unjs/unimport/blob/main/src/detect-oxc.ts) ·
   [Angular CLI](https://github.com/angular/angular-cli/blob/main/packages/angular/build/src/tools/oxc/oxc-transform.ts#L264) ·
   [prettier-oxc-parser](https://github.com/ArnaudBarre/prettier-oxc-parser/blob/main/src/oxcParse.ts#L13-L19) ·

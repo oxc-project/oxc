@@ -4,8 +4,35 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { pathToFileURL } from "node:url";
 import { createGzip, createGunzip } from "node:zlib";
 import { sha256 } from "./utils.mjs";
+
+function hasMultipleSources(map, mapUrl) {
+  const maps = [map];
+  let firstSource;
+  while (maps.length) {
+    const current = maps.pop();
+    if (current?.version !== 3) continue;
+    if (Array.isArray(current.sources)) {
+      const root = current.sourceRoot;
+      const sourceBase =
+        typeof root === "string" && root
+          ? (URL.parse(root.endsWith("/") ? root : root + "/", mapUrl) ?? mapUrl)
+          : mapUrl;
+      for (const source of current.sources) {
+        if (typeof source !== "string") continue;
+        const path = URL.parse(source, sourceBase)?.href ?? source;
+        if (firstSource !== undefined && firstSource !== path) return true;
+        firstSource = path;
+      }
+    }
+    if (Array.isArray(current.sections)) {
+      for (const section of current.sections) maps.push(section?.map);
+    }
+  }
+  return false;
+}
 
 export async function isBundle(filename, size, mapPath) {
   if (!/\.[cm]?js$/i.test(filename) || /[.-]min\.[cm]?js$/i.test(filename)) return false;
@@ -14,12 +41,7 @@ export async function isBundle(filename, size, mapPath) {
   // larger artifacts where combining the input files affects the workload.
   if (!mapPath || size < 16 * 1024) return false;
   try {
-    const map = JSON.parse(await readFile(mapPath, "utf8"));
-    return (
-      map?.version === 3
-      && ((Array.isArray(map.sources) && new Set(map.sources).size > 1)
-        || (Array.isArray(map.sections) && map.sections.length > 1))
-    );
+    return hasMultipleSources(JSON.parse(await readFile(mapPath, "utf8")), pathToFileURL(mapPath));
   } catch {
     // A map is only a hint about the input. Keep usable JavaScript even if
     // its map cannot be read.
@@ -82,12 +104,10 @@ export class CorpusWriter {
       ...record.options,
       target: "esnext",
     });
-    if (result.errors.length) {
+    if (result.errors.length || lang === "dts" || !result.code.trim()) {
       record.minify = null;
-      this.preparation.diagnostics++;
-    } else if (lang === "dts" || !result.code.trim()) {
-      record.minify = null;
-      this.preparation.declarations++;
+      record.hasTransformDiagnostics = result.errors.length > 0;
+      this.preparation[record.hasTransformDiagnostics ? "diagnostics" : "declarations"]++;
     } else if (lang !== "js") {
       record.minify = result.code;
       this.preparation.transformed++;
@@ -167,6 +187,8 @@ export async function* readShard(directory, shard) {
         || typeof record.filename !== "string"
         || !["js", "jsx", "ts", "tsx", "dts"].includes(record.options?.lang)
         || !["module", "script", "commonjs", "unambiguous"].includes(record.options?.sourceType)
+        || (record.hasTransformDiagnostics !== undefined
+          && typeof record.hasTransformDiagnostics !== "boolean")
         || (record.bundleIndex !== undefined
           && (!Number.isSafeInteger(record.bundleIndex)
             || record.bundleIndex < 0

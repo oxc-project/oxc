@@ -88,13 +88,37 @@ async function trainRecord(name, binding, record, workload, asynchronous, smoke 
   let downlevelSkipped = false;
   if (name === "parser") {
     const parse = asynchronous ? binding.parse : binding.parseSync;
-    result = await parse(filename, code, { ...options, ...workload.options });
+    const parseOptions = { ...options, ...workload.options };
+    try {
+      result = await parse(filename, code, parseOptions);
+    } catch (error) {
+      if (
+        parseOptions.experimentalRawTransfer
+        || parseOptions.experimentalLazy
+        || error.message !== "Failed to convert rust `String` into napi `string`"
+      ) {
+        throw error;
+      }
+      // Node-API reports an AST that exceeds V8's string limit as a failed
+      // conversion. Raw transfer avoids creating the JSON string.
+      result = await parse(filename, code, { ...parseOptions, experimentalRawTransfer: true });
+      workload = { ...workload, name: "raw-json-overflow" };
+    }
     // The default wrapper already takes the serialized AST from Rust. Only
     // materialize the JSON AST in the smoke test, since V8 isn't instrumented.
     if (smoke && !result.errors.length && result.program.type !== "Program") {
       throw new Error("Invalid parser AST");
     }
   } else if (name === "transform") {
+    // Preparation already ran ordinary transform. Only send inputs that
+    // passed it to declaration emit, which assumes a well-formed AST.
+    const hasDiagnostics = record.hasTransformDiagnostics ?? record.minify === null;
+    if (
+      hasDiagnostics
+      && (workload.name === "declarations" || workload.options.typescript?.declaration)
+    ) {
+      workload = transformSourcemap;
+    }
     if (workload.name === "declarations") {
       const emit = asynchronous ? binding.isolatedDeclaration : binding.isolatedDeclarationSync;
       result = await emit(filename, code, workload.options);
