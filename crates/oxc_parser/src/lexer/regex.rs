@@ -71,6 +71,7 @@ impl<C: Config> Lexer<'_, C> {
 
     /// Consume a non-ASCII `IdentifierPartChar` after a regex, and report it as an invalid flag.
     /// Returns `false` if the next char is not one.
+    /// Must only be called when the next byte is not ASCII.
     #[cold]
     fn consume_non_ascii_regex_flag(&mut self) -> bool {
         let start = self.offset();
