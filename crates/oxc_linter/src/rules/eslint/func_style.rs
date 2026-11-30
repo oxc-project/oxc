@@ -4,18 +4,19 @@ use serde_json::Value;
 
 use oxc_ast::{
     AstKind,
-    ast::{ArrowFunctionExpression, Function, FunctionType, Super, ThisExpression},
+    ast::{ArrowFunctionExpression, Function, FunctionType},
 };
 use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{AstNode, ScopeFlags};
+use oxc_semantic::AstNode;
 use oxc_span::Span;
 
 use crate::{
     ast_util::nth_outermost_paren_parent,
     context::LintContext,
     rule::{Rule, TupleRuleConfig},
+    utils::ThisExpressionFinder,
 };
 
 fn func_style_diagnostic(span: Span, style: &str) -> OxcDiagnostic {
@@ -338,27 +339,9 @@ impl FuncStyle {
 }
 
 fn arrow_contains_this_or_super(arrow: &ArrowFunctionExpression) -> bool {
-    let mut finder = ThisOrSuperFinder { found: false };
+    let mut finder = ThisExpressionFinder::new().include_super().skip_arrow_functions();
     finder.visit_arrow_function_body(&arrow.body);
-    finder.found
-}
-
-struct ThisOrSuperFinder {
-    found: bool,
-}
-
-impl<'a> VisitJs<'a> for ThisOrSuperFinder {
-    fn visit_this_expression(&mut self, _it: &ThisExpression) {
-        self.found = true;
-    }
-
-    fn visit_super(&mut self, _it: &Super) {
-        self.found = true;
-    }
-
-    fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {}
-
-    fn visit_arrow_function_expression(&mut self, _it: &ArrowFunctionExpression<'a>) {}
+    !finder.into_spans().is_empty()
 }
 
 #[test]
