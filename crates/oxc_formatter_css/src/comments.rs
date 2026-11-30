@@ -73,10 +73,11 @@ impl FormatCommentBeforeContent {
 
 impl<'a> Format<'a, CssFormatContext<'a>> for FormatCommentBeforeContent {
     fn fmt(&self, f: &mut CssFormatter<'_, 'a>) {
-        if matches!(self.block_after, BlockCommentAfter::Space)
-            && !self.comment.inline
-            && is_alone_on_line(self.comment, f.context().source_text())
-        {
+        let source = f.context().source_text();
+        let space_or_breaks =
+            matches!(self.block_after, BlockCommentAfter::Space) && !self.comment.inline;
+        let ends_line = space_or_breaks && ends_source_line(self.comment, source);
+        if ends_line && comment_is_own_line(self.comment, source) {
             write!(f, hard_line_break());
         }
         write_comment_text(self.comment, f);
@@ -86,27 +87,29 @@ impl<'a> Format<'a, CssFormatContext<'a>> for FormatCommentBeforeContent {
         }
         match self.block_after {
             BlockCommentAfter::None => {}
-            BlockCommentAfter::Space
-                if !ends_source_line(self.comment, f.context().source_text()) =>
-            {
-                write!(f, space());
-            }
+            BlockCommentAfter::Space if !ends_line => write!(f, space()),
             BlockCommentAfter::Space | BlockCommentAfter::HardLine => write!(f, hard_line_break()),
         }
     }
 }
 
-/// `true` when only spaces or tabs, then a line break (or nothing), precede the comment.
-fn starts_source_line(comment: CssComment, source: SourceText<'_>) -> bool {
+/// `true` when only whitespace including a newline precedes the comment (own-line).
+pub fn comment_is_own_line(comment: CssComment, source: SourceText<'_>) -> bool {
     source
         .bytes_to(comment.span.start)
         .find(|b| !matches!(b, b' ' | b'\t'))
         .is_none_or(|b| matches!(b, b'\n' | b'\r'))
 }
 
-/// `true` for a comment alone on its source line.
-pub fn is_alone_on_line(comment: CssComment, source: SourceText<'_>) -> bool {
-    starts_source_line(comment, source) && ends_source_line(comment, source)
+/// `true` when a comment keeps the break after it as written (FORMATTER_POLICY "Comment placement"):
+/// a `//` always, a block comment ending its line unless a closer, terminator or separator follows (E1).
+pub fn breaks_after(comment: CssComment, source: SourceText<'_>) -> bool {
+    comment.inline
+        || (ends_source_line(comment, source)
+            && !matches!(
+                source.next_non_whitespace_byte(comment.span.end),
+                Some(b';' | b',' | b')' | b']' | b'}') | None
+            ))
 }
 
 /// `true` when only spaces or tabs, then a line break, follow the comment.

@@ -1627,7 +1627,7 @@ fn write_media_query_list<'a>(list: &MediaQueryList<'a>, f: &mut CssFormatter<'_
         .context()
         .comments()
         .iter_before(list.span().end)
-        .any(|&c| c.inline || comments::ends_source_line(c, source));
+        .any(|&c| comments::breaks_after(c, source));
     if list.queries.len() > 1 || breaks_inside {
         write!(f, group(&indent(&body)));
     } else {
