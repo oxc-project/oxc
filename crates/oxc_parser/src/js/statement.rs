@@ -141,6 +141,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
+        let parenthesized_targets_len = self.state.parenthesized_targets.len();
 
         let mut stmt = match self.cur_kind() {
             Kind::LCurly => self.parse_block_statement(),
@@ -203,6 +204,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             _ => self.parse_expression_or_labeled_statement(),
         };
+        self.state.parenthesized_targets.truncate(parenthesized_targets_len);
 
         if let Some(comments) = no_side_effects_comments {
             self.apply_no_side_effects_comments_to_statement(comments, &mut stmt);

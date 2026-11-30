@@ -1039,6 +1039,66 @@ mod test {
         }
     }
 
+    /// A nested assignment target cannot be a parenthesized array, object or assignment,
+    /// also when the parentheses are not preserved.
+    #[test]
+    fn parenthesized_nested_assignment_target() {
+        let allocator = Allocator::default();
+        for preserve_parens in [true, false] {
+            let options = ParseOptions { preserve_parens, ..ParseOptions::default() };
+            for source in
+                ["[(x)] = y", "[(x.y)] = z", "({ a: (x) } = y)", "[(x) = y] = z", "[x = ([])] = y"]
+            {
+                let ret = Parser::new(&allocator, source, SourceType::default())
+                    .with_options(options)
+                    .parse();
+                assert!(ret.diagnostics.is_empty(), "{source}, preserve_parens={preserve_parens}");
+            }
+
+            // As a script, `[a] = …` is inside parentheses. As a module, it is an array element.
+            let source = "await /' /; [/*', (//*/\n[a] = await /' /] = y; /*')//*/\nexport {}";
+            let ret = Parser::new(&allocator, source, SourceType::unambiguous())
+                .with_options(options)
+                .parse();
+            assert!(ret.diagnostics.is_empty(), "{source}, preserve_parens={preserve_parens}");
+
+            for (source, target) in [
+                ("[([])] = y", "([])"),
+                ("[(([]))] = y", "([])"),
+                ("[(x = y)] = z", "x = y"),
+                ("({ a: ({}) } = y)", "({})"),
+                ("[...([])] = y", "([])"),
+                ("for ([([])] of xs);", "([])"),
+                ("([([])]) = y", "([([])])"),
+            ] {
+                let ret = Parser::new(&allocator, source, SourceType::default())
+                    .with_options(options)
+                    .parse();
+                assert_eq!(ret.diagnostics.len(), 1, "{source}, preserve_parens={preserve_parens}");
+                let label = &ret.diagnostics[0].labels[0];
+                let start = label.offset() as usize;
+                assert_eq!(
+                    &source[start..start + label.len() as usize],
+                    target,
+                    "{source}, preserve_parens={preserve_parens}"
+                );
+            }
+
+            let source = "({ ...({}) } = y)";
+            let ret = Parser::new(&allocator, source, SourceType::default())
+                .with_options(options)
+                .parse();
+            assert_eq!(ret.diagnostics.len(), 2, "preserve_parens={preserve_parens}");
+            let label = &ret.diagnostics[1].labels[0];
+            let start = label.offset() as usize;
+            assert_eq!(
+                &source[start..start + label.len() as usize],
+                "({})",
+                "preserve_parens={preserve_parens}"
+            );
+        }
+    }
+
     #[test]
     fn simple_arrow_no_side_effects_annotations() {
         for source in [
