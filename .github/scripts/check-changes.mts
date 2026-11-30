@@ -6,25 +6,30 @@
  * Generic change detection script for CI jobs.
  *
  * Include mode: checks if changes affect specified crates or their transitive dependencies.
- *   node check-changes.js --packages oxc_minifier --paths tasks/minsize/
+ *   node check-changes.mts --packages oxc_minifier --paths tasks/minsize/
  *
  * Exclude mode: skips only if ALL changed files belong to excluded crate directories.
- *   node check-changes.js --exclude oxc_linter,oxc_language_server --paths napi/,npm/
+ *   node check-changes.mts --exclude oxc_linter,oxc_language_server --paths napi/,npm/
  *
  * Paths-only mode: run if any changed file matches the given paths (no cargo tree).
- *   node check-changes.js --paths apps/oxlint/,npm/oxlint/,napi/oxlint/
+ *   node check-changes.mts --paths apps/oxlint/,npm/oxlint/,napi/oxlint/
  */
 
-const { getChangedFiles } = require("./get-changed-files.js");
-const { getCrateDependencies, checkFilesAffectCrates } = require("./utils.js");
+import { getChangedFiles } from "./get-changed-files.mts";
+import { checkFilesAffectCrates, getCrateDependencies, getErrorMessage } from "./utils.mts";
+
+interface Options {
+  packages: string[];
+  exclude: string[];
+  paths: string[];
+}
 
 /**
  * Parse CLI arguments into structured options.
- * @returns {{ packages: string[], exclude: string[], paths: string[] }}
  */
-function parseArgs() {
+function parseArgs(): Options {
   const args = process.argv.slice(2);
-  const result = { packages: [], exclude: [], paths: [] };
+  const result: Options = { packages: [], exclude: [], paths: [] };
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -42,12 +47,14 @@ function parseArgs() {
 
 /**
  * Include mode: run if changes affect any of the specified crates (+ transitive deps) or paths.
- * @param {string[] | null} changedFiles
- * @param {string[]} packages - Root crate names
- * @param {string[]} paths - Additional trigger paths
- * @returns {boolean}
+ * @param packages - Root crate names
+ * @param paths - Additional trigger paths
  */
-function shouldRunInclude(changedFiles, packages, paths) {
+function shouldRunInclude(
+  changedFiles: string[] | null,
+  packages: string[],
+  paths: string[],
+): boolean {
   if (changedFiles === null) {
     console.error("No changed files list (manual trigger or error) - will run");
     return true;
@@ -86,13 +93,13 @@ function shouldRunInclude(changedFiles, packages, paths) {
   }
 
   // Resolve transitive dependencies via cargo tree
-  let allCrates;
+  let allCrates: string[];
   try {
-    const deps = getCrateDependencies(packages);
+    const deps: string[] = getCrateDependencies(packages);
     allCrates = [...packages, ...deps];
     console.error(`Checking crates (${allCrates.length}): ${allCrates.join(", ")}`);
   } catch (error) {
-    console.error(`cargo tree failed: ${error.message} - will run as fallback`);
+    console.error(`cargo tree failed: ${getErrorMessage(error)} - will run as fallback`);
     return true;
   }
 
@@ -107,12 +114,14 @@ function shouldRunInclude(changedFiles, packages, paths) {
 /**
  * Exclude mode: skip only if ALL changed files belong to excluded crate directories.
  * Files matching `paths` always trigger the job. No cargo tree — exclusion is intentionally shallow.
- * @param {string[] | null} changedFiles
- * @param {string[]} excludeCrates - Crate names to exclude
- * @param {string[]} paths - Additional paths that always trigger the job
- * @returns {boolean}
+ * @param excludeCrates - Crate names to exclude
+ * @param paths - Additional paths that always trigger the job
  */
-function shouldRunExclude(changedFiles, excludeCrates, paths) {
+function shouldRunExclude(
+  changedFiles: string[] | null,
+  excludeCrates: string[],
+  paths: string[],
+): boolean {
   if (changedFiles === null) {
     console.error("No changed files list (manual trigger or error) - will run");
     return true;
@@ -153,7 +162,7 @@ function shouldRunExclude(changedFiles, excludeCrates, paths) {
  * Paths-only mode: run if any changed file matches any of the given paths.
  * Used by jobs that don't need cargo tree dependency checking.
  */
-function shouldRunPathsOnly(changedFiles, paths) {
+function shouldRunPathsOnly(changedFiles: string[] | null, paths: string[]): boolean {
   if (changedFiles === null) {
     console.error("No changed files list (manual trigger or error) - will run");
     return true;
@@ -177,7 +186,7 @@ function shouldRunPathsOnly(changedFiles, paths) {
   return false;
 }
 
-async function main() {
+async function main(): Promise<void> {
   try {
     const opts = parseArgs();
 
@@ -187,9 +196,9 @@ async function main() {
       process.exit(0);
     }
 
-    const changedFiles = await getChangedFiles();
+    const changedFiles: string[] | null = await getChangedFiles();
 
-    let shouldRun;
+    let shouldRun: boolean;
     if (opts.exclude.length > 0) {
       shouldRun = shouldRunExclude(changedFiles, opts.exclude, opts.paths);
     } else if (opts.packages.length > 0) {

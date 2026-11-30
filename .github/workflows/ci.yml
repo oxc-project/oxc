@@ -26,7 +26,7 @@ env:
 # and "Spell Check". Skipped jobs count as passing required checks.
 # When the PRs below a middle PR merge, GitHub rebases it to target `main`, so it runs every job before it can merge
 # on its own. Merging a whole stack via its top PR is covered by the top PR's run: there, change detection
-# (`check-changes`, `generate-benchmark-matrix.js`) compares against the stack's base, so it sees the changes of
+# (`check-changes`, `generate-benchmark-matrix.mts`) compares against the stack's base, so it sees the changes of
 # the PRs below too, and "AST Changes" always runs. For the same reason, a workflow which skips middle PRs
 # (also `miri.yml`, `benchmark.yml`) must not filter `pull_request` by `paths`: GitHub applies that to the PR's own diff.
 # Without stack metadata (standalone PRs, chained PRs not created with `gh stack`, pushes), every job runs.

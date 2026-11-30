@@ -1,23 +1,31 @@
 #!/usr/bin/env node
 /* eslint-disable no-console */
 
-const { execSync, execFileSync } = require("child_process");
-const fs = require("fs");
-const path = require("path");
+import { execFileSync, execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { getErrorMessage } from "./utils.mts";
 
 /**
  * Check npm packages before publishing
- * Usage: node check-npm-packages.js <package_dir_pattern> [root_package_path]
- * Example: node check-npm-packages.js "npm/oxlint*"
- * Example: node check-npm-packages.js "release-dir/*" "napi/parser"
+ * Usage: node check-npm-packages.mts <package_dir_pattern> [root_package_path]
+ * Example: node check-npm-packages.mts "npm/oxlint*"
+ * Example: node check-npm-packages.mts "release-dir/*" "napi/parser"
  */
+
+interface PackageJson {
+  name: string;
+  version: string;
+  files?: string[];
+}
 
 /**
  * Query npm registry for a package version.
  * Returns the version string if found, or null if the package/version does not exist.
  * Throws on unexpected errors (network issues, auth failures, etc).
  */
-function npmViewVersion(spec) {
+function npmViewVersion(spec: string): string | null {
   try {
     return execFileSync("npm", ["view", spec, "version"], {
       stdio: "pipe",
@@ -25,14 +33,19 @@ function npmViewVersion(spec) {
     }).trim();
   } catch (error) {
     // npm exits with E404 when the package or version doesn't exist
-    if (error.stderr && error.stderr.includes("E404")) {
+    if (
+      error instanceof Error
+      && "stderr" in error
+      && typeof error.stderr === "string"
+      && error.stderr.includes("E404")
+    ) {
       return null;
     }
     throw error;
   }
 }
 
-function checkPackageFiles(packageDir, packageJson) {
+function checkPackageFiles(packageDir: string, packageJson: PackageJson): boolean {
   const files = packageJson.files || [];
   let allFilesExist = true;
 
@@ -47,7 +60,7 @@ function checkPackageFiles(packageDir, packageJson) {
   return allFilesExist;
 }
 
-function dryRunPublish(packageDir) {
+function dryRunPublish(packageDir: string): boolean {
   try {
     const flags = "--provenance --access public --no-git-checks";
     console.log(`Running dry-run publish for ${packageDir}...`);
@@ -56,12 +69,12 @@ function dryRunPublish(packageDir) {
     });
     return true;
   } catch (error) {
-    console.error(`::error::Dry-run publish failed for ${packageDir}:`, error.message);
+    console.error(`::error::Dry-run publish failed for ${packageDir}:`, getErrorMessage(error));
     return false;
   }
 }
 
-function checkPackage(packageDir, skipExistenceCheck = false) {
+function checkPackage(packageDir: string, skipExistenceCheck = false): boolean {
   console.log(packageDir);
 
   if (!fs.existsSync(packageDir)) {
@@ -79,17 +92,17 @@ function checkPackage(packageDir, skipExistenceCheck = false) {
   try {
     execSync(`ls ${packageDir}`, { stdio: "inherit" });
   } catch (error) {
-    console.error(`Failed to list directory ${packageDir}:`, error.message);
+    console.error(`Failed to list directory ${packageDir}:`, getErrorMessage(error));
   }
 
   // Show package.json
   try {
     execSync(`cat ${packageJsonPath}`, { stdio: "inherit" });
   } catch (error) {
-    console.error(`Failed to read ${packageJsonPath}:`, error.message);
+    console.error(`Failed to read ${packageJsonPath}:`, getErrorMessage(error));
   }
 
-  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8"));
+  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf-8")) as PackageJson;
   const packageName = packageJson.name;
   const packageVersion = packageJson.version;
 
@@ -157,11 +170,11 @@ function checkPackage(packageDir, skipExistenceCheck = false) {
   return true;
 }
 
-function main() {
+function main(): void {
   const args = process.argv.slice(2);
 
   if (args.length === 0) {
-    console.error("Usage: node check-npm-packages.js <package_dir_pattern> [root_package_path]");
+    console.error("Usage: node check-npm-packages.mts <package_dir_pattern> [root_package_path]");
     process.exit(1);
   }
 
@@ -170,13 +183,13 @@ function main() {
   let exitCode = 0;
 
   // Expand glob pattern using shell
-  let packageDirs = [];
+  let packageDirs: string[] = [];
   try {
     const result = execSync(`ls -d ${packagePattern}`, { encoding: "utf-8" });
     packageDirs = result.trim().split("\n").filter(Boolean);
   } catch (error) {
     // Pattern might not match anything, which is ok if we have a root package
-    console.error(`Pattern expansion failed for ${packagePattern}:`, error.message);
+    console.error(`Pattern expansion failed for ${packagePattern}:`, getErrorMessage(error));
     if (!rootPackagePath) {
       console.error(`::error::No packages found matching pattern: ${packagePattern}`);
       process.exit(1);
