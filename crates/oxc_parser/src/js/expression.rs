@@ -813,16 +813,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Section 13.3 Left-Hand-Side Expression
     pub(crate) fn parse_lhs_expression_or_higher(&mut self) -> Expression<'a> {
-        self.with_pure_comments(Self::parse_lhs_expression_or_higher_impl)
-    }
-
-    #[expect(clippy::inline_always)]
-    #[inline(always)]
-    fn parse_lhs_expression_or_higher_impl(&mut self) -> Expression<'a> {
+        let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
         let start = self.cur_start();
         // `MemberExpression`
         let primary = self.parse_primary_expression();
-        self.parse_lhs_expression_rest(start, primary)
+        let primary_end = self.prev_token_end;
+        let mut expr = self.parse_lhs_expression_rest(start, primary);
+        if let Some(comments) = pure_comments {
+            self.apply_pure_comments_to_call(comments, &mut expr, primary_end);
+        }
+        expr
     }
 
     #[inline]
@@ -857,16 +857,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.map_to_chain_expression(span, lhs)
     }
 
+    /// Parse a TS type assertion `<T>expr`, applying pure comments before `<` to it.
     #[expect(clippy::inline_always)]
     #[inline(always)]
-    fn with_pure_comments(
-        &mut self,
-        parse: impl FnOnce(&mut Self) -> Expression<'a>,
-    ) -> Expression<'a> {
+    fn parse_ts_type_assertion_with_pure_comments(&mut self) -> Expression<'a> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
-        let mut expr = parse(self);
+        let mut expr = self.parse_ts_type_assertion();
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut expr);
+            // The annotation precedes `<`, not a parenthesized primary expression.
+            self.apply_pure_comments_to_call(comments, &mut expr, /* primary_end */ 0);
         }
         expr
     }
@@ -1369,7 +1368,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // which parses the JSX element.)
             Kind::LAngle if !self.source_type.is_jsx() => {
                 if self.is_ts {
-                    self.with_pure_comments(Self::parse_ts_type_assertion)
+                    self.parse_ts_type_assertion_with_pure_comments()
                 } else {
                     self.parse_jsx_in_non_jsx_error()
                 }
@@ -1447,6 +1446,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         primary: Expression<'a>,
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
+        let primary_end = self.prev_token_end;
         let has_lhs_rest = match self.cur_kind() {
             Kind::Dot
             | Kind::LBrack
@@ -1460,7 +1460,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut lhs =
             if has_lhs_rest { self.parse_lhs_expression_rest(start, primary) } else { primary };
         if let Some(comments) = pure_comments {
-            self.apply_pure_comments_to_call(comments, &mut lhs);
+            self.apply_pure_comments_to_call(comments, &mut lhs, primary_end);
         }
         self.parse_postfix_update_expression(start, lhs)
     }
@@ -1905,8 +1905,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         comments: (u32, NonZeroU32),
         expr: &mut Expression<'a>,
+        primary_end: u32,
     ) {
-        if let Some(node_id) = Self::set_pure_on_call_or_new_expr(expr) {
+        if let Some(node_id) = Self::set_pure_on_call_or_new_expr(expr, primary_end) {
             self.lexer.trivia_builder.mark_pure_comments_applied(comments);
             self.attach_annotation_comments(comments.0, comments.1.get(), node_id);
         }
@@ -1933,8 +1934,22 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.attach_annotation_comments(comments.0, comments.1.get(), node_id);
     }
 
-    fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>) -> Option<NodeId> {
-        match expr.get_inner_expression_mut() {
+    /// Mark the call or `new` that a pure annotation before `expr` refers to.
+    ///
+    /// An unparenthesized member chain applies the annotation to its innermost call
+    /// (`/* #__PURE__ */ a().b` marks `a()`), as Rollup, Terser, and SWC do.
+    ///
+    /// `primary_end` is where the primary expression at the start of `expr` ends.
+    /// Nodes ending there or earlier are that primary or inside it. If the primary is
+    /// parenthesized, the annotation precedes `(`, so it applies only when the parentheses
+    /// contain nothing but a call: `/* #__PURE__ */ (a().b)` does not mark `a()`.
+    /// <https://github.com/javascript-compiler-hints/compiler-notations-spec/blob/main/pure-notation/pure-notation-spec.md>
+    /// Checking the end offset rather than a `ParenthesizedExpression` keeps this working
+    /// with `preserve_parens: false`.
+    fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>, primary_end: u32) -> Option<NodeId> {
+        let expr = expr.get_inner_expression_mut();
+        let in_primary = expr.span().end <= primary_end;
+        match expr {
             Expression::CallExpression(call_expr) => {
                 call_expr.pure = true;
                 Some(call_expr.node_id())
@@ -1943,21 +1958,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 new_expr.pure = true;
                 Some(new_expr.node_id())
             }
-            expr @ match_member_expression!(Expression) => {
-                Self::set_pure_on_call_or_new_expr(expr.to_member_expression_mut().object_mut())
+            expr @ match_member_expression!(Expression) if !in_primary => {
+                Self::set_pure_on_call_or_new_expr(
+                    expr.to_member_expression_mut().object_mut(),
+                    primary_end,
+                )
             }
             Expression::ChainExpression(chain_expr) => match &mut chain_expr.expression {
                 ChainElement::CallExpression(call_expr) => {
                     call_expr.pure = true;
                     Some(call_expr.node_id())
                 }
+                _ if in_primary => None,
                 element @ match_member_expression!(ChainElement) => {
                     Self::set_pure_on_call_or_new_expr(
                         element.to_member_expression_mut().object_mut(),
+                        primary_end,
                     )
                 }
                 ChainElement::TSNonNullExpression(non_null_expr) => {
-                    Self::set_pure_on_call_or_new_expr(&mut non_null_expr.expression)
+                    Self::set_pure_on_call_or_new_expr(&mut non_null_expr.expression, primary_end)
                 }
             },
             _ => None,
