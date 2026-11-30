@@ -5267,11 +5267,19 @@ function deserializeRawTransferData(pos) {
 
 function deserializeError(pos) {
   return {
-    severity: deserializeErrorSeverity(pos + 72),
+    severity: deserializeErrorSeverity(pos + 80),
     message: deserializeStr(pos),
     labels: deserializeVecErrorLabel(pos + 16),
     helpMessage: deserializeOptionStr(pos + 40),
     codeframe: deserializeStr(pos + 56),
+    code: deserializeOptionBoxErrorCode(pos + 72),
+  };
+}
+
+function deserializeErrorCode(pos) {
+  return {
+    scope: deserializeOptionStr(pos),
+    name: deserializeOptionStr(pos + 16),
   };
 }
 
@@ -6577,10 +6585,10 @@ function deserializeOptionNameSpan(pos) {
 function deserializeVecError(pos, arr = []) {
   let pos32 = pos >> 2;
   pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 80;
+  let endPos = pos + int32[pos32 + 2] * 88;
   for (; pos !== endPos;) {
     arr.push(deserializeError(pos));
-    pos += 80;
+    pos += 88;
   }
   return arr;
 }
@@ -6594,6 +6602,14 @@ function deserializeVecErrorLabel(pos, arr = []) {
     pos += 24;
   }
   return arr;
+}
+
+function deserializeBoxErrorCode(pos) {
+  return deserializeErrorCode(int32[pos >> 2]);
+}
+
+function deserializeOptionBoxErrorCode(pos) {
+  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0 ? null : deserializeBoxErrorCode(pos);
 }
 
 function deserializeVecStaticImport(pos, arr = []) {

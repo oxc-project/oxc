@@ -483,6 +483,10 @@ export function Component({ value }: { value: string }) {
     expect(result.code).not.toContain(": number");
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].message).toBe("React rule suppression prevents optimization");
+    expect(result.errors[0].code).toMatchObject({
+      scope: "react-compiler",
+      name: expect.any(String),
+    });
   });
 
   it.each(["critical_errors", "all_errors"] as const)(
