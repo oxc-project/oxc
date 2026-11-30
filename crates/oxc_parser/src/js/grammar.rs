@@ -131,7 +131,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         ) {
                             p.error(diagnostics::invalid_rest_assignment_target(argument.span()));
                         }
-                        let target = match p.parenthesized_target(&argument) {
+                        let target = match p.parenthesized_target_error_span(&argument) {
                             Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
                             None => AssignmentTarget::cover(argument, p),
                         };
@@ -154,7 +154,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
 
 impl<'a, C: Config> CoverGrammar<'a, Expression<'a>, C> for AssignmentTargetMaybeDefault<'a> {
     fn cover(expr: Expression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
-        if let Some(span) = p.parenthesized_target(&expr) {
+        if let Some(span) = p.parenthesized_target_error_span(&expr) {
             return p.fatal_error(diagnostics::invalid_assignment(span));
         }
         match expr {
@@ -225,7 +225,7 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
                         }
-                        let target = match p.parenthesized_target(&argument) {
+                        let target = match p.parenthesized_target_error_span(&argument) {
                             Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
                             None => AssignmentTarget::cover(argument, p),
                         };
@@ -273,11 +273,15 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectProperty<'a>, C> for AssignmentTarget
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
-    /// The span to report if `expr` is an array, object or assignment directly inside
-    /// parentheses that were not kept as a `ParenthesizedExpression`.
-    /// Such an expression cannot be a nested assignment target.
-    fn parenthesized_target(&self, expr: &Expression<'a>) -> Option<Span> {
-        self.state.parenthesized_targets.get(&expr.span().start).copied()
+    /// The span to report if `expr` is in `ParserState::parenthesized_targets`.
+    fn parenthesized_target_error_span(&self, expr: &Expression<'a>) -> Option<Span> {
+        let targets = &self.state.parenthesized_targets;
+        if targets.is_empty() {
+            return None;
+        }
+        let start = expr.span().start;
+        let index = targets.binary_search_by_key(&start, |&(start, _)| start).ok()?;
+        Some(targets[index].1)
     }
 
     // `ObjectLiteral`, `ArrayLiteral` and `IdentifierReference` cover the matching binding

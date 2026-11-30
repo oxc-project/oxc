@@ -812,8 +812,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Expression::AssignmentExpression(assignment) => Some(assignment.span),
                 _ => None,
             };
-            if let Some(span) = target_span {
-                self.state.parenthesized_targets.entry(expression.span().start).or_insert(span);
+            let expression_start = expression.span().start;
+            let targets = &mut self.state.parenthesized_targets;
+            while targets.last().is_some_and(|&(start, _)| start > expression_start) {
+                targets.pop();
+            }
+            if let Some(span) = target_span
+                && targets.last().is_none_or(|&(start, _)| start != expression_start)
+            {
+                targets.push((expression_start, span));
             }
             expression
         }

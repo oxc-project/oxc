@@ -1055,6 +1055,13 @@ mod test {
                 assert!(ret.diagnostics.is_empty(), "{source}, preserve_parens={preserve_parens}");
             }
 
+            // As a script, `[a] = …` is inside parentheses. As a module, it is an array element.
+            let source = "await /' /; [/*', (//*/\n[a] = await /' /] = y; /*')//*/\nexport {}";
+            let ret = Parser::new(&allocator, source, SourceType::unambiguous())
+                .with_options(options)
+                .parse();
+            assert!(ret.diagnostics.is_empty(), "{source}, preserve_parens={preserve_parens}");
+
             for (source, target) in [
                 ("[([])] = y", "([])"),
                 ("[(([]))] = y", "([])"),
