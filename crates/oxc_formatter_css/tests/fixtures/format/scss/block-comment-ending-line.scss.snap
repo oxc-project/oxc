@@ -2,8 +2,8 @@
 source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-// The content after a block comment ending its source line starts the next line, as written:
-// a `-next-line` directive keeps its target (DIVERGENCES.md#block-comment-ending-line)
+// A block comment keeps its source line breaks (FORMATTER_POLICY "Comment placement"):
+// after it when it ends its line, before it too when it is alone on it (DIVERGENCES.md#block-comment-ending-line)
 a {
   margin:
     /* stylelint-disable-next-line */
@@ -16,6 +16,24 @@ a {
     b;
   color: /* same-line, ending its line */
     red;
+  inset: 1px
+    /* own-line, not alone: a fill item */ 2px;
+  width: calc(1px
+    /* inside an operation */
+    + 2px);
+  top: 0
+    /* before !important */
+    !important;
+}
+
+@media screen and
+  /* in a prelude */
+  (min-width: 1px) {
+}
+
+@supports
+  /* after the keyword */
+  (display: grid) {
 }
 
 $map: (
@@ -27,13 +45,14 @@ $map: (
 ------------------
 { printWidth: 80 }
 ------------------
-// The content after a block comment ending its source line starts the next line, as written:
-// a `-next-line` directive keeps its target (DIVERGENCES.md#block-comment-ending-line)
+// A block comment keeps its source line breaks (FORMATTER_POLICY "Comment placement"):
+// after it when it ends its line, before it too when it is alone on it (DIVERGENCES.md#block-comment-ending-line)
 a {
   margin:
     /* stylelint-disable-next-line */
     1px 2px;
-  padding: 1px /* stylelint-disable-next-line */
+  padding: 1px
+    /* stylelint-disable-next-line */
     2px;
   font-family:
     a,
@@ -41,6 +60,25 @@ a {
     b;
   color: /* same-line, ending its line */
     red;
+  inset: 1px /* own-line, not alone: a fill item */ 2px;
+  width: calc(
+    1px
+      /* inside an operation */
+      + 2px
+  );
+  top: 0
+    /* before !important */
+    !important;
+}
+
+@media screen and
+  /* in a prelude */
+  (min-width: 1px) {
+}
+
+@supports
+  /* after the keyword */
+  (display: grid) {
 }
 
 $map: (
@@ -51,13 +89,14 @@ $map: (
 -------------------
 { printWidth: 100 }
 -------------------
-// The content after a block comment ending its source line starts the next line, as written:
-// a `-next-line` directive keeps its target (DIVERGENCES.md#block-comment-ending-line)
+// A block comment keeps its source line breaks (FORMATTER_POLICY "Comment placement"):
+// after it when it ends its line, before it too when it is alone on it (DIVERGENCES.md#block-comment-ending-line)
 a {
   margin:
     /* stylelint-disable-next-line */
     1px 2px;
-  padding: 1px /* stylelint-disable-next-line */
+  padding: 1px
+    /* stylelint-disable-next-line */
     2px;
   font-family:
     a,
@@ -65,6 +104,25 @@ a {
     b;
   color: /* same-line, ending its line */
     red;
+  inset: 1px /* own-line, not alone: a fill item */ 2px;
+  width: calc(
+    1px
+      /* inside an operation */
+      + 2px
+  );
+  top: 0
+    /* before !important */
+    !important;
+}
+
+@media screen and
+  /* in a prelude */
+  (min-width: 1px) {
+}
+
+@supports
+  /* after the keyword */
+  (display: grid) {
 }
 
 $map: (

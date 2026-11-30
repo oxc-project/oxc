@@ -86,10 +86,12 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
     as do a Less `@import`'s after its `(options)`, except `@import`'s, which its path fill places itself (a comment fuses with the path after it)
   - inside it, the prelude printer places its own comments, word by word (`value::write_with_comments`: own-line ones lead the word, glued ones trail it),
     and `write_at_rule` writes whatever is still pending before the `;` / `{`, so a prelude comment is never lost
-  - own-line comments stay own-line at statement and trailing level, but a value-level own-line BLOCK comment is a plain fill item (joins the line when it fits):
-    - freezing it own-line would pin a wrapped layout (= not idempotent), so its position is Prettier's
-    - the content after a block comment ending its source line still starts the next line (`BlockCommentAfter::Space`, DIVERGENCES.md#block-comment-ending-line):
-      a `-next-line` directive keeps its target, and the output ends the line too, so a second pass agrees
+  - own-line comments stay own-line at statement and trailing level; a value-level BLOCK comment is a fill item (joins the line when it fits), own-line or not:
+    - freezing an own-line one would pin a wrapped layout (= not idempotent)
+    - its source line breaks still hold where content follows (`BlockCommentAfter::Space`, DIVERGENCES.md#block-comment-ending-line):
+      the break after one ending its line, and the break before one alone on its line too;
+      the output keeps both, so a second pass agrees
+    - a prelude word's glued comment ending its line keeps the break too (`write_with_comments`), unless `;`, `,` or a closer follows
   - a `style` attribute's statements share a line when they fit, and its comments take the same separator (`write_statement_separator`):
     they share the line exactly when the declarations do, own-line ones included (a same-line comment pair keeps its space)
 

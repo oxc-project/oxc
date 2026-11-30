@@ -769,6 +769,20 @@ pub(super) fn write_with_comments<'a>(
     flush_value_comments(span.start, f);
     write(f);
     flush_glued_comments(span.end, upper_bound, f);
+    // A block comment glued here that ends its line keeps the break after it, as one leading the next word does
+    // (`BlockCommentAfter::Space`), unless a closer, terminator or separator follows (FORMATTER_POLICY E1)
+    let source = f.context().source_text();
+    if let Some(comment) = f.context().comments().last_consumed()
+        && comment.span.start >= span.end
+        && !comment.inline
+        && comments::ends_source_line(comment, source)
+        && !matches!(
+            source.next_byte_skipping(comment.span.end, |b| b.is_ascii_whitespace()),
+            Some(b';' | b',' | b')' | b']' | b'}') | None
+        )
+    {
+        write!(f, hard_line_break());
+    }
 }
 
 /// Emits pending comments before `upper_bound` as ` /* c */` / ` // c` while `keep` accepts them
@@ -1163,9 +1177,17 @@ pub(super) fn write_trailing_important(
     important: &ImportantAnnotation<'_>,
     f: &mut CssFormatter<'_, '_>,
 ) {
-    flush_trailing_value_comments(important.span.start, f);
-    write!(f, space());
-    write_important_annotation(important, f);
+    // `!important` follows them: content, so their source line breaks hold (`BlockCommentAfter::Space`),
+    // one level in like a value's continuation
+    let comments = f.context().comments().take_before(important.span.start);
+    let content = format_with(move |f: &mut CssFormatter<'_, '_>| {
+        for &comment in comments {
+            write!(f, [space(), FormatCommentBeforeContent::new(comment, BlockCommentAfter::Space)]);
+        }
+        write!(f, space());
+        write_important_annotation(important, f);
+    });
+    write!(f, indent(&content));
 }
 
 /// A value that is exactly one sass interpolation (`--p: #{fn(...)};`).
@@ -1295,8 +1317,9 @@ pub(super) fn write_comma_group<'a>(
                 for (j, v) in run.iter().enumerate() {
                     let sep =
                         (j > 0).then(|| separator_between(values, run_start + j, ctx, source));
+                    // `space()`, not text: a comment after it may break the line (`BlockCommentAfter::Space`)
                     if sep == Some(Separator::Space) {
-                        write!(f, " ");
+                        write!(f, space());
                     }
                     let is_word_continuation = sep == Some(Separator::Word);
                     // A comment inside the run stays where it is (`1px /* c */ / 2`), never past the next member;
@@ -1308,7 +1331,7 @@ pub(super) fn write_comma_group<'a>(
                             .is_some_and(|c| c.span.end <= v.span().start)
                     {
                         if sep != Some(Separator::Space) {
-                            write!(f, " ");
+                            write!(f, space());
                         }
                         flush_value_comments(v.span().start, f);
                     }
@@ -2095,8 +2118,9 @@ impl<'b, 'a> OpChunks<'b, 'a> {
                         write_parenthesized(&paren.operation, paren.span.end - 1, ctx, f);
                     }
                     OpPiece::Op { span, space_before } => {
+                        // `space()`, not text: a comment before the operator may break the line
                         if *space_before {
-                            write!(f, " ");
+                            write!(f, space());
                         }
                         write_text_with_leading_comments(to_span(*span), f);
                     }

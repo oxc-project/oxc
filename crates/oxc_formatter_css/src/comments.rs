@@ -51,7 +51,8 @@ fn write_comment_text(comment: CssComment, f: &mut CssFormatter<'_, '_>) {
 #[derive(Clone, Copy, Debug)]
 pub enum BlockCommentAfter {
     None,
-    /// A space, or a hard line when the comment ends its source line (keeps a `-next-line` directive's target)
+    /// Content follows: a space, or the source line breaks the policy keeps
+    /// (FORMATTER_POLICY "Comment placement": after one ending its line, before one alone on its line too)
     Space,
     HardLine,
 }
@@ -72,6 +73,12 @@ impl FormatCommentBeforeContent {
 
 impl<'a> Format<'a, CssFormatContext<'a>> for FormatCommentBeforeContent {
     fn fmt(&self, f: &mut CssFormatter<'_, 'a>) {
+        if matches!(self.block_after, BlockCommentAfter::Space)
+            && !self.comment.inline
+            && is_alone_on_line(self.comment, f.context().source_text())
+        {
+            write!(f, hard_line_break());
+        }
         write_comment_text(self.comment, f);
         if self.comment.inline {
             write!(f, hard_line_break());
@@ -87,6 +94,19 @@ impl<'a> Format<'a, CssFormatContext<'a>> for FormatCommentBeforeContent {
             BlockCommentAfter::Space | BlockCommentAfter::HardLine => write!(f, hard_line_break()),
         }
     }
+}
+
+/// `true` when only spaces or tabs, then a line break (or nothing), precede the comment.
+fn starts_source_line(comment: CssComment, source: SourceText<'_>) -> bool {
+    source
+        .bytes_to(comment.span.start)
+        .find(|b| !matches!(b, b' ' | b'\t'))
+        .is_none_or(|b| matches!(b, b'\n' | b'\r'))
+}
+
+/// `true` for a comment alone on its source line.
+pub fn is_alone_on_line(comment: CssComment, source: SourceText<'_>) -> bool {
+    starts_source_line(comment, source) && ends_source_line(comment, source)
 }
 
 /// `true` when only spaces or tabs, then a line break, follow the comment.

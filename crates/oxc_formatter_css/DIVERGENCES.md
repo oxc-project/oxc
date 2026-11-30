@@ -2234,7 +2234,8 @@ a {
   margin:
     /* stylelint-disable-next-line */
     1px 2px;
-  padding: 1px /* stylelint-disable-next-line */
+  padding: 1px
+    /* stylelint-disable-next-line */
     2px;
 }
 
@@ -2247,6 +2248,8 @@ a {
 ```
 
 Prettier's output glues the content after a block comment ending its source line onto the comment's line, so it no longer starts the line after it (a `-next-line` target lost).
-Ours keeps that line break wherever a block comment precedes content: declaration values (after the `:`, between words, after a comma), at-rule preludes, map items and call arguments.
-The comment itself may still join the line before it (`padding: 1px /* c */`), which keeps the target;
-a same-line one ending its line keeps the break too, so the second pass, where it is one, prints the same.
+Ours keeps the policy's line breaks wherever a block comment precedes content
+(declaration values after the `:`, between words, inside an operation, after a comma, before `!important`, at-rule preludes, map items, call arguments):
+the break after one ending its line, and the break before one alone on its line too.
+An own-line one with content after it on its line stays a fill item (`inset: 1px /* c */ 2px`, the policy's E5),
+and one right before `;`, `,` or a closer trails the content (E1).

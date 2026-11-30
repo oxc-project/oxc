@@ -329,7 +329,7 @@
 
 - externals/prettier/css/atrule/supports.css (💥, 95.22%)
   - crates/oxc_formatter_css/DIVERGENCES.md#supports-declaration-as-in-rule
-- externals/prettier/css/comments/at-rules.css (💥, 61.96%)
+- externals/prettier/css/comments/at-rules.css (💥, 60.77%)
   - crates/oxc_formatter_css/DIVERGENCES.md#commented-as-uncommented
   - crates/oxc_formatter_css/DIVERGENCES.md#own-line-comment-before-block
   - crates/oxc_formatter_css/DIVERGENCES.md#import-media-feature-flat
