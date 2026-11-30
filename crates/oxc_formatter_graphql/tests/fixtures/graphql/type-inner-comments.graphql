@@ -10,6 +10,12 @@ type T {
   ]
   withDefault(arg: String # c
     ! = 1, other: Int): Int
+  # A comment after a `[` too, unlike Prettier (DIVERGENCES.md#type-opener-comment)
+  afterOpener: [ # c
+    String]
+  afterOpenerOwnLine: [
+    # c
+    String]!
   # A trailing comment on the closer's line starts its own line, never merging into
   # the own-line one (DIVERGENCES.md#type-inner-comment-merge)
   merged: String

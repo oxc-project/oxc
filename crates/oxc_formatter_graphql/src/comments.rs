@@ -189,6 +189,8 @@ pub fn flush_trailing_comment_before_break(upper: u32, f: &mut GraphqlFormatter<
 /// Every GraphQL comment is a line comment, so each one is deferred to a `line_suffix()`
 /// (its width must not count toward the `fits` measurement of the preceding group)
 /// with `expand_parent()` so the enclosing container stays multi-line.
+/// Each gap is measured from the last token before the comment (whitespace and insignificant commas skipped),
+/// at `lower_bound` or the previous comment's end at the least, so a caller may pass a bound before tokens it printed.
 /// `lower_bound` seeds the gap measurement for the first comment;
 /// `None` when the source gap is not measurable (the printed output has already moved past the comment's position),
 /// the comment then goes on its own line.
@@ -207,7 +209,7 @@ fn write_trailing_inside_comments<'a>(
     for &span in comments {
         // Positional-cursor invariant; see `flush_overlooked_inside_comments`
         debug_assert!(prev_end.is_none_or(|pe| pe <= span.start));
-        let gap_start = prev_end;
+        let gap_start = prev_end.map(|lower| last_token_end(source, lower, span.start));
         let content = format_with(move |f: &mut GraphqlFormatter<'_, 'a>| {
             if let Some(gap_start) = gap_start {
                 write_gap(source.bytes_range(gap_start, span.start), f);
@@ -219,6 +221,15 @@ fn write_trailing_inside_comments<'a>(
         write!(f, [line_suffix_boundary(), line_suffix(&content), expand_parent()]);
         prev_end = Some(span.end);
     }
+}
+
+/// End of the last token in `lower..position` (whitespace and insignificant commas aside), `lower` when there is none.
+fn last_token_end(source: SourceText<'_>, lower: u32, position: u32) -> u32 {
+    source
+        .bytes_range(lower, position)
+        .iter()
+        .rposition(|b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b','))
+        .map_or(lower, |i| lower + u32::try_from(i).unwrap() + 1)
 }
 
 /// Fallback flush for comments still pending inside a just-printed node's span:
