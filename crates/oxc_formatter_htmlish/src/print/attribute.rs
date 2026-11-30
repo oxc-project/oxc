@@ -149,27 +149,20 @@ fn write_attribute<'a>(
     };
     let embedded_in = f.context().embedded_in();
     // `name=` as written is one text: the name and `=` print alike whatever prints the value
-    if printed_name == name
+    if embedded_in.is_none()
+        && printed_name == name
         && source.as_bytes().get(attribute.name.end as usize) == Some(&b'=')
-        && embedded_in.is_none()
     {
         write!(f, text(Span::new(attribute.name.start, attribute.name.end + 1).slice(source)));
     } else {
         write!(f, [text(printed_name), "="]);
     }
     let quoted = value.quote != Quote::None;
-    // A value printed as written, `"`-quoted: one text with its quotes
-    let written = |printed: &str| {
-        (value.quote == Quote::Double
-            && embedded_in.is_none()
-            && printed == value.span.slice(source))
-        .then(|| Span::new(value.span.start - 1, value.span.end + 1).slice(source))
-    };
-    let write_value = |raw: &'a str, f: &mut HtmlishFormatter<'_, 'a>| match written(raw) {
-        Some(written) => write!(f, text(written)),
-        None => write_quoted_value(raw, f),
-    };
+    // A `"`-quoted value with its quotes, one text where what prints is the value as written
+    let as_written = (value.quote == Quote::Double && embedded_in.is_none())
+        .then(|| Span::new(value.span.start - 1, value.span.end + 1).slice(source));
     let value = value.span.slice(source);
+    let written = |printed: &str| as_written.filter(|_| printed == value);
 
     if !quoted && embedded_in.is_some_and(|e| e.is_placeholder(value)) {
         write!(f, text(value));
@@ -181,7 +174,7 @@ fn write_attribute<'a>(
         && let Some(kind) = vue::value_kind(t, element, attribute)
     {
         if !vue::write_attribute_value(t, kind, raw, f) {
-            write_value(raw, f);
+            write_quoted_value(raw, written(raw), f);
         }
         return;
     }
@@ -218,7 +211,7 @@ fn write_attribute<'a>(
     };
     if let Some(formatted) = formatted {
         if !formatted {
-            write_value(raw, f);
+            write_quoted_value(raw, written(raw), f);
         }
         return;
     }
@@ -264,7 +257,7 @@ fn write_attribute<'a>(
     } else if is("allow") && tag == "iframe" && reformat {
         write_permissions_policy(raw, f);
     } else {
-        write_value(raw, f);
+        write_quoted_value(raw, written(raw), f);
     }
 }
 
@@ -289,8 +282,17 @@ fn write_tailwind_classes<'a>(
 }
 
 /// A quoted attribute value, its quote entities read back (`raw`), so the choice does not depend on how the source quoted:
-/// `"` unless the value holds more `"` than `'`, the chosen quote escaped.
-fn write_quoted_value<'a>(raw: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
+/// `"` unless the value holds more `"` than `'`, the chosen quote escaped;
+/// `written`, the value with its quotes as written, when it prints so.
+fn write_quoted_value<'a>(
+    raw: &'a str,
+    written: Option<&'a str>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    if let Some(written) = written {
+        write!(f, text(written));
+        return;
+    }
     let doubles = raw.bytes().filter(|&b| b == b'"').count();
     let singles = raw.bytes().filter(|&b| b == b'\'').count();
     // A `char` pattern: a 1-char `&str` would build a substring searcher per call
