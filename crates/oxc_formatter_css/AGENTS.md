@@ -62,6 +62,8 @@ Ownership is a claim discipline, not attachment: each printer claims the comment
 
 The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section records their CSS translation:
 
+- Units (the policy's unit rule): `!important`, whose inner comments `write_important_annotation` prints after it, as trailing ones (` /* c */` before the `;`)
+
 - `,` is a list SEPARATOR: a comment between an element and its comma stays BEFORE the comma
   - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line rules below)
   - Declaration value lists (`write_value_groups`) and function arguments (`write_function`) route every comma through `write_group_comma` with the comma offset paired to its group
