@@ -157,20 +157,6 @@ pub fn closing_end_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
     }
 }
 
-/// The whole start tag `<name>` as written, when it prints so with nothing borrowed:
-/// - the name as written, with `>` right after it, so no attribute and no `/`
-/// - neither void (`/>`) nor in a condition (`><!--<![endif]-->`)
-fn written_start_tag<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
-    let el = t.element(id)?;
-    let plain = t.source().as_bytes().get(el.name.end as usize) == Some(&b'>')
-        && !t[id].self_closing
-        && t[id].condition.is_none()
-        && !opening_start_borrowed(t, id)
-        && !opening_end_borrowed(t, id)
-        && t.name_prints_as_written(id, el.name.slice(t.source()));
-    plain.then(|| el.start_tag.slice(t.source()))
-}
-
 /// The whole end tag `</name>` as written, when it prints so with nothing borrowed:
 /// the name as written, with the `>` right after it (or after what HTML ignores, as [`closing_start_marker`] keeps).
 fn written_end_tag<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
@@ -220,10 +206,6 @@ pub fn write_opening_tag_start<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishF
 }
 
 pub fn write_opening_tag<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
-    if let Some(tag) = written_start_tag(t, id) {
-        write!(f, [opening_tag_prefix(t, id), text(tag)]);
-        return;
-    }
     write_opening_tag_start(t, id, f);
     write_attributes(t, id, f);
     if !t[id].self_closing && !opening_end_borrowed(t, id) {
