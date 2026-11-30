@@ -34,26 +34,35 @@ struct SuperFinder {
 }
 
 impl<'a> Visit<'a> for SuperFinder {
+    // Stop walking once `super` is found.
     fn visit_expression(&mut self, it: &Expression<'a>) {
         if !self.found {
             walk::walk_expression(self, it);
         }
     }
 
+    // A nested non-arrow function has its own `[[HomeObject]]`, so its `super` isn't ours.
+    // A method's computed key is visited by the parent node, not here.
     fn visit_function(&mut self, _it: &Function<'a>, _flags: ScopeFlags) {}
 
+    // A field initializer runs with the class as its home object, so skip the value but keep
+    // the decorators and computed key, which see the outer `super`.
     fn visit_property_definition(&mut self, it: &PropertyDefinition<'a>) {
         self.visit_decorators(&it.decorators);
         self.visit_property_key(&it.key);
     }
 
+    // An accessor's initializer also runs with the class as its home object; keep the
+    // decorators and computed key, which see the outer `super`.
     fn visit_accessor_property(&mut self, it: &AccessorProperty<'a>) {
         self.visit_decorators(&it.decorators);
         self.visit_property_key(&it.key);
     }
 
+    // A static block has its own home object.
     fn visit_static_block(&mut self, _it: &StaticBlock<'a>) {}
 
+    // Found.
     fn visit_super(&mut self, _it: &Super) {
         self.found = true;
     }
