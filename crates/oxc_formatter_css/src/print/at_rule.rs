@@ -842,6 +842,8 @@ fn write_token_comma_group_after<'a>(
         let run_start = i;
         let followed = run_end < tokens.len();
         let content = format_with(move |f: &mut CssFormatter<'_, 'a>| {
+            // A comment before the run leads it
+            value::flush_value_comments(to_span(run[0].span).start, f);
             write_token_run(run, run_start == 0 && hug_lparen, followed, f);
         });
         filler.entry(&soft_line_break_or_space(), &content);

@@ -1826,6 +1826,8 @@ pub(super) fn write_component_value<'a>(
             ) {
                 let name_span = to_span(kw.name.span());
                 write!(f, [text(source.text_for(&name_span)), ":", " "]);
+                // A comment after the `:` leads the value
+                flush_value_comments(kw.value.span().start, f);
                 write_component_value(&kw.value, ctx, f);
                 return;
             }
@@ -1840,6 +1842,7 @@ pub(super) fn write_component_value<'a>(
                     write!(f, [text(f.context().source_text().text_for(&name_span)), ":"]);
                 });
                 let val = format_with(move |f: &mut CssFormatter<'_, 'a>| {
+                    flush_value_comments(kw.value.span().start, f);
                     write_component_value(&kw.value, ctx, f);
                 });
                 filler.entry(&soft_line_break_or_space(), &key);
