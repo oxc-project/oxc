@@ -4,8 +4,50 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { pathToFileURL } from "node:url";
 import { createGzip, createGunzip } from "node:zlib";
 import { sha256 } from "./utils.mjs";
+
+function hasMultipleSources(map, mapUrl) {
+  const maps = [map];
+  let firstSource;
+  while (maps.length) {
+    const current = maps.pop();
+    if (current?.version !== 3) continue;
+    if (Array.isArray(current.sources)) {
+      const root = current.sourceRoot;
+      const sourceBase =
+        typeof root === "string" && root
+          ? (URL.parse(root.endsWith("/") ? root : root + "/", mapUrl) ?? mapUrl)
+          : mapUrl;
+      for (const source of current.sources) {
+        if (typeof source !== "string") continue;
+        const path = URL.parse(source, sourceBase)?.href ?? source;
+        if (firstSource !== undefined && firstSource !== path) return true;
+        firstSource = path;
+      }
+    }
+    if (Array.isArray(current.sections)) {
+      for (const section of current.sections) maps.push(section?.map);
+    }
+  }
+  return false;
+}
+
+export async function isBundle(filename, size, mapPath) {
+  if (!/\.[cm]?js$/i.test(filename) || /[.-]min\.[cm]?js$/i.test(filename)) return false;
+  if (/[.-](?:bundle|chunk)\.[cm]?js$/i.test(filename)) return true;
+  // Most per-file maps belong to small transpiled modules. Inspect maps for
+  // larger artifacts where combining the input files affects the workload.
+  if (!mapPath || size < 16 * 1024) return false;
+  try {
+    return hasMultipleSources(JSON.parse(await readFile(mapPath, "utf8")), pathToFileURL(mapPath));
+  } catch {
+    // A map is only a hint about the input. Keep usable JavaScript even if
+    // its map cannot be read.
+    return false;
+  }
+}
 
 // Split on LF bytes so JSON strings, Unicode line separators, and UTF-8 sequences
 // remain intact across stream chunks.
@@ -31,7 +73,13 @@ export class CorpusWriter {
     this.shardBytes = shardBytes;
     this.shards = [];
     this.counts = {};
-    this.preparation = { javascript: 0, transformed: 0, diagnostics: 0, declarations: 0 };
+    this.preparation = {
+      javascript: 0,
+      transformed: 0,
+      diagnostics: 0,
+      declarations: 0,
+      bundles: 0,
+    };
     this.bytes = 0;
     this.records = 0;
   }
@@ -50,24 +98,23 @@ export class CorpusWriter {
     this.stream = undefined;
   }
 
-  async add(record, transformSync) {
+  async add(record, transformSync, bundle = false) {
     const { lang } = record.options;
     const result = transformSync(record.filename, record.code, {
       ...record.options,
       target: "esnext",
     });
-    if (result.errors.length) {
+    if (result.errors.length || lang === "dts" || !result.code.trim()) {
       record.minify = null;
-      this.preparation.diagnostics++;
-    } else if (lang === "dts" || !result.code.trim()) {
-      record.minify = null;
-      this.preparation.declarations++;
+      record.hasTransformDiagnostics = result.errors.length > 0;
+      this.preparation[record.hasTransformDiagnostics ? "diagnostics" : "declarations"]++;
     } else if (lang !== "js") {
       record.minify = result.code;
       this.preparation.transformed++;
     } else {
       this.preparation.javascript++;
     }
+    if (bundle && record.minify !== null) record.bundleIndex = this.preparation.bundles++;
     const line = JSON.stringify(record) + "\n";
     const bytes = Buffer.byteLength(line);
     if (this.stream && this.bytes + bytes > this.shardBytes) await this.closeShard();
@@ -140,6 +187,13 @@ export async function* readShard(directory, shard) {
         || typeof record.filename !== "string"
         || !["js", "jsx", "ts", "tsx", "dts"].includes(record.options?.lang)
         || !["module", "script", "commonjs", "unambiguous"].includes(record.options?.sourceType)
+        || (record.hasTransformDiagnostics !== undefined
+          && typeof record.hasTransformDiagnostics !== "boolean")
+        || (record.bundleIndex !== undefined
+          && (!Number.isSafeInteger(record.bundleIndex)
+            || record.bundleIndex < 0
+            || record.options.lang !== "js"
+            || record.minify === null))
       ) {
         throw new Error(`Invalid corpus record in ${shard.file}`);
       }
