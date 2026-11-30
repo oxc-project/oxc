@@ -447,7 +447,10 @@ fn write_pseudo_class<'a>(pseudo: &PseudoClassSelector<'a>, f: &mut CssFormatter
     let name_span = to_span(pseudo.name.span());
     write_maybe_lowercase(source.text_for(&name_span), f);
     if let Some(arg) = &pseudo.arg {
-        write_pseudo_args_group(|f| write_pseudo_class_arg(&arg.kind, f), f);
+        write_pseudo_args_group(
+            |f| write_pseudo_class_arg(&arg.kind, to_span(arg.r_paren).start, f),
+            f,
+        );
     }
 }
 
@@ -474,7 +477,11 @@ pub(super) fn write_pseudo_args_group<'a>(
     );
 }
 
-fn write_pseudo_class_arg<'a>(kind: &PseudoClassSelectorArgKind<'a>, f: &mut CssFormatter<'_, 'a>) {
+fn write_pseudo_class_arg<'a>(
+    kind: &PseudoClassSelectorArgKind<'a>,
+    r_paren: u32,
+    f: &mut CssFormatter<'_, 'a>,
+) {
     let source = f.context().source_text();
     match kind {
         PseudoClassSelectorArgKind::SelectorList(list) => {
@@ -503,7 +510,7 @@ fn write_pseudo_class_arg<'a>(kind: &PseudoClassSelectorArgKind<'a>, f: &mut Css
         // The enclosing pseudo group owns the parens and the break.
         // The statement form (`&:extend(...)`, see less.rs) shares this writer.
         PseudoClassSelectorArgKind::LessExtendList(list) => {
-            less::write_less_extend_list(list, f);
+            less::write_less_extend_list(list, r_paren, f);
         }
         // Number, LanguageRangeList, TokenSeq: print the source verbatim.
         // An unknown name's arg is `<any-value>` per spec, so it is raw (AGENTS.md "Printing raw vs typed").

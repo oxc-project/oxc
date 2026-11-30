@@ -453,7 +453,6 @@ pub(super) fn write_sass_list<'a>(
 /// `@each $key, $value in $expr`: printed as one flat comma list
 /// (`$k, $v in (a), (b), (c)`), filling and indenting like a value.
 pub(super) fn write_sass_each<'a>(each: &SassEach<'a>, f: &mut CssFormatter<'_, 'a>) {
-    let source = f.context().source_text();
     let in_span = each.in_span;
     let in_tight = is_glued(in_span, each.expr.span());
 
@@ -481,7 +480,7 @@ pub(super) fn write_sass_each<'a>(each: &SassEach<'a>, f: &mut CssFormatter<'_, 
                     let tail = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                         let mut inner = f.fill();
                         let binding = format_with(move |f: &mut CssFormatter<'_, 'a>| {
-                            write!(f, text(source.text_for(&span)));
+                            value::write_text_with_leading_comments(span, f);
                         });
                         let in_expr = format_with(move |f: &mut CssFormatter<'_, 'a>| {
                             write!(f, "in");
@@ -508,7 +507,7 @@ pub(super) fn write_sass_each<'a>(each: &SassEach<'a>, f: &mut CssFormatter<'_, 
                     });
                     write!(f, group(&indent(&tail)));
                 } else {
-                    write!(f, text(source.text_for(&span)));
+                    value::write_text_with_leading_comments(span, f);
                     value::write_group_comma(each.comma_spans.get(i).map(|sp| sp.start), f);
                 }
             });

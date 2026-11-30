@@ -2253,3 +2253,22 @@ Ours keeps the policy's line breaks wherever a block comment precedes content
 the break after one ending its line, and the break before one alone on its line too.
 An own-line one with content after it on its line stays a fill item (`inset: 1px /* c */ 2px`, the policy's E5),
 and one right before `;`, `,` or a closer trails the content (E1).
+
+## less-condition-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/format/less/guards.less`
+
+```less
+/* input */
+@cond: if((@b /* c */ > 1), 1, 2);
+
+/* ours */
+@cond: if((@b /* c */ > 1), 1, 2);
+
+/* prettier */
+@cond: if((@b > 1), 1, 2);
+```
+
+Prettier's output loses the comment inside a Less condition in a value (its guard keeps it: `when (@a /* d */ > 1)`).
+Ours prints it in place in both, before the operator.
