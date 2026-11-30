@@ -170,4 +170,4 @@ type T {
 ```
 
 Prettier's output merges the two comments into one (`# a # b` re-parses as a single comment), which loses a comment.
-Both print after the type, as every comment inside a type does (`write_type`); ours starts the trailing one on its own line.
+Both print after the type, as every comment inside a type does (the policy's unit rule); ours starts the trailing one on its own line.

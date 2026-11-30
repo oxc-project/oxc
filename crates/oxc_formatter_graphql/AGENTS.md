@@ -42,6 +42,7 @@ Prettier collects them from the token stream and attaches leading/trailing/dangl
 
 This crate instead collects comment spans into a positional cursor, drained in source order by claim points spread through the printers, like the other `oxc_formatter_*` crates.
 
+- Units (the policy's unit rule): a type (`[String!]!`), whose comments `write_type` prints after the whole type
 - The policy's opener rule needs no code: nothing claims a comment right after `{` / `(` / `[`, so `write_sequence`'s leading flush takes it
   - Prettier's attachment differs for some openers, see DIVERGENCES.md
 - Positions no printer claims fall back to a trailing comment after the node, which may cross remaining in-span tokens (`flush_overlooked_inside_comments`):

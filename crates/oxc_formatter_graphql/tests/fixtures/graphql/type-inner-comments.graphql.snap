@@ -2,7 +2,7 @@
 source: crates/oxc_formatter_graphql/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-# A type prints as one unit: a comment between its name and its closers (`]`, `!`)
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
 # prints after the whole type, keeping its line relation to the name (as Prettier does).
 type T {
   sameLine: String # c
@@ -25,7 +25,7 @@ type T {
 ------------------
 { printWidth: 80 }
 ------------------
-# A type prints as one unit: a comment between its name and its closers (`]`, `!`)
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
 # prints after the whole type, keeping its line relation to the name (as Prettier does).
 type T {
   sameLine: String! # c
@@ -46,7 +46,7 @@ type T {
 -------------------
 { printWidth: 100 }
 -------------------
-# A type prints as one unit: a comment between its name and its closers (`]`, `!`)
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
 # prints after the whole type, keeping its line relation to the name (as Prettier does).
 type T {
   sameLine: String! # c

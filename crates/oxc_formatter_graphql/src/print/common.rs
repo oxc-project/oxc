@@ -242,7 +242,7 @@ pub(super) fn write_spaced_keyword(
     write!(f, text(keyword));
 }
 
-/// A type prints as one unit (`[String!]!`): only its closers (`]`, `!`) follow the name,
+/// A type is a unit (FORMATTER_POLICY's unit rule, `[String!]!`): only its closers (`]`, `!`) follow the name,
 /// so a comment between the name and the type's end prints after the whole type,
 /// keeping its line relation to the name (as Prettier does): a same-line one stays on that line, an own-line one gets its own.
 pub(super) fn write_type<'a>(ty: &Type<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
