@@ -821,8 +821,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Parse `TSModuleReference` for `import x = foo` or `import x = foo.bar`.
     ///
-    /// Unlike `parse_ts_type_name`, this does not allow reserved words such as `this` or `true`
-    /// in any part of the name.
+    /// Reports reserved words such as `this` or `true` in any part of the name, and parses them
+    /// as identifiers to recover.
     fn parse_ts_module_reference(&mut self, start: u32) -> TSModuleReference<'a> {
         let ident = self.parse_ts_module_reference_name();
         let mut type_name = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
