@@ -17035,20 +17035,19 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ type T = typeof var.bar;
    ╰────
 
+  × Identifier expected. 'if' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:1:14]
+ 1 │ import X = Y.if;
+   ·              ──
+ 2 │ import A = this.A;
+   ╰────
+
   × Identifier expected. 'this' is a reserved word that cannot be used here.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:2:12]
  1 │ import X = Y.if;
  2 │ import A = this.A;
    ·            ────
    ╰────
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:2:16]
- 1 │ import X = Y.if;
- 2 │ import A = this.A;
-   ·                ▲
-   ╰────
-  help: Try inserting a semicolon here
 
   × Identifier `A` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-class-class/input.ts:1:7]
