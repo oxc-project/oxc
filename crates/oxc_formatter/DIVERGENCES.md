@@ -333,8 +333,9 @@ Prettier keeps it verbatim too (its trailing attachment), we format it.
 - Why: invariant
 - Pin: `tests/fixtures/ts/union/leading-pipe-comments.ts`
 
-A union's leading comments normalize to behind the leading `|` (`| /* c */ A`) whenever no comment ends its source line, regardless of the source shape.
-For a nested single-member paren source, Prettier's output is not a fixpoint (its second pass prints `| /* c */ A`); elsewhere ours prints the shape of an un-parenthesized union source, as Prettier does there.
+A union's leading comments normalize to behind the leading `|` (`| /* c */ A`) whenever no comment ends its source line, regardless of the source shape:
+ours prints every source shape as Prettier prints an un-parenthesized union (same construct, same output).
+The `Why` is (2) because Prettier's output for a nested single-member paren source is not a fixpoint (its second pass prints `| /* c */ A`).
 
 ```ts
 // input

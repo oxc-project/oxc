@@ -872,12 +872,14 @@ For `@else // c` Prettier's move also loses the comment text; elsewhere ours kee
 ```css
 /* input */
 @media screen
-  /* c */{
+/* c */
+{
 }
 
 /* ours */
 @media screen
-/* c */ {
+/* c */
+{
 }
 
 /* prettier */
@@ -885,8 +887,9 @@ For `@else // c` Prettier's move also loses the comment text; elsewhere ours kee
 }
 ```
 
-A comment starting a line before an at-rule's `{` keeps its line, the `{` on it or on the next as in the source, as before a JS block (`if (a)\n/* c */ {`);
-Prettier moves it onto the prelude's line and glues the `{` after it, so `{` no longer starts the line after it (a `-next-line` target lost).
+Prettier moves the comment onto the prelude's line and glues the `{` after it, so `{` no longer starts the line after it (a `-next-line` target lost).
+A comment starting a line before an at-rule's `{` keeps its line, the `{` on it or on the next as in the source, as before a JS block (`if (a)\n/* c */ {`).
+With the `{` already on the comment's line (`/* c */{`), Prettier's move keeps that (`@media screen /* c */ {`), and ours differs only by keeping the comment's line.
 
 ## at-root-line-comment-indent
 
