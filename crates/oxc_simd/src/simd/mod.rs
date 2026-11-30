@@ -17,11 +17,12 @@
 //! - All other methods are safe, including `read*` and `write` methods,
 //!   which read from and write to a reference.
 //!
-//! Some methods only exist for one CPU, because the other CPU has no matching instruction:
+//! Some methods only exist for some CPUs, because the others have no matching instruction:
 //!
-//! - AVX2 only: [`movemask`] (Neon has no equivalent of x86's `pmovmskb`) and [`shuffle_u32s`].
-//! - Neon only: [`shl_u8`], [`shr_u8`], [`pairwise_add_u8`], [`sum_u8`], [`nibble_mask`]
-//!   and [`test_u8`].
+//! - AVX2 and SIMD128: [`movemask`] (Neon has no equivalent of x86's `pmovmskb`).
+//! - AVX2 only: [`shuffle_u32s`].
+//! - Neon and SIMD128: [`shl_u8`], [`shr_u8`], [`test_u8`], [`gt_u8`] and [`lt_u8`].
+//! - Neon only: [`pairwise_add_u8`], [`sum_u8`] and [`nibble_mask`].
 //!
 //! Most methods do the same on every CPU type, but these differ in behavior:
 //!
@@ -31,8 +32,8 @@
 //! - [`Vec256::shuffle_u8s`]:
 //!   - AVX2: 2 separate lookups in 16-entry tables, with a 32-byte control and 32-byte result.
 //!     Control bytes work the same as AVX2's [`Vec128::shuffle_u8s`].
-//!   - Neon: 1 lookup in a 32-entry table, with a 16-byte control and 16-byte result.
-//!     Control byte of 32 or more gives 0.
+//!   - Neon and SIMD128: 1 lookup in a 32-entry table, with a 16-byte control
+//!     and 16-byte result. Control byte of 32 or more gives 0.
 //! - [`Vec128::blend`] and [`Vec256::blend`]:
 //!   - AVX2: Selects whole bytes, using the top bit of each byte of `mask`.
 //!   - Neon and SIMD128: Selects each bit separately, using the same bit of `mask`.
@@ -71,8 +72,8 @@
 //!
 //! [`Vec128`] and [`Vec256`] are defined in the [`vec128`] and [`vec256`] modules, along with
 //! the methods which every SIMD feature set has, and the `!`, `&`, `|` and `^` operators.
-//! The [`avx2`] and [`neon`] modules add methods which are exclusive to one CPU feature set
-//! (e.g. [`movemask`] on x86_64).
+//! The [`avx2`], [`neon`] and [`simd128`] modules add methods which only some CPU feature sets
+//! have (e.g. [`movemask`] on x86_64 and wasm32).
 //!
 //! The other modules in this directory contain:
 //!
@@ -90,6 +91,8 @@
 //! [`shr_u8`]: Vec128::shr_u8
 //! [`pairwise_add_u8`]: Vec128::pairwise_add_u8
 //! [`test_u8`]: Vec128::test_u8
+//! [`gt_u8`]: Vec128::gt_u8
+//! [`lt_u8`]: Vec128::lt_u8
 //! [`sum_u8`]: Vec128::sum_u8
 //! [`nibble_mask`]: Vec128::nibble_mask
 //! [`cpu_select!`]: macros::cpu_select
