@@ -403,6 +403,10 @@ fn jsx_names_glue_every_hyphen(cpu: DynCpu) {
     }
     assert_eq!(spans_of("x = <a--b/>;", ScriptJSX, cpu)[3], (5, 9));
     assert_eq!(spans_of("y = <a-/>;", ScriptJSX, cpu)[3], (5, 7));
+    // A hyphen on each side of every 32-byte boundary, and one at the end of the name
+    let long = format!("x = <{}/>;", "a-".repeat(40));
+    stream(&long, ScriptJSX, "IDENT = JSX_LT IDENT / JSX_TAG_END ;", cpu);
+    assert_eq!(spans_of(&long, ScriptJSX, cpu)[3], (5, 85));
     stream(
         "<Foo<-1> data-x=\"1\"/>;",
         ScriptTSX,
