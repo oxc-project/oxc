@@ -3,8 +3,8 @@
 //! The methods defined here are the ones which every CPU type has.
 //! Each method chooses its implementation depending on the CPU type, using [`cpu_select!`].
 //!
-//! [`avx2`] and [`neon`] modules add further methods which are exclusive to specific
-//! CPU feature sets, e.g. [`movemask`] on x86_64.
+//! [`avx2`], [`neon`] and [`simd128`] modules add further methods which are exclusive
+//! to specific CPU feature sets, e.g. [`movemask`] on x86_64 and wasm32.
 //!
 //! Neon and SIMD128 registers are 128 bits, so on aarch64 and wasm32 a [`Vec256`] is a pair
 //! of registers, and most of its methods work on each half separately.
@@ -13,6 +13,7 @@
 //!
 //! [`avx2`]: super::avx2
 //! [`neon`]: super::neon
+//! [`simd128`]: super::simd128
 //! [`movemask`]: Vec256::movemask
 
 // These methods must be inlined to get the `target_feature`s of the functions calling them,
