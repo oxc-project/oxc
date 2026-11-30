@@ -3,10 +3,15 @@ use oxc_simd::{Cpu, DynCpu, cpu_multiversion};
 mod avx2;
 mod generic;
 mod neon;
+mod simd128;
+
+#[cfg(test)]
+mod tests;
 
 use avx2::{bracket_bits_avx2, find_avx2};
 use generic::{bracket_bits_generic, find_generic};
 use neon::{bracket_bits_neon, find_neon};
+use simd128::{bracket_bits_simd128, find_simd128};
 
 use crate::pipeline::source::Source;
 
@@ -28,7 +33,8 @@ pub(super) fn find<const K: usize>(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => find_avx2(src, i, needles, cpu),
         DynCpu::Neon(cpu) => find_neon(src, i, needles, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => find_generic(src, i, needles),
+        DynCpu::Simd128(cpu) => find_simd128(src, i, needles, cpu),
+        DynCpu::Generic(_) => find_generic(src, i, needles),
     }
 }
 
@@ -39,6 +45,7 @@ pub(super) fn bracket_bits(src: &[u8], base: usize, cpu: impl Cpu) -> u64 {
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => bracket_bits_avx2(src, base, cpu),
         DynCpu::Neon(cpu) => bracket_bits_neon(src, base, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => bracket_bits_generic(src, base),
+        DynCpu::Simd128(cpu) => bracket_bits_simd128(src, base, cpu),
+        DynCpu::Generic(_) => bracket_bits_generic(src, base),
     }
 }
