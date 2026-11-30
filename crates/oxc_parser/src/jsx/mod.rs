@@ -486,7 +486,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             JSXExpression::new_empty_expression(Span::new(span.start + 1, span.end - 1), self)
         } else {
             let expr_start = self.cur_start();
-            let expr = JSXExpression::from(self.parse_expr());
+            let expr = JSXExpression::from(self.context_add(Context::In, Self::parse_expr));
             // JSX expressions may not use an unparenthesized comma operator.
             if matches!(&expr, JSXExpression::SequenceExpression(sequence) if sequence.span.start == expr_start)
             {
@@ -508,7 +508,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `JSXChildExpression` :
     ///   { ... `AssignmentExpression` }
     fn parse_jsx_spread_child(&mut self, start: u32) -> ArenaBox<'a, JSXSpreadChild<'a>> {
-        let expr = self.parse_expr();
+        let expr = self.context_add(Context::In, Self::parse_expr);
         self.expect_jsx_child(Kind::RCurly);
         JSXSpreadChild::boxed(self.end_span(start), expr, self)
     }
@@ -551,8 +551,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         self.bump_any(); // bump `{`
         self.expect(Kind::Dot3);
-        let argument =
-            self.context_remove(Context::Decorator, Self::parse_assignment_expression_or_higher);
+        let argument = self.context(
+            Context::In,
+            Context::Decorator,
+            Self::parse_assignment_expression_or_higher,
+        );
         self.expect(Kind::RCurly);
         JSXSpreadAttribute::boxed(self.end_span(start), argument, self)
     }
