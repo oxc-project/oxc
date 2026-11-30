@@ -26663,6 +26663,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  29 │ 
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:18:4]
+ 17 │ // tag name:
+ 18 │ ; <\u0061></a>
+    ·    ──────
+ 19 │ ; <\u0061-b></a-b>
+    ╰────
+
   × Expected corresponding JSX closing tag for '\u0061'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:18:13]
  17 │ // tag name:
@@ -26671,6 +26679,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·       │     ╰── Expected `</\u0061>`
     ·       ╰── Opened here
  19 │ ; <\u0061-b></a-b>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:19:4]
+ 18 │ ; <\u0061></a>
+ 19 │ ; <\u0061-b></a-b>
+    ·    ────────
+ 20 │ ; <a-\u0063></a-c>
     ╰────
 
   × Expected corresponding JSX closing tag for '\u0061-b'.
@@ -26683,6 +26699,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  20 │ ; <a-\u0063></a-c>
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:20:6]
+ 19 │ ; <\u0061-b></a-b>
+ 20 │ ; <a-\u0063></a-c>
+    ·      ──────
+ 21 │ ; <Comp\u0061 x={12} />
+    ╰────
+
   × Expected corresponding JSX closing tag for 'a-'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:20:15]
  19 │ ; <\u0061-b></a-b>
@@ -26691,6 +26715,30 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·     │          ╰── Expected `</a->`
     ·     ╰── Opened here
  21 │ ; <Comp\u0061 x={12} />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:21:4]
+ 20 │ ; <a-\u0063></a-c>
+ 21 │ ; <Comp\u0061 x={12} />
+    ·    ──────────
+ 22 │ ; <x.\u0076ideo />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:22:6]
+ 21 │ ; <Comp\u0061 x={12} />
+ 22 │ ; <x.\u0076ideo />
+    ·      ──────────
+ 23 │ ; <\u{0061}></a>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:23:4]
+ 22 │ ; <x.\u0076ideo />
+ 23 │ ; <\u{0061}></a>
+    ·    ────────
+ 24 │ ; <\u{0061}-b></a-b>
     ╰────
 
   × Expected corresponding JSX closing tag for '\u{0061}'.
@@ -26703,6 +26751,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  24 │ ; <\u{0061}-b></a-b>
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:24:4]
+ 23 │ ; <\u{0061}></a>
+ 24 │ ; <\u{0061}-b></a-b>
+    ·    ──────────
+ 25 │ ; <a-\u{0063}></a-c>
+    ╰────
+
   × Expected corresponding JSX closing tag for '\u{0061}-b'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:24:17]
  23 │ ; <\u{0061}></a>
@@ -26711,6 +26767,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·         │        ╰── Expected `</\u{0061}-b>`
     ·         ╰── Opened here
  25 │ ; <a-\u{0063}></a-c>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:25:6]
+ 24 │ ; <\u{0061}-b></a-b>
+ 25 │ ; <a-\u{0063}></a-c>
+    ·      ────────
+ 26 │ ; <Comp\u{0061} x={12} />
     ╰────
 
   × Expected corresponding JSX closing tag for 'a-'.
@@ -26723,6 +26787,30 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  26 │ ; <Comp\u{0061} x={12} />
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:26:4]
+ 25 │ ; <a-\u{0063}></a-c>
+ 26 │ ; <Comp\u{0061} x={12} />
+    ·    ────────────
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:27:4]
+ 26 │ ; <Comp\u{0061} x={12} />
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+    ·    ───────────────
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:27:20]
+ 26 │ ; <Comp\u{0061} x={12} />
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+    ·                    ───────────────
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ╰────
+
   × Expected corresponding JSX closing tag for 'a\u0062c\u0064e:a\u{62}c\u{64}e'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:27:45]
  26 │ ; <Comp\u{0061} x={12} />
@@ -26733,6 +26821,38 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
     ╰────
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:4]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·    ─────────────────────────
+ 29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:29]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·                             ──────────────
+ 29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:44]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·                                            ───────────────────────
+ 29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:67]
+ 27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
+ 28 │ ; <n\u0061me\u{73}pa\u0063e-\u{6e}a\u006de:\u{74}a\u0067n\u{61}me-\u0074\u{61}\u0067 x={12}></namespace-name:tagname-tag>
+    ·                                                                   ──────────────────
+ 29 │ 
+    ╰────
+
   × Expected corresponding JSX closing tag for 'n\u0061me\u{73}pa\u0063e-'.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:28:95]
  27 │ ; <a\u0062c\u0064e:a\u{62}c\u{64}e x={12}></abcde:abcde>
@@ -26741,6 +26861,37 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·                │                                                                                           ╰── Expected `</n\u0061me\u{73}pa\u0063e->`
     ·                ╰── Opened here
  29 │ 
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:31:14]
+ 30 │ // attribute name
+ 31 │ ;<video data-\u0076ideo />
+    ·              ──────────
+ 32 │ ;<video \u0073rc="" />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:32:9]
+ 31 │ ;<video data-\u0076ideo />
+ 32 │ ;<video \u0073rc="" />
+    ·         ────────
+ 33 │ ;<video m\u0075t\u0065d />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:33:9]
+ 32 │ ;<video \u0073rc="" />
+ 33 │ ;<video m\u0075t\u0065d />
+    ·         ───────────────
+ 34 │ ;<video m\u{75}t\u{65}d />
+    ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/jsx/unicodeEscapesInJsxtags.tsx:34:9]
+ 33 │ ;<video m\u0075t\u0065d />
+ 34 │ ;<video m\u{75}t\u{65}d />
+    ·         ───────────────
     ╰────
 
   × TS(8002): 'import ... =' can only be used in TypeScript files.

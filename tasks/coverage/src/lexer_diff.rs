@@ -63,10 +63,8 @@ pub fn run_lexer_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
         // and reports an escaped keyword. That's probably a parser bug, so don't try to match it.
         "slashBeforeVariableDeclaration1.ts",
         "parserSkippedTokens19.ts",
-        // Unclear whether `\u` escapes should be allowed in JSX identifiers.
-        // JSX spec seems to suggest yes, but Babel and TypeScript say no,
-        // and have tests specifically checking that it produces errors.
-        // `oxc_parser` has only partial support, and it looks accidental. In `oxc_parser`:
+        // `oxc_parser` rejects `\u` escapes in JSX identifiers, as Babel and TypeScript do,
+        // but its tokens for them are still odd:
         // * Any escape after a `-` ends the name.
         //   `<a data-\u0076ideo="x" />` is parsed as 2 attributes (`data-` and `\u0076ideo`).
         //   `<a-\u0063></a-\u0063>` is rejected.
@@ -89,9 +87,9 @@ pub fn run_lexer_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
 }
 
 pub fn run_lexer_misc(files: &[MiscFile]) -> Vec<CoverageResult> {
-    // These need unambiguous mode, which `oxc_lexer` doesn't support. The parser switches
-    // to module mode when it finds module syntax, and that turns `await /x/` into a regex.
     const SKIP: &[&str] = &[
+        // These need unambiguous mode, which `oxc_lexer` doesn't support. The parser switches
+        // to module mode when it finds module syntax, and that turns `await /x/` into a regex.
         "babel-16776-m.js",
         "oxc-26742-1.js",
         "pass/unambiguous-await-fatal-await.js",
@@ -111,6 +109,9 @@ pub fn run_lexer_misc(files: &[MiscFile]) -> Vec<CoverageResult> {
         "unambiguous-await-reparse-regex-statements.js",
         "unambiguous-await-reparse-regex-string.js",
         "unambiguous-await-reparse-trailing-comma.js",
+        // `oxc_lexer` doesn't support escapes in JSX identifiers.
+        // See `unicodeEscapesInJsxtags.tsx` in `run_lexer_typescript`.
+        "jsx-escaped-identifier.jsx",
     ];
 
     files

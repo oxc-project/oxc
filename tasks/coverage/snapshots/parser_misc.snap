@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 203/203 (100.00%)
-Positive Passed: 203/203 (100.00%)
-Negative Passed: 346/346 (100.00%)
+AST Parsed     : 204/204 (100.00%)
+Positive Passed: 204/204 (100.00%)
+Negative Passed: 347/347 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1861,6 +1861,52 @@ Negative Passed: 346/346 (100.00%)
    ·                   ─
    ╰────
   help: Did you want a JSX fragment `<>...</>`?
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:1:2]
+ 1 │ <\u0061 />;
+   ·  ──────
+ 2 │ <div \u0061b="x" />;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:2:6]
+ 1 │ <\u0061 />;
+ 2 │ <div \u0061b="x" />;
+   ·      ───────
+ 3 │ <\u0061-b></\u0061-b>;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:3:2]
+ 2 │ <div \u0061b="x" />;
+ 3 │ <\u0061-b></\u0061-b>;
+   ·  ────────
+ 4 │ <\u0069f />;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:3:13]
+ 2 │ <div \u0061b="x" />;
+ 3 │ <\u0061-b></\u0061-b>;
+   ·             ────────
+ 4 │ <\u0069f />;
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:4:2]
+ 3 │ <\u0061-b></\u0061-b>;
+ 4 │ <\u0069f />;
+   ·  ───────
+ 5 │ <\u0069f-b />;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:5:2]
+ 4 │ <\u0069f />;
+ 5 │ <\u0069f-b />;
+   ·  ─────────
+   ╰────
 
   × Unexpected JSX expression
    ╭─[misc/fail/jsx-in-js.js:1:20]
