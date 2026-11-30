@@ -820,6 +820,12 @@ pub(super) fn write_comments_before_block(
 ) {
     flush_glued_comments(prelude_end, block_start, f);
     let own_line = f.context().comments().take_before(block_start);
+    // One inside the prelude is a missed claim there, printed after the tokens it preceded
+    debug_assert!(
+        own_line.iter().all(|c| c.span.start >= prelude_end),
+        "unclaimed prelude comment moved before the block: {:?}",
+        own_line.iter().map(|c| f.context().source_text().text_for(&c.span)).collect::<Vec<_>>()
+    );
     if own_line.is_empty() {
         return;
     }

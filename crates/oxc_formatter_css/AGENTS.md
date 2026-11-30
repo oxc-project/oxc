@@ -57,6 +57,7 @@ Ownership is a claim discipline, not attachment: each printer claims the comment
 - After each statement, the sequence DISCARDS unclaimed comments inside the statement span:
   a monotonicity guard (the cursor must never point before a printed position), not a placement rule.
   A comment reaching it is LOST (the lossless contract), so every new value position must claim its leads
+  - Debug builds assert it (`unclaimed comment dropped`), and that `write_comments_before_block` gets none from inside the prelude
 
 #### Comment placement
 
