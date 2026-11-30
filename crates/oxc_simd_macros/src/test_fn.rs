@@ -27,8 +27,8 @@ enum CpuParam {
     Impl,
     /// `cpu: DynCpu`: Run with each CPU feature set this CPU supports, as a `DynCpu`.
     Dyn,
-    /// `cpu: Avx2`, `cpu: Neon` or `cpu: Simd128`: Run with that CPU feature set,
-    /// if this CPU supports it.
+    /// `cpu: Avx2`, `cpu: Neon` or `cpu: Simd128`:
+    /// Run with that CPU feature set, if this CPU supports it.
     Simd(Cpu),
 }
 

@@ -62,14 +62,18 @@ mod version;
 /// All 4 exist on every platform. On a platform which doesn't have a SIMD feature set,
 /// that feature set's type is uninhabited, so its entry point can never be called,
 /// and the compiler removes it. Its target features only apply on the platform which has them,
-/// so there are none there. `Generic` is uninhabited where a SIMD feature set is enabled
-/// at compile time (Neon on aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
-/// so the same applies to `__generic` there. `Neon` is uninhabited on aarch64 with Neon disabled
-/// at compile time, so the same applies to `__neon` there, except that it keeps Neon's target
-/// feature. `Simd128` is uninhabited on wasm32 with SIMD128 disabled, so the same applies to
-/// `__simd128` there, and it doesn't keep SIMD128's target feature. WebAssembly has no runtime
-/// feature detection, and a module which contains a SIMD instruction anywhere fails to load on
-/// an engine without SIMD support, so `__simd128` only gets SIMD128 where the whole crate has it.
+/// so there are none there.
+///
+/// - `Generic` is uninhabited where a SIMD feature set is enabled at compile time
+///   (Neon on aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
+///   so the same applies to `__generic` there.
+/// - `Neon` is uninhabited on aarch64 with Neon disabled at compile time, so the same applies
+///   to `__neon` there, except that it keeps Neon's target feature.
+/// - `Simd128` is uninhabited on wasm32 with SIMD128 disabled, so the same applies to `__simd128`
+///   there, and it doesn't keep SIMD128's target feature.
+///   WebAssembly has no runtime feature detection, and a module which contains a SIMD instruction
+///   anywhere fails to load on an engine without SIMD support, so `__simd128` only gets SIMD128
+///   where the whole crate has it.
 ///
 /// Where the feature set's type is uninhabited, the entry point starts with `unreachable!()`,
 /// before it calls `__impl`.
@@ -371,7 +375,7 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// ```
 ///
 /// Where the proof's type is uninhabited, the wrapper starts with `unreachable!()`, like
-/// [`cpu_multiversion`]'s entry points, and for the same reason: otherwise `__impl` is part of
+/// [`cpu_multiversion`]'s entry points, and for the same reason - otherwise `__impl` is part of
 /// the call graph, and changes how rustc's MIR inliner treats the code which calls the wrapper,
 /// even though it can never run. Without it, adding a SIMD128 version of a function which many
 /// AVX2 functions inline changed their x86_64 code.
@@ -379,7 +383,7 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// rustc only reports the first unreachable statement after it, so that statement (the `let _`)
 /// has `#[allow(unreachable_code)]`. The lint still covers `__impl`, which holds the original body.
 ///
-/// `unsafe fn` and `#[inline(always)]` versions aren't wrapped, and get no `unreachable!()`:
+/// `unsafe fn` and `#[inline(always)]` versions aren't wrapped, and get no `unreachable!()` -
 /// their parameters are used in the original body, which rustc would then report as unused.
 ///
 /// The `let _` is required for soundness. The macro only sees the type's name, so it can't tell

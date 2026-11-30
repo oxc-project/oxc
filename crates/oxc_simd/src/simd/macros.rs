@@ -38,8 +38,8 @@
 ///
 /// The `Avx2` arm only runs if the CPU type is `Avx2`, and a value of that type exists,
 /// which proves that the CPU supports AVX2. So the arm can use AVX2 instructions.
-/// Likewise for the `Neon` and `Simd128` arms. `C` is still generic in the arm, but a vector wraps
-/// the platform's SIMD type whatever `C` is, so the arm can pass `inner` to intrinsics.
+/// Likewise for the `Neon` and `Simd128` arms. `C` is still generic in the arm, but a vector
+/// wraps the platform's SIMD type whatever `C` is, so the arm can pass `inner` to intrinsics.
 ///
 /// [`DynCpu::from`]: crate::cpu::DynCpu::from
 /// [`Avx2`]: crate::cpu::Avx2

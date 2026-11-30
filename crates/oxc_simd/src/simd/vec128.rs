@@ -406,10 +406,10 @@ impl<C: CpuSimd> Vec128<C> {
         unsafe { self.store(dst.as_mut_ptr()) };
     }
 
-    /// Write a Vec128 to 16 bytes, with no alignment requirement.
+    /// Write a [`Vec128`] to 16 bytes, with no alignment requirement.
     #[inline(always)]
     pub fn write_unaligned(self, dst: &mut [u8; 16]) {
-        // SAFETY: dst is valid for writing 16 bytes.
+        // SAFETY: `dst` is valid for writing 16 bytes
         unsafe { self.store_unaligned(dst.as_mut_ptr()) };
     }
 }
@@ -532,7 +532,7 @@ impl<C: CpuSimd> Vec128<C> {
                 Self::new(inner, self.cpu())
             }
             Simd128 => {
-                // A wasm shift takes its count modulo 16, so check the range here instead
+                // A WASM shift takes its count modulo 16, so check the range here instead
                 const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
                 Self::new(u16x8_shl(self.inner(), BITS.cast_unsigned()), self.cpu())
             }
@@ -560,7 +560,7 @@ impl<C: CpuSimd> Vec128<C> {
                 Self::new(inner, self.cpu())
             }
             Simd128 => {
-                // A wasm shift takes its count modulo 16, so check the range here instead
+                // A WASM shift takes its count modulo 16, so check the range here instead
                 const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
                 Self::new(u16x8_shr(self.inner(), BITS.cast_unsigned()), self.cpu())
             }

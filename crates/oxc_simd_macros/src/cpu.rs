@@ -107,8 +107,8 @@ impl Cpu {
             Cpu::Neon => quote! {
                 #[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))]
             },
-            // Only where SIMD128 is enabled for the whole crate: a wasm module which contains
-            // a SIMD instruction anywhere fails to load on an engine without SIMD support.
+            // Only where SIMD128 is enabled for the whole crate - a WASM module which contains
+            // a SIMD instruction anywhere fails to load on an engine without SIMD support
             Cpu::Simd128 => quote! {
                 #[cfg_attr(
                     all(target_arch = "wasm32", target_feature = "simd128"),

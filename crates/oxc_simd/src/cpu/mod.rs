@@ -175,8 +175,8 @@ enum Dispatch {
 // x86_64 without all of AVX2, BMI2 and POPCNT features enabled at compile time is
 // the only circumstance in which runtime feature detection is necessary,
 // and the only case where `DynCpu` has more than 1 inhabited variant, so isn't a ZST.
-// `Neon` and `Simd128` are uninhabited, so `Generic` (0) and `Avx2` (1) are the only usable
-// variants, making this type equivalent to a `bool`.
+// `Neon` and `Simd128` are uninhabited, so `Generic` (0) and `Avx2` (1) are the only
+// usable variants, making this type equivalent to a `bool`.
 #[cfg(all(
     target_arch = "x86_64",
     not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
@@ -377,7 +377,7 @@ impl Debug for Neon {
 /// The type still exists there, so [`DynCpu`] has the same variants on every platform.
 ///
 /// SIMD128 is enabled by compiling with `-C target-feature=+simd128`.
-/// WebAssembly has no runtime feature detection: a module which uses SIMD instructions
+/// WebAssembly has no runtime feature detection - a module which uses SIMD instructions
 /// fails to load on an engine without SIMD support. So it's only detected at compile time.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Simd128(
