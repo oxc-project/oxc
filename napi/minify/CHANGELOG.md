@@ -4,6 +4,44 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 558f4aa minifier: Collapse `x = e; return x` into `return x = e` (#30504) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 3d6adc0 minifier: Keep spread objects whose methods use super (#30521) (Ilakian Puvanendra)
+- c7d3f6b napi/minify, napi/transform: Do not produce codeframe for options errors (#30431) (overlookmotel)
+- a0c41dd mangler: Keep CommonJS wrapper names on top-level bindings (#27975) (Cestercian)
+- 4b63792 napi: Type source map `sources` as `Array<string | null>` (#30344) (Cameron)
+- cb9636b parser: Reject unnamed generic and ambient TypeScript function declarations (#30285) (Cameron)
+- ad66bdb parser: Reject decorator calls after parenthesized and non-member expressions (#30213) (Dunqing)
+- 8f42fa2 codegen: Map a call with a generated callee at the call's span (#30204) (Dunqing)
+- 4675362 minifier: Keep `(0, fn)` in NamedEvaluation positions with keepNames (#30052) (Dunqing)
+- 9162a8e codegen,packages/codegen: Parenthesize conditional `infer` constraints (#30101) (Cameron)
+- 78659f6 minifier: Keep indirect access in decorator expressions (#30086) (oxc-captain[bot])
+- f00f85b minifier: Keep decorated private class members (#30094) (oxc-captain[bot])
+- e8923b9 codegen,packages/codegen: Parenthesize `asserts` type references before keywords (#30091) (Cameron)
+- aaa89af codegen: Stabilize minified spacing before TypeScript unions and intersections (#30087) (Cameron)
+- ad63be4 codegen,packages/codegen: Parenthesize decorators not of the form `@a.b` or `@a.b()` (#30083) (Cameron)
+
+### ⚡ Performance
+
+- d3e39c5 napi: Drop all data on worker thread (#30434) (overlookmotel)
+
+### 📚 Documentation
+
+- e18e0b3 napi: Improve JSDoc comments for all NAPI entry point functions (#30437) (overlookmotel)
+- 91608e6 minifier: Clarify input requirements and parenthesis handling (#30089) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 💥 BREAKING CHANGES
