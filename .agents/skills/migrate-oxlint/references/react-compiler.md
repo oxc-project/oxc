@@ -95,10 +95,10 @@ equivalent for the new rules. Review them explicitly.
 
 ## Validate the result
 
-For standalone Oxlint, inspect the effective configuration for representative
-files with `oxlint --print-config <file>`, then run the project's normal lint
-command. For Vite+, run its existing `vp lint` command and check the effective
-configuration using the installed version's supported options.
+For standalone Oxlint, inspect the resolved root settings and override entries
+with `oxlint --print-config`. Run the project's usual lint command on
+representative files to verify which settings apply. For Vite+, use the project's
+existing `vp lint` command to verify the migrated scopes.
 
 Include at least one file matched by each migrated override, plus a file outside
 it. Confirm that disabled scopes remain disabled, severity levels are retained,
