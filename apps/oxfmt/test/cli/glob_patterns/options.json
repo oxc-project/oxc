@@ -18,5 +18,9 @@
   { "args": ["--check", "*.js", "<fixtures>/src/*.js"], "cwd": "lib" },
   { "args": ["--check", "**/*.js", "<fixtures>/src/*.js"] },
   { "args": ["--check", "*.js", "<fixtures>/**/*.js"], "cwd": "lib" },
-  { "args": ["--check", "<fixtures>/none/*.js"] }
+  { "args": ["--check", "<fixtures>/none/*.js"] },
+  { "args": ["--check", "src", "lib/*.js"] },
+  { "args": ["--check", "**/*.js", "src"] },
+  { "args": ["--check", ".", "<fixtures>/src/*.js"] },
+  { "args": ["--check", ".", "src"] }
 ]

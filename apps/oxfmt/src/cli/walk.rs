@@ -32,6 +32,7 @@ use crate::core::{
 /// - Phase 1: Classify CLI paths into directory targets, file targets, and globs.
 /// - Phase 2: Resolve & format file targets directly (no walk).
 /// - Phase 3: Walk directory targets in parallel with on-demand nested config discovery.
+///   A directory target nested in another is walked only from itself.
 ///
 /// # Ignore handling
 /// `filter_entry()` and `visit()` apply:
@@ -123,18 +124,8 @@ impl ScopedWalker {
             let mut initial_targets: FxHashSet<PathBuf> = self.paths.iter().cloned().collect();
 
             // When glob patterns exist, walk from their bases to find matching files during traversal.
-            // A base nested in another is skipped, so no file is visited twice.
             // Concrete file paths are still added individually as base paths.
-            // NOTE: O(n^2) over glob patterns, fine for CLI arguments.
-            for (base, _) in &self.glob_patterns {
-                if !self
-                    .glob_patterns
-                    .iter()
-                    .any(|(other, _)| other != base && base.starts_with(other))
-                {
-                    initial_targets.insert(base.clone());
-                }
-            }
+            initial_targets.extend(self.glob_patterns.iter().map(|(base, _)| base.clone()));
 
             // Default to `cwd` if no positive paths were specified.
             // Exclude patterns alone should still walk, but unmatched globs should not.
@@ -208,8 +199,16 @@ impl ScopedWalker {
         // Build the glob matcher once for walk-time filtering.
         // When glob patterns exist, files are matched against them during `visit()`.
         // When no globs, `visit()` has zero overhead.
-        let glob_matcher = (!self.glob_patterns.is_empty())
-            .then(|| Arc::new(GlobMatcher { glob_patterns: self.glob_patterns.clone() }));
+        let glob_matcher = (!self.glob_patterns.is_empty()).then(|| {
+            Arc::new(GlobMatcher {
+                glob_patterns: self.glob_patterns.clone(),
+                concrete_dirs: walk_targets
+                    .iter()
+                    .filter(|dir| self.paths.contains(dir))
+                    .cloned()
+                    .collect(),
+            })
+        });
         let directly_processed: Arc<FxHashSet<PathBuf>> = Arc::new(directly_processed);
         // Only consulted by `ensure_scope_cached` when `detect_nested` is true,
         // so skip the allocation otherwise.
@@ -300,15 +299,19 @@ fn split_glob_base(cwd: &Path, pattern: &str) -> (PathBuf, String) {
 struct GlobMatcher {
     /// Glob patterns paired with the directory the paths are made relative to.
     glob_patterns: Vec<(PathBuf, String)>,
+    /// Directories specified via CLI, every file under them is accepted.
+    concrete_dirs: Vec<PathBuf>,
 }
 
 impl GlobMatcher {
-    /// Returns `true` if the path matches any glob pattern.
+    /// Returns `true` if the path is under a concrete directory or matches any glob pattern.
     fn matches(&self, path: &Path) -> bool {
-        self.glob_patterns.iter().any(|(base, pattern)| {
-            path.strip_prefix(base)
-                .is_ok_and(|relative| glob_match(pattern, relative.as_os_str().as_encoded_bytes()))
-        })
+        self.concrete_dirs.iter().any(|dir| path.starts_with(dir))
+            || self.glob_patterns.iter().any(|(base, pattern)| {
+                path.strip_prefix(base).is_ok_and(|relative| {
+                    glob_match(pattern, relative.as_os_str().as_encoded_bytes())
+                })
+            })
     }
 }
 
@@ -363,12 +366,25 @@ fn walk_and_stream(
 
     let filter_global = Arc::clone(&filters.ignore_file_matchers);
     let nested_config_ctx = config_state.scopes.nested_ctx().clone();
+    // Only needed when roots can overlap, e.g. `oxfmt . src`
+    let walk_roots: FxHashSet<PathBuf> = if target_paths.len() > 1 {
+        target_paths.iter().cloned().collect()
+    } else {
+        FxHashSet::default()
+    };
     inner.filter_entry(move |entry| {
         let Some(file_type) = entry.file_type() else {
             return false;
         };
 
         let is_dir = file_type.is_dir();
+        // Do not descend into another root, it is walked on its own.
+        // Otherwise the files under overlapping roots are visited twice.
+        // NOTE: Roots themselves (depth 0) never reach `filter_entry()`,
+        // so a root inside a skipped directory like `node_modules` is still walked.
+        if is_dir && entry.depth() > 0 && walk_roots.contains(entry.path()) {
+            return false;
+        }
         // Check if a directory should be excluded from walking.
         //
         // Skips VCS directories (`.git`, `.svn`, etc.), `node_modules` (by default),
