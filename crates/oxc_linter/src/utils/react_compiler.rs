@@ -8,7 +8,7 @@ use oxc_ast::ast::{
 use oxc_diagnostics::OxcCode;
 use oxc_react_compiler::{
     CompilerOutputMode, EnvironmentConfig, ErrorCategory, ExhaustiveEffectDepsMode, LintDiagnostic,
-    PluginOptions,
+    PluginOptions, react_wrapper_callee_name,
 };
 
 use crate::{
@@ -121,8 +121,7 @@ pub fn should_run_react_compiler(ctx: &ContextHost) -> bool {
 }
 
 /// Port of `mayContainReactCode` in `eslint-plugin-react-hooks`'s
-/// `src/shared/RunReactCompiler.ts`: only compile files with a top-level function
-/// named like a component or hook, or an anonymous default-exported function.
+/// `src/shared/RunReactCompiler.ts`, extended to admit wrapped top-level components.
 fn may_contain_react_code(program: &Program) -> bool {
     program.body.iter().any(is_top_level_react_code)
 }
@@ -135,7 +134,7 @@ fn is_top_level_react_code(statement: &Statement) -> bool {
                 func.r#type == FunctionType::FunctionDeclaration
                     && func.id.as_ref().is_none_or(|id| is_component_or_hook_name(&id.name))
             }
-            declaration => declaration.as_expression().is_some_and(is_function_expression),
+            declaration => declaration.as_expression().is_some_and(is_react_initializer),
         },
         _ => statement.as_declaration().is_some_and(is_react_declaration),
     }
@@ -150,18 +149,33 @@ fn is_react_declaration(declaration: &Declaration) -> bool {
         Declaration::VariableDeclaration(declaration) => {
             declaration.declarations.iter().any(|declarator| {
                 matches!(&declarator.id, BindingPattern::BindingIdentifier(id) if is_component_or_hook_name(&id.name))
-                    && declarator.init.as_ref().is_some_and(is_function_expression)
+                    && declarator.init.as_ref().is_some_and(is_react_initializer)
             })
         }
         _ => false,
     }
 }
 
-fn is_function_expression(expr: &Expression) -> bool {
-    matches!(
-        expr.without_parentheses(),
-        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_)
-    )
+fn is_react_initializer(mut expr: &Expression) -> bool {
+    loop {
+        match expr.without_parentheses() {
+            Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => {
+                return true;
+            }
+            // Unlike the TS implementation, admit memo() and forwardRef() callbacks
+            // here too so the compiler can discover them in wrapped-only files.
+            Expression::CallExpression(call)
+                if react_wrapper_callee_name(&call.callee).is_some() =>
+            {
+                let Some(callback) = call.arguments.first().and_then(|arg| arg.as_expression())
+                else {
+                    return false;
+                };
+                expr = callback;
+            }
+            _ => return false,
+        }
+    }
 }
 
 /// `/^[A-Z]/` or `/^use[A-Z0-9]/`.

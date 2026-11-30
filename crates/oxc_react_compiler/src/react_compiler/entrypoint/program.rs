@@ -958,7 +958,7 @@ fn get_component_or_hook_like(
 
 /// Extract the callee name from a CallExpression if it's a React API call
 /// (forwardRef, memo, React.forwardRef, React.memo).
-fn get_callee_name_if_react_api<'ast>(callee: &Expression<'ast>) -> Option<&'ast str> {
+pub fn react_wrapper_callee_name<'ast>(callee: &Expression<'ast>) -> Option<&'ast str> {
     match callee {
         Expression::Identifier(id) => {
             if id.name == "forwardRef" || id.name == "memo" {
@@ -1831,7 +1831,7 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 self.walk_arrow(node, name);
             }
             Expression::CallExpression(node) => {
-                let callee_name = get_callee_name_if_react_api(&node.callee);
+                let callee_name = react_wrapper_callee_name(&node.callee);
                 // Upstream `getFunctionName` only consults a function's direct parent
                 // (declarator/assignment/property), so a declarator name never names
                 // a function nested in call arguments; forwardRef/memo callbacks are
@@ -2068,7 +2068,7 @@ fn find_functions_to_compile<'b, 'ast>(
 /// is enough; the JSX/hook body scan is left to discovery.
 ///
 /// The forwardRef/memo path needs an identifier named `memo`, `forwardRef`,
-/// or `React` in callee position of a call [`get_callee_name_if_react_api`]
+/// or `React` in callee position of a call [`react_wrapper_callee_name`]
 /// recognizes, so checking the reference shapes of those three names —
 /// bindings and unresolved globals — covers wrapped anonymous functions.
 ///
@@ -2188,7 +2188,7 @@ fn declarator_name_for<'a>(nodes: &AstNodes<'a>, mut node_id: NodeId) -> Option<
 }
 
 /// Whether a reference sits in callee position of a call that
-/// [`get_callee_name_if_react_api`] recognizes — directly (`memo(...)`) or as
+/// [`react_wrapper_callee_name`] recognizes — directly (`memo(...)`) or as
 /// the object of a called member (`React.memo(...)`).
 fn is_wrapper_callee(nodes: &AstNodes, node_id: NodeId) -> bool {
     let node_address = nodes.get_node(node_id).address();
@@ -2203,7 +2203,7 @@ fn is_wrapper_callee(nodes: &AstNodes, node_id: NodeId) -> bool {
         }
         _ => return false,
     };
-    get_callee_name_if_react_api(&call.callee).is_some()
+    react_wrapper_callee_name(&call.callee).is_some()
 }
 
 struct CompiledFunction<'a, 'b, 'p, 's> {
