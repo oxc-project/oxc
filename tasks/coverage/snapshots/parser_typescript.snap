@@ -13659,21 +13659,36 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
   help: Check the property name spelling or use a valid Unicode property
 
-  × Invalid regular expression: Unknown modifiers
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:33]
- 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
- 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
-   ·                  ▲
-   ╰────
-  help: Valid modifiers are: i, m, s
-
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
+  × Unexpected flag 𝘨 in regular expression literal
    ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:63]
  6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
  7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
-   ·                              ▲
+   ·                              ─
    ╰────
-  help: Try inserting a semicolon here
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected flag 𝘮 in regular expression literal
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:67]
+ 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
+ 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
+   ·                               ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected flag 𝘶 in regular expression literal
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:71]
+ 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
+ 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
+   ·                                ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected token
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:30]
+ 6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
+ 7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
+   ·               ──────────────────
+   ╰────
 
   × Expected `from` but found `while`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/reservedWords2.ts:1:8]
