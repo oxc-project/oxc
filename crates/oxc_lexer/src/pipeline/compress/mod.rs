@@ -15,6 +15,7 @@ mod common;
 mod generic;
 mod neon;
 mod pair_luts;
+mod simd128;
 
 #[cfg(test)]
 mod tests;
@@ -22,6 +23,7 @@ mod tests;
 use avx2::{build_spans_avx2, compress_blocks_avx2, lanes_post_avx2};
 use generic::{build_spans_generic, compress_blocks_generic, lanes_post_generic};
 use neon::{build_spans_neon, compress_blocks_neon, lanes_post_neon};
+use simd128::lanes_post_simd128;
 
 const STAGE_BLOCKS: usize = 32;
 pub const STAGE_CAP: usize = STAGE_BLOCKS * 64 + 128;
@@ -147,8 +149,7 @@ pub fn lanes_post(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => lanes_post_avx2(src, kinds, spans, src_len, lanes, cpu),
         DynCpu::Neon(cpu) => lanes_post_neon(src, kinds, spans, src_len, lanes, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => {
-            lanes_post_generic(src, kinds, spans, src_len, lanes)
-        }
+        DynCpu::Simd128(cpu) => lanes_post_simd128(src, kinds, spans, src_len, lanes, cpu),
+        DynCpu::Generic(_) => lanes_post_generic(src, kinds, spans, src_len, lanes),
     };
 }
