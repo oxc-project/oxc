@@ -1,7 +1,7 @@
 //! CPU feature sets, and SIMD vector types which work with them.
 //!
 //! - CPU feature sets:
-//!   - [`Avx2`], [`Neon`] and [`Generic`].
+//!   - [`Avx2`], [`Neon`], [`Simd128`] and [`Generic`].
 //!   - [`DynCpu`] which holds any of them.
 //!   - [`Cpu`] trait which they all implement.
 //!   - [`BASELINE`] const which is the most capable SIMD implementation
@@ -31,6 +31,6 @@ mod cpu;
 mod prefetch;
 mod simd;
 
-pub use cpu::{Avx2, BASELINE, Cpu, DynCpu, Generic, Neon};
+pub use cpu::{Avx2, BASELINE, Cpu, DynCpu, Generic, Neon, Simd128};
 pub use prefetch::prefetch;
 pub use simd::{Vec128, Vec256, VecData128, VecData256};

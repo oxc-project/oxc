@@ -42,11 +42,13 @@ Prettier collects them from the token stream and attaches leading/trailing/dangl
 
 This crate instead collects comment spans into a positional cursor, drained in source order by claim points spread through the printers, like the other `oxc_formatter_*` crates.
 
-- The policy's opener exception needs no code: nothing claims a comment right after `{` / `(` / `[`, so `write_sequence`'s leading flush takes it
+- Units (the policy's unit rule): a type (`[String!]!`), whose comments `write_type` prints after the whole type
+- The policy's opener rule needs no code: nothing claims a comment right after `{` / `(` / `[`, so `write_sequence`'s leading flush takes it
   - Prettier's attachment differs for some openers, see DIVERGENCES.md
-- Two known invariant violations, kept deliberately (details live on the helpers' doc comments):
-  - an own-line comment claimed right after a printed literal inlines on that literal's line (`write_leading_comments`)
-  - positions no printer claims fall back to a trailing comment after the node, which may cross remaining in-span tokens (`flush_overlooked_inside_comments`)
+- Positions no printer claims fall back to a trailing comment after the node, which may cross remaining in-span tokens (`flush_overlooked_inside_comments`):
+  the position is not kept there (best effort), but the fallback keeps the cursor monotonic
+- Right after a printed literal, an own-line comment inlines on that literal's line, as Prettier (`write_leading_comments`):
+  it drops the break the policy's line-break rule keeps, a low-priority bug
 - Two constraints the code cannot show:
   - the cursor is monotonic: every claim point must drain everything inside the span it just printed, or a later flush point's gap range inverts and panics (issue #24927)
   - trailing claims are bounded at the literal's SOURCE position, or re-formatting is not idempotent (`g: # c` must not become `g # c` + `:`)

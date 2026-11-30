@@ -58,6 +58,16 @@ pub struct ParserState<'a> {
     /// Keyed by the expression start and consumed when checked.
     pub trailing_commas: FxHashMap<u32, Span>,
 
+    /// `invalid_assignment` spans of the array, object and assignment expressions directly inside
+    /// parentheses that `preserve_parens: false` omits, keyed by the expression start and sorted
+    /// by it. Checked when covering a nested assignment target, as in `[([])] = x` and
+    /// `[(a = b)] = x`.
+    ///
+    /// The span is the innermost parentheses around an array or object, or the assignment itself.
+    /// The entries inside parentheses are removed when they close, and those of a statement when
+    /// it ends: neither can be a nested assignment target anymore.
+    pub parenthesized_targets: ArenaVec<'a, (u32, Span)>,
+
     /// Checkpoints of the top-level statements from the first with an `await` identifier on,
     /// when `sourceType` is `unambiguous` and no module syntax has been found yet.
     ///
@@ -82,6 +92,7 @@ impl<'a> ParserState<'a> {
             type_argument_lookahead: None,
             cover_initialized_name: FxHashMap::default(),
             trailing_commas: FxHashMap::default(),
+            parenthesized_targets: ArenaVec::new_in(&allocator),
             statement_checkpoints: Vec::new(),
             encountered_await_identifier: false,
         }

@@ -10,22 +10,13 @@ pub struct JavaScriptSource<'a> {
     /// The javascript source could be embedded in some file,
     /// use `start` to record start offset of js block in the original file.
     pub start: u32,
-    #[expect(dead_code)]
-    is_partial: bool,
-
     // some partial sources can have special options defined, like Vue's `<script setup>`.
     pub framework_options: FrameworkOptions,
 }
 
 impl<'a> JavaScriptSource<'a> {
     pub fn new(source_text: &'a str, source_type: SourceType) -> Self {
-        Self {
-            source_text,
-            source_type,
-            start: 0,
-            is_partial: false,
-            framework_options: FrameworkOptions::Default,
-        }
+        Self { source_text, source_type, start: 0, framework_options: FrameworkOptions::Default }
     }
 
     pub fn partial(source_text: &'a str, source_type: SourceType, start: u32) -> Self {
@@ -43,7 +34,7 @@ impl<'a> JavaScriptSource<'a> {
         framework_options: FrameworkOptions,
         start: u32,
     ) -> Self {
-        Self { source_text, source_type, start, is_partial: true, framework_options }
+        Self { source_text, source_type, start, framework_options }
     }
 
     pub fn as_str(&self) -> &'a str {

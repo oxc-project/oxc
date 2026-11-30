@@ -37,7 +37,8 @@ struct Proof {
 
 /// The expansion of `#[cpu_version(Avx2)]` on a function.
 ///
-/// `args` is the attribute's argument: `Avx2`, `Neon` or `Generic`. `item` is the function.
+/// `args` is the attribute's argument: `Avx2`, `Neon`, `Simd128` or `Generic`.
+/// `item` is the function.
 pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
     let cpu = parse_cpu(args)?;
     let func = Func::parse(item, Macro::Version)?;
@@ -78,6 +79,10 @@ pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
 ///     // ... original function body ...
 /// }
 /// ```
+///
+/// It gets no `unreachable!()` where `cpu`'s type is uninhabited, unlike a wrapped function.
+/// Its parameters are used in the original body, so after `unreachable!()` rustc would report
+/// them as unused, and the lint can't be allowed for them without allowing it for the body too.
 fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
     // Everything but the body
     let mut head = func.original.clone().into_iter().collect::<Vec<_>>();
@@ -109,6 +114,10 @@ fn with_proof(func: &Func, proof: &Proof) -> TokenStream {
 ///         // ... original function body ...
 ///     }
 ///
+///     #[cfg(not(target_arch = "x86_64"))]
+///     unreachable!();
+///
+///     #[allow(unreachable_code)]
 ///     let _: ::oxc_simd::Avx2 = cpu;
 ///
 ///     unsafe { __impl::<N, T>(arr, cpu) }
@@ -144,9 +153,13 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
     let impl_path = func.generated_path("impl");
     let turbofish = func.turbofish();
     let args = func.args();
+    let guard = guard(cpu);
     let checked_call = quote! {
+        #guard
+
         // `find_proof` only matched the type's name.
         // This fails to compile if it's not the real type.
+        #[allow(unreachable_code)]
         let _: #proof_ty = #proof_param_name;
 
         // SAFETY: The check above shows this parameter is a type which guarantees
@@ -174,10 +187,27 @@ fn wrap(func: &Func, cpu: Cpu, proof: &Proof) -> TokenStream {
     }
 }
 
+/// `unreachable!()` where `cpu`'s type is uninhabited, at the start of a wrapper's body.
+///
+/// The wrapper can never be called there. Without this, `__impl` would be part of the call graph,
+/// and change how rustc's MIR inliner treats the code which calls the wrapper, as for
+/// `cpu_multiversion`'s entry points.
+///
+/// Only the first unreachable statement after it gets a lint, so the statement which follows
+/// has `#[allow(unreachable_code)]`, and the lint still covers `__impl`, the original body.
+fn guard(cpu: Cpu) -> TokenStream {
+    let uninhabited_cfg = cpu.uninhabited_cfg();
+    quote! {
+        #[cfg(#uninhabited_cfg)]
+        unreachable!();
+    }
+}
+
 /// The feature set in the macro's arguments, e.g. `Cpu::Avx2` for `#[cpu_version(Avx2)]`.
 fn parse_cpu(args: TokenStream) -> Result<Cpu> {
     let cpu = parse2::<Ident>(args.clone()).ok().and_then(|ident| Cpu::from_ident(&ident));
-    cpu.ok_or_else(|| Error::new_spanned(args, "`cpu_version` takes `Avx2`, `Neon` or `Generic`"))
+    let message = "`cpu_version` takes `Avx2`, `Neon`, `Simd128` or `Generic`";
+    cpu.ok_or_else(|| Error::new_spanned(args, message))
 }
 
 /// Find a parameter which proves that the CPU supports `cpu`'s feature set.
@@ -224,11 +254,11 @@ fn find_proof(func: &Func, cpu: Cpu) -> Result<Proof> {
 /// A `DynCpu` parameter is allowed. It's one type, so the function is still only compiled once,
 /// and it can pass the `DynCpu` on to code which picks an implementation at runtime.
 fn check_no_cpu_params(func: &Func) -> Result<()> {
-    const CPU_TYPES: [&str; 5] = ["Avx2", "Neon", "Generic", "Vec128", "Vec256"];
-
     let has_cpu_type = |ty: &Type| {
         is_impl_cpu(ty)
-            || type_name(ty).is_some_and(|(name, _)| CPU_TYPES.iter().any(|cpu_ty| name == cpu_ty))
+            || type_name(ty).is_some_and(|(name, _)| {
+                name == "Vec128" || name == "Vec256" || Cpu::from_ident(name).is_some()
+            })
     };
 
     match func.params.iter().find(|param| has_cpu_type(&param.ty)) {

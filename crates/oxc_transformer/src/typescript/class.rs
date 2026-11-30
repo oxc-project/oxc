@@ -994,7 +994,7 @@ impl<'a> TypeScript<'a> {
                 let symbol_id = ctx.scoping().find_binding(ctx.scoping().root_scope_id(), symbol);
                 let callee = ctx.create_ident_expr(SPAN, symbol, symbol_id, ReferenceFlags::Read);
                 let init = Expression::new_call_expression(SPAN, callee, None, [], false, ctx);
-                let declaration = create_variable_declaration(&binding, init, ctx);
+                let declaration = create_variable_declaration(&binding, init, SPAN, ctx);
                 ctx.state.top_level_statements.insert_statement(declaration);
                 binding
             })

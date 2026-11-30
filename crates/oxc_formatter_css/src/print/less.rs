@@ -190,6 +190,8 @@ pub(super) fn write_less_mixin_call_statement<'a>(
     if let Some(important) = &call.important {
         value::write_trailing_important(important, f);
     }
+    // A comment before the `;` is outside the call's span: unclaimed, the statement would drop it
+    write_terminator_tail_comments(span.end, f);
 }
 
 /// `.mixin(args) !important` in VALUE / namespace-callee position only
@@ -238,6 +240,8 @@ fn write_less_condition<'a>(condition: &LessCondition<'a>, f: &mut CssFormatter<
         LessCondition::Binary(binary) => {
             write_less_condition(&binary.left, f);
             let op_span = to_span(binary.op.span);
+            // A comment before the operator trails the left side
+            value::flush_trailing_value_comments(op_span.start, f);
             write!(f, [space(), text(source.text_for(&op_span)), space()]);
             write_less_condition(&binary.right, f);
         }
@@ -248,6 +252,7 @@ fn write_less_condition<'a>(condition: &LessCondition<'a>, f: &mut CssFormatter<
         LessCondition::Parenthesized(paren) => {
             write!(f, "(");
             write_less_condition(&paren.condition, f);
+            value::flush_trailing_value_comments(to_span(paren.span).end - 1, f);
             write!(f, ")");
         }
         LessCondition::Value(value) => {
@@ -308,12 +313,20 @@ pub(super) fn write_less_extend_rule<'a>(rule: &LessExtendRule<'a>, f: &mut CssF
     }
     write!(f, ":");
     write!(f, text(rule.name_of_extend.raw));
-    selector::write_pseudo_args_group(|f| write_less_extend_list(&rule.extend, f), f);
+    selector::write_pseudo_args_group(
+        |f| write_less_extend_list(&rule.extend, rule.span.end - 1, f),
+        f,
+    );
 }
 
 /// The `:extend(...)` argument list, shared by both positions:
 /// selectors joined by `,` + breakable space.
-pub(super) fn write_less_extend_list<'a>(list: &LessExtendList<'a>, f: &mut CssFormatter<'_, 'a>) {
+/// `r_paren`: the closing `)`, bounding the comments that trail the last selector.
+pub(super) fn write_less_extend_list<'a>(
+    list: &LessExtendList<'a>,
+    r_paren: u32,
+    f: &mut CssFormatter<'_, 'a>,
+) {
     for (i, extend) in list.elements.iter().enumerate() {
         if i > 0 {
             write!(f, ",");
@@ -321,6 +334,8 @@ pub(super) fn write_less_extend_list<'a>(list: &LessExtendList<'a>, f: &mut CssF
         }
         write_less_extend(extend, f);
     }
+    // The comments before the `)` trail the last selector
+    value::flush_trailing_value_comments(r_paren, f);
 }
 
 fn write_less_extend<'a>(extend: &LessExtend<'a>, f: &mut CssFormatter<'_, 'a>) {
@@ -333,6 +348,8 @@ fn write_less_extend<'a>(extend: &LessExtend<'a>, f: &mut CssFormatter<'_, 'a>) 
     // it breaks together with the selector, at the same +2.
     let body = format_with(|f: &mut CssFormatter<'_, 'a>| {
         selector::write_complex_selector(&extend.selector, f);
+        // A comment before `all` trails the selector
+        value::flush_trailing_value_comments(to_span(all.span).start, f);
         write!(f, soft_line_indent_or_space(&text(all.raw)));
     });
     write!(f, group(&body));

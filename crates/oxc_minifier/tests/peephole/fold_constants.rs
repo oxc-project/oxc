@@ -1955,6 +1955,30 @@ mod bigint {
         fold_same("({ a: foo(), ...{ __proto__: bar() }, b: baz() })"); // can be folded to `({ a: foo(), b: (bar(), baz()) })`
         fold("({ ...{ __proto__() {} } })", "({ __proto__() {} })");
         fold("({ ...{ ['__proto__']: null } })", "({ ['__proto__']: null })");
+
+        // A method's `super` is bound to the object literal it was defined in, so a method that
+        // uses `super` can't be moved into the outer object.
+        fold_same("({ __proto__: a, ...{ __proto__: b, m() { return super.x } } })");
+        fold_same("({ ...{ m() { return super.x } } })");
+        fold_same("({ ...{ m() { super.x = 1 } } })");
+        fold_same("({ ...{ m(a = super.x) {} } })");
+        fold_same("({ ...{ m() { return () => super.x } } })");
+        fold_same("({ a: 0, ...{ b: 1, m() { return super.x } } })");
+        // Computed keys are evaluated in the enclosing method, so they see its `super`.
+        fold_same("({ ...{ m() { return { [super.x]() {} } } } })");
+        fold_same("({ ...{ m() { return class { [super.x] = 1 } } } })");
+        // Nested methods and class fields have their own `super`, so the outer method still folds.
+        fold(
+            "({ __proto__: a, ...{ m() { return { __proto__: b, n() { return super.x } } } } })",
+            "({ __proto__: a, m() { return { __proto__: b, n() { return super.x } } } })",
+        );
+        fold(
+            "({ ...{ m() { return class extends A { x = super.x } } } })",
+            "({ m() { return class extends A { x = super.x } } })",
+        );
+        // Methods without `super` still fold.
+        fold("({ ...{ m() { return this.x } } })", "({ m() { return this.x } })");
+        fold("({ a: 0, ...{ m() {}, b: 1 } })", "({ a: 0, m() {}, b: 1 })");
     }
 }
 

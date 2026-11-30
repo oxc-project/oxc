@@ -282,9 +282,7 @@ parser_diagnostics! {
     };
 
     invalid_destructuring_declaration(span: Span) => {
-        OxcDiagnostic::error("Missing initializer in destructuring declaration")
-            .with_label(span)
-            .with_help("Add an initializer (e.g. ` = undefined`) here")
+        OxcDiagnostic::error("Missing initializer in destructuring declaration").with_label(span)
     };
 
     missing_initializer_in_const(span: Span) => {
@@ -552,10 +550,10 @@ parser_diagnostics! {
         OxcDiagnostic::error("Classes may not have a field named 'constructor'").with_label(span)
     };
 
-    optional_definite_property(span: Span) => {
+    optional_definite_property(optional_span: Span, definite_span: Span) => {
         // NOTE: could not find an error code when tsc parses this; its parser panics.
         OxcDiagnostic::error("A property cannot be both optional and definite.")
-            .with_label(span)
+            .with_labels([optional_span, definite_span])
             .with_help("Remove either the `?` or the `!`")
     };
 
@@ -1360,6 +1358,10 @@ parser_diagnostics! {
     jsx_attribute_value_empty_expression(span: Span) => {
         ts_error("17000", "JSX attributes must only be assigned a non-empty 'expression'.")
             .with_label(span)
+    };
+
+    escaped_jsx_identifier(span: Span) => {
+        ts_error("17021", "Unicode escape sequence cannot appear here.").with_label(span)
     };
 
     import_attribute_value_must_be_string_literal(span: Span) => {

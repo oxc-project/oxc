@@ -44,8 +44,7 @@ pub use format_element::{
 };
 pub use printer::error::{ActualStart, InvalidDocumentError, PrintError};
 pub use printer::{PrintResult, PrintWidth, Printed, PrinterOptions};
-// `Printer` stays crate-internal: `Document::print` / `print_with_indent` are the only print entries,
-// which is what makes print-without-finalize unrepresentable outside core.
+// Consumers print through `Document::print`, which finalizes the document first.
 pub(crate) use printer::Printer;
 pub use session::embedded::{
     DispatchRequest, DispatchResponse, EmbeddedIr, FormatDispatcher, any_text_in_ir,
