@@ -786,7 +786,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 );
                 if let Some(comments) = no_side_effects_comments {
                     func.pure = true;
-                    self.apply_no_side_effects_comments(comments);
+                    self.apply_no_side_effects_comments(comments, func.node_id());
                 }
                 return ExportDefaultDeclarationKind::FunctionDeclaration(func);
             }
@@ -821,7 +821,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
             if let Some(comments) = no_side_effects_comments {
                 func.pure = true;
-                self.apply_no_side_effects_comments(comments);
+                self.apply_no_side_effects_comments(comments, func.node_id());
             }
             return ExportDefaultDeclarationKind::FunctionDeclaration(func);
         }

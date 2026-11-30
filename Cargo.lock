@@ -2482,6 +2482,7 @@ version = "0.161.0"
 dependencies = [
  "bitflags",
  "cow-utils",
+ "insta",
  "memchr",
  "num-bigint",
  "num-traits",
