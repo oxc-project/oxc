@@ -7,6 +7,7 @@ use std::{
 use oxc_allocator::{Allocator, ArenaVec, GetAllocator, TakeIn};
 use oxc_ast::ast::{Comment, CommentContent, CommentKind, CommentPosition};
 use oxc_span::Span;
+use oxc_syntax::node::NodeId;
 
 use super::{Kind, PendingToken, Token};
 
@@ -111,6 +112,9 @@ pub struct TriviaBuilder<'a> {
     /// index of processed comments
     processed: usize,
 
+    /// Number of comments not yet assigned to an AST node.
+    pub(crate) unassigned_comments: u32,
+
     /// Previous token, used to attach trailing comments to its end.
     previous_token: Token,
 
@@ -145,6 +149,7 @@ impl<'a> TriviaBuilder<'a> {
             comments: Comments::new_in(allocator),
             irregular_whitespaces: vec![],
             processed: 0,
+            unassigned_comments: 0,
             previous_token,
             annotation_comments: AnnotationComments::default(),
         }
@@ -168,7 +173,15 @@ impl<'a> TriviaBuilder<'a> {
     /// Discard trivia lexed after `checkpoint`. It is lexed again, maybe differently:
     /// a speculative parse can lex JSX text as a comment.
     pub(super) fn rewind(&mut self, checkpoint: TriviaCheckpoint) {
-        self.comments.truncate(checkpoint.comments_len);
+        if self.comments.len() != checkpoint.comments_len {
+            #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+            let discarded_unassigned = self.comments[checkpoint.comments_len..]
+                .iter()
+                .filter(|comment| comment.node_id.get() == NodeId::ROOT)
+                .count() as u32;
+            self.unassigned_comments -= discarded_unassigned;
+            self.comments.truncate(checkpoint.comments_len);
+        }
         self.irregular_whitespaces.truncate(checkpoint.irregular_whitespaces_len);
         self.processed = self.comments.len();
         self.previous_token = checkpoint.previous_token;
@@ -342,8 +355,10 @@ impl<'a> TriviaBuilder<'a> {
     fn push_comment(&mut self, comment: Comment) {
         // Set annotation flags here (not when working out the content) so the index is correct
         // even when a duplicate from parser lookahead/rewind was skipped.
+        debug_assert_eq!(comment.node_id.get(), NodeId::ROOT);
         self.set_annotation_flags(comment.content, self.comments.len());
         self.comments.push(comment);
+        self.unassigned_comments += 1;
     }
 
     // For block comments only. This function is not called after line comments because the lexer skips
@@ -743,19 +758,27 @@ mod test {
     use crate::Source;
 
     fn get_comments(source_text: &str) -> Vec<Comment> {
-        let allocator = Allocator::default();
-        let source_type = SourceType::default();
-        let ret = Source::from_str(source_text, source_type, &allocator).parse();
-        assert!(ret.diagnostics.is_empty());
-        ret.program.comments.into_iter().collect::<Vec<_>>()
+        parse_comments(source_text, SourceType::default())
     }
 
     fn get_comments_typescript(source_text: &str) -> Vec<Comment> {
+        parse_comments(source_text, SourceType::default().with_typescript(true))
+    }
+
+    /// Parse comments, clearing their owners, which `tests/comment_attachment.rs` covers.
+    fn parse_comments(source_text: &str, source_type: SourceType) -> Vec<Comment> {
         let allocator = Allocator::default();
-        let source_type = SourceType::default().with_typescript(true);
         let ret = Source::from_str(source_text, source_type, &allocator).parse();
         assert!(ret.diagnostics.is_empty());
-        ret.program.comments.into_iter().collect::<Vec<_>>()
+        ret.program
+            .comments
+            .into_iter()
+            .map(|comment| Comment {
+                node_id: Cell::new(NodeId::DUMMY),
+                placement: CommentPlacement::Leading,
+                ..comment
+            })
+            .collect()
     }
 
     #[test]

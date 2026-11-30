@@ -68,6 +68,7 @@
 use std::any::Any;
 
 mod ast_builder;
+mod comment_attachment;
 pub mod config;
 mod context;
 mod cursor;
@@ -104,6 +105,7 @@ use oxc_syntax::module_record::ModuleRecord;
 
 use crate::{
     ast_builder::ParserAstBuilder,
+    comment_attachment::CommentAttacher,
     config::{NoTokensParserConfig, ParserConfig, RuntimeParserConfig, TokensParserConfig},
     context::{Context, StatementContext},
     diagnostics::ParserDiagnostic,
@@ -184,6 +186,14 @@ pub struct ParserReturn<'a> {
     /// Every node has a unique node ID within this AST. Program has ID zero;
     /// other IDs follow construction order and may have gaps from discarded nodes.
     /// Semantic analysis replaces these with its own dense node IDs.
+    ///
+    /// Every comment in [`Program::comments`] is assigned an owning node in this AST, with a
+    /// [`CommentPlacement`](oxc_ast::CommentPlacement) relative to it. Within the deepest node
+    /// containing it, a comment trails the child before it if it is at the end of that child's
+    /// line, and otherwise leads the child after it. If only one of those children is adjacent,
+    /// it is assigned to that one, and if neither is, it is dangling in that node. Annotation
+    /// comments lead the call or function they apply to. Comments are dangling in Program after a
+    /// fatal error.
     ///
     /// ## Validity
     /// It is possible for the AST to be present and semantically invalid. This will happen if
@@ -777,6 +787,8 @@ struct ParserImpl<'a, C: ParserConfig> {
     /// The end range of the previous token
     prev_token_end: u32,
 
+    comment_attacher: CommentAttacher,
+
     /// Parser state
     state: ParserState<'a>,
 
@@ -821,6 +833,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             fatal_error: None,
             token: Token::default(),
             prev_token_end: 0,
+            comment_attacher: CommentAttacher::default(),
             state: ParserState::new(allocator),
             ctx: Self::default_context(source_type, options),
             ast: ParserAstBuilder::new(allocator),
@@ -881,6 +894,14 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
         }
 
         parser.check_unfinished_errors();
+
+        if has_fatal_error {
+            comment_attachment::attach_comments_to_program(
+                &mut parser.lexer.trivia_builder.comments,
+            );
+        } else {
+            parser.attach_remaining_comments(&program);
+        }
 
         let mut is_flow_language = false;
         let mut errors = Diagnostics::new();
