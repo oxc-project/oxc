@@ -270,7 +270,7 @@ impl<'a> Normalize {
         let Some(bind_member) = call_expr.callee.as_member_expression_mut() else {
             return false;
         };
-        if bind_member.static_property_name() != Some("bind") {
+        if !bind_member.static_property_name().is_some_and(|name| name == "bind") {
             return false;
         }
         let bound_method = bind_member.object_mut();
