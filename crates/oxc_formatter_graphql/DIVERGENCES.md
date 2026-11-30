@@ -142,3 +142,60 @@ type A implements B { # c
 
 Prettier's attachment scatters the comment to the line end, across `implements B {`; same class: `f(x) # c` + break + `: T` is pulled inside the parens (`x # c` before the `)`); ours keeps the position in both.
 
+## type-inner-comment-merge
+
+- Why: invariant
+- Pin: `tests/fixtures/graphql/type-inner-comments.graphql`
+
+```graphql
+# input
+type T {
+  merged: String
+    # a
+    ! # b
+}
+
+# ours
+type T {
+  merged: String!
+  # a
+  # b
+}
+
+# prettier
+type T {
+  merged: String!
+  # a # b
+}
+```
+
+Prettier's output merges the two comments into one (`# a # b` re-parses as a single comment), which loses a comment.
+Both print after the type, as every comment inside a type does (the policy's unit rule); ours starts the trailing one on its own line.
+
+## type-opener-comment
+
+- Why: uniform-rule (unit rule)
+- Pin: `tests/fixtures/graphql/type-inner-comments.graphql`
+
+```graphql
+# input
+type T {
+  a: [ # c
+    String]
+}
+
+# ours
+type T {
+  a: [String] # c
+}
+
+# prettier
+type T {
+  a: [# c
+  String]
+}
+```
+
+A type is a unit (AGENTS.md "Comments"): a comment after a list type's `[` prints after the whole type, as one before a closer does,
+keeping its line relation to the `[`.
+Prettier's attachment makes it the name's leading comment, glued to the `[`, with the name and closers on the next line.
