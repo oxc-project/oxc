@@ -138,7 +138,8 @@ Best effort, the comment's position: it stays on its source side of every token,
     - A `-line` directive there loses its target (`-next-line` variants do not)
     - Applies to every opener uniformly; where Prettier's attachment does something else for a particular opener, that is an artifact to pin as a divergence, not a table to extend
   - The unit rule: a construct read as one value and never broken inside (e.g. a GraphQL type `[String!]!`)
-    prints a comment inside it after the whole unit, a same-line one on that line, an own-line one on a line of its own
+    prints a comment inside it after the whole unit, as the language prints a comment trailing the unit
+    (GraphQL: a same-line one on that line, an own-line one on its own; CSS: on the line, before the `;`)
     - Each crate's AGENTS.md lists its units; a construct is not a unit unless listed there
     - No tool binds a comment to a line starting mid-unit (tools report at a node's start), so the move keeps every MUST
 - Compat tables record measured Prettier behavior that is not derivable from principle: extend them by measuring Prettier, never by analogy, and pin every entry in a fixture
