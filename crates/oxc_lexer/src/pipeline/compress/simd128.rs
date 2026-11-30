@@ -1,11 +1,189 @@
+use std::mem::MaybeUninit;
+
 use oxc_simd::{Simd128, Vec128, Vec256, cpu_version};
 use oxc_span::Span;
 
-use crate::token::tk;
+use crate::token::{TRIVIA_MAX, TRIVIA_MIN, tk};
 
-use crate::pipeline::{chunk::movemask64, lanes::Lanes};
+use crate::pipeline::{bitmap::Bitmap, chunk::movemask64, kinds::Kinds, lanes::Lanes};
 
-use super::common::{emit_value, invalid_diags};
+use super::{
+    common::{BCOMPACT, SPAN_COMPACT, emit_value, invalid_diags},
+    generic::build_spans_generic,
+    pair_luts::{PairLuts, get_pair_luts},
+};
+
+/// Neon's token-start compression, 16 bits at a time; a `0x80` control zeroes its lane here too.
+#[cpu_version(Simd128)]
+#[inline(never)]
+pub(super) fn compress_blocks_simd128(
+    token_start: Bitmap,
+    kinds: Kinds,
+    b0: usize,
+    b1: usize,
+    starts: &mut [u32],
+    stage_kinds: &mut [u8],
+    cpu: Simd128,
+) -> usize {
+    // Blocks b0..b1 must be in both handles, with 64 stage slots for each.
+    assert!(b1 <= token_start.len().min(kinds.len() / 64));
+    assert!(b0 <= b1 && b1 - b0 <= starts.len().min(stage_kinds.len()) / 64);
+    let (st, kind) = (token_start.as_ptr(), kinds.as_ptr());
+    let (starts, stage_kinds) = (starts.as_mut_ptr(), stage_kinds.as_mut_ptr());
+    let luts = get_pair_luts();
+
+    let mut m = 0usize;
+    for b in b0..b1 {
+        // SAFETY: block b is in both handles, and m <= 64 * (b - b0) leaves it 64 stage slots.
+        unsafe {
+            let mword = *st.add(b);
+            if mword == 0 {
+                continue;
+            }
+
+            // Byte popcounts and running sums in general registers, avoiding vector round trips
+            let x = mword - ((mword >> 1) & 0x5555_5555_5555_5555);
+            let x = (x & 0x3333_3333_3333_3333) + ((x >> 2) & 0x3333_3333_3333_3333);
+            let bc = (x + (x >> 4)) & 0x0f0f_0f0f_0f0f_0f0f;
+            let sums = bc.wrapping_mul(0x0101_0101_0101_0101);
+            let o0 = 0;
+            let o1 = ((sums >> 8) & 0xff) as u32;
+            let o2 = ((sums >> 24) & 0xff) as u32;
+            let o3 = ((sums >> 40) & 0xff) as u32;
+            let o4 = (sums >> 56) as u32;
+
+            let base = b * 64;
+            let mut basev = Vec256::splat_u32(base as u32, cpu);
+
+            let ka = compress_pair(0, mword, bc, o0, luts, kind, base, starts, m, &mut basev, cpu);
+            let kb = compress_pair(1, mword, bc, o1, luts, kind, base, starts, m, &mut basev, cpu);
+            ka.store_unaligned(stage_kinds.add(m + o0 as usize));
+            kb.store_unaligned(stage_kinds.add(m + o1 as usize));
+            let kc = compress_pair(2, mword, bc, o2, luts, kind, base, starts, m, &mut basev, cpu);
+            let kd = compress_pair(3, mword, bc, o3, luts, kind, base, starts, m, &mut basev, cpu);
+            kc.store_unaligned(stage_kinds.add(m + o2 as usize));
+            kd.store_unaligned(stage_kinds.add(m + o3 as usize));
+
+            m += o4 as usize;
+        }
+    }
+    m
+}
+
+/// Stage bits `16 * p` to `16 * p + 15` of `mword`; their kinds and 16 `starts` must be in range.
+#[cpu_version(Simd128)]
+#[inline(always)]
+unsafe fn compress_pair(
+    p: usize,
+    mword: u64,
+    bc: u64,
+    off: u32,
+    luts: &PairLuts,
+    kind: *const u8,
+    base: usize,
+    starts: *mut u32,
+    m: usize,
+    basev: &mut Vec256<Simd128>,
+    cpu: Simd128,
+) -> Vec128<Simd128> {
+    let sub0 = ((mword >> (16 * p)) & 0xff) as usize;
+    let sub1 = ((mword >> (16 * p + 8)) & 0xff) as usize;
+    let pc0 = ((bc >> (16 * p)) & 0xff) as usize;
+    let row0 = Vec128::read_low_unaligned(&luts.lut0z[sub0], cpu);
+    // SAFETY: bc keeps pc0 at most 8, so the 16 bytes from 8 - pc0 lie in the 32-byte row.
+    let row1 = unsafe { Vec128::load_unaligned(luts.lutpad[sub1].as_ptr().add(8 - pc0), cpu) };
+    let ctrl = row0 | row1;
+    // SAFETY: the caller keeps the 16 kinds at base + 16 * p readable.
+    let kw = unsafe { Vec128::load_unaligned(kind.add(base + 16 * p), cpu) };
+    // Lanes past this group's token count are junk positions, which the next group's store covers.
+    let lo = basev.add_u32(Vec256::widen_u8_to_u32(ctrl));
+    let hi = basev.add_u32(Vec256::widen_u8_to_u32(ctrl.shr_bytes::<8>()));
+    // SAFETY: the caller keeps the 16 slots at m + off writable.
+    unsafe {
+        lo.store_unaligned(starts.add(m + off as usize).cast::<u8>());
+        hi.store_unaligned(starts.add(m + off as usize + 8).cast::<u8>());
+    }
+    *basev = basev.add_u32(16);
+    kw.shuffle_u8s(ctrl)
+}
+
+/// Neon's `build_spans`: the kept staged tokens below the returned count, 8 at a time.
+#[cpu_version(Simd128)]
+pub(super) fn build_spans_simd128(
+    stage_kind: &[u8],
+    stage_pos: &[u32],
+    spans: &mut [MaybeUninit<Span>],
+    sig_kinds: &mut [MaybeUninit<u8>],
+    cpu: Simd128,
+) -> usize {
+    let m = stage_kind.len();
+    // Each staged token needs the next one's start, and a slot each for its span and kind.
+    assert!(stage_pos.len() > m && spans.len().min(sig_kinds.len()) >= m);
+    let (sp, out) = (spans.as_mut_ptr().cast::<u64>(), sig_kinds.as_mut_ptr().cast::<u8>());
+    let mut w = 0usize;
+    let mut j = 0usize;
+
+    while j + 8 <= m {
+        // SAFETY: j + 8 <= m keeps the reads below m + 1, and the writes from w <= j below m.
+        unsafe {
+            let k8 = Vec128::load_low_unaligned(stage_kind.as_ptr().add(j), cpu);
+            let triv = k8.sub_u8(TRIVIA_MIN).saturating_sub_u8(TRIVIA_MAX - TRIVIA_MIN).eq_u8(0);
+            // The 8 lanes past the kinds are zero, which is never dropped
+            let drop = triv & !k8.eq_u8(tk!(Hashbang));
+            let sig = usize::from(!(drop.movemask() as u8));
+
+            // Minified input stages almost no trivia, so this is the common case
+            if sig == 0xff {
+                for g in [0, 4] {
+                    let (v0, v1) = span_window(stage_pos.as_ptr().add(j + g), cpu);
+                    v0.unpack_lo_u32(v1).store_unaligned(sp.add(w + g).cast::<u8>());
+                    v0.unpack_hi_u32(v1).store_unaligned(sp.add(w + g + 2).cast::<u8>());
+                }
+                k8.store_low_unaligned(out.add(w));
+                w += 8;
+            } else {
+                // Popcounts of each 4 bits from a constant, avoiding a vector round trip
+                let (lo4, hi4) = (sig & 0xf, sig >> 4);
+                let lo_count = ((0x4332_3221_3221_2110u64 >> (lo4 * 4)) & 0xf) as usize;
+                let hi_count = ((0x4332_3221_3221_2110u64 >> (hi4 * 4)) & 0xf) as usize;
+                compact_spans(sp.add(w), stage_pos.as_ptr().add(j), lo4, cpu);
+                compact_spans(sp.add(w + lo_count), stage_pos.as_ptr().add(j + 4), hi4, cpu);
+                k8.shuffle_u8s(BCOMPACT[sig].read(cpu)).store_low_unaligned(out.add(w));
+                w += lo_count + hi_count;
+            }
+        }
+        j += 8;
+    }
+
+    let (kinds, pos) = (&stage_kind[j..], &stage_pos[j..]);
+    w + build_spans_generic(kinds, pos, &mut spans[w..], &mut sig_kinds[w..])
+}
+
+/// The 4 `u32`s at `pos` and the 4 at `pos + 1`, which interleave to 4 spans; 5 must be readable.
+#[cpu_version(Simd128)]
+#[inline(always)]
+unsafe fn span_window(pos: *const u32, cpu: Simd128) -> (Vec128<Simd128>, Vec128<Simd128>) {
+    // SAFETY: the caller keeps the 5 u32s at pos readable.
+    unsafe {
+        let v0 = Vec128::load_unaligned(pos.cast::<u8>(), cpu);
+        let v1 = Vec128::load_unaligned(pos.add(1).cast::<u8>(), cpu);
+        (v0, v1)
+    }
+}
+
+/// Write the spans of the 4 at `pos` which `mask` keeps to `dst`, zeroing the rest of the 4 slots.
+#[cpu_version(Simd128)]
+#[inline(always)]
+unsafe fn compact_spans(dst: *mut u64, pos: *const u32, mask: usize, cpu: Simd128) {
+    // SAFETY: the caller keeps the 5 u32s at pos readable and the 4 spans at dst writable.
+    unsafe {
+        let (v0, v1) = span_window(pos, cpu);
+        let window = Vec256::from_halves(v0.unpack_lo_u32(v1), v0.unpack_hi_u32(v1));
+        let [lo, hi] = &SPAN_COMPACT[mask];
+        window.shuffle_u8s(lo.read(cpu)).store_unaligned(dst.cast::<u8>());
+        window.shuffle_u8s(hi.read(cpu)).store_unaligned(dst.add(2).cast::<u8>());
+    }
+}
 
 #[cpu_version(Simd128)]
 pub(super) fn lanes_post_simd128(

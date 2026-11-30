@@ -23,7 +23,7 @@ mod tests;
 use avx2::{build_spans_avx2, compress_blocks_avx2, lanes_post_avx2};
 use generic::{build_spans_generic, compress_blocks_generic, lanes_post_generic};
 use neon::{build_spans_neon, compress_blocks_neon, lanes_post_neon};
-use simd128::lanes_post_simd128;
+use simd128::{build_spans_simd128, compress_blocks_simd128, lanes_post_simd128};
 
 const STAGE_BLOCKS: usize = 32;
 pub const STAGE_CAP: usize = STAGE_BLOCKS * 64 + 128;
@@ -110,7 +110,10 @@ fn compress_blocks(
         DynCpu::Neon(cpu) => {
             compress_blocks_neon(token_start, kinds, b0, b1, starts, stage_kinds, cpu)
         }
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => {
+        DynCpu::Simd128(cpu) => {
+            compress_blocks_simd128(token_start, kinds, b0, b1, starts, stage_kinds, cpu)
+        }
+        DynCpu::Generic(_) => {
             compress_blocks_generic(token_start, kinds, b0, b1, starts, stage_kinds)
         }
     }
@@ -129,9 +132,8 @@ fn build_spans(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => build_spans_avx2(stage_kind, stage_pos, spans, sig_kinds, cpu),
         DynCpu::Neon(cpu) => build_spans_neon(stage_kind, stage_pos, spans, sig_kinds, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => {
-            build_spans_generic(stage_kind, stage_pos, spans, sig_kinds)
-        }
+        DynCpu::Simd128(cpu) => build_spans_simd128(stage_kind, stage_pos, spans, sig_kinds, cpu),
+        DynCpu::Generic(_) => build_spans_generic(stage_kind, stage_pos, spans, sig_kinds),
     }
 }
 
