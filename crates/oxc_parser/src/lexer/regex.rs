@@ -57,7 +57,11 @@ impl<C: Config> Lexer<'_, C> {
                     }
                     flags |= flag;
                 }
-                Some(b) if !b.is_ascii() && self.consume_non_ascii_regex_flag() => {}
+                Some(b) if !b.is_ascii() => {
+                    if !self.consume_non_ascii_regex_flag() {
+                        break;
+                    }
+                }
                 _ => break,
             }
         }
