@@ -1083,6 +1083,19 @@ mod test {
                     "{source}, preserve_parens={preserve_parens}"
                 );
             }
+
+            let source = "({ ...({}) } = y)";
+            let ret = Parser::new(&allocator, source, SourceType::default())
+                .with_options(options)
+                .parse();
+            assert_eq!(ret.diagnostics.len(), 2, "preserve_parens={preserve_parens}");
+            let label = &ret.diagnostics[1].labels[0];
+            let start = label.offset() as usize;
+            assert_eq!(
+                &source[start..start + label.len() as usize],
+                "({})",
+                "preserve_parens={preserve_parens}"
+            );
         }
     }
 
