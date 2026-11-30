@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 207/207 (100.00%)
-Positive Passed: 207/207 (100.00%)
-Negative Passed: 350/350 (100.00%)
+AST Parsed     : 208/208 (100.00%)
+Positive Passed: 208/208 (100.00%)
+Negative Passed: 351/351 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1694,6 +1694,44 @@ Negative Passed: 350/350 (100.00%)
  1 │ namespace A { export class B {} }
  2 │ export declare import X = A.B;
    ·        ───────
+   ╰────
+
+  × Identifier expected. 'true' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:1:12]
+ 1 │ import a = true;
+   ·            ────
+ 2 │ import b = null;
+   ╰────
+
+  × Identifier expected. 'null' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:2:12]
+ 1 │ import a = true;
+ 2 │ import b = null;
+   ·            ────
+ 3 │ import c = x.true;
+   ╰────
+
+  × Identifier expected. 'true' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:3:14]
+ 2 │ import b = null;
+ 3 │ import c = x.true;
+   ·              ────
+ 4 │ import d = this.x;
+   ╰────
+
+  × Identifier expected. 'this' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:4:12]
+ 3 │ import c = x.true;
+ 4 │ import d = this.x;
+   ·            ────
+ 5 │ import e = x.default.y;
+   ╰────
+
+  × Identifier expected. 'default' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:5:14]
+ 4 │ import d = this.x;
+ 5 │ import e = x.default.y;
+   ·              ───────
    ╰────
 
   × Identifier expected. 'this' is a reserved word that cannot be used here.
