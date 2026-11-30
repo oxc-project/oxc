@@ -1,9 +1,9 @@
-commit: 51225612
+commit: a6c5ca39
 
 parser_babel Summary:
-AST Parsed     : 2363/2364 (99.96%)
-Positive Passed: 2342/2364 (99.07%)
-Negative Passed: 1931/1947 (99.18%)
+AST Parsed     : 2369/2370 (99.96%)
+Positive Passed: 2348/2370 (99.07%)
+Negative Passed: 1932/1949 (99.13%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
@@ -33,6 +33,8 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/invalid-global-redeclare-block-level-variable-in-module/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/module-identifier-invalid/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-from-closed-module/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-in-declare-module-after/input.ts
 
@@ -14310,7 +14312,7 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
 
   × Unexpected token. Did you mean `{'>'}` or `&gt;`?
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/arrow-function/generic-tsx/input.ts:2:15]
- 1 │ // Generics without trailing comma are disallowed in JSX
+ 1 │ // One bare type parameter needs a trailing comma in TSX
  2 │ <T>(a: T): T => a;
    ·               ▲
  3 │ 
@@ -17768,6 +17770,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let x: typeof import("foo.json", )
    ·                                  ┬
    ·                                  ╰── `{` expected
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-invalid-decrement/input.ts:1:10]
+ 1 │ type T = --0["toString"][];
+   ·          ──
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
