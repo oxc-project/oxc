@@ -20,6 +20,8 @@ pub struct DialectRules {
     pub has_blocks: bool,
     /// Angular: the content of an element with `i18n`, and an attribute's value marked by `i18n-x`, print as written (`Tree::keeps_angular_content`, `Tree::keeps_angular_value`).
     pub keeps_angular_content: bool,
+    /// Angular: `sortAttributes` orders the attributes (`Tree::attributes`).
+    pub sorts_attributes: bool,
     /// Vue: the root's elements but `html` are single-file component blocks (`<template>`, `<script>`, `<i18n>`),
     /// in a file read as HTML too, as Prettier reads them.
     pub vue_sfc: bool,
@@ -46,6 +48,7 @@ impl DialectRules {
             keeps_element_gap_kind: variant == HtmlishVariant::Vue,
             has_blocks: variant == HtmlishVariant::Angular,
             keeps_angular_content: variant == HtmlishVariant::Angular,
+            sorts_attributes: variant == HtmlishVariant::Angular,
             vue_sfc: variant == HtmlishVariant::Vue,
             template_expressions: match variant {
                 HtmlishVariant::Html | HtmlishVariant::Xhtml => TemplateExpressions::None,

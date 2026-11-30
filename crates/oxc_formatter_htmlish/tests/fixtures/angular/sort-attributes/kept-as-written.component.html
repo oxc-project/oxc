@@ -1,0 +1,6 @@
+<div [b]="b" // why b first
+  [a]="a"></div>
+<div [b]="b" /* why b first */ [a]="a"></div>
+<!-- prettier-ignore-attribute -->
+<div (click)="go()" class="c" [a]="a"></div>
+<div class="only"></div>

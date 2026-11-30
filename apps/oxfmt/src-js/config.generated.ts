@@ -43,6 +43,8 @@ export type LineWrappingStyleConfig = "greedy" | "balance";
 export type ObjectWrapConfig = "preserve" | "collapse";
 export type ProseWrapConfig = "always" | "never" | "preserve";
 export type QuotePropsConfig = "as-needed" | "consistent" | "preserve";
+export type SortAttributesUserConfig = boolean | SortAttributesConfig;
+export type SortOrderConfig = "asc" | "desc";
 export type SortImportsUserConfig = boolean | SortImportsConfig;
 /**
  * Modifier matching the import characteristics in `customGroups` (see `sortImports.groups` for semantics).
@@ -65,7 +67,6 @@ export type ImportSelectorConfig =
   | "external"
   | "import";
 export type SortGroupItemConfig = NewlinesBetweenMarker | string | string[];
-export type SortOrderConfig = "asc" | "desc";
 export type SortPackageJsonUserConfig = boolean | SortPackageJsonConfig;
 export type SortTailwindcssUserConfig = boolean | SortTailwindcssConfig;
 export type SvelteUserConfig = boolean | SvelteConfig;
@@ -270,6 +271,20 @@ export interface Oxfmtrc {
    * - Overrides `.editorconfig.quote_type`
    */
   singleQuote?: boolean;
+  /**
+   * Sort the attributes of Angular templates.
+   *
+   * Uses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).
+   * Option names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).
+   *
+   * Pass `true` or an object to enable, `false` to disable.
+   *
+   * A start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.
+   *
+   * - Languages: Angular
+   * - Default: Disabled
+   */
+  sortAttributes?: SortAttributesUserConfig;
   /**
    * Sort import statements.
    *
@@ -655,6 +670,20 @@ export interface FormatConfig {
    */
   singleQuote?: boolean;
   /**
+   * Sort the attributes of Angular templates.
+   *
+   * Uses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).
+   * Option names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).
+   *
+   * Pass `true` or an object to enable, `false` to disable.
+   *
+   * A start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.
+   *
+   * - Languages: Angular
+   * - Default: Disabled
+   */
+  sortAttributes?: SortAttributesUserConfig;
+  /**
    * Sort import statements.
    *
    * Uses a similar algorithm to [eslint-plugin-perfectionist/sort-imports](https://perfectionist.dev/rules/sort-imports).
@@ -732,6 +761,40 @@ export interface FormatConfig {
    * - Default: `false`
    */
   vueIndentScriptAndStyle?: boolean;
+  [k: string]: unknown;
+}
+export interface SortAttributesConfig {
+  /**
+   * Groups to organize attributes into, matched from top to bottom: the first one an attribute's name matches wins.
+   *
+   * Each group is a regular expression, or one of these presets:
+   *
+   * - `$DEFAULT`: the attributes no other group matches; last when not listed
+   * - `$ANGULAR`: `$CLASS`, `$ID`, `$ANGULAR_ELEMENT_REF`, `$ANGULAR_STRUCTURAL_DIRECTIVE`, `$ANGULAR_ANIMATION`,
+   * `$ANGULAR_ANIMATION_INPUT`, `$ANGULAR_TWO_WAY_BINDING`, `$ANGULAR_INPUT`, `$ANGULAR_OUTPUT`
+   * - `$ANGULAR_ELEMENT_REF` (`#ref`), `$ANGULAR_STRUCTURAL_DIRECTIVE` (`*ngIf`), `$ANGULAR_ANIMATION` (`@trigger`),
+   * `$ANGULAR_ANIMATION_INPUT` (`[@trigger]`), `$ANGULAR_TWO_WAY_BINDING` (`[(ngModel)]`),
+   * `$ANGULAR_INPUT` (`[input]`), `$ANGULAR_OUTPUT` (`(output)`)
+   * - `$CODE_GUIDE`: the order of [Code Guide](https://codeguide.co/#attribute-order)
+   * - `$HTML`, `$VUE`, `$CLASS`, `$ID`, `$NAME`, `$DATA`, `$SRC`, `$FOR`, `$TYPE`, `$HREF`, `$VALUE`, `$TITLE`,
+   * `$ALT`, `$ROLE`, `$ARIA`, `$VUE_ATTRIBUTE`
+   *
+   * - Default: `["$ANGULAR"]`
+   * - Example: `["$ANGULAR", "$DEFAULT", "^aria-"]`
+   */
+  groups?: string[];
+  /**
+   * Ignore case when matching groups.
+   *
+   * - Default: `true`
+   */
+  ignoreCase?: boolean;
+  /**
+   * Sort the attributes within each group by name. When unset, they keep their order as written.
+   *
+   * - Default: Unset
+   */
+  order?: SortOrderConfig;
   [k: string]: unknown;
 }
 export interface SortImportsConfig {

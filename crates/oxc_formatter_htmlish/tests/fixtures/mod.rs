@@ -2,7 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_htmlish::{
-    HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity, format, parse_for_format,
+    AttributeSortOrder, HtmlishFormatOptions, HtmlishVariant, SortAttributesOptions,
+    WhitespaceSensitivity, format, parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -16,6 +17,24 @@ fn variant_of(path: &Path) -> HtmlishVariant {
         _ if path.to_string_lossy().ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,
     }
+}
+
+/// `true`, or `{ groups, order, ignoreCase }` as `.oxfmtrc.json` takes them.
+fn sort_attributes(value: &OptionValue) -> Option<SortAttributesOptions> {
+    if value.as_bool() == Some(false) {
+        return None;
+    }
+    let groups: Vec<String> =
+        value.get("groups").and_then(OptionValue::as_array).map_or_else(Vec::new, |groups| {
+            groups.iter().filter_map(|g| g.as_str().map(String::from)).collect()
+        });
+    let order = match value.get("order").and_then(OptionValue::as_str) {
+        Some("asc") => AttributeSortOrder::Asc,
+        Some("desc") => AttributeSortOrder::Desc,
+        _ => AttributeSortOrder::None,
+    };
+    let ignore_case = value.get("ignoreCase").and_then(OptionValue::as_bool).unwrap_or(true);
+    Some(SortAttributesOptions::new(&groups, order, ignore_case).expect("valid groups"))
 }
 
 struct HtmlishHarness;
@@ -45,6 +64,9 @@ impl FixtureFormatter for HtmlishHarness {
                     options.vue_indent_script_and_style = b;
                 }
             }
+            "sortAttributes" => {
+                options.sort_attributes = sort_attributes(value);
+            }
             _ => return false,
         }
         true
@@ -67,7 +89,12 @@ impl FixtureFormatter for HtmlishHarness {
         // As `DialectRules::lowercase_known_names`, for a file of its own
         let fold_names = options.variant == HtmlishVariant::Html
             || (options.variant == HtmlishVariant::Vue && !parsed.root.sfc);
-        fingerprint::fingerprint(parsed.source, parsed.root, fold_names)
+        fingerprint::fingerprint(
+            parsed.source,
+            parsed.root,
+            fold_names,
+            options.sort_attributes.is_some(),
+        )
     }
 }
 

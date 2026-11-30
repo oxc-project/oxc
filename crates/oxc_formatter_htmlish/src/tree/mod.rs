@@ -8,12 +8,14 @@
 //! - CSS display and whitespace sensitivity, which depend on the options;
 //! - facts the printer asks repeatedly (self-closing, `ends_in_text_like`, `prettier-ignore`).
 
+mod attribute_order;
 mod build;
 mod display;
 mod names;
 mod tailwind;
 
 use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
+use oxc_formatter_core::spec::is_suppression_marker;
 use oxc_htmlish_parser::{
     Span,
     ast::{
@@ -22,6 +24,7 @@ use oxc_htmlish_parser::{
     },
 };
 
+pub use attribute_order::{AttributeSortOrder, SortAttributesOptions};
 pub use tailwind::TailwindAttributes;
 
 use crate::rules::DialectRules;
@@ -127,6 +130,9 @@ pub struct Tree<'a> {
     vue_script_language: &'static str,
     /// See [`Self::tailwind`].
     tailwind: Option<TailwindAttributes<'a>>,
+    /// The elements whose attributes print in another order than written (`sortAttributes`), sorted by `NodeId`:
+    /// each one's attribute indices in print order.
+    attribute_orders: ArenaVec<'a, (NodeId, &'a [usize])>,
 }
 
 impl std::ops::Index<NodeId> for Tree<'_> {
@@ -175,6 +181,31 @@ impl<'a> Tree<'a> {
     /// Element `id`'s `lang`; `lang=""` names none.
     pub fn lang(&self, id: NodeId) -> Option<&'a str> {
         self.attribute_value(id, "lang").filter(|lang| !lang.is_empty())
+    }
+
+    /// Element `id`'s attributes in print order: as written, or as `sortAttributes` orders them.
+    pub fn attributes(&self, id: NodeId) -> impl Iterator<Item = &'a Attribute<'a>> {
+        let attributes = self.element(id).map_or(&[][..], |el| el.attributes.as_slice());
+        let order = self
+            .attribute_orders
+            .binary_search_by_key(&id, |(element, _)| *element)
+            .ok()
+            .map(|index| self.attribute_orders[index].1);
+        (0..attributes.len())
+            .map(move |index| &attributes[order.map_or(index, |order| order[index])])
+    }
+
+    /// `<!-- prettier-ignore-attribute -->` right before element `id`: the attribute names it lists (all when none),
+    /// which print as written.
+    pub fn ignored_attributes(&self, id: NodeId) -> Option<&'a str> {
+        let NodeKind::Comment(comment) = self.kind(self[id].prev?) else { return None };
+        if comment.bogus {
+            return None;
+        }
+        let content = comment.content.slice(self.source).trim_ascii();
+        let (marker, names) =
+            content.split_once(|c: char| c.is_ascii_whitespace()).unwrap_or((content, ""));
+        marker.strip_suffix("-attribute").is_some_and(is_suppression_marker).then_some(names)
     }
 
     /// The value of element `id`'s attribute `name` (empty for one without a value).

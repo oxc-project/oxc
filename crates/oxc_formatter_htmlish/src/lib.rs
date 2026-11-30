@@ -20,4 +20,5 @@ pub use crate::{
         CssInHtmlStyleAttribute, JsInAngularPiece, JsInAngularTemplate, JsInHtmlEventHandler,
         JsInVueTemplate,
     },
+    tree::{AttributeSortOrder, SortAttributesOptions},
 };

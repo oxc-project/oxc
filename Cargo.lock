@@ -2139,6 +2139,7 @@ version = "0.81.0"
 dependencies = [
  "cow-utils",
  "insta",
+ "lazy-regex",
  "memchr",
  "oxc-htmlish-parser",
  "oxc_allocator",

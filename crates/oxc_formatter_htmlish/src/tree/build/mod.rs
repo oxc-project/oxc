@@ -5,8 +5,12 @@ use oxc_htmlish_parser::{
     ast::{Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
 };
 
-use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
-use crate::{HtmlishVariant, options::WhitespaceSensitivity, rules::DialectRules};
+use super::{
+    Borrows, Facts, SortAttributesOptions, TailwindAttributes, Tree, display::display_comment,
+};
+use crate::{
+    HtmlishVariant, format::HtmlishEmbeddedIn, options::WhitespaceSensitivity, rules::DialectRules,
+};
 
 mod merge;
 mod sensitivity;
@@ -20,6 +24,8 @@ impl<'a> Tree<'a> {
         variant: HtmlishVariant,
         standalone: bool,
         tailwind: Option<&[String]>,
+        sort_attributes: Option<&SortAttributesOptions>,
+        embedded_in: Option<HtmlishEmbeddedIn>,
     ) -> Self {
         let facts = ArenaVec::from_iter_in(
             root.nodes.iter().map(|node| Facts { span: node.span, ..Facts::default() }),
@@ -36,6 +42,7 @@ impl<'a> Tree<'a> {
                 vue_script_language: "js",
                 tailwind: tailwind
                     .map(|listed| TailwindAttributes::new(allocator, listed, variant)),
+                attribute_orders: ArenaVec::new_in(&allocator),
             },
             sensitivity,
         };
@@ -47,6 +54,10 @@ impl<'a> Tree<'a> {
         builder.facts(NodeId::DOCUMENT).borrows = builder.borrows(NodeId::DOCUMENT);
         // Merges push in post-order (children first)
         builder.tree.merged_texts.sort_unstable_by_key(|(text, _)| *text);
+        // After `children`: a `prettier-ignore-attribute` is the previous sibling that prints
+        if let Some(options) = sort_attributes.filter(|_| builder.tree.rules.sorts_attributes) {
+            builder.tree.order_attributes(options, embedded_in);
+        }
         builder.tree
     }
 }

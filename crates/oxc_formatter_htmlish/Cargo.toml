@@ -18,6 +18,7 @@ workspace = true
 
 [dependencies]
 cow-utils = { workspace = true }
+lazy-regex = { workspace = true }
 zmij_ecma = { workspace = true }
 memchr = { workspace = true }
 oxc-htmlish-parser = { workspace = true }

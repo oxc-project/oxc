@@ -12,14 +12,11 @@ use oxc_formatter_core::{
         expand_parent, hard_line_break, if_group_breaks, if_group_fits_on_line, indent,
         soft_block_indent, soft_line_break, soft_line_break_or_space, space, text,
     },
-    spec::is_suppression_marker,
     write,
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{
-        AngularAttribute, AngularStartTagComment, Attribute, AttributeKind, NodeId, NodeKind, Quote,
-    },
+    ast::{AngularAttribute, AngularStartTagComment, Attribute, AttributeKind, NodeId, Quote},
 };
 
 use super::{
@@ -36,19 +33,6 @@ use crate::{
     rules::TemplateExpressions,
     tree::{Tree, collapse_whitespace},
 };
-
-/// `<!-- prettier-ignore-attribute -->` right before the element: the attribute names it lists (all when none),
-/// which print as written.
-fn ignored_attributes<'a>(t: &Tree<'a>, id: NodeId) -> Option<&'a str> {
-    let NodeKind::Comment(comment) = t.kind(t[id].prev?) else { return None };
-    if comment.bogus {
-        return None;
-    }
-    let content = comment.content.slice(t.source()).trim_ascii();
-    let (marker, names) =
-        content.split_once(|c: char| c.is_ascii_whitespace()).unwrap_or((content, ""));
-    marker.strip_suffix("-attribute").is_some_and(is_suppression_marker).then_some(names)
-}
 
 pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
     let item = &t[id];
@@ -69,7 +53,7 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
         && item.first_child.is_none();
     // Not on a Vue block's own lines
     let per_line = single_attribute_per_line && el.attributes.len() > 1 && !t.is_sfc_block(id);
-    let ignored = ignored_attributes(t, id);
+    let ignored = t.ignored_attributes(id);
     let is_ignored = |name: &str| {
         ignored.is_some_and(|names| {
             names.is_empty() || names.split_ascii_whitespace().any(|n| t.attribute_is(name, n))
@@ -85,7 +69,7 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
                 write!(f, soft_line_break_or_space());
             }
             let mut prev_end = None;
-            for attribute in &el.attributes {
+            for attribute in t.attributes(id) {
                 if let Some(prev_end) = prev_end {
                     // A `//` comment stays on the line of the attribute it follows
                     // (DIVERGENCES.md#angular-start-tag-line-comment-placement)
@@ -118,7 +102,7 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
         || (item.self_closing && t[t.parent(id)].borrows.last_child_closing_end)
         || force_not_to_break
         || bracket_same_line)
-        && !el.attributes.last().is_some_and(|last| is_line_comment(last));
+        && !t.attributes(id).last().is_some_and(is_line_comment);
     if hug_end {
         if slash {
             write!(f, space());
