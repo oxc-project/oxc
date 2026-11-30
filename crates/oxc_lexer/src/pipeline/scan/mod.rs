@@ -4,6 +4,7 @@ mod avx2;
 mod common;
 mod generic;
 mod neon;
+mod simd128;
 
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,7 @@ pub(super) use common::{
 use avx2::{scan_block_comment_avx2, scan_line_comment_avx2};
 use generic::{scan_block_comment_generic, scan_line_comment_generic};
 use neon::{scan_block_comment_neon, scan_line_comment_neon};
+use simd128::{scan_block_comment_simd128, scan_line_comment_simd128};
 
 use crate::pipeline::source::Source;
 
@@ -28,7 +30,8 @@ pub(super) fn scan_block_comment(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => scan_block_comment_avx2(src, i, cpu),
         DynCpu::Neon(cpu) => scan_block_comment_neon(src, i, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => scan_block_comment_generic(src, i),
+        DynCpu::Simd128(cpu) => scan_block_comment_simd128(src, i, cpu),
+        DynCpu::Generic(_) => scan_block_comment_generic(src, i),
     }
 }
 
@@ -40,6 +43,7 @@ pub(super) fn scan_line_comment(src: Source, i: usize, cpu: impl Cpu) -> (usize,
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => scan_line_comment_avx2(src, i, cpu),
         DynCpu::Neon(cpu) => scan_line_comment_neon(src, i, cpu),
-        DynCpu::Simd128(_) | DynCpu::Generic(_) => scan_line_comment_generic(src, i),
+        DynCpu::Simd128(cpu) => scan_line_comment_simd128(src, i, cpu),
+        DynCpu::Generic(_) => scan_line_comment_generic(src, i),
     }
 }
