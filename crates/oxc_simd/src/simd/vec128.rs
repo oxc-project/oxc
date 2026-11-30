@@ -517,6 +517,13 @@ impl<C: CpuSimd> Vec128<C> {
     /// `BITS` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shl_u16<const BITS: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 0 to 15.
+        // - SIMD128: Any, but it's taken modulo 16.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -532,8 +539,6 @@ impl<C: CpuSimd> Vec128<C> {
                 Self::new(inner, self.cpu())
             }
             Simd128 => {
-                // A WASM shift takes its count modulo 16, so check the range here instead
-                const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
                 Self::new(u16x8_shl(self.inner(), BITS.cast_unsigned()), self.cpu())
             }
             _ => unused!(self)
@@ -545,6 +550,13 @@ impl<C: CpuSimd> Vec128<C> {
     /// `BITS` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shr_u16<const BITS: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 1 to 16. 16 gives 0.
+        // - SIMD128: Any, but it's taken modulo 16.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -560,8 +572,6 @@ impl<C: CpuSimd> Vec128<C> {
                 Self::new(inner, self.cpu())
             }
             Simd128 => {
-                // A WASM shift takes its count modulo 16, so check the range here instead
-                const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
                 Self::new(u16x8_shr(self.inner(), BITS.cast_unsigned()), self.cpu())
             }
             _ => unused!(self)
@@ -775,9 +785,16 @@ impl<C: CpuSimd> Vec128<C> {
 impl<C: CpuSimd> Vec128<C> {
     /// Shift the whole of this [`Vec128`] right by `BYTES` bytes, filling with zeros.
     ///
-    /// Byte `N` moves to byte 0. `BYTES` must be between 0 and 15 (inclusive).
+    /// Byte `N` moves to byte 0. `BYTES` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shr_bytes<const BYTES: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 0 to 15.
+        // - SIMD128: 0 to 240. 16 or more gives 0.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BYTES >= 1 && BYTES <= 15, "`BYTES` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -793,8 +810,7 @@ impl<C: CpuSimd> Vec128<C> {
                 // `i8x16_shuffle` takes its indices as const generics, which can't be computed
                 // from `BYTES` on stable Rust. Index `BYTES + i` is past the end for the top
                 // `BYTES` bytes, and `u8x16_swizzle` gives 0 for those, so this fills with zeros.
-                const { assert!(BYTES >= 0 && BYTES <= 15, "`BYTES` must be 0 to 15") };
-                #[expect(clippy::cast_possible_truncation, reason = "checked to be 0 to 15 above")]
+                #[expect(clippy::cast_possible_truncation, reason = "checked to be 1 to 15 above")]
                 let bytes = BYTES.cast_unsigned() as u8;
                 let iota = u8x16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
                 let inner = u8x16_swizzle(self.inner(), u8x16_add(iota, u8x16_splat(bytes)));
@@ -944,6 +960,8 @@ impl<C: CpuSimd> Vec128<C> {
     /// `INDEX` is 0 for the low 8 bytes, or 1 for the high 8 bytes.
     #[inline(always)]
     pub fn get_u64<const INDEX: i32>(self) -> u64 {
+        const { assert!(INDEX == 0 || INDEX == 1, "`INDEX` must be 0 or 1") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec128<Avx2>`, so CPU supports AVX2,
@@ -957,7 +975,6 @@ impl<C: CpuSimd> Vec128<C> {
             Simd128 => {
                 // `u64x2_extract_lane` takes its index as a `usize` const generic,
                 // which can't be computed from `INDEX` on stable Rust
-                const { assert!(INDEX == 0 || INDEX == 1, "`INDEX` must be 0 or 1") };
                 match INDEX {
                     0 => u64x2_extract_lane::<0>(self.inner()),
                     1 => u64x2_extract_lane::<1>(self.inner()),
