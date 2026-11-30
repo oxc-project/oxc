@@ -51,7 +51,7 @@ impl<'a> IsolatedDeclarations<'a> {
     ) -> Option<VariableDeclarator<'a>> {
         if decl.id.is_destructuring_pattern() {
             decl.id.bound_names(&mut |id| {
-                if !check_binding || self.scope.has_value_reference(&id.name) {
+                if !check_binding || self.scope.has_value_reference(id.name) {
                     self.error(binding_element_export(id.span));
                 }
             });
@@ -60,7 +60,7 @@ impl<'a> IsolatedDeclarations<'a> {
 
         if check_binding
             && let Some(name) = decl.id.get_identifier_name()
-            && !self.scope.has_value_reference(&name)
+            && !self.scope.has_value_reference(name)
         {
             return None;
         }
@@ -69,16 +69,12 @@ impl<'a> IsolatedDeclarations<'a> {
         let mut init = None;
         if decl.type_annotation.is_none() {
             if let Some(init_expr) = &decl.init {
-                // if kind is const and it doesn't need to infer type from expression
-                if kind.is_const() && !Self::is_need_to_infer_type_from_expression(init_expr) {
-                    if let Expression::TemplateLiteral(lit) = init_expr {
-                        init =
-                            self.transform_template_to_string(lit).map(Expression::StringLiteral);
-                    } else {
-                        init = Some(init_expr.clone_in(self.allocator()));
-                    }
-                } else if !kind.is_const() || !matches!(init_expr, Expression::TemplateLiteral(_)) {
-                    // otherwise, we need to infer type from expression
+                if kind.is_const() {
+                    init = self.get_literal_initializer_without_const_assertion(init_expr);
+                }
+                if init.is_none()
+                    && (!kind.is_const() || !matches!(init_expr, Expression::TemplateLiteral(_)))
+                {
                     binding_type = self.infer_type_from_expression(init_expr);
                 }
             }
@@ -177,7 +173,7 @@ impl<'a> IsolatedDeclarations<'a> {
         match decl {
             Declaration::FunctionDeclaration(func) => {
                 let needs_transform = !check_binding
-                    || func.id.as_ref().is_some_and(|id| self.scope.has_value_reference(&id.name));
+                    || func.id.as_ref().is_some_and(|id| self.scope.has_value_reference(id.name));
                 needs_transform
                     .then(|| Declaration::FunctionDeclaration(self.transform_function(func, None)))
             }
@@ -186,12 +182,12 @@ impl<'a> IsolatedDeclarations<'a> {
                 .map(Declaration::VariableDeclaration),
             Declaration::ClassDeclaration(decl) => {
                 let needs_transform = !check_binding
-                    || decl.id.as_ref().is_some_and(|id| self.scope.has_reference(&id.name));
+                    || decl.id.as_ref().is_some_and(|id| self.scope.has_reference(id.name));
                 needs_transform
                     .then(|| Declaration::ClassDeclaration(self.transform_class(decl, None)))
             }
             Declaration::TSTypeAliasDeclaration(alias_decl) => {
-                if !check_binding || self.scope.has_reference(&alias_decl.id.name) {
+                if !check_binding || self.scope.has_reference(alias_decl.id.name) {
                     let mut decl = decl.clone_in(self.allocator());
                     self.visit_declaration(&mut decl);
                     Some(decl)
@@ -200,7 +196,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 }
             }
             Declaration::TSInterfaceDeclaration(interface_decl) => {
-                if !check_binding || self.scope.has_reference(&interface_decl.id.name) {
+                if !check_binding || self.scope.has_reference(interface_decl.id.name) {
                     let mut decl = decl.clone_in(self.allocator());
                     self.visit_declaration(&mut decl);
                     Some(decl)
@@ -209,7 +205,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 }
             }
             Declaration::TSEnumDeclaration(enum_decl) => {
-                if !check_binding || self.scope.has_reference(&enum_decl.id.name) {
+                if !check_binding || self.scope.has_reference(enum_decl.id.name) {
                     Some(self.transform_ts_enum_declaration(enum_decl))
                 } else {
                     None
@@ -225,7 +221,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 }
             }
             Declaration::TSNamespaceDeclaration(decl) => {
-                if !check_binding || self.scope.has_reference(&decl.id.name) {
+                if !check_binding || self.scope.has_reference(decl.id.name) {
                     Some(Declaration::TSNamespaceDeclaration(
                         self.transform_ts_namespace_declaration(decl),
                     ))
@@ -237,7 +233,7 @@ impl<'a> IsolatedDeclarations<'a> {
                 Some(Declaration::TSGlobalDeclaration(decl.clone_in(self.allocator())))
             }
             Declaration::TSImportEqualsDeclaration(decl) => {
-                if !check_binding || self.scope.has_reference(&decl.id.name) {
+                if !check_binding || self.scope.has_reference(decl.id.name) {
                     Some(Declaration::TSImportEqualsDeclaration(decl.clone_in(self.allocator())))
                 } else {
                     None
@@ -246,13 +242,13 @@ impl<'a> IsolatedDeclarations<'a> {
         }
     }
 
-    fn report_signature_property_key(&self, key: &PropertyKey<'a>, computed: bool) {
-        if !computed {
+    fn report_signature_property_key(&self, key: &PropertyKey<'a>) {
+        if !key.is_computed() {
             return;
         }
 
         let is_not_allowed = match key {
-            PropertyKey::StaticIdentifier(_) | PropertyKey::Identifier(_) => false,
+            PropertyKey::Identifier(_) => false,
             PropertyKey::StaticMemberExpression(expr) => {
                 !expr.get_first_object().is_identifier_reference()
             }
@@ -272,7 +268,7 @@ impl<'a> VisitMut<'a> for IsolatedDeclarations<'a> {
     }
 
     fn visit_ts_method_signature(&mut self, signature: &mut TSMethodSignature<'a>) {
-        self.report_signature_property_key(&signature.key, signature.computed);
+        self.report_signature_property_key(&signature.key);
         if signature.return_type.is_none() {
             match signature.kind {
                 TSMethodSignatureKind::Method => {
@@ -289,6 +285,6 @@ impl<'a> VisitMut<'a> for IsolatedDeclarations<'a> {
     }
 
     fn visit_ts_property_signature(&mut self, signature: &mut TSPropertySignature<'a>) {
-        self.report_signature_property_key(&signature.key, signature.computed);
+        self.report_signature_property_key(&signature.key);
     }
 }

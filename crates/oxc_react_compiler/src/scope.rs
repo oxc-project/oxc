@@ -1,9 +1,6 @@
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
-use oxc_ast::ast::{
-    BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration, ModuleExportName,
-    PropertyKind,
-};
+use oxc_ast::ast::{BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration};
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, Str};
@@ -119,6 +116,11 @@ pub struct ScopeResolver<'s, 'a> {
     /// starting at the enclosing ObjectProperty (Babel's ObjectMethod spans the
     /// whole property, including `get `/`set ` prefixes and computed keys).
     function_scope_ranges: Vec<(u32, u32)>,
+    /// Non-empty lexical scope ranges sorted by effective source start and then depth.
+    /// Switch scopes start after their discriminant, matching semantic traversal.
+    /// This supports position lookups in `O(log S + depth)` without rescanning
+    /// all scopes for every JSX tag that lacks a semantic reference.
+    scopes_by_start: Vec<(u32, u32, usize, ScopeId)>,
 }
 
 impl<'s, 'a> ScopeResolver<'s, 'a> {
@@ -134,26 +136,42 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             allocator,
             function_scopes: Vec::new(),
             function_scope_ranges: Vec::new(),
+            scopes_by_start: Vec::new(),
         };
 
+        let mut scope_depths = Vec::new();
         for scope_id in scoping.scope_descendants_from_root() {
+            let depth = scoping
+                .scope_parent_id(scope_id)
+                .map_or(0, |parent| scope_depths[parent.index()] + 1);
+            if scope_depths.len() <= scope_id.index() {
+                scope_depths.resize(scope_id.index() + 1, 0);
+            }
+            scope_depths[scope_id.index()] = depth;
+
+            let node = nodes.get_node(scoping.get_node_id(scope_id));
+            let span = node.kind().span();
+            let scope_start = match node.kind() {
+                AstKind::SwitchStatement(stmt) => stmt.discriminant.span().end,
+                _ => span.start,
+            };
+            if span.end > scope_start {
+                resolver.scopes_by_start.push((scope_start, span.end, depth, scope_id));
+            }
+
             if resolver.scope_kind(scope_id) != ScopeKind::Function {
                 continue;
             }
             resolver.function_scopes.push(scope_id);
-            let node = nodes.get_node(scoping.get_node_id(scope_id));
-            let span = node.kind().span();
             if span.end > span.start {
                 resolver.function_scope_ranges.push((span.start, span.end));
             }
             // For function scopes inside object methods, also record a window from
-            // the parent ObjectProperty's start, so range checks match Babel's
+            // the parent ObjectMethodProperty's start, so range checks match Babel's
             // ObjectMethod extent (which starts at the property, not the function).
             if let AstKind::Function(_) = node.kind() {
                 let parent = nodes.parent_node(node.id());
-                if let AstKind::ObjectProperty(prop) = parent.kind()
-                    && is_object_method_property(prop)
-                {
+                if let AstKind::ObjectMethodProperty(_) = parent.kind() {
                     let prop_start = parent.kind().span().start;
                     if prop_start != span.start {
                         resolver.function_scope_ranges.push((prop_start, span.end));
@@ -161,6 +179,14 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
                 }
             }
         }
+
+        resolver.scopes_by_start.sort_unstable_by(|a, b| {
+            a.0.cmp(&b.0)
+                .then(a.2.cmp(&b.2))
+                // Prefer the narrower range when starts and depths match.
+                .then(b.1.cmp(&a.1))
+                .then(a.3.index().cmp(&b.3.index()))
+        });
 
         resolver
     }
@@ -221,6 +247,11 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         } else {
             scoping.root_scope_id()
         }
+    }
+
+    /// Ambient bindings describe external values, not runtime local declarations.
+    pub fn is_ambient_binding(&self, symbol_id: SymbolId) -> bool {
+        self.scoping().symbol_flags(symbol_id).is_ambient()
     }
 
     /// Map the symbol's flags and declaration node to a Babel-style binding kind.
@@ -341,7 +372,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             AstKind::ImportDefaultSpecifier(_) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str(), &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
                     kind: ImportBindingKind::Default,
                     imported: None,
                 })
@@ -349,20 +380,16 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             AstKind::ImportNamespaceSpecifier(_) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str(), &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
                     kind: ImportBindingKind::Namespace,
                     imported: None,
                 })
             }
             AstKind::ImportSpecifier(spec) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
-                let imported_name = match &spec.imported {
-                    ModuleExportName::IdentifierName(ident) => ident.name.as_str(),
-                    ModuleExportName::IdentifierReference(ident) => ident.name.as_str(),
-                    ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
-                };
+                let imported_name = spec.imported.name().as_str();
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str(), &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
                     kind: ImportBindingKind::Named,
                     imported: Some(Ident::from_str_in(imported_name, &self.allocator)),
                 })
@@ -448,6 +475,86 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         self.scoping().find_binding(scope_id, name.into())
     }
 
+    /// Look up a binding by name while preserving the separate parameter and
+    /// function-body environments used at runtime. Oxc stores both environments
+    /// in one function scope after semantic traversal, so a body declaration must
+    /// not shadow an outer binding while a parameter initializer is evaluated.
+    fn find_binding_from_scope_at_position(
+        &self,
+        scope_id: ScopeId,
+        name: &str,
+        position: u32,
+    ) -> Option<SymbolId> {
+        self.ancestors(scope_id).find_map(|scope_id| {
+            let symbol_id = self.get_binding(scope_id, name)?;
+            let node = self.nodes.get_node(self.scoping().get_node_id(scope_id));
+            let body_start = match node.kind() {
+                AstKind::Function(function) => function.body.as_ref().map(|body| body.span.start),
+                AstKind::ArrowFunctionExpression(arrow) => arrow.get_expression().map_or_else(
+                    || arrow.get_function_body().map(|body| body.span.start),
+                    |expression| Some(expression.span().start),
+                ),
+                _ => None,
+            };
+            let Some(body_start) = body_start else {
+                return Some(symbol_id);
+            };
+            if position >= body_start {
+                return Some(symbol_id);
+            }
+
+            // Parameters and named function-expression bindings are declared
+            // before the body. Body-level `var` and function declarations are not
+            // visible until parameter initialization has completed.
+            self.scoping
+                .symbol_declarations(symbol_id)
+                .any(|declaration_id| {
+                    self.nodes.get_node(declaration_id).kind().span().start < body_start
+                })
+                .then_some(symbol_id)
+        })
+    }
+
+    /// Look up a binding by name from the innermost lexical scope containing
+    /// `position`, limited to scopes within `ancestor`.
+    ///
+    /// Lexical scope ranges are properly nested. Start with the last scope that
+    /// begins at or before the position, then walk through its ancestors until
+    /// one contains the position. This avoids scanning every scope for each
+    /// position lookup.
+    pub fn find_binding_at_position(
+        &self,
+        name: &str,
+        ancestor: ScopeId,
+        position: u32,
+    ) -> Option<SymbolId> {
+        let index = self
+            .scopes_by_start
+            .partition_point(|&(start, _, _, _)| start <= position)
+            .checked_sub(1);
+        let Some(index) = index else {
+            return self.find_binding_from_scope_at_position(ancestor, name, position);
+        };
+
+        let mut scope_id = self.scopes_by_start[index].3;
+        loop {
+            let node_id = self.scoping().get_node_id(scope_id);
+            let span = self.nodes.get_node(node_id).kind().span();
+            if position >= span.start && position < span.end {
+                if self.ancestors(scope_id).any(|id| id == ancestor) {
+                    return self.find_binding_from_scope_at_position(scope_id, name, position);
+                }
+                break;
+            }
+            let Some(parent) = self.scope_parent(scope_id) else {
+                break;
+            };
+            scope_id = parent;
+        }
+
+        self.find_binding_from_scope_at_position(ancestor, name, position)
+    }
+
     /// Whether `name` is referenced as a global (unresolved reference) anywhere in the file.
     pub fn has_unresolved_reference(&self, name: &str) -> bool {
         self.scoping().root_unresolved_references().contains_key(name)
@@ -493,7 +600,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
     }
 
     /// The subtree root for capture analysis of a function scope: the function
-    /// node itself, widened to the enclosing ObjectProperty for object methods
+    /// node itself, widened to the enclosing ObjectMethodProperty for object methods
     /// and accessors (Babel's ObjectMethod node spans the whole property,
     /// including `get `/`set ` prefixes and computed keys).
     pub fn capture_root_node(&self, function_scope: ScopeId) -> NodeId {
@@ -501,9 +608,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         let node = self.nodes.get_node(node_id);
         if let AstKind::Function(_) = node.kind() {
             let parent = self.nodes.parent_node(node_id);
-            if let AstKind::ObjectProperty(prop) = parent.kind()
-                && is_object_method_property(prop)
-            {
+            if let AstKind::ObjectMethodProperty(_) = parent.kind() {
                 return parent.id();
             }
         }
@@ -525,10 +630,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         self.nodes.ancestor_kinds(node_id).filter_map(|kind| match kind {
             AstKind::Function(func) => func.scope_id.get(),
             AstKind::ArrowFunctionExpression(arrow) => arrow.scope_id.get(),
-            AstKind::ObjectProperty(prop) if is_object_method_property(prop) => match &prop.value {
-                oxc_ast::ast::Expression::FunctionExpression(func) => func.scope_id.get(),
-                _ => None,
-            },
+            AstKind::ObjectMethodProperty(prop) => prop.value.scope_id.get(),
             _ => None,
         })
     }
@@ -569,12 +671,6 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         }
         descendants
     }
-}
-
-/// Whether an object property is what Babel models as an `ObjectMethod`
-/// (a method or a `get`/`set` accessor), whose node spans the whole property.
-fn is_object_method_property(prop: &oxc_ast::ast::ObjectProperty) -> bool {
-    prop.method || matches!(prop.kind, PropertyKind::Get | PropertyKind::Set)
 }
 
 /// Find the binding identifier with the given name within a declaration AST node.

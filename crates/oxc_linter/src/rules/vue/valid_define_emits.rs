@@ -132,7 +132,8 @@ declare_oxc_lint!(
     ValidDefineEmits,
     vue,
     correctness,
-    pending,  // TODO: removing empty `defineEmits` and merging multiple `defineEmits` calls
+    recommended,
+    pending, // TODO: removing empty `defineEmits` and merging multiple `defineEmits` calls
     version = "1.14.0",
     short_description = "Enforce valid usage of the `defineEmits` compiler macro in Vue.",
 );
@@ -187,8 +188,9 @@ impl Rule for ValidDefineEmits {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (

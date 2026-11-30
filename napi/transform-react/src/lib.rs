@@ -1,21 +1,6 @@
 #![expect(clippy::needless_pass_by_value)]
 
-#[cfg(all(
-    feature = "allocator",
-    not(any(
-        target_arch = "arm",
-        target_os = "android",
-        target_os = "freebsd",
-        target_os = "windows",
-        target_family = "wasm"
-    ))
-))]
-#[global_allocator]
-static ALLOC: mimalloc_safe::MiMalloc = mimalloc_safe::MiMalloc;
-
-mod options;
-
-use std::path::Path;
+use std::{mem, path::Path};
 
 use napi::{Task, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
@@ -32,7 +17,21 @@ use oxc_napi::{OxcError, get_source_type};
 use oxc_react_compiler::{CompileResult, compile as react_compiler_compile};
 use oxc_sourcemap::napi::SourceMap;
 
-pub use crate::options::*;
+mod options;
+pub use options::*;
+
+#[cfg(all(
+    feature = "allocator",
+    not(any(
+        target_arch = "arm",
+        target_os = "android",
+        target_os = "freebsd",
+        target_os = "windows",
+        target_family = "wasm"
+    ))
+))]
+#[global_allocator]
+static ALLOC: mimalloc_safe::MiMalloc = mimalloc_safe::MiMalloc;
 
 /// Result returned by the React Compiler transform.
 #[derive(Default)]
@@ -51,7 +50,76 @@ pub struct TransformResult {
     pub map: Option<SourceMap>,
 
     /// Parse, semantic, downstream transform, and fatal React Compiler diagnostics.
+    ///
+    /// Recoverable React Compiler diagnostics are included when
+    /// `reactCompiler.reportDiagnostics` is `true`.
     pub errors: Vec<OxcError>,
+}
+
+/// Async task for [`transform`].
+pub struct TransformTask {
+    /// File path.
+    filename: String,
+    /// Source text.
+    source_text: String,
+    /// Options. `None` if no options provided, or if `compute` has run.
+    options: Option<TransformOptions>,
+}
+
+#[napi]
+impl Task for TransformTask {
+    type JsValue = TransformResult;
+    type Output = TransformResult;
+
+    fn compute(&mut self) -> napi::Result<TransformResult> {
+        // Move all data out of the task, so it's dropped here on worker thread
+        let filename = mem::take(&mut self.filename);
+        let source_text = mem::take(&mut self.source_text);
+        let options = self.options.take();
+        Ok(transform_impl(&filename, &source_text, options))
+    }
+
+    fn resolve(&mut self, _: napi::Env, result: TransformResult) -> napi::Result<TransformResult> {
+        Ok(result)
+    }
+}
+
+/// Compile a JavaScript or TypeScript React module, asynchronously on a separate thread.
+///
+/// Note: This function can be slower than `transformSync`,
+/// due to the overhead of running on another thread.
+///
+/// @param filename - Name of the file being transformed.
+/// @param sourceText - Source code
+/// @param options - Transformation options. See {@link TransformOptions}.
+/// @returns A `Promise` that resolves to an object containing the transformed code, source map,
+///   and any errors that occurred during parsing or transformation.
+#[napi]
+pub fn transform(
+    filename: String,
+    source_text: String,
+    options: Option<TransformOptions>,
+) -> AsyncTask<TransformTask> {
+    AsyncTask::new(TransformTask { filename, source_text, options })
+}
+
+/// Compile a JavaScript or TypeScript React module, synchronously on current thread.
+///
+/// The React Compiler runs first on the pristine AST. TypeScript syntax is
+/// removed and configured JSX transforms run afterwards.
+///
+/// @param filename - Name of the file being transformed.
+/// @param sourceText - Source code
+/// @param options - Transformation options. See {@link TransformOptions}.
+/// @returns An object containing the transformed code, source map,
+///   and any errors that occurred during parsing or transformation.
+#[napi]
+pub fn transform_sync(
+    filename: String,
+    source_text: String,
+    options: Option<TransformOptions>,
+) -> TransformResult {
+    transform_impl(&filename, &source_text, options)
 }
 
 fn transform_impl(
@@ -66,17 +134,19 @@ fn transform_impl(
     );
     let sourcemap = options.as_ref().and_then(|options| options.sourcemap).unwrap_or(false);
 
-    let (react_compiler_options, transform_options) =
-        match options.unwrap_or_default().resolve(filename) {
-            Ok(options) => options,
-            Err(error) => {
-                return TransformResult {
-                    fatal: true,
-                    errors: OxcError::from_diagnostics(filename, source_text, [error]),
-                    ..TransformResult::default()
-                };
-            }
-        };
+    let options = options.unwrap_or_default();
+    let report_diagnostics = options.report_react_compiler_diagnostics();
+    let (react_compiler_options, transform_options) = match options.resolve(filename) {
+        Ok(options) => options,
+        Err(error) => {
+            // Options error is not an error in the source text, so don't produce a codeframe
+            return TransformResult {
+                fatal: true,
+                errors: vec![OxcError::from(&error)],
+                ..TransformResult::default()
+            };
+        }
+    };
 
     let allocator = Allocator::default();
     let parser_return = Parser::new(&allocator, source_text, source_type).parse();
@@ -101,8 +171,13 @@ fn transform_impl(
     let react_output = match react_compiler_options {
         None => None,
         Some(options) => match react_compiler_compile(&program, &semantic, &allocator, options) {
-            // Match Babel's default `logger: null` by omitting recoverable diagnostics.
-            CompileResult::Success { output, .. } => output,
+            // Include recoverable diagnostics only when requested.
+            CompileResult::Success { output, diagnostics: react_diagnostics } => {
+                if report_diagnostics {
+                    diagnostics.extend(react_diagnostics);
+                }
+                output
+            }
             CompileResult::Fatal { diagnostics: react_diagnostics } => {
                 diagnostics.extend(react_diagnostics);
                 return error_result(filename, source_text, diagnostics);
@@ -145,50 +220,4 @@ fn error_result(filename: &str, source_text: &str, diagnostics: Diagnostics) -> 
         errors: OxcError::from_diagnostics(filename, source_text, diagnostics),
         ..TransformResult::default()
     }
-}
-
-/// Compile a JavaScript or TypeScript React module synchronously.
-///
-/// The React Compiler runs first on the pristine AST. TypeScript syntax is
-/// removed and configured JSX transforms run afterwards.
-#[napi]
-pub fn transform_sync(
-    filename: String,
-    source_text: String,
-    options: Option<TransformOptions>,
-) -> TransformResult {
-    transform_impl(&filename, &source_text, options)
-}
-
-pub struct TransformTask {
-    filename: String,
-    source_text: String,
-    options: Option<TransformOptions>,
-}
-
-#[napi]
-impl Task for TransformTask {
-    type JsValue = TransformResult;
-    type Output = TransformResult;
-
-    fn compute(&mut self) -> napi::Result<Self::Output> {
-        Ok(transform_impl(&self.filename, &self.source_text, self.options.take()))
-    }
-
-    fn resolve(&mut self, _: napi::Env, result: Self::Output) -> napi::Result<Self::JsValue> {
-        Ok(result)
-    }
-}
-
-/// Compile a JavaScript or TypeScript React module asynchronously.
-///
-/// This uses a worker-pool thread and can be slower than `transformSync` for a
-/// single small module.
-#[napi]
-pub fn transform(
-    filename: String,
-    source_text: String,
-    options: Option<TransformOptions>,
-) -> AsyncTask<TransformTask> {
-    AsyncTask::new(TransformTask { filename, source_text, options })
 }

@@ -44,8 +44,8 @@ $z: // c
   $n: // c
     1;
 }
-// DIVERGENCE (DIVERGENCES.md "comment-preceded-map-indent"): the map keeps its
-// shape under the continuation indent; Prettier dedents it to `(\n  k: v,\n);`.
+// DIVERGENCE (DIVERGENCES.md#comment-preceded-map-indent): the map keeps its
+// shape under the continuation indent; Prettier dedents its body and `)`.
 $m1: // c
   (k: v);
 $m3:
@@ -67,7 +67,8 @@ $s3:
   // c
   1;
 $s4:
-  /* c */ 1;
+  /* c */
+  1;
 $p1: // c
   1 2;
 $p3:
@@ -80,7 +81,8 @@ $f3:
   // c
   a, b;
 $f4:
-  /* c */ a, b;
+  /* c */
+  a, b;
 $h1: // c
   a b,
   c d;
@@ -98,8 +100,8 @@ $z: // c
   $n: // c
     1;
 }
-// DIVERGENCE (DIVERGENCES.md "comment-preceded-map-indent"): the map keeps its
-// shape under the continuation indent; Prettier dedents it to `(\n  k: v,\n);`.
+// DIVERGENCE (DIVERGENCES.md#comment-preceded-map-indent): the map keeps its
+// shape under the continuation indent; Prettier dedents its body and `)`.
 $m1: // c
   (
     k: v,
@@ -124,7 +126,8 @@ $s3:
   // c
   1;
 $s4:
-  /* c */ 1;
+  /* c */
+  1;
 $p1: // c
   1 2;
 $p3:
@@ -137,7 +140,8 @@ $f3:
   // c
   a, b;
 $f4:
-  /* c */ a, b;
+  /* c */
+  a, b;
 $h1: // c
   a b,
   c d;
@@ -155,8 +159,8 @@ $z: // c
   $n: // c
     1;
 }
-// DIVERGENCE (DIVERGENCES.md "comment-preceded-map-indent"): the map keeps its
-// shape under the continuation indent; Prettier dedents it to `(\n  k: v,\n);`.
+// DIVERGENCE (DIVERGENCES.md#comment-preceded-map-indent): the map keeps its
+// shape under the continuation indent; Prettier dedents its body and `)`.
 $m1: // c
   (
     k: v,

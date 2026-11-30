@@ -13,7 +13,8 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::{
     ActualStart, BestFittingElement, Condition, DedentMode, FormatElement, GroupId, IndentStyle,
-    IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind, TextWidth,
+    IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind,
+    format_element::{TextWidth, tag::Prefix, text_width},
 };
 
 use self::call_stack::{
@@ -87,25 +88,10 @@ impl<'a> Printer<'a> {
     /// # Errors
     ///
     /// Returns a [`PrintError`] if the document contains invalid or unbalanced elements.
-    pub fn print(self, document: &'a [FormatElement<'a>]) -> PrintResult<Printed> {
-        self.print_with_indent(document, 0)
-    }
-
-    /// Prints the passed in element as well as all its content,
-    /// starting at the specified indentation level
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`PrintError`] if the document contains invalid or unbalanced elements.
-    pub fn print_with_indent(
-        mut self,
-        document: &'a [FormatElement<'a>],
-        indent: u16,
-    ) -> PrintResult<Printed> {
+    pub fn print(mut self, document: &'a [FormatElement<'a>]) -> PrintResult<Printed> {
         let mut stack = PrintCallStack::new(PrintElementArgs::new());
         let mut queue: PrintQueue<'a> = PrintQueue::new(document);
-        let mut indent_stack =
-            PrintIndentStack::new(Indention { level: indent, ..Indention::default() });
+        let mut indent_stack = PrintIndentStack::new(Indention::default());
 
         while let Some(element) = queue.pop() {
             self.print_element(&mut stack, &mut indent_stack, &mut queue, element)?;
@@ -142,27 +128,16 @@ impl<'a> Printer<'a> {
                 }
             }
 
-            FormatElement::Token { text } => self.print_text(Text::Token(text)),
-            FormatElement::Text { text, width } => {
-                self.print_text(Text::Text { text, width: *width });
+            FormatElement::Token { .. } | FormatElement::Text { .. } => {
+                self.print_leaf(element, args.mode());
             }
             FormatElement::Line(line_mode) => {
+                if self.print_leaf(element, args.mode()) {
+                    return Ok(());
+                }
+                // Not a flat soft line: it breaks a flat group
                 if args.mode().is_flat() {
-                    match line_mode {
-                        LineMode::Soft | LineMode::SoftOrSpace => {
-                            if line_mode == &LineMode::SoftOrSpace && self.state.line_width > 0 {
-                                self.state.pending_space = true;
-                            }
-                            return Ok(());
-                        }
-                        LineMode::Hard
-                        | LineMode::HardWithoutExpand
-                        | LineMode::Empty
-                        | LineMode::ExactLineBreaks(_)
-                        | LineMode::Literal => {
-                            self.state.measured_group_fits = false;
-                        }
-                    }
+                    self.state.measured_group_fits = false;
                 }
 
                 if self.state.line_suffixes.has_pending() {
@@ -188,16 +163,7 @@ impl<'a> Printer<'a> {
                 }
 
                 if line_mode == &LineMode::Literal {
-                    // Prettier's literal line (`doc.literal` in `printDocToString`):
-                    // pending indention/space materialize as-is (a literal line never trims),
-                    // the newline always prints (even on an empty line), and the next line starts at the marked root indention.
-                    // The root indention stays PENDING.
-                    // (Prettier writes it eagerly and relies on its end-of-line trimming to drop it again
-                    // when a line break follows; this printer never trims, so it must not write indention that no content claims.
-                    // See the [literal_line_break] divergence note)
-                    self.flush_pending_indention_and_space();
-                    self.print_line_break(indent_stack.root());
-                    self.state.has_empty_line = false;
+                    self.print_literal_line(indent_stack.root());
                     return Ok(());
                 }
 
@@ -213,7 +179,7 @@ impl<'a> Printer<'a> {
                 }
 
                 // Print a second line break if this is an empty line
-                if line_mode == &LineMode::Empty && !self.state.has_empty_line {
+                if line_mode.is_empty_line() && !self.state.has_empty_line {
                     self.print_line_break(indention);
                     self.state.has_empty_line = true;
                 }
@@ -300,20 +266,28 @@ impl<'a> Printer<'a> {
 
             FormatElement::Tag(StartPrefix(prefix)) => {
                 indent_stack.prefix(
-                    prefix.0,
+                    *prefix,
                     &mut self.state.prefix_nodes,
                     self.options.indent_style(),
                 );
                 stack.push(TagKind::Prefix, args);
             }
 
-            FormatElement::Tag(StartMarkAsRoot) => {
+            FormatElement::Tag(StartMarkAsRoot(embedded)) => {
+                // An `embedded_root` records its own indention, a plain root inherits the enclosing one
+                let text_root = if *embedded {
+                    Some(indent_stack.indention())
+                } else {
+                    self.state.text_roots.last().copied().flatten()
+                };
+                self.state.text_roots.push(text_root);
                 indent_stack.mark_root();
                 stack.push(TagKind::MarkAsRoot, args);
             }
 
             FormatElement::Tag(tag @ EndMarkAsRoot) => {
                 stack.pop(tag.kind())?;
+                self.state.text_roots.pop();
                 indent_stack.end_mark_root();
             }
 
@@ -378,7 +352,7 @@ impl<'a> Printer<'a> {
                 debug_assert!(
                     text.is_some(),
                     "TailwindClass index {index} out of bounds ({} classes): \
-                     Was the embedded IR remapped into the parent's class space (`DispatchPayload::into_doc`)?",
+                     Did a root formatter finalize its `Document` from another class scope?",
                     self.state.sorted_tailwind_classes.len(),
                 );
                 if let Some(text) = text {
@@ -708,6 +682,15 @@ impl<'a> Printer<'a> {
         indent_stack: &mut PrintIndentStack,
         args: PrintElementArgs,
     ) -> PrintResult<()> {
+        // A leaf alone (the words and separators of a filled paragraph):
+        // printed without the entry frame and the walk
+        if let Some(element) = queue.single_element_entry()
+            && self.print_leaf(element, args.mode())
+        {
+            queue.skip_single_element_entry();
+            return Ok(());
+        }
+
         let start_entry = queue.top();
 
         if !matches!(start_entry, Some(&FormatElement::Tag(Tag::StartEntry))) {
@@ -762,16 +745,24 @@ impl<'a> Printer<'a> {
     }
 
     /// Writes `indention`'s prefix chain up to and including its last prefix
-    /// (`trim_last`: that one without its trailing whitespace).
+    /// (`trim_last`: up to its last visible one, without its trailing whitespace;
+    /// the space prefixes after it are trailing whitespace too).
     /// Width is the caller's business.
     fn emit_prefix_chain(&mut self, indention: Indention, trim_last: bool) {
         let node =
             PrefixNode::get(&self.state.prefix_nodes, indention.prefix.expect("has a prefix"));
+        if trim_last && node.prefix.is_spaces() {
+            if node.before.prefix.is_some() {
+                self.emit_prefix_chain(node.before, true);
+            }
+            return;
+        }
         if node.before.prefix.is_some() {
             self.emit_prefix_chain(node.before, false);
         }
         self.emit_level_and_align(node.before);
-        self.state.buffer.print_str(if trim_last { node.prefix.trim_end() } else { node.prefix });
+        let prefix = node.prefix.text();
+        self.state.buffer.print_str(if trim_last { prefix.trim_end() } else { prefix });
     }
 
     #[inline]
@@ -787,7 +778,7 @@ impl<'a> Printer<'a> {
 
     /// Ends the current line; `next` becomes the pending indention of the new one.
     ///
-    /// Ending an EMPTY line inside `prefix_align` still prints its prefixes, the last one trimmed:
+    /// Ending an EMPTY line inside `prefix_align` still prints its prefixes, up to the last visible one trimmed:
     /// Prettier writes the whole indention at every newline and trims trailing whitespace at the next,
     /// so a blank line in a blockquote is `>`.
     /// The levels / aligns after the last prefix are that whitespace.
@@ -799,6 +790,45 @@ impl<'a> Printer<'a> {
         }
         self.print_char('\n');
         self.state.pending_indent = next;
+    }
+
+    /// Prettier's literal line (`doc.literal` in `printDocToString`):
+    /// pending indention/space materialize as-is (a literal line never trims),
+    /// the newline always prints (even on an empty line), and the next line starts at `root`.
+    /// The root indention stays PENDING.
+    /// (Prettier writes it eagerly and relies on its end-of-line trimming to drop it again
+    /// when a line break follows; this printer never trims, so it must not write indention that no content claims.
+    /// See the [crate::builders::literal_line_break] divergence note)
+    fn print_literal_line(&mut self, root: Indention) {
+        self.flush_pending_indention_and_space();
+        self.print_line_break(root);
+        self.state.has_empty_line = false;
+    }
+
+    /// Prints an element that needs nothing but the print mode:
+    /// a text, or a soft line in flat mode.
+    /// Returns `false` for any other element, left to [`Self::print_element`].
+    #[inline(always)]
+    fn print_leaf(&mut self, element: &'a FormatElement, mode: PrintMode) -> bool {
+        match element {
+            FormatElement::Token { text } => self.print_text(Text::Token(text)),
+            FormatElement::Text { text, width } => {
+                // A flat group was measured up to the first newline only (`fits_text`),
+                // what follows is measured again, as after a hard line
+                if mode.is_flat() && width.is_multiline() {
+                    self.state.measured_group_fits = false;
+                }
+                self.print_text(Text::Text { text, width: *width });
+            }
+            FormatElement::Line(LineMode::SoftOrSpace) if mode.is_flat() => {
+                if self.state.line_width > 0 {
+                    self.state.pending_space = true;
+                }
+            }
+            FormatElement::Line(LineMode::Soft) if mode.is_flat() => {}
+            _ => return false,
+        }
+        true
     }
 
     /// Materializes the pending indention and pending space before printing visible content.
@@ -822,24 +852,34 @@ impl<'a> Printer<'a> {
 
         match text {
             Text::Token(text) => {
-                // SAFETY: `text` is a ASCII-only string
-                unsafe {
-                    self.state.buffer.print_bytes_unchecked(text.as_bytes());
-                }
+                self.state.buffer.print_str_short(text);
                 self.state.line_width += text.len();
             }
             Text::Text { text, width } => {
                 if width.is_multiline() {
                     let line_break_position = text.find('\n').unwrap_or(text.len());
                     let (first_line, remaining) = text.split_at(line_break_position);
-                    self.state.buffer.print_str(first_line);
+                    self.state.buffer.print_str_short(first_line);
                     self.state.line_width += width.value() as usize;
-                    // Print the remaining lines
-                    for char in remaining.chars() {
-                        self.print_char(char);
+                    // Inside an `embedded_root`, each newline is a literal line to the embedding's indention,
+                    // elsewhere it prints as is (column 0)
+                    if let Some(root) = self.state.text_roots.last().copied().flatten() {
+                        for line in remaining.split('\n').skip(1) {
+                            self.print_literal_line(root);
+                            if !line.is_empty() {
+                                self.flush_pending_indention_and_space();
+                                for char in line.chars() {
+                                    self.print_char(char);
+                                }
+                            }
+                        }
+                    } else {
+                        for char in remaining.chars() {
+                            self.print_char(char);
+                        }
                     }
                 } else {
-                    self.state.buffer.print_str(text);
+                    self.state.buffer.print_str_short(text);
                     self.state.line_width += width.value() as usize;
                 }
             }
@@ -924,6 +964,9 @@ struct PrinterState<'a> {
     prefix_nodes: Vec<PrefixNode>,
     /// Sorted Tailwind CSS classes for lookup during printing
     sorted_tailwind_classes: &'a [String],
+    /// Per open `mark_as_root`: the innermost `embedded_root`'s indention,
+    /// where a newline inside a `Text` resumes (see [Tag::StartMarkAsRoot])
+    text_roots: Vec<Option<Indention>>,
 }
 
 impl<'a> PrinterState<'a> {
@@ -992,7 +1035,7 @@ type PrefixId = std::num::NonZeroU32;
 struct PrefixNode {
     /// What prints before the prefix: the indention the prefix was added to (its own chain included).
     before: Indention,
-    prefix: &'static str,
+    prefix: Prefix,
 }
 
 impl PrefixNode {
@@ -1042,7 +1085,7 @@ impl Indention {
     /// and the new indention starts empty after it.
     fn set_prefix(
         self,
-        prefix: &'static str,
+        prefix: Prefix,
         nodes: &mut Vec<PrefixNode>,
         indent_style: IndentStyle,
     ) -> Self {
@@ -1070,7 +1113,7 @@ impl Indention {
         let own =
             node.before.level as usize * indent_width.value() as usize + node.before.align as usize;
         let before = node.before.prefix.map_or(0, |id| Self::chain_width(nodes, id, indent_width));
-        before + own + TextWidth::from_text(node.prefix, indent_width).value() as usize
+        before + own + text_width(node.prefix.text(), indent_width) as usize
     }
 }
 
@@ -1120,11 +1163,11 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         let saved_indent_stack = std::mem::take(&mut printer.state.fits_indent_stack);
         let saved_stack_tem_indent = std::mem::take(&mut printer.state.fits_stack_tem_indent);
         let saved_root_indent_stack = std::mem::take(&mut printer.state.fits_root_indent_stack);
-        debug_assert!(saved_stack.is_empty());
-        debug_assert!(saved_queue.is_empty());
-        debug_assert!(saved_indent_stack.is_empty());
-        debug_assert!(saved_stack_tem_indent.is_empty());
-        debug_assert!(saved_root_indent_stack.is_empty());
+        debug_assert_eq!(saved_stack.len(), 0);
+        debug_assert_eq!(saved_queue.len(), 0);
+        debug_assert_eq!(saved_indent_stack.len(), 0);
+        debug_assert_eq!(saved_stack_tem_indent.len(), 0);
+        debug_assert_eq!(saved_root_indent_stack.len(), 0);
 
         let fits_queue = FitsQueue::new(print_queue, saved_queue);
         let fits_stack = FitsCallStack::new(print_stack, saved_stack);
@@ -1138,7 +1181,9 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
 
         let fits_state = FitsState {
             pending_indent: printer.state.pending_indent,
+            // Already printed, so it counts like Prettier's `pos` even if it came from a `line`
             pending_space: printer.state.pending_space,
+            pending_line_space: false,
             line_width: printer.state.line_width,
             has_line_suffix: printer.state.line_suffixes.has_pending(),
             sorted_tailwind_classes: printer.state.sorted_tailwind_classes,
@@ -1168,17 +1213,35 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
     {
         while let Some(element) = self.queue.pop() {
             match self.fits_element(element)? {
-                Fits::Yes => return Ok(true),
+                Fits::Yes => return Ok(!self.overflows()),
                 Fits::No => return Ok(false),
                 Fits::Maybe => {
+                    // A fill entry ends but the line goes on: the measurement of the next entry
+                    // counts a pending `Space` once text follows, like Prettier measuring
+                    // `[content, separator, next content]` together
                     if predicate.is_end(element)? {
-                        break;
+                        return Ok(self.fits_at_entry_end());
                     }
                 }
             }
         }
 
-        Ok(true)
+        Ok(!self.overflows())
+    }
+
+    /// Like Prettier's `fits` loop head (`remainingWidth >= 0`),
+    /// checked at every `Fits::Yes` exit except a fill entry boundary (see `fits`):
+    /// a line that already overflows never fits, even if no text was measured.
+    /// A pending `Space` counts, a pending `line` space does not.
+    fn overflows(&self) -> bool {
+        self.state.line_width + usize::from(self.state.pending_space)
+            > usize::from(self.options().print_width)
+    }
+
+    /// The check at a fill entry boundary whose line goes on (see `fits`):
+    /// unlike [`Self::overflows`], a pending `Space` is left for the next entry to count.
+    fn fits_at_entry_end(&self) -> bool {
+        self.state.line_width <= usize::from(self.options().print_width)
     }
 
     /// Tests if the content of a `Fill` item fits in [PrintMode::Flat].
@@ -1203,6 +1266,10 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
     /// Returns `Err` if the queue isn't positioned at a [Tag::StartEntry] or if
     /// the matching [Tag::EndEntry] is missing.
     fn fill_entry_fits(&mut self, mode: PrintMode) -> PrintResult<bool> {
+        if let Some(fits) = self.simple_fill_entry_fits(mode) {
+            return Ok(fits);
+        }
+
         let start_entry = self.queue.top();
 
         if !matches!(start_entry, Some(&FormatElement::Tag(Tag::StartEntry))) {
@@ -1218,6 +1285,45 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         }
 
         Ok(fits)
+    }
+
+    /// [`Self::fill_entry_fits`] of an entry holding a leaf alone (see [`Self::fits_leaf`]),
+    /// like the words and separators of a filled paragraph: the same measurement, without the frames and the walk.
+    /// `None` for any other entry.
+    ///
+    /// It restates the exits of [`Self::fits`] for one element: `Fits::No` ends the measurement,
+    /// `Fits::Maybe` is checked at the end of the entry.
+    /// `Fits::Yes` (a multi-line text when not `must_be_flat`) is left to the walk.
+    /// The `StartEntry` arm of [`Self::fits_element`] is skipped too,
+    /// which is fine as `fill_separator_mode` is always `None` while a fill measures its entries.
+    fn simple_fill_entry_fits(&mut self, mode: PrintMode) -> Option<bool> {
+        debug_assert!(self.fill_separator_mode.is_none());
+        if !self.must_be_flat {
+            return None;
+        }
+        let element = self.queue.single_element_entry()?;
+        let fits = self.fits_leaf(element, mode)?;
+        self.queue.skip_single_element_entry();
+        Some(fits == Fits::Maybe && self.fits_at_entry_end())
+    }
+
+    /// Measures an element that needs nothing but the print mode:
+    /// a text, or a soft line measured flat.
+    /// Returns `None` for any other element, left to [`Self::fits_element`].
+    #[inline(always)]
+    fn fits_leaf(&mut self, element: &'a FormatElement, mode: PrintMode) -> Option<Fits> {
+        match element {
+            FormatElement::Token { text } => Some(self.fits_text(Text::Token(text))),
+            FormatElement::Text { text, width } => {
+                Some(self.fits_text(Text::Text { text, width: *width }))
+            }
+            FormatElement::Line(LineMode::SoftOrSpace) if mode.is_flat() => {
+                self.state.pending_line_space = true;
+                Some(Fits::Maybe)
+            }
+            FormatElement::Line(LineMode::Soft) if mode.is_flat() => Some(Fits::Maybe),
+            _ => None,
+        }
     }
 
     /// Tests if the passed element fits on the current line or not.
@@ -1241,87 +1347,57 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                     self.state.pending_space = true;
                 }
             }
-            FormatElement::Line(line_mode) => {
-                if args.mode().is_flat() {
-                    match line_mode {
-                        LineMode::SoftOrSpace => {
-                            self.state.pending_space = true;
-                        }
-                        LineMode::Soft => {}
-                        LineMode::Hard
-                        | LineMode::HardWithoutExpand
-                        | LineMode::Empty
-                        | LineMode::ExactLineBreaks(_)
-                        | LineMode::Literal => {
-                            // Even in flat mode, content that _directly_ contains a hard or empty
-                            // line is considered to fit when a hard break is reached, since that
-                            // break is always going to exist, regardless of the print mode.
-                            // This is particularly important for `Fill` entries, where _ungrouped_
-                            // content that contains hard breaks shouldn't force the surrounding
-                            // elements to also expand. Example:
-                            //   [
-                            //     -1, -2, 3
-                            //     // leading comment
-                            //     -4, -5, -6
-                            //   ]
-                            // Here, `-4` contains a hardline because of the leading comment, but that
-                            // doesn't cause the element (`-4`) nor the separator (`,`) to print in
-                            // expanded mode, allowing the rest of the elements to fill in. If this
-                            // _did_ respect `must_be_flat` and returned `Fits::No` instead, the result
-                            // would put the `-4` on its own line, which is not preferable (at least,
-                            // it doesn't match Prettier):
-                            //   [
-                            //     -1, -2, 3
-                            //     // leading comment
-                            //     -4,
-                            //     -5, -6
-                            //   ]
-                            // The perception here is that most comments inline for fills are used to
-                            // separate _groups_ rather than to single out an individual element.
-                            //
-                            // The alternative case is when the fill entry is grouped, in which case
-                            // this fit returns `Yes`, but the parent group is already known to
-                            // expand _because_ of this hard line, and so the fill entry and separator
-                            // are automatically printed in expanded mode anyway, and this fit check
-                            // has no bearing on that (so it doesn't need to care about flat or not):
-                            //   <div>
-                            //     <span a b>
-                            //       <Foo />
-                            //     </span>{" "}
-                            //     ({variable})
-                            //   </div>
-                            // Here the `<span>...</span>` _is_ grouped and contains a hardline, so it
-                            // is known to break and _not_ fit already because the check is performed
-                            // on the group. But within the group itself, the content with hardlines
-                            // (the `\n<Foo />\n`) _does_ fit, for the same logic in the first case.
-                            return Ok(Fits::Yes);
-                        }
-                    }
-                } else {
-                    // Reachable if the restQueue contains an element with mode expanded because Expanded
-                    // is what the mode's initialized to by default
-                    // This means, the printer is outside of the current element at this point and any
-                    // line break should be printed as regular line break -> Fits
-                    //
-                    // Before returning, resolve any pending space so the width check is accurate.
-                    // Without this, a deferred `Space` before a group boundary can be lost when
-                    // the fits measurer exits early via an expanded-mode line break, causing the
-                    // measured width to be off by one.
-                    if self.state.pending_space {
-                        self.state.line_width += 1;
-                        if self.state.line_width > usize::from(self.options().print_width) {
-                            return Ok(Fits::No);
-                        }
-                    }
-                    return Ok(Fits::Yes);
-                }
-            }
-
-            FormatElement::Token { text } => {
-                return Ok(self.fits_text(Text::Token(text)));
-            }
-            FormatElement::Text { text, width } => {
-                return Ok(self.fits_text(Text::Text { text, width: *width }));
+            // A text, or a soft line measured flat, is measured by `fits_leaf`;
+            // any other line fits.
+            FormatElement::Token { .. } | FormatElement::Text { .. } | FormatElement::Line(_) => {
+                // In flat mode, content that _directly_ contains a hard or empty
+                // line is considered to fit when a hard break is reached, since that
+                // break is always going to exist, regardless of the print mode.
+                // This is particularly important for `Fill` entries, where _ungrouped_
+                // content that contains hard breaks shouldn't force the surrounding
+                // elements to also expand. Example:
+                //   [
+                //     -1, -2, 3
+                //     // leading comment
+                //     -4, -5, -6
+                //   ]
+                // Here, `-4` contains a hardline because of the leading comment, but that
+                // doesn't cause the element (`-4`) nor the separator (`,`) to print in
+                // expanded mode, allowing the rest of the elements to fill in. If this
+                // _did_ respect `must_be_flat` and returned `Fits::No` instead, the result
+                // would put the `-4` on its own line, which is not preferable (at least,
+                // it doesn't match Prettier):
+                //   [
+                //     -1, -2, 3
+                //     // leading comment
+                //     -4,
+                //     -5, -6
+                //   ]
+                // The perception here is that most comments inline for fills are used to
+                // separate _groups_ rather than to single out an individual element.
+                //
+                // The alternative case is when the fill entry is grouped, in which case
+                // this fit returns `Yes`, but the parent group is already known to
+                // expand _because_ of this hard line, and so the fill entry and separator
+                // are automatically printed in expanded mode anyway, and this fit check
+                // has no bearing on that (so it doesn't need to care about flat or not):
+                //   <div>
+                //     <span a b>
+                //       <Foo />
+                //     </span>{" "}
+                //     ({variable})
+                //   </div>
+                // Here the `<span>...</span>` _is_ grouped and contains a hardline, so it
+                // is known to break and _not_ fit already because the check is performed
+                // on the group. But within the group itself, the content with hardlines
+                // (the `\n<Foo />\n`) _does_ fit, for the same logic in the first case.
+                //
+                // In expanded mode, any line fits.
+                // This is reachable if the restQueue contains an element with mode expanded because Expanded
+                // is what the mode's initialized to by default
+                // This means, the printer is outside of the current element at this point and any
+                // line break should be printed as regular line break -> Fits
+                return Ok(self.fits_leaf(element, args.mode()).unwrap_or(Fits::Yes));
             }
 
             FormatElement::LineSuffixBoundary => {
@@ -1371,7 +1447,7 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
 
             FormatElement::Tag(StartPrefix(prefix)) => {
                 self.indent_stack.prefix(
-                    prefix.0,
+                    *prefix,
                     &mut self.printer.state.prefix_nodes,
                     self.printer.options.indent_style(),
                 );
@@ -1428,10 +1504,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 self.state.has_line_suffix = true;
             }
 
-            FormatElement::Tag(EndLineSuffix) => {
-                return invalid_end_tag(TagKind::LineSuffix, self.stack.top_kind());
-            }
-
             FormatElement::Tag(tag @ StartFill) => {
                 self.fill_depth += 1;
                 self.stack.push(tag.kind(), args);
@@ -1479,11 +1551,13 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 }
                 self.stack.pop(tag.kind())?;
             }
-            FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix)) => {
+            // `EndLineSuffix` is reached only when measuring inside flushed line suffix content
+            // (`flush_line_suffixes` pushes the frame and its end tag), so leave it like the printer does
+            FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix | EndLineSuffix)) => {
                 self.stack.pop(tag.kind())?;
                 self.indent_stack.pop();
             }
-            FormatElement::Tag(StartMarkAsRoot) => {
+            FormatElement::Tag(StartMarkAsRoot(_)) => {
                 self.indent_stack.mark_root();
                 self.stack.push(TagKind::MarkAsRoot, args);
             }
@@ -1515,7 +1589,9 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         self.state.line_width +=
             indent.width(&self.printer.state.prefix_nodes, self.options().indent_width());
 
-        if self.state.pending_space {
+        if std::mem::take(&mut self.state.pending_space)
+            | std::mem::take(&mut self.state.pending_line_space)
+        {
             self.state.line_width += 1;
         }
 
@@ -1524,26 +1600,18 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 self.state.line_width += text.len();
             }
             Text::Text { text: _, width } => {
-                if width.is_multiline() {
-                    return if self.must_be_flat
-                        || self.state.line_width + width.value() as usize
-                            > usize::from(self.options().print_width)
-                    {
-                        Fits::No
-                    } else {
-                        Fits::Yes
-                    };
-                }
-
                 self.state.line_width += width.value() as usize;
+
+                // The width is checked at the `Fits::Yes` exit, see `overflows`
+                if width.is_multiline() {
+                    return Fits::from(!self.must_be_flat);
+                }
             }
         }
 
-        if self.state.line_width > usize::from(self.options().print_width) {
+        if self.overflows() {
             return Fits::No;
         }
-
-        self.state.pending_space = false;
 
         Fits::Maybe
     }
@@ -1631,7 +1699,10 @@ impl From<bool> for Fits {
 #[derive(Debug)]
 struct FitsState<'print> {
     pending_indent: Indention,
+    /// A `Space`: like Prettier's `" "`, it counts even if no text follows it.
     pending_space: bool,
+    /// A flat `soft_line_break_or_space`: like Prettier's `line`, it counts only once text follows it.
+    pending_line_space: bool,
     has_line_suffix: bool,
     line_width: usize,
     sorted_tailwind_classes: &'print [String],
@@ -1650,13 +1721,13 @@ mod tests {
     use oxc_allocator::Allocator;
 
     use crate::{
-        Argument, Arguments, Buffer, Document, Format, FormatState, IndentStyle, LineEnding,
-        Printed, Printer, PrinterOptions, SimpleFormatContext, VecBuffer, best_fitting,
+        Document, Format, FormatState, IndentStyle, LineEnding, Printed, Printer, PrinterOptions,
+        SimpleFormatContext, best_fitting,
         builders::{
-            align, block_indent, dedent_to_root, empty_line, exact_line_breaks, group,
-            hard_line_break, if_group_breaks, if_group_fits_on_line, indent, line_suffix,
+            align, block_indent, dedent_to_root, embedded_root, empty_line, exact_line_breaks,
+            group, hard_line_break, if_group_breaks, if_group_fits_on_line, indent, line_suffix,
             literal_line_break, mark_as_root, prefix_align, soft_block_indent, soft_line_break,
-            soft_line_break_or_space, space, text, token,
+            soft_line_break_or_space, space, space_align, text, token,
         },
         format_args,
         printer::PrintWidth,
@@ -1692,8 +1763,8 @@ mod tests {
     {
         let context = SimpleFormatContext::default();
         let mut state = FormatState::new(context, allocator);
-        let mut buffer = VecBuffer::new(&mut state);
-        write(&mut buffer, Arguments::new(&[Argument::new(root)]));
+        let mut buffer = crate::Formatter::new(&mut state);
+        root.fmt(&mut buffer);
 
         let elements = buffer.into_vec();
         Document::new(elements, Vec::default()).print(0, options).expect("Document to be valid")
@@ -1773,6 +1844,59 @@ mod tests {
             ),
         );
         assert_eq!("a\n  > b\na\n>   b\na\n>   > b", formatted.as_code());
+    }
+
+    #[test]
+    fn space_align_stays_spaces_under_tabs() {
+        let allocator = Allocator::default();
+        let inner = test_format_with(|f| {
+            write!(f, [token("a"), indent(&format_args!(hard_line_break(), token("b")))]);
+        });
+        let quoted = test_format_with(|f| {
+            write!(
+                f,
+                [
+                    token("> "),
+                    prefix_align(&"> ", &format_args!(token("q"), empty_line(), token("r")))
+                ]
+            );
+        });
+        let options =
+            PrinterOptions { indent_style: IndentStyle::Tab, ..PrinterOptions::default() };
+
+        // `align` before an `indent` becomes a tab, `space_align` keeps its columns
+        let result = format_simple_with_options(
+            &allocator,
+            &format_args!(
+                align(2, &inner),
+                hard_line_break(),
+                space_align(2, &inner),
+                hard_line_break(),
+                space_align(2, &space_align(2, &inner))
+            ),
+            options.clone(),
+        );
+        assert_eq!("a\n\t\tb\na\n  \tb\na\n    \tb", result.as_code());
+
+        // Before a prefix too; a blank line trims the spaces with the prefix
+        let result = format_simple_with_options(
+            &allocator,
+            &format_args!(
+                token("x"),
+                space_align(2, &format_args!(hard_line_break(), quoted)),
+                hard_line_break(),
+                prefix_align(
+                    &"> ",
+                    &space_align(2, &format_args!(token("y"), empty_line(), token("z")))
+                )
+            ),
+            options.clone(),
+        );
+        assert_eq!("x\n  > q\n  >\n  > r\ny\n>\n>   z", result.as_code());
+
+        // Wider than one space run: the runs chain, no column is lost
+        let result = format_simple_with_options(&allocator, &space_align(40, &inner), options);
+        assert_eq!(format!("a\n{}\tb", " ".repeat(40)), result.as_code());
     }
 
     #[test]
@@ -1982,6 +2106,34 @@ mod tests {
     }
 
     #[test]
+    fn empty_line_without_expand_parent_keeps_the_group_flat() {
+        let allocator = Allocator::default();
+        let print = |second: &str| {
+            format_simple(
+                &allocator,
+                &group(&format_args!(
+                    token("["),
+                    soft_block_indent(&format_args!(
+                        token("a,"),
+                        if_group_breaks(&empty_line().without_expand_parent()),
+                        soft_line_break_or_space(),
+                        text(second)
+                    )),
+                    token("]")
+                )),
+            )
+            .as_code()
+            .to_string()
+        };
+
+        // Fits: the blank line is dropped and does not expand the group
+        assert_eq!("[a, b]", print("b"));
+        // Does not fit: the blank line is kept and carries no indention
+        let long = "b".repeat(100);
+        assert_eq!(format!("[\n  a,\n\n  {long}\n]"), print(&long));
+    }
+
+    #[test]
     fn it_prints_a_group_on_a_single_line_if_it_fits() {
         let allocator = Allocator::default();
         let result = format_simple(
@@ -2128,6 +2280,26 @@ a",
     }
 
     #[test]
+    fn group_inside_line_suffix() {
+        let allocator = Allocator::default();
+        let result = format_simple(
+            &allocator,
+            &format_args!(
+                token("a"),
+                line_suffix(&group(&format_args!(
+                    token(" b"),
+                    soft_line_break_or_space(),
+                    token("c")
+                ))),
+                hard_line_break(),
+                token("d")
+            ),
+        );
+
+        assert_eq!("a b c\nd", result.as_code());
+    }
+
+    #[test]
     fn dedent_to_root_returns_to_marked_root() {
         let allocator = Allocator::default();
         let result = format_simple(
@@ -2151,6 +2323,84 @@ a",
 
         // `dedent_to_root` returns to the `mark_as_root` indention (column 2), not column 0.
         assert_eq!("k:\n  a\n    deep\n  back", result.as_code());
+    }
+
+    #[test]
+    fn a_group_after_a_flat_multiline_text_is_measured_again() {
+        let allocator = Allocator::default();
+        let long = "b".repeat(100);
+        let result = format_simple(
+            &allocator,
+            &group(&format_args!(
+                token("["),
+                text("x\ny").without_expand_parent(),
+                token(", "),
+                group(&format_args!(token("["), soft_block_indent(&text(&long)), token("]"))),
+                token("]")
+            )),
+        );
+
+        // The outer group fits up to the newline, the inner one does not after it
+        assert_eq!(format!("[x\ny, [\n  {long}\n]]"), result.as_code());
+    }
+
+    #[test]
+    fn a_group_after_a_flat_multiline_text_entry_is_measured_again() {
+        // Same as above, with the text alone in an entry (`print_entry` prints it without the walk)
+        let allocator = Allocator::default();
+        let long = "b".repeat(100);
+        let content = test_format_with(|f| {
+            write!(
+                f,
+                [group(&format_args!(
+                    token("["),
+                    best_fitting![text("x\ny").without_expand_parent(), token("never chosen")],
+                    token(", "),
+                    group(&format_args!(token("["), soft_block_indent(&text(&long)), token("]"))),
+                    token("]")
+                ))]
+            );
+        });
+        let result = format_simple(&allocator, &content);
+
+        assert_eq!(format!("[x\ny, [\n  {long}\n]]"), result.as_code());
+    }
+
+    #[test]
+    fn embedded_root_resumes_text_newlines() {
+        let allocator = Allocator::default();
+        let result = format_simple(
+            &allocator,
+            &format_args!(
+                text("p\nq"),
+                align(
+                    2,
+                    &embedded_root(&format_args!(
+                        hard_line_break(),
+                        group(&format_args!(
+                            token("["),
+                            soft_line_break(),
+                            text("x\ny").without_expand_parent(),
+                            token(", 1]")
+                        )),
+                        align(
+                            2,
+                            &mark_as_root(&format_args!(
+                                hard_line_break(),
+                                text("a\nb"),
+                                literal_line_break(),
+                                token("c")
+                            ))
+                        )
+                    ))
+                )
+            ),
+        );
+
+        // - Outside, a `Text` newline goes to column 0
+        // - Inside, to the embedding's column 2, and a non-expanding `Text` keeps its group flat
+        // - A root the child opens moves only the literal line (column 4)
+        assert_eq!("p\nq\n  [x\n  y, 1]\n    a\n  b\n    c", result.as_code());
     }
 
     /// Composes the document shape of Prettier's YAML block scalar printing
@@ -2420,12 +2670,33 @@ two lines`,
     }
 
     #[test]
+    fn fill_of_single_token_entries_breaks_at_the_print_width() {
+        // Every item and separator is a single-element entry, measured without the walk:
+        // `aaaa bbbbb` fills the width exactly, `cc dddddddd` is one over it with the separator's space
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            f.fill()
+                .entry(&soft_line_break_or_space(), &token("aaaa"))
+                .entry(&soft_line_break_or_space(), &token("bbbbb"))
+                .entry(&soft_line_break_or_space(), &token("cc"))
+                .entry(&soft_line_break_or_space(), &token("dddddddd"))
+                .finish();
+        });
+        let result = format_simple_with_options(
+            &allocator,
+            &content,
+            PrinterOptions::default().with_print_width(PrintWidth::new(10)),
+        );
+
+        assert_eq!("aaaa bbbbb\ncc\ndddddddd", result.as_code());
+    }
+
+    #[test]
     fn test_fill_breaks() {
         let allocator = Allocator::default();
         let context = SimpleFormatContext::default();
         let mut state = FormatState::new(context, &allocator);
-        let mut buffer = VecBuffer::new(&mut state);
-        let mut formatter = crate::Formatter::new(&mut buffer);
+        let mut formatter = crate::Formatter::new(&mut state);
 
         formatter
             .fill()
@@ -2451,7 +2722,7 @@ two lines`,
             )
             .finish();
 
-        let document = Document::new(buffer.into_vec(), Vec::default());
+        let document = Document::new(formatter.into_vec(), Vec::default());
 
         let printed = Printer::new(
             PrinterOptions::default()

@@ -2,13 +2,11 @@ use std::ops::Deref;
 
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_formatter_core::Buffer;
 use oxc_span::GetSpan;
 
 use crate::{
     Semicolons, TrailingSeparator,
     ast_nodes::{AstNode, AstNodes},
-    format_args,
     formatter::{
         prelude::*,
         separated::FormatSeparatedIter,
@@ -19,6 +17,7 @@ use crate::{
     },
     parentheses::NeedsParentheses,
     print::{
+        block_statement::is_empty_block,
         function::{
             function_content_end, function_signature_end, should_group_function_parameters,
         },
@@ -46,18 +45,11 @@ use super::{
     type_parameters::{FormatTSTypeParameters, FormatTSTypeParametersOptions},
 };
 
-impl<'a> FormatWrite<'a> for AstNode<'a, ClassBody<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ClassBody<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.options().quote_properties.is_consistent() {
-            let quote_needed = self.body.iter().any(|signature| {
-                let key = match signature {
-                    ClassElement::PropertyDefinition(property) => &property.key,
-                    ClassElement::AccessorProperty(property) => &property.key,
-                    ClassElement::MethodDefinition(method) => &method.key,
-                    _ => return false,
-                };
-
-                should_preserve_quote(key, f)
+            let quote_needed = self.body.iter().any(|element| {
+                element.property_key().is_some_and(|key| should_preserve_quote(key, f))
             });
             f.context_mut().push_quote_needed(quote_needed);
         }
@@ -70,7 +62,7 @@ impl<'a> FormatWrite<'a> for AstNode<'a, ClassBody<'a>> {
     }
 }
 
-impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'a, ArenaVec<'a, ClassElement<'a>>> {
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, ClassElement<'a>>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         // Join class elements with hard line breaks between them
         let mut join = f.join_nodes_with_hardline();
@@ -84,14 +76,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'a, ArenaVec<'a, ClassEleme
 }
 
 impl<'a> Format<'a, JsFormatContext<'a>>
-    for (&AstNode<'a, ClassElement<'a>>, Option<&AstNode<'a, ClassElement<'a>>>)
+    for (AstNode<'_, 'a, ClassElement<'a>>, Option<AstNode<'_, 'a, ClassElement<'a>>>)
 {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        FormatClassElementWithSemicolon::new(self.0, self.1).fmt(f);
+        FormatClassElementWithSemicolon::new(&self.0, self.1.as_ref()).fmt(f);
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, MethodDefinition<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [self.decorators()]);
 
@@ -124,7 +116,7 @@ impl<'a> FormatWrite<'a> for AstNode<'a, MethodDefinition<'a>> {
         if value.generator {
             write!(f, "*");
         }
-        format_property_key(self.key(), self.computed, f);
+        format_property_key(&self.key(), f);
 
         if self.optional {
             write!(f, "?");
@@ -133,7 +125,7 @@ impl<'a> FormatWrite<'a> for AstNode<'a, MethodDefinition<'a>> {
         format_grouped_parameters_with_return_type_for_method(
             value.type_parameters(),
             value.this_param.as_deref(),
-            value.params(),
+            &value.params(),
             value.return_type(),
             f,
         );
@@ -152,7 +144,7 @@ impl<'a> FormatWrite<'a> for AstNode<'a, MethodDefinition<'a>> {
         let node_end = self.span.end;
         let comments = f.context().comments().comments_before(node_end);
         if !comments.is_empty() {
-            let content_end = function_signature_end(value, f);
+            let content_end = function_signature_end(&value, f);
             if let Some(trailing_comments) =
                 trailing_comments_to_move_behind_semicolon(f, content_end, node_end)
             {
@@ -164,23 +156,23 @@ impl<'a> FormatWrite<'a> for AstNode<'a, MethodDefinition<'a>> {
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, PropertyDefinition<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, PropertyDefinition<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         AssignmentLike::PropertyDefinition(self).fmt(f);
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, PrivateIdentifier<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, PrivateIdentifier<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["#", text_without_whitespace(self.name().as_str())]);
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, StaticBlock<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, StaticBlock<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, ["static", space(), "{"]);
 
-        if self.body.is_empty() {
+        if is_empty_block(&self.body) {
             write!(f, [format_dangling_comments(self.span).with_block_indent()]);
         } else {
             write!(f, [block_indent(&self.body())]);
@@ -190,13 +182,13 @@ impl<'a> FormatWrite<'a> for AstNode<'a, StaticBlock<'a>> {
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, AccessorProperty<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, AccessorProperty<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         AssignmentLike::AccessorProperty(self).fmt(f);
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, TSIndexSignature<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSIndexSignature<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#static {
             write!(f, ["static", space()]);
@@ -209,7 +201,7 @@ impl<'a> FormatWrite<'a> for AstNode<'a, TSIndexSignature<'a>> {
             f,
             [
                 "[",
-                group(&soft_block_indent(self.parameter())),
+                group(&soft_block_indent(&self.parameter())),
                 "]",
                 self.type_annotation(),
                 is_class.then_some(OptionalSemicolon)
@@ -218,13 +210,13 @@ impl<'a> FormatWrite<'a> for AstNode<'a, TSIndexSignature<'a>> {
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, TSIndexSignatureName<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSIndexSignatureName<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [text_without_whitespace(self.name().as_str()), self.type_annotation()]);
     }
 }
 
-impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'a, ArenaVec<'a, TSClassImplements<'a>>> {
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, TSClassImplements<'a>>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let last_index = self.len().saturating_sub(1);
         let mut joiner = f.join_with(soft_line_break_or_space());
@@ -243,19 +235,19 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'a, ArenaVec<'a, TSClassImp
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, TSClassImplements<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSClassImplements<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [self.expression(), self.type_arguments()]);
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, ClassHeritage<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ClassHeritage<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         write!(f, [self.expression(), self.type_arguments()]);
     }
 }
 
-impl<'a> FormatWrite<'a> for AstNode<'a, Class<'a>> {
+impl<'a> FormatWrite<'a> for AstNode<'_, 'a, Class<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if self.r#type == ClassType::ClassExpression
             && (!self.decorators.is_empty() && self.needs_parentheses(f))
@@ -267,10 +259,10 @@ impl<'a> FormatWrite<'a> for AstNode<'a, Class<'a>> {
     }
 }
 
-struct FormatClass<'a, 'b>(pub &'b AstNode<'a, Class<'a>>);
+struct FormatClass<'a, 'b>(pub &'b AstNode<'b, 'a, Class<'a>>);
 
-impl<'a> Deref for FormatClass<'a, '_> {
-    type Target = AstNode<'a, Class<'a>>;
+impl<'a, 'b> Deref for FormatClass<'a, 'b> {
+    type Target = AstNode<'b, 'a, Class<'a>>;
 
     fn deref(&self) -> &Self::Target {
         self.0
@@ -282,8 +274,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
         let decorators = self.decorators();
         let type_parameters = self.type_parameters();
         let heritage = self.heritage();
-        let super_class = heritage.map(AstNode::<ClassHeritage<'a>>::expression);
-        let super_type_arguments = heritage.and_then(AstNode::<ClassHeritage<'a>>::type_arguments);
+        let super_class = heritage.as_ref().map(AstNode::<ClassHeritage<'a>>::expression);
+        let super_type_arguments =
+            heritage.as_ref().and_then(AstNode::<ClassHeritage<'a>>::type_arguments);
         let implements = self.implements();
         let body = self.body();
 
@@ -311,10 +304,11 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
         let head = format_with(|f| {
             if let Some(id) = self.id() {
                 write!(f, space());
-                if type_parameters.is_none() && super_class.is_none() && implements.is_empty() {
+                if type_parameters.is_none() {
                     // The id's trailing pass would claim an end-of-line comment
-                    // and flush it past the body's `{`; leave it for the head-body separator.
-                    FormatNodeWithoutTrailingComments(id).fmt(f);
+                    // and flush it past the body's `{`, or past a heritage keyword;
+                    // leave it for the head-body separator or the split below.
+                    FormatNodeWithoutTrailingComments(&id).fmt(f);
                 } else {
                     write!(f, id);
                 }
@@ -332,9 +326,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                         }
                     )
                 );
-                if super_class.is_some() || !implements.is_empty() {
-                    type_parameters.format_trailing_comments(f);
-                }
             }
 
             // Handle comments that appear between the class name and the extends keyword.
@@ -345,10 +336,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
             //
             // The logic here ensures these comments are formatted as trailing comments
             // after the class name, maintaining their position before the extends clause.
-            if let Some(super_class) = &super_class {
-                let comments = f.context().comments().comments_before(super_class.span().start);
-                if comments.iter().any(|c| c.preceded_by_newline()) {
+            // Only those before the first heritage keyword: the ones after it lead the heritage (`extends // c` + break + `B`),
+            // so `B` still starts the line after an own-line one (FORMATTER_POLICY "Comment placement")
+            let first_heritage = super_class
+                .as_ref()
+                .map(|super_class| super_class.span().start)
+                .or_else(|| implements.first().map(|implements| implements.span().start));
+            if let Some(first_heritage) = first_heritage {
+                let (comments, _) = f.context().comments().split_at_token_before(first_heritage);
+                if comments.iter().any(Comment::preceded_by_newline) {
                     indent(&FormatTrailingComments::Comments(comments)).fmt(f);
+                } else {
+                    FormatTrailingComments::Comments(comments).fmt(f);
                 }
             }
         });
@@ -375,48 +374,41 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     // Check if there are trailing line comments after the extends clause
                     // These comments need special handling to ensure they're placed correctly
                     // relative to the extends expression and any type arguments
-                    let has_trailing_line_comments =
-                        comments.iter().any(|comment| comment.is_line());
+                    let has_trailing_line_comments = comments.iter().any(Comment::is_line);
 
-                    let content = format_with(|f| {
-                        if let Some(type_arguments) = type_arguments {
-                            write!(f, [extends]);
-                            if implements.is_empty() {
-                                type_arguments.write(f);
-                            } else {
-                                type_arguments.fmt(f);
-                            }
-                        } else if implements.is_empty() {
-                            FormatNodeWithoutTrailingComments(extends).fmt(f);
-                            // Line comments are handled separately to ensure proper placement
-                            if !has_trailing_line_comments {
-                                FormatTrailingComments::Comments(comments).fmt(f);
-                            }
-                        } else {
-                            extends.fmt(f);
+                    if type_arguments.is_none() && implements.is_empty() {
+                        FormatNodeWithoutTrailingComments(&extends).fmt(f);
+                        // Line comments are handled separately to ensure proper placement
+                        if !has_trailing_line_comments {
+                            FormatTrailingComments::Comments(comments).fmt(f);
                         }
-                    });
-
-                    if matches!(extends.grand_parent(), AstNodes::AssignmentExpression(_)) {
-                        let content = content.memoized();
-                        write!(
-                            f,
-                            [group(&format_args!(
-                                &if_group_breaks(&format_args!(
-                                    token("("),
-                                    &soft_block_indent(&content),
-                                    token(")"),
-                                )),
-                                &if_group_fits_on_line(&content)
-                            ))]
-                        );
                     } else {
-                        content.fmt(f);
+                        extends.fmt(f);
+                    }
+
+                    // After the superclass and its own parens: `extends (B<T>)` would make `B<T>` the superclass
+                    if let Some(type_arguments) = type_arguments {
+                        if implements.is_empty() {
+                            type_arguments.write(f);
+                        } else {
+                            type_arguments.fmt(f);
+                        }
                     }
                 });
 
-                let format_extends =
-                    format_with(|f| write!(f, ["extends", space(), &format_super]));
+                // The head printed the comments before the keyword
+                let own_line_block = has_own_line_block(
+                    f.context().comments().comments_before(extends.span().start),
+                );
+                let format_extends = format_with(|f| {
+                    write!(f, "extends");
+                    if own_line_block {
+                        write!(f, hard_line_break());
+                    } else {
+                        write!(f, space());
+                    }
+                    write!(f, format_super);
+                });
 
                 if group_mode {
                     write!(f, [soft_line_break_or_space(), group(&format_extends)]);
@@ -426,8 +418,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
             }
 
             if !implements.is_empty() {
-                let leading_comments =
-                    f.context().comments().comments_before(implements[0].span().start);
+                // After a superclass, those before the keyword lead it; the ones after it lead the first type
+                let (leading_comments, after_keyword) =
+                    f.context().comments().split_at_token_before(implements[0].span().start);
+                let own_line_block = has_own_line_block(after_keyword);
 
                 if usize::from(super_class.is_some()) + implements.len() > 1 {
                     write!(
@@ -437,20 +431,21 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                             FormatLeadingComments::Comments(leading_comments),
                             (!leading_comments.is_empty()).then_some(hard_line_break()),
                             "implements",
-                            group(&soft_line_indent_or_space(implements))
+                            group(&soft_line_indent_or_space(&implements))
                         ]
                     );
                 } else {
                     let format_inner = format_with(|f| {
                         write!(
                             f,
-                            [
-                                FormatLeadingComments::Comments(leading_comments),
-                                "implements",
-                                space(),
-                                implements,
-                            ]
+                            [FormatLeadingComments::Comments(leading_comments), "implements"]
                         );
+                        if own_line_block {
+                            write!(f, hard_line_break());
+                        } else {
+                            write!(f, space());
+                        }
+                        write!(f, implements);
                     });
 
                     if group_mode {
@@ -493,31 +488,38 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
 /// Heritage clauses are grouped when:
 /// 1. Superclass and/or implements are more than one
 /// 2. Superclass is a member expression and has no type arguments
-///   - ClassExpression: its parent is not an AssignmentExpression
-///   - ClassDeclaration: always
+///    (an assignment's class too, DIVERGENCES.md#assignment-class-heritage)
 /// 3. Implements is a qualified name and has no type arguments
 /// 4. There are comments in the heritage clause area
 /// 5. There are trailing line comments after type parameters
-fn should_group<'a>(class: &AstNode<'a, Class<'a>>, f: &JsFormatter<'_, 'a>) -> bool {
+fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>) -> bool {
     let heritage = class.heritage.as_ref();
 
     if usize::from(heritage.is_some()) + class.implements.len() > 1 {
         return true;
     }
 
-    if (!class.is_expression() || !matches!(class.parent(), AstNodes::AssignmentExpression(_)))
-        && heritage.is_some_and(|heritage| {
-            is_member_expression_without_chain_wrappers(&heritage.expression)
-        })
-        && heritage.is_none_or(|heritage| heritage.type_arguments.is_none())
-        || class.implements.first().is_some_and(|implements| {
-            implements.type_arguments.is_none() && implements.expression.is_qualified_name()
-        })
-    {
+    if heritage.is_some_and(|heritage| {
+        heritage.type_arguments.is_none()
+            && is_member_expression_without_chain_wrappers(&heritage.expression)
+    }) || class.implements.first().is_some_and(|implements| {
+        implements.type_arguments.is_none() && implements.expression.is_qualified_name()
+    }) {
         return true;
     }
 
     let comments = f.comments();
+
+    // Without an id the span walk below sees nothing before the first heritage
+    let first_heritage = heritage
+        .map(|heritage| heritage.expression.span().start)
+        .or_else(|| class.implements.first().map(|implements| implements.span().start));
+    if class.id.is_none()
+        && class.type_parameters.is_none()
+        && first_heritage.is_some_and(|start| comments.has_comment_before(start))
+    {
+        return true;
+    }
 
     let id_span = class.id.as_ref().map(GetSpan::span);
     let type_parameters_span = class.type_parameters.as_ref().map(|t| t.span);
@@ -551,14 +553,14 @@ fn should_group<'a>(class: &AstNode<'a, Class<'a>>, f: &JsFormatter<'_, 'a>) -> 
 }
 
 pub struct FormatClassElementWithSemicolon<'a, 'b> {
-    element: &'b AstNode<'a, ClassElement<'a>>,
-    next_element: Option<&'b AstNode<'a, ClassElement<'a>>>,
+    element: &'b AstNode<'b, 'a, ClassElement<'a>>,
+    next_element: Option<&'b AstNode<'b, 'a, ClassElement<'a>>>,
 }
 
 impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
     pub fn new(
-        element: &'b AstNode<'a, ClassElement<'a>>,
-        next_element: Option<&'b AstNode<'a, ClassElement<'a>>>,
+        element: &'b AstNode<'b, 'a, ClassElement<'a>>,
+        next_element: Option<&'b AstNode<'b, 'a, ClassElement<'a>>>,
     ) -> Self {
         Self { element, next_element }
     }
@@ -576,10 +578,15 @@ impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
 
         let Some(next_element) = next_element else { return false };
 
+        // When the name starts with `[`, `in` or `instanceof`.
+        // NOTE: These only continue a previous property with a value (`x = a` + `in`, `x = a` + `[b]`),
+        // but kept regardless of it like Prettier, an unneeded `;` is harmless.
+        let starts_with_hazard = next_element.computed()
+            || next_element.property_key().is_some_and(is_binary_keyword_key);
         match next_element.as_ref() {
-            // When the name starts with the generator token or `[`
+            // Or the generator token
             ClassElement::MethodDefinition(def) if !def.value.r#async => {
-                (def.computed
+                (starts_with_hazard
                     && !(def.kind.is_accessor()
                         || def.r#static
                         || def.accessibility.is_some()
@@ -587,7 +594,7 @@ impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
                     || def.value.generator
             }
             ClassElement::PropertyDefinition(def) => {
-                def.computed
+                starts_with_hazard
                     && !(def.accessibility.is_some()
                         || def.r#static
                         || def.declare
@@ -595,11 +602,32 @@ impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
                         || def.readonly)
             }
             ClassElement::AccessorProperty(def) => {
-                def.computed && !(def.accessibility.is_some() || def.r#static || def.r#override)
+                starts_with_hazard
+                    && !(def.accessibility.is_some() || def.r#static || def.r#override)
             }
             ClassElement::TSIndexSignature(_) => true,
             _ => false,
         }
+    }
+}
+
+/// `in` or `instanceof` would continue the previous property's value as a binary operator.
+/// A string key may be printed unquoted, so it is checked by its value.
+/// See DIVERGENCES.md#string-binary-keyword-class-key
+/// An own-line block comment right after a heritage keyword keeps its line:
+/// inlined (`extends /* c */` + break), a second pass would glue the type to it.
+/// A `//` inlines (`extends // c` + break), as Prettier prints it, and stays put.
+pub fn has_own_line_block(after_keyword: &[Comment]) -> bool {
+    after_keyword.iter().any(|c| c.is_block() && c.preceded_by_newline())
+}
+
+fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
+    match key {
+        PropertyKey::StaticIdentifier(ident) => matches!(ident.name.as_str(), "in" | "instanceof"),
+        PropertyKey::StaticStringLiteral(literal) => {
+            literal.value == "in" || literal.value == "instanceof"
+        }
+        _ => false,
     }
 }
 
@@ -693,17 +721,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClassElementWithSemicolon<'a,
 
 /// Based on <https://github.com/prettier/prettier/blob/7584432401a47a26943dd7a9ca9a8e032ead7285/src/language-js/print/function.js#L160-L176>
 pub fn format_grouped_parameters_with_return_type_for_method<'a>(
-    type_parameters: Option<&AstNode<'a, TSTypeParameterDeclaration<'a>>>,
+    type_parameters: Option<AstNode<'_, 'a, TSTypeParameterDeclaration<'a>>>,
     this_param: Option<&TSThisParameter<'a>>,
-    params: &AstNode<'a, FormalParameters<'a>>,
-    return_type: Option<&AstNode<'a, TSTypeAnnotation<'a>>>,
+    params: &AstNode<'_, 'a, FormalParameters<'a>>,
+    return_type: Option<AstNode<'_, 'a, TSTypeAnnotation<'a>>>,
     f: &mut JsFormatter<'_, 'a>,
 ) {
     write!(f, type_parameters);
 
     group(&format_with(|f| {
         let format_parameters = params.memoized();
-        let format_return_type = return_type.map(FormatNodeWithoutTrailingComments).memoized();
+        let format_return_type =
+            return_type.as_ref().map(FormatNodeWithoutTrailingComments).memoized();
 
         // Inspect early, in case the `return_type` is formatted before `parameters`
         // in `should_group_function_parameters`.
@@ -712,9 +741,9 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
         let should_break_parameters = should_break_function_parameters(params);
         let should_group_parameters = should_break_parameters
             || should_group_function_parameters(
-                type_parameters.map(AsRef::as_ref),
+                type_parameters.as_ref().map(AsRef::as_ref),
                 params.parameters_count() + usize::from(this_param.is_some()),
-                return_type.map(AsRef::as_ref),
+                return_type.as_ref().map(AsRef::as_ref),
                 &format_return_type,
                 f,
             );
@@ -757,6 +786,6 @@ pub fn format_grouped_parameters_with_return_type_for_method<'a>(
 /// ```ts
 /// constructor(private id: string) {}
 /// ```
-fn should_break_function_parameters<'a>(params: &AstNode<'a, FormalParameters<'a>>) -> bool {
+fn should_break_function_parameters<'a>(params: &AstNode<'_, 'a, FormalParameters<'a>>) -> bool {
     params.parameters_count() > 1 && params.items().iter().any(|param| param.has_modifier())
 }

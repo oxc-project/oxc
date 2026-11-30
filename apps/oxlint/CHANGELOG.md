@@ -4,6 +4,212 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.96.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 1ca8aaa linter/jsdoc/require-template-description: Require descriptions for template tags (#30279) (Jonghyeon Ko)
+- f0094e6 linter: Add jest/vitest padding-around-all (#30035) (Cameron)
+- 0178451 linter: Add jest/vitest padding-around-expect-groups (#30034) (Cameron)
+- 3f85897 linter: Add jest/vitest padding-around-describe-blocks (#30033) (Cameron)
+- 56ad0d2 linter: Add jest/vitest padding-around-before-each-blocks (#30032) (Cameron)
+- 1f6bbcc linter: Add jest/vitest padding-around-before-all-blocks (#30031) (Cameron)
+- c6bf936 linter: Add jest/vitest padding-around-after-each-blocks (#30030) (Cameron)
+
+### 🐛 Bug Fixes
+
+- d3b83d8 ast/estree: Type `TSModuleDeclaration.body` as optional `TSModuleBlock` (#30511) (oxc-captain[bot])
+- ecc1e2f linter/typescript/no-unsafe-declaration-merging: Ignore class expressions and report each declaration (#30383) (Cameron)
+- 95c6d6b linter/typescript/no-non-null-asserted-optional-chain: Report direct chain assertions at the chain start (#30300) (Cameron)
+- 1aef2f4 napi/parser, linter/plugins: Deserialize statements directly onto directives in raw transfer (#30274) (Cameron)
+- bddf793 linter: Name the type-aware linter generically in its errors (#30198) (Filip Falcon)
+- abc28f1 linter/eslint/preserve-caught-error: Only report missing catch parameter when a new error is thrown (#30122) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- 4dc97cc oxlint,oxfmt: Stat config candidates before reading a directory (#30324) (Yuji Sugiura)
+- 54de365 oxlint: Probe config names before listing ancestor directories (#29952) (Cameron)
+
+### 📚 Documentation
+
+- 84542da oxlint: Remove experimental label from JavaScript and TypeScript configs (#30238) (Cameron)
+
+## [1.95.0] - 2026-11-23
+
+### 🚀 Features
+
+- a96e2bd linter/typescript/no-unsafe-class-instance-assignment: Add rule (#29982) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 18d6e27 linter: Escape file and rule names in checkstyle and junit reporters (#28962) (Zain Qureshi)
+- 4263221 agent: Implement all_rules for --rules support (#27585) (Bartok)
+- 279185a react-compiler: Ignore ESLint suppressions when hooks and memo validations are enabled (#29655) (Boshen)
+- 5d2129c oxlint: Write --init errors to stderr (#29654) (oxc-captain[bot])
+
+### ⚡ Performance
+
+- 2c4240a oxlint: Convert diagnostic offsets to positions with a line index (#29987) (Nicholas Rayburn)
+- f43a92f linter/plugins: Match selectors without allocating ancestor arrays (#29652) (Shanon Jackson)
+
+## [1.94.0] - 2026-11-16
+
+### 🚀 Features
+
+- db5bc6b linter: Output recommended flag in `--rules` JSON output (#29338) (Cam McHenry)
+- acd8814 linter/typescript/no-misused-promises: Add `flagUnions` option (#29380) (camc314)
+- fa492d6 minifier: Merge adjacent switch cases with identical bodies (#29316) (camc314)
+
+### 🐛 Bug Fixes
+
+- b31fb57 linter/eslint/no-new-wrappers: Offer wrapper rewrites as suggestions (#29494) (oxc-captain[bot])
+- 523d59b linter/eslint/no-useless-escape: Demote useless escape fixes to suggestions (#29508) (oxc-captain[bot])
+- 6da36f8 linter: Print config: validate CLI options before printing config (#29538) (Cam McHenry)
+- dda4d11 linter: Print config: reflect CLI options like `--type-aware` in the printed config (#29537) (Cam McHenry)
+- 0b643b3 linter: Print config: use resolved config instead of config builder (#29533) (Cam McHenry)
+- 09ef22f linter: Print config: preserve original rule configuration when generating rule sets (#29530) (Cam McHenry)
+- 9f465fd react-compiler: Preserve ref mutation hints (#28553) (Nash Aschenbath)
+
+### ⚡ Performance
+
+- aed0190 parser: Skip unused identifier hashes (#29168) (Boshen)
+- 0dfb188 oxlint: Build diagnostic output while linting runs (#28747) (YT)
+
+### 📚 Documentation
+
+- cdb5ac4 oxlint: Remove experimental label from `typeCheck` (#29175) (Yuji Sugiura)
+
+## [1.93.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- 6bbb92a linter: Remove unused `oxlint-disable` directives with `--fix` (#27698) (Ryan Tsao)
+- 3b35cb6 linter/disable-directives: Preserve separators and disable spans (#28921) (camc314)
+
+## [1.92.0] - 2026-11-06
+
+### 🚀 Features
+
+- b7d2c75 linter/eslint/no-redeclare: Add `ignoreDeclarationMerge` option (#28816) (Cam McHenry)
+
+### 🐛 Bug Fixes
+
+- fa66fde oxlint,oxfmt: Resolve Vite+ config root from the config file directory (#28801) (MK (fengmk2))
+- 3d3a6f4 react-compiler: Ignore callback-local reassignments (#28820) (camc314)
+- 28442f7 oxlint: Prevent --init from overwriting existing configs (#28754) (camc314)
+
+### ⚡ Performance
+
+- 74d50c1 linter: Overlap import graph batches instead of polling on a pool worker (#28323) (Dunqing)
+
+## [1.91.0] - 2026-11-02
+
+### 🚀 Features
+
+- 419c1b0 linter: Add allow and allowPattern options to react/capitalized-calls (Christian Vuerings)
+
+### 🐛 Bug Fixes
+
+- c67167e linter: Only run React Compiler rules on files with top-level components or hooks (Boshen)
+- 4c9d5aa linter: Treat Reanimated shared values as ref-like in React Compiler rules (Boshen)
+- ed7df7d ast/estree: Include comments in TS Program span (#28326) (camc314)
+- 31cbe37 linter: Make gitlab fingerprints unique per diagnostic (#28307) (camc314)
+
+### ⚡ Performance
+
+- fd68928 react-compiler: Skip passes lint does not need (Yagiz Nizipli)
+- 481b638 linter/plugins: Create AST nodes with `Object.create` instead of `__proto__` literals (#27816) (Charles Wang)
+
+## [1.90.0] - 2026-10-27
+
+### 🚀 Features
+
+- cf34678 oxlint: Export `Oxlintrc` type (#28132) (Sysix)
+- d1b00f4 linter/typescript: Implement no-unsafe-enum-assignment rule (#28117) (camc314)
+- 165c91f linter/typescript/await-thenable: Support `allowMixedPromiseArrays` option (#28116) (camc314)
+
+### 🐛 Bug Fixes
+
+- 53be530 linter: Filter by type aware rules when looking up tsgolint rule severity (#28138) (NavpreetSSidhu)
+
+## [1.89.0] - 2026-10-19
+
+### 🐛 Bug Fixes
+
+- 9a424c2 oxlint,oxfmt: Correct Node.js TypeScript support range (#27699) (camc314)
+
+## [1.88.0] - 2026-10-13
+
+### 💥 BREAKING CHANGES
+
+- 7730e14 ast: [**BREAKING**] Refactor comment attachment storage (#27512) (camc314)
+- c904b61 ast: [**BREAKING**] Add comment attachment storage (#27393) (camc314)
+
+### 🚀 Features
+
+- bde9f69 oxlint/lsp: Show config errors to LSP client (#25486) (Sysix)
+- 3c361a7 linter/unicorn/prefer-query-selector: Add `allowWithVariables` option (#27346) (Mikhail Baev)
+
+### 🐛 Bug Fixes
+
+- 2349a31 oxfmt: Follow symlinked configs in discovery (#27389) (leaysgur)
+- 6e573f9 oxlint,oxfmt: Set stderr blocking (#27363) (leaysgur)
+
+### ⚡ Performance
+
+- c5f47ed linter/plugins: Inline `firstCommentAtOrAfter` into call sites (#27539) (overlookmotel)
+- c5f9235 linter/plugins: Use shift over multiply for powers of 2 (#27536) (overlookmotel)
+
+### 📚 Documentation
+
+- 98cc2b4 linter/plugins: Improve documentation for `firstCommentAtOrAfter` (#27538) (overlookmotel)
+
+## [1.86.0] - 2026-09-28
+
+### 🚀 Features
+
+- 9d80eed linter/react/only-export-components: Support `allowCompoundComponents` (#27117) (Kuroda Kayn)
+- e05b155 linter: Add typescript/no-generated-empty-object-type (#26958) (camc314)
+
+### 🐛 Bug Fixes
+
+- 611e4ed linter/plugins: Include executing selectors in JS plugin rule timings (#27111) (overlookmotel)
+- 571cfa3 oxlint: Skip type-aware lint rules in type-check-only mode (#27076) (camc314)
+- d0b2462 oxlint: Skip undefined children in CFG walker (#27075) (camc314)
+- 5186328 parser: Handle HTML comment values (#22933) (Boshen)
+
+## [1.85.0] - 2026-09-21
+
+### 🚀 Features
+
+- 415b742 oxlint,oxfmt: Do not discover nested config in Vite+ mode (#26763) (leaysgur)
+
+## [1.84.0] - 2026-09-21
+
+### 🚀 Features
+
+- 809090c oxlint,oxfmt: Find all `vite.config.*` variants (#26755) (leaysgur)
+- a047b67 linter: Report JavaScript plugin rule timings (#26415) (Alexander Lichter)
+
+### 🐛 Bug Fixes
+
+- 927bfa4 oxlint/lsp: Align nested config handling with `configPath` semantics (#26762) (leaysgur)
+- 7811f0a parser: Preserve reparsed `await` tokens (#26619) (camc314)
+
+### 📚 Documentation
+
+- aa7de00 lsp: Document that the `run` option only applies to push mode clients (#26670) (im10furry)
+
+## [1.83.0] - 2026-09-14
+
+### 🐛 Bug Fixes
+
+- 72bc7f2 oxlint: Replace backlashes path for "no js runtime" diagnostic (#26599) (Sysix)
+
 ## [1.82.0] - 2026-09-07
 
 ### 🚀 Features

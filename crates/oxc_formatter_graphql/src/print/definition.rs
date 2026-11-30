@@ -1,7 +1,6 @@
 //! Document-level definition printers: operations, fragments, and the type system.
 
 use oxc_formatter_core::{
-    Buffer,
     builders::{
         block_indent, group, hard_line_break, if_group_breaks, if_group_fits_on_line, indent,
         soft_line_break_or_space, space, text,
@@ -21,7 +20,7 @@ use super::{
     common::DirectivesStyle,
     flush_trailing_before_literal, flush_trailing_before_literal_break, format_with, selection,
     span::{Spanned, close_delim_start, to_span},
-    write_sequence,
+    verbatim, write_sequence,
 };
 
 pub(super) fn write_definition<'a>(
@@ -44,7 +43,7 @@ pub(super) fn write_definition<'a>(
         Definition::ObjectType(d) => write_object_like(
             d.description.as_deref(),
             false,
-            "type",
+            "type ",
             &d.name,
             d.implements.as_ref(),
             &d.directives,
@@ -54,7 +53,7 @@ pub(super) fn write_definition<'a>(
         Definition::ObjectTypeExtension(d) => write_object_like(
             None,
             true,
-            "type",
+            "type ",
             &d.name,
             d.implements.as_ref(),
             &d.directives,
@@ -64,7 +63,7 @@ pub(super) fn write_definition<'a>(
         Definition::InterfaceType(d) => write_object_like(
             d.description.as_deref(),
             false,
-            "interface",
+            "interface ",
             &d.name,
             d.implements.as_ref(),
             &d.directives,
@@ -74,7 +73,7 @@ pub(super) fn write_definition<'a>(
         Definition::InterfaceTypeExtension(d) => write_object_like(
             None,
             true,
-            "interface",
+            "interface ",
             &d.name,
             d.implements.as_ref(),
             &d.directives,
@@ -314,7 +313,7 @@ fn write_braced_body<'a, T, F>(
     F: Fn(usize, &mut GraphqlFormatter<'_, 'a>),
 {
     // `{ # c`: the comment leads the first item (own line), as after every opener
-    // (DIVERGENCES.md "fields-block-opener-comment": Prettier keeps it on the `{` line here).
+    // (DIVERGENCES.md#fields-block-opener-comment: Prettier keeps it on the `{` line here).
     let body = format_with(|f: &mut GraphqlFormatter<'_, 'a>| {
         let last_end = write_sequence(f, items, SeparatorKind::Hard, true, &write_item);
         if let Some(last_end) = last_end {
@@ -355,7 +354,7 @@ fn write_object_like<'a>(
     if extend {
         write!(f, "extend ");
     }
-    write!(f, [keyword, space()]);
+    write!(f, keyword);
     common::write_name(name, f);
     common::write_implements_interfaces(implements, f);
     common::write_directives(directives, DirectivesStyle::Attached, f);
@@ -476,15 +475,14 @@ fn write_union_like<'a>(
 
 fn write_field_definition<'a>(field: &'a FieldDefinition<'a>, f: &mut GraphqlFormatter<'_, 'a>) {
     common::write_description(field.description.as_deref(), f);
-    common::write_name(&field.name, f);
-    write_arguments_definition(field.arguments.as_ref(), f);
-    // The `:` has no node; scan from the `)` (or the name without arguments)
-    let colon_from =
-        field.arguments.as_ref().map_or(to_span(field.name.span).end, |a| to_span(a.span).end);
-    flush_trailing_before_literal(colon_from, f);
-    write!(f, ": ");
-    if let Some(ty) = field.ty.as_ref() {
-        common::write_type(ty, f);
+    let ty = field.ty.as_ref();
+    // The `:` has no node; it follows the `)` (or the name without arguments)
+    if let Some(arguments) = field.arguments.as_ref() {
+        common::write_name(&field.name, f);
+        write_arguments_definition(Some(arguments), f);
+        verbatim::write_colon_pair(verbatim::Written(to_span(arguments.span).end), ty, f);
+    } else {
+        verbatim::write_colon_pair(&field.name, ty, f);
     }
     common::write_directives(&field.directives, DirectivesStyle::Attached, f);
 }

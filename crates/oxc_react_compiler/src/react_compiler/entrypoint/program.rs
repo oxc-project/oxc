@@ -187,7 +187,7 @@ fn find_directives_dynamic_gating<'a>(
 /// `^use memo if\(([^\)]*)\)$`: the condition may not contain `)` and the
 /// directive must end at the closing paren.
 fn parse_dynamic_gating_directive(value: &str) -> Option<&str> {
-    let condition = value.strip_prefix("use memo if(")?.strip_suffix(')')?;
+    let condition = value.strip_circumfix("use memo if(", ')')?;
     if condition.contains(')') {
         return None;
     }
@@ -618,18 +618,12 @@ fn calls_hooks_or_creates_jsx_in_expr(expr: &Expression) -> bool {
             // Object methods (`{ foo() {} }`, getters/setters): Babel modeled these
             // as `ObjectMethod` and traversed their body statements. Regular
             // properties traverse their value (nested functions are skipped).
-            ObjectPropertyKind::ObjectProperty(p) => {
-                if p.method || matches!(p.kind, PropertyKind::Get | PropertyKind::Set) {
-                    if let Expression::FunctionExpression(func) = &p.value
-                        && let Some(body) = &func.body
-                    {
-                        return calls_hooks_or_creates_jsx_in_stmts(&body.statements);
-                    }
-                    false
-                } else {
-                    calls_hooks_or_creates_jsx_in_expr(&p.value)
-                }
-            }
+            ObjectPropertyKind::MethodProperty(p) => p
+                .value
+                .body
+                .as_ref()
+                .is_some_and(|body| calls_hooks_or_creates_jsx_in_stmts(&body.statements)),
+            ObjectPropertyKind::ObjectProperty(p) => calls_hooks_or_creates_jsx_in_expr(&p.value),
         }),
         Expression::ParenthesizedExpression(paren) => {
             calls_hooks_or_creates_jsx_in_expr(&paren.expression)
@@ -810,7 +804,7 @@ fn is_valid_props_annotation(type_annotation: Option<&TSTypeAnnotation>) -> bool
 /// the flat params list; in oxc the rest lives in `params.rest`. So the logical
 /// param count is `items.len() + rest.is_some()`.
 fn is_valid_component_params(params: &FormalParameters) -> bool {
-    let logical_len = params.items.len() + usize::from(params.rest.is_some());
+    let logical_len = params.parameters_count();
     if logical_len == 0 {
         return true;
     }
@@ -1107,7 +1101,7 @@ fn outlined_compile_source<'b, 'a>(
         fn_scope_id: function.scope_id.get().expect("outlined function should have a scope"),
         fn_type,
         fn_node: FunctionNode::Function(function),
-        body_directives: function.body.as_deref().map(body_directive_values).unwrap_or_default(),
+        body_directives: function.body.as_deref().map_or_default(body_directive_values),
     }
 }
 
@@ -1319,9 +1313,11 @@ fn process_fn<'a, const EMIT: bool>(
 fn body_directive_values<'a>(body: &FunctionBody<'a>) -> Vec<BodyDirective<'a>> {
     body.directives
         .iter()
-        .map(|directive| BodyDirective {
-            value: directive.expression.value,
-            span: directive.expression.span,
+        .filter_map(|directive| {
+            directive.expression.value.as_str().map(|value| BodyDirective {
+                value: Str::from(value),
+                span: directive.expression.span,
+            })
         })
         .collect()
 }
@@ -1524,7 +1520,7 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
             BindingPattern::BindingIdentifier(_) => {}
             BindingPattern::ObjectPattern(object) => {
                 for property in &object.properties {
-                    if property.computed {
+                    if property.key.is_computed() {
                         self.walk_property_key(&property.key);
                     }
                     self.walk_binding_pattern(&property.value);
@@ -1978,26 +1974,26 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
         match prop {
             ObjectPropertyKind::SpreadProperty(s) => self.walk_expression(&s.argument),
             ObjectPropertyKind::ObjectProperty(p) => {
-                if p.computed {
+                if p.key.is_computed() {
                     self.walk_property_key(&p.key);
                 }
-                // Object methods (`{ foo() {} }`, getters/setters): Babel modeled
-                // these as `ObjectMethod` and walked the body without queuing the
-                // method itself; the body is the value FunctionExpression's body.
-                let is_method = p.method || matches!(p.kind, PropertyKind::Get | PropertyKind::Set);
-                if is_method {
-                    if let Expression::FunctionExpression(func) = &p.value {
-                        let pushed = self.try_push_scope(func.scope_id.get());
-                        self.walk_formal_parameters(&func.params);
-                        if let Some(body) = &func.body {
-                            self.walk_function_body_block(body);
-                        }
-                        if pushed {
-                            self.scope_stack.pop();
-                        }
-                    }
-                } else {
-                    self.walk_expression(&p.value);
+                self.walk_expression(&p.value);
+            }
+            // Object methods (`{ foo() {} }`, getters/setters): Babel modeled
+            // these as `ObjectMethod` and walked the body without queuing the
+            // method itself.
+            ObjectPropertyKind::MethodProperty(p) => {
+                if p.key.is_computed() {
+                    self.walk_property_key(&p.key);
+                }
+                let func = &p.value;
+                let pushed = self.try_push_scope(func.scope_id.get());
+                self.walk_formal_parameters(&func.params);
+                if let Some(body) = &func.body {
+                    self.walk_function_body_block(body);
+                }
+                if pushed {
+                    self.scope_stack.pop();
                 }
             }
         }
@@ -2063,24 +2059,22 @@ fn find_functions_to_compile<'b, 'ast>(
 // -----------------------------------------------------------------------
 
 /// Cheap, sound pre-check for [`find_functions_to_compile`]: `false` means the
-/// discovery walk cannot queue anything, so the compile is a no-op. Built from
-/// data `Semantic` already computed instead of walking the AST, and delegating
-/// all judgment to discovery's own helpers:
+/// discovery walk cannot queue anything, so the compile is a no-op.
 ///
-/// - every discoverable function creates a function scope, so the node behind
-///   each function scope is run through [`try_make_compile_source`] with the
-///   name discovery would infer — own id for declarations, the directly
-///   enclosing `const Foo = ...` declarator for expressions/arrows, the only
-///   name sources discovery uses outside forwardRef/memo. This covers the
-///   named and directive-opt-in selection paths, nested functions included;
-/// - the forwardRef/memo path needs an identifier named `memo`, `forwardRef`,
-///   or `React` in callee position of a call [`get_callee_name_if_react_api`]
-///   recognizes, so checking the reference shapes of those three names —
-///   bindings and unresolved globals — covers wrapped anonymous functions.
+/// `precise` (compile/emit) runs each function through [`try_make_compile_source`]
+/// so files like `react.development.js` — hook *implementations*, not callers —
+/// do not pay a discovery walk that queues nothing. Lint uses a name-only
+/// over-approximation: a PascalCase / `useX` name or a non-empty directive list
+/// is enough; the JSX/hook body scan is left to discovery.
+///
+/// The forwardRef/memo path needs an identifier named `memo`, `forwardRef`,
+/// or `React` in callee position of a call [`get_callee_name_if_react_api`]
+/// recognizes, so checking the reference shapes of those three names —
+/// bindings and unresolved globals — covers wrapped anonymous functions.
 ///
 /// Over-approximation is fine (the walk then finds an empty queue); a missed
 /// witness is not, since a skipped file is never compiled.
-fn may_have_functions_to_compile(semantic: &Semantic, opts: &PluginOptions) -> bool {
+fn may_have_functions_to_compile(semantic: &Semantic, opts: &PluginOptions, precise: bool) -> bool {
     // 'all' mode compiles every top-level function; always walk.
     if opts.compilation_mode == CompilationMode::All {
         return true;
@@ -2102,9 +2096,7 @@ fn may_have_functions_to_compile(semantic: &Semantic, opts: &PluginOptions) -> b
         }
     }
 
-    // Named components/hooks and directive opt-ins: run the node behind every
-    // function scope through discovery's candidate constructor. parent_callee
-    // is None — wrapper-selected functions are witnessed by reference shapes.
+    // Named components/hooks and directive opt-ins.
     let mut discarded = FxHashSet::default();
     for scope_id in scoping.scope_descendants_from_root() {
         if !scoping.scope_flags(scope_id).is_function() {
@@ -2122,7 +2114,6 @@ fn may_have_functions_to_compile(semantic: &Semantic, opts: &PluginOptions) -> b
                         (declarator_name_for(nodes, node.id()), OriginalFnKind::FunctionExpression)
                     }
                 };
-                // A nameless function without directives can never classify.
                 if name.is_none()
                     && func.body.as_ref().is_none_or(|body| body.directives.is_empty())
                 {
@@ -2141,8 +2132,21 @@ fn may_have_functions_to_compile(semantic: &Semantic, opts: &PluginOptions) -> b
             }
             _ => continue,
         };
-        if try_make_compile_source(fn_node, name, original_kind, None, opts, &mut discarded)
-            .is_some()
+        if precise {
+            if try_make_compile_source(fn_node, name, original_kind, None, opts, &mut discarded)
+                .is_some()
+            {
+                return true;
+            }
+        } else if name.is_some_and(|n| is_hook_name(n) || is_component_name(n))
+            || match fn_node {
+                FunctionNode::Function(func) => {
+                    func.body.as_ref().is_some_and(|body| !body.directives.is_empty())
+                }
+                FunctionNode::Arrow(arrow) => {
+                    arrow.get_function_body().is_some_and(|body| !body.directives.is_empty())
+                }
+            }
         {
             return true;
         }
@@ -2232,6 +2236,7 @@ struct OxcReplacement<'a> {
     original_kind: OriginalFnKind,
     codegen_fn: CodegenFunction<'a>,
     gating: Option<GatingConfig>,
+    referenced_before_declaration: bool,
 }
 
 /// The owned output of a [`compile`](crate::compile) that produced changes:
@@ -2254,7 +2259,7 @@ impl<'a> CompileOutput<'a> {
     pub fn transform(self, program: &mut Program<'a>) {
         let CompileOutput { replacements, mut context } = self;
         let ast = AstBuilder::new(context.allocator());
-        ox_transform_program(&ast, program, &replacements, &mut context);
+        ox_transform_program(&ast, program, replacements, &mut context);
         // Diagnostics were extracted at the end of compilation; nothing in the
         // transform phase may add more.
         debug_assert!(context.diagnostics.is_empty());
@@ -2308,21 +2313,21 @@ fn copy_param_ts_metadata<'a>(
 /// declaration vs expression. Mirrors the Babel `ReplaceFnVisitor` field copy.
 fn ox_build_function<'a>(
     ast: &AstBuilder<'a>,
-    codegen: &CodegenFunction<'a>,
+    codegen: CodegenFunction<'a>,
     fn_type: FunctionType,
 ) -> ArenaBox<'a, Function<'a>> {
     Function::boxed(
         codegen.span.unwrap_or_default(),
         fn_type,
-        codegen.id.clone_in_with_semantic_ids(ast.allocator()),
+        codegen.id,
         codegen.generator,
         codegen.is_async,
         false,
         None,
         None,
-        codegen.params.clone_in_with_semantic_ids(ast.allocator()),
+        codegen.params,
         None,
-        Some(codegen.body.clone_in_with_semantic_ids(ast.allocator())),
+        Some(codegen.body),
         ast,
     )
 }
@@ -2331,7 +2336,7 @@ fn ox_build_function<'a>(
 /// kind (arrow vs function expression). Mirrors `build_compiled_expression_matching_kind`.
 fn ox_build_compiled_expression<'a>(
     ast: &AstBuilder<'a>,
-    codegen: &CodegenFunction<'a>,
+    codegen: CodegenFunction<'a>,
     original_kind: OriginalFnKind,
 ) -> Expression<'a> {
     match original_kind {
@@ -2339,11 +2344,9 @@ fn ox_build_compiled_expression<'a>(
             codegen.span.unwrap_or_default(),
             codegen.is_async,
             None,
-            codegen.params.clone_in_with_semantic_ids(ast.allocator()),
+            codegen.params,
             None,
-            ArrowFunctionBody::FunctionBody(
-                codegen.body.clone_in_with_semantic_ids(ast.allocator()),
-            ),
+            ArrowFunctionBody::FunctionBody(codegen.body),
             ast,
         ),
         _ => Expression::FunctionExpression(ox_build_function(
@@ -2360,14 +2363,14 @@ fn ox_build_compiled_expression<'a>(
 fn ox_replace_function<'a>(
     ast: &AstBuilder<'a>,
     func: &mut Function<'a>,
-    codegen: &CodegenFunction<'a>,
+    codegen: CodegenFunction<'a>,
 ) {
     // When the compiled function does not initialize a memo cache, the body is
     // left essentially intact, so the original TS signature (type parameters,
     // `this` parameter, return type, and per-parameter type annotations) is
     // preserved. Functions that memoize drop these types, mirroring Babel.
     let keep_types = codegen.memo_slots_used == 0;
-    let mut params = codegen.params.clone_in_with_semantic_ids(ast.allocator());
+    let mut params = codegen.params;
     if keep_types {
         copy_param_ts_metadata(ast.allocator(), &mut params, &func.params);
     } else {
@@ -2376,12 +2379,12 @@ fn ox_replace_function<'a>(
         func.this_param = None;
     }
     let source_id_span = func.id.as_ref().map(|id| id.span);
-    func.id = codegen.id.clone_in_with_semantic_ids(ast.allocator());
+    func.id = codegen.id;
     if let (Some(id), Some(span)) = (&mut func.id, source_id_span) {
         id.span = span;
     }
     func.params = params;
-    func.body = Some(codegen.body.clone_in_with_semantic_ids(ast.allocator()));
+    func.body = Some(codegen.body);
     func.generator = codegen.generator;
     func.r#async = codegen.is_async;
     func.declare = false;
@@ -2393,10 +2396,10 @@ fn ox_replace_function<'a>(
 fn ox_replace_arrow<'a>(
     ast: &AstBuilder<'a>,
     arrow: &mut ArrowFunctionExpression<'a>,
-    codegen: &CodegenFunction<'a>,
+    codegen: CodegenFunction<'a>,
 ) {
     let keep_types = codegen.memo_slots_used == 0;
-    let mut params = codegen.params.clone_in_with_semantic_ids(ast.allocator());
+    let mut params = codegen.params;
     if keep_types {
         copy_param_ts_metadata(ast.allocator(), &mut params, &arrow.params);
     } else {
@@ -2404,8 +2407,7 @@ fn ox_replace_arrow<'a>(
         arrow.return_type = None;
     }
     arrow.params = params;
-    arrow.body =
-        ArrowFunctionBody::FunctionBody(codegen.body.clone_in_with_semantic_ids(ast.allocator()));
+    arrow.body = ArrowFunctionBody::FunctionBody(codegen.body);
     arrow.r#async = codegen.is_async;
 }
 
@@ -2458,7 +2460,7 @@ enum OxcVisitMode<'a, 'b> {
         /// Compiled replacement for each original function, keyed by the function's
         /// `scope_id` cell. Codegen-built nodes carry no cells, so they are never
         /// matched.
-        replacements: FxHashMap<ScopeId, &'b CodegenFunction<'a>>,
+        replacements: FxHashMap<ScopeId, CodegenFunction<'a>>,
         /// Replacements not yet applied; the walk stops once it reaches zero.
         remaining: usize,
     },
@@ -2486,6 +2488,7 @@ enum OxcVisitMode<'a, 'b> {
         /// Declarations to insert; drained on insertion, so leftovers mean
         /// the original statement was not found.
         decls: Vec<Statement<'a>>,
+        before: bool,
     },
 }
 
@@ -2579,7 +2582,7 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
                     return;
                 }
                 if let Some(scope_id) = func.scope_id.get()
-                    && let Some(&codegen) = replacements.get(&scope_id)
+                    && let Some(codegen) = replacements.remove(&scope_id)
                 {
                     ox_replace_function(ast, func, codegen);
                     *remaining -= 1;
@@ -2628,7 +2631,7 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
                     return;
                 }
                 if let Some(scope_id) = arrow.scope_id.get()
-                    && let Some(&codegen) = replacements.get(&scope_id)
+                    && let Some(codegen) = replacements.remove(&scope_id)
                 {
                     ox_replace_arrow(ast, arrow, codegen);
                     *remaining -= 1;
@@ -2659,12 +2662,16 @@ impl<'a> oxc_ast_visit::VisitMut<'a> for OxcVisitor<'a, '_> {
     }
 
     fn visit_statements(&mut self, stmts: &mut ArenaVec<'a, Statement<'a>>) {
-        if let OxcVisitMode::InsertOutlinedAfter { scope_id, decls } = &mut self.mode {
+        if let OxcVisitMode::InsertOutlinedAfter { scope_id, decls, before } = &mut self.mode {
             if decls.is_empty() {
                 return;
             }
             let scope_id = *scope_id;
             if let Some(idx) = stmts.iter().position(|s| ox_declares_fn_with_scope(s, scope_id)) {
+                if *before {
+                    stmts.splice(idx..idx, std::mem::take(decls));
+                    return;
+                }
                 // Babel inserts each outlined function via `originalFn.insertAfter(...)`,
                 // anchored at the same original node, so repeated insertions reverse the
                 // emitted order. Insert each at `idx + 1` to reproduce that.
@@ -2761,12 +2768,17 @@ fn ox_gating_call<'a>(ast: &AstBuilder<'a>, callee_name: &str) -> Expression<'a>
 fn ox_apply_gated_conditional<'a>(
     ast: &AstBuilder<'a>,
     program: &mut Program<'a>,
-    replacement: &OxcReplacement<'a>,
-    gating_config: &GatingConfig,
-    context: &mut ProgramContext,
+    replacement: OxcReplacement<'a>,
+    context: &mut ProgramContext<'a>,
 ) {
-    let scope_id = replacement.fn_scope_id;
-
+    let OxcReplacement {
+        fn_scope_id: scope_id,
+        original_kind,
+        codegen_fn,
+        gating,
+        referenced_before_declaration,
+    } = replacement;
+    let gating_config = gating.unwrap();
     let gating_import = context.add_import_specifier(
         &gating_config.source,
         &gating_config.import_specifier_name,
@@ -2781,8 +2793,20 @@ fn ox_apply_gated_conditional<'a>(
         None => return,
     };
 
-    let compiled_expr =
-        ox_build_compiled_expression(ast, &replacement.codegen_fn, replacement.original_kind);
+    let compiled_expr = ox_build_compiled_expression(ast, codegen_fn, original_kind);
+
+    if referenced_before_declaration {
+        ox_apply_hoisted_gating(
+            ast,
+            program,
+            scope_id,
+            original_expr,
+            compiled_expr,
+            &gating_import.name,
+            context,
+        );
+        return;
+    }
 
     // gating() ? compiled : original
     let gating_expression = Expression::new_conditional_expression(
@@ -2801,6 +2825,117 @@ fn ox_apply_gated_conditional<'a>(
             export_default_name: None,
             done: false,
         },
+    };
+    oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
+}
+
+/// Preserve a hoisted declaration when gating a function referenced earlier.
+/// Mirrors upstream `insertAdditionalFunctionDeclaration` in Gating.ts.
+fn ox_apply_hoisted_gating<'a>(
+    ast: &AstBuilder<'a>,
+    program: &mut Program<'a>,
+    scope_id: ScopeId,
+    original: Expression<'a>,
+    compiled: Expression<'a>,
+    gate: &str,
+    context: &mut ProgramContext<'a>,
+) {
+    let (
+        Expression::FunctionExpression(mut original),
+        Expression::FunctionExpression(mut compiled),
+    ) = (original, compiled)
+    else {
+        unreachable!()
+    };
+    let id = original.id.as_ref().unwrap().clone_in(ast.allocator());
+    let condition = context.new_uid(&format!("{gate}_result"));
+    let unoptimized = context.new_uid(&format!("{}_unoptimized", id.name));
+    let optimized = context.new_uid(&format!("{}_optimized", id.name));
+    original.id.as_mut().unwrap().name = unoptimized;
+    compiled.id.as_mut().unwrap().name = optimized;
+    original.r#type = FunctionType::FunctionDeclaration;
+    compiled.r#type = FunctionType::FunctionDeclaration;
+
+    let mut params = original.params.clone_in(ast.allocator());
+    for (index, parameter) in params.items.iter_mut().enumerate() {
+        parameter.pattern =
+            BindingPattern::new_binding_identifier(SPAN, ox_atom(ast, &format!("arg{index}")), ast);
+        parameter.initializer = None;
+        parameter.type_annotation = None;
+    }
+    let rest_index = params.items.len();
+    if let Some(rest) = &mut params.rest {
+        rest.rest.argument = BindingPattern::new_binding_identifier(
+            SPAN,
+            ox_atom(ast, &format!("arg{rest_index}")),
+            ast,
+        );
+        rest.type_annotation = None;
+    }
+    let call = |callee: Ident<'a>| {
+        let mut args = ArenaVec::new_in(ast);
+        for parameter in &params.items {
+            let BindingPattern::BindingIdentifier(binding) = &parameter.pattern else {
+                unreachable!()
+            };
+            args.push(Argument::from(Expression::new_identifier(SPAN, binding.name, ast)));
+        }
+        if let Some(rest) = &params.rest {
+            let BindingPattern::BindingIdentifier(binding) = &rest.rest.argument else {
+                unreachable!()
+            };
+            args.push(Argument::new_spread_element(
+                SPAN,
+                Expression::new_identifier(SPAN, binding.name, ast),
+                ast,
+            ));
+        }
+        Expression::new_call_expression(
+            SPAN,
+            Expression::new_identifier(SPAN, callee, ast),
+            None,
+            args,
+            false,
+            ast,
+        )
+    };
+    let body = FunctionBody::boxed(
+        SPAN,
+        [],
+        [
+            Statement::new_if_statement(
+                SPAN,
+                Expression::new_identifier(SPAN, condition, ast),
+                Statement::new_return_statement(SPAN, Some(call(optimized)), ast),
+                None,
+                ast,
+            ),
+            Statement::new_return_statement(SPAN, Some(call(unoptimized)), ast),
+        ],
+        ast,
+    );
+    let wrapper = CodegenFunction {
+        span: Some(original.span),
+        id: Some(id),
+        params,
+        body,
+        generator: false,
+        is_async: false,
+        memo_slots_used: 1,
+        outlined: Vec::new(),
+    };
+    let replacements = FxHashMap::from_iter([(scope_id, wrapper)]);
+    let mut visitor =
+        OxcVisitor { ast, mode: OxcVisitMode::ReplaceFns { replacements, remaining: 1 } };
+    oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
+    let decls = vec![
+        Statement::FunctionDeclaration(compiled),
+        ox_build_gated_const_decl(ast, &ox_gating_call(ast, gate), condition.as_str(), SPAN, SPAN),
+        Statement::FunctionDeclaration(original),
+    ];
+    let mut visitor = OxcVisitor {
+        ast,
+        mode: OxcVisitMode::InsertOutlinedAfter { scope_id, decls, before: true },
     };
     oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
 }
@@ -2832,8 +2967,8 @@ fn ox_clone_original_fn_as_expression<'a>(
 fn ox_transform_program<'a>(
     ast: &AstBuilder<'a>,
     program: &mut Program<'a>,
-    replacements: &[OxcReplacement<'a>],
-    context: &mut ProgramContext,
+    replacements: Vec<OxcReplacement<'a>>,
+    context: &mut ProgramContext<'a>,
 ) {
     // Anchor generated top-level imports immediately before the first source
     // statement. Keep the span empty so the imports remain unmapped. The
@@ -2852,33 +2987,22 @@ fn ox_transform_program<'a>(
     //     original function (Babel `insertAfter`), however deeply nested it is.
     //   - (Arrow)FunctionExpression originals: appended at the end of the program
     //     body (Babel `pushContainer('body', ...)`), since inserting as a sibling
-    //     would corrupt the parent expression. For a nested original this can hoist
-    //     the outlined function past bindings it references — upstream has the same
-    //     behavior, so we reproduce it rather than diverge.
+    //     would corrupt the parent expression. Candidates whose HIR references
+    //     an outer lexical binding are kept inline for these roots, so this
+    //     placement cannot hoist them past the binding they reference.
     let mut appended_outlined_decls: Vec<Statement<'a>> = Vec::new();
+    let needs_memo_import = replacements.iter().any(|r| codegen_uses_memo_cache(&r.codegen_fn));
 
-    // Substitute every non-gated compiled function into its original in a single
-    // program walk, each matched by its `scope_id` cell. In-place edits do not
-    // change `program.body`, so the outlined-decl insertion and gating below
-    // (which do restructure it) are unaffected by running first. Gated functions
-    // are replaced by a conditional in the loop below, not edited in place.
-    let replace_map: FxHashMap<ScopeId, &CodegenFunction<'a>> = replacements
-        .iter()
-        .filter(|r| r.gating.is_none())
-        .map(|r| (r.fn_scope_id, &r.codegen_fn))
-        .collect();
-    if !replace_map.is_empty() {
-        let mode =
-            OxcVisitMode::ReplaceFns { remaining: replace_map.len(), replacements: replace_map };
-        let mut visitor = OxcVisitor { ast, mode };
-        oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
-    }
+    let mut replace_map: FxHashMap<ScopeId, CodegenFunction<'a>> = FxHashMap::default();
+    let mut gated_replacements = Vec::new();
 
-    for replacement in replacements {
+    for mut replacement in replacements {
+        let scope_id = replacement.fn_scope_id;
+        let original_kind = replacement.original_kind;
         let mut sibling_outlined_decls: Vec<Statement<'a>> = Vec::new();
-        let insert_as_sibling = replacement.original_kind == OriginalFnKind::FunctionDeclaration;
-        for outlined in &replacement.codegen_fn.outlined {
-            let func = ox_build_function(ast, &outlined.func, FunctionType::FunctionDeclaration);
+        let insert_as_sibling = original_kind == OriginalFnKind::FunctionDeclaration;
+        for outlined in std::mem::take(&mut replacement.codegen_fn.outlined) {
+            let func = ox_build_function(ast, outlined.func, FunctionType::FunctionDeclaration);
             let stmt = Statement::FunctionDeclaration(func);
             if insert_as_sibling {
                 sibling_outlined_decls.push(stmt);
@@ -2887,17 +3011,33 @@ fn ox_transform_program<'a>(
             }
         }
 
-        // Insert outlined declarations before applying gating: upstream inserts
-        // them during the compile-queue loop, before any original is replaced,
-        // so they anchor to the original statement — gating rewrites it into a
-        // `const`, which no longer matches the function's scope.
+        // Insert outlined declarations while the original function and its scope id
+        // are still present in the program.
         if !sibling_outlined_decls.is_empty() {
-            ox_insert_outlined_after(ast, program, replacement.fn_scope_id, sibling_outlined_decls);
+            ox_insert_outlined_after(ast, program, scope_id, sibling_outlined_decls);
         }
 
-        if let Some(ref gating_config) = replacement.gating {
-            ox_apply_gated_conditional(ast, program, replacement, gating_config, context);
+        if replacement.gating.is_some() {
+            gated_replacements.push(replacement);
+        } else {
+            replace_map.insert(scope_id, replacement.codegen_fn);
         }
+    }
+
+    // Substitute every non-gated compiled function into its original in a single
+    // program walk, each matched by its `scope_id` cell. In-place edits do not
+    // change `program.body`, so the outlined-decl insertion and gating below
+    // (which do restructure it) are unaffected by running first. Gated functions
+    // are replaced by a conditional in the loop below, not edited in place.
+    if !replace_map.is_empty() {
+        let mode =
+            OxcVisitMode::ReplaceFns { remaining: replace_map.len(), replacements: replace_map };
+        let mut visitor = OxcVisitor { ast, mode };
+        oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
+    }
+
+    for replacement in gated_replacements {
+        ox_apply_gated_conditional(ast, program, replacement, context);
     }
 
     // Append outlined function declarations (from expression-parented originals) at
@@ -2905,7 +3045,7 @@ fn ox_transform_program<'a>(
     program.body.extend(appended_outlined_decls);
 
     // Register the memo cache import; codegen emitted its pre-reserved local name.
-    if replacements.iter().any(|r| codegen_uses_memo_cache(&r.codegen_fn)) {
+    if needs_memo_import {
         context.add_memo_cache_import();
     }
 
@@ -2936,7 +3076,7 @@ fn ox_insert_outlined_after<'a>(
 ) {
     let mut visitor = OxcVisitor {
         ast,
-        mode: OxcVisitMode::InsertOutlinedAfter { scope_id, decls: outlined_decls },
+        mode: OxcVisitMode::InsertOutlinedAfter { scope_id, decls: outlined_decls, before: false },
     };
     oxc_ast_visit::VisitMut::visit_program(&mut visitor, program);
     let OxcVisitMode::InsertOutlinedAfter { decls, .. } = visitor.mode else { unreachable!() };
@@ -2982,8 +3122,9 @@ fn ox_add_imports_to_program<'a>(
     for (idx, stmt) in program.body.iter().enumerate() {
         if let Statement::ImportDeclaration(import) = stmt
             && ox_is_non_namespaced_import(import)
+            && let Some(source) = import.source.value.as_str()
         {
-            existing_import_indices.entry(import.source.value.as_str()).or_insert(idx);
+            existing_import_indices.entry(source).or_insert(idx);
         }
     }
 
@@ -3038,7 +3179,7 @@ fn ox_add_imports_to_program<'a>(
                     ox_atom(ast, &spec.name),
                     ast,
                 );
-                props.push(BindingProperty::new(import_span, key, value, false, false, ast));
+                props.push(BindingProperty::new(import_span, key, value, false, ast));
             }
             let object_pattern = BindingPattern::new_object_pattern(import_span, props, None, ast);
             let require_call = Expression::new_call_expression(
@@ -3126,7 +3267,7 @@ pub fn compile_program<'a, const EMIT: bool>(
     // Find all functions to compile. An empty queue means no work, so return
     // before all the setup below, which only compilation needs. The pre-check
     // decides emptiness from semantic data without walking the AST.
-    if !may_have_functions_to_compile(semantic, &options) {
+    if !may_have_functions_to_compile(semantic, &options, EMIT) {
         return CompileResult::Success { output: None, diagnostics: Diagnostics::new() };
     }
     let queue = find_functions_to_compile(program, &options);
@@ -3137,27 +3278,32 @@ pub fn compile_program<'a, const EMIT: bool>(
     // Compute output mode once, up front
     let output_mode = CompilerOutputMode::from_opts(&options);
 
-    // Match babel-plugin-react-compiler 1.0.0: ESLint suppressions are an explicit
-    // function-level opt-out, independent of the compiler's internal validations.
-    let suppressions = if let Some(eslint_rules) = options.eslint_suppression_rules.as_deref() {
-        find_program_suppressions(
-            &program.comments,
-            program.source_text,
-            eslint_rules,
-            options.flow_suppressions,
-        )
+    // Don't check for ESLint suppressions if both validations are enabled: the
+    // compiler then validates what the suppressed React rules would have.
+    // Ported from upstream `main`: `compiler/crates/react_compiler/src/entrypoint/program.rs`
+    // (react@03e775554a, #36173), which ports `Entrypoint/Program.ts` from
+    // react@fca172e3f3 (#35184, "Ignore ESLint suppressions when ValidateMemoDeps enabled").
+    let validate_exhaustive = options.environment.validate_exhaustive_memoization_dependencies;
+    let validate_hooks = options.environment.validate_hooks_usage;
+    let comments = &program.comments;
+    let source_text = program.source_text;
+    let flow_suppressions = options.flow_suppressions;
+    let suppressions = if validate_exhaustive && validate_hooks {
+        find_program_suppressions::<&str>(comments, source_text, &[], flow_suppressions)
+    } else if let Some(eslint_rules) = options.eslint_suppression_rules.as_deref() {
+        find_program_suppressions(comments, source_text, eslint_rules, flow_suppressions)
     } else {
         find_program_suppressions(
-            &program.comments,
-            program.source_text,
+            comments,
+            source_text,
             DEFAULT_ESLINT_SUPPRESSIONS,
-            options.flow_suppressions,
+            flow_suppressions,
         )
     };
 
     // Check for module-scope opt-out directive
     let has_module_scope_opt_out = find_directive_disabling_memoization(
-        program.directives.iter().map(|d| d.expression.value.as_str()),
+        program.directives.iter().filter_map(|d| d.expression.value.as_str()),
         options.custom_opt_out_directives.as_deref(),
     )
     .is_some();
@@ -3176,10 +3322,10 @@ pub fn compile_program<'a, const EMIT: bool>(
     let ast = AstBuilder::new(allocator);
     let scope = ScopeResolver::new(semantic, allocator);
 
-    // Initialize known referenced names from scope bindings for UID collision detection
-    context.init_from_scope(&scope);
-
     if EMIT {
+        // Seed UID collision detection with every binding in the file. Lint
+        // does not generate identifiers, so skip the walk.
+        context.init_from_scope(&scope);
         // Pre-register instrumentation imports to get stable local names.
         // These are needed before compilation so codegen can use the correct names.
         let (instrument_fn_name, instrument_gating_name) = if let Some(ref instrument_config) =
@@ -3296,6 +3442,13 @@ pub fn compile_program<'a, const EMIT: bool>(
                 original_kind: cf.source.original_kind,
                 codegen_fn: cf.codegen_fn,
                 gating,
+                referenced_before_declaration: matches!(&cf.source.fn_node,
+                    FunctionNode::Function(function) if function.is_function_declaration()
+                    && function.id.as_ref().and_then(|id| id.symbol_id.get()).is_some_and(|symbol| {
+                        semantic.scoping().get_resolved_references(symbol).any(|reference| {
+                            semantic.nodes().get_node(reference.node_id()).kind().span().start < function.span.start
+                        })
+                    })),
             }
         })
         .collect();

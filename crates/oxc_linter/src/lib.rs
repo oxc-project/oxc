@@ -6,27 +6,40 @@
 // Rule::from_configuration returns Result but documenting errors is not useful here.
 #![expect(clippy::missing_errors_doc)]
 
+use std::{path::Path, rc::Rc};
+
+use oxc_allocator::{Allocator, AllocatorPool};
+use oxc_ast::ast_kind::AST_TYPE_MAX;
+use oxc_ast_macros::ast;
+use oxc_data_structures::box_macros::boxed_array;
+use oxc_semantic::{AstNode, Semantic};
+
+// JS plugins are only supported on 64-bit little-endian platforms
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use std::{
     iter,
-    path::Path,
     ptr::{self, NonNull},
-    rc::Rc,
     string::ToString,
+    time::Duration,
 };
 
-use oxc_allocator::{Allocator, AllocatorPool, ArenaVec, CloneIn, TakeIn};
-use oxc_ast::{
-    ast::{Comment, CommentContent, CommentKind, Program},
-    ast_kind::AST_TYPE_MAX,
-};
-use oxc_ast_macros::ast;
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+use oxc_allocator::{ArenaVec, CloneIn, TakeIn};
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+use oxc_ast::ast::{Comment, CommentContent, CommentKind, Program};
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
-use oxc_data_structures::box_macros::boxed_array;
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_diagnostics::OxcDiagnostic;
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_estree_tokens::update_tokens_as_js;
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_parser::Token;
-use oxc_semantic::{AstNode, Semantic};
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
 use oxc_span::Span;
+
+#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+use crate::external_linter::GlobalsAndEnvs;
 
 mod ast_util;
 mod config;
@@ -66,18 +79,19 @@ mod lint_runner;
 pub use crate::config::{normalize_rule_name, plugins::normalize_plugin_name};
 pub use crate::disable_directives::{
     DirectivePrefix, DisableDirectives, DisableRuleComment, RuleCommentRule, RuleCommentType,
-    create_unused_directives_diagnostics,
+    create_unused_directives_messages,
 };
 pub use crate::{
     config::{
         Config, ConfigBuilderError, ConfigStore, ConfigStoreBuilder, ESLintRule, LintIgnoreMatcher,
-        LintPlugins, Oxlintrc, ResolvedLinterState,
+        LintPlugins, OxlintOptions, Oxlintrc, ResolvedLinterState, RuleConfig,
     },
     context::{ContextSubHost, ContextSubHostOptions, LintContext},
     external_linter::{
         ExternalLinter, ExternalLinterCreateWorkspaceCb, ExternalLinterDestroyWorkspaceCb,
         ExternalLinterLintFileCb, ExternalLinterLoadPluginCb, ExternalLinterSetupRuleConfigsCb,
-        JsFix, LintFileResult, LoadPluginResult, convert_and_merge_js_fixes,
+        JsFix, LintFileFailure, LintFileOutput, LintFileResult, LintFileTiming, LintFileTimings,
+        LoadPluginResult, convert_and_merge_js_fixes,
     },
     external_plugin_store::{ExternalOptionsId, ExternalPluginStore, ExternalRuleId},
     fixer::{Fix, FixKind, Fixer, Message, PossibleFixes, oxc_code_short_canonical_name},
@@ -87,22 +101,22 @@ pub use crate::{
     module_record::ModuleRecord,
     options::LintOptions,
     options::{AllowWarnDeny, InvalidFilterKind, LintFilter, LintFilterKind},
-    rule::{RuleCategory, RuleFixMeta, RuleMeta, RuleRunFunctionsImplemented, RuleRunner},
+    rule::{
+        RuleCategory, RuleFixMeta, RuleFlags, RuleMeta, RuleRunFunctionsImplemented, RuleRunner,
+    },
     service::{LintService, LintServiceOptions, OsFileSystem, RuntimeFileSystem},
     suppression::{OxlintSuppressionFileAction, SuppressionManager},
     timing::{RuleTimingRecord, RuleTimingSource, RuleTimingStore},
-    tsgolint::TsGoLintState,
+    tsgolint::{TsGoLintRun, TsGoLintState},
     utils::{read_to_arena_str, read_to_string},
 };
 use crate::{
     config::{LintConfig, OxlintEnv, OxlintGlobals, OxlintSettings},
     context::ContextHost,
-    external_linter::GlobalsAndEnvs,
     fixer::CompositeFix,
     loader::LINT_PARTIAL_LOADER_EXTENSIONS,
     rules::RuleEnum,
     timing::{RuleTimingRecorder, RuleTimingStat},
-    utils::iter_possible_jest_call_node,
 };
 
 #[cfg(target_pointer_width = "64")]
@@ -167,7 +181,7 @@ struct RuleBuckets {
 
 impl RuleBuckets {
     fn clear(&mut self) {
-        for bucket in self.by_type.iter_mut() {
+        for bucket in &mut *self.by_type {
             bucket.clear();
         }
         self.any_type.clear();
@@ -184,7 +198,6 @@ thread_local! {
 fn execute_rules<'a, const TIMINGS: bool>(
     rules: &[(&RuleEnum, LintContext<'a>)],
     semantic: &Semantic<'a>,
-    should_run_on_jest_node: bool,
     with_runtime_optimization: bool,
     mut timing_recorder: Option<&mut RuleTimingRecorder>,
 ) {
@@ -229,18 +242,6 @@ fn execute_rules<'a, const TIMINGS: bool>(
                     rule.run::<TIMINGS>(node, ctx, timing_stat);
                 }
             }
-
-            if should_run_on_jest_node {
-                for jest_node in iter_possible_jest_call_node(semantic) {
-                    for (rule_index, (rule, ctx)) in rules.iter().enumerate() {
-                        if rule.run_info().is_run_on_jest_node_implemented() {
-                            let timing_stat =
-                                get_timing_stat::<TIMINGS>(&mut timing_stats, rule_index);
-                            rule.run_on_jest_node::<TIMINGS>(&jest_node, ctx, timing_stat);
-                        }
-                    }
-                }
-            }
         });
     } else {
         // Unoptimized reference path: every rule runs on every node, with no type filtering. Used
@@ -252,13 +253,6 @@ fn execute_rules<'a, const TIMINGS: bool>(
             for node in semantic.nodes() {
                 let timing_stat = get_timing_stat::<TIMINGS>(&mut timing_stats, rule_index);
                 rule.run::<TIMINGS>(node, ctx, timing_stat);
-            }
-
-            if should_run_on_jest_node {
-                for jest_node in iter_possible_jest_call_node(semantic) {
-                    let timing_stat = get_timing_stat::<TIMINGS>(&mut timing_stats, rule_index);
-                    rule.run_on_jest_node::<TIMINGS>(&jest_node, ctx, timing_stat);
-                }
             }
         }
     }
@@ -363,8 +357,24 @@ impl Linter {
         let ResolvedLinterState { rules, config, external_rules } = self.config.resolve(path);
         let mut timing_recorder = TIMINGS.then(|| RuleTimingRecorder::with_capacity(rules.len()));
 
-        let mut ctx_host =
-            Rc::new(ContextHost::new(path, context_sub_hosts, allocator, self.options, config));
+        // The shared React Compiler run takes its environment additions from the
+        // `react/capitalized-calls` rule's resolved options, and runs the passes
+        // that only report `Todo` and `Invariant` when their rules are enabled.
+        let mut react_compiler_env_options = rules
+            .iter()
+            .find_map(|(rule, _)| match rule {
+                RuleEnum::ReactCapitalizedCalls(rule) => Some(rule.react_compiler_env_options()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        react_compiler_env_options.report_todo_and_invariant = rules
+            .iter()
+            .any(|(rule, _)| matches!(rule, RuleEnum::ReactTodo(_) | RuleEnum::ReactInvariant(_)));
+
+        let mut ctx_host = Rc::new(
+            ContextHost::new(path, context_sub_hosts, allocator, self.options, config)
+                .with_react_compiler_env_options(react_compiler_env_options),
+        );
 
         #[cfg(debug_assertions)]
         let mut current_diagnostic_index = 0;
@@ -411,24 +421,15 @@ impl Linter {
 
                     rule.should_run(&ctx_host)
                 })
-                .map(|(rule, severity)| (rule, Rc::clone(&ctx_host).spawn(rule, *severity)))
+                .map(|(rule, config)| (rule, Rc::clone(&ctx_host).spawn(rule, config.severity)))
                 .collect::<Vec<_>>();
 
-            let should_run_on_jest_node =
-                ctx_host.plugins().has_test() && ctx_host.frameworks().is_test();
-
-            execute_rules::<TIMINGS>(
-                &rules,
-                semantic,
-                should_run_on_jest_node,
-                true,
-                timing_recorder.as_mut(),
-            );
+            execute_rules::<TIMINGS>(&rules, semantic, true, timing_recorder.as_mut());
 
             #[cfg(debug_assertions)]
             {
                 let diagnostics_after_optimized = ctx_host.diagnostic_count();
-                execute_rules::<false>(&rules, semantic, should_run_on_jest_node, false, None);
+                execute_rules::<false>(&rules, semantic, false, None);
                 let diagnostics_after_unoptimized = ctx_host.diagnostic_count();
                 ctx_host.get_diagnostics(|diagnostics| {
                     let optimized_diagnostics = &diagnostics[current_diagnostic_index..diagnostics_after_optimized];
@@ -492,6 +493,7 @@ impl Linter {
                 &mut ctx_host,
                 allocator,
                 js_allocator_pool,
+                rule_timing_store,
             );
 
             if !ctx_host.next_sub_host() {
@@ -508,7 +510,7 @@ impl Linter {
         {
             ctx_host.rewind_sub_hosts();
             loop {
-                ctx_host.report_unused_directives(severity.into());
+                ctx_host.report_unused_directives(severity);
 
                 if !ctx_host.next_sub_host() {
                     break;
@@ -547,6 +549,7 @@ impl Linter {
         ctx_host: &mut Rc<ContextHost<'a>>,
         allocator: &'a Allocator,
         js_allocator_pool: Option<&AllocatorPool>,
+        rule_timing_store: Option<&RuleTimingStore>,
     ) {
         if external_rules.is_empty() {
             return;
@@ -598,6 +601,7 @@ impl Linter {
                 ctx_host,
                 program,
                 js_allocator_pool,
+                rule_timing_store,
             );
             return;
         }
@@ -620,6 +624,7 @@ impl Linter {
             program,
             tokens,
             allocator,
+            rule_timing_store,
         );
     }
 
@@ -631,6 +636,7 @@ impl Linter {
         _ctx_host: &mut Rc<ContextHost<'a>>,
         _allocator: &'a Allocator,
         _js_allocator_pool: Option<&AllocatorPool>,
+        _rule_timing_store: Option<&RuleTimingStore>,
     ) {
         // External rules (JS plugins) are not supported on non-64-bit or big-endian platforms
     }
@@ -648,6 +654,7 @@ impl Linter {
         ctx_host: &ContextHost<'_>,
         original_program: &mut Program<'_>,
         js_allocator_pool: &AllocatorPool,
+        rule_timing_store: Option<&RuleTimingStore>,
     ) {
         let js_allocator_guard = js_allocator_pool.get();
         let js_allocator = &*js_allocator_guard;
@@ -664,7 +671,7 @@ impl Linter {
 
         // If file has a hashbang, add it to comments.
         // It will be converted to a `Shebang` comment on JS side.
-        // Clear the original `Vec<Comment>` to avoid cloning it again below.
+        // Move the original comments out to avoid cloning them again below.
         let comments = if let Some(hashbang) = &original_program.hashbang {
             let mut comments_with_hashbang =
                 ArenaVec::with_capacity_in(original_program.comments.len() + 1, &js_allocator);
@@ -673,9 +680,7 @@ impl Linter {
                 hashbang.span.end,
                 CommentKind::Line,
             ));
-            comments_with_hashbang.extend_from_slice_copy(&original_program.comments);
-
-            original_program.comments.clear();
+            comments_with_hashbang.extend(original_program.comments.drain(..));
 
             Some(comments_with_hashbang)
         } else {
@@ -706,6 +711,7 @@ impl Linter {
             program,
             tokens,
             js_allocator,
+            rule_timing_store,
         );
 
         // The `AllocatorGuard` (`js_allocator_guard`) is dropped here, returning the allocator to the pool.
@@ -725,6 +731,7 @@ impl Linter {
         program: &mut Program<'_>,
         tokens: &mut [Token],
         allocator: &Allocator,
+        rule_timing_store: Option<&RuleTimingStore>,
     ) {
         // If has BOM, remove it
         const BOM: &str = "\u{feff}";
@@ -784,7 +791,7 @@ impl Linter {
         span_converter.convert_program(program);
 
         // Convert comment spans to UTF-16.
-        // Also set the `content` field (byte 15) of each comment to `None` (0).
+        // Also set the `content` field of each comment to `None` (0).
         // JS side uses this byte as a "deserialized" flag for tracking lazy deserialization.
         if let Some(mut converter) = span_converter.converter() {
             for comment in &mut program.comments {
@@ -860,11 +867,14 @@ impl Linter {
             external_rules.iter().map(|(_, options_id, _)| options_id.raw()).collect(),
             settings_json,
             globals_json,
+            rule_timing_store.is_some(),
             self.workspace_uri.as_ref().map(ToString::to_string),
             allocator,
         );
         match result {
-            Ok(diagnostics) => {
+            Ok(LintFileOutput { diagnostics, timings }) => {
+                self.record_external_timings(rule_timing_store, external_rules, timings);
+
                 for diagnostic in diagnostics {
                     // Convert UTF-16 offsets back to UTF-8.
                     // External plugins may report locations outside the source text, or which end
@@ -946,14 +956,64 @@ impl Linter {
                     ));
                 }
             }
-            Err(err) => {
-                let message = format!("Error running JS plugin.\nFile path: {path_string}\n{err}");
+            Err(LintFileFailure { message: error, timings }) => {
+                self.record_external_timings(rule_timing_store, external_rules, timings);
+
+                let message =
+                    format!("Error running JS plugin.\nFile path: {path_string}\n{error}");
                 ctx_host.push_diagnostic(Message::new(
                     OxcDiagnostic::error(message),
                     PossibleFixes::None,
                 ));
             }
         }
+    }
+
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    fn record_external_timings(
+        &self,
+        rule_timing_store: Option<&RuleTimingStore>,
+        external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
+        timings: Option<LintFileTimings>,
+    ) {
+        let Some(rule_timing_store) = rule_timing_store else { return };
+
+        let Some(timings) = timings else { return };
+
+        if let Some(duration) = Self::duration_from_millis(timings.runtime_ms) {
+            rule_timing_store.record_js_plugin_runtime(duration);
+        }
+        rule_timing_store.merge(
+            timings
+                .rules
+                .into_iter()
+                .filter_map(|timing| self.external_rule_timing_record(external_rules, timing)),
+        );
+    }
+
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    fn external_rule_timing_record(
+        &self,
+        external_rules: &[(ExternalRuleId, ExternalOptionsId, AllowWarnDeny)],
+        timing: LintFileTiming,
+    ) -> Option<RuleTimingRecord> {
+        let (external_rule_id, _, _) =
+            external_rules.get(usize::try_from(timing.rule_index).ok()?)?;
+        let duration = Self::duration_from_millis(timing.duration_ms)?;
+        let (plugin_name, rule_name) = self.config.resolve_plugin_rule_names(*external_rule_id);
+
+        Some(RuleTimingRecord {
+            source: RuleTimingSource::JsPlugin,
+            plugin_name: plugin_name.to_string(),
+            rule_name: rule_name.to_string(),
+            duration,
+            calls: timing.calls,
+        })
+    }
+
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
+    fn duration_from_millis(duration_ms: f64) -> Option<Duration> {
+        Duration::try_from_secs_f64(duration_ms / 1000.0).ok()
     }
 }
 

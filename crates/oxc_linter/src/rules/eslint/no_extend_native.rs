@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{CallExpression, Expression},
@@ -6,8 +9,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::GetSpan;
 use oxc_str::CompactStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -174,7 +175,8 @@ fn is_define_property_call(call_expr: &CallExpression) -> bool {
             me.object()
                 .get_identifier_reference()
                 .is_some_and(|ident_ref| ident_ref.name == "Object")
-                && (prop_name == Some("defineProperty") || prop_name == Some("defineProperties"))
+                && prop_name
+                    .is_some_and(|name| name == "defineProperty" || name == "defineProperties")
         }
         _ => false,
     }

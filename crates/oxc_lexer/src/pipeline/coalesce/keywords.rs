@@ -1,83 +1,163 @@
-use crate::opmap::KwSet;
+use std::ptr;
 
-use super::super::IDENT;
+use oxc_simd::{Cpu, cpu_multiversion};
+
+use crate::token::TokenKind;
+
+use crate::pipeline::{
+    bitmap::Bitmap,
+    keywords::{kw_match, kw_match_at},
+    kinds::Kinds,
+    source::Source,
+};
 
 pub const KWB: usize = 64;
 
+/// Positions a batch can push: 64 a block, plus the 8 slots push_positions always fills.
+pub const BATCH_SLOTS: usize = KWB * 64 + 8;
+
 /// Dispatch to the key-monomorphized verify without duplicating `coalesce`
-/// itself: one predictable branch per flush, not per candidate, keyed off
-/// the set itself so the walk carries no extra mode scalar.
+/// itself: one predictable branch per flush, not per candidate.
+#[cpu_multiversion]
 #[inline(always)]
 pub(super) unsafe fn kw_flush(
-    kw: &KwSet,
-    src: *const u8,
-    word: *const u64,
-    kind: *mut u8,
-    kwpos: *const u32,
+    is_ts: bool,
+    src: Source,
+    word: Bitmap,
+    kinds: Kinds,
+    kw_candidates: *const u32,
     k: usize,
+    cpu: impl Cpu,
 ) {
-    if kw.ts_key {
-        kw_verify_batch::<true>(kw, src, word, kind, kwpos, k);
+    if is_ts {
+        kw_verify_batch::<true>(src, word, kinds, kw_candidates, k, cpu);
     } else {
-        kw_verify_batch::<false>(kw, src, word, kind, kwpos, k);
+        kw_verify_batch::<false>(src, word, kinds, kw_candidates, k, cpu);
     }
 }
 
 /// Resolve a batch of keyword candidates (positions collected by
 /// `coalesce`): exact match against the perfect-hash tables, patching
-/// `kind` from IDENT to the keyword kind on hit. `TS_KEY` selects the
-/// active set's hash key — `(c0, c1, len)` for JS, `(c0, c1, last, len)`
-/// for TS — monomorphized so the JS copy carries none of the wider key.
+/// `kind` from IDENT to the keyword kind on hit. `IS_TS` selects the
+/// active set's hash key - `(c0, c1, len)` for JS, `(c0, c1, last, len)`
+/// for TS - monomorphized so the JS copy carries none of the wider key.
 /// Kept out of line: inlining would double both variants into each of
 /// coalesce's flush sites, and one call per KWB words is free.
+#[cpu_multiversion]
 #[inline(never)]
-unsafe fn kw_verify_batch<const TS_KEY: bool>(
-    kw: &KwSet,
-    src: *const u8,
-    word: *const u64,
-    kind: *mut u8,
+unsafe fn kw_verify_batch<const IS_TS: bool>(
+    src: Source,
+    word: Bitmap,
+    kinds: Kinds,
     pos: *const u32,
     k: usize,
+    cpu: impl Cpu,
 ) {
-    let wb = word as *const u8;
     for ix in 0..k {
         let p = *pos.add(ix) as usize;
-        let x = core::ptr::read_unaligned(wb.add(p >> 3) as *const u64) >> (p & 7);
-        let len = (!x).trailing_zeros() as usize;
-        if len > 8 {
-            let kk = kw.lookup(src.add(p), len);
-            if kk != 0 {
-                *kind.add(p) = kk as u8;
-            }
-            continue;
-        }
-        let w8 = core::ptr::read_unaligned(src.add(p) as *const u64);
-        let z = bzhi(w8, (len << 3) as u32);
-        let key = if TS_KEY {
-            // Last char comes off the bzhi'd word: bits above len*8 are
-            // already zero, so the shift leaves exactly that byte.
-            (w8 as u32 & 0xFFFF) | (((z >> ((len << 3) - 8)) as u32) << 16) | ((len as u32) << 24)
-        } else {
-            (w8 as u32 & 0xFFFF) | ((len as u32) << 16)
-        };
-        let h = (key.wrapping_mul(kw.kw_hash_mul) >> kw.kw_hash_shift) as usize;
-        let hm: u8 = 0u8.wrapping_sub((z == kw.kwh_pat[h]) as u8);
+        let len = word_len(word, p, cpu);
         // Candidates are code-level identifier starts (carve cleared every
         // literal interior and JSX start from the masks), so the incumbent
         // kind is IDENT: select over it instead of a read-modify-write.
-        *kind.add(p) = (IDENT & !hm) | (kw.kwh_kind[h] & hm);
+        let window = &*src.as_ptr().add(p).cast::<[u8; 16]>();
+        kinds.as_ptr().add(p).write(kw_match::<IS_TS>(window, len, cpu) as u8);
     }
 }
 
-#[inline(always)]
-fn bzhi(x: u64, n: u32) -> u64 {
-    #[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "bmi2"))]
-    unsafe {
-        core::arch::x86_64::_bzhi_u64(x, n)
-    }
+/// Check if the word starting at `pos` is a keyword, outside of a batch.
+///
+/// For `glue_number`, which makes a token start of a word directly after a number (`3in`).
+/// That happens after `coalesce` has collected the candidates for the window, so the word is not in a batch.
+///
+/// Returns the keyword's kind, or Ident if it is not a keyword.
+#[cpu_multiversion]
+#[inline]
+pub(super) fn kw_match_word(
+    is_ts: bool,
+    src: Source,
+    word: Bitmap,
+    pos: usize,
+    cpu: impl Cpu,
+) -> TokenKind {
+    let len = word.next0(pos, src.len(), cpu) - pos;
+    kw_match_at(is_ts, src.padded(), pos, len, cpu)
+}
 
-    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "bmi2")))]
-    {
-        x & (u64::MAX >> (64 - n))
+/// The length of the word starting at pos from the word bitmap, capped at 16.
+///
+/// Keyword candidates can be longer than 10 bytes, because `coalesce`'s length filter only sees one word
+/// of the bitmap, so a word which crosses into the next one escapes it. A word of 16 bytes or more
+/// is not a keyword, and with length 16, it doesn't match one either.
+///
+/// Returns 0 if the byte at `pos` is not a word char.
+///
+/// # SAFETY
+///
+/// `word` must be valid for reading 8 bytes from byte `pos / 8`.
+#[cpu_multiversion]
+#[inline(always)]
+unsafe fn word_len(word: Bitmap, pos: usize, _cpu: impl Cpu) -> usize {
+    let x =
+        ptr::read_unaligned((word.as_ptr() as *const u8).add(pos >> 3) as *const u64) >> (pos & 7);
+    (!(x as u16)).trailing_zeros() as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use oxc_simd::test_cpus;
+
+    use crate::{PAD, token::tk};
+
+    use super::*;
+
+    /// Check [`kw_flush`] gets each word's length from the word bitmap and sets its kind,
+    /// including for words longer than 16 bytes, and words crossing a 64-byte boundary.
+    #[test_cpus]
+    fn test_kw_flush(cpu: impl Cpu) {
+        let words: [(usize, &str, TokenKind, bool); 6] = [
+            (3, "class", TokenKind::KwClass, false),
+            (20, "interface", TokenKind::KwInterface, true),
+            (40, "instanceof", TokenKind::KwInstanceof, false),
+            (58, "instanceofabcdefghijklmnopqrstuvwxyz", TokenKind::Ident, false),
+            (100, "abcdefghijklmnopq", TokenKind::Ident, false),
+            (125, "typeof", TokenKind::KwTypeof, false),
+        ];
+
+        let mut src = [b' '; 256];
+        let mut kinds = [tk!(Whitespace); 256];
+        let mut word_bitmap = [0u64; 5];
+        let mut positions = vec![];
+        for &(pos, text, _, _) in &words {
+            src[pos..pos + text.len()].copy_from_slice(text.as_bytes());
+            for i in pos..pos + text.len() {
+                kinds[i] = tk!(Ident);
+                word_bitmap[i >> 6] |= 1 << (i & 63);
+            }
+            positions.push(pos as u32);
+        }
+
+        for is_ts in [false, true] {
+            let mut kinds = kinds; // Clone
+            // SAFETY: `src` and `kinds` cover every word plus 16 bytes,
+            // and `word_bitmap` has a spare `u64` after the last word
+            unsafe {
+                kw_flush(
+                    is_ts,
+                    Source::new(&src, src.len() - PAD),
+                    Bitmap::new(&mut word_bitmap),
+                    Kinds::new(&mut kinds),
+                    positions.as_ptr(),
+                    positions.len(),
+                    cpu,
+                );
+            }
+
+            for &(pos, text, mut kind, is_ts_only_keyword) in &words {
+                if is_ts_only_keyword && !is_ts {
+                    kind = TokenKind::Ident;
+                }
+                assert_eq!(kinds[pos], kind as u8, "`{text}` (is_ts = {is_ts})");
+            }
+        }
     }
 }

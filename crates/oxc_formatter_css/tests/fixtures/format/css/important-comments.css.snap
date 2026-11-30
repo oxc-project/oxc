@@ -2,9 +2,8 @@
 source: crates/oxc_formatter_css/tests/fixtures/mod.rs
 ---
 ==================== Input ====================
-/* A comment between `!` and `important` stays there, printed once.
-   The keyword is still normalized: `y` and `v` DIVERGE from Prettier,
-   which keeps such a run verbatim (DIVERGENCES.md "important-comment-run"). */
+/* `!important` is a unit: a comment between `!` and `important` prints after it, once,
+   and the keyword is still normalized; Prettier keeps such a run verbatim (DIVERGENCES.md#important-comment-run). */
 a {
   color: red ! /* typed declaration */ important;
   x: .foo > bar ! /* raw declaration */ important;
@@ -20,35 +19,33 @@ $var: red ! /* postcss-simple-vars */ important;
 ------------------
 { printWidth: 80 }
 ------------------
-/* A comment between `!` and `important` stays there, printed once.
-   The keyword is still normalized: `y` and `v` DIVERGE from Prettier,
-   which keeps such a run verbatim (DIVERGENCES.md "important-comment-run"). */
+/* `!important` is a unit: a comment between `!` and `important` prints after it, once,
+   and the keyword is still normalized; Prettier keeps such a run verbatim (DIVERGENCES.md#important-comment-run). */
 a {
-  color: red ! /* typed declaration */ important;
-  x: .foo > bar ! /* raw declaration */ important;
-  y: red ! /* a */ /* b */ important;
-  v: red ! /* glued */ important;
-  z: red /* before */ ! /* inside */ important /* after */;
+  color: red !important /* typed declaration */;
+  x: .foo > bar !important /* raw declaration */;
+  y: red !important /* a */ /* b */;
+  v: red !important /* glued */;
+  z: red /* before */ !important /* inside */ /* after */;
   w: red !important;
 }
 
-$var: red ! /* postcss-simple-vars */ important;
+$var: red !important /* postcss-simple-vars */;
 
 -------------------
 { printWidth: 100 }
 -------------------
-/* A comment between `!` and `important` stays there, printed once.
-   The keyword is still normalized: `y` and `v` DIVERGE from Prettier,
-   which keeps such a run verbatim (DIVERGENCES.md "important-comment-run"). */
+/* `!important` is a unit: a comment between `!` and `important` prints after it, once,
+   and the keyword is still normalized; Prettier keeps such a run verbatim (DIVERGENCES.md#important-comment-run). */
 a {
-  color: red ! /* typed declaration */ important;
-  x: .foo > bar ! /* raw declaration */ important;
-  y: red ! /* a */ /* b */ important;
-  v: red ! /* glued */ important;
-  z: red /* before */ ! /* inside */ important /* after */;
+  color: red !important /* typed declaration */;
+  x: .foo > bar !important /* raw declaration */;
+  y: red !important /* a */ /* b */;
+  v: red !important /* glued */;
+  z: red /* before */ !important /* inside */ /* after */;
   w: red !important;
 }
 
-$var: red ! /* postcss-simple-vars */ important;
+$var: red !important /* postcss-simple-vars */;
 
 ===================== End =====================

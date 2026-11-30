@@ -8,11 +8,16 @@ mod babel;
 mod test262;
 mod typescript;
 
+mod full_eq;
 mod tools;
+mod unambiguous_diff;
 
-// Gated by `lexer` Cargo feature, because `oxc_lexer` is still incubating.
-// `oxc_lexer` only supports little endian at present.
-#[cfg(all(feature = "lexer", target_endian = "little"))]
+mod generated {
+    mod derive_full_eq;
+}
+
+// `oxc_lexer` only supports little endian at present
+#[cfg(target_endian = "little")]
 mod lexer_diff;
 
 use std::{
@@ -308,7 +313,7 @@ pub struct AppArgs {
 
 const TEST262_PATH: &str = "test262/test";
 const BABEL_PATH: &str = "babel/packages/babel-parser/test/fixtures";
-const TYPESCRIPT_PATH: &str = "typescript/tests/cases";
+const TYPESCRIPT_PATH: &str = typescript::CASES_PATH;
 const MISC_PATH: &str = "misc";
 const ESTREE_ACORN_JSX_PATH: &str = "estree-conformance/tests/acorn-jsx";
 
@@ -328,10 +333,15 @@ impl AppArgs {
 
     fn run_conformance_suites(&self, data: &TestData) {
         self.run_parser(data);
+        self.run_unambiguous(data);
+        // `oxc_lexer` only supports little endian at present
+        #[cfg(target_endian = "little")]
+        self.run_lexer(data);
         self.run_semantic(data);
         self.run_codegen(data);
         self.run_formatter(data);
         self.run_transformer(data);
+        self.run_transpiler();
         self.run_minifier(data);
         self.run_estree(data);
         self.run_estree_tokens(data);
@@ -344,10 +354,14 @@ impl AppArgs {
         data: &[T],
         runner: fn(&[T]) -> Vec<CoverageResult>,
     ) {
-        let results = runner(data);
-        print_coverage(name, &results, self.detail || self.filter.is_some());
+        self.report(name, Path::new(test_root), &runner(data));
+    }
+
+    /// Print `results`, and snapshot them unless a filter selects only some tests.
+    fn report(&self, name: &str, test_root: &Path, results: &[CoverageResult]) {
+        print_coverage(name, results, self.detail || self.filter.is_some());
         if self.filter.is_none() {
-            snapshot_results(name, Path::new(test_root), &results);
+            snapshot_results(name, test_root, results);
         }
     }
 
@@ -367,24 +381,48 @@ impl AppArgs {
         }
     }
 
+    /// Differential unambiguous parsing conformance.
+    ///
+    /// Parse each fixture as unambiguous, and again as the module or script it resolved to.
+    /// Both parses must produce the same AST, trivia, tokens, diagnostics and module record.
+    pub fn run_unambiguous(&self, data: &TestData) {
+        self.run_tool(
+            "parser_unambiguous_test262",
+            TEST262_PATH,
+            &data.test262,
+            unambiguous_diff::run_unambiguous_test262,
+        );
+        self.run_tool(
+            "parser_unambiguous_babel",
+            BABEL_PATH,
+            &data.babel,
+            unambiguous_diff::run_unambiguous_babel,
+        );
+        self.run_tool(
+            "parser_unambiguous_typescript",
+            TYPESCRIPT_PATH,
+            &data.typescript,
+            unambiguous_diff::run_unambiguous_typescript,
+        );
+        self.run_tool(
+            "parser_unambiguous_misc",
+            MISC_PATH,
+            &data.misc,
+            unambiguous_diff::run_unambiguous_misc,
+        );
+    }
+
     /// Differential lexer conformance.
     ///
-    /// Compare `oxc_lexer`'s token spans against the parser's token stream over the corpora.
-    /// Opt-in (kept out of `run_all`) — requires `lexer` Cargo feature.
-    /// Runs against whichever of the lexer's two implementations the build selects -
-    /// the SIMD core on a static AVX2/BMI2 x86_64 build, the scalar fallback otherwise.
+    /// Compare `oxc_lexer`'s token spans and comments against the parser's over the corpora.
+    /// Lexes each fixture with every CPU feature set the CPU supports, and checks their outputs match.
     /// `oxc_lexer` only supports little endian at present.
     ///
     /// # Panics
-    /// Panics if `lexer` Cargo feature is not enabled, or on a big endian machine.
+    /// Panics on a big endian machine.
     pub fn run_lexer(&self, data: &TestData) {
-        #[cfg(all(feature = "lexer", target_endian = "little"))]
+        #[cfg(target_endian = "little")]
         {
-            // Report which implementation was built.
-            // CI checks this line to make sure the build it expected is the build it got.
-            let implementation = if oxc_lexer::IS_SIMD { "SIMD" } else { "scalar" };
-            println!("Lexer implementation: {implementation}");
-
             self.run_tool(
                 "lexer_test262",
                 TEST262_PATH,
@@ -401,10 +439,10 @@ impl AppArgs {
             self.run_tool("lexer_misc", MISC_PATH, &data.misc, lexer_diff::run_lexer_misc);
         }
 
-        #[cfg(not(all(feature = "lexer", target_endian = "little")))]
+        #[cfg(not(target_endian = "little"))]
         {
             let _ = (self, data);
-            panic!("`lexer` conformance requires `lexer` Cargo feature and a little-endian system");
+            panic!("`lexer` conformance requires a little-endian system");
         }
     }
 
@@ -510,7 +548,11 @@ impl AppArgs {
 
     /// Run transpiler tests (isolated declarations)
     pub fn run_transpiler(&self) {
-        typescript::transpile_runner::run(self.filter.as_deref(), self.detail);
+        self.report(
+            "transpile",
+            &Path::new(TYPESCRIPT_PATH).join("transpile"),
+            &typescript::transpile_runner::run(self.filter.as_deref()),
+        );
     }
 
     /// Run runtime tests (requires Node.js subprocess).
@@ -518,7 +560,11 @@ impl AppArgs {
     /// Loads only test262 (not the other fixture suites), so it works in a checkout
     /// that has only the test262 submodule — load-bearing for monitor-oxc CI.
     pub fn run_runtime(&self) {
-        let files = load::load_test262(self.filter.as_deref());
+        let filter = self.filter.as_deref();
+        if filter.is_none() {
+            load::ensure_submodules(&[TEST262_PATH]);
+        }
+        let files = load::load_test262(filter);
         self.run_tool("runtime", TEST262_PATH, &files, runtime::run);
     }
 

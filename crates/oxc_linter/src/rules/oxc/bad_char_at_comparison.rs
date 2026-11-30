@@ -1,13 +1,15 @@
 use oxc_ast::{
     AstKind,
-    ast::{BinaryExpression, Expression, TSType, VariableDeclarator},
+    ast::{BinaryExpression, Expression, TSType, VariableDeclarationKind, VariableDeclarator},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, ast_util::variable_declaration_kind, context::LintContext,
+    AstNode,
+    ast_util::{is_method_call, variable_declaration_kind},
+    context::LintContext,
     rule::Rule,
 };
 
@@ -56,6 +58,7 @@ declare_oxc_lint!(
     BadCharAtComparison,
     oxc,
     correctness,
+    recommended,
     version = "0.0.22",
     short_description = "Warns when a single-character string access is compared with a string of length greater than 1.",
 );
@@ -102,13 +105,11 @@ fn bad_char_at_comparison_operands(
 fn invalid_comparison_string(expr: &Expression) -> Option<(Span, usize)> {
     let expr = expr.without_parentheses();
     let value = match expr {
-        Expression::StringLiteral(literal) => literal.value.as_str(),
-        Expression::TemplateLiteral(literal) if literal.expressions.is_empty() => {
-            literal.quasis.first()?.value.cooked.as_deref()?
-        }
+        Expression::StringLiteral(literal) => literal.value,
+        Expression::TemplateLiteral(literal) => literal.single_quasi()?,
         _ => return None,
     };
-    let len = value.encode_utf16().count();
+    let len = value.len_utf16();
 
     (len > 1).then(|| (expr.span(), len))
 }
@@ -160,7 +161,8 @@ fn is_definitely_string_declarator(declarator: &VariableDeclarator, ctx: &LintCo
         return true;
     }
 
-    if !variable_declaration_kind(declarator, ctx).is_const()
+    if !variable_declaration_kind(declarator, ctx.nodes())
+        .is_some_and(VariableDeclarationKind::is_const)
         || !declarator.id.is_binding_identifier()
     {
         return false;
@@ -178,7 +180,9 @@ fn is_static_string_index(expr: &Expression) -> bool {
     match expr.without_parentheses() {
         Expression::NumericLiteral(_) => true,
         Expression::StringLiteral(literal) => {
-            let value = literal.value.as_str();
+            let Some(value) = literal.value.as_str() else {
+                return false;
+            };
             value == "0"
                 || (!value.starts_with('0')
                     && value.bytes().all(|byte| byte.is_ascii_digit())

@@ -4,6 +4,124 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 9162a8e codegen,packages/codegen: Parenthesize conditional `infer` constraints (#30101) (Cameron)
+- e8923b9 codegen,packages/codegen: Parenthesize `asserts` type references before keywords (#30091) (Cameron)
+- ad63be4 codegen,packages/codegen: Parenthesize decorators not of the form `@a.b` or `@a.b()` (#30083) (Cameron)
+
+### ⚡ Performance
+
+- d498745 packages/codegen: Avoid a redundant `type` lookup in `endsWithAssertsReference` (#30104) (Cameron)
+- cc67720 packages/codegen: Reduce polymorphic `type` lookups in `forOfHeadNeedsWrapping` (#30096) (overlookmotel)
+- d18f52e packages/codegen: Reduce polymorphic `type` lookups in `decoratorNeedsWrap` (#30095) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 6838760 packages/codegen: Parenthesize for-of targets that start with `let` (#30071) (Cameron)
+- 13dd5ac packages/codegen: Parenthesize comma expressions in enum initializers (#30070) (Cameron)
+- c4e4fcc packages/codegen: Parenthesize private `in` checks in for initializers (#30073) (Cameron)
+- 32882ef packages/codegen: Parenthesize comma expressions in export assignments (#30072) (Cameron)
+- 7d8998d packages/codegen: Parenthesize comma expressions in JSX containers (#30074) (Cameron)
+- c98b8b1 packages/codegen: Parenthesize TypeScript instantiation operands (#30068) (Cameron)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 11dbaf4 ecmascript: Prefer hex integers when lengths tie (#29436) (camc314)
+
+## [0.158.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- c00dc61 codegen: Keep one source map mapping per generated position (#28844) (YT)
+- 1e57a4e codegen: Print infinite numeric literals as `1e400` instead of `Infinity` (#28812) (Dominic Elm)
+- 3fd78d7 codegen: Preserve names in duplicate source mappings (#26051) (camc314)
+
+## [0.156.0] - 2026-10-27
+
+### 🐛 Bug Fixes
+
+- 0e2934f codegen: Preserve default import names in source maps (#28058) (camc314)
+
+## [0.155.0] - 2026-10-19
+
+### ⚡ Performance
+
+- 2ab6b63 packages/codegen: Remove redundant `printSpaceBeforeIdentifier` and `last` updates in `printParams` (#27652) (overlookmotel)
+- e533278 codegen: Reduce writes in `printDecorators` (#27651) (overlookmotel)
+
+### 📚 Documentation
+
+- 3de03c1 packages/codegen: Correct outdated comments (#27838) (overlookmotel)
+
+## [0.154.0] - 2026-10-13
+
+### 🐛 Bug Fixes
+
+- 760b60b codegen, packages/codegen: Remove extraneous space before `RestElement` in `ArrayPattern` (#27613) (overlookmotel)
+- 0353d37 packages/codegen: Support printing `V8IntrinsicExpression`s (#27597) (overlookmotel)
+- f50257e codegen: Avoid extra indent before empty do-while bodies (#27407) (camc314)
+- 5461c1a packages/codegen: Fix printing negative `BigIntLiteral` after `-` (#27377) (overlookmotel)
+- bebef88 packages/codegen: Fix debug assert fail printing `TSJSDocNonNullableType` (#27373) (overlookmotel)
+
+### ⚡ Performance
+
+- e1c97f8 packages/codegen: Remove all `printSpaceBeforeIdentifier` calls (#27620) (overlookmotel)
+- 70ecfdd packages/codegen: Skip redundant `printSpaceBeforeIdentifier` call (#27619) (overlookmotel)
+- 3c289f3 packages/codegen: Remove branches from loops printing arrays (#27614) (overlookmotel)
+- 27f5b45 packages/codegen: Remove branch printing `RestElement` in `ArrayPattern` (#27608) (overlookmotel)
+- adc90ed packages/codegen: Reduce branches in `printArguments` (#27607) (overlookmotel)
+- 262dd21 packages/codegen: Remove unnecessary `printSpaceBeforeIdentifier` calls (#27606) (overlookmotel)
+- 4bb9722 packages/codegen: Print `SpreadElement` arguments via `printExpression` (#27599) (overlookmotel)
+- 0c98dc5 packages/codegen: Reduce megamorphic `type` reads in `printParams` (#27595) (overlookmotel)
+- e3780b5 packages/codegen: Reduce writes in `printForOfStatement` (#27594) (overlookmotel)
+- 8d0ba20 packages/codegen: Reduce megamorphic `type` reads in `printForOfStatement` (#27593) (overlookmotel)
+- b29f35e packages/codegen: Reduce megamorphic `type` reads in `printDirectivesAndStatements` (#27592) (overlookmotel)
+- 256259d packages/codegen: Reduce megamorphic `type` reads in `printConditionalExpression` (#27591) (overlookmotel)
+- a9bd942 packages/codegen: Reduce megamorphic `type` reads in `printObjectProperty` (#27590) (overlookmotel)
+- 0a386ff packages/codegen: Ensure `shorthand` var is always a boolean (#27589) (overlookmotel)
+- 8d4c633 packages/codegen: Reduce branches in `printObjectProperty` (#27588) (overlookmotel)
+- b4c8c04 packages/codegen: Reduce megamorphic `type` reads in `printMemberExpression` (#27587) (overlookmotel)
+- ff5eae8 packages/codegen: Reduce megamorphic `type` reads (#27586) (overlookmotel)
+- 961f318 packages/codegen: Reduce megamorphic `type` reads in `binCheckAndPrepare` (#27460) (overlookmotel)
+- 3d2f93f packages/codegen: Reduce megamorphic property accesses for `BinaryExpression`s (#27459) (overlookmotel)
+- 675ec5e packages/codegen: Reduce megamorphic property accesses in `printBinaryish` (#27458) (overlookmotel)
+- b0dbfff packages/codegen: Reduce writes and branches printing functions (#27455) (overlookmotel)
+- 5f3865c packages/codegen: Reduce writes for optional `MemberExpression`s (#27454) (overlookmotel)
+
+### 📚 Documentation
+
+- 59472c5 packages/codegen: Add `@param`s to JSDoc comments which had none (#27601) (overlookmotel)
+- 5ee0fc9 packages/codegen: Complete `@param` lists in partly documented JSDoc comments (#27600) (overlookmotel)
+- 12dfa25 packages/codegen: Correct doc comment for `printBinaryish` (#27456) (overlookmotel)
+
+## [0.151.0] - 2026-09-21
+
+### 🚀 Features
+
+- 1fac655 coverage: Support new TypeScript fixture layout (#26226) (camc314)
+
+## [0.150.0] - 2026-09-14
+
+### 🐛 Bug Fixes
+
+- 32d00c5 codegen: Preserve instantiation expression precedence (#26424) (camc314)
+- 5986187 packages/codegen: Preserve private-in right operand precedence (#26420) (camc314)
+- f8e6c6c packages/codegen: Preserve in restriction through yield arguments (#26421) (camc314)
+- 6e15ad5 packages/codegen: Print matching quoted import names as identifiers (#26404) (camc314)
+- bbbb4bc packages/codegen: Preserve private-in left operand precedence (#26403) (camc314)
+- a111b5b packages/codegen: Print accessibility modifiers before abstract (#26402) (camc314)
+
 ## [0.148.0] - 2026-08-31
 
 ### ⚡ Performance

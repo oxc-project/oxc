@@ -12,7 +12,7 @@ Prettier compatible CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using th
 - Entry points:
   - `format()`: standalone files, on a service-less session
   - `format_with_session()`: standalone, on the caller's `FormatSession`
-  - `format_to_ir()`: embedded use via the dispatcher (`template_placeholders` = the css-in-js parse mode)
+  - `format_to_ir()`: embedded use via the dispatcher, parsing a fragment (`CssRoot`; `template_placeholders` = the css-in-js parse mode)
   - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
 
 ### Forked parser
@@ -25,7 +25,7 @@ The fork adds:
   - the css-in-js parse mode, enabled only by `format_to_ir`
   - Rationale, gating and per-position coverage: see "css-in-js specifics" below
 - Bug fixes toward the reference compilers for valid CSS/SCSS/Less syntax `raffia` miss parses or rejects;
-- The acceptance line: the fork's README "Acceptance", see "Acceptance" below
+- The acceptance line: see "Acceptance" below
 
 Prettier operates on `postcss` + three sub-parsers (`postcss-selector-parser`, `postcss-values-parser`, `postcss-media-query-parser`) and depends on `raws` (source gaps).
 
@@ -36,9 +36,9 @@ Prettier operates on `postcss` + three sub-parsers (`postcss-selector-parser`, `
 The shared policy applies; CSS specifics:
 
 - `oxc-css-parser` is error-tolerant via `parser.recoverable_errors()`, but any parse error still bails out
-- `TopLevelDeclaration`: a root declaration in Css and Scss, so standalone `format()` rejects it (README "Acceptance")
-  - In the css-in-js parse mode (`template_placeholder`, Scss-only) the parser treats it as a statement and emits nothing
-    - `` css`display: flex;` `` is the dominant css-in-js shape
+- `TopLevelDeclaration`: a root declaration in Css and Scss, so standalone `format()` rejects it (oxc-css-parser AGENTS.md "Acceptance")
+  - `format_to_ir()` parses a fragment (`CssRoot::Fragment`, the parser's `block_contents`): the root follows the rules inside a block, so it is a statement
+    - `` css`display: flex;` `` is the dominant css-in-js shape, and MDN-style property snippets in Markdown code blocks
   - Less parses and formats it: less.js accepts it at parse time and fails only at eval
 
 ### Comments
@@ -48,19 +48,25 @@ they are collected via `ParserBuilder::comments()` into a positional cursor over
 
 Ownership is a claim discipline, not attachment: each printer claims the comments inside what it prints, in source order.
 
-- Statement level: `flush_leading_comments` before the statement, `write_terminator_tail_comments` before its `;`
+- Statement level: `write_comments` before the statement (then `write_statement_separator`), `write_terminator_tail_comments` before its `;`
 - Value level: a comma group claims its own head (`write_comma_group`); a bare value has no group to do so,
   its CALLER claims (`write_list_element` / `write_top_level_list_element`), never `write_component_value` itself (a `//` hardline would land inside the indent an arm opens)
+- A printer writing a source slice as its text (a glued `and(...)`, `layer(...)`) claims the comments in it, or they print again after it;
+  one writing a closing `)` / `]` claims the comments before it (`flush_trailing_value_comments` up to it), or they cross it.
+  A node's span may stop at its last child, not its `)`: bound the claim by the delimiter, not the child
 - After each statement, the sequence DISCARDS unclaimed comments inside the statement span:
   a monotonicity guard (the cursor must never point before a printed position), not a placement rule.
   A comment reaching it is LOST (the lossless contract), so every new value position must claim its leads
+  - Debug builds assert it (`unclaimed comment dropped`), and that `write_comments_before_block` gets none from inside the prelude
 
-#### Placement invariants
+#### Comment placement
 
-The shared invariants (FORMATTER_POLICY.md "Comment placement invariants") apply; this section records their CSS translation:
+The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section records their CSS translation:
+
+- Units (the policy's unit rule): `!important`, whose inner comments `write_important_annotation` prints after it, as trailing ones (` /* c */` before the `;`)
 
 - `,` is a list SEPARATOR: a comment between an element and its comma stays BEFORE the comma
-  - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line-boundary rule below)
+  - `a /* c */, b`; comments after it lead the next element, except a `//` on the comma's line (line rules below)
   - Declaration value lists (`write_value_groups`) and function arguments (`write_function`) route every comma through `write_group_comma` with the comma offset paired to its group
   - `split_comma_groups` returns `(group, Option<comma_start>)`; SCSS/Less lists pair `comma_spans`
   - A new comma site must take the pair, the shape makes taking the groups without the commas a visible choice, not an accident
@@ -68,20 +74,29 @@ The shared invariants (FORMATTER_POLICY.md "Comment placement invariants") apply
 - `;` is a declaration TERMINATOR, but unlike JS statements Prettier does NOT move comments behind it:
   - `value /* c */;` keeps the comment before `;` (measured behavior, not principle, may change in the future)
   - `oxc_formatter` prints `1; /* c */` (comment behind the terminator); CSS keeps it before, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`).
-    - Revisit together with JS if the policy ever picks one side
-  - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md "terminator-gap-normalized"
+    - If the two are aligned, CSS follows JS: the `;` glues to the value and the comment moves behind it (`value; /* c */`);
+      JS's order also holds under `semi: false`, CSS has no `semi` option
+  - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md#terminator-gap-normalized
 - The positional cursor makes ownership a bounds discipline, not an attachment one:
   - a flush's upper bound must never extend past the next piece of user content,
   - and a declaration's `tail_bound` may only be consumed by the LAST comma group (`write_value_groups` clears it for every other group)
-- Line-boundary rule in CSS terms: `//` comments force a hardline after;
+- Line rules in CSS terms: `//` comments force a hardline after;
   - a `//` on a list `,`'s line stays there (`1, // c`, like JS), together with the block comments glued before it on that line;
-    Prettier's CSS moves it below as the next element's leading comment (DIVERGENCES.md "line-comment-after-comma")
+    Prettier's CSS moves it below as the next element's leading comment (DIVERGENCES.md#line-comment-after-comma)
   - a `//` before a list `,` rides past it (`a // c\n, b` -> `a, // c`), an own-line comment there leads the next element;
-    a `//` glued to a prelude's end stays there and `{` starts the next line (DIVERGENCES.md "line-comment-before-block")
-  - a structured prelude printer places its own comments, word by word (`value::write_with_comments`: own-line ones lead the word, glued ones trail it),
+    a `//` glued to a prelude's end stays there and `{` starts the next line (DIVERGENCES.md#line-comment-before-block)
+  - the comments before a structured prelude lead it through one flush (`write_leading_comments`; a `//` breaks, the prelude continues one level in),
+    as do a Less `@import`'s after its `(options)`, except `@import`'s, which its path fill places itself (a comment fuses with the path after it)
+  - inside it, the prelude printer places its own comments, word by word (`value::write_with_comments`: own-line ones lead the word, glued ones trail it),
     and `write_at_rule` writes whatever is still pending before the `;` / `{`, so a prelude comment is never lost
-  - own-line comments stay own-line at statement and trailing level, but a value-level own-line BLOCK comment is a plain fill item (joins the line when it fits):
-    - it carries no line-based semantics, and freezing it own-line would pin a wrapped layout (= not idempotent)
+  - own-line comments stay own-line at statement and trailing level; a value-level BLOCK comment is a fill item (joins the line when it fits), own-line or not:
+    - freezing an own-line one would pin a wrapped layout (= not idempotent)
+    - its source line breaks still hold where content follows (`BlockCommentAfter::Space`, DIVERGENCES.md#block-comment-ending-line):
+      the break after one ending its line, and the break before one alone on its line too;
+      the output keeps both, so a second pass agrees
+    - a prelude word's glued comment ending its line keeps the break too (`write_with_comments`), unless `;`, `,` or a closer follows
+  - a `style` attribute's statements share a line when they fit, and its comments take the same separator (`write_statement_separator`):
+    they share the line exactly when the declarations do, own-line ones included (a same-line comment pair keeps its space)
 
 ### Line endings
 
@@ -95,8 +110,8 @@ The configured `end_of_line` option still applies, the printer emits the chosen 
 
 ### css-in-js specifics
 
-`format_to_ir()` accepts SCSS-like source with `` `PLACEHOLDER-N` `` markers in place of `${}` interpolations.
-`oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix). Backtick is invalid SCSS, so the marker can never be confused with real syntax (see the `TEMPLATE_PLACEHOLDER_PREFIX` / `_SUFFIX` consts in `lib.rs`).
+`format_to_ir()` accepts SCSS-like source with `` `oxfmt_css_N` `` markers in place of `${}` interpolations.
+`oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix). Backtick is invalid SCSS, so the marker can never be confused with real syntax (see the `TEMPLATE_PLACEHOLDER` const in `lib.rs`, an `oxc_formatter_core::Placeholder`).
 
 Each parses into a typed node that the printer emits as a `FormatElement::EmbedPlaceholder(N)` marker (`print/mod.rs::write_placeholder`), plus a `Text` for any glued suffix; the JS host (`oxc_formatter/embed/css.rs`) substitutes `${exprN}` back. No output-side string protocol — the index is carried structurally.
 
@@ -107,14 +122,16 @@ the exact set of supported positions (incl. id / attribute-value / class selecto
   - The `;` is kept only when the source has one; consecutive placeholders preserve the source whitespace (`${a} ${b}` on one line, `${a}\n${b}` on two)
   - A `;`-less placeholder opens a postcss "swallow" run: following declarations keep a source-driven `;` until a source `;` ends the run (`write_statement_sequence_bounded`)
   - `${foo}: ${bar}` parses as a declaration whose property NAME is a placeholder
+  - Glued placeholders and static parts interpolate into one name like `#{}` (`${a}-${b}`, `x-${a}`); see DIVERGENCES.md#placeholder-property-name
 - Value position: `ComponentValue::Placeholder`; rides existing gap-based separator rules
   - One added rule: glued to a paren group → `Separator::SoftBreak` (`${fn}(30px)` breaks BEFORE the parens)
-- Selector position: `InterpolableIdent::Placeholder`; a placeholder mid-selector still triggers "garbage mode" in `write_selector_list`
-  - Emits the raw source slice with whitespace runs collapsed (sentinels split back out to `EmbedPlaceholder` via `write_text_with_placeholders`), never breaking
+- Selector position: `InterpolableIdent::Placeholder`; a placeholder mid-selector, outside a string or a comment, still triggers "garbage mode" in `write_selector_list`
+  - Emits the raw source slice with whitespace runs outside strings and comments collapsed (sentinels split back out to `EmbedPlaceholder` via `write_text_with_placeholders`), never breaking
   - Mirrors `postcss-selector-parser` degrading on at-words
   - A statement-position placeholder-led selector must not absorb across a newline (oxc-css-parser `placeholder_starts_qualified_rule`): `${mixin}\n& > .x {}` is two statements
-- String / `url()` position: the CSS lexer keeps these opaque, so a sentinel inside them stays in a verbatim `Text` (no `EmbedPlaceholder`)
-  - The JS host (`oxc_formatter`) counts these and substitutes them inline through its `Text`-sentinel branch, a deliberate string-scan fallback at the edges of the typed path
+- String / `url()` / comment position: the CSS lexer keeps these opaque, so a sentinel inside them stays in a verbatim `Text` (no `EmbedPlaceholder`)
+  - The JS host (`oxc_formatter`) counts these and substitutes them through its `Text`-sentinel branch, a deliberate string-scan fallback at the edges of the typed path
+  - The expression prints the same as an `EmbedPlaceholder` one; inside a comment it may sit in a `line_suffix`
 
 `tests/fixtures/embedded/scss/*-placeholders.scss` is the source of truth for which positions parse and how they print (the `embedded/` harness runs `format_to_ir` with the option on); add a fixture there when extending coverage.
 
@@ -127,7 +144,7 @@ FM behavior is verified through oxfmt; this crate carries no dispatcher-wired FM
 
 ### Acceptance
 
-What the parser takes in is the oxc-css-parser's README "Acceptance": one grammar owner per variant.
+What the parser takes in is oxc-css-parser AGENTS.md "Acceptance": one grammar owner per variant.
 Never "postcss keeps the bytes", never "Prettier prints it".
 
 The formatter's side: postcss gives Prettier statements whose selectors, values and params are strings, and Prettier re-tokenizes those with its own sub-parsers and word rules.
@@ -150,6 +167,11 @@ What the formatter relies on per shape:
   A postcss-simple-vars value the typed grammar could not read is verbatim too: the plugin substitutes those bytes textually.
   "Raw plus a little normalization" is the failure mode: re-spacing unknown params corrupts Tailwind syntax (`dark:bg-x` → `dark: bg-x`, `py-1.5` → `py-10.5`).
   A normal property's `<any-value>` fallback is not raw in this sense; it rides the value writer
+- The one sanctioned "raw plus normalization" (`adjust_numbers_and_strings`):
+  Less mixin calls / params / guards, Less verbatim preludes, and a media keyword glued to its parens (`and(...)`, every variant)
+  - It re-scans bytes, so every token it does not know is a corruption risk: only STANDALONE numbers normalize, and strings re-quote
+  - Verbatim: comments, unquoted `url()`, hash tokens (`#1e0`, never `#1`), and glued number runs, head included (`a.10.2`, `1.20.3`)
+  - Glued-run rule shared with the typed side (`is_word_glued_number` / `is_glued_number_head`); change both together
 - The print-layer word heuristics (`value.rs`) rebuild postcss's word model from spec tokens.
   A new one is admitted when its scope is bounded and it improves how structured output is laid out;
   never to match a fixture, and never to reproduce Prettier's string handling
@@ -157,7 +179,8 @@ What the formatter relies on per shape:
 ### Case
 
 Lowercased: what the spec makes ASCII case-insensitive AND that can only be a keyword in its position.
-e.g. at-rule names, property names (a `@supports` declaration's included), media feature names, media types,
+e.g. at-rule names (not in SCSS: DIVERGENCES.md#scss-at-rule-name-case),
+property names (a `@supports` declaration's included), media feature names, media types,
 `only` / `and` / `not` / `or`.
 Everything else prints as written:
 values (a value may be a case-sensitive custom ident: `animation-name`, `grid-area`; keyword values are a linter's `value-keyword-case`),
@@ -178,7 +201,7 @@ Plugin dialects (`xstyled` dotted tokens, Tailwind `theme()` paths, postcss plug
 5. A dedicated `CssVariant` only for real languages with reference compilers. Never for a plugin
 
 A report is first translated into "which line, which shape or which rung is this?", never "how do we support plugin Xxx?".
-Triage follows the shared policy (don't corrupt → then accept → then pretty-print); the CSS-shaped UNSAFE failure is silent token corruption like `sandstone.10` → `sandstone 0.1`.
+Triage follows the shared policy (don't corrupt → then accept → then pretty-print); the CSS-shaped UNSAFE failure is silent token corruption like `sandstone.10` → `sandstone 0.1`, or `#1e0` → `#1` / `a.10.2` → `a.100.2` in a raw slice.
 Specific plugin names accumulating in code is the red flag.
 
 ### Tailwind `@apply` sorting (`CssFormatOptions::sort_tailwindcss`)
@@ -191,43 +214,13 @@ and a host-supplied `TailwindSorter` does the ordering and dedup outside this cr
 Covered: `$var: value !important;` declarations (root and inside rules), `$var` references in property values and at-rule preludes,
 `$(var)` interpolation in property names.
 
-NOT covered: `$(var)` interpolation inside values and selectors (`.icon.is-$(network)`), selector-position bare `$var` (`.$prefix`), comment substitutions (`<<$(var)>>`).
+NOT covered: `$(var)` interpolation inside values and selectors (`.icon.is-$(network)`, rejected: DIVERGENCES.md#grammar-owner-rejected), selector-position bare `$var` (`.$prefix`), comment substitutions (`<<$(var)>>`).
 
 ## Verification
 
 ### Fixture tests
 
 The harness snapshots both `--print-width 80` and `100`; verify fixtures at both widths.
-
-### Prettier conformance
-
-At the current version (v3.9.6), these divergences have been confirmed and are intentional (see DIVERGENCES.md):
-
-- CSS: `css/stylefmt-repo/at-media/at-media.css`, `css/stylefmt-repo/cssnext-example/cssnext-example.css`, `css/stylefmt-repo/media-queries-ranges/media-queries-ranges.css`, `css/postcss-plugins/postcss-nesting.css`, `css/comments/declaration.css` (terminator-gap-normalized),
-  `css/postcss-8-improment/test.css` (custom-property-raw-verbatim), `css/parens/empty-lines.css` (postcss-simple-var-raw-verbatim)
-- SCSS: `scss/comments/4878.scss`, `scss/map/function-argument/functional-argument.scss`, `scss/parens/issue-16594.scss`, `scss/trailing-comma/comments.scss`, `scss/trailing-comma/list.scss`, `scss/trailing-comma/variable.scss`, `scss/function/arbitrary-arguments-comment.scss`, `scss/map/15193.scss`, `scss/comments/variable-declaration.scss` (terminator-gap-normalized), `scss/variables/postcss-8-improment.scss` (custom-property-raw-verbatim),
-  `scss/comments/4594.scss`, `scss/comments/lists.scss`, `scss/comments/maps.scss`, `scss/trailing-comma/issue-6920.scss` and one more hunk of `scss/trailing-comma/comments.scss` (line-comment-after-comma)
-- Less: `less/comments/value-lists.less` (line-comment-after-comma), `less/postcss-8-improment/test.less` (custom-property-raw-verbatim),
-  and in `less/less-test-suite`: `globalVars/extended.less`, `color-functions/rgba.less`, `extend-selector/extend-selector.less` (trailing-line-comment-print-width),
-  `extend-chaining/extend-chaining.less` (less-extend-statement-break), `javascript/javascript.less` (less-javascript-verbatim),
-  `variables/variables.less`, `strings/strings.less` (less-escaped-string-gap),
-  `namespacing/namespacing-functions.less`, `namespacing/namespacing-media.less`, `namespace-targeted/namespace-targeted.less` (less-lookup-glue),
-  `mixins-guards/mixins-guards.less`, `mixins-guards-default-func/mixins-guards-default-func.less` (less-guard-list-inline),
-  `comments/comments2.less` (less-variable-value-comments, line-comment-continuation-indent), `property-name-interp/property-name-interp.less` (less-variable-value-comments)
-
-Two more files fail with MIXED hunks; they can't pass as files (the intentional hunks alone keep them failing), so the remaining diffs are itemized here:
-
-- `css/fill-value/fill.css` (~96% match) one hunk:
-  - a fill break-point inside a math-y value (`... * -1 +` vs breaking before `/ 2`);
-    - the DIVERGENCES.md "fill-break-position" class (core-fill semantics)
-- `css/parens/parens.css` (~93% match) token-soup math spacing, three hunk classes:
-  - intentional: Prettier splits SOME source-glued `-(` into `- (` (`prop`/`prop44`, DIVERGENCES.md "css-glued-minus-paren")
-    and glues a source-spaced `+ 20px` (`prop34`, DIVERGENCES.md "unary-plus-glue")
-  - normalization-direction difference (open question, low value)
-    - a math operator adjacent to a function/paren boundary gets uniform `op` spacing from Prettier regardless of source (`round(1.5)+2` -> `round(1.5) + 2`, calc `*`/`/`);
-    - ours preserves the source spacing per token (`prop13/14`, `prop57-60`, `prop73/74`)
-  - within-a-word runs (`1+1+1+1`, `calc(100%+2px)`) match
-    - glued number-ish runs are ONE postcss word and print raw (see `is_word_glued_number`)
 
 ### Manual checks
 

@@ -4,6 +4,149 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🐛 Bug Fixes
+
+- cb9636b parser: Reject unnamed generic and ambient TypeScript function declarations (#30285) (Cameron)
+- ad66bdb parser: Reject decorator calls after parenthesized and non-member expressions (#30213) (Dunqing)
+- 8f42fa2 codegen: Map a call with a generated callee at the call's span (#30204) (Dunqing)
+- 9162a8e codegen,packages/codegen: Parenthesize conditional `infer` constraints (#30101) (Cameron)
+- e8923b9 codegen,packages/codegen: Parenthesize `asserts` type references before keywords (#30091) (Cameron)
+- aaa89af codegen: Stabilize minified spacing before TypeScript unions and intersections (#30087) (Cameron)
+- ad63be4 codegen,packages/codegen: Parenthesize decorators not of the form `@a.b` or `@a.b()` (#30083) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- d615de4 codegen: Parenthesize TypeScript instantiation expressions used as operands (#30065) (Cameron)
+- 90b5af9 codegen: Keep `()` on minified `new` expressions with type arguments (#30062) (Cameron)
+- 7fa5d50 codegen: Keep comments from ending a line after code (#29814) (Yuji Sugiura)
+- 8488767 codegen: Parenthesize private `in` tests in `for` initializers (#30037) (Cameron)
+- e9e80b1 codegen: Parenthesize for-of heads that print a leading `let` or `async` (#30025) (Cameron)
+- a54befb codegen: Avoid double parentheses around `as`/`satisfies` for-of heads (#30024) (Cameron)
+- 157673a codegen: Parenthesize comma expressions in export assignments (#30022) (Cameron)
+- bedf3f5 codegen: Parenthesize comma expressions in enum initializers (#30021) (Cameron)
+- 11bafb6 codegen: Parenthesize comma expressions in JSX containers (#30020) (Cameron)
+- 967a97c codegen: Print a computed key for renamed `__proto__` shorthand (#30019) (Cameron)
+
+### ⚡ Performance
+
+- 892f086 various: Avoid copying source text in `OxcDiagnostic::render_with_source_code` callers (#29850) (overlookmotel)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🚀 Features
+
+- 702e734 codegen: Print label names from scoping (#29613) (camc314)
+
+### 🐛 Bug Fixes
+
+- 11dbaf4 ecmascript: Prefer hex integers when lengths tie (#29436) (camc314)
+
+### ⚡ Performance
+
+- aed0190 parser: Skip unused identifier hashes (#29168) (Boshen)
+
+## [0.158.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- c00dc61 codegen: Keep one source map mapping per generated position (#28844) (YT)
+- 1e57a4e codegen: Print infinite numeric literals as `1e400` instead of `Infinity` (#28812) (Dominic Elm)
+- 3fd78d7 codegen: Preserve names in duplicate source mappings (#26051) (camc314)
+
+### ⚡ Performance
+
+- 7761a39 codegen: Remove redundant sourcemap buffer shrinks (#28893) (Dunqing)
+- 4da1752 codegen: Use SWAR scanning and shared column tables (#28939) (Dunqing)
+- 732a8e4 codegen: Skip repeated word scans for sourcemap tails (#28869) (Dunqing)
+- 6972243 codegen: Accelerate sourcemap line scanning (#28400) (codspeed)
+
+## [0.156.0] - 2026-10-27
+
+### ⚡ Performance
+
+- 1ed93af data_structures: Copy short strings without a memcpy call (#27953) (leaysgur)
+
+### 🛡️ Security
+
+- b93e169 deps: Bump .node-version to 26.12.1 (#28090) (leaysgur)
+
+## [0.155.0] - 2026-10-19
+
+### 💥 BREAKING CHANGES
+
+- c7d229b transformer: [**BREAKING**] Decode JSX entities to lone surrogates (#26712) (Dunqing)
+
+### ⚡ Performance
+
+- fe1d367 codegen: Remove branches from loops printing arrays (#27840) (overlookmotel)
+- 7bb6b62 codegen: Reduce hashmap lookups in `print_annotation_comment` (#27845) (overlookmotel)
+- 31ffd08 codegen: Avoid unnecessary comment clone (#27843) (overlookmotel)
+- a6456b7 codegen: Remove branch from `print_space_before_identifier` (#27842) (overlookmotel)
+- eeff416 codegen: Simplify `print_space_before_identifier` (#27841) (overlookmotel)
+
+### 📚 Documentation
+
+- 29caafd codegen: Format table in doc comment (#27839) (overlookmotel)
+
+## [0.154.0] - 2026-10-13
+
+### 🐛 Bug Fixes
+
+- 760b60b codegen, packages/codegen: Remove extraneous space before `RestElement` in `ArrayPattern` (#27613) (overlookmotel)
+- f50257e codegen: Avoid extra indent before empty do-while bodies (#27407) (camc314)
+- 82bfc5f codegen: Fix printing negative `BigIntLiteral` after `-` (#27378) (overlookmotel)
+
+## [0.153.0] - 2026-10-05
+
+### 🐛 Bug Fixes
+
+- b2793fa parser: Reject module syntax in script (#27220) (leaysgur)
+
+### ⚡ Performance
+
+- d37d1db codegen: Pre-allocate sourcemap builder vectors (#27230) (codspeed)
+
+## [0.152.0] - 2026-09-28
+
+### 🐛 Bug Fixes
+
+- 5186328 parser: Handle HTML comment values (#22933) (Boshen)
+- d79ad19 codegen: Remove redundant dollar escapes in minified templates (#26924) (camc314)
+
+## [0.150.0] - 2026-09-14
+
+### 🚀 Features
+
+- 9ef028c codegen: Add `ascii_only` option (#25994) (Samuel Attard)
+
+### 🐛 Bug Fixes
+
+- d7713ad parser: Classify Unicode line breaks in block comments (#26536) (camc314)
+- 32d00c5 codegen: Preserve instantiation expression precedence (#26424) (camc314)
+- ae6c386 codegen: Preserve in restriction through yield arguments (#26413) (camc314)
+- 42ac916 codegen: Preserve private-in right operand precedence (#26411) (camc314)
+
+### ⚡ Performance
+
+- d198982 codegen: Outline postfix source mapping work (#26450) (camc314)
+- 8bfb8c0 codegen: Avoid duplicate sourcemap name lookups (#26441) (camc314)
+
 ## [0.149.0] - 2026-09-07
 
 ### 💥 BREAKING CHANGES

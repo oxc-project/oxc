@@ -1,6 +1,6 @@
 // Classes.
 
-import { typeAssertIs } from "../asserts.ts";
+import { debugAssert, typeAssertIs } from "../asserts.ts";
 import { printPropertyKey } from "./binding_pattern.ts";
 import {
   CAT_CLOSE_BRACKET,
@@ -34,11 +34,11 @@ import {
   printTypeArguments,
   printTypeParameters,
 } from "./typescript.ts";
+import { throwUnknownNode } from "./types.ts";
 
 import type { State } from "../state.ts";
 import type {
   AccessorPropertyNode,
-  ClassBodyNode,
   MethodDefinitionNode,
   PropertyDefinitionNode,
 } from "./types.ts";
@@ -49,6 +49,9 @@ import type * as ESTree from "../../../../npm/oxc-types/types.d.ts";
  *
  * A class expression is parenthesized where the statement or an `export default` starts with it,
  * as `printFunction` does for functions.
+ *
+ * @param node - Class
+ * @param state - Printer state
  */
 export function printClass(node: ESTree.Class, state: State): void {
   let wrap = false;
@@ -117,6 +120,9 @@ export function printClass(node: ESTree.Class, state: State): void {
 
 /**
  * Print a run of decorators separated by spaces, parenthesizing any whose expression needs it.
+ *
+ * @param decorators - Decorators
+ * @param state - Printer state
  */
 export function printDecorators(decorators: ESTree.Decorator[], state: State): void {
   const { length } = decorators;
@@ -129,28 +135,37 @@ export function printDecorators(decorators: ESTree.Decorator[], state: State): v
     const wrap = decoratorNeedsWrap(expression);
     if (wrap) write(state, "(", CAT_OTHER);
     printExpression(expression, state, PREC_LOWEST, CTX_NONE);
-    if (wrap) write(state, ")", CAT_CLOSE_BRACKET);
-
-    write(state, " ", CAT_OTHER);
+    write(state, wrap ? ") " : " ", CAT_OTHER);
   }
 }
 
 /**
  * Whether a decorator's expression has to be parenthesized.
  *
- * The grammar allows a name, a chain of plain member accesses, and a call on either, and nothing
- * else - so a computed access needs parentheses even though a static one does not.
+ * The grammar allows a chain of `.name` / `.#name` accesses starting from a name, optionally
+ * followed by a single call, and nothing else - so `@a.b.#c()` needs no parentheses, but
+ * `@(this.a)`, `@(a().b)`, `@(a()())`, and `@(a[b])` do.
+ *
+ * @param expr - Decorator's expression
  */
 function decoratorNeedsWrap(expr: ESTree.Expression): boolean {
+  // Access `.type` as few times as possible, as it's a megamorphic access
+  let exprType = expr.type;
+  if (exprType === "CallExpression") {
+    debugAssert(expr.type === exprType);
+    expr = expr.callee;
+    exprType = expr.type;
+  }
+
   for (;;) {
-    switch (expr.type) {
+    switch (exprType) {
       case "Identifier":
         return false;
       case "MemberExpression":
-        // `@a.b` / `@this.b` / `@x!.y` need no parens; computed access does
-        return expr.computed;
-      case "CallExpression":
-        expr = expr.callee;
+        debugAssert(expr.type === exprType);
+        if (expr.computed) return true;
+        expr = expr.object;
+        exprType = expr.type;
         break;
       default:
         return true;
@@ -160,8 +175,11 @@ function decoratorNeedsWrap(expr: ESTree.Expression): boolean {
 
 /**
  * Print the members of a class in braces, empty ones tight.
+ *
+ * @param node - Class body
+ * @param state - Printer state
  */
-function printClassBody(node: ClassBodyNode, state: State): void {
+function printClassBody(node: ESTree.ClassBody, state: State): void {
   const { body } = node;
   const { length } = body;
   if (length === 0) {
@@ -211,7 +229,7 @@ function printClassBody(node: ClassBodyNode, state: State): void {
         break;
       /* END_IF */
       default:
-        throw new Error(`Unknown class element type: ${element.type}`);
+        throwUnknownNode(element, "class element");
     }
   }
 
@@ -223,6 +241,9 @@ function printClassBody(node: ClassBodyNode, state: State): void {
 
 /**
  * Print a method, including getters, setters, constructors and their modifiers.
+ *
+ * @param node - Method definition
+ * @param state - Printer state
  */
 function printMethodDefinition(node: MethodDefinitionNode, state: State): void {
   markMapStart(state, node.start, node.end, node);
@@ -295,6 +316,9 @@ function printMethodDefinition(node: MethodDefinitionNode, state: State): void {
 
 /**
  * Print a class field, with its modifiers and initializer.
+ *
+ * @param node - Property definition
+ * @param state - Printer state
  */
 function printPropertyDefinition(node: PropertyDefinitionNode, state: State): void {
   markMapStart(state, node.start, node.end, node);
@@ -356,6 +380,9 @@ function printPropertyDefinition(node: PropertyDefinitionNode, state: State): vo
  *
  * Its body has no directive prologue, unlike a function body, so a string statement at the top of
  * one needs no protection from being read back as a directive.
+ *
+ * @param node - Static block
+ * @param state - Printer state
  */
 function printStaticBlock(node: ESTree.StaticBlock, state: State): void {
   printSpaceBeforeIdentifier(state);
@@ -386,6 +413,9 @@ function printStaticBlock(node: ESTree.StaticBlock, state: State): void {
 
 /**
  * Print an `accessor` field.
+ *
+ * @param node - Accessor property
+ * @param state - Printer state
  */
 function printAccessorProperty(node: AccessorPropertyNode, state: State): void {
   markMapStart(state, node.start, node.end, node);

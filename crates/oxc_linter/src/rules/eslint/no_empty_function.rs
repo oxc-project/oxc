@@ -1,18 +1,20 @@
 use std::borrow::Cow;
 
 use bitflags::bitflags;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
-    AstKind,
+    AstKind, StaticPropertyName,
     ast::{
         Expression, FormalParameter, Function, IdentifierName, IdentifierReference,
-        MethodDefinition, MethodDefinitionKind, ObjectProperty, PropertyKind, TSAccessibility,
+        MethodDefinition, MethodDefinitionKind, ObjectMethodKind, ObjectMethodProperty,
+        ObjectProperty, TSAccessibility,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -20,13 +22,13 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
 };
 
-fn no_empty_function_diagnostic<S: AsRef<str>>(
+fn no_empty_function_diagnostic<S: std::fmt::Display>(
     span: Span,
     fn_kind: &str,
     fn_name: Option<S>,
 ) -> OxcDiagnostic {
     let message = match fn_name {
-        Some(name) => Cow::Owned(format!("Unexpected empty {fn_kind} `{}`", name.as_ref())),
+        Some(name) => Cow::Owned(format!("Unexpected empty {fn_kind} `{name}`")),
         None => Cow::Borrowed("Unexpected empty function"),
     };
     OxcDiagnostic::warn(message)
@@ -325,7 +327,11 @@ impl Rule for NoEmptyFunction {
             return;
         };
         ctx.diagnostic_with_suggestion(
-            no_empty_function_diagnostic(fb.span, kind, fn_name),
+            no_empty_function_diagnostic(
+                fb.span,
+                kind,
+                fn_name.as_ref().map(StaticPropertyName::display),
+            ),
             |fixer| {
                 fixer
                     .replace(Span::new(fb.span.start + 1, fb.span.end - 1), " /* empty */ ")
@@ -336,10 +342,10 @@ impl Rule for NoEmptyFunction {
 }
 
 #[derive(Default, Debug, Clone)]
-struct ViolationInfo<'a>(pub Option<(&'static str, Option<Cow<'a, str>>)>);
-impl<'a> From<(&'static str, Option<Cow<'a, str>>)> for ViolationInfo<'a> {
-    fn from(value: (&'static str, Option<Cow<'a, str>>)) -> Self {
-        debug_assert!(!value.0.is_empty());
+struct ViolationInfo<'a>(pub Option<(&'static str, Option<StaticPropertyName<'a>>)>);
+impl<'a> From<(&'static str, Option<StaticPropertyName<'a>>)> for ViolationInfo<'a> {
+    fn from(value: (&'static str, Option<StaticPropertyName<'a>>)) -> Self {
+        debug_assert_ne!(value.0, "");
         Self(Some(value))
     }
 }
@@ -350,9 +356,10 @@ impl NoEmptyFunction {
         node: &AstNode<'a>,
         ctx: &LintContext<'a>,
     ) -> ViolationInfo<'a> {
-        let mut ancestors = ctx.nodes().ancestor_kinds(node.id());
-        while let Some(parent) = ancestors.next() {
-            match parent {
+        let nodes = ctx.nodes();
+        let mut parent = nodes.parent_node(node.id());
+        loop {
+            match parent.kind() {
                 AstKind::Function(f) => {
                     if let Some(name) = f.name() {
                         if self.is_allowed_function_expression(f) {
@@ -366,14 +373,13 @@ impl NoEmptyFunction {
                         } else {
                             "function"
                         };
-                        return (kind, Some(name.into())).into();
+                        return (kind, Some(StaticPropertyName::from(name))).into();
                     }
                     if f.is_expression()
                         && self.is_allowed_function_expression(f)
-                        && ancestors
-                            .clone()
-                            .next()
-                            .is_none_or(Self::is_plain_function_expression_container)
+                        && Self::is_plain_function_expression_container(
+                            nodes.parent_kind(parent.id()),
+                        )
                     {
                         return ViolationInfo::default();
                     }
@@ -388,7 +394,7 @@ impl NoEmptyFunction {
                 }
                 AstKind::IdentifierName(IdentifierName { name, .. })
                 | AstKind::IdentifierReference(IdentifierReference { name, .. }) => {
-                    return ("function", Some(Cow::Borrowed(name.as_str()))).into();
+                    return ("function", Some(StaticPropertyName::from(*name))).into();
                 }
                 AstKind::PropertyDefinition(prop) => {
                     if self.allow_decorated_function() && !prop.decorators.is_empty() {
@@ -420,6 +426,12 @@ impl NoEmptyFunction {
                     }
                     return ("function", None).into();
                 }
+                AstKind::ObjectMethodProperty(property) => {
+                    if self.is_allowed_object_method(property) {
+                        return ViolationInfo::default();
+                    }
+                    return ("function", None).into();
+                }
                 AstKind::VariableDeclarator(decl) => {
                     if let Some(init) = &decl.init {
                         match init.get_inner_expression() {
@@ -438,15 +450,16 @@ impl NoEmptyFunction {
                             _ => {}
                         }
                     }
-                    return ("function", decl.id.get_identifier_name().map(Into::into)).into();
+                    return (
+                        "function",
+                        decl.id.get_identifier_name().map(StaticPropertyName::from),
+                    )
+                        .into();
                 }
                 _ => return ("function", None).into(),
             }
+            parent = nodes.parent_node(parent.id());
         }
-        #[cfg(debug_assertions)]
-        unreachable!();
-        #[cfg(not(debug_assertions))]
-        ("function", None).into()
     }
 
     fn is_allowed_method(&self, method: &MethodDefinition) -> bool {
@@ -488,23 +501,24 @@ impl NoEmptyFunction {
     }
 
     fn is_allowed_object_property(&self, property: &ObjectProperty) -> bool {
+        let Expression::FunctionExpression(function) = &property.value else {
+            return false;
+        };
+        self.is_allowed_function_expression(function)
+    }
+
+    fn is_allowed_object_method(&self, property: &ObjectMethodProperty) -> bool {
         match property.kind {
-            PropertyKind::Get => self.allow.contains(Allowed::Getters),
-            PropertyKind::Set => self.allow.contains(Allowed::Setters),
-            PropertyKind::Init => {
-                let Expression::FunctionExpression(function) = &property.value else {
-                    return false;
-                };
-                if property.method {
-                    if function.r#async && self.allow.contains(Allowed::AsyncMethods)
-                        || function.generator && self.allow.contains(Allowed::GeneratorMethods)
-                    {
-                        return true;
-                    }
-                    self.allow.contains(Allowed::Methods)
-                } else {
-                    self.is_allowed_function_expression(function)
+            ObjectMethodKind::Get => self.allow.contains(Allowed::Getters),
+            ObjectMethodKind::Set => self.allow.contains(Allowed::Setters),
+            ObjectMethodKind::Method => {
+                let function = &property.value;
+                if function.r#async && self.allow.contains(Allowed::AsyncMethods)
+                    || function.generator && self.allow.contains(Allowed::GeneratorMethods)
+                {
+                    return true;
                 }
+                self.allow.contains(Allowed::Methods)
             }
         }
     }
@@ -516,13 +530,7 @@ impl NoEmptyFunction {
     }
 
     fn is_plain_function_expression_container(parent: AstKind) -> bool {
-        match parent {
-            AstKind::MethodDefinition(_) => false,
-            AstKind::ObjectProperty(property) => {
-                property.kind == PropertyKind::Init && !property.method
-            }
-            _ => true,
-        }
+        !matches!(parent, AstKind::MethodDefinition(_) | AstKind::ObjectMethodProperty(_))
     }
 
     fn allow_decorated_function(&self) -> bool {
@@ -693,6 +701,7 @@ fn test() {
         ),
         ("const foo = async () => {};", Some(serde_json::json!([{ "allow": ["asyncFunctions"] }]))),
         ("class Foo { async bar() {} }", Some(serde_json::json!([{ "allow": ["asyncMethods"] }]))),
+        ("const obj = { foo() {} };", Some(serde_json::json!([{ "allow": ["methods"] }]))),
         ("class Foo { async bar() {} }", Some(serde_json::json!([{ "allow": ["async-methods"] }]))),
         ("class Foo { *gen() {} }", Some(serde_json::json!([{ "allow": ["generatorMethods"] }]))),
         ("class Foo { *gen() {} }", Some(serde_json::json!([{ "allow": ["generator-methods"] }]))),

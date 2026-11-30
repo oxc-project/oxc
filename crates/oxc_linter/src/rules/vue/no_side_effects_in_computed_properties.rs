@@ -1,10 +1,14 @@
 use oxc_ast::{
     AstKind,
-    ast::{CallExpression, Expression, IdentifierReference, UnaryOperator},
+    ast::{
+        CallExpression, Expression, IdentifierReference, ObjectMethodProperty, ObjectProperty,
+        UnaryOperator,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
+use oxc_str::JSStr;
 
 use crate::{
     AstNode,
@@ -69,6 +73,7 @@ declare_oxc_lint!(
     NoSideEffectsInComputedProperties,
     vue,
     correctness,
+    recommended,
     none,
     version = "1.70.0",
     short_description = "Disallow side effects in computed properties.",
@@ -186,7 +191,9 @@ fn find_mutation_span<'a>(
     let mut last_static_name: Option<&str> = if seed_start {
         match start_node.kind() {
             AstKind::StaticMemberExpression(m) => Some(m.property.name.as_str()),
-            AstKind::ComputedMemberExpression(m) => m.static_property_name().map(|s| s.as_str()),
+            AstKind::ComputedMemberExpression(m) => {
+                m.static_property_name().and_then(JSStr::as_str)
+            }
             _ => None,
         }
     } else {
@@ -205,7 +212,7 @@ fn find_mutation_span<'a>(
             // Resolve string-literal keys (e.g. `this.arr['push']`) so mutating methods are
             // detected; dynamic keys (variables) remain None and correctly produce no match.
             AstKind::ComputedMemberExpression(mem) if mem.object.span() == current.span() => {
-                last_static_name = mem.static_property_name().map(|s| s.as_str());
+                last_static_name = mem.static_property_name().and_then(JSStr::as_str);
                 current = parent;
             }
 
@@ -323,8 +330,12 @@ fn is_inside_setup_function(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
             return false;
         }
         let parent = ctx.nodes().parent_node(ancestor.id());
-        let AstKind::ObjectProperty(prop) = parent.kind() else { return false };
-        if !prop.key.is_specific_static_name("setup") {
+        let (AstKind::ObjectProperty(ObjectProperty { key, .. })
+        | AstKind::ObjectMethodProperty(ObjectMethodProperty { key, .. })) = parent.kind()
+        else {
+            return false;
+        };
+        if !key.is_specific_static_name("setup") {
             return false;
         }
         let grandparent = ctx.nodes().parent_node(parent.id());

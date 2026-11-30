@@ -69,8 +69,7 @@ impl NoUnusedVars {
         specifiers: &[ImportDeclarationSpecifier<'_>],
     ) -> bool {
         specifiers.iter().all(|specifier| {
-            let specifier_symbol =
-                Symbol::new(ctx, ctx.module_record(), specifier.local().symbol_id());
+            let specifier_symbol = Symbol::new(ctx, ctx.module_record(), specifier.symbol_id());
             !Self::should_skip_symbol(&specifier_symbol)
                 && self.is_ignored(&specifier_symbol).is_none()
                 && !specifier_symbol.is_exported_binding()
@@ -96,14 +95,14 @@ impl NoUnusedVars {
             .sum();
         span.start -= leading_whitespace;
 
+        // Remove the line break after the import, keeping a CRLF together.
         let after_import = &source[(span.end as usize)..];
-        let trailing_newlines: u32 = after_import
-            .chars()
-            .take_while(|c| *c == '\n' || *c == '\r')
-            .take(1)
-            .map(|c| c.len_utf8() as u32)
-            .sum();
-        span.end += trailing_newlines;
+        let trailing_line_break = if after_import.starts_with("\r\n") {
+            2
+        } else {
+            u32::from(after_import.starts_with(['\n', '\r']))
+        };
+        span.end += trailing_line_break;
 
         fixer.delete_range(span)
     }
@@ -275,6 +274,18 @@ impl NoUnusedVars {
 
         let text_after = &source[(span.end as usize)..];
         let trailing = count_whitespace_or_commas(text_after.chars());
+        if let Some((_, next_specifier)) = named_imports.get(named_pos + 1)
+            && let Some(offset) =
+                fixer.find_next_token_within(span.end, next_specifier.span().start, ",")
+            && offset >= trailing
+        {
+            // A comment stopped the whitespace scan before the separator.
+            // Remove the comma separately to preserve the comment.
+            let mut fix = fixer.for_multifix().new_fix_with_capacity(2);
+            fix.push(fixer.delete_range(span));
+            fix.push(fixer.delete_range(Span::sized(span.end + offset, 1)));
+            return fix.with_message("Remove unused import");
+        }
         fixer.delete_range(span.expand_right(trailing))
     }
 }

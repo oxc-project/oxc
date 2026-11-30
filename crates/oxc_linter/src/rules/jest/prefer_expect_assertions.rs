@@ -1,11 +1,13 @@
+use std::borrow::Cow;
+
+use serde::Deserialize;
+
 use oxc_ast::ast::Expression;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::NodeId;
 use oxc_span::Span;
 use oxc_syntax::scope::ScopeId;
-use serde::Deserialize;
-use std::borrow::Cow;
 
 use crate::{
     context::LintContext,
@@ -110,8 +112,8 @@ fn is_expect_shadowed_in(callback: &Expression<'_>, ctx: &LintContext<'_>) -> bo
 
 fn callback_scope_id(callback: &Expression<'_>) -> Option<ScopeId> {
     match callback {
-        Expression::FunctionExpression(func) => func.scope_id.get(),
-        Expression::ArrowFunctionExpression(func) => func.scope_id.get(),
+        Expression::FunctionExpression(func) => Some(func.scope_id()),
+        Expression::ArrowFunctionExpression(func) => Some(func.scope_id()),
         _ => None,
     }
 }

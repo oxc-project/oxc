@@ -1,22 +1,22 @@
 use std::{borrow::Cow, sync::Arc};
 
-use futures::future::join_all;
+use futures_util::future::join_all;
 use rustc_hash::FxBuildHasher;
 use serde_json::Value;
 use tokio::sync::{OnceCell, SetError};
 use tower_lsp_server::{
     Client, LanguageServer,
-    jsonrpc::{Error, ErrorCode, Result},
-    ls_types::{
+    gen_lsp_types::{
         CodeActionParams, CodeActionResponse, ConfigurationItem, Diagnostic,
         DidChangeConfigurationParams, DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
         DidChangeWorkspaceFoldersParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
         DidSaveTextDocumentParams, DocumentDiagnosticParams, DocumentDiagnosticReport,
-        DocumentDiagnosticReportKind, DocumentDiagnosticReportResult, DocumentFormattingParams,
-        ExecuteCommandParams, FullDocumentDiagnosticReport, InitializeParams, InitializeResult,
-        InitializedParams, MessageType, RelatedFullDocumentDiagnosticReport, ServerInfo,
-        TextDocumentContentChangeEvent, TextEdit, Uri, WorkspaceEdit,
+        DocumentFormattingParams, ExecuteCommandParams, FullDocumentDiagnosticReport,
+        InitializeParams, InitializeResult, InitializedParams, MessageType, RelatedDocument,
+        RelatedFullDocumentDiagnosticReport, ServerInfo, TextDocumentContentChangeEvent, TextEdit,
+        Uri, WorkspaceEdit, WorkspaceFolders,
     },
+    jsonrpc::{Error, ErrorCode, Result},
 };
 use tracing::{debug, error, info, warn};
 
@@ -122,7 +122,9 @@ impl LanguageServer for Backend {
         debug!("diagnostic model: {:?}", capabilities.diagnostic_mode);
 
         // client sent workspace folders
-        let workers = if let Some(workspace_folders) = params.workspace_folders {
+        let workers = if let Some(WorkspaceFolders::WorkspaceFolderList(workspace_folders)) =
+            params.workspace_folders_initialize_params.workspace_folders
+        {
             let uris: Vec<&Uri> = workspace_folders.iter().map(|folder| &folder.uri).collect();
             WorkerManager::assert_workspaces_are_valid_paths(uris)?;
 
@@ -159,8 +161,7 @@ impl LanguageServer for Backend {
                     .find(|workspace_option| {
                         worker.get_root_uri() == &workspace_option.workspace_uri
                     })
-                    .map(|workspace_options| workspace_options.options.clone())
-                    .unwrap_or_default();
+                    .map_or_default(|workspace_options| workspace_options.options.clone());
 
                 debug!("starting worker in initialize with options: {option:?}");
 
@@ -189,7 +190,6 @@ impl LanguageServer for Backend {
 
         Ok(InitializeResult {
             server_info: Some(self.server_info.clone()),
-            offset_encoding: None,
             capabilities: server_capabilities,
         })
     }
@@ -205,9 +205,7 @@ impl LanguageServer for Backend {
 
         let mut client_messages =
             self.pending_initialization_messages.get().cloned().unwrap_or_default();
-        let Some(capabilities) = self.capabilities.get() else {
-            return;
-        };
+        let capabilities = self.capabilities();
 
         let workspace_workers = &*self.worker_manager.read_workspace_workers().await;
         let needed_configurations =
@@ -232,19 +230,17 @@ impl LanguageServer for Backend {
             // will only be filled when using push diagnostic model
             let mut new_diagnostics = Vec::new();
 
-            for (index, worker) in needed_configurations.values().copied().enumerate() {
+            for (index, worker) in needed_configurations.values().enumerate() {
                 // get the configuration from the response and start the worker
                 let configuration = configurations.get(index).unwrap_or(&serde_json::Value::Null);
                 debug!("starting worker in initialize with options: {configuration:?}");
                 client_messages.extend(worker.start_worker(configuration.clone()).await);
+            }
 
-                // run diagnostics for all known files in the workspace of the worker.
-                // This is necessary because the worker was not started before.
-                // On Pull diagnostic model, we will ask the client to refresh diagnostics instead of sending them all.
-                if capabilities.diagnostic_mode != DiagnosticMode::Push {
-                    continue;
-                }
-
+            // run diagnostics for all known files in the workspace of the worker.
+            // This is necessary because the worker was not started before.
+            // On Pull diagnostic model, we will ask the client to refresh diagnostics instead of sending them all.
+            if capabilities.diagnostic_mode == DiagnosticMode::Push {
                 for uri in &known_uris {
                     // Check if this worker is the most specific one for this URI
                     let Some(worker) = self.worker_manager.get_worker_for_uri(uri).await else {
@@ -254,9 +250,9 @@ impl LanguageServer for Backend {
                     let diagnostics = worker.run_diagnostic(document).await;
                     match diagnostics {
                         Err(err) => {
-                            error!("running diagnostics for {} failed: {err}", uri.as_str());
+                            error!("running diagnostics for {uri} failed: {err}");
                             client_messages
-                                .push(ClientMessage { r#type: MessageType::ERROR, message: err });
+                                .push(ClientMessage { r#type: MessageType::Error, message: err });
                         }
                         Ok(diagnostics) => new_diagnostics.extend(diagnostics),
                     }
@@ -315,7 +311,7 @@ impl LanguageServer for Backend {
         let clearing_diagnostics = self.worker_manager.stop_manager().await;
 
         // only clear diagnostics when we are using push diagnostics
-        if self.capabilities.get().is_some_and(|cap| cap.diagnostic_mode == DiagnosticMode::Push)
+        if self.capabilities().diagnostic_mode == DiagnosticMode::Push
             && !clearing_diagnostics.is_empty()
         {
             self.clear_diagnostics(clearing_diagnostics).await;
@@ -363,11 +359,7 @@ impl LanguageServer for Backend {
         let resolved_options = if let Some(options) = options {
             options
             // else check if the client support workspace configuration requests
-        } else if self
-            .capabilities
-            .get()
-            .is_some_and(|capabilities| capabilities.workspace_configuration)
-        {
+        } else if self.capabilities().workspace_configuration {
             let configs = self
                 .request_workspace_configuration(
                     workers.iter().map(WorkspaceWorker::get_root_uri).collect(),
@@ -391,8 +383,7 @@ impl LanguageServer for Backend {
         };
 
         let mut needs_diagnostics_refresh = false;
-        let diagnostic_mode =
-            self.capabilities.get().map(|cap| cap.diagnostic_mode.clone()).unwrap_or_default();
+        let diagnostic_mode = self.capabilities().diagnostic_mode.clone();
         let fs = if diagnostic_mode == DiagnosticMode::Push {
             Some(self.file_system.as_ref())
         } else {
@@ -456,8 +447,7 @@ impl LanguageServer for Backend {
         let mut client_messages = vec![];
 
         let mut needs_diagnostics_refresh = false;
-        let diagnostic_mode =
-            self.capabilities.get().map(|cap| cap.diagnostic_mode.clone()).unwrap_or_default();
+        let diagnostic_mode = self.capabilities().diagnostic_mode.clone();
         let fs = if diagnostic_mode == DiagnosticMode::Push {
             Some(self.file_system.as_ref())
         } else {
@@ -492,7 +482,7 @@ impl LanguageServer for Backend {
             self.spawn_diagnostic_refresh();
         }
 
-        if self.capabilities.get().is_some_and(|capabilities| capabilities.dynamic_watchers) {
+        if self.capabilities().dynamic_watchers {
             if !removing_registrations.is_empty()
                 && let Err(err) = self.client.unregister_capability(removing_registrations).await
             {
@@ -521,8 +511,8 @@ impl LanguageServer for Backend {
     ///
     /// See: <https://microsoft.github.io/language-server-protocol/specifications/specification-current/#workspace_didChangeWorkspaceFolders>
     async fn did_change_workspace_folders(&self, params: DidChangeWorkspaceFoldersParams) {
-        let capabilities = self.capabilities.get();
-        let diagnostic_mode = capabilities.map(|c| c.diagnostic_mode.clone()).unwrap_or_default();
+        let capabilities = self.capabilities();
+        let diagnostic_mode = capabilities.diagnostic_mode.clone();
 
         // === Phase 1: Update worker state (brief write lock, no async I/O) ===
         // Extract workers that need to be shut down and update the mode flags.
@@ -542,7 +532,7 @@ impl LanguageServer for Backend {
         }
 
         // === Phase 3: Request configuration and start new workers (no lock held) ===
-        let configurations = if capabilities.is_some_and(|c| c.workspace_configuration) {
+        let configurations = if capabilities.workspace_configuration {
             self.request_workspace_configuration(
                 params.event.added.iter().map(|w| &w.uri).collect(),
             )
@@ -570,7 +560,7 @@ impl LanguageServer for Backend {
             self.clear_diagnostics(cleared_diagnostics).await;
         }
 
-        if capabilities.is_some_and(|c| c.dynamic_watchers) {
+        if capabilities.dynamic_watchers {
             if !added_registrations.is_empty()
                 && let Err(err) = self.client.register_capability(added_registrations).await
             {
@@ -599,15 +589,15 @@ impl LanguageServer for Backend {
             self.file_system.set(uri.clone(), content);
         }
 
-        if self.capabilities.get().is_some_and(|cap| cap.diagnostic_mode == DiagnosticMode::Push) {
+        if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
             let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
                 return;
             };
             let document = self.file_system.get_document(&uri);
             match worker.run_diagnostic_on_save(document).await {
                 Err(err) => {
-                    error!("running diagnostics for {} failed: {err}", uri.as_str());
-                    self.client.show_message(MessageType::ERROR, err).await;
+                    error!("running diagnostics for {uri} failed: {err}");
+                    self.client.show_message(MessageType::Error, err).await;
                 }
                 Ok(diagnostics) => {
                     if !diagnostics.is_empty() {
@@ -623,14 +613,20 @@ impl LanguageServer for Backend {
     ///
     /// See: <https://microsoft.github.io/language-server-protocol/specifications/specification-current/#textDocument_didChange>
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
-        let uri = params.text_document.uri;
-        if let Some(content) = params
-            .content_changes
-            .into_iter()
-            .next()
-            .map(|c: TextDocumentContentChangeEvent| c.text)
+        let uri = params.text_document.text_document_identifier.uri;
+        if let Some(content) =
+            params.content_changes.into_iter().next().map(|c: TextDocumentContentChangeEvent| {
+                match c {
+                    TextDocumentContentChangeEvent::TextDocumentContentChangeWholeDocument(doc) => {
+                        doc.text
+                    }
+                    TextDocumentContentChangeEvent::TextDocumentContentChangePartial(partial) => {
+                        partial.text
+                    }
+                }
+            })
         {
-            self.file_system.set(uri.clone(), content);
+            self.file_system.set_with_version(uri.clone(), params.text_document.version, content);
         }
 
         let document = self.file_system.get_document(&uri);
@@ -645,11 +641,11 @@ impl LanguageServer for Backend {
         // Sadly, some editors/extensions have bugs, so we need to make sure the cache is cleared on change.
         worker.remove_uri_cache(&uri).await;
 
-        if self.capabilities.get().is_some_and(|cap| cap.diagnostic_mode == DiagnosticMode::Push) {
+        if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
             match worker.run_diagnostic_on_change(document).await {
                 Err(err) => {
-                    error!("running diagnostics for {} failed: {err}", uri.as_str());
-                    self.client.show_message(MessageType::ERROR, err).await;
+                    error!("running diagnostics for {uri} failed: {err}");
+                    self.client.show_message(MessageType::Error, err).await;
                 }
                 Ok(diagnostics) => {
                     if !diagnostics.is_empty() {
@@ -675,13 +671,14 @@ impl LanguageServer for Backend {
 
         // In single file mode, dynamically create a workspace worker for file:// URIs.
         if self.worker_manager.is_single_file_mode() && uri.scheme().as_str() == "file" {
-            let capabilities = self.capabilities.get();
-            let diagnostic_mode =
-                capabilities.map(|c| c.diagnostic_mode.clone()).unwrap_or_default();
-            let dynamic_watchers = capabilities.is_some_and(|c| c.dynamic_watchers);
+            let capabilities = self.capabilities();
             let (registrations, client_messages) = self
                 .worker_manager
-                .ensure_worker_for_file_uri(&uri, diagnostic_mode, dynamic_watchers)
+                .ensure_worker_for_file_uri(
+                    &uri,
+                    capabilities.diagnostic_mode.clone(),
+                    capabilities.dynamic_watchers,
+                )
                 .await;
 
             if let Some(registrations) = registrations
@@ -697,11 +694,12 @@ impl LanguageServer for Backend {
 
         self.file_system.set_with_language(
             uri.clone(),
-            LanguageId::new(params.text_document.language_id),
+            LanguageId::new(params.text_document.language_id.to_string()),
+            params.text_document.version,
             content,
         );
 
-        if self.capabilities.get().is_some_and(|cap| cap.diagnostic_mode == DiagnosticMode::Push) {
+        if self.capabilities().diagnostic_mode == DiagnosticMode::Push {
             let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
                 return;
             };
@@ -710,8 +708,8 @@ impl LanguageServer for Backend {
 
             match worker.run_diagnostic(document).await {
                 Err(err) => {
-                    error!("running diagnostics for {} failed: {err}", uri.as_str());
-                    self.client.show_message(MessageType::ERROR, err).await;
+                    error!("running diagnostics for {uri} failed: {err}");
+                    self.client.show_message(MessageType::Error, err).await;
                 }
                 Ok(diagnostics) => {
                     if !diagnostics.is_empty() {
@@ -758,17 +756,13 @@ impl LanguageServer for Backend {
                 self.worker_manager.try_shutdown_empty_workspace(&root_uri, &open_uris).await;
 
             if let Some((uris, unregistrations)) = result {
-                let diagnostic_mode = self
-                    .capabilities
-                    .get()
-                    .map(|cap| cap.diagnostic_mode.clone())
-                    .unwrap_or_default();
+                let diagnostic_mode = self.capabilities().diagnostic_mode.clone();
 
                 if diagnostic_mode == DiagnosticMode::Push && !uris.is_empty() {
                     self.clear_diagnostics(uris).await;
                 }
 
-                if self.capabilities.get().is_some_and(|cap| cap.dynamic_watchers)
+                if self.capabilities().dynamic_watchers
                     && !unregistrations.is_empty()
                     && let Err(err) = self.client.unregister_capability(unregistrations).await
                 {
@@ -782,19 +776,22 @@ impl LanguageServer for Backend {
     /// The client can send `context.only` to `source.fixAll.oxc` to fix all diagnostics of the file.
     ///
     /// See: <https://microsoft.github.io/language-server-protocol/specifications/specification-current/#textDocument_codeAction>
-    async fn code_action(&self, params: CodeActionParams) -> Result<Option<CodeActionResponse>> {
+    async fn code_action(
+        &self,
+        params: CodeActionParams,
+    ) -> Result<Option<Vec<CodeActionResponse>>> {
         let uri = params.text_document.uri;
         let Some(worker) = self.worker_manager.get_worker_for_uri(&uri).await else {
             return Ok(None);
         };
 
-        let is_open_document = self.file_system.is_open(&uri);
+        let document_version = self.file_system.get_version(&uri);
 
         let params = crate::CodeActionParams {
             uri,
             range: params.range,
             context: params.context,
-            is_open_document,
+            document_version,
         };
 
         let code_actions = worker.get_code_actions_or_commands(params).await;
@@ -816,7 +813,7 @@ impl LanguageServer for Backend {
     ) -> Result<Option<serde_json::Value>> {
         // at the moment we only support `fixAll` command, which returns text-edits.
         // move this check when we support other type of commands
-        if !self.capabilities.get().unwrap().workspace_apply_edit {
+        if !self.capabilities().workspace_apply_edit {
             return Err(Error::invalid_params("client does not support workspace apply edit"));
         }
         // Collect all edits under a brief read lock, then release it
@@ -828,7 +825,13 @@ impl LanguageServer for Backend {
             {
                 let workers = self.worker_manager.read_workspace_workers().await;
                 for worker in workers.iter() {
-                    match worker.execute_command(&params.command, params.arguments.clone()).await {
+                    match worker
+                        .execute_command(
+                            &params.command,
+                            params.arguments.clone().unwrap_or_default(),
+                        )
+                        .await
+                    {
                         Ok(Some(edit)) => edits.push(edit),
                         Ok(None) => {}
                         Err(err) => return Err(Error::new(err)),
@@ -838,7 +841,13 @@ impl LanguageServer for Backend {
 
             {
                 if let Some(worker) = self.worker_manager.read_dynamic_worker() {
-                    match worker.execute_command(&params.command, params.arguments.clone()).await {
+                    match worker
+                        .execute_command(
+                            &params.command,
+                            params.arguments.clone().unwrap_or_default(),
+                        )
+                        .await
+                    {
                         Ok(Some(edit)) => edits.push(edit),
                         Ok(None) => {}
                         Err(err) => return Err(Error::new(err)),
@@ -861,12 +870,20 @@ impl LanguageServer for Backend {
     async fn diagnostic(
         &self,
         params: DocumentDiagnosticParams,
-    ) -> Result<DocumentDiagnosticReportResult> {
+    ) -> Result<DocumentDiagnosticReport> {
+        // The client can request diagnostics even if the server wants to use push mode.
+        // Some client will ignore the (not set) server diagnostic capability and still request diagnostics.
+        if self.capabilities().diagnostic_mode != DiagnosticMode::Pull {
+            return Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(
+                RelatedFullDocumentDiagnosticReport::default(),
+            ));
+        }
+
         let uri = &params.text_document.uri;
         let Some(worker) = self.worker_manager.get_worker_for_uri(uri).await else {
-            return Ok(DocumentDiagnosticReportResult::Report(DocumentDiagnosticReport::Full(
+            return Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(
                 RelatedFullDocumentDiagnosticReport::default(),
-            )));
+            ));
         };
 
         let document = self.file_system.get_document(uri);
@@ -874,7 +891,7 @@ impl LanguageServer for Backend {
 
         let diagnostics = match diagnostics {
             Err(err) => {
-                error!("running diagnostics for {} failed: {err}", uri.as_str());
+                error!("running diagnostics for {uri} failed: {err}");
                 return Err(Error {
                     code: ErrorCode::ServerError(1),
                     message: Cow::Owned(err),
@@ -893,7 +910,7 @@ impl LanguageServer for Backend {
         let related_diagnostics =
             diagnostics.into_iter().filter(|(diag_uri, _)| diag_uri != uri).collect::<Vec<_>>();
 
-        Ok(DocumentDiagnosticReportResult::Report(DocumentDiagnosticReport::Full(
+        Ok(DocumentDiagnosticReport::RelatedFullDocumentDiagnosticReport(
             RelatedFullDocumentDiagnosticReport {
                 full_document_diagnostic_report: FullDocumentDiagnosticReport {
                     items: uri_diagnostics,
@@ -908,7 +925,7 @@ impl LanguageServer for Backend {
                             .map(|(diag_uri, diags)| {
                                 (
                                     diag_uri,
-                                    DocumentDiagnosticReportKind::Full(
+                                    RelatedDocument::FullDocumentDiagnosticReport(
                                         FullDocumentDiagnosticReport {
                                             items: diags,
                                             ..Default::default()
@@ -920,7 +937,7 @@ impl LanguageServer for Backend {
                     )
                 },
             },
-        )))
+        ))
     }
 
     /// It will return text edits to format the document if formatting is enabled for the workspace.
@@ -941,6 +958,7 @@ impl LanguageServer for Backend {
                 Ok(Some(edits))
             }
             Err(err) => {
+                error!(err);
                 Err(Error { code: ErrorCode::ServerError(1), message: Cow::Owned(err), data: None })
             }
         }
@@ -961,6 +979,18 @@ impl Backend {
             file_system: Arc::new(LSPFileSystem::default()),
             pending_initialization_messages: OnceCell::new(),
         }
+    }
+
+    /// Get the capabilities of the language server.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the capabilities have not been initialized.
+    /// Which only happens if `initialize` request has not been processed yet.
+    /// Because the client MUST wait for the server response,
+    /// the capabilities will always be initialized before any other requests are handled.
+    pub fn capabilities(&self) -> &Capabilities {
+        self.capabilities.get().expect("capabilities not initialized")
     }
 
     /// Ask the client to refresh pull diagnostics, without awaiting its reply
@@ -1036,10 +1066,22 @@ impl Backend {
     /// Send multiple messages to the client, if any.
     /// Will cap the number of messages to 5, to avoid flooding the client.
     async fn send_client_messages(&self, messages: Vec<ClientMessage>) {
+        // Log every message before limiting what is shown in the client. In particular, this
+        // ensures messages omitted by the client-facing cap remain available on LSP stderr.
+        for message in &messages {
+            match message.r#type {
+                MessageType::Error => error!("{}", message.message),
+                MessageType::Warning => warn!("{}", message.message),
+                MessageType::Info => info!("{}", message.message),
+                MessageType::Log => debug!("{}", message.message),
+                message_type => warn!(?message_type, "{}", message.message),
+            }
+        }
+
         let max_messages = 5;
         let messages_to_send = if messages.len() > max_messages {
             let extra_message = ClientMessage {
-                r#type: MessageType::WARNING,
+                r#type: MessageType::Warning,
                 message: format!(
                     "{} more messages not shown. See LSP logs for details.",
                     messages.len() - max_messages + 1

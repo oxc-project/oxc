@@ -1,5 +1,5 @@
 use oxc_formatter_core::{
-    Buffer, Format, Formatter,
+    Format, Formatter,
     builders::{FormatWith, empty_line, hard_line_break, if_group_fits_on_line, soft_line_break},
     write,
 };
@@ -21,6 +21,7 @@ mod selection;
 mod span;
 mod string;
 mod value;
+mod verbatim;
 
 use span::Spanned;
 pub use span::to_span;
@@ -141,7 +142,7 @@ where
         } else {
             flush_leading_comments(start, f);
             write_item(i, f);
-            // Drain positions no inner printer claims (e.g. between a type and its `!`)
+            // Drain positions no inner printer claims (a safety net, see the helper)
             flush_overlooked_inside_comments(end, f);
         }
         prev_end = Some(end);

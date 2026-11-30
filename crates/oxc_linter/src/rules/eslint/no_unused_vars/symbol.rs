@@ -83,6 +83,14 @@ impl<'s, 'a> Symbol<'s, 'a> {
         self.scoping().symbol_scope_id(self.id) == self.scoping().root_scope_id()
     }
 
+    /// Is this [`Symbol`] declared in the global scope of a script?
+    ///
+    /// The root scope of an ES module or CommonJS file is not global.
+    pub fn is_in_global_scope(&self) -> bool {
+        let source_type = self.semantic.source_type();
+        self.is_root() && !source_type.is_module() && !source_type.is_commonjs()
+    }
+
     #[inline]
     fn declaration_id(&self) -> NodeId {
         self.scoping().symbol_declaration(self.id)
@@ -170,7 +178,11 @@ impl Symbol<'_, '_> {
     /// NOTE: does not support CJS right now.
     pub fn is_exported(&self, exported_names: &FxHashSet<&str>) -> bool {
         let is_in_exportable_scope = self.is_root() || self.is_in_ts_namespace();
-        is_in_exportable_scope && (exported_names.contains(self.name()) || self.in_export_node())
+        // `exported_names` contains module-level local exports. Applying it to
+        // symbols inside a TypeScript namespace makes a private namespace
+        // binding look exported whenever a root binding has the same name.
+        let exported_by_name = self.is_root() && exported_names.contains(self.name());
+        is_in_exportable_scope && (exported_by_name || self.in_export_node())
     }
 
     /// Convenience wrapper that builds the export set (for call sites that check one symbol).

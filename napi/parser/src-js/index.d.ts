@@ -15,6 +15,14 @@ export class Visitor {
   visit(program: Program): void;
 }
 
+/**
+ * Which binding artifact the generated loader actually loaded: `'native'` for
+ * a native addon, otherwise the `platformArchABI` of the WASI flavor. Every
+ * flavor napi-rs can build is listed, because `NAPI_RS_NATIVE_LIBRARY_PATH`
+ * can point the loader at a WASI artifact this package does not build itself.
+ */
+export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-wasip1'
+
 export interface Comment {
   type: 'Line' | 'Block'
   value: string
@@ -106,6 +114,8 @@ export declare const enum ExportImportNameKind {
   AllButDefault = 'AllButDefault',
   /** Does not have a specifier. */
   None = 'None',
+  /** `import source x from "mod"; export { x }` */
+  Source = 'Source',
 }
 
 export interface ExportLocalName {
@@ -141,10 +151,12 @@ export declare const enum ImportNameKind {
   NamespaceObject = 'NamespaceObject',
   /** `import defaultExport from "mod"` */
   Default = 'Default',
+  /** `import source x from "mod"` */
+  Source = 'Source',
 }
 
 /**
- * Parse JS/TS source asynchronously on a separate thread.
+ * Parse JS/TS source, asynchronously on a separate thread.
  *
  * Note that not all of the workload can happen on a separate thread.
  * Parsing on Rust side does happen in a separate thread, but deserialization of the AST to JS objects
@@ -153,8 +165,15 @@ export declare const enum ImportNameKind {
  *
  * i.e. the majority of the workload cannot be parallelized by using this method.
  *
- * Generally `parseSync` is preferable to use as it does not have the overhead of spawning a thread.
+ * Generally `parseSync` is preferable to use,
+ * as it does not have the overhead of running on another thread.
  * If you need to parallelize parsing multiple files, it is recommended to use worker threads.
+ *
+ * @param filename - Name of the file being parsed.
+ * @param sourceText - Source code
+ * @param options - Parsing options. See {@link ParserOptions}.
+ * @returns A `Promise` that resolves to an object containing the AST, module information,
+ *   comments, and any errors that occurred during parsing.
  */
 export declare function parse(filename: string, sourceText: string, options?: ParserOptions | undefined | null): Promise<ParseResult>
 
@@ -200,18 +219,28 @@ export interface ParserOptions {
 }
 
 /**
- * Parse JS/TS source synchronously on current thread.
+ * Parse JS/TS source, synchronously on current thread.
  *
  * This is generally preferable over `parse` (async) as it does not have the overhead
- * of spawning a thread, and the majority of the workload cannot be parallelized anyway
+ * of running on another thread, and the majority of the workload cannot be parallelized anyway
  * (see `parse` documentation for details).
  *
  * If you need to parallelize parsing multiple files, it is recommended to use worker threads
  * with `parseSync` rather than using `parse`.
+ *
+ * @param filename - Name of the file being parsed.
+ * @param sourceText - Source code
+ * @param options - Parsing options. See {@link ParserOptions}.
+ * @returns An object containing the AST, module information, comments,
+ *   and any errors that occurred during parsing.
  */
 export declare function parseSync(filename: string, sourceText: string, options?: ParserOptions | undefined | null): ParseResult
 
-/** Returns `true` if raw transfer is supported on this platform. */
+/**
+ * Check if raw transfer is supported on this platform.
+ *
+ * @returns `true` if raw transfer is supported, otherwise `false`.
+ */
 export declare function rawTransferSupported(): boolean
 
 export interface Span {

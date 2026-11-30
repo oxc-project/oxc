@@ -1,12 +1,13 @@
 use std::ops::Deref;
 
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{JSDoc, JSDocTag};
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -100,6 +101,7 @@ declare_oxc_lint!(
     RequireYields,
     jsdoc,
     correctness,
+    recommended,
     config = RequireYieldsConfig,
     version = "0.3.2",
     short_description = "Requires that yields are documented with `@yields`.",

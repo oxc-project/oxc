@@ -1,4 +1,5 @@
 use lazy_regex::Regex;
+
 use oxc_ast::{
     AstKind,
     ast::{
@@ -285,25 +286,23 @@ impl NoUnusedVars {
             BindingPattern::ArrayPattern(arr) => {
                 for el in arr.elements.iter().flatten() {
                     let status = self.search_binding_pattern(target, el);
-                    match el.get_binding_identifier() {
+                    match el {
                         // el is a simple pattern for the symbol we're looking
                         // for. Check if it is ignored.
-                        Some(id) if target == id => {
+                        BindingPattern::BindingIdentifier(id) if target == id.as_ref() => {
                             return status.ignore(self.is_ignored_array_destructured(&id.name));
                         }
-                        // el is a destructuring pattern containing the target
-                        // symbol; our search is done, propegate it upwards
-                        None if status.is_found() => {
-                            debug_assert!(el.is_destructuring_pattern());
-                            return status;
-                        }
-                        // el is a simple pattern for a different symbol, or is
-                        // a destructuring pattern that doesn't contain the target. Keep looking
-                        Some(_) | None => {}
+                        // el is a defaulted or destructuring pattern containing
+                        // the target symbol; our search is done, propagate it upwards
+                        _ if status.is_found() => return status,
+                        // el is a pattern that doesn't contain the target. Keep looking
+                        _ => {}
                     }
                 }
 
-                FoundStatus::NotFound
+                arr.rest.as_ref().map_or(FoundStatus::NotFound, |rest| {
+                    self.search_binding_pattern(target, &rest.argument)
+                })
             }
         }
     }
@@ -421,7 +420,7 @@ impl NoUnusedVars {
     #[inline]
     pub(super) fn is_ignored_arg(&self, name: &str) -> Ignored {
         Ignored::new(
-            !(name == "_" && self.args_ignore_pattern.is_default())
+            !(self.args.is_none() || name == "_" && self.args_ignore_pattern.is_default())
                 && Self::is_none_or_match(self.args_ignore_pattern.as_ref(), name),
             IgnoreReason::NamePattern,
         )
@@ -461,8 +460,7 @@ impl NoUnusedVars {
 mod test {
     use oxc_str::Str;
 
-    use super::super::NoUnusedVars;
-    use super::{IgnoreReason, Ignored};
+    use super::{super::NoUnusedVars, IgnoreReason, Ignored};
     use crate::rule::Rule as _;
 
     impl std::cmp::PartialEq for super::Ignored {

@@ -1,6 +1,6 @@
 use oxc_ast::{
     AstKind,
-    ast::{CallExpression, Expression, IdentifierReference, ObjectPropertyKind},
+    ast::{CallExpression, Expression, IdentifierReference, PropertyKey, VariableDeclarationKind},
 };
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_diagnostics::OxcDiagnostic;
@@ -73,6 +73,7 @@ declare_oxc_lint!(
     ValidDefineOptions,
     vue,
     correctness,
+    recommended,
     version = "1.67.0",
     short_description = "Enforce valid use of the `defineOptions` compiler macro.",
 );
@@ -131,10 +132,7 @@ impl<'a> DefineOptionsChecker<'a, '_> {
 
         if let Expression::ObjectExpression(obj) = first_arg_expr {
             for prop in &obj.properties {
-                let ObjectPropertyKind::ObjectProperty(obj_prop) = prop else {
-                    continue;
-                };
-                let Some(name) = obj_prop.key.static_name() else { continue };
+                let Some(name) = prop.key().and_then(PropertyKey::static_name) else { continue };
                 for &(prop_name, instead_macro) in DISALLOWED_PROPS {
                     if name == prop_name {
                         self.ctx.diagnostic(disallow_prop_diagnostic(
@@ -208,7 +206,8 @@ fn is_non_local_reference(
         | AstKind::ImportNamespaceSpecifier(_) => true,
         AstKind::VariableDeclarator(declarator) => {
             // `const x = <literal>` is statically resolvable, so allowed
-            variable_declaration_kind(declarator, ctx).is_const()
+            variable_declaration_kind(declarator, ctx.nodes())
+                .is_some_and(VariableDeclarationKind::is_const)
                 && declarator.init.as_ref().is_some_and(is_literal_expression)
         }
         _ => false,

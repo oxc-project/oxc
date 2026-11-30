@@ -3,7 +3,9 @@
 /// Tries to fuse all the statements in a block into a one statement by using COMMAs or statements.
 ///
 /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/StatementFusion.java>
-use crate::{test, test_same};
+use oxc_span::SourceType;
+
+use crate::{default_options, test, test_options_source_type, test_same, test_smallest};
 
 #[test]
 fn fold_block_with_statements() {
@@ -134,4 +136,50 @@ fn no_global_scope_changes() {
 #[test]
 fn no_function_block_changes() {
     test_same("function foo() { a,b,c }");
+}
+
+#[test]
+fn collapse_assignment_into_following_read() {
+    test("function f(a) { a = g(); return a }", "function f(a) { return a = g() }");
+    test("function f(a) { a += g(); return a }", "function f(a) { return a += g() }");
+    test("function f(a) { a ||= g(); throw a }", "function f(a) { throw a ||= g() }");
+    test("function f(a) { h(); a = g(); return a }", "function f(a) { return h(), a = g() }");
+    test(
+        "function f(a, b) { b = a, a = g(); return a }",
+        "function f(a, b) { return b = a, a = g() }",
+    );
+    test(
+        "function f(a) { a = g(); if (a) return a; h() }",
+        "function f(a) { if (a = g()) return a; h() }",
+    );
+    test(
+        "function f(a) { a = g(); switch (a) { case 1: h(); case 2: i() } }",
+        "function f(a) { switch (a = g()) { case 1: h(); case 2: i() } }",
+    );
+    test(
+        "function f(a) { a = g(); for (var b in a) h(b) }",
+        "function f(a) { for (var b in a = g()) h(b) }",
+    );
+    test(
+        "var a = 1; a = g(); switch (a) { case 1: h(); case 2: i() }",
+        "var a = 1; switch (a = g()) { case 1: h(); case 2: i() }",
+    );
+    test_smallest(
+        "export function f(hint) { var msg = ''; msg = g(hint); return msg }",
+        "export function f(hint) { return g(hint) }",
+    );
+
+    test("function f(a) { a = g(); return a < 16 }", "function f(a) { return a = g(), a < 16 }");
+    test("function f(a) { a = g(); h(); return a }", "function f(a) { return a = g(), h(), a }");
+    test("function f(a, b) { a = g(); return b }", "function f(a, b) { return a = g(), b }");
+    test("function f(a) { a.b = g(); return a.b }", "function f(a) { return a.b = g(), a.b }");
+    test("function f(a) { a.b = g(); return a }", "function f(a) { return a.b = g(), a }");
+    test("function f() { x = g(); return x }", "function f() { return x = g(), x }");
+    test("x = function a() { a = g(); return a }", "x = function a() { return a = g(), a }");
+    test_options_source_type(
+        "var a = 1; a = g(); switch (a) { case 1: h(); case 2: i() }",
+        "var a = 1; switch (a = g(), a) { case 1: h(); case 2: i() }",
+        SourceType::script(),
+        &default_options(),
+    );
 }

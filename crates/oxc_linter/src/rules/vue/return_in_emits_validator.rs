@@ -1,6 +1,9 @@
 use oxc_ast::{
     AstKind,
-    ast::{ArrowFunctionExpression, Expression, Function, ReturnStatement},
+    ast::{
+        ArrowFunctionExpression, Expression, Function, ObjectMethodProperty, ObjectProperty,
+        ReturnStatement,
+    },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_diagnostics::OxcDiagnostic;
@@ -71,8 +74,10 @@ declare_oxc_lint!(
     ReturnInEmitsValidator,
     vue,
     correctness,
+    recommended,
     version = "1.67.0",
-    short_description = "Enforce that a `return` statement is present in `emits` validators (in Vue.js 3.0.0+).",
+    short_description =
+        "Enforce that a `return` statement is present in `emits` validators (in Vue.js 3.0.0+).",
 );
 
 impl Rule for ReturnInEmitsValidator {
@@ -110,8 +115,12 @@ impl Rule for ReturnInEmitsValidator {
 fn get_emit_validator_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<String> {
     let nodes = ctx.nodes();
     let parent = nodes.parent_node(node.id());
-    let AstKind::ObjectProperty(prop) = parent.kind() else { return None };
-    let emit_name = prop.key.static_name()?;
+    let (AstKind::ObjectProperty(ObjectProperty { key, .. })
+    | AstKind::ObjectMethodProperty(ObjectMethodProperty { key, .. })) = parent.kind()
+    else {
+        return None;
+    };
+    let emit_name = key.static_name()?;
 
     let obj_node = nodes.parent_node(parent.id());
     if !matches!(obj_node.kind(), AstKind::ObjectExpression(_)) {
@@ -119,7 +128,7 @@ fn get_emit_validator_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<
     }
     let outer = nodes.parent_node(obj_node.id());
 
-    // Options API: function -> ObjectProperty(emit name) -> ObjectExpression(emits body)
+    // Options API: function -> property(emit name) -> ObjectExpression(emits body)
     //              -> ObjectProperty("emits") -> ObjectExpression(component options)
     if let AstKind::ObjectProperty(emits_prop) = outer.kind() {
         if !emits_prop.key.is_specific_static_name("emits") {
@@ -127,18 +136,18 @@ fn get_emit_validator_name(node: &AstNode<'_>, ctx: &LintContext<'_>) -> Option<
         }
         let component_obj = nodes.parent_node(outer.id());
         if is_vue_component_options_object(component_obj, ctx) {
-            return Some(emit_name.into_owned());
+            return Some(emit_name.display().to_string());
         }
         return None;
     }
 
-    // Composition API: function -> ObjectProperty(emit name) -> ObjectExpression
+    // Composition API: function -> property(emit name) -> ObjectExpression
     //                  -> CallExpression(`defineEmits(...)`)
     if ctx.frameworks_options() == FrameworkOptions::VueSetup
         && let AstKind::CallExpression(call) = outer.kind()
         && call.callee.get_identifier_reference().is_some_and(|ident| ident.name == "defineEmits")
     {
-        return Some(emit_name.into_owned());
+        return Some(emit_name.display().to_string());
     }
 
     None
@@ -216,7 +225,7 @@ fn is_falsy(expr: &Expression<'_>) -> bool {
         Expression::NullLiteral(_) => true,
         Expression::StringLiteral(s) => s.value.is_empty(),
         Expression::BigIntLiteral(big) => big.is_zero(),
-        Expression::Identifier(ident) => matches!(ident.name.as_str(), "undefined" | "NaN"),
+        Expression::Identifier(ident) => ident.is_undefined() || ident.name == "NaN",
         _ => false,
     }
 }
@@ -545,6 +554,22 @@ fn test() {
                 })
                 </script>
             ",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        // An emit name with a lone surrogate still reports.
+        (
+            r#"
+                <script>
+                export default {
+                  emits: {
+                    "\uD800" () {
+                    }
+                  }
+                }
+                </script>
+            "#,
             None,
             None,
             Some(PathBuf::from("test.vue")),

@@ -21,8 +21,6 @@ The `oxfmt` implemented under this directory serves several purposes.
   - Entry point: `src-js/index.ts` which uses `format()` from `src/main_napi.rs`
   - Build with `pnpm build`
 
-When making changes, consider the impact on all paths.
-
 Cross-cutting behavior is applied through several entry points:
 
 - CLI: `src/cli/walk_runner.rs` and `src/cli/walk.rs`
@@ -46,12 +44,10 @@ When working with file paths in CLI code, be aware of Windows path differences:
 
 ## CLI implementations
 
-Oxfmt shares code with Oxlint regarding its CLI implementation.
+Oxfmt shares code with Oxlint (`apps/oxlint`) regarding its CLI implementation.
 
 - Rust implementation: `crates/oxc_config`
 - JS implementation: `apps/shared`
-
-Please exercise extra caution when making changes to these files.
 
 ### Ignore architecture
 
@@ -72,34 +68,53 @@ The stable distinction is:
 Oxfmt utilizes different implementations depending on the file extension and filename:
 
 - Tier 1: Rust implementations using `oxc_formatter`, `oxc_formatter_json`, etc found in this repository
-- Tier 2: Rust implementations using external libraries like `oxc_toml`
-- Tier 3: Delegations to Prettier via NAPI-JS calls (e.g., for Vue or Markdown)
-- Tier 4: Delegations to Prettier that require additional Prettier plugins (e.g., for Svelte)
+- Tier 2: Delegations to Prettier via NAPI-JS calls (e.g., for MDX or Handlebars)
+- Tier 3: Delegations to Prettier that require additional Prettier plugins (e.g., for Svelte, Astro)
 
 NOTE: Rust written formatters never fall back to Prettier, since they exist to reduce the dependency on Prettier.
 
 ### Divergence vs Prettier
 
-Known divergences live in DIVERGENCES.md (embedding / dispatch layer only; single-language ones live in the owning crate's DIVERGENCES.md).
+Known divergences live in DIVERGENCES.md (embedding / dispatch layer only); single-language ones live in the owning crate's.
 
-- Pin convention: a minimal repro lives in `conformance/fixtures/edge-cases/`
-  any external fixture containing the same diff carries the same NOTE in `conformance/run.ts`;
-  the duplication is deliberate, not a consolidation target
+- `conformance/fixtures/` (committed): oxfmt's own fixtures, the spec of its output, never compared with Prettier
+  - Every oxfmt-layer formatting result goes here: divergence pins (minimal repros), embedding and dispatch, oxfmt-only options (`insertFinalNewline`, ...);
+    single-language results go to the owning crate's `tests/fixtures/`
+  - A topic dir (`js-in-vue/`) holds its default case, a subdir named after its options (`semi-false/`) the rest, with its own `options.json`
+  - `conformance/run_fixture.ts` records each as `<fixture>.snap.md` next to it, under every option set of its nearest `options.json` (an array of oxfmt options, `[{}]` when none)
+  - Each is also checked for idempotency and its CRLF / CR / BOM variants; with `endOfLine` set, the output shows its line endings (`<CRLF>` etc.)
+  - Unlike the crate harness, no `printWidth` row is added, and a format error is recorded, not asserted
+- `conformance/externals/` (gitignored, `download-externals`): the regression net against Prettier, failures tracked and classified
+  - `conformance/run_prettier.ts` compares Prettier's own test suite with its committed jest snapshots, so Prettier never runs
+    - Its `PARSERS` table maps a Prettier parser to the filename oxfmt routes to that language, parsers not listed are not run
+    - Each input runs under its spec's own options only, and is also checked for idempotency and its CRLF / CR / BOM variants
+  - `conformance/run_live.ts` compares with Prettier run on the spot
+    - A category's `projects` (real-world repositories) are compared on Prettier's output of each file, the code a Prettier user hands over,
+      so the divergences that keep what was written do not fire in bulk; its `suites` (the plugins' test suites) stay as written, raw shapes are their job
+  - Both name a file as its report prints it (its path under `conformance/`, `<dir>/snippet: <title>` for a snippet), as `DIVERGENCES.md` lists it in `Conformance:` lines (`conformance/shared.ts`), and fail on a listed path that passes (stale)
+  - Both reports list the entries under each failing file, `❓unclassified` when none does (those files first); `run_live.ts` also warns on an unclassified one
 - All current entries are embedding-layer decisions that outlive the Prettier delegation;
-  if an entry about the Prettier-fallback boundary itself is ever added, group it under a
-  separate heading in DIVERGENCES.md so the removal scope stays obvious when the fallback goes away
+  if an entry about the Prettier-fallback boundary itself is ever added, group it under a separate heading in DIVERGENCES.md so the removal scope stays obvious when the fallback goes away
 
 ### Embedded language formatting
 
 Embedded languages (e.g. css-in-js, CSS front matter YAML) go through the `FormatDispatcher` (defined in `oxc_formatter_core`) assembled by `src/core/embed/dispatcher.rs`.
-Routing is ONE table (`dispatcher::route`): `Native` languages (css/graphql/yaml/json/...) get a Rust branch, the `Prettier` set (html/angular/markdown) goes to the Prettier Doc→IR channel (`embed/prettier_doc.rs`, napi only), everything else is deliberately preserved.
+
+Routing is ONE table (`route_embedded` in `src/core/language.rs`, which also maps the LSP `languageId`):
+
+- `Native` languages (js/ts/css/graphql/yaml/json/markdown/toml/html/vue/angular/...) get a Rust branch
+- `Prettier` set (svelte/astro/handlebars/mdx) goes to the Prettier Doc→IR channel (`embed/prettier_doc.rs`)
+- everything else is deliberately preserved
+
+Language-pair data crosses as `DispatchRequest::parent_context` markers the dispatcher translates for the child, so no language crate depends on another.
 
 Vocabulary: "fallback" = the dispatcher's optional `PrettierDocFallback` slot (a build/root may not install one).
-The pure Rust build runs fallback-less, so non-native embeds (html-in-js, TOML/custom front matter) deliberately stay verbatim.
+The pure Rust build runs fallback-less, so non-native embeds (e.g. a ` ```svelte ` code block, custom front matter) deliberately stay verbatim.
 
-Three roots install `SessionServices`, all via `embed/services.rs::for_root` (one definition per build; the napi one takes the `ExternalServices` transport, and adds the Prettier fallback / string embedder / Tailwind sorter to the registry dispatcher): the JS/TS and CSS file roots (`core/format.rs`, `PhysicalFile` sessions, both builds) and the Vue/Svelte `<script>` root (`api/text_to_doc_api.rs`, `VirtualDocument` session, napi only).
+The roots install `SessionServices`, all via `embed/services.rs::for_root` (one definition per build; the napi one takes the `ExternalServices` transport, and adds the Prettier fallback / string embedder / Tailwind sorter to the registry dispatcher): the JS/TS, CSS, Markdown and HTML file roots (`core/format.rs`, `PhysicalFile` sessions, both builds) and the Svelte/Astro `<script>` and Astro frontmatter root (`api/text_to_doc_api.rs`, `VirtualDocument` session, napi only).
 
-Which languages may dispatch AT ALL from a given host is the host crate's own gate (e.g. `oxc_formatter_css` dispatches only `yaml`/`toml` front matter); the shared `route()` table then decides who serves the language. Adding a dispatch call to a host crate is therefore a routing decision (check `route()` and the embedded conformance when doing so. A root needing a bespoke service set would assemble the `SessionServices` struct literally), none does today.
+Which languages may dispatch AT ALL from a given host is the host crate's own gate (e.g. `oxc_formatter_css` dispatches only `yaml`/`toml` front matter, `oxc_formatter_markdown` every fenced code block's language); the shared `route_embedded()` table then decides who serves the language.
+Adding a dispatch call to a host crate is therefore a routing decision (check `route_embedded()` and the xxx-in-yyy fixtures of `conformance/fixtures/` when doing so. A root needing a bespoke service set would assemble the `SessionServices` struct literally), none does today.
 `embeddedLanguageFormatting: off` installs no dispatcher, every builder consults the same off-gate, `ResolvedDispatchConfig::is_embedded_formatting_enabled`.
 Tracing span namespaces: `oxfmt::embed::` = pure Rust work, `oxfmt::external::` = napi-crossing calls.
 
@@ -107,14 +122,14 @@ Per-language options are NOT built up front: `ResolvedDispatchConfig` maps them 
 
 A separate string-out channel (the session's `string_embedder` service, NOT the dispatcher) carries JSDoc's string-in/string-out consumer:
 
-- JSDoc fenced code blocks: routing follows ONE rule, the same `dispatcher::route` table
-  - a `Native` fence language formats through `FormatSession::dispatch_to_string` via a thin string adapter (`embed/jsdoc_fence.rs::format_native_fence`, EVERY build, the pure Rust build wires it via `services::for_root`)
-  - md/html/angular fences stay on the Prettier string path (`embed/prettier_string.rs`, napi only; their Doc→IR conversion has unrepresentable cases);
+- JSDoc fenced code blocks: the host (`oxc_formatter`) embeds only the `prettier-plugin-jsdoc` set (css/less/scss/json/yaml/html), then routing follows ONE rule, the same `route_embedded` table
+  - a `Native` fence language (the whole set) formats through `FormatSession::dispatch_to_string` via a thin string adapter (`embed/jsdoc_fence.rs`, EVERY build, wired by `services::for_root`)
   - everything else stays verbatim
-  - the embedder carries the caller's effective print width; both branches honor it (native via `PrintWidth` override, Prettier via `printWidth` in the options JSON), so a fence prints at the same width a JS/TS snippet in the same position would (see `upstream-jsdoc-bugs.md` #11 for the deliberate divergence from upstream's flat `printWidth - 4`)
+  - the embedder carries the caller's effective print width (a `PrintWidth` override), so a fence prints at the same width a JS/TS snippet in the same position would (see `upstream-jsdoc-bugs.md` #11 for the deliberate divergence from upstream's flat `printWidth - 4`)
 
-NOTE: The string-out channel outlives the md/html/angular rewrites; its full exit criterion is owned by `oxc_formatter_core`'s AGENTS.md (domain (4)).
-The half owned here: JSDoc's string-out is NOT structural, fences can move to IR-out (session dispatch inside the comment IR) once the printer grows a per-line prefix mechanism for the `*` continuation, deferred for verification time, not by design.
+NOTE: The string-out channel outlives the html rewrite; its exit criterion is owned by `oxc_formatter_core`'s AGENTS.md (domain (4)).
+The half owned here: JSDoc's string-out is NOT structural, fences can move to IR-out (session dispatch inside the comment IR).
+The printer already has the per-line prefix mechanism the `*` continuation needs (`prefix_align`); what remains is JSDoc emitting its output as lines plus embedded IR instead of one string, deferred for verification time, not by design.
 
 ### Tailwind CSS class sorting
 
@@ -122,16 +137,15 @@ Tailwind class sorting (`sortTailwindcss`) splits responsibilities:
 
 - Rust collects classes into `FormatElement::TailwindClass`
   - `className` etc. in JS/TS, `@apply` in CSS — incl. css-in-js and JSDoc fenced blocks
+  - `class` and the listed attributes in HTML / Vue / Angular, and as JS their bindings (Vue's `:a`, Angular's `[a]` and `[ngClass]`), read per dialect as prettier-plugin-tailwindcss reads `tailwindAttributes` (`oxc_formatter_htmlish`'s `TailwindAttributes`)
 - and the JS side sorts them in one batch
   - `sortTailwindClasses` → tailwind's `getClassOrder`, which needs the resolved Tailwind config
 
-Embedded boundaries carry classes through `DispatchPayload::tailwind_classes`;
-each embed site consumes the doc via `DispatchPayload::into_doc(collector)`, which merges them into the parent's class space.
+Embedded children add classes into the `FormatSession`'s class scope, shared with the parent, so the root document sorts them in the same batch.
 
-The four data paths (JS/TS top-level / standalone CSS / embedded CSS / JSDoc fenced CSS) are documented at `embed::services::for_root` (napi definition).
-No CSS goes to Prettier for this; the pure Rust build never collects at all (both mappers gate collection behind napi, since no sorter exists there).
-
-Consequently, managing these various formatter implementations and handling their respective options are also part of Oxfmt's responsibilities.
+The four data paths (JS/TS top-level / other standalone roots / embedded parts / JSDoc fenced blocks) are documented at `embed::services::for_root` (napi definition).
+No CSS goes to Prettier for this; the pure Rust build never collects at all (the JS, CSS and HTML mappers gate collection behind napi, since no sorter exists there).
+The languages Prettier formats (Svelte, Astro, ...) sort with `prettier-plugin-tailwindcss` instead.
 
 ## Verification
 
@@ -153,8 +167,10 @@ pnpm build-dev && pnpm t
 # Update snapshots
 pnpm t -u
 
-# Run conformance test for xxx-in-js and js-in-xxx
-pnpm build-dev && pnpm download-fixtures && pnpm conformance
+# Run conformance tests (`conformance:fixture`, `conformance:prettier` and `conformance:live`)
+pnpm build-dev && pnpm download-externals && pnpm conformance
+# Print the diffs of Prettier's test suite matching a path substring, without writing the report
+pnpm conformance:prettier --filter <substring>
 ```
 
 To manually verify the CLI behavior after building:
@@ -183,14 +199,12 @@ node ./node_modules/prettier/bin/prettier.cjs --config=fmt.json <file>
 
 ## Test organization (`test/` directory)
 
-Tests are organized into specific domains, each with its own structure.
+### `test/api/`: Node.js API tests
 
-### `test/api/`: Formatting result tests
-
-Focuses on verifying formatting output. Use the Node.js API. No fixtures, test inputs are inline in each test file.
+Focuses on what a fixture cannot show: the API surface, error behavior (code kept as-is, label offsets), file-name routing, and comparisons between outputs. No fixtures, test inputs are inline in each test file.
+Formatting results go to `conformance/fixtures/` instead, or the owning crate's `tests/fixtures/` for single-language behavior (see "Divergence vs Prettier").
 
 - Multiple `*.test.ts` files coexist in a flat directory (no subdirectories)
-- Snapshots are colocated in `__snapshots__/` by Vitest
 
 ### `test/cli/`: CLI fixture-driven tests
 

@@ -88,7 +88,7 @@ impl Rule for NoImportCompilerMacros {
             return;
         };
 
-        if !VUE_MODULES.contains(&import_decl.source.value.as_str()) {
+        if import_decl.source.value.as_str().is_none_or(|source| !VUE_MODULES.contains(&source)) {
             return;
         }
 
@@ -175,8 +175,9 @@ impl Rule for NoImportCompilerMacros {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (

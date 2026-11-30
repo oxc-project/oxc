@@ -12,12 +12,8 @@ use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_regular_expression::ast::Pattern;
 use oxc_span::{ContentEq, GetSpan, GetSpanMut, Span};
-use oxc_str::Str;
-use oxc_syntax::{
-    GetNodeId,
-    node::NodeId,
-    number::{BigintBase, NumberBase},
-};
+use oxc_str::{JSStr, Str};
+use oxc_syntax::{GetNodeId, node::NodeId};
 
 /// Boolean literal
 ///
@@ -72,10 +68,6 @@ pub struct NumericLiteral<'a> {
     #[content_eq(skip)]
     #[estree(json_safe, from_span)]
     pub raw: Option<Str<'a>>,
-    /// The base representation used by the literal in source code
-    #[content_eq(skip)]
-    #[estree(skip)]
-    pub base: NumberBase,
 }
 
 /// String literal
@@ -94,8 +86,7 @@ pub struct StringLiteral<'a> {
     /// The value of the string.
     ///
     /// Any escape sequences in the raw code are unescaped.
-    #[estree(via = StringLiteralValue)]
-    pub value: Str<'a>,
+    pub value: JSStr<'a>,
 
     /// The raw string as it appears in source code.
     ///
@@ -103,15 +94,6 @@ pub struct StringLiteral<'a> {
     #[content_eq(skip)]
     #[estree(from_span)]
     pub raw: Option<Str<'a>>,
-
-    /// The string value contains lone surrogates.
-    ///
-    /// `value` is encoded using `\u{FFFD}` (the lossy replacement character) as an escape character.
-    /// Lone surrogates are encoded as `\u{FFFD}XXXX`, where `XXXX` is the code unit in hex.
-    /// The lossy escape character itself is encoded as `\u{FFFD}fffd`.
-    #[builder(default)]
-    #[estree(skip)]
-    pub lone_surrogates: bool,
 }
 
 /// BigInt literal
@@ -132,10 +114,6 @@ pub struct BigIntLiteral<'a> {
     #[content_eq(skip)]
     #[estree(json_safe, from_span)]
     pub raw: Option<Str<'a>>,
-    /// The base representation used by the literal in source code
-    #[content_eq(skip)]
-    #[estree(skip)]
-    pub base: BigintBase,
 }
 
 /// Regular expression literal
@@ -210,7 +188,10 @@ bitflags! {
     /// Regular expression flags.
     ///
     /// <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions#advanced_searching_with_flags>
+    #[ast]
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    #[generate_derive(CloneIn, ContentEq, Dummy, ESTree)]
+    #[estree(no_type, via = RegExpFlagsConverter)]
     pub struct RegExpFlags: u8 {
         /// Global flag
         ///
@@ -242,15 +223,9 @@ bitflags! {
         const D = 1 << 6;
         /// Unicode sets flag
         ///
-        /// Similar to the `u` flag, but also enables the `\\p{}` and `\\P{}` syntax.
+        /// Enables Unicode set notation in character classes (intersection, subtraction,
+        /// and nested classes) and matching Unicode properties of strings.
         /// Added by the [`v` flag proposal](https://github.com/tc39/proposal-regexp-set-notation).
         const V = 1 << 7;
     }
 }
-
-/// Dummy type to communicate the content of `RegExpFlags` to `oxc_ast_tools`.
-#[ast(foreign = RegExpFlags)]
-#[generate_derive(ESTree)]
-#[estree(no_type, via = RegExpFlagsConverter)]
-#[expect(dead_code)]
-struct RegExpFlagsAlias(#[estree(skip)] u8);

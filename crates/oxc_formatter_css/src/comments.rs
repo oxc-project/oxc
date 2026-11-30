@@ -1,6 +1,9 @@
 use oxc_formatter_core::{
-    Buffer, Format, SourceText, SpanCursor,
-    builders::{empty_line, expand_parent, hard_line_break, line_suffix, maybe_space, space, text},
+    Format, SourceText, SpanCursor,
+    builders::{
+        empty_line, expand_parent, hard_line_break, line_suffix, maybe_space,
+        soft_line_break_or_space, space, text,
+    },
     spec::is_suppression_marker,
     write,
 };
@@ -48,6 +51,8 @@ fn write_comment_text(comment: CssComment, f: &mut CssFormatter<'_, '_>) {
 #[derive(Clone, Copy, Debug)]
 pub enum BlockCommentAfter {
     None,
+    /// Content follows: a space, or the source line breaks the policy keeps
+    /// (FORMATTER_POLICY "Comment placement": after one ending its line, before one alone on its line too)
     Space,
     HardLine,
 }
@@ -68,6 +73,13 @@ impl FormatCommentBeforeContent {
 
 impl<'a> Format<'a, CssFormatContext<'a>> for FormatCommentBeforeContent {
     fn fmt(&self, f: &mut CssFormatter<'_, 'a>) {
+        let source = f.context().source_text();
+        let space_or_breaks =
+            matches!(self.block_after, BlockCommentAfter::Space) && !self.comment.inline;
+        let ends_line = space_or_breaks && ends_source_line(self.comment, source);
+        if ends_line && comment_is_own_line(self.comment, source) {
+            write!(f, hard_line_break());
+        }
         write_comment_text(self.comment, f);
         if self.comment.inline {
             write!(f, hard_line_break());
@@ -75,10 +87,37 @@ impl<'a> Format<'a, CssFormatContext<'a>> for FormatCommentBeforeContent {
         }
         match self.block_after {
             BlockCommentAfter::None => {}
-            BlockCommentAfter::Space => write!(f, space()),
-            BlockCommentAfter::HardLine => write!(f, hard_line_break()),
+            BlockCommentAfter::Space if !ends_line => write!(f, space()),
+            BlockCommentAfter::Space | BlockCommentAfter::HardLine => write!(f, hard_line_break()),
         }
     }
+}
+
+/// `true` when only whitespace including a newline precedes the comment (own-line).
+pub fn comment_is_own_line(comment: CssComment, source: SourceText<'_>) -> bool {
+    source
+        .bytes_to(comment.span.start)
+        .find(|b| !matches!(b, b' ' | b'\t'))
+        .is_none_or(|b| matches!(b, b'\n' | b'\r'))
+}
+
+/// `true` when a comment keeps the break after it as written (FORMATTER_POLICY "Comment placement"):
+/// a `//` always, a block comment ending its line unless a closer, terminator or separator follows (E1).
+pub fn breaks_after(comment: CssComment, source: SourceText<'_>) -> bool {
+    comment.inline
+        || (ends_source_line(comment, source)
+            && !matches!(
+                source.next_non_whitespace_byte(comment.span.end),
+                Some(b';' | b',' | b')' | b']' | b'}') | None
+            ))
+}
+
+/// `true` when only spaces or tabs, then a line break, follow the comment.
+pub fn ends_source_line(comment: CssComment, source: SourceText<'_>) -> bool {
+    matches!(
+        source.next_byte_skipping(comment.span.end, |b| matches!(b, b' ' | b'\t')),
+        Some(b'\n' | b'\r')
+    )
 }
 
 /// A `//` comment deferred through `line_suffix`: cannot swallow later tokens, not measured.
@@ -129,38 +168,32 @@ pub fn write_gap(gap: &[u8], f: &mut CssFormatter<'_, '_>) {
     }
 }
 
-/// Emit comments that precede a node. Comments are statement-level nodes in
-/// postcss, so each one ends with a line break (a blank line is preserved);
-/// same-line gaps still produce a hardline.
-pub fn write_leading_comments(
-    comments: &[CssComment],
-    value_start: u32,
-    f: &mut CssFormatter<'_, '_>,
-) {
-    let source = f.context().source_text();
-    for (i, &comment) in comments.iter().enumerate() {
-        write_comment_text(comment, f);
-        match comments.get(i + 1) {
-            // Comment followed by another comment: keep same-line pairs
-            // (`*/ /*!`) together.
-            Some(next) => write_gap(source.bytes_range(comment.span.end, next.span.start), f),
-            // Comment followed by the node: always on its own line (a blank
-            // line in the source is preserved, otherwise a single hardline).
-            None => {
-                if classify_gap(source.bytes_range(comment.span.end, value_start)) == Gap::Blank {
-                    write!(f, empty_line());
-                } else {
-                    write!(f, hard_line_break());
-                }
-            }
-        }
+/// The separator before a statement or a statement-level comment: a hardline,
+/// or `soft_line_break_or_space` where statements share a line (`share_line`, a `style` attribute); a blank line is kept.
+pub fn write_statement_separator(gap: Gap, share_line: bool, f: &mut CssFormatter<'_, '_>) {
+    if share_line {
+        write!(f, soft_line_break_or_space());
+    } else {
+        write!(f, hard_line_break());
+    }
+    if gap == Gap::Blank {
+        write!(f, empty_line());
     }
 }
 
-/// Drains and emits all pending comments ending at or before `value_start` as leading comments.
-pub fn flush_leading_comments(value_start: u32, f: &mut CssFormatter<'_, '_>) {
-    let leading = f.context().comments().take_before(value_start);
-    write_leading_comments(leading, value_start, f);
+/// Emit a run of statement-level comments (same-line pairs `*/ /*!` stay together, others take the statement separator);
+/// the break after the last one is the caller's, a `//` still ends its line.
+pub fn write_comments(comments: &[CssComment], share_line: bool, f: &mut CssFormatter<'_, '_>) {
+    let source = f.context().source_text();
+    for (i, &comment) in comments.iter().enumerate() {
+        write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::None));
+        if let Some(next) = comments.get(i + 1) {
+            match classify_gap(source.bytes_range(comment.span.end, next.span.start)) {
+                Gap::None => write!(f, space()),
+                gap => write_statement_separator(gap, share_line, f),
+            }
+        }
+    }
 }
 
 /// Drains and emits the run of pending comments sitting on the same line
@@ -233,8 +266,7 @@ pub fn flush_trailing_inside_comments(
 pub fn is_suppression_comment(source: SourceText<'_>, comment: CssComment) -> bool {
     let content = source.text_for(&comment.span);
     let content = content
-        .strip_prefix("/*")
-        .and_then(|c| c.strip_suffix("*/"))
+        .strip_circumfix("/*", "*/")
         .or_else(|| content.strip_prefix("//"))
         .unwrap_or(content);
     is_suppression_marker(content)

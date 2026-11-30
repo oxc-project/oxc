@@ -1,31 +1,27 @@
-use crate::{lanes::Lanes, tables::Tables};
+use oxc_simd::{Cpu, cpu_multiversion};
 
+use crate::pipeline::lex::{Lex, LexState};
+
+mod comments;
 mod common;
 mod js;
 mod jsx;
 
+pub(super) use common::Substitutions;
 use js::carve_js;
+pub(super) use jsx::JsxFrame;
 use jsx::carve_jsx;
 
-#[inline]
-pub unsafe fn carve(
-    t: &Tables,
-    srcs: &[u8],
-    n: usize,
-    st: *mut u64,
-    kind: *mut u8,
-    opch: *mut u64,
-    word: *const u64,
-    digit: *mut u64,
-    dot: *mut u64,
-    kwinit: *mut u64,
-    jsx: bool,
-    ts: bool,
-    lanes: &mut Lanes,
-) {
-    if jsx {
-        carve_jsx(t, srcs, n, st, kind, opch, word, digit, dot, kwinit, ts, lanes);
+#[cpu_multiversion]
+#[inline(never)]
+pub fn carve(lex: Lex, state: &mut LexState, cpu: impl Cpu) {
+    // Cut the handles to the source's blocks and a spare, so a marker past them panics.
+    let blocks = lex.src.block_count() + 1;
+    let bitmaps = lex.bitmaps.first(blocks);
+    let lex = Lex { bitmaps: &bitmaps, kinds: lex.kinds.first(blocks * 64), ..lex };
+    if lex.options.jsx {
+        carve_jsx(lex, state, cpu);
     } else {
-        carve_js(t, srcs, n, st, kind, opch, word, digit, ts, lanes);
+        carve_js(lex, state, cpu);
     }
 }

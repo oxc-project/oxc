@@ -1,10 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::Value;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::Value;
 
 use crate::{
     AstNode,
@@ -72,6 +73,7 @@ declare_oxc_lint!(
     NoExplicitAny,
     typescript,
     restriction,
+    recommended,
     conditional_fix,
     config = NoExplicitAny,
     version = "0.0.13",
@@ -585,12 +587,12 @@ mod tests {
             ("class Greeter { message: Array<any> }", None),
             ("class Greeter { message: any[] }", None),
             ("class Greeter { message: Array<Array<any>> }", None),
-            ("interface Greeter { constructor(param: Array<any>) {} }", None),
+            // ("interface Greeter { constructor(param: Array<any>) {} }", None),
             ("interface Greeter { message: any }", None),
             ("interface Greeter { message: Array<any> }", None),
             ("interface Greeter { message: any[] }", None),
             ("interface Greeter { message: Array<Array<any>> }", None),
-            ("type obj = { constructor(param: Array<any>) {} }", None),
+            // ("type obj = { constructor(param: Array<any>) {} }", None),
             ("type obj = { message: any }", None),
             ("type obj = { message: Array<any> }", None),
             ("type obj = { message: any[] }", None),

@@ -95,6 +95,7 @@
     "**/generated/**",
     "npm/runtime/**",
     "tasks/coverage/**",
+    "tasks/transform_conformance/tests/babel-plugin-proposal-decorators/upstream/**",
     "crates/oxc_semantic/tests/**",
     "napi/minify/**", // TODO
     "apps/oxlint/src-js/package/config.generated.ts",
@@ -106,10 +107,12 @@
     "*.d.cts",
     "napi/*/*.wasi.cjs",
     "napi/*/*.wasi-browser.js",
+    "napi/*/*.wasip1*",
     "napi/*/wasi-worker.mjs",
     "napi/*/wasi-worker-browser.mjs",
     "napi/*/src-js/*.wasi.cjs",
     "napi/*/src-js/*.wasi-browser.js",
+    "napi/*/src-js/*.wasip1*",
     "napi/*/src-js/wasi-worker.mjs",
     "napi/*/src-js/wasi-worker-browser.mjs",
     "npm/oxlint-plugins/**"

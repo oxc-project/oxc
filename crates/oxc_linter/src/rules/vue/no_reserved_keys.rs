@@ -1,10 +1,12 @@
+use std::borrow::Cow;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use oxc_ast::{
-    AstKind,
+    AstKind, StaticPropertyName,
     ast::{
-        CallExpression, Expression, ObjectExpression, ObjectPropertyKind, Statement, TSSignature,
+        CallExpression, Expression, Function, ObjectExpression, PropertyKey, Statement, TSSignature,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -53,7 +55,11 @@ fn reserved_key_diagnostic(name: &str, span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!("Key `{name}` is reserved.")).with_label(span)
 }
 
-fn starts_with_underscore_diagnostic(key: &str, group: &str, span: Span) -> OxcDiagnostic {
+fn starts_with_underscore_diagnostic(
+    key: impl std::fmt::Display,
+    group: &str,
+    span: Span,
+) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!("Key `{key}` is reserved in `{group}` group.")).with_label(span)
 }
 
@@ -114,6 +120,7 @@ declare_oxc_lint!(
     NoReservedKeys,
     vue,
     correctness,
+    recommended,
     config = NoReservedKeys,
     version = "1.69.0",
     short_description = "Disallow overwriting reserved Vue instance keys (e.g. `$data`, `$emit`) or using `_`-prefixed keys inside `data` / `asyncData`.",
@@ -128,45 +135,26 @@ impl Rule for NoReservedKeys {
         match node.kind() {
             AstKind::CallExpression(call) => self.check_define_props(call, ctx),
             AstKind::ObjectProperty(prop) => {
-                let Some(group_name) = prop.key.static_name() else { return };
-                let group = group_name.as_ref();
-                if !self.is_target_group(group) {
-                    return;
-                }
-
-                let Some(parent) = ctx.nodes().ancestors(node.id()).next() else { return };
-                if !is_vue_component_options_object(parent, ctx) {
-                    return;
-                }
-
+                let Some(group) = self.target_group(&prop.key, node, ctx) else { return };
                 match prop.value.get_inner_expression() {
                     Expression::ArrayExpression(arr) => {
                         for elem in &arr.elements {
                             let Some(Expression::StringLiteral(lit)) = elem.as_expression() else {
                                 continue;
                             };
-                            if self.is_reserved(lit.value.as_str()) {
-                                ctx.diagnostic(reserved_key_diagnostic(
-                                    lit.value.as_str(),
-                                    lit.span,
-                                ));
+                            let Some(value) = lit.value.as_str() else {
+                                continue;
+                            };
+                            if self.is_reserved(value) {
+                                ctx.diagnostic(reserved_key_diagnostic(value, lit.span));
                             }
                         }
                     }
                     Expression::ObjectExpression(obj) => {
-                        self.check_keys(group, obj, ctx);
+                        self.check_keys(&group, obj, ctx);
                     }
                     Expression::FunctionExpression(func) => {
-                        let Some(body) = &func.body else { return };
-                        for stmt in &body.statements {
-                            if let Statement::ReturnStatement(ret) = stmt
-                                && let Some(arg) = &ret.argument
-                                && let Expression::ObjectExpression(obj) =
-                                    arg.get_inner_expression()
-                            {
-                                self.check_keys(group, obj, ctx);
-                            }
-                        }
+                        self.check_returned_keys(&group, func, ctx);
                     }
                     Expression::ArrowFunctionExpression(arrow) => {
                         if arrow.is_expression() {
@@ -175,7 +163,7 @@ impl Rule for NoReservedKeys {
                                 && let Expression::ObjectExpression(obj) =
                                     expression.get_inner_expression()
                             {
-                                self.check_keys(group, obj, ctx);
+                                self.check_keys(&group, obj, ctx);
                             }
                         } else {
                             // `() => { return {foo} }` block body
@@ -185,13 +173,17 @@ impl Rule for NoReservedKeys {
                                     && let Expression::ObjectExpression(obj) =
                                         arg.get_inner_expression()
                                 {
-                                    self.check_keys(group, obj, ctx);
+                                    self.check_keys(&group, obj, ctx);
                                 }
                             }
                         }
                     }
                     _ => {}
                 }
+            }
+            AstKind::ObjectMethodProperty(prop) => {
+                let Some(group) = self.target_group(&prop.key, node, ctx) else { return };
+                self.check_returned_keys(&group, &prop.value, ctx);
             }
             _ => {}
         }
@@ -203,6 +195,32 @@ impl Rule for NoReservedKeys {
 }
 
 impl NoReservedKeys {
+    fn target_group<'a>(
+        &self,
+        key: &PropertyKey<'a>,
+        node: &AstNode<'a>,
+        ctx: &LintContext<'a>,
+    ) -> Option<Cow<'a, str>> {
+        let group = key.static_name().and_then(StaticPropertyName::into_cow_str)?;
+        if !self.is_target_group(&group) {
+            return None;
+        }
+        let parent = ctx.nodes().ancestors(node.id()).next()?;
+        is_vue_component_options_object(parent, ctx).then_some(group)
+    }
+
+    fn check_returned_keys<'a>(&self, group: &str, func: &Function<'a>, ctx: &LintContext<'a>) {
+        let Some(body) = &func.body else { return };
+        for stmt in &body.statements {
+            if let Statement::ReturnStatement(ret) = stmt
+                && let Some(arg) = &ret.argument
+                && let Expression::ObjectExpression(obj) = arg.get_inner_expression()
+            {
+                self.check_keys(group, obj, ctx);
+            }
+        }
+    }
+
     /// Built-in groups plus any added via the `groups` option.
     fn is_target_group(&self, group: &str) -> bool {
         matches!(group, "props" | "data" | "asyncData" | "computed" | "methods" | "setup")
@@ -216,14 +234,17 @@ impl NoReservedKeys {
 
     fn check_keys<'a>(&self, group: &str, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop_kind in &obj.properties {
-            let ObjectPropertyKind::ObjectProperty(p) = prop_kind else { continue };
-            let Some(name) = p.key.static_name() else { continue };
-            let span = p.key.span();
-            let n = name.as_ref();
-            if self.is_reserved(n) {
+            let Some(name) = prop_kind.key().and_then(PropertyKey::static_name) else {
+                continue;
+            };
+            let name = name.as_js_str();
+            let span = prop_kind.key().map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
+            if let Some(n) = name.as_str()
+                && self.is_reserved(n)
+            {
                 ctx.diagnostic(reserved_key_diagnostic(n, span));
-            } else if matches!(group, "data" | "asyncData") && n.starts_with('_') {
-                ctx.diagnostic(starts_with_underscore_diagnostic(n, group, span));
+            } else if matches!(group, "data" | "asyncData") && name.starts_with('_') {
+                ctx.diagnostic(starts_with_underscore_diagnostic(name.display(), group, span));
             }
         }
     }
@@ -243,18 +264,27 @@ impl NoReservedKeys {
                 Expression::ArrayExpression(arr) => {
                     for elem in &arr.elements {
                         if let Some(Expression::StringLiteral(lit)) = elem.as_expression()
-                            && self.is_reserved(lit.value.as_str())
+                            && let Some(value) = lit.value.as_str()
+                            && self.is_reserved(value)
                         {
-                            ctx.diagnostic(reserved_key_diagnostic(lit.value.as_str(), lit.span));
+                            ctx.diagnostic(reserved_key_diagnostic(value, lit.span));
                         }
                     }
                 }
                 Expression::ObjectExpression(obj) => {
                     for prop_kind in &obj.properties {
-                        let ObjectPropertyKind::ObjectProperty(p) = prop_kind else { continue };
-                        let Some(name) = p.key.static_name() else { continue };
-                        if self.is_reserved(name.as_ref()) {
-                            ctx.diagnostic(reserved_key_diagnostic(name.as_ref(), p.key.span()));
+                        let Some(name) = prop_kind
+                            .key()
+                            .and_then(PropertyKey::static_name)
+                            .and_then(StaticPropertyName::into_cow_str)
+                        else {
+                            continue;
+                        };
+                        if self.is_reserved(&name) {
+                            let span = prop_kind
+                                .key()
+                                .map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
+                            ctx.diagnostic(reserved_key_diagnostic(&name, span));
                         }
                     }
                 }
@@ -279,17 +309,20 @@ impl NoReservedKeys {
             TSSignature::TSMethodSignature(method) => &method.key,
             _ => return,
         };
-        let Some(name) = key.static_name() else { return };
-        if self.is_reserved(name.as_ref()) {
-            ctx.diagnostic(reserved_key_diagnostic(name.as_ref(), key.span()));
+        let Some(name) = key.static_name().and_then(StaticPropertyName::into_cow_str) else {
+            return;
+        };
+        if self.is_reserved(&name) {
+            ctx.diagnostic(reserved_key_diagnostic(&name, key.span()));
         }
     }
 }
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (
@@ -570,6 +603,18 @@ fn test() {
                 })
                 </script>
             ",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r#"
+                <script>
+                new Vue({
+                  data: () => ({ "_\uD800": 1 })
+                })
+                </script>
+            "#,
             None,
             None,
             Some(PathBuf::from("test.vue")),

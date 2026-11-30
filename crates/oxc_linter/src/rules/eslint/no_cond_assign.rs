@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{AssignmentExpression, Expression},
@@ -5,8 +8,6 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -68,6 +69,7 @@ declare_oxc_lint!(
     NoCondAssign,
     eslint,
     correctness,
+    recommended,
     config = NoCondAssignConfig,
     version = "0.0.5",
     short_description = "Disallow assignment operators in conditional expressions.",

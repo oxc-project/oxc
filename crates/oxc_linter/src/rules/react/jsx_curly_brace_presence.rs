@@ -1,11 +1,8 @@
-use crate::{
-    AstNode,
-    context::{ContextHost, LintContext},
-    rule::{DefaultRuleConfig, Rule},
-};
 use lazy_regex::{Lazy, Regex, lazy_regex};
-use oxc_allocator::ArenaVec;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
+use oxc_allocator::ArenaVec;
 use oxc_ast::{
     AstKind,
     ast::{
@@ -18,8 +15,13 @@ use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::NodeId;
 use oxc_span::{GetSpan as _, Span};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use oxc_str::JSStr;
+
+use crate::{
+    AstNode,
+    context::{ContextHost, LintContext},
+    rule::{DefaultRuleConfig, Rule},
+};
 
 fn jsx_curly_brace_presence_unnecessary_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Curly braces are unnecessary here.").with_label(span)
@@ -422,11 +424,7 @@ impl JsxCurlyBracePresence {
             }
             JSXAttributeValue::StringLiteral(string) => {
                 if self.props.is_always() {
-                    report_missing_curly_for_string_attribute_value(
-                        ctx,
-                        string.span,
-                        string.value.as_str(),
-                    );
+                    report_missing_curly_for_string_attribute_value(ctx, string.span, string.value);
                 }
             }
         }
@@ -457,7 +455,12 @@ impl JsxCurlyBracePresence {
             Expression::JSXElement(el) => {
                 if parent_is_attribute {
                     if self.prop_element_values.is_never() && el.closing_element.is_none() {
-                        report_unnecessary_curly_for_attribute_value(ctx, container, inner.span());
+                        ctx.diagnostic_with_fix(
+                            jsx_curly_brace_presence_unnecessary_diagnostic(inner.span()),
+                            |fixer| {
+                                fixer.replace(container.span, ctx.source_range(el.span).to_owned())
+                            },
+                        );
                     }
                 } else if self.children.is_never()
                     && !has_adjacent_jsx_expression_containers(ctx, container, node.id())
@@ -477,7 +480,11 @@ impl JsxCurlyBracePresence {
                     return;
                 }
                 if parent_is_attribute {
-                    report_unnecessary_curly_for_attribute_value(ctx, container, string.span);
+                    report_unnecessary_curly_for_string_attribute_value(
+                        ctx,
+                        container.span,
+                        string.span,
+                    );
                 } else {
                     report_unnecessary_curly(ctx, container, string.span);
                 }
@@ -485,11 +492,16 @@ impl JsxCurlyBracePresence {
             Expression::TemplateLiteral(template)
                 if allowed.is_never() && template.is_no_substitution_template() =>
             {
-                let string = template.single_quasi().unwrap();
-                if !parent_is_attribute && contains_quote_characters(string.as_str())
+                let Some(value) = template.single_quasi() else {
+                    return;
+                };
+                let Some(string) = value.as_str() else { return };
+                let raw = ctx.source_range(template.span.shrink_left(1).shrink_right(1));
+                if !parent_is_attribute && contains_quote_characters(string)
+                    || raw.contains('\\')
                     || is_allowed_string_like_in_container(
                         ctx,
-                        string.as_str(),
+                        string,
                         container,
                         node.id(),
                         parent_is_attribute,
@@ -498,7 +510,11 @@ impl JsxCurlyBracePresence {
                     return;
                 }
                 if parent_is_attribute {
-                    report_unnecessary_curly_for_attribute_value(ctx, container, template.span);
+                    report_unnecessary_curly_for_string_attribute_value(
+                        ctx,
+                        container.span,
+                        template.span,
+                    );
                 } else {
                     report_unnecessary_curly(ctx, container, template.span);
                 }
@@ -516,23 +532,21 @@ fn is_allowed_string_like_in_container<'a>(
     is_prop: bool,
 ) -> bool {
     is_whitespace(s)
-        || contains_line_break(s)
+        || s.contains(['\n', '\r'])
+        // A raw backslash means an escape sequence that a JSX attribute string
+        // (which does not process escapes) cannot preserve.
+        || s.contains('\\')
         || contains_html_entity(s)
         || is_prop && contains_both_quote_characters(s)
         || !is_prop && contains_disallowed_jsx_text_chars(s)
         || !is_prop && s.trim() != s
         || contains_multiline_comment(s)
         || contains_line_break_literal(s)
-        || contains_utf8_escape(s)
         || has_adjacent_jsx_expression_containers(ctx, container, node_id)
 }
 
 fn is_whitespace(s: &str) -> bool {
     !s.is_empty() && s.chars().all(char::is_whitespace)
-}
-
-fn contains_line_break(s: &str) -> bool {
-    s.chars().any(|c| matches!(c, '\n' | '\r'))
 }
 
 fn contains_line_break_literal(s: &str) -> bool {
@@ -563,10 +577,6 @@ fn contains_both_quote_characters(s: &str) -> bool {
     contains_double_quote_characters(s) && contains_single_quote_characters(s)
 }
 
-fn contains_utf8_escape(s: &str) -> bool {
-    s.chars().zip(s.chars().skip(1)).any(|tuple| matches!(tuple, ('\\', 'u')))
-}
-
 pub static HTML_ENTITY_REGEX: Lazy<Regex> = lazy_regex!(r#"(&[A-Za-z\d#]+;)"#);
 
 fn contains_html_entity(s: &str) -> bool {
@@ -586,13 +596,19 @@ fn report_unnecessary_curly<'a>(
         match &container.expression {
             JSXExpression::TemplateLiteral(template_lit) => {
                 let mut fix = fixer.codegen();
-                fix.print_str(template_lit.single_quasi().unwrap().as_str());
+                let Some(value) = template_lit.single_quasi().and_then(JSStr::as_str) else {
+                    return fixer.noop();
+                };
+                fix.print_str(value);
 
                 fixer.replace(container.span, fix.into_source_text())
             }
             JSXExpression::StringLiteral(string_literal) => {
                 let mut fix = fixer.codegen();
-                fix.print_str(string_literal.value.as_str());
+                let Some(value) = string_literal.value.as_str() else {
+                    return fixer.noop();
+                };
+                fix.print_str(value);
 
                 fixer.replace(container.span, fix.into_source_text())
             }
@@ -608,30 +624,24 @@ fn report_unnecessary_curly<'a>(
     });
 }
 
-fn report_unnecessary_curly_for_attribute_value<'a>(
-    ctx: &LintContext<'a>,
-    container: &JSXExpressionContainer<'a>,
+fn report_unnecessary_curly_for_string_attribute_value(
+    ctx: &LintContext<'_>,
+    container_span: Span,
     inner_span: Span,
 ) {
     ctx.diagnostic_with_fix(jsx_curly_brace_presence_unnecessary_diagnostic(inner_span), |fixer| {
-        let str = match &container.expression {
-            JSXExpression::TemplateLiteral(template_lit) => template_lit.single_quasi().unwrap(),
-            JSXExpression::StringLiteral(string_lit) => string_lit.value,
-            JSXExpression::JSXElement(el) => {
-                return fixer.replace(container.span, ctx.source_range(el.span).to_owned());
-            }
-            _ => unreachable!(),
-        };
-
-        let mut fix = fixer.codegen();
-
-        if !contains_double_quote_characters(str.as_str()) {
-            fix = fix.with_options(CodegenOptions::default());
-        }
-
-        fix.print_string(str.as_str());
-
-        fixer.replace(container.span, fix.into_source_text())
+        // A JSX attribute string is not a JS string literal: escape sequences
+        // are not processed. Splice the original raw text instead of
+        // re-serializing the cooked value, which would re-escape `\` (to `\\`)
+        // and U+00A0 (to `\xA0`) and change the attribute value.
+        // Strings containing a backslash never reach this fixer.
+        let raw = ctx.source_range(inner_span.shrink_left(1).shrink_right(1));
+        let quote = if raw.contains('"') { '\'' } else { '"' };
+        let mut fixed = String::with_capacity(raw.len() + 2);
+        fixed.push(quote);
+        fixed.push_str(raw);
+        fixed.push(quote);
+        fixer.replace(container_span, fixed)
     });
 }
 
@@ -647,9 +657,12 @@ fn report_missing_curly_for_expression(ctx: &LintContext, span: Span) {
 fn report_missing_curly_for_string_attribute_value(
     ctx: &LintContext,
     span: Span,
-    string_value: &str,
+    string_value: JSStr<'_>,
 ) {
     ctx.diagnostic_with_fix(jsx_curly_brace_presence_necessary_diagnostic(span), |fixer| {
+        let Some(string_value) = string_value.as_str() else {
+            return fixer.noop();
+        };
         let mut replace = fixer.codegen().with_options(CodegenOptions::default());
 
         replace.print_string(string_value);
@@ -863,6 +876,14 @@ fn test() {
         (r#"<MyComponent>{"<Foo />"}</MyComponent>"#, Some(json!(["never"]))),
         (r#"<MyComponent prop={"Hello \u1026 world"}>bar</MyComponent>"#, Some(json!(["never"]))),
         (r#"<MyComponent>{"Hello \u1026 world"}</MyComponent>"#, Some(json!(["never"]))),
+        // Strings whose raw text contains a backslash are never fixed, because
+        // a JSX attribute string does not process escape sequences
+        // (https://github.com/oxc-project/oxc/issues/29975).
+        (r#"<div title={"a\xa0b"} />"#, None),
+        (r#"<div title={"a\\b"} />"#, None),
+        (r"<div title={`a\xa0b`} />", None),
+        (r"<div title={`a\\b`} />", None),
+        (r#"<App>{"a\xa0b"}</App>"#, None),
         (r#"<MyComponent prop={"Hello &middot; world"}>bar</MyComponent>"#, Some(json!(["never"]))),
         (r#"<MyComponent>{"Hello &middot; world"}</MyComponent>"#, Some(json!(["never"]))),
         (r#"<MyComponent>{"Hello \n world"}</MyComponent>"#, Some(json!(["never"]))),
@@ -1534,6 +1555,14 @@ fn test() {
             Some(json!([{ "children": "always" }])),
         ),
         (r#"<Foo bar={'"'} />"#, r#"<Foo bar='"' />"#, Some(json!(["never"]))),
+        // The fix splices the raw text, so a literal U+00A0 is preserved
+        // (https://github.com/oxc-project/oxc/issues/29975).
+        (
+            "<div title={\"a\u{a0}b\"} />",
+            "<div title=\"a\u{a0}b\" />",
+            Some(json!([{ "props": "never" }])),
+        ),
+        ("<div title={`a\u{a0}b`} />", "<div title=\"a\u{a0}b\" />", Some(json!(["never"]))),
     ];
 
     Tester::new(JsxCurlyBracePresence::NAME, JsxCurlyBracePresence::PLUGIN, pass, fail)

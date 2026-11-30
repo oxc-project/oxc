@@ -1,10 +1,10 @@
-use oxc_ast::ast::{Statement, TSModuleReference};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use oxc_ast::{AstKind, ast::TSModuleReference};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use rustc_hash::FxHashMap;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     context::{ContextHost, LintContext},
@@ -88,9 +88,11 @@ declare_oxc_lint!(
     TripleSlashReference,
     typescript,
     correctness,
+    recommended,
     config = TripleSlashReferenceConfig,
     version = "0.2.0",
-    short_description = "Disallow certain triple slash directives in favor of ES module import declarations.",
+    short_description =
+        "Disallow certain triple slash directives in favor of ES module import declarations.",
 );
 
 impl Rule for TripleSlashReference {
@@ -102,51 +104,52 @@ impl Rule for TripleSlashReference {
         let program = ctx.nodes().program();
 
         // We don't need to iterate over all comments since Triple-slash directives are only valid at the top of their containing file.
-        // We are trying to get the first statement start potioin, falling back to the program end if statement does not exist
-        let comments_range_end = program.body.first().map_or(program.span.end, |v| v.span().start);
-        let mut refs_for_import = FxHashMap::default();
+        // We are trying to get the first directive or statement start position, falling back to the program end if neither exists
+        let comments_range_end = program
+            .directives
+            .first()
+            .map(|directive| directive.span.start)
+            .or_else(|| program.body.first().map(|stmt| stmt.span().start))
+            .unwrap_or(program.span.end);
+        let mut refs_for_import = vec![];
 
         for comment in ctx.comments_range(0..comments_range_end) {
+            if !comment.is_line() {
+                continue;
+            }
             let raw = ctx.source_range(comment.content_span());
             if let Some((group1, group2)) = get_attr_key_and_value(raw) {
                 if (group1 == "types" && self.types == TypesOption::Never)
                     || (group1 == "path" && self.path == PathOption::Never)
                     || (group1 == "lib" && self.lib == AlwaysNever::Never)
                 {
-                    ctx.diagnostic(triple_slash_reference_diagnostic(&group2, comment.span));
+                    ctx.diagnostic(triple_slash_reference_diagnostic(group2, comment.span));
                 }
 
                 if group1 == "types" && self.types == TypesOption::PreferImport {
-                    refs_for_import.insert(group2, comment.span);
+                    refs_for_import.push((group2, comment.span));
                 }
             }
         }
 
-        if !refs_for_import.is_empty() {
-            for stmt in &program.body {
-                match stmt {
-                    Statement::TSImportEqualsDeclaration(decl) => match &decl.module_reference {
-                        TSModuleReference::ExternalModuleReference(mod_ref) => {
-                            if let Some(v) = refs_for_import.get(mod_ref.expression.value.as_str())
-                            {
-                                ctx.diagnostic(triple_slash_reference_diagnostic(
-                                    &mod_ref.expression.value,
-                                    *v,
-                                ));
-                            }
-                        }
-                        TSModuleReference::IdentifierReference(_)
-                        | TSModuleReference::QualifiedName(_) => {}
-                    },
-                    Statement::ImportDeclaration(decl) => {
-                        if let Some(v) = refs_for_import.get(decl.source.value.as_str()) {
-                            ctx.diagnostic(triple_slash_reference_diagnostic(
-                                &decl.source.value,
-                                *v,
-                            ));
-                        }
-                    }
-                    _ => {}
+        if refs_for_import.is_empty() {
+            return;
+        }
+
+        for node in ctx.nodes().iter() {
+            let source = match node.kind() {
+                AstKind::ImportDeclaration(decl) => &decl.source,
+                AstKind::TSImportEqualsDeclaration(decl) => match &decl.module_reference {
+                    TSModuleReference::ExternalModuleReference(mod_ref) => &mod_ref.expression,
+                    TSModuleReference::IdentifierReference(_)
+                    | TSModuleReference::QualifiedName(_) => continue,
+                },
+                _ => continue,
+            };
+            let Some(value) = source.value.as_str() else { continue };
+            for &(name, span) in &refs_for_import {
+                if name == value {
+                    ctx.diagnostic(triple_slash_reference_diagnostic(value, span));
                 }
             }
         }
@@ -157,44 +160,16 @@ impl Rule for TripleSlashReference {
     }
 }
 
-fn get_attr_key_and_value(raw: &str) -> Option<(String, String)> {
-    if !raw.starts_with('/') {
-        return None;
-    }
-
-    let reference_start = "<reference ";
-    let reference_end = "/>";
-
-    if let Some(start_idx) = raw.find(reference_start) {
-        // Check if the string contains '/>' after the start index
-        if let Some(end_idx) = raw[start_idx..].find(reference_end) {
-            let reference_str = &raw[start_idx + reference_start.len()..start_idx + end_idx];
-
-            // Split the string by whitespaces
-            let parts = reference_str.split_whitespace();
-
-            // Filter parts that start with attribute key pattern
-            let filtered_parts: Vec<&str> = parts
-                .into_iter()
-                .filter(|part| {
-                    part.starts_with("types=")
-                        || part.starts_with("path=")
-                        || part.starts_with("lib=")
-                })
-                .collect();
-
-            if let Some(attr) = filtered_parts.first() {
-                // Split the attribute by '=' to get key and value
-                let attr_parts: Vec<&str> = attr.split('=').collect();
-                if attr_parts.len() == 2 {
-                    let key = attr_parts[0].trim().trim_matches('"').to_string();
-                    let value = attr_parts[1].trim_matches('"').trim_end_matches('/').to_string();
-                    return Some((key, value));
-                }
-            }
-        }
-    }
-    None
+/// Parses the attribute of a `/// <reference types|path|lib="..." />` directive from the
+/// content of a line comment.
+fn get_attr_key_and_value(raw: &str) -> Option<(&str, &str)> {
+    let rest = raw.strip_prefix('/')?.trim_start().strip_prefix("<reference")?.trim_start();
+    let key = ["types", "path", "lib"].into_iter().find(|key| rest.starts_with(key))?;
+    let rest = rest[key.len()..].trim_start().strip_prefix('=')?.trim_start();
+    let quote = rest.chars().next().filter(|ch| matches!(ch, '"' | '\''))?;
+    let value = &rest[1..];
+    let end = value.find(quote)?;
+    Some((key, &value[..end]))
 }
 
 #[test]
@@ -202,6 +177,10 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        ("\"use strict\";\n/// <reference path=\"./types.d.ts\" />\nexport {};", None),
+        ("//// <reference path=\"./types.d.ts\" />\nexport {};", None),
+        ("/*/ <reference path=\"./types.d.ts\" /> */\nexport {};", None),
+        ("/// <reference types=\"lodash\" />\nexport import lodash = Foo.Bar;", None),
         (
             r#"
                     // <reference path="foo" />
@@ -295,6 +274,16 @@ fn test() {
     ];
 
     let fail = vec![
+        ("/// <reference path=\"./types.d.ts\" />\n\"use strict\";\nexport {};", None),
+        ("/// <reference types=\"lodash\" />\nexport import lodash = require(\"lodash\");", None),
+        ("/// <reference types='lodash' />\nimport 'lodash';", None),
+        ("/// <reference types=\"foo\" />\ndeclare module \"x\" { import \"foo\"; }", None),
+        ("/// <reference types = \"lodash\" />\nimport 'lodash';", None),
+        (
+            "/// <reference types=\"lodash\" />\n/// <reference types=\"lodash\" />\nimport \"lodash\";",
+            None,
+        ),
+        ("//// <reference path=\"./a.d.ts\" />\n/// <reference path=\"./b.d.ts\" />", None),
         (
             r#"
             /// <reference types="foo" />
@@ -316,4 +305,20 @@ fn test() {
 
     Tester::new(TripleSlashReference::NAME, TripleSlashReference::PLUGIN, pass, fail)
         .test_and_snapshot();
+}
+
+#[test]
+fn test_first_reference_attribute() {
+    assert_eq!(
+        get_attr_key_and_value(r#"/ <reference types="first" path="second" />"#),
+        Some(("types", "first")),
+    );
+    assert_eq!(
+        get_attr_key_and_value(r#"/ <reference types="a=b" path="valid" />"#),
+        Some(("types", "a=b")),
+    );
+    assert_eq!(get_attr_key_and_value(r"/<reference types = 'pkg' />"), Some(("types", "pkg")));
+    assert_eq!(get_attr_key_and_value(r#"/ <reference no-default-lib="true" />"#), None);
+    assert_eq!(get_attr_key_and_value(r#"/ <reference unrelated="value" />"#), None);
+    assert_eq!(get_attr_key_and_value(r#"/ <reference path="pkg"/>"#), Some(("path", "pkg")),);
 }

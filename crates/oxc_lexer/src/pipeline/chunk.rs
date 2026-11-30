@@ -1,71 +1,65 @@
-#[cfg(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "bmi2"))]
-mod primitives {
-    use core::arch::x86_64::*;
+use oxc_simd::{Neon, Simd128, Vec128, VecData128, cpu_version};
 
-    /// Load 256 bits starting at byte `i` as an `__m256i`.
-    ///
-    /// The load is unaligned, so neither `src` nor `i` has any alignment requirement.
-    ///
-    /// # SAFETY
-    ///
-    /// `src.add(i)` must be valid for reads of 32 bytes.
-    #[inline(always)]
-    pub unsafe fn load256(src: *const u8, i: usize) -> __m256i {
-        _mm256_loadu_si256(src.add(i) as *const __m256i)
-    }
-
-    /// Compare every byte of chunk `v` against `c`.
-    ///
-    /// Returns a `__m256i` where each of the 32 lanes is `0xFF`
-    /// where the lane in `v` equals `c`, and `0x00` where it does not.
-    #[inline(always)]
-    pub fn veq(v: __m256i, c: u8) -> __m256i {
-        // SAFETY: These intrinsics touch no memory and require only the `avx2` target feature,
-        // which this module's `#[cfg]` guarantees
-        unsafe { _mm256_cmpeq_epi8(v, _mm256_set1_epi8(c as i8)) }
-    }
-
-    /// Gather the top bit of each byte of chunk `v` into a 32-bit mask.
-    ///
-    /// Bit N of the result is the top bit of byte N in `v`.
-    #[inline(always)]
-    pub fn mm(v: __m256i) -> u32 {
-        // SAFETY: This intrinsic touches no memory and requires only the `avx2` target feature,
-        // which this module's `#[cfg]` guarantees
-        unsafe { _mm256_movemask_epi8(v) as u32 }
-    }
+/// Compare every byte of chunk `x` against `b`.
+///
+/// Returns a `u64` where each of the 8 bytes is `0x80`
+/// where the byte in `x` equals `b`, and `0x00` where it does not.
+///
+/// On a little-endian target, `trailing_zeros() >> 3` gives the offset of the first match.
+/// This is the SWAR counterpart of `Vec256::eq_u8` followed by `Vec256::movemask`.
+#[cpu_version(Generic)]
+#[inline(always)]
+pub fn eqm(x: u64, b: u8) -> u64 {
+    let lo = 0x0101_0101_0101_0101u64;
+    let low7 = 0x7F7F_7F7F_7F7F_7F7Fu64;
+    let y = x ^ lo.wrapping_mul(b as u64);
+    !((y & low7).wrapping_add(low7) | y | low7)
 }
 
-#[cfg(not(all(target_arch = "x86_64", target_feature = "avx2", target_feature = "bmi2")))]
-mod primitives {
-    use core::ptr;
+/// One bit per lane, which [`mm32`] and [`mm64`] sum into place.
+///
+/// The pattern repeats every 8 bytes, because each 8 lanes sum into 1 byte of the result.
+pub(super) const LANE_BITS: VecData128 =
+    VecData128::from_bytes([1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128]);
 
-    /// Load 64 bits starting at byte `i` as a `u64`.
-    ///
-    /// The load is unaligned, so neither `src` nor `i` has any alignment requirement.
-    ///
-    /// # SAFETY
-    ///
-    /// `src.add(i)` must be valid for reads of 8 bytes.
-    #[inline(always)]
-    pub unsafe fn load64(src: *const u8, i: usize) -> u64 {
-        ptr::read_unaligned(src.add(i) as *const u64)
-    }
-
-    /// Compare every byte of chunk `x` against `b`.
-    ///
-    /// Returns a `u64` where each of the 8 bytes is `0x80`
-    /// where the byte in `x` equals `b`, and `0x00` where it does not.
-    ///
-    /// On a little-endian target, `trailing_zeros() >> 3` gives the offset of the first match.
-    /// This is the SWAR counterpart of `veq` followed by `mm`.
-    #[inline(always)]
-    pub fn eqm(x: u64, b: u8) -> u64 {
-        let lo = 0x0101_0101_0101_0101u64;
-        let low7 = 0x7F7F_7F7F_7F7F_7F7Fu64;
-        let y = x ^ lo.wrapping_mul(b as u64);
-        !((y & low7).wrapping_add(low7) | y | low7)
-    }
+/// Gather the top bit of each byte of `a` then `b` into a 32-bit mask.
+///
+/// Every lane must be `0xFF` or `0x00`, or the lanes' sums carry into each other.
+///
+/// Neon has no `movemask`, so each lane is masked with its bit value,
+/// and pairwise adds fold the lanes together until one `u32` holds the whole mask.
+#[cpu_version(Neon)]
+#[inline(always)]
+pub fn mm32(a: Vec128<Neon>, b: Vec128<Neon>) -> u32 {
+    let m = LANE_BITS.read(a.cpu());
+    let s = (a & m).pairwise_add_u8(b & m);
+    let s = s.pairwise_add_u8(s);
+    s.pairwise_add_u8(s).get_u64::<0>() as u32
 }
 
-pub(super) use primitives::*;
+/// Gather the top bit of each byte of `a`, `b`, `c` then `d` into a 64-bit mask.
+///
+/// Every lane must be `0xFF` or `0x00`. See [`mm32`].
+#[cpu_version(Neon)]
+#[inline(always)]
+pub fn mm64(a: Vec128<Neon>, b: Vec128<Neon>, c: Vec128<Neon>, d: Vec128<Neon>) -> u64 {
+    let m = LANE_BITS.read(a.cpu());
+    let ab = (a & m).pairwise_add_u8(b & m);
+    let cd = (c & m).pairwise_add_u8(d & m);
+    let s = ab.pairwise_add_u8(cd);
+    s.pairwise_add_u8(s).get_u64::<0>()
+}
+
+/// The top bit of each byte of `a`, `b`, `c` then `d` as a 64-bit mask, like `mm64` on Neon.
+#[cpu_version(Simd128)]
+#[inline(always)]
+pub fn movemask64(
+    a: Vec128<Simd128>,
+    b: Vec128<Simd128>,
+    c: Vec128<Simd128>,
+    d: Vec128<Simd128>,
+) -> u64 {
+    let (a, b) = (u64::from(a.movemask()), u64::from(b.movemask()));
+    let (c, d) = (u64::from(c.movemask()), u64::from(d.movemask()));
+    a | (b << 16) | (c << 32) | (d << 48)
+}

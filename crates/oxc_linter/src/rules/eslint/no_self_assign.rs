@@ -1,8 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{
         ArrayExpressionElement, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, Expression, MemberExpression, ObjectProperty, ObjectPropertyKind,
+        AssignmentTargetProperty, Expression, MemberExpression, ObjectPropertyKind,
         SimpleAssignmentTarget, match_assignment_target, match_simple_assignment_target,
     },
 };
@@ -10,8 +13,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::AssignmentOperator;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -101,6 +102,7 @@ declare_oxc_lint!(
     NoSelfAssign,
     eslint,
     correctness,
+    recommended,
     config = NoSelfAssign,
     version = "0.0.5",
     short_description = "Disallow assignments where both sides are exactly the same.",
@@ -288,19 +290,15 @@ impl NoSelfAssign {
             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(id1)
                 if id1.init.is_none() =>
             {
-                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else {
-                    return;
-                };
-
-                let ObjectProperty { method: false, value: expr, span, key, .. } = &**obj_prop
-                else {
-                    return;
-                };
-                if key.static_name().is_some_and(|name| name == id1.binding.name)
+                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else { return };
+                let expr = &obj_prop.value;
+                let span = obj_prop.span;
+                let key = &obj_prop.key;
+                if key.is_specific_static_name(id1.binding.name.as_str())
                     && let Expression::Identifier(id2) = expr.without_parentheses()
                     && id1.binding.name == id2.name
                 {
-                    ctx.diagnostic(no_self_assign_diagnostic(*span));
+                    ctx.diagnostic(no_self_assign_diagnostic(span));
                 }
             }
             AssignmentTargetProperty::AssignmentTargetPropertyProperty(property) => {
@@ -310,12 +308,9 @@ impl NoSelfAssign {
                     }
                     AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(_) => return,
                 };
-                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else {
-                    return;
-                };
-                let ObjectProperty { method: false, value: expr, key, .. } = &**obj_prop else {
-                    return;
-                };
+                let ObjectPropertyKind::ObjectProperty(obj_prop) = right else { return };
+                let expr = &obj_prop.value;
+                let key = &obj_prop.key;
 
                 let property_name = property.name.static_name();
                 let key_name = key.static_name();
@@ -333,6 +328,12 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        (r#"obj["\uD800"] = obj["\uDC00"]"#, None),
+        (r#"obj["\uD800"] = obj["\uD801"]"#, None),
+        (r#"obj["\uD800"] = obj["\uFFFD"]"#, None),
+        (r#"obj["\uD800"] = obj[key]"#, None),
+        (r#"obj["\uD800"] = other["\uD800"]"#, None),
+        (r#"obj["\uDC00\uD800"] = obj["𐀀"]"#, None),
         ("var a = a", None),
         ("a = b", None),
         ("a += a", None),
@@ -387,6 +388,10 @@ fn test() {
     ];
 
     let fail = vec![
+        (r#"obj["\uD800"] = obj["\uD800"]"#, None),
+        (r#"obj["\uDC00"] = obj[`\uDC00`]"#, None),
+        (r#"obj[`a\uD800b`] = obj["a\uD800b"]"#, None),
+        (r#"obj["\uD800\uDC00"] = obj["𐀀"]"#, None),
         ("a = a", None),
         ("[a] = [a]", None),
         ("[a, b] = [a, b]", None),

@@ -4,6 +4,138 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 🚀 Features
+
+- c1a8f99 formatter_core: Add `empty_line().without_expand_parent()` (#30144) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 48d0f88 formatter_core: Keep `without_expand_parent()` on texts `map_text_in_ir` rewrites (#30226) (Yuji Sugiura)
+- e7ed925 formatter_htmlish: Respect html-in-js placeholders in `<script type="text/html">` (#29936) (Yuji Sugiura)
+- c935a1c formatter: Resume newlines in md-in-js (#30146) (Yuji Sugiura)
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 11baabc formatter_htmlish: Print tags as written as source slices (#30317) (Yuji Sugiura)
+- 5a04c3e formatter: Check first characters only once in `split_bom` (#30461) (overlookmotel)
+- 1a7d2f8 formatter_core: Measure and print single-leaf fill entries without walking them (#28454) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+- ce03f24 formatter_css: Refer to divergences in the policy form and note the prelude comment flush (#30246) (Yuji Sugiura)
+- af67db1 oxfmt: Note current limitation multiline content in xxx-in-markdown (#29929) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+No significant changes.
+
+## [0.79.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 1905d2b formatter_markdown: Keep whitespace as written only between two CJ characters (#29170) (leaysgur)
+
+## [0.76.0] - 2026-11-02
+
+### 💥 BREAKING CHANGES
+
+- 296623d oxfmt: [**BREAKING**] Format `parser:html` files by `oxc_formatter_htmlish` (#28273) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- e9392c8 formatter_core: Search line terminators with memchr (#28699) (leaysgur)
+
+### 📚 Documentation
+
+- 6586050 formatter_core: Document tab width in text width policy (#28393) (leaysgur)
+- 49fbffb formatter_core: Tighten FORMATTER_POLICY (#28206) (leaysgur)
+
+## [0.75.0] - 2026-10-27
+
+### 🐛 Bug Fixes
+
+- 5f1fd3d formatter: Measure width heuristics by display width (#28098) (leaysgur)
+- 999496e formatter: Measure a short key by its display width (#28026) (vidigoat)
+- eb1d9f9 formatter_core: Count a flat `line` space in `fits` only when text follows (#27987) (leaysgur)
+
+### ⚡ Performance
+
+- 1ed93af data_structures: Copy short strings without a memcpy call (#27953) (leaysgur)
+- 7948f0b formatter_core: Shrink `FormatElement` to 16B (#28012) (leaysgur)
+
+### 📚 Documentation
+
+- db55461 formatter_core: Document text width divergence (#28095) (leaysgur)
+
+## [0.74.0] - 2026-10-19
+
+### 🐛 Bug Fixes
+
+- 529b057 formatter_core: Keep front matter verbatim when body starts with indented delimiter (#27946) (leaysgur)
+- a64677e formatter: Print JSDoc embedded snippets with LF (#27821) (leaysgur)
+- 5b2acb0 formatter_core: Report error position releative to CRLF source (#27777) (leaysgur)
+- c78e80e formatter_core: Report parse error positions relative to the BOM-headed source (#27776) (leaysgur)
+- d2bea21 formatter: Glue comments to an opener in empty for-head slots and array holes (#27737) (leaysgur)
+
+### ⚡ Performance
+
+- e5fdc9c formatter_core: Write into one element stack through a concrete `Formatter` (#27559) (leaysgur)
+- 1c393c0 formatter_core: Skip scanning texts with nothing to rewrite (#27561) (leaysgur)
+- 1d3ef10 formatter_core: Keep the embedded IR when nothing in it is rewritten (#27673) (leaysgur)
+
+## [0.73.0] - 2026-10-13
+
+### 🐛 Bug Fixes
+
+- 372849e formatter: Fix crash on css-in-js comment containing interpolation (#27638) (leaysgur)
+- d730fdd formatter_core: Leave blank frontmatter without dispatcher (#27359) (leaysgur)
+
+## [0.72.0] - 2026-10-05
+
+### 💥 BREAKING CHANGES
+
+- e2c68b1 oxfmt: [**BREAKING**] Format `parser:markdown` files by `oxc_formatter_markdown` (#27256) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- dd72fbf formatter_markdown: Keep container columns as spaces under `useTabs` (#27277) (leaysgur)
+- c2de02b formatter: Decide embedded template layout from AST, not source shape (#27218) (leaysgur)
+- 36e14df formatter: Keep comments between callee and its opener on the callee side (#27172) (leaysgur)
+
+### ⚡ Performance
+
+- cea47e3 formatter_core: Avoid exponential `will_break` check on nested interned (#27211) (leaysgur)
+
+## [0.69.0] - 2026-09-21
+
+### 🚀 Features
+
+- 7717813 formatter_markdown: Implement markdown formatter (#26434) (leaysgur)
+
+### 📚 Documentation
+
+- e012542 formatter_core: Add note for blanked front matter (#26786) (leaysgur)
+- 11ff089 formatter_markdown: Follow updated DIVERGENCES policy (#26776) (leaysgur)
+- 0c16983 formatter_core: Clean up FORMATTER_POLICY (#26745) (leaysgur)
+
+## [0.68.0] - 2026-09-14
+
+### 🚀 Features
+
+- 586f27a formatter_core: Add `prefix_align` builder and `Tag::(Start|End)Prefix` (#26520) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- dea2ba0 formatter_core: Do not panic with align(0) (#26468) (leaysgur)
+
+### 📚 Documentation
+
+- 66fda4f formatter: Update AGENTS.md comment handling (#26551) (leaysgur)
+
 ## [0.67.0] - 2026-09-07
 
 ### 💥 BREAKING CHANGES

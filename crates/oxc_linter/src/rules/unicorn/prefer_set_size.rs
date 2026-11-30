@@ -1,16 +1,19 @@
 use oxc_ast::{
     AstKind,
-    ast::{ArrayExpressionElement, CallExpression, Expression},
+    ast::{ArrayExpressionElement, CallExpression, Expression, VariableDeclarationKind},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::IsGlobalReference;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::identifier::is_identifier_part;
 
 use crate::{
     AstNode,
-    ast_util::variable_declaration_kind,
-    ast_util::{get_declaration_of_variable, is_method_call},
+    ast_util::{
+        get_declaration_of_variable, is_method_call, outermost_paren_parent,
+        variable_declaration_kind,
+    },
     context::LintContext,
     fixer::Fix,
     rule::Rule,
@@ -49,14 +52,30 @@ declare_oxc_lint!(
     PreferSetSize,
     unicorn,
     correctness,
+    recommended,
     fix,
     version = "0.0.19",
-    short_description = "Prefer `Set#size` over `Set#length` when the `Set` is converted to an array.",
+    short_description =
+        "Prefer `Set#size` over `Set#length` when the `Set` is converted to an array.",
 );
 
 impl Rule for PreferSetSize {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        let AstKind::StaticMemberExpression(member_expr) = node.kind() else {
+        let conversion_node = match node.kind() {
+            AstKind::SpreadElement(_) => {
+                let parent = ctx.nodes().parent_node(node.id());
+                if !matches!(parent.kind(), AstKind::ArrayExpression(_)) {
+                    return;
+                }
+                parent
+            }
+            AstKind::CallExpression(_) => node,
+            _ => return,
+        };
+        let Some(parent) = outermost_paren_parent(conversion_node, ctx) else {
+            return;
+        };
+        let AstKind::StaticMemberExpression(member_expr) = parent.kind() else {
             return;
         };
 
@@ -84,11 +103,19 @@ impl Rule for PreferSetSize {
 
         ctx.diagnostic_with_fix(prefer_set_size_diagnostic(span), |fixer| {
             let replacement = maybe_set.span().source_text(ctx.source_text());
+            // `return[...set].length` has to become `return set.size`, not `returnset.size`.
+            let needs_space = ctx.source_text()[..conversion_span.start as usize]
+                .chars()
+                .next_back()
+                .is_some_and(is_identifier_part)
+                && replacement.chars().next().is_some_and(|c| is_identifier_part(c) || c == '\\');
+            let replacement =
+                if needs_space { format!(" {replacement}") } else { replacement.to_string() };
 
             let mut fix = fixer
                 .new_fix_with_capacity(2)
                 .with_message("Replace array conversion with direct `Set.size` access");
-            fix.push(Fix::new(replacement.to_string(), conversion_span));
+            fix.push(Fix::new(replacement, conversion_span));
             fix.push(Fix::new("size", span));
             fix
         });
@@ -139,7 +166,8 @@ fn is_set<'a>(maybe_set: &Expression<'a>, ctx: &LintContext<'a>) -> bool {
     if let Expression::Identifier(ident) = maybe_set
         && let Some(maybe_decl) = get_declaration_of_variable(ident, ctx)
         && let AstKind::VariableDeclarator(var_decl) = maybe_decl.kind()
-        && variable_declaration_kind(var_decl, ctx).is_const()
+        && variable_declaration_kind(var_decl, ctx.nodes())
+            .is_some_and(VariableDeclarationKind::is_const)
         && var_decl.id.is_binding_identifier()
         && let Some(init) = &var_decl.init
     {
@@ -163,6 +191,10 @@ fn test() {
 
     let pass = vec![
         "new Set(foo).size",
+        "[...new Set(array), ...new Set(other)].length",
+        "foo(...new Set(array)).length",
+        "({...new Set(array)}).length",
+        "[...[...new Set(array)]].length",
         "for (const foo of bar) console.log([...foo].length)",
         "[...new Set(array), foo].length",
         "[foo, ...new Set(array), ].length",
@@ -258,6 +290,21 @@ fn test() {
             r"foo
                 ;new Set(array).size",
         ),
+        (
+            r"function isUnique(array) {
+                return[...new Set(array)].length === array.length
+            }",
+            r"function isUnique(array) {
+                return new Set(array).size === array.length
+            }",
+        ),
+        (
+            r"const set = new Set([]);
+            function size() { return[...set].length }",
+            r"const set = new Set([]);
+            function size() { return set.size }",
+        ),
+        (r"typeof[...new Set(array)].length", r"typeof new Set(array).size"),
     ];
 
     Tester::new(PreferSetSize::NAME, PreferSetSize::PLUGIN, pass, fail)
