@@ -86,7 +86,7 @@ use crate::react_compiler_validation::validate_static_components;
 use crate::react_compiler_validation::validate_use_memo;
 use crate::scope::*;
 
-use super::compile_result::CodegenFunction;
+use super::compile_result::FunctionCompile;
 use super::imports::ProgramContext;
 use crate::options::CompilerOutputMode;
 
@@ -102,7 +102,7 @@ pub fn compile_fn<'a, const EMIT: bool>(
     mode: CompilerOutputMode,
     env_config: &EnvironmentConfig,
     context: &mut ProgramContext<'a>,
-) -> Result<Option<CodegenFunction<'a>>, Diagnostics> {
+) -> Result<FunctionCompile<'a>, Diagnostics> {
     let mut env = Environment::with_config(ast.allocator(), env_config.clone());
     env.fn_type = fn_type;
     env.output_mode = match mode {
@@ -129,8 +129,10 @@ pub fn compile_fn<'a, const EMIT: bool>(
     // Lowering flags syntax whose semantics are not yet preserved by a rewrite.
     // Keep the source without a diagnostic so other functions still compile.
     // A rewrite bailout must not suppress read-only lint validation.
-    if env.skip_compilation && env.output_mode != OutputMode::Lint {
-        return Ok(None);
+    if let Some(reason) = env.skip_compilation_reason
+        && env.output_mode != OutputMode::Lint
+    {
+        return Ok(FunctionCompile::Skipped(reason));
     }
 
     prune_maybe_throws(&mut hir, &mut env)?;
@@ -402,7 +404,10 @@ pub fn compile_fn<'a, const EMIT: bool>(
         context.merge_uid_known_names(&uid_names);
     }
 
-    Ok(output)
+    if let Some(reason) = env.skip_compilation_reason {
+        return Ok(FunctionCompile::Skipped(reason));
+    }
+    Ok(output.map_or(FunctionCompile::Analyzed, FunctionCompile::Compiled))
 }
 
 /// Push a pass's diagnostics (validation / lint / telemetry path),
@@ -437,7 +442,7 @@ fn calls_effect_hook(hir: &HirFunction<'_>, env: &Environment<'_>) -> bool {
 fn finish_lint_fn<'a>(
     env: &mut Environment<'a>,
     context: &mut ProgramContext<'a>,
-) -> Result<Option<CodegenFunction<'a>>, Diagnostics> {
+) -> Result<FunctionCompile<'a>, Diagnostics> {
     if env.config.throw_unknown_exception_testonly {
         return Err(Diagnostics::from(diagnostics::invariant_unexpected_error()));
     }
@@ -450,5 +455,5 @@ fn finish_lint_fn<'a>(
     if let Some(uid_names) = env.take_uid_known_names() {
         context.merge_uid_known_names(&uid_names);
     }
-    Ok(None)
+    Ok(env.skip_compilation_reason.map_or(FunctionCompile::Analyzed, FunctionCompile::Skipped))
 }
