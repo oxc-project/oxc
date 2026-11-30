@@ -1,15 +1,15 @@
 //! Tests for [`Vec128`] and [`Vec256`] which apply to every CPU type,
-//! and helper functions for them and for the AVX2 and Neon tests.
+//! and helper functions for them and for the AVX2, Neon and SIMD128 tests.
 //!
-//! Each test runs on this platform's CPU type with SIMD vectors (AVX2 on x86_64, Neon on aarch64),
-//! and returns early without checking anything if the CPU doesn't support it.
+//! Each test runs on this platform's CPU type with SIMD vectors (AVX2 on x86_64, Neon on aarch64,
+//! SIMD128 on wasm32), and returns early without checking anything if the CPU doesn't support it.
 //!
-//! The `avx2` and `neon` modules test the methods which only one CPU type has,
+//! The `avx2`, `neon` and `simd128` modules test the methods which only some CPU types have,
 //! or which behave differently on different CPU types.
 
 use std::{array, mem::transmute};
 
-use crate::cpu::{Avx2, DynCpu, Neon};
+use crate::cpu::{Avx2, DynCpu, Neon, Simd128};
 
 use super::{CpuSimd, Vec128, Vec256, VecData128, VecData256, operand::Operand128};
 
@@ -18,6 +18,7 @@ pub(super) fn simd_cpu() -> Option<
     cfg_select! {
         target_arch = "x86_64" => Avx2,
         target_arch = "aarch64" => Neon,
+        target_arch = "wasm32" => Simd128,
         _ => Avx2,
     },
 > {
@@ -26,6 +27,8 @@ pub(super) fn simd_cpu() -> Option<
         DynCpu::Avx2(cpu) => Some(cpu),
         #[cfg(target_arch = "aarch64")]
         DynCpu::Neon(cpu) => Some(cpu),
+        #[cfg(target_arch = "wasm32")]
+        DynCpu::Simd128(cpu) => Some(cpu),
         _ => None,
     }
 }
@@ -89,6 +92,8 @@ fn size_and_alignment() {
     assert_eq!((size_of::<Vec256<Avx2>>(), align_of::<Vec256<Avx2>>()), (32, 32));
     assert_eq!((size_of::<Vec128<Neon>>(), align_of::<Vec128<Neon>>()), (16, 16));
     assert_eq!((size_of::<Vec256<Neon>>(), align_of::<Vec256<Neon>>()), (32, 16));
+    assert_eq!((size_of::<Vec128<Simd128>>(), align_of::<Vec128<Simd128>>()), (16, 16));
+    assert_eq!((size_of::<Vec256<Simd128>>(), align_of::<Vec256<Simd128>>()), (32, 16));
 }
 
 #[test]
@@ -268,6 +273,9 @@ fn vec128_shift() {
     let v = Vec128::read_unaligned(&bytes, cpu);
     assert_eq!(to_bytes128(v.shl_u16::<3>()), map_u16(bytes, |x| x << 3));
     assert_eq!(to_bytes128(v.shr_u16::<4>()), map_u16(bytes, |x| x >> 4));
+    // The ends of the allowed range
+    assert_eq!(to_bytes128(v.shl_u16::<1>()), map_u16(bytes, |x| x << 1));
+    assert_eq!(to_bytes128(v.shr_u16::<15>()), map_u16(bytes, |x| x >> 15));
 }
 
 #[test]
@@ -363,6 +371,13 @@ fn vec128_rearrange_bytes() {
     let shifted = to_bytes128(v.shr_bytes::<3>());
     assert_eq!(shifted[..13], bytes[3..]);
     assert_eq!(shifted[13..], [0; 3]);
+    let shifted = to_bytes128(v.shr_bytes::<8>());
+    assert_eq!(shifted[..8], bytes[8..]);
+    assert_eq!(shifted[8..], [0; 8]);
+    assert_eq!(to_bytes128(v.shr_bytes::<0>()), bytes);
+    let shifted = to_bytes128(v.shr_bytes::<15>());
+    assert_eq!(shifted[0], bytes[15]);
+    assert_eq!(shifted[1..], [0; 15]);
 
     // Only control bytes which every CPU treats the same: less than 16, or with the top bit set
     let control: [u8; 16] = [15, 0, 0x80, 7, 0xFF, 8, 1, 0x8F, 2, 3, 14, 0x90, 13, 9, 0xC5, 4];
