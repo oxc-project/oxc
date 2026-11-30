@@ -108,7 +108,7 @@ fn compress_blocks(
         DynCpu::Neon(cpu) => {
             compress_blocks_neon(token_start, kinds, b0, b1, starts, stage_kinds, cpu)
         }
-        DynCpu::Generic(_) => {
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => {
             compress_blocks_generic(token_start, kinds, b0, b1, starts, stage_kinds)
         }
     }
@@ -127,7 +127,9 @@ fn build_spans(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => build_spans_avx2(stage_kind, stage_pos, spans, sig_kinds, cpu),
         DynCpu::Neon(cpu) => build_spans_neon(stage_kind, stage_pos, spans, sig_kinds, cpu),
-        DynCpu::Generic(_) => build_spans_generic(stage_kind, stage_pos, spans, sig_kinds),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => {
+            build_spans_generic(stage_kind, stage_pos, spans, sig_kinds)
+        }
     }
 }
 
@@ -145,6 +147,8 @@ pub fn lanes_post(
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => lanes_post_avx2(src, kinds, spans, src_len, lanes, cpu),
         DynCpu::Neon(cpu) => lanes_post_neon(src, kinds, spans, src_len, lanes, cpu),
-        DynCpu::Generic(_) => lanes_post_generic(src, kinds, spans, src_len, lanes),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => {
+            lanes_post_generic(src, kinds, spans, src_len, lanes)
+        }
     };
 }

@@ -2,9 +2,10 @@
 //!
 //! - [`Avx2`]: x86_64 with AVX2, BMI2 and POPCNT.
 //! - [`Neon`]: aarch64 with Neon.
+//! - [`Simd128`]: wasm32 with SIMD128.
 //! - [`Generic`]: No SIMD.
 //!
-//! All 3 types exist on all platforms. On a platform where a feature set is never used,
+//! All 4 types exist on all platforms. On a platform where a feature set is never used,
 //! its type is uninhabited - it can never be created.
 //!
 //! [`DynCpu`] is an enum of these types. [`DynCpu::detect`] returns the best one available.
@@ -19,11 +20,12 @@
 //! match DynCpu::from(cpu) {
 //!     DynCpu::Avx2(cpu) => classify_avx2(self, cpu),
 //!     DynCpu::Neon(cpu) => classify_neon(self, cpu),
+//!     DynCpu::Simd128(cpu) => classify_simd128(self, cpu),
 //!     DynCpu::Generic(_) => classify_generic(self),
 //! }
 //! ```
 //!
-//! [`DynCpu`] has all 3 variants on every platform. On a platform which doesn't have
+//! [`DynCpu`] has all 4 variants on every platform. On a platform which doesn't have
 //! a feature set, its type is uninhabited, so its arm can never run, and the compiler removes it.
 //! The arm is still needed, because the type's field is private, so outside this module
 //! rustc doesn't know that it's uninhabited.
@@ -47,8 +49,8 @@
 //! can do either a compile-time or runtime features check, depending on whether it's called with
 //! a concrete type (e.g. `Avx2`) or [`DynCpu`].
 //!
-//! [`Avx2`], [`Neon`] and [`Generic`] types are all zero-sized, so can be passed between functions
-//! without any runtime cost. They operate at the level of the type system only.
+//! [`Avx2`], [`Neon`], [`Simd128`] and [`Generic`] types are all zero-sized, so can be passed
+//! between functions without any runtime cost. They operate at the level of the type system only.
 //!
 //! # SAFETY
 //!
@@ -58,8 +60,8 @@
 //! - Only 3 places create them:
 //!   - `DynCpu::detect` only creates an [`Avx2`] if that feature set is available.
 //!     Otherwise it creates a [`Generic`], which guarantees nothing.
-//!   - [`BASELINE`] is only an [`Avx2`] or a [`Neon`] when that feature set is enabled
-//!     at compile time, which guarantees it's available.
+//!   - [`BASELINE`] is only an [`Avx2`], a [`Neon`] or a [`Simd128`] when that feature set
+//!     is enabled at compile time, which guarantees it's available.
 //!     Otherwise it's a [`Generic`], which guarantees nothing.
 //!   - `CpuPrivate::DISPATCH` holds an instance of the type, on platforms where it can exist.
 //!     The trait is private, so only code in this module can read it.
@@ -71,8 +73,8 @@
 //!
 //! Therefore, holding one of these types guarantees that the CPU supports that feature set.
 //!
-//! The rest of the lexer relies on this for safety. A function which takes `Avx2` or `Neon`
-//! can use instructions that rely on support for those features without any checks.
+//! The rest of the lexer relies on this for safety. A function which takes `Avx2`, `Neon`
+//! or `Simd128` can use instructions that rely on support for those features without any checks.
 //!
 //! DO NOT add any other way to create these types (e.g. a `Default` impl or a public constructor).
 //!
@@ -126,8 +128,8 @@ pub trait Cpu: CpuPrivate + Copy {
 ///   holding the [`DynCpu`] variant for that same type.
 /// - [`Dispatch::Never`] only for a type which is uninhabited on this platform.
 ///
-/// For [`Avx2`], [`Neon`] and [`Generic`], that means the `cfg_select!` in the implementation
-/// must match the one on the type's field.
+/// For [`Avx2`], [`Neon`], [`Simd128`] and [`Generic`], that means the `cfg_select!`
+/// in the implementation must match the one on the type's field.
 ///
 /// [`DISPATCH`]: Self::DISPATCH
 unsafe trait CpuPrivate {
@@ -146,7 +148,8 @@ enum Dispatch {
     /// A type which always means the same feature set, and which can exist on this platform.
     ///
     /// Holds the [`DynCpu`] for the type, which [`DynCpu::from`] returns.
-    /// [`Avx2`], [`Neon`] and [`Generic`] each have only one value, so this can hold it.
+    /// [`Avx2`], [`Neon`], [`Simd128`] and [`Generic`] each have only one value,
+    /// so this can hold it.
     Static(DynCpu),
     /// A type which is uninhabited on this platform, so is never dispatched.
     ///
@@ -172,8 +175,8 @@ enum Dispatch {
 // x86_64 without all of AVX2, BMI2 and POPCNT features enabled at compile time is
 // the only circumstance in which runtime feature detection is necessary,
 // and the only case where `DynCpu` has more than 1 inhabited variant, so isn't a ZST.
-// `Neon` is uninhabited, so `Generic` (0) and `Avx2` (1) are the only usable variants,
-// making this type equivalent to a `bool`.
+// `Neon` and `Simd128` are uninhabited, so `Generic` (0) and `Avx2` (1) are the only usable
+// variants, making this type equivalent to a `bool`.
 #[cfg(all(
     target_arch = "x86_64",
     not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
@@ -184,6 +187,7 @@ pub enum DynCpu {
     Generic(Generic) = 0,
     Avx2(Avx2) = 1,
     Neon(Neon) = 2,
+    Simd128(Simd128) = 3,
 }
 
 #[cfg(all(
@@ -216,6 +220,7 @@ pub enum DynCpu {
     Generic(Generic),
     Avx2(Avx2),
     Neon(Neon),
+    Simd128(Simd128),
 }
 
 #[cfg(not(all(
@@ -225,7 +230,7 @@ pub enum DynCpu {
 const _: () = assert!(size_of::<DynCpu>() == 0);
 
 /// [`DynCpu`] always has alignment 1.
-/// This also guarantees [`Generic`], [`Avx2`] and [`Neon`] have alignment 1.
+/// This also guarantees [`Generic`], [`Avx2`], [`Neon`] and [`Simd128`] have alignment 1.
 const _: () = assert!(align_of::<DynCpu>() == 1);
 
 impl DynCpu {
@@ -235,6 +240,7 @@ impl DynCpu {
             DynCpu::Generic(_) => "Generic",
             DynCpu::Avx2(_) => "Avx2",
             DynCpu::Neon(_) => "Neon",
+            DynCpu::Simd128(_) => "Simd128",
         }
     }
 
@@ -359,6 +365,48 @@ impl Debug for Neon {
     }
 }
 
+/// wasm32 SIMD128 CPU feature set.
+///
+/// This type is uninhabited - `Simd128` can never be created - on:
+///
+/// - Platforms other than wasm32.
+/// - wasm32 without SIMD128 enabled at compile time.
+///
+/// So [`DynCpu::Simd128`] can never exist there, and the compiler removes code which handles it.
+///
+/// The type still exists there, so [`DynCpu`] has the same variants on every platform.
+///
+/// SIMD128 is enabled by compiling with `-C target-feature=+simd128`.
+/// WebAssembly has no runtime feature detection: a module which uses SIMD instructions
+/// fails to load on an engine without SIMD support. So it's only detected at compile time.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Simd128(
+    cfg_select! {
+        all(target_arch = "wasm32", target_feature = "simd128") => (),
+        _ => Never,
+    },
+);
+
+impl Cpu for Simd128 {}
+
+// SAFETY: This `cfg_select!` matches the one on `Simd128`'s field, so `DISPATCH` is `Static`
+// (holding a `Simd128`) where `Simd128` can exist, and `Never` where it can't
+unsafe impl CpuPrivate for Simd128 {
+    const DISPATCH: Dispatch = cfg_select! {
+        all(target_arch = "wasm32", target_feature = "simd128") => {
+            Dispatch::Static(DynCpu::Simd128(Simd128(())))
+        }
+        _ => Dispatch::Never,
+    };
+}
+
+// Not derived, which would print the private field, e.g. `Simd128(())`
+impl Debug for Simd128 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Simd128")
+    }
+}
+
 /// Generic CPU feature set.
 ///
 /// Where a SIMD feature set is enabled at compile time, this type is uninhabited -
@@ -368,6 +416,7 @@ impl Debug for Neon {
 ///   Every aarch64 target with `std` enables Neon by default,
 ///   so in practice this applies to all aarch64 builds.
 /// - x86_64 with AVX2, BMI2 and POPCNT all enabled, e.g. with `-C target-cpu=x86-64-v3`.
+/// - wasm32 with SIMD128 enabled, with `-C target-feature=+simd128`.
 ///
 /// The SIMD feature set is always available there, so the generic code would never run.
 /// [`DynCpu::Generic`] can never exist there, and the compiler removes code which handles it,
@@ -383,7 +432,8 @@ pub struct Generic(
                 target_arch = "x86_64",
                 all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
             ),
-            all(target_arch = "aarch64", target_feature = "neon")
+            all(target_arch = "aarch64", target_feature = "neon"),
+            all(target_arch = "wasm32", target_feature = "simd128")
         )) => (),
         _ => Never,
     },
@@ -400,7 +450,8 @@ unsafe impl CpuPrivate for Generic {
                 target_arch = "x86_64",
                 all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
             ),
-            all(target_arch = "aarch64", target_feature = "neon")
+            all(target_arch = "aarch64", target_feature = "neon"),
+            all(target_arch = "wasm32", target_feature = "simd128")
         )) => {
             Dispatch::Static(DynCpu::Generic(Generic(())))
         }
@@ -432,12 +483,19 @@ pub const BASELINE: Neon = Neon(());
 
 /// Feature set to use without detecting the CPU's features.
 ///
+/// SIMD128 is enabled at compile time, which guarantees that it's available.
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+pub const BASELINE: Simd128 = Simd128(());
+
+/// Feature set to use without detecting the CPU's features.
+///
 /// Only generic feature set is supported, or can be guaranteed to be supported.
 #[cfg(not(any(
     all(
         target_arch = "x86_64",
         all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
     ),
-    all(target_arch = "aarch64", target_feature = "neon")
+    all(target_arch = "aarch64", target_feature = "neon"),
+    all(target_arch = "wasm32", target_feature = "simd128")
 )))]
 pub const BASELINE: Generic = Generic(());

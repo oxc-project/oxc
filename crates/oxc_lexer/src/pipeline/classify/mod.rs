@@ -78,6 +78,6 @@ pub(super) fn classify(src: Source, ts: bool, mut planes: Planes, cpu: impl Cpu)
     match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => classify_avx2(ts, blocks, src.len(), planes, cpu),
         DynCpu::Neon(cpu) => classify_neon(ts, blocks, src.len(), planes, cpu),
-        DynCpu::Generic(_) => classify_generic(ts, blocks, src.len(), planes),
+        DynCpu::Simd128(_) | DynCpu::Generic(_) => classify_generic(ts, blocks, src.len(), planes),
     }
 }
