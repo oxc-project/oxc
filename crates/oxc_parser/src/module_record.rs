@@ -70,6 +70,97 @@ impl<'a> ModuleRecordBuilder<'a> {
         self.module_record.has_module_syntax
     }
 
+    /// Number of dynamic imports recorded.
+    pub fn dynamic_imports_len(&self) -> usize {
+        self.dynamic_imports.len()
+    }
+
+    /// Number of `import.meta`s recorded.
+    pub fn import_metas_len(&self) -> usize {
+        self.import_metas.len()
+    }
+
+    /// Keep the first `dynamic_imports_len` dynamic imports and `import_metas_len` `import.meta`s.
+    #[inline]
+    pub fn truncate_expression_records(
+        &mut self,
+        dynamic_imports_len: usize,
+        import_metas_len: usize,
+    ) {
+        self.dynamic_imports.truncate(dynamic_imports_len);
+        self.import_metas.truncate(import_metas_len);
+    }
+
+    /// Remove the dynamic imports and `import.meta`s, and return them.
+    pub fn take_expression_records(&mut self) -> (ArenaVec<'a, DynamicImport>, ArenaVec<'a, Span>) {
+        let dynamic_imports = std::mem::replace(
+            &mut self.dynamic_imports,
+            BufferedVec::new(ArenaVec::new_in(&self.allocator)),
+        );
+        let import_metas = std::mem::replace(
+            &mut self.import_metas,
+            BufferedVec::new(ArenaVec::new_in(&self.allocator)),
+        );
+        (dynamic_imports.into_vec(), import_metas.into_vec())
+    }
+
+    pub fn add_dynamic_import(&mut self, dynamic_import: DynamicImport) {
+        self.dynamic_imports.push(dynamic_import);
+    }
+
+    pub fn add_import_meta(&mut self, span: Span) {
+        self.import_metas.push(span);
+    }
+
+    /// Add the records of `other`, which are of source after the source recorded in `self`.
+    pub fn append(&mut self, other: Self) {
+        let Self {
+            module_record,
+            import_entries,
+            dynamic_imports,
+            import_metas,
+            export_entries,
+            exported_bindings_duplicated,
+            skipped_default_exports,
+            ..
+        } = other;
+        self.module_record.has_module_syntax |= module_record.has_module_syntax;
+        for (name, requested_modules) in module_record.requested_modules {
+            self.module_record
+                .requested_modules
+                .entry(name)
+                .or_insert_with(|| ArenaVec::new_in(&self.allocator))
+                .extend(requested_modules);
+        }
+        for entry in import_entries {
+            self.import_entries.push(entry);
+        }
+        for dynamic_import in dynamic_imports {
+            self.dynamic_imports.push(dynamic_import);
+        }
+        for import_meta in import_metas {
+            self.import_metas.push(import_meta);
+        }
+        for entry in export_entries {
+            self.export_entries.push(entry);
+        }
+        // Add the bindings again in source order, the order they were first added in.
+        let mut bindings = module_record
+            .exported_bindings
+            .into_iter()
+            .chain(
+                exported_bindings_duplicated
+                    .into_iter()
+                    .map(|binding| (binding.name, binding.span)),
+            )
+            .collect::<Vec<_>>();
+        bindings.sort_unstable_by_key(|(_, span)| span.start);
+        for (name, span) in bindings {
+            self.add_export_binding(name, span);
+        }
+        self.skipped_default_exports.extend(skipped_default_exports);
+    }
+
     fn errors(
         source_type: SourceType,
         module_record: &ModuleRecord<'a>,
@@ -184,6 +275,7 @@ impl<'a> ModuleRecordBuilder<'a> {
                         allocator.alloc_str("default").into(),
                         *span,
                     )),
+                    ImportImportName::Source(span) => ExportImportName::Source(*span),
                     // ParseModule 10.a.ii.3: normalize to `export * as name from 'mod'`.
                     ImportImportName::NamespaceObject => ExportImportName::All,
                 };
@@ -243,7 +335,12 @@ impl<'a> ModuleRecordBuilder<'a> {
                         (ImportImportName::NamespaceObject, decl.import_kind.is_type())
                     }
                     ImportDeclarationSpecifier::ImportDefaultSpecifier(specifier) => {
-                        (ImportImportName::Default(specifier.span), decl.import_kind.is_type())
+                        let import_name = if decl.phase == Some(ImportPhase::Source) {
+                            ImportImportName::Source(specifier.span)
+                        } else {
+                            ImportImportName::Default(specifier.span)
+                        };
+                        (import_name, decl.import_kind.is_type())
                     }
                 };
                 self.add_import_entry(ImportEntry {
@@ -337,7 +434,10 @@ impl<'a> ModuleRecordBuilder<'a> {
             import_name: ExportImportName::default(),
             export_name: ExportExportName::Default(default_keyword_span),
             local_name,
-            is_type: decl.is_typescript_syntax(),
+            is_type: match &decl.declaration {
+                ExportDefaultDeclarationKind::ClassDeclaration(class) => class.declare,
+                _ => decl.is_typescript_syntax(),
+            },
         };
         self.add_export_entry(export_entry);
         self.module_record.has_module_syntax = true;
@@ -899,6 +999,11 @@ mod module_record_tests {
         assert_eq!(module_record.import_metas.len(), 2);
         assert_eq!(module_record.import_metas[0], Span::new(0, 11));
         assert_eq!(module_record.import_metas[1], Span::new(17, 28));
+
+        // The arrow function with return type `b` is discarded after its body: no `:` follows
+        let module_record = build(&allocator, "c ? (a) : b => import.meta;");
+        assert_eq!(module_record.import_metas.len(), 1);
+        assert_eq!(module_record.import_metas[0], Span::new(15, 26));
     }
 
     #[test]
@@ -908,6 +1013,45 @@ mod module_record_tests {
         assert_eq!(module_record.dynamic_imports.len(), 1);
         assert_eq!(module_record.dynamic_imports[0].span, Span::new(0, 13));
         assert_eq!(module_record.dynamic_imports[0].module_request, Span::new(7, 12));
+
+        // The arrow function with return type `b` is discarded after its body: no `:` follows
+        let module_record = build(&allocator, "c ? (a) : b => import('m');");
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(15, 26));
+        assert_eq!(module_record.dynamic_imports[0].module_request, Span::new(22, 25));
+
+        // The discarded fifth import spills the inline buffer, and is recorded again after it
+        let module_record = build(
+            &allocator,
+            "import('a'); import('b'); import('c'); import('d'); c ? (a) : b => import('m');",
+        );
+        assert_eq!(
+            module_record.dynamic_imports.iter().map(|import| import.span).collect::<Vec<_>>(),
+            [
+                Span::new(0, 11),
+                Span::new(13, 24),
+                Span::new(26, 37),
+                Span::new(39, 50),
+                Span::new(67, 78)
+            ]
+        );
+
+        // `await` is an identifier in the nested arrow, so the head is parsed again as parameters
+        let source_text = "async (x = () => await, y = import('m')) => 0;";
+        let ret = Parser::new(&allocator, source_text, SourceType::script()).parse();
+        assert!(ret.diagnostics.is_empty());
+        assert_eq!(ret.module_record.dynamic_imports.len(), 1);
+        assert_eq!(ret.module_record.dynamic_imports[0].span, Span::new(28, 39));
+
+        // Type arguments cannot be followed by `b` on the same line, so `<` is a comparison
+        let module_record = build(&allocator, "a < {[import('m')]: 1} > b;");
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(6, 17));
+
+        // No `=>` follows, so this is a type assertion rather than a generic arrow function
+        let module_record = build(&allocator, "<T>(x = import('m'));");
+        assert_eq!(module_record.dynamic_imports.len(), 1);
+        assert_eq!(module_record.dynamic_imports[0].span, Span::new(8, 19));
     }
 
     #[test]
@@ -919,5 +1063,16 @@ mod module_record_tests {
         assert_eq!(entry.local_name.name().unwrap().as_str(), "Foo");
         assert!(entry.export_name.is_default());
         assert!(entry.is_type);
+    }
+
+    #[test]
+    fn export_default_abstract_class() {
+        let allocator = Allocator::default();
+        let module_record = build(&allocator, "export default abstract class Foo {}");
+        assert_eq!(module_record.local_export_entries.len(), 1);
+        let entry = &module_record.local_export_entries[0];
+        assert_eq!(entry.local_name.name().unwrap().as_str(), "Foo");
+        assert!(entry.export_name.is_default());
+        assert!(!entry.is_type);
     }
 }

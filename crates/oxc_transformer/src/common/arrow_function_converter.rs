@@ -720,7 +720,9 @@ impl<'a> ArrowFunctionConverter<'a> {
             Ancestor::MethodDefinitionValue(_) => true,
             // Only `({ async foo() {} })` does not include non-method like `({ foo: async function() {} })`,
             // because it's just a property with a function value
-            Ancestor::ObjectPropertyValue(property) => *property.method(),
+            Ancestor::ObjectMethodPropertyValue(property) => {
+                *property.kind() == ObjectMethodKind::Method
+            }
             _ => false,
         }
     }
@@ -1109,10 +1111,7 @@ impl<'a> ArrowFunctionConverter<'a> {
         // If no symbol ID, it means there is no variable named `arguments` in the scope.
         // The following code is just to sync semantics.
         if symbol_id.is_none() {
-            let reference = ctx.scoping_mut().get_reference_mut(reference_id);
-            reference.set_symbol_id(binding.symbol_id);
-            ctx.scoping_mut().delete_root_unresolved_reference(ident.name, reference_id);
-            ctx.scoping_mut().add_resolved_reference(binding.symbol_id, reference_id);
+            ctx.rebind_reference(reference_id, ident.name, binding.symbol_id);
         }
 
         ident.name = binding.name;

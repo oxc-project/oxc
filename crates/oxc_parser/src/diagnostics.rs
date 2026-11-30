@@ -282,9 +282,7 @@ parser_diagnostics! {
     };
 
     invalid_destructuring_declaration(span: Span) => {
-        OxcDiagnostic::error("Missing initializer in destructuring declaration")
-            .with_label(span)
-            .with_help("Add an initializer (e.g. ` = undefined`) here")
+        OxcDiagnostic::error("Missing initializer in destructuring declaration").with_label(span)
     };
 
     missing_initializer_in_const(span: Span) => {
@@ -488,8 +486,13 @@ parser_diagnostics! {
         OxcDiagnostic::error("Invalid optional chain from new expression.").with_label(span)
     };
 
-    decorator_optional(span: Span) => {
+    decorator_expression_not_parenthesized(span: Span) => {
         OxcDiagnostic::error("Expression must be enclosed in parentheses to be used as a decorator.")
+            .with_label(span)
+    };
+
+    decorator_arguments_outside_parentheses(span: Span) => {
+        OxcDiagnostic::error("Decorator arguments must be moved inside parentheses: use '@(decorator(args))' instead of '@(decorator)(args)'")
             .with_label(span)
     };
 
@@ -547,10 +550,10 @@ parser_diagnostics! {
         OxcDiagnostic::error("Classes may not have a field named 'constructor'").with_label(span)
     };
 
-    optional_definite_property(span: Span) => {
+    optional_definite_property(optional_span: Span, definite_span: Span) => {
         // NOTE: could not find an error code when tsc parses this; its parser panics.
         OxcDiagnostic::error("A property cannot be both optional and definite.")
-            .with_label(span)
+            .with_labels([optional_span, definite_span])
             .with_help("Remove either the `?` or the `!`")
     };
 
