@@ -287,11 +287,17 @@ impl<'a> Tree<'a> {
         self.element(id).map_or("", |el| self.printed_name(id, el, el.name.slice(self.source)))
     }
 
-    /// A start or end tag's name `written`, or the element's lowercase name where it prints so (DIVERGENCES.md#tag-name-case);
-    /// htm's `<//>` closes as written.
+    /// A start or end tag's name `written`, or the element's lowercase name where it prints so (DIVERGENCES.md#tag-name-case).
     #[inline]
     pub fn printed_name(&self, id: NodeId, el: &Element<'a>, written: &'a str) -> &'a str {
-        if self[id].lowercase_name && written != "/" { el.key } else { written }
+        if self.name_prints_as_written(id, written) { written } else { el.key }
+    }
+
+    /// Whether a start or end tag's name `written` prints as written, not lowercase;
+    /// htm's `<//>` closes as written.
+    #[inline]
+    pub fn name_prints_as_written(&self, id: NodeId, written: &str) -> bool {
+        !self[id].lowercase_name || written == "/"
     }
 
     /// An attribute's name written `written` to print: as written, or Prettier's known name in lowercase

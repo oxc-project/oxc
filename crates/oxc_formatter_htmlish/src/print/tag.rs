@@ -15,7 +15,7 @@
 use oxc_formatter_core::{Format, builders::text, write};
 use oxc_htmlish_parser::{
     Span,
-    ast::{Element, NodeId, NodeKind},
+    ast::{NodeId, NodeKind},
 };
 
 use super::{HtmlishFormatter, attribute::write_attributes};
@@ -103,12 +103,10 @@ pub fn opening_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
             {
                 return Marker(["<!--[if ", t.collapsed(start.condition), "]><!--><", t.name(id)]);
             }
-            let written = el.name.slice(t.source());
-            let name = t.printed_name(id, el, written);
-            if std::ptr::eq(name, written) {
+            if t.name_prints_as_written(id, el.name.slice(t.source())) {
                 Marker::one(Span::new(el.start_tag.start, el.name.end).slice(t.source()))
             } else {
-                Marker::two("<", name)
+                Marker::two("<", t.name(id))
             }
         }
         _ => Marker::two("<", t.name(id)),
@@ -134,11 +132,11 @@ pub fn closing_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
         // lowercase names print only in a `.html` file, embedded in nothing.
         NodeKind::Element(el) => el.end_tag.map_or(Marker::default(), |tag| {
             let written = tag.name.slice(t.source());
-            let name = t.printed_name(id, el, written);
             let end = tag.ignored.map_or(tag.name.end, |ignored| ignored.end);
-            if std::ptr::eq(name, written) {
+            if t.name_prints_as_written(id, written) {
                 Marker::one(Span::new(tag.span.start, end).slice(t.source()))
             } else {
+                let name = t.printed_name(id, el, written);
                 Marker(["</", name, Span::new(tag.name.end, end).slice(t.source()), ""])
             }
         }),
@@ -159,11 +157,6 @@ pub fn closing_end_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
     }
 }
 
-/// Whether the element's name, `written` in its start or end tag, prints as written.
-fn name_as_written<'a>(t: &Tree<'a>, id: NodeId, el: &Element<'a>, written: &'a str) -> bool {
-    std::ptr::eq(t.printed_name(id, el, written), written)
-}
-
 /// The whole start tag `<name>` as written, when it prints so with nothing borrowed:
 /// - the name as written, with `>` right after it, so no attribute and no `/`
 /// - neither void (`/>`) nor in a condition (`><!--<![endif]-->`)
@@ -174,7 +167,7 @@ fn written_start_tag<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
         && t[id].condition.is_none()
         && !opening_start_borrowed(t, id)
         && !opening_end_borrowed(t, id)
-        && name_as_written(t, id, el, el.name.slice(t.source()));
+        && t.name_prints_as_written(id, el.name.slice(t.source()));
     plain.then(|| el.start_tag.slice(t.source()))
 }
 
@@ -186,7 +179,7 @@ fn written_end_tag<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
     let end = tag.ignored.map_or(tag.name.end, |ignored| ignored.end);
     (tag.span.end == end + 1
         && !closing_end_borrowed(t, id)
-        && name_as_written(t, id, el, tag.name.slice(t.source())))
+        && t.name_prints_as_written(id, tag.name.slice(t.source())))
     .then(|| tag.span.slice(t.source()))
 }
 
