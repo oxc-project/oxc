@@ -15,8 +15,9 @@ use oxc_formatter_core::{
     spec::is_suppression_marker,
     write,
 };
-use oxc_htmlish_parser::ast::{
-    AngularAttribute, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment,
+use oxc_htmlish_parser::{
+    Span,
+    ast::{AngularAttribute, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment},
 };
 
 use super::{
@@ -141,13 +142,35 @@ fn write_attribute<'a>(
     let source = t.source();
     let name = attribute.name.slice(source);
     let is = |known| t.attribute_is(name, known);
-    write!(f, text(t.attribute_name(element, name)));
-    let Some(value) = attribute.value else { return };
-    let quoted = value.quote != Quote::None;
-    let value = value.span.slice(source);
-    write!(f, "=");
-
+    let printed_name = t.attribute_name(element, name);
+    let Some(value) = attribute.value else {
+        write!(f, text(printed_name));
+        return;
+    };
     let embedded_in = f.context().embedded_in();
+    // `name=` as written is one text: the name and `=` print alike whatever prints the value
+    if printed_name == name
+        && source.as_bytes().get(attribute.name.end as usize) == Some(&b'=')
+        && embedded_in.is_none()
+    {
+        write!(f, text(Span::new(attribute.name.start, attribute.name.end + 1).slice(source)));
+    } else {
+        write!(f, [text(printed_name), "="]);
+    }
+    let quoted = value.quote != Quote::None;
+    // A value printed as written, `"`-quoted: one text with its quotes
+    let written = |printed: &str| {
+        (value.quote == Quote::Double
+            && embedded_in.is_none()
+            && printed == value.span.slice(source))
+        .then(|| Span::new(value.span.start - 1, value.span.end + 1).slice(source))
+    };
+    let write_value = |raw: &'a str, f: &mut HtmlishFormatter<'_, 'a>| match written(raw) {
+        Some(written) => write!(f, text(written)),
+        None => write_quoted_value(raw, f),
+    };
+    let value = value.span.slice(source);
+
     if !quoted && embedded_in.is_some_and(|e| e.is_placeholder(value)) {
         write!(f, text(value));
         return;
@@ -158,7 +181,7 @@ fn write_attribute<'a>(
         && let Some(kind) = vue::value_kind(t, element, attribute)
     {
         if !vue::write_attribute_value(t, kind, raw, f) {
-            write_quoted_value(raw, f);
+            write_value(raw, f);
         }
         return;
     }
@@ -195,7 +218,7 @@ fn write_attribute<'a>(
     };
     if let Some(formatted) = formatted {
         if !formatted {
-            write_quoted_value(raw, f);
+            write_value(raw, f);
         }
         return;
     }
@@ -228,7 +251,11 @@ fn write_attribute<'a>(
     // the names are split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace).
     if class && reformat && !value.trim_ascii().is_empty() {
         let names = collapse_whitespace(f.allocator(), raw);
-        write!(f, ["\"", text(quoted_piece(names, f)), "\""]);
+        if let Some(written) = written(names) {
+            write!(f, text(written));
+        } else {
+            write!(f, ["\"", text(quoted_piece(names, f)), "\""]);
+        }
     } else if is("srcset")
         && matches!(tag, "img" | "source")
         && let Some(candidates) = parse_srcset(raw, f.allocator())
@@ -237,7 +264,7 @@ fn write_attribute<'a>(
     } else if is("allow") && tag == "iframe" && reformat {
         write_permissions_policy(raw, f);
     } else {
-        write_quoted_value(raw, f);
+        write_value(raw, f);
     }
 }
 
