@@ -868,6 +868,8 @@ fn lower_inner<'a>(
             instructions,
             generator,
             is_async,
+            is_memo_callback: false,
+            preserve_memo_callback_scope: false,
             directives,
             aliasing_effects: None,
         },
