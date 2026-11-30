@@ -422,7 +422,7 @@ impl<'w> Walker<'w, '_> {
 ///
 /// A comment in `range` trails the preceding node iff no comment from `range.start` through it is
 /// preceded by a newline, and some comment from it through `range.end` is followed by a newline.
-fn trailing_prefix_end(comments: &[Comment], range: Range<usize>) -> usize {
+pub(super) fn trailing_prefix_end(comments: &[Comment], range: Range<usize>) -> usize {
     let mut same_line_end = range.start;
     while same_line_end < range.end && !comments[same_line_end].preceded_by_newline() {
         same_line_end += 1;
@@ -441,7 +441,7 @@ fn trailing_prefix_end(comments: &[Comment], range: Range<usize>) -> usize {
 }
 
 /// Decorators preceding a statement's span, e.g. `@dec export class C {}`.
-fn decorators_before<'s, 'a>(statement: &'s Statement<'a>) -> &'s [Decorator<'a>] {
+pub(super) fn decorators_before<'s, 'a>(statement: &'s Statement<'a>) -> &'s [Decorator<'a>] {
     let class = match statement {
         Statement::ExportDeclaration(decl) => match &decl.declaration {
             Declaration::ClassDeclaration(class) => class,

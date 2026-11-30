@@ -8,8 +8,9 @@ use oxc_syntax::node::NodeId;
 
 use super::{VariableDeclarationParent, grammar::CoverGrammar};
 use crate::{
-    Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics, lexer::Kind,
-    modifiers::Modifiers,
+    Context, ParserConfig as Config, ParserImpl, StatementContext,
+    comment_attachment::ListComments, diagnostics, lexer::Kind, modifiers::Modifiers,
+    top_level_await::TopLevelList,
 };
 
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -49,6 +50,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut track_await_reparse = is_top_level && self.source_type.is_unambiguous();
 
         let mut expecting_directives = true;
+        let mut list_comments = self.start_list_comments();
         let mut statements = self.collect_list(|p| {
             while !p.has_fatal_error() && (is_top_level || !p.at(Kind::RCurly)) {
                 // Commit once module syntax is detected (`export` commits eagerly in
@@ -81,22 +83,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     let start = p.cur_start();
                     let expression = p.parse_expr();
                     p.asi();
-                    match ExpressionStatement::new(p.end_span(start), expression, p) {
-                        ExpressionStatement {
-                            span,
-                            expression: Expression::StringLiteral(string),
-                            ..
-                        } => {
+                    let span = p.end_span(start);
+                    match expression {
+                        Expression::StringLiteral(string) => {
                             let string = string.unbox();
                             let src = &p.source_text
                                 [string.span.start as usize + 1..string.span.end as usize - 1];
-                            directives.push(Directive::new(span, string, Str::from(src), p));
+                            let directive = Directive::new(span, string, Str::from(src), p);
+                            p.finish_list_element_comments(&directive, &mut list_comments);
+                            directives.push(directive);
                             continue;
                         }
-                        statement => Statement::ExpressionStatement(p.alloc(statement)),
+                        expression => {
+                            let statement =
+                                Statement::new_expression_statement(span, expression, p);
+                            p.finish_list_element_comments(&statement, &mut list_comments);
+                            statement
+                        }
                     }
                 } else {
-                    p.parse_statement_list_item(stmt_ctx)
+                    p.parse_statement_in_list(stmt_ctx, &mut list_comments)
                 };
 
                 // Record every statement from the first with an `await` identifier on
@@ -126,10 +132,36 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         });
 
         if is_top_level && !self.state.statement_checkpoints.is_empty() {
-            self.finish_top_level_statements(&mut statements, &mut reported_ambient_statement);
+            let list = TopLevelList { comments: &mut list_comments, directives: &directives };
+            self.finish_top_level_statements(
+                &mut statements,
+                list,
+                &mut reported_ambient_statement,
+            );
         }
 
+        if self.cur_token().follows_comment() {
+            let close = if is_top_level { Kind::Eof } else { Kind::RCurly };
+            if statements.is_empty() {
+                self.attach_comments_after_last(&directives, close);
+            } else {
+                self.attach_comments_after_last(&statements, close);
+            }
+        }
         (directives, statements)
+    }
+
+    /// Parse a statement in a statement list, and assign comments in and before it.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn parse_statement_in_list(
+        &mut self,
+        stmt_ctx: StatementContext,
+        list: &mut ListComments,
+    ) -> Statement<'a> {
+        let stmt = self.parse_statement_list_item(stmt_ctx);
+        self.finish_list_element_comments(&stmt, list);
+        stmt
     }
 
     /// `StatementListItem`[Yield, Await, Return] :
@@ -289,7 +321,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Section 14.2 Block Statement
     pub(crate) fn parse_block(&mut self) -> BlockStatement<'a> {
         let start = self.cur_start();
-        let body = self.parse_normal_list(Kind::LCurly, Kind::RCurly, |p| {
+        let body = self.parse_braced_list::<false, _>(|p| {
             p.parse_statement_list_item(StatementContext::StatementList)
         });
         BlockStatement::new(self.end_span(start), body, self)
@@ -784,7 +816,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // and report only the first duplicate, all in the single parsing pass.
         let mut first_default: Option<Span> = None;
         let mut reported_duplicate = false;
-        let cases = self.parse_normal_list(Kind::LCurly, Kind::RCurly, |p| {
+        let cases = self.parse_braced_list::<false, _>(|p| {
             let case = p.parse_switch_case();
             if case.test.is_none() {
                 match first_default {
@@ -819,6 +851,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
         };
         self.expect(Kind::Colon);
+        let mut list_comments = self.start_list_comments();
         let consequent = self.collect_list(|p| {
             let kind = p.cur_kind();
             if matches!(
@@ -828,7 +861,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             {
                 return None;
             }
-            let stmt = p.parse_statement_list_item(StatementContext::StatementList);
+            let stmt =
+                p.parse_statement_in_list(StatementContext::StatementList, &mut list_comments);
             if let Statement::VariableDeclaration(var_decl) = &stmt
                 && var_decl.kind.is_using()
             {
