@@ -138,7 +138,7 @@ Best effort, the comment's position: it stays on its source side of every token,
     - A same-line comment right after an opening delimiter (`{ // c`, `( # c`, `[ // c`) is the body's first leading comment and moves to its own line;
     - A `-line` directive there loses its target (`-next-line` variants do not)
     - Applies to every opener uniformly; where Prettier's attachment does something else for a particular opener, that is an artifact to pin as a divergence, not a table to extend
-  - The unit rule: a construct read as one value and never broken inside (e.g. a GraphQL type `[String!]!`)
+  - The unit rule: a kind of construct read as one value and never broken inside, whatever its instance (e.g. a GraphQL type `[String!]!`; not `as const`, an `as` cast that happens to have a one-word type)
     prints a comment inside it after the whole unit, as the language prints a comment trailing the unit
     (GraphQL: a same-line one on that line, an own-line one on its own; CSS: on the line, before the `;`)
     - Each crate's AGENTS.md lists its units; a construct is not a unit unless listed there
