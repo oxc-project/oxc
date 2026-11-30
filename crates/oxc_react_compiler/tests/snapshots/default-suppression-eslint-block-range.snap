@@ -18,3 +18,4 @@ function Component(t0) {
 	}
 	return t1;
 }
+/* eslint-enable react-hooks/rules-of-hooks */

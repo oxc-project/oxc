@@ -18,3 +18,4 @@ function lowercasecomponent() {
 	}
 	return t0;
 }
+/* eslint-enable my-app/react-rule */

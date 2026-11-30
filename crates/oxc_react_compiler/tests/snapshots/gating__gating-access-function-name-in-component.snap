@@ -15,7 +15,9 @@ const Component = isForgetEnabled_Fixtures() ? function Component() {
 		t0 = $[0];
 	}
 	return t0;
-} : function Component() {
+} : 
+// @gating
+function Component() {
 	const name = Component.name;
 	return <div>{name}</div>;
 };

@@ -2234,6 +2234,9 @@ enum OriginalFnKind {
 struct OxcReplacement<'a> {
     fn_scope_id: ScopeId,
     original_kind: OriginalFnKind,
+    /// Span of the function node in the source program, `None` for outlined
+    /// functions, whose nodes exist only in the compiler's temporary program.
+    original_span: Option<Span>,
     codegen_fn: CodegenFunction<'a>,
     gating: Option<GatingConfig>,
     referenced_before_declaration: bool,
@@ -2259,30 +2262,35 @@ impl<'a> CompileOutput<'a> {
     pub fn transform(self, program: &mut Program<'a>) {
         let CompileOutput { replacements, mut context } = self;
         let ast = AstBuilder::new(context.allocator());
+        // Collect the source spans being rewritten before the replacements are
+        // consumed by the program walk, so the comments of untouched code can
+        // be preserved below.
+        let rewritten_spans: Vec<Span> =
+            replacements.iter().filter_map(|replacement| replacement.original_span).collect();
         ox_transform_program(&ast, program, replacements, &mut context);
         // Diagnostics were extracted at the end of compilation; nothing in the
         // transform phase may add more.
         debug_assert!(context.diagnostics.is_empty());
-        prune_inner_comments(program);
+        prune_inner_comments(program, &rewritten_spans);
     }
 }
 
 /// Drop comments left dangling by compilation.
 ///
-/// Rewritten functions may no longer contain the statements comments were attached to.
-fn prune_inner_comments(program: &mut Program<'_>) {
-    if program.comments.is_empty() {
+/// Rewritten functions may no longer contain the statements comments were attached to,
+/// so comments anchored strictly inside a rewritten function's original span are
+/// removed. Comments anchored anywhere else keep valid anchors and survive: only the
+/// rewritten functions' bodies are replaced, so comments elsewhere in the file —
+/// including expression comments in untouched statements, such as bundler magic
+/// comments — still print.
+fn prune_inner_comments(program: &mut Program<'_>, rewritten_spans: &[Span]) {
+    if program.comments.is_empty() || rewritten_spans.is_empty() {
         return;
     }
-    let mut top_level_starts = FxHashSet::default();
-    top_level_starts.insert(0u32);
-    for stmt in &program.body {
-        let start = stmt.span().start;
-        if start > 0 {
-            top_level_starts.insert(start);
-        }
-    }
-    program.comments.retain(|comment| top_level_starts.contains(&comment.attached_to));
+    program.comments.retain(|comment| {
+        let attached_to = comment.attached_to;
+        !rewritten_spans.iter().any(|span| span.start < attached_to && attached_to < span.end)
+    });
 }
 
 /// Copy the TS metadata (type annotation, decorators, optional/modifier flags)
@@ -2774,6 +2782,7 @@ fn ox_apply_gated_conditional<'a>(
     let OxcReplacement {
         fn_scope_id: scope_id,
         original_kind,
+        original_span: _,
         codegen_fn,
         gating,
         referenced_before_declaration,
@@ -3440,6 +3449,14 @@ pub fn compile_program<'a, const EMIT: bool>(
             OxcReplacement {
                 fn_scope_id: cf.source.fn_scope_id,
                 original_kind: cf.source.original_kind,
+                original_span: match (cf.kind, cf.source.fn_start, cf.source.fn_end) {
+                    // Outlined functions live only in the compiler's temporary
+                    // program; they replace nothing in the source program.
+                    (CompileSourceKind::Original, Some(start), Some(end)) => {
+                        Some(Span::new(start, end))
+                    }
+                    _ => None,
+                },
                 codegen_fn: cf.codegen_fn,
                 gating,
                 referenced_before_declaration: matches!(&cf.source.fn_node,

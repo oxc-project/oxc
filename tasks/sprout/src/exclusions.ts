@@ -889,4 +889,8 @@ export const runtimeExclusions = new Map([
     "propagate-scope-deps-hir-fork/reactive-dependencies-non-optional-properties-inside-optional-chain.js",
     "References an undefined render callback for nonempty comment edges",
   ],
+  [
+    "preserve-comments-outside-compiled-functions.js",
+    "Module-level dynamic import targets a nonexistent module; retained for comment-preservation snapshots",
+  ],
 ]);
