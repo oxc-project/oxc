@@ -103,7 +103,8 @@ MUST (a violation is a bug even where Prettier disagrees: fixed once found, or l
   - The next node: a suppression comment, `/*#__PURE__*/`, `istanbul ignore next`, ...
   - The next line: the code that started the line after an own-line comment still starts it, nothing is glued after the comment on its line (`eslint-disable-next-line`, `@ts-expect-error`, ...);
     moving the comment to the end of the previous line keeps that, and so does an operator an option moves to the line start (`experimentalOperatorPosition: "start"`);
-    a line starting inside a unit binds nothing (the unit rule below)
+    a line starting inside a unit binds nothing (the unit rule below).
+    A reader takes such a comment to be about that line too, so the check is strict: `.b` moved into `a.b` fails it although a tool would still match
   - Best effort instead: a directive bound to its own line (`-line`, `NOLINT`, ...; a `-next-line` variant covers it),
     and any binding this list does not name (range directives, file pragmas, ...) unless a crate's AGENTS.md names it
 - A suppression comment (`prettier-ignore` / `oxfmt-ignore`) targets what follows it, which prints as written

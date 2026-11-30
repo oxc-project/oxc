@@ -71,7 +71,8 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 - `;` is a declaration TERMINATOR, but unlike JS statements Prettier does NOT move comments behind it:
   - `value /* c */;` keeps the comment before `;` (measured behavior, not principle, may change in the future)
   - `oxc_formatter` prints `1; /* c */` (comment behind the terminator); CSS keeps it before, uniformly for declarations, `$var` / `@var` values and `!flag`s (`write_terminator_tail_comments`).
-    - Revisit together with JS if the policy ever picks one side
+    - If the two are aligned, CSS follows JS: the `;` glues to the value and the comment moves behind it (`value; /* c */`);
+      JS's order also holds under `semi: false`, CSS has no `semi` option
   - The gap before the `;` is the formatter's and is dropped (`/* c */ ;` -> `/* c */;`), see DIVERGENCES.md#terminator-gap-normalized
 - The positional cursor makes ownership a bounds discipline, not an attachment one:
   - a flush's upper bound must never extend past the next piece of user content,
