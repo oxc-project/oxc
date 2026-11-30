@@ -127,6 +127,17 @@ pub(super) const WS_MASK: u8 = 0b_1110_0000;
 /// Bit of a [`WORD_LUTS`] lookup which is set if a byte is vertical tab or form feed.
 pub(super) const VT_FF_MASK: u8 = 0b_1000_0000;
 
+/// [`WORD_LUTS`]'s `hi` for SIMD128, whose rows 8-15 make every byte >= 0x80 a word byte.
+pub(super) const WORD_HI_SIMD128: VecData128 = {
+    let mut hi = *WORD_LUTS.hi.as_bytes();
+    let mut row = 8;
+    while row < 16 {
+        hi[row] = 0b_0000_1100;
+        row += 1;
+    }
+    VecData128::from_bytes(hi)
+};
+
 pub(super) const WORD_LUTS: WordLuts = {
     const VT: u8 = 0xB;
     const FF: u8 = 0xC;
@@ -221,6 +232,14 @@ mod tests {
                     && dg == is_digit(cb, BASELINE)
                     && vt_ff == matches!(cb, 0x0b | 0x0c),
                 " WORD_LUTS.lo / hi wrong at byte {c:#04x}"
+            );
+
+            // SIMD128's table: the same for ASCII, and only word bits for the rest
+            let simd = WORD_LUTS.lo[c & 15] & WORD_HI_SIMD128[c >> 4];
+            let want = if c < 0x80 { tb } else { simd & WORD_MASK };
+            assert!(
+                simd == want && (simd & WORD_MASK != 0) == wd,
+                "WORD_HI_SIMD128 wrong at {c:#04x}"
             );
         }
     }
