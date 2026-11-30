@@ -7,9 +7,15 @@
  * This script determines which benchmark components need to run based on changed files.
  */
 
-const process = require("process");
-const { getChangedFiles } = require("./get-changed-files.js");
-const { getCrateDependencies } = require("./utils.js");
+import process from "node:process";
+import { getChangedFiles } from "./get-changed-files.mts";
+import { getCrateDependencies } from "./utils.mts";
+
+interface MatrixEntry {
+  component: string;
+  feature: string;
+  mode: string;
+}
 
 // All available benchmark components
 const ALL_COMPONENTS = [
@@ -30,7 +36,7 @@ const GLOBAL_FILES = [
   "Cargo.lock",
   "rust-toolchain.toml",
   ".github/workflows/benchmark.yml",
-  ".github/scripts/generate-benchmark-matrix.js",
+  ".github/scripts/generate-benchmark-matrix.mts",
 ];
 
 /**
@@ -38,10 +44,10 @@ const GLOBAL_FILES = [
  *
  * Same as `paths` of the `push` trigger in `benchmark.yml`. The `pull_request` trigger has no `paths` filter
  * (see comment there), so PRs check this instead.
- * @param {string} file - Changed file path
- * @returns {boolean} True if the file can affect benchmarks
+ * @param file - Changed file path
+ * @returns True if the file can affect benchmarks
  */
-function isRelevantFile(file) {
+function isRelevantFile(file: string): boolean {
   return (
     file === "Cargo.lock"
     || file === "rust-toolchain.toml"
@@ -55,10 +61,10 @@ function isRelevantFile(file) {
 
 /**
  * Check if any global files have changed that affect all benchmarks
- * @param {string[]} changedFiles - Array of changed file paths
- * @returns {boolean} True if global changes detected
+ * @param changedFiles - Array of changed file paths
+ * @returns True if global changes detected
  */
-function checkGlobalChanges(changedFiles) {
+function checkGlobalChanges(changedFiles: string[]): boolean {
   if (!changedFiles || changedFiles.length === 0) {
     return false;
   }
@@ -75,10 +81,10 @@ function checkGlobalChanges(changedFiles) {
 
 /**
  * Map component to its feature
- * @param {string} component - Component name
- * @returns {string} Feature name
+ * @param component - Component name
+ * @returns Feature name
  */
-function getFeatureForComponent(component) {
+function getFeatureForComponent(component: string): string {
   if (component === "linter") {
     return "linter";
   }
@@ -91,10 +97,10 @@ function getFeatureForComponent(component) {
 /**
  * Build matrix entries for components.
  * `pipeline` additionally runs the memory instrument in the same job.
- * @param {string[]} components - Component names
- * @returns {Array<{component: string, feature: string, mode: string}>} Matrix entries
+ * @param components - Component names
+ * @returns Matrix entries
  */
-function buildMatrixEntries(components) {
+function buildMatrixEntries(components: string[]): MatrixEntry[] {
   return components.map((component) => ({
     component,
     feature: getFeatureForComponent(component),
@@ -102,15 +108,15 @@ function buildMatrixEntries(components) {
   }));
 }
 
-/** @type {Map<string, string[]>} Cache of cargo tree results keyed by feature */
-const depsCache = new Map();
+/** Cache of cargo tree results keyed by feature */
+const depsCache = new Map<string, string[]>();
 
 /**
  * Get dependencies for a specific benchmark component
- * @param {string} component - Component name
- * @returns {string[]} Array of dependency names
+ * @param component - Component name
+ * @returns Array of dependency names
  */
-function getComponentDependencies(component) {
+function getComponentDependencies(component: string): string[] {
   const feature = getFeatureForComponent(component);
 
   const cached = depsCache.get(feature);
@@ -133,11 +139,11 @@ function getComponentDependencies(component) {
 
 /**
  * Check if a component is affected by the changed files
- * @param {string} component - Component name
- * @param {string[]} changedFiles - Array of changed file paths
- * @returns {boolean} True if component is affected
+ * @param component - Component name
+ * @param changedFiles - Array of changed file paths
+ * @returns True if component is affected
  */
-function isComponentAffected(component, changedFiles) {
+function isComponentAffected(component: string, changedFiles: string[]): boolean {
   if (!changedFiles || changedFiles.length === 0) {
     return false;
   }
@@ -160,9 +166,9 @@ function isComponentAffected(component, changedFiles) {
 
 /**
  * Determine which components are affected by changes
- * @returns {Promise<Array<{component: string, feature: string, mode: string}>>} Matrix entries for affected components
+ * @returns Matrix entries for affected components
  */
-async function determineAffectedComponents() {
+async function determineAffectedComponents(): Promise<MatrixEntry[]> {
   const changedFiles = await getChangedFiles();
 
   // Manual trigger - run all benchmarks
@@ -200,7 +206,7 @@ async function determineAffectedComponents() {
   }
 
   // Check each component individually
-  const affectedComponents = [];
+  const affectedComponents: string[] = [];
 
   for (const component of ALL_COMPONENTS) {
     console.error(`\nChecking component: ${component}`);
@@ -221,7 +227,7 @@ async function determineAffectedComponents() {
 /**
  * Main entry point
  */
-async function main() {
+async function main(): Promise<void> {
   try {
     const affectedComponents = await determineAffectedComponents();
 

@@ -3,13 +3,25 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import process from "node:process";
+import { getErrorMessage } from "./utils.mts";
 
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+interface PackageJson {
+  name: string;
+  version: string;
+}
 
-async function waitForPackage(packageDir) {
+interface PackageMetadata {
+  dist: { tarball: string };
+}
+
+const sleep = (milliseconds: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+async function waitForPackage(packageDir: string): Promise<void> {
   const { name, version } = JSON.parse(
     fs.readFileSync(path.join(packageDir, "package.json"), "utf8"),
-  );
+  ) as PackageJson;
   const spec = `${name}@${version}`;
   const metadataUrl = `https://registry.npmjs.org/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
   const deadline = Date.now() + 24 * 60 * 60 * 1000;
@@ -22,7 +34,8 @@ async function waitForPackage(packageDir) {
       });
       if (!metadata.ok) throw new Error();
 
-      const tarball = await fetch((await metadata.json()).dist.tarball, {
+      const { dist } = (await metadata.json()) as PackageMetadata;
+      const tarball = await fetch(dist.tarball, {
         headers: { "cache-control": "no-cache", range: "bytes=0-0" },
         signal: AbortSignal.timeout(30_000),
       });
@@ -39,7 +52,7 @@ async function waitForPackage(packageDir) {
   throw new Error(`Timed out waiting for ${spec}.`);
 }
 
-Promise.all(process.argv.slice(2).map(waitForPackage)).catch((error) => {
-  console.error(`::error::${error.message}`);
+Promise.all(process.argv.slice(2).map(waitForPackage)).catch((error: unknown) => {
+  console.error(`::error::${getErrorMessage(error)}`);
   process.exit(1);
 });

@@ -2,12 +2,21 @@
 // oxlint-disable no-console
 
 // Clone submodules in parallel for faster setup
-// Usage: node clone-parallel.mjs [test262] [babel] [typescript] [estree-conformance] [node-compat-table]
+// Usage: node clone-parallel.mts [test262] [babel] [typescript] [estree-conformance] [node-compat-table]
 // Arguments: "true" or "false" for each submodule
 
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import process from "node:process";
+import { getErrorMessage } from "./utils.mts";
+
+interface CloneResult {
+  success: boolean;
+  name: string;
+  skipped?: boolean;
+  error?: string;
+}
 
 // Submodule commit SHAs - updated automatically by .github/workflows/update_submodules.yml
 const TEST262_SHA = "ebf6ae620a0f292b4845cd4099cb9096735e64ae";
@@ -28,11 +37,10 @@ const NODE_COMPAT_TABLE = args[4] !== "false";
 
 /**
  * Run a git command and return a promise
- * @param {string[]} gitArgs - Arguments to pass to git
- * @param {string} cwd - Working directory
- * @returns {Promise<void>}
+ * @param gitArgs - Arguments to pass to git
+ * @param cwd - Working directory
  */
-function runGit(gitArgs, cwd) {
+function runGit(gitArgs: string[], cwd: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const proc = spawn("git", gitArgs, {
       cwd,
@@ -40,7 +48,7 @@ function runGit(gitArgs, cwd) {
     });
 
     let stderr = "";
-    proc.stderr.on("data", (data) => {
+    proc.stderr.on("data", (data: Buffer) => {
       stderr += data.toString();
     });
 
@@ -58,14 +66,19 @@ function runGit(gitArgs, cwd) {
 
 /**
  * Clone or update a repository
- * @param {boolean} shouldClone - Whether to clone this repo
- * @param {string} repo - GitHub repo path (e.g., "tc39/test262")
- * @param {string} path - Local path relative to repo root
- * @param {string} ref - Git ref (SHA) to checkout
- * @param {string} name - Display name for logging
- * @returns {Promise<{success: boolean, name: string, error?: string}>}
+ * @param shouldClone - Whether to clone this repo
+ * @param repo - GitHub repo path (e.g., "tc39/test262")
+ * @param path - Local path relative to repo root
+ * @param ref - Git ref (SHA) to checkout
+ * @param name - Display name for logging
  */
-async function cloneRepo(shouldClone, repo, path, ref, name) {
+async function cloneRepo(
+  shouldClone: boolean,
+  repo: string,
+  path: string,
+  ref: string,
+  name: string,
+): Promise<CloneResult> {
   if (!shouldClone) {
     console.log(`Skipping ${name}`);
     return { success: true, name, skipped: true };
@@ -108,12 +121,13 @@ async function cloneRepo(shouldClone, repo, path, ref, name) {
     console.log(`[OK] Completed clone of ${name}`);
     return { success: true, name };
   } catch (error) {
-    console.error(`[FAILED] Clone operation failed for ${name}: ${error.message}`);
-    return { success: false, name, error: error.message };
+    const message = getErrorMessage(error);
+    console.error(`[FAILED] Clone operation failed for ${name}: ${message}`);
+    return { success: false, name, error: message };
   }
 }
 
-async function main() {
+async function main(): Promise<void> {
   console.log("Cloning submodules in parallel...");
 
   // Start all clone operations in parallel

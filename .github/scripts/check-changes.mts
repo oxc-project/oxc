@@ -15,8 +15,8 @@
  *   node check-changes.mts --paths apps/oxlint/,npm/oxlint/,napi/oxlint/
  */
 
-import { getChangedFiles } from "./get-changed-files.js";
-import { checkFilesAffectCrates, getCrateDependencies } from "./utils.js";
+import { getChangedFiles } from "./get-changed-files.mts";
+import { checkFilesAffectCrates, getCrateDependencies, getErrorMessage } from "./utils.mts";
 
 interface Options {
   packages: string[];
@@ -99,8 +99,7 @@ function shouldRunInclude(
     allCrates = [...packages, ...deps];
     console.error(`Checking crates (${allCrates.length}): ${allCrates.join(", ")}`);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`cargo tree failed: ${message} - will run as fallback`);
+    console.error(`cargo tree failed: ${getErrorMessage(error)} - will run as fallback`);
     return true;
   }
 
