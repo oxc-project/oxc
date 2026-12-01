@@ -2202,6 +2202,32 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayPattern<'_> {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for ArrayPatternElement<'_> {
+    type Cloned = ArrayPatternElement<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::Elision(it) => ArrayPatternElement::Elision(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
+            Self::BindingIdentifier(_)
+            | Self::ObjectPattern(_)
+            | Self::ArrayPattern(_)
+            | Self::AssignmentPattern(_) => ArrayPatternElement::from(CloneIn::clone_in_impl(
+                self.to_binding_pattern(),
+                with_semantic_ids,
+                allocator,
+            )),
+        }
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for BindingRestElement<'_> {
     type Cloned = BindingRestElement<'new_alloc>;
 

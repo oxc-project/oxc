@@ -1368,6 +1368,19 @@ impl FullEq for ArrayPattern<'_> {
     }
 }
 
+impl FullEq for ArrayPatternElement<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => FullEq::full_eq(a, b),
+            (Self::BindingIdentifier(a), Self::BindingIdentifier(b)) => FullEq::full_eq(a, b),
+            (Self::ObjectPattern(a), Self::ObjectPattern(b)) => FullEq::full_eq(a, b),
+            (Self::ArrayPattern(a), Self::ArrayPattern(b)) => FullEq::full_eq(a, b),
+            (Self::AssignmentPattern(a), Self::AssignmentPattern(b)) => FullEq::full_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 impl FullEq for BindingRestElement<'_> {
     fn full_eq(&self, other: &Self) -> bool {
         FullEq::full_eq(&self.node_id, &other.node_id)

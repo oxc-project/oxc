@@ -3588,6 +3588,32 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayPattern<'a>> {
     }
 }
 
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayPatternElement<'a>> {
+    #[inline]
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let parent = self.parent;
+        match self.inner {
+            ArrayPatternElement::Elision(inner) => {
+                AstNode::<Elision> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+            it @ match_binding_pattern!(ArrayPatternElement) => {
+                let inner = it.to_binding_pattern();
+                AstNode::<BindingPattern> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+        }
+    }
+}
+
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, BindingRestElement<'a>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.comments().is_quiet(

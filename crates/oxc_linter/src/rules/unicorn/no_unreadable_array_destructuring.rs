@@ -1,8 +1,8 @@
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, ArrayAssignmentTargetElement, AssignmentTargetMaybeDefault,
-        SimpleAssignmentTarget,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, ArrayPatternElement,
+        AssignmentTargetMaybeDefault, SimpleAssignmentTarget,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -87,7 +87,7 @@ impl Rule for NoUnreadableArrayDestructuring {
             AstKind::ArrayPattern(array_pattern)
                 if is_unreadable_array_destructuring(
                     &array_pattern.elements,
-                    Option::is_none,
+                    ArrayPatternElement::is_elision,
                     array_pattern.rest.as_ref(),
                 ) =>
             {

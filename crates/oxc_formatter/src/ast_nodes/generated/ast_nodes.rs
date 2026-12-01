@@ -4601,7 +4601,7 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayPattern<'a>> {
     }
 
     #[inline]
-    pub fn elements(&self) -> AstNode<'_, 'a, ArenaVec<'a, Option<BindingPattern<'a>>>> {
+    pub fn elements(&self) -> AstNode<'_, 'a, ArenaVec<'a, ArrayPatternElement<'a>>> {
         let following_span_start = self.inner.rest.as_deref().map_or(0, |n| n.span().start);
         AstNode {
             inner: &self.inner.elements,
@@ -4627,6 +4627,23 @@ impl<'parent, 'a> AstNode<'parent, 'a, ArrayPattern<'a>> {
     pub fn format_trailing_comments(&self, f: &mut JsFormatter<'_, 'a>) {
         format_trailing_comments(self.parent.span(), self.inner.span(), self.following_span_start)
             .fmt(f);
+    }
+}
+
+impl<'parent, 'a> AstNode<'parent, 'a, ArrayPatternElement<'a>> {
+    /// Resolves this node to its variant, which has the same parent.
+    #[inline]
+    pub fn as_kind(&self) -> AstNodeKind<'parent, 'a> {
+        let parent = self.parent;
+        let following_span_start = self.following_span_start;
+        match self.inner {
+            ArrayPatternElement::Elision(s) => {
+                AstNodeKind::Elision(AstNode { inner: s.as_ref(), parent, following_span_start })
+            }
+            it @ match_binding_pattern!(ArrayPatternElement) => {
+                AstNode { inner: it.to_binding_pattern(), parent, following_span_start }.as_kind()
+            }
+        }
     }
 }
 

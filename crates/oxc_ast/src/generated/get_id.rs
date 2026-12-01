@@ -4569,6 +4569,33 @@ impl BindingPattern<'_> {
     }
 }
 
+impl ArrayPatternElement<'_> {
+    /// Get [`NodeId`] of [`ArrayPatternElement`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn node_id(&self) -> NodeId {
+        match self {
+            Self::Elision(it) => it.node_id(),
+            Self::BindingIdentifier(it) => it.node_id(),
+            Self::ObjectPattern(it) => it.node_id(),
+            Self::ArrayPattern(it) => it.node_id(),
+            Self::AssignmentPattern(it) => it.node_id(),
+        }
+    }
+    /// Set [`NodeId`] of [`ArrayPatternElement`].
+    // `#[inline(always)]` because this should boil down to a single instruction.
+    #[inline(always)]
+    pub fn set_node_id(&self, node_id: NodeId) {
+        match self {
+            Self::Elision(it) => it.set_node_id(node_id),
+            Self::BindingIdentifier(it) => it.set_node_id(node_id),
+            Self::ObjectPattern(it) => it.set_node_id(node_id),
+            Self::ArrayPattern(it) => it.set_node_id(node_id),
+            Self::AssignmentPattern(it) => it.set_node_id(node_id),
+        }
+    }
+}
+
 impl ArrowFunctionBody<'_> {
     /// Get [`NodeId`] of [`ArrowFunctionBody`].
     // `#[inline(always)]` because this should boil down to a single instruction.

@@ -482,6 +482,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
+        walk_array_pattern_element(self, it);
+    }
+
+    #[inline]
     fn visit_binding_rest_element(&mut self, it: &BindingRestElement<'a>) {
         walk_binding_rest_element(self, it);
     }
@@ -1303,6 +1308,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_binding_properties(&mut self, it: &ArenaVec<'a, BindingProperty<'a>>) {
         walk_binding_properties(self, it);
+    }
+
+    #[inline]
+    fn visit_array_pattern_elements(&mut self, it: &ArenaVec<'a, ArrayPatternElement<'a>>) {
+        walk_array_pattern_elements(self, it);
     }
 
     #[inline]
@@ -2490,13 +2500,25 @@ pub mod walk {
         let kind = AstKind::ArrayPattern(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        for el in it.elements.iter().flatten() {
-            visitor.visit_binding_pattern(el);
-        }
+        visitor.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
             visitor.visit_binding_rest_element(rest);
         }
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_element<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArrayPatternElement<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            ArrayPatternElement::Elision(it) => visitor.visit_elision(it),
+            match_binding_pattern!(ArrayPatternElement) => {
+                visitor.visit_binding_pattern(it.to_binding_pattern())
+            }
+        }
     }
 
     #[inline]
@@ -4472,6 +4494,16 @@ pub mod walk {
     ) {
         for el in it {
             visitor.visit_binding_property(el);
+        }
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_elements<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArenaVec<'a, ArrayPatternElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_pattern_element(el);
         }
     }
 

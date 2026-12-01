@@ -1517,7 +1517,7 @@ fn lower_binding_assignment<'a>(
             let mut followups: Vec<(Place, &oxc::BindingPattern)> = Vec::new();
 
             for element in &pattern.elements {
-                match element {
+                match element.as_binding_pattern() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -1543,7 +1543,7 @@ fn lower_binding_assignment<'a>(
                                     let temp = build_temporary_place(builder, Some(id.span));
                                     promote_temporary(builder, temp.identifier);
                                     items.push(ArrayPatternElement::Place(temp));
-                                    followups.push((temp, element.as_ref().unwrap()));
+                                    followups.push((temp, element.to_binding_pattern()));
                                 }
                                 None => {
                                     items.push(ArrayPatternElement::Hole);
@@ -1553,7 +1553,7 @@ fn lower_binding_assignment<'a>(
                             let temp = build_temporary_place(builder, Some(id.span));
                             promote_temporary(builder, temp.identifier);
                             items.push(ArrayPatternElement::Place(temp));
-                            followups.push((temp, element.as_ref().unwrap()));
+                            followups.push((temp, element.to_binding_pattern()));
                         }
                     }
                     Some(other) => {
@@ -7170,7 +7170,8 @@ fn collect_catch_pattern_identifier_spans(pat: &oxc::BindingPattern, locs: &mut 
             }
         }
         oxc::BindingPattern::ArrayPattern(arr) => {
-            for elem in arr.elements.iter().flatten() {
+            for elem in arr.elements.iter().filter_map(oxc::ArrayPatternElement::as_binding_pattern)
+            {
                 collect_catch_pattern_identifier_spans(elem, locs);
             }
             if let Some(rest) = &arr.rest {

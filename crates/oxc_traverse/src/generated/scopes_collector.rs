@@ -991,11 +991,23 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_array_pattern(&mut self, it: &ArrayPattern<'a>) {
-        for el in it.elements.iter().flatten() {
-            self.visit_binding_pattern(el);
-        }
+        self.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
             self.visit_binding_rest_element(rest);
+        }
+    }
+
+    #[inline]
+    fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
+        match it {
+            ArrayPatternElement::ObjectPattern(it) => self.visit_object_pattern(it),
+            ArrayPatternElement::ArrayPattern(it) => self.visit_array_pattern(it),
+            ArrayPatternElement::AssignmentPattern(it) => self.visit_assignment_pattern(it),
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `Elision`
+                // `BindingIdentifier`
+            }
         }
     }
 

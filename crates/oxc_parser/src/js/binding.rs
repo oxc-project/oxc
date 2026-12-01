@@ -80,11 +80,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         BindingPattern::new_array_pattern(self.end_span(start), list, rest, self)
     }
 
-    fn parse_array_binding_element(&mut self) -> Option<BindingPattern<'a>> {
+    fn parse_array_binding_element(&mut self) -> ArrayPatternElement<'a> {
         if self.at(Kind::Comma) {
-            None
+            ArrayPatternElement::new_elision(self.cur_token().span(), self)
         } else {
-            Some(self.parse_binding_pattern_with_initializer())
+            ArrayPatternElement::from(self.parse_binding_pattern_with_initializer())
         }
     }
 

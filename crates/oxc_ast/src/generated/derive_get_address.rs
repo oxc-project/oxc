@@ -462,6 +462,20 @@ impl GetAddress for BindingPattern<'_> {
     }
 }
 
+impl GetAddress for ArrayPatternElement<'_> {
+    // `#[inline]` because compiler should boil this down to a single assembly instruction
+    #[inline]
+    fn address(&self) -> Address {
+        match self {
+            Self::Elision(it) => GetAddress::address(it),
+            Self::BindingIdentifier(it) => GetAddress::address(it),
+            Self::ObjectPattern(it) => GetAddress::address(it),
+            Self::ArrayPattern(it) => GetAddress::address(it),
+            Self::AssignmentPattern(it) => GetAddress::address(it),
+        }
+    }
+}
+
 impl GetAddress for ArrowFunctionBody<'_> {
     // `#[inline]` because compiler should boil this down to a single assembly instruction
     #[inline]

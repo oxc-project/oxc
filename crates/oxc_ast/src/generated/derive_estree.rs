@@ -1331,6 +1331,18 @@ impl ESTree for ArrayPattern<'_> {
     }
 }
 
+impl ESTree for ArrayPatternElement<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        match self {
+            Self::Elision(it) => it.serialize(serializer),
+            Self::BindingIdentifier(_)
+            | Self::ObjectPattern(_)
+            | Self::ArrayPattern(_)
+            | Self::AssignmentPattern(_) => self.to_binding_pattern().serialize(serializer),
+        }
+    }
+}
+
 impl ESTree for BindingRestElement<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) {
         let mut state = serializer.serialize_struct();

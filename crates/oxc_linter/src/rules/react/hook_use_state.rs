@@ -122,11 +122,11 @@ impl Rule for HookUseState {
             return;
         }
 
-        let Some(value_node) = &array_pattern.elements[0] else {
+        let Some(value_node) = array_pattern.elements[0].as_binding_pattern() else {
             return;
         };
 
-        let Some(setter_node) = &array_pattern.elements[1] else {
+        let Some(setter_node) = array_pattern.elements[1].as_binding_pattern() else {
             return;
         };
 

@@ -456,6 +456,15 @@ impl ArrayExpressionElement<'_> {
     }
 }
 
+impl ArrayPatternElement<'_> {
+    /// Returns `true` if this array pattern element is an [elision](Elision).
+    /// e.g. the second element in `const [a, , b] = arr;`.
+    #[inline]
+    pub fn is_elision(&self) -> bool {
+        matches!(self, Self::Elision(_))
+    }
+}
+
 impl ArrayAssignmentTargetElement<'_> {
     /// Returns `true` if this array assignment target element is an [elision](Elision).
     /// e.g. the second element in `[a, , b] = arr;`.
@@ -1394,7 +1403,7 @@ impl<'a> BindingPattern<'a> {
                 pattern
                     .elements
                     .iter()
-                    .filter_map(|item| item.as_ref())
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
                     .for_each(|item| item.append_binding_identifiers(idents));
                 if let Some(rest) = &pattern.rest {
                     rest.argument.append_binding_identifiers(idents);
@@ -1434,7 +1443,7 @@ impl<'a> BindingPattern<'a> {
                 pattern
                     .elements
                     .iter()
-                    .filter_map(|item| item.as_ref())
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
                     .for_each(|item| item.append_symbol_ids(symbol_ids));
                 if let Some(rest) = &pattern.rest {
                     rest.argument.append_symbol_ids(symbol_ids);
@@ -1474,7 +1483,7 @@ impl<'a> BindingPattern<'a> {
                 pattern
                     .elements
                     .iter()
-                    .filter_map(|item| item.as_ref())
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
                     .all(|item| item.all_binding_identifiers(predicate))
                     && pattern
                         .rest

@@ -966,6 +966,18 @@ impl GetSpan for ArrayPattern<'_> {
     }
 }
 
+impl GetSpan for ArrayPatternElement<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::Elision(it) => GetSpan::span(&**it),
+            Self::BindingIdentifier(it) => GetSpan::span(&**it),
+            Self::ObjectPattern(it) => GetSpan::span(&**it),
+            Self::ArrayPattern(it) => GetSpan::span(&**it),
+            Self::AssignmentPattern(it) => GetSpan::span(&**it),
+        }
+    }
+}
+
 impl GetSpan for BindingRestElement<'_> {
     #[inline]
     fn span(&self) -> Span {

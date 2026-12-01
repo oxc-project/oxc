@@ -2290,12 +2290,10 @@ unsafe fn walk_array_pattern<'a, State, Tr: Traverse<'a, State>>(
     let pop_token = ctx.push_stack(Ancestor::ArrayPatternElements(
         ancestor::ArrayPatternWithoutElements(node, PhantomData),
     ));
-    for item in (*((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_ELEMENTS)
-        as *mut ArenaVec<Option<BindingPattern>>))
-        .iter_mut()
-        .flatten()
+    for item in &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_ELEMENTS)
+        as *mut ArenaVec<ArrayPatternElement>)
     {
-        walk_binding_pattern(traverser, item as *mut _, ctx);
+        walk_array_pattern_element(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_REST)
         as *mut Option<ArenaBox<BindingRestElement>>)
@@ -2305,6 +2303,24 @@ unsafe fn walk_array_pattern<'a, State, Tr: Traverse<'a, State>>(
     }
     ctx.pop_stack(pop_token);
     traverser.exit_array_pattern(&mut *node, ctx);
+}
+
+unsafe fn walk_array_pattern_element<'a, State, Tr: Traverse<'a, State>>(
+    traverser: &mut Tr,
+    node: *mut ArrayPatternElement<'a>,
+    ctx: &mut TraverseCtx<'a, State>,
+) {
+    traverser.enter_array_pattern_element(&mut *node, ctx);
+    match &mut *node {
+        ArrayPatternElement::Elision(node) => walk_elision(traverser, (&mut **node) as *mut _, ctx),
+        ArrayPatternElement::BindingIdentifier(_)
+        | ArrayPatternElement::ObjectPattern(_)
+        | ArrayPatternElement::ArrayPattern(_)
+        | ArrayPatternElement::AssignmentPattern(_) => {
+            walk_binding_pattern(traverser, node as *mut _, ctx)
+        }
+    }
+    traverser.exit_array_pattern_element(&mut *node, ctx);
 }
 
 unsafe fn walk_binding_rest_element<'a, State, Tr: Traverse<'a, State>>(
