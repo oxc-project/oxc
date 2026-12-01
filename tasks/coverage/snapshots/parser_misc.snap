@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 210/210 (100.00%)
 Positive Passed: 210/210 (100.00%)
-Negative Passed: 353/353 (100.00%)
+Negative Passed: 352/352 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -269,20 +269,6 @@ Negative Passed: 353/353 (100.00%)
 
   × TS(1275): 'accessor' modifier can only appear on a property declaration.
    ╭─[misc/fail/auto-accessor-get-or-set-same-line.js:2:11]
- 1 │ class A { accessor get m() {} }
- 2 │ class B { accessor set m(v) {} }
-   ·           ────────
-   ╰────
-
-  × TS(1275): 'accessor' modifier can only appear on a property declaration.
-   ╭─[misc/fail/auto-accessor-get-or-set-same-line.ts:1:11]
- 1 │ class A { accessor get m() {} }
-   ·           ────────
- 2 │ class B { accessor set m(v) {} }
-   ╰────
-
-  × TS(1275): 'accessor' modifier can only appear on a property declaration.
-   ╭─[misc/fail/auto-accessor-get-or-set-same-line.ts:2:11]
  1 │ class A { accessor get m() {} }
  2 │ class B { accessor set m(v) {} }
    ·           ────────
