@@ -83,7 +83,15 @@ fn convert_doc<'a>(
                 None => (s.as_str(), false),
             };
             if !content.is_empty() {
-                out.push(text_element(ctx.allocator.alloc_str(content)));
+                let text = ctx.allocator.alloc_str(content);
+                // A Doc string holding a line break is Prettier's plain string:
+                // no group breaks on it (`propagateBreaks` reads no string),
+                // and `fits` measures it by its whole text
+                out.push(if content.contains('\n') {
+                    FormatElement::text_measured_in_full(text, IndentWidth::default())
+                } else {
+                    text_element(text)
+                });
             }
             if trailing_space {
                 out.push(FormatElement::Space);
@@ -515,7 +523,8 @@ pub fn postprocess<'a>(ir: &mut ArenaVec<'a, FormatElement<'a>>, allocator: &'a 
             write += 1;
             read += 1;
         } else if matches!(ir[read], FormatElement::Text { .. }) {
-            // Merge consecutive Text nodes
+            // Merge consecutive Text nodes (the Prettier Doc path can emit adjacent `Text`s),
+            // the merged one a plain string doc again: measured whole where it holds a line break
             let run_start = read;
             read += 1;
             while read < ir.len() && matches!(ir[read], FormatElement::Text { .. }) {
@@ -557,7 +566,11 @@ pub fn postprocess<'a>(ir: &mut ArenaVec<'a, FormatElement<'a>>, allocator: &'a 
                     ir[write] = ir[run_start].clone();
                 }
             } else {
-                ir[write] = text_element(trimmed);
+                ir[write] = if trimmed.contains('\n') {
+                    FormatElement::text_measured_in_full(trimmed, IndentWidth::default())
+                } else {
+                    text_element(trimmed)
+                };
             }
             write += 1;
         } else {

@@ -203,7 +203,12 @@ fn convert_elements(
             }
             FormatElement::Text { text, width } => {
                 printer.flush_pending_space(&mut stack)?;
-                push_text(current_children_mut(&mut stack)?, text, width.propagates_expand());
+                push_text(
+                    current_children_mut(&mut stack)?,
+                    text,
+                    width.propagates_expand(),
+                    width.measures_in_full(),
+                );
                 printer.line = LineState::Content;
             }
             FormatElement::Line(mode) => {
@@ -473,50 +478,55 @@ fn interned_cache_key(elements: &[FormatElement]) -> InternedCacheKey {
     (elements.as_ptr() as usize, elements.len())
 }
 
-fn push_text(children: &mut Vec<Value>, text: &str, expands: bool) {
-    // `FormatElement::Text` may contain embedded newlines (e.g., template literals).
-    // Convert them to literal lines instead of raw '\n' in strings, so parent groups remeasure:
-    // the printer resumes them at the root inside an `embedded_root`, as a literal line does,
-    // and at column 0 elsewhere; the two differ only under a `mark_as_root` of the IR itself (md-in-js).
-    if !text.as_bytes().iter().any(|b| *b == b'\n' || *b == b'\r') {
+fn push_text(children: &mut Vec<Value>, text: &str, expands: bool, measured_in_full: bool) {
+    // A width Prettier's `fits` measures whole is a plain string doc holding the '\n'
+    // (what the printer prints literally here), no literal lines.
+    if measured_in_full {
+        concat_string(children, text);
+    } else if !text.as_bytes().iter().any(|b| *b == b'\n' || *b == b'\r') {
+        // `FormatElement::Text` without embedded newlines is a plain string doc as is
         concat_string(children, text);
         return;
-    }
+    } else {
+        // The newlines otherwise convert to literal lines instead of raw '\n' in strings,
+        // so parent groups remeasure: the printer resumes them at the root inside an
+        // `embedded_root`, as a literal line does, and at column 0 elsewhere;
+        // the two differ only under a `mark_as_root` of the IR itself (md-in-js).
+        let bytes = text.as_bytes();
+        let mut segment_start = 0;
+        let mut i = 0;
 
-    let bytes = text.as_bytes();
-    let mut segment_start = 0;
-    let mut i = 0;
-
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\n' => {
-                if segment_start < i {
-                    concat_string(children, &text[segment_start..i]);
+        while i < bytes.len() {
+            match bytes[i] {
+                b'\n' => {
+                    if segment_start < i {
+                        concat_string(children, &text[segment_start..i]);
+                    }
+                    push_literal_line(children, false);
+                    i += 1;
+                    segment_start = i;
                 }
-                push_literal_line(children, false);
-                i += 1;
-                segment_start = i;
-            }
-            b'\r' => {
-                if segment_start < i {
-                    concat_string(children, &text[segment_start..i]);
+                b'\r' => {
+                    if segment_start < i {
+                        concat_string(children, &text[segment_start..i]);
+                    }
+                    push_literal_line(children, false);
+                    i += 1;
+                    // Treat CRLF as a single line break.
+                    if i < bytes.len() && bytes[i] == b'\n' {
+                        i += 1;
+                    }
+                    segment_start = i;
                 }
-                push_literal_line(children, false);
-                i += 1;
-                // Treat CRLF as a single line break.
-                if i < bytes.len() && bytes[i] == b'\n' {
+                _ => {
                     i += 1;
                 }
-                segment_start = i;
-            }
-            _ => {
-                i += 1;
             }
         }
-    }
 
-    if segment_start < bytes.len() {
-        concat_string(children, &text[segment_start..]);
+        if segment_start < bytes.len() {
+            concat_string(children, &text[segment_start..]);
+        }
     }
     // A `without_expand_parent` text is Prettier's `literallineWithoutBreakParent`
     if expands {

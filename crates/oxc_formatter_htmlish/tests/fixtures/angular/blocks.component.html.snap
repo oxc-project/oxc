@@ -29,6 +29,22 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 @defer (on   viewport;   prefetch on
    idle) { <p>x</p> }
 @defer (on viewport;   prefetch on idle; on timer(5000ms); when someVeryVeryVeryLongConditionName) { <p>x</p> }
+@defer (
+  on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  });
+  prefetch on idle
+) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
+  <p>x</p>
+}
 
 ==================== Output ====================
 ------------------
@@ -80,6 +96,22 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 ) {
   <p>x</p>
 }
+@defer (
+  on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  });
+  prefetch on idle
+) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
+  <p>x</p>
+}
 
 -------------------
 { printWidth: 100 }
@@ -123,6 +155,22 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   <p>x</p>
 }
 @defer (on viewport; prefetch on idle; on timer(5000ms); when someVeryVeryVeryLongConditionName) {
+  <p>x</p>
+}
+@defer (
+  on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  });
+  prefetch on idle
+) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
   <p>x</p>
 }
 

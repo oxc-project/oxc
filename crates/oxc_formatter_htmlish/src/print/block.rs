@@ -53,14 +53,12 @@ pub fn write_block<'a>(
     } else if !block.parameters.is_empty() {
         // Each as written: a block whose parameters are no expressions (`@defer`'s), or one that does not format
         // (`@for`'s Angular does not read: apps/oxfmt/DIVERGENCES.md#js-in-angular-unread-code-as-written).
-        // They break as formatted ones do; one holding a line break measures to it, as Prettier does not break on it
+        // They break as formatted ones do: Prettier prints each parameter a plain string, which breaks no
+        // group by itself, but its `fits` measures it by its whole text, so a long one makes the group break
         let parameters = format_with(|f| {
-            f.join_with(super::angular::SEPARATOR).entries(
-                block
-                    .parameters
-                    .iter()
-                    .map(|p| text(p.span.slice(t.source())).without_expand_parent()),
-            );
+            f.join_with(super::angular::SEPARATOR).entries(block.parameters.iter().map(|p| {
+                text(p.span.slice(t.source())).without_expand_parent().measured_in_full()
+            }));
         });
         // `@default never(state)`: Prettier glues the parameters to `never`
         if !default_never {

@@ -25,3 +25,19 @@
 @defer (on   viewport;   prefetch on
    idle) { <p>x</p> }
 @defer (on viewport;   prefetch on idle; on timer(5000ms); when someVeryVeryVeryLongConditionName) { <p>x</p> }
+@defer (
+  on viewport({
+    trigger: trigger,
+    rootMargin: '100px',
+    scrollMargin: '50px',
+    threshold: 0.5,
+  });
+  prefetch on idle
+) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: trigger,
+  }); prefetch on idle) {
+  <p>x</p>
+}

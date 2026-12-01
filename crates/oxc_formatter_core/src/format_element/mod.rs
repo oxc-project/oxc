@@ -274,6 +274,16 @@ impl<'a> FormatElement<'a> {
             width: TextWidth::from_text(text, indent_width),
         }
     }
+
+    /// Creates a [FormatElement::Text] a fits scan measures whole ([`TextWidth::measured_in_full`]):
+    /// the IR counterpart of Prettier's plain string doc holding a line break, which `fits`
+    /// measures by `getStringWidth` and no group breaks on (`propagateBreaks` reads no string).
+    #[inline]
+    pub fn text_measured_in_full(text: &'a str, indent_width: IndentWidth) -> Self {
+        let width =
+            TextWidth::from_text(text, indent_width).without_expand_parent().measured_in_full();
+        FormatElement::Text { text: ThinStr::new(text), width }
+    }
 }
 
 impl FormatElements for FormatElement<'_> {
@@ -473,6 +483,13 @@ impl TextWidth {
     /// print literally, but `Document::propagate_expand` / `will_break` ignore them.
     const NO_EXPAND_MASK: u8 = 1 << 1;
 
+    /// Bit mask for the "a fits scan measures the whole text" flag.
+    /// Prettier's `fits` measures a plain string doc by `getStringWidth` — its whole
+    /// text, the line breaks in it included — while the default here measures a
+    /// multiline text only up to its first line break (as `literallineWithoutBreakParent`
+    /// makes Prettier stop at the literal line).
+    const MEASURE_FULL_MASK: u8 = 1 << 2;
+
     /// The maximum width value, larger widths saturate to it
     const MAX_WIDTH: u32 = u16::MAX as u32;
 
@@ -548,6 +565,39 @@ impl TextWidth {
         (width, false)
     }
 
+    /// The width of the whole text, every line break in it 1 wide,
+    /// as Prettier's `fits` measures a plain string doc: `getStringWidth` is the
+    /// string's `.length` for ASCII text, its line breaks included.
+    /// Read by a fits scan for a width marked [`Self::measured_in_full`].
+    #[expect(clippy::cast_possible_truncation)]
+    pub(crate) fn measure_text_in_full(text: &str, indent_width: IndentWidth) -> u32 {
+        // Fast path: every byte is a single-width ASCII character, the line breaks too
+        if is_all_printable_ascii(text) {
+            return text.len() as u32;
+        }
+
+        // `measure_text`'s scan, run on: every line break counts 1 instead of ending the text
+        let mut width = 0u32;
+        let mut segment_start = 0;
+        for (i, c) in text.char_indices() {
+            match c {
+                '\t' => {
+                    width += text[segment_start..i].width() as u32;
+                    width += u32::from(indent_width.value());
+                    segment_start = i + 1; // Skip the tab character
+                }
+                '\n' => {
+                    width += text[segment_start..i].width() as u32 + 1;
+                    segment_start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        width += text[segment_start..].width() as u32;
+
+        width
+    }
+
     /// Creates width from a string known to not contain whitespace.
     /// More efficient than `from_text` when whitespace is guaranteed absent.
     #[expect(clippy::cast_possible_truncation)]
@@ -574,6 +624,28 @@ impl TextWidth {
         } else {
             self
         }
+    }
+
+    /// Marks a multiline width so a fits scan measures the text's whole width
+    /// instead of stopping at its first line break, as Prettier's `fits` measures
+    /// a plain string doc by `getStringWidth`. No-op for single-line widths.
+    /// The newlines still expand no group: [`Self::without_expand_parent`] stays as it is.
+    #[must_use]
+    #[inline]
+    pub(crate) const fn measured_in_full(self) -> Self {
+        if self.is_multiline() {
+            Self { flags: self.flags | Self::MEASURE_FULL_MASK, width: self.width }
+        } else {
+            self
+        }
+    }
+
+    /// Returns true if a fits scan measures the whole text:
+    /// it contains newlines and is marked `measured_in_full`.
+    #[inline]
+    pub const fn measures_in_full(self) -> bool {
+        (self.flags & (Self::MULTILINE_MASK | Self::MEASURE_FULL_MASK))
+            == (Self::MULTILINE_MASK | Self::MEASURE_FULL_MASK)
     }
 
     /// Returns true if the text forces enclosing groups to expand:
@@ -701,6 +773,39 @@ mod tests {
         let single = TextWidth::single(3);
         debug_assert!(!single.propagates_expand());
         debug_assert_eq!(single.without_expand_parent(), single);
+    }
+
+    #[test]
+    fn measured_in_full_measures_whole_text_keeping_flags() {
+        let full = TextWidth::from_text("ab\ncd", indent_width(2))
+            .without_expand_parent()
+            .measured_in_full();
+        // The width stored stays the first line's; a fits scan reads the whole text
+        debug_assert_eq!(full.value(), 2);
+        debug_assert!(full.measures_in_full());
+        debug_assert!(!full.propagates_expand());
+    }
+
+    #[test]
+    fn measured_in_full_is_noop_for_single_line() {
+        let single = TextWidth::single(3);
+        debug_assert!(!single.measured_in_full().measures_in_full());
+    }
+
+    #[test]
+    fn measure_text_in_full_counts_every_line_break_one_wide() {
+        // Prettier's `getStringWidth` is a plain string's `.length`: line breaks included
+        debug_assert_eq!(TextWidth::measure_text_in_full("ab\ncd", indent_width(2)), 5);
+        debug_assert_eq!(TextWidth::measure_text_in_full("ab\ncd\nef", indent_width(2)), 8);
+        // Single-line: the ordinary width
+        debug_assert_eq!(TextWidth::measure_text_in_full("abcd", indent_width(2)), 4);
+        // Tabs measure by the indent width, on every line
+        debug_assert_eq!(
+            TextWidth::measure_text_in_full("a\tb\nc", indent_width(4)),
+            1 + 4 + 1 + 1 + 1
+        );
+        // Unicode measures by display width
+        debug_assert_eq!(TextWidth::measure_text_in_full("你好\n", indent_width(2)), 5);
     }
 
     #[test]

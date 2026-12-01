@@ -1599,12 +1599,20 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
             Text::Token(text) => {
                 self.state.line_width += text.len();
             }
-            Text::Text { text: _, width } => {
-                self.state.line_width += width.value() as usize;
+            Text::Text { text, width } => {
+                if width.measures_in_full() {
+                    // Prettier's `fits` measures a plain string doc by its whole text and goes on
+                    // scanning; the line breaks still print literally (`print_text`)
+                    self.state.line_width +=
+                        TextWidth::measure_text_in_full(text, self.options().indent_width())
+                            as usize;
+                } else {
+                    self.state.line_width += width.value() as usize;
 
-                // The width is checked at the `Fits::Yes` exit, see `overflows`
-                if width.is_multiline() {
-                    return Fits::from(!self.must_be_flat);
+                    // The width is checked at the `Fits::Yes` exit, see `overflows`
+                    if width.is_multiline() {
+                        return Fits::from(!self.must_be_flat);
+                    }
                 }
             }
         }
@@ -2342,6 +2350,79 @@ a",
 
         // The outer group fits up to the newline, the inner one does not after it
         assert_eq!(format!("[x\ny, [\n  {long}\n]]"), result.as_code());
+    }
+
+    #[test]
+    fn a_full_measured_multiline_text_breaks_its_group_when_wide() {
+        // Prettier's `fits` measures a plain string doc by its whole text (`getStringWidth`),
+        // so a group holding a long one does not fit and breaks, `printDocToString`
+        // printing it as `(\n  a\n<80 b>\n)`
+        let allocator = Allocator::default();
+        let long = "b".repeat(80);
+        let result = format_simple_with_options(
+            &allocator,
+            &group(&format_args!(
+                token("("),
+                indent(&format_args!(
+                    soft_line_break(),
+                    text(&format!("a\n{long}")).without_expand_parent().measured_in_full()
+                )),
+                soft_line_break(),
+                token(")")
+            )),
+            PrinterOptions { print_width: PrintWidth::new(80), ..PrinterOptions::default() },
+        );
+
+        assert_eq!(format!("(\n  a\n{long}\n)"), result.as_code());
+    }
+
+    #[test]
+    fn a_full_measured_multiline_text_keeps_its_group_flat_when_narrow() {
+        // The same measurement finds the whole text narrow, and the group stays flat,
+        // the line break printing literally: Prettier prints `(a\nbb)`
+        let allocator = Allocator::default();
+        let result = format_simple_with_options(
+            &allocator,
+            &group(&format_args!(
+                token("("),
+                indent(&format_args!(
+                    soft_line_break(),
+                    text("a\nbb").without_expand_parent().measured_in_full()
+                )),
+                soft_line_break(),
+                token(")")
+            )),
+            PrinterOptions { print_width: PrintWidth::new(80), ..PrinterOptions::default() },
+        );
+
+        assert_eq!("(a\nbb)", result.as_code());
+    }
+
+    #[test]
+    fn a_full_measured_multiline_text_breaks_the_groups_around_it_too() {
+        // The outer group's own measure counts the inner one's whole text, so both break,
+        // by measurement alone: Prettier prints `x\n(\n  a\n<80 b>\n)`
+        let allocator = Allocator::default();
+        let long = "b".repeat(80);
+        let result = format_simple_with_options(
+            &allocator,
+            &group(&format_args!(
+                token("x"),
+                soft_line_break_or_space(),
+                group(&format_args!(
+                    token("("),
+                    indent(&format_args!(
+                        soft_line_break(),
+                        text(&format!("a\n{long}")).without_expand_parent().measured_in_full()
+                    )),
+                    soft_line_break(),
+                    token(")")
+                ))
+            )),
+            PrinterOptions { print_width: PrintWidth::new(80), ..PrinterOptions::default() },
+        );
+
+        assert_eq!(format!("x\n(\n  a\n{long}\n)"), result.as_code());
     }
 
     #[test]

@@ -169,6 +169,10 @@ Printed text is measured by its display width (`TextWidth` / `text_width`, via `
 - A tab counts as `tabWidth` wherever it sits, not up to the next tab stop (Prettier counts it as 0, prettier/prettier#20381)
 - Everything else counts as 1, ambiguous width included
 
+A text's line breaks pick one of two fits measurements (`TextWidth`):
+a multiline text measures up to its first line break, one marked `measured_in_full` (`text(..).without_expand_parent().measured_in_full()`, Prettier's plain string doc) whole, every line break in it 1 wide,
+as Prettier's `fits` measures a string doc by `getStringWidth`.
+
 This holds for the printer's line width and for every heuristic comparing text with a column budget (`tabWidth`, a share of `printWidth`, a short object key, ...),
 never a byte or UTF-16 length, even where Prettier uses a JS `.length`.
 

@@ -287,7 +287,7 @@ impl std::fmt::Debug for Token {
 /// Creates a text from a dynamic string and a range of the input source
 pub fn text(text: &str) -> Text<'_> {
     debug_assert_no_cr_line_break(text);
-    Text { text, width: None, expand_parent: true }
+    Text { text, width: None, expand_parent: true, measure_in_full: false }
 }
 
 /// Creates a text from a dynamic string that contains no whitespace characters
@@ -296,7 +296,12 @@ pub fn text_without_whitespace(text: &str) -> Text<'_> {
         text.as_bytes().iter().all(|&b| !b.is_ascii_whitespace()),
         "The content '{text}' contains whitespace characters but text must not contain any whitespace characters."
     );
-    Text { text, width: Some(TextWidth::from_non_whitespace_str(text)), expand_parent: true }
+    Text {
+        text,
+        width: Some(TextWidth::from_non_whitespace_str(text)),
+        expand_parent: true,
+        measure_in_full: false,
+    }
 }
 
 #[derive(Eq, PartialEq)]
@@ -305,16 +310,28 @@ pub struct Text<'a> {
     text: &'a str,
     width: Option<TextWidth>,
     expand_parent: bool,
+    measure_in_full: bool,
 }
 
 impl Text<'_> {
     /// Prints embedded newlines literally but does NOT force enclosing groups to expand
     /// (Prettier's `replaceEndOfLine(..., literallineWithoutBreakParent)`).
     ///
-    /// Fits measurement still only counts the first line, and each newline resets the line width.
+    /// Fits measurement still only counts the first line, and each newline resets the line width;
+    /// [`Self::measured_in_full`] measures the whole text instead.
     #[must_use]
     pub fn without_expand_parent(mut self) -> Self {
         self.expand_parent = false;
+        self
+    }
+
+    /// Measures the text whole in a fits scan — every line break it holds counts 1 —
+    /// instead of up to its first line break, as Prettier's `fits` measures a plain
+    /// string doc by `getStringWidth`. Only meaningful together with
+    /// [`Self::without_expand_parent`]: an expanding text breaks the group anyway.
+    #[must_use]
+    pub fn measured_in_full(mut self) -> Self {
+        self.measure_in_full = true;
         self
     }
 }
@@ -329,6 +346,7 @@ where
             .width
             .unwrap_or_else(|| TextWidth::from_text(self.text, f.options().indent_width()));
         let width = if self.expand_parent { width } else { width.without_expand_parent() };
+        let width = if self.measure_in_full { width.measured_in_full() } else { width };
         f.write_element(FormatElement::Text { text: ThinStr::new(self.text), width });
     }
 }
