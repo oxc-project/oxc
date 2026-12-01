@@ -1,7 +1,7 @@
 //! Iterator implementations for `ArenaVec<T>` in AstNode.
 //!
 //! `impl_ast_node_vec!` generates the iterator for each element type.
-//! The span getter returns `None` for elements the formatter never prints (dropped empty statements, elision holes),
+//! The span getter returns `None` for elements the formatter never prints (dropped empty statements),
 //! which are skipped when computing `following_span_start`.
 
 use oxc_allocator::ArenaVec;
@@ -56,9 +56,6 @@ macro_rules! impl_ast_node_vec {
     };
     ($type:ty, has_following_span_in_the_last_item) => {
         impl_ast_node_vec!($type, true, |n: &$type| Some(n.span().start));
-    };
-    ($type:ty, has_following_span_in_the_last_item, $get_span:expr) => {
-        impl_ast_node_vec!($type, true, $get_span);
     };
     ($type:ty, $has_following_span_in_the_last_item:tt, $get_span:expr) => {
         impl<'parent, 'a> AstNode<'parent, 'a, ArenaVec<'a, $type>> {
@@ -146,18 +143,8 @@ impl_ast_node_vec!(Directive<'a>, has_following_span_in_the_last_item);
 impl_ast_node_vec!(FormalParameter<'a>, has_following_span_in_the_last_item);
 impl_ast_node_vec!(BindingProperty<'a>, has_following_span_in_the_last_item);
 impl_ast_node_vec!(AssignmentTargetProperty<'a>, has_following_span_in_the_last_item);
-// In these two, elision holes are skipped;
-// `write_array_node` bounds the trailing comments of the element before it at the hole's `,` found in the source
-impl_ast_node_vec!(
-    ArrayPatternElement<'a>,
-    has_following_span_in_the_last_item,
-    |n: &ArrayPatternElement<'a>| (!n.is_elision()).then(|| n.span().start)
-);
-impl_ast_node_vec!(
-    ArrayAssignmentTargetElement<'a>,
-    has_following_span_in_the_last_item,
-    |n: &ArrayAssignmentTargetElement<'a>| (!n.is_elision()).then(|| n.span().start)
-);
+impl_ast_node_vec!(ArrayPatternElement<'a>, has_following_span_in_the_last_item);
+impl_ast_node_vec!(ArrayAssignmentTargetElement<'a>, has_following_span_in_the_last_item);
 
 // Custom get_span for Statement to handle decorated exports.
 // <https://github.com/oxc-project/oxc/issues/10409>

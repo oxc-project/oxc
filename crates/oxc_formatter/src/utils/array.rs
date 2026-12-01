@@ -2,13 +2,9 @@ use oxc_span::{GetSpan, SPAN, Span};
 
 use crate::{
     ast_nodes::AstNode,
-    format_args,
     formatter::{prelude::*, trivia::format_trailing_comments},
     options::FormatTrailingCommas,
-    utils::{
-        format_node_without_trailing_comments::FormatNodeWithoutTrailingComments,
-        statement_body::write_trailing_comments,
-    },
+    utils::statement_body::write_trailing_comments,
     write,
 };
 
@@ -22,7 +18,8 @@ use crate::{
 pub fn write_array_node<'b, 'a, T>(
     array_span: Span,
     rest_start: Option<u32>,
-    array: impl IntoIterator<Item = Option<AstNode<'b, 'a, T>>>,
+    array: impl IntoIterator<Item = AstNode<'b, 'a, T>>,
+    is_elision: fn(&T) -> bool,
     f: &mut JsFormatter<'_, 'a>,
 ) where
     'a: 'b,
@@ -38,84 +35,38 @@ pub fn write_array_node<'b, 'a, T>(
 
     let mut join = f.join_nodes_with_soft_line();
     let mut has_seen_elision = false;
-    // Holes come as `None` without a span (patterns have no `Elision`),
-    // so each hole's `,` is found in the source, once, by the entry before it (or at the `[` for a leading hole).
-    //
-    // TODO: Once `ArrayPattern` / `ArrayAssignmentTarget` hold an `Elision` (a span-only hole) like `ArrayExpression`,
-    // pass the holes' spans here instead of this scan, and format the element before a hole as is
-    // (the iterator would see the hole as the following sibling).
-    let comma_after =
-        |f: &JsFormatter<'_, 'a>, pos: u32| f.comments().position_after_character(pos, b',') - 1;
-    let mut hole_comma = None;
-
     let mut array_iter = array.into_iter().peekable();
 
     while let Some(element) = array_iter.next() {
-        let next = array_iter.peek().copied();
-
-        let span = if let Some(element) = element {
-            element.span()
-        } else {
-            Span::sized(
-                hole_comma.take().unwrap_or_else(|| comma_after(join.fmt(), range.start)),
-                1,
-            )
-        };
+        // A hole's span is its `,`
+        let span = element.span();
+        let next_start = array_iter.peek().map(|next| next.span().start);
 
         // Use fake span to avoid add any empty line between elision and expression element
         let entry_span = if has_seen_elision { SPAN } else { span };
 
-        // The `,` of the next hole, past this entry's own `,`
-        if matches!(next, Some(None)) {
-            let own_comma =
-                if element.is_some() { comma_after(join.fmt(), span.end) } else { span.start };
-            hole_comma = Some(comma_after(join.fmt(), own_comma + 1));
-        }
-
-        if let Some(element) = element {
-            let is_last = next.is_none() && !has_rest;
-            join.entry(
-                entry_span,
-                &format_once(|f| {
-                    if let Some(comma) = hole_comma {
-                        // The iterator skips holes, so bound the trailing pass at the next hole's `,`
-                        let trailing =
-                            format_trailing_comments(element.parent().span(), span, comma);
-                        write!(
-                            f,
-                            group(&format_args!(
-                                FormatNodeWithoutTrailingComments(&element),
-                                trailing
-                            ))
-                        );
-                    } else {
-                        write!(f, group(&element));
+        let is_hole = is_elision(&element);
+        join.entry(
+            entry_span,
+            &format_once(|f| {
+                if is_hole {
+                    write_unclaimed_comments(span.start, f);
+                    write!(f, ",");
+                    // After the last hole: see the unclaimed comments below
+                    if let Some(next_start) = next_start {
+                        write!(f, format_trailing_comments(range, span, next_start));
                     }
-                    if is_last {
+                } else {
+                    write!(f, group(&element));
+                    if next_start.is_none() && !has_rest {
                         write!(f, FormatTrailingCommas::ES5);
                     } else {
                         ",".fmt(f);
                     }
-                }),
-            );
-        } else {
-            // `None` after the last hole: see the unclaimed comments below
-            let following = match next {
-                Some(Some(next)) => Some(next.span().start),
-                _ => hole_comma,
-            };
-            join.entry(
-                entry_span,
-                &format_once(|f| {
-                    write_unclaimed_comments(span.start, f);
-                    write!(f, ",");
-                    if let Some(following) = following {
-                        write!(f, format_trailing_comments(range, span, following));
-                    }
-                }),
-            );
-            has_seen_elision = true;
-        }
+                }
+            }),
+        );
+        has_seen_elision |= is_hole;
     }
 
     if !has_rest {
