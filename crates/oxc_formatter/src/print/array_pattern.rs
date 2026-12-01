@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use oxc_ast::ast::ArrayPattern;
+use oxc_ast::ast::{ArrayPattern, ArrayPatternElement};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -38,9 +38,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatArrayPattern<'a, '_> {
                         write_array_node(
                             self.span(),
                             self.rest.as_ref().map(|rest| rest.span.start),
-                            self.elements()
-                                .iter()
-                                .map(|e| if e.is_elision() { None } else { Some(e) }),
+                            self.elements().iter(),
+                            ArrayPatternElement::is_elision,
                             f,
                         );
                     }
