@@ -98,6 +98,7 @@ impl Multiversion<'_> {
     ///     }
     ///
     ///     #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+    ///     #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
     ///     #[allow(unreachable_code)]
     ///     #[inline(never)]
     ///     unsafe fn __generic<'a, const N: usize, T>(arr: &'a [T; N], cpu: ::oxc_simd::Generic) -> bool {
@@ -196,6 +197,7 @@ impl Multiversion<'_> {
     /// }
     ///
     /// #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+    /// #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
     /// #[allow(unreachable_code)]
     /// #[inline(never)]
     /// unsafe fn __foo_generic<'a, const N: usize, T>(&self, arr: &'a [T; N], cpu: ::oxc_simd::Generic) -> bool {
@@ -355,7 +357,8 @@ impl Multiversion<'_> {
 
             // SAFETY: `Avx2`, `Neon` and `Simd128` types guarantee the CPU supports the features
             // their entry points use. `__generic` only has `#[target_feature(enable = "sse2")]`
-            // when SSE2 is enabled for the whole crate, so the CPU supports it.
+            // or `#[target_feature(enable = "sign-ext")]` when that feature is enabled
+            // for the whole crate, so the CPU supports it.
             quote! {
                 #variant(#cpu_name) => unsafe { #call },
             }
