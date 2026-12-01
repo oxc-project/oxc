@@ -7,6 +7,7 @@ use napi_derive::napi;
 
 use oxc::{
     allocator::Allocator,
+    ast_visit::utf8_to_utf16::Utf8ToUtf16,
     codegen::{Codegen, CodegenOptions},
     diagnostics::Diagnostics,
     parser::Parser,
@@ -14,7 +15,10 @@ use oxc::{
     transformer::Transformer,
 };
 use oxc_napi::{OxcError, get_source_type};
-use oxc_react_compiler::{CompileResult, compile as react_compiler_compile};
+use oxc_react_compiler::{
+    CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
+    compile as react_compiler_compile, compile_with_outcomes,
+};
 use oxc_sourcemap::napi::SourceMap;
 
 mod options;
@@ -54,6 +58,57 @@ pub struct TransformResult {
     /// Recoverable React Compiler diagnostics are included when
     /// `reactCompiler.reportDiagnostics` is `true`.
     pub errors: Vec<OxcError>,
+
+    /// Per-function outcomes when `reactCompiler.reportCompilationOutcomes` is enabled
+    /// and the source reached React Compiler.
+    pub compilation_outcomes: Option<Vec<CompilationOutcome>>,
+}
+
+#[napi(object, use_nullable = true)]
+pub struct CompilationOutcome {
+    /// Start offset of the original function, in UTF-16 code units.
+    pub start: u32,
+    /// End offset of the original function, in UTF-16 code units.
+    pub end: u32,
+    #[napi(ts_type = "'compiled' | 'bailout' | 'skipped' | 'optedOut' | 'analyzed'")]
+    pub kind: String,
+    /// Optional reason for the outcome.
+    pub reason: Option<String>,
+    /// Memo slots used by a compiled function, including zero.
+    pub memo_slots: Option<u32>,
+}
+
+fn into_compilation_outcomes(
+    outcomes: Option<Vec<FunctionCompilationOutcome>>,
+    source_text: &str,
+) -> Option<Vec<CompilationOutcome>> {
+    let outcomes = outcomes?;
+    let fallback = Utf8ToUtf16::new(source_text);
+    let mut converter = fallback.converter();
+    Some(
+        outcomes
+            .into_iter()
+            .map(|mut outcome| {
+                if let Some(converter) = &mut converter {
+                    converter.convert_span(&mut outcome.span);
+                }
+                let kind = match outcome.kind {
+                    FunctionCompilationOutcomeKind::Compiled => "compiled",
+                    FunctionCompilationOutcomeKind::Bailout => "bailout",
+                    FunctionCompilationOutcomeKind::Skipped => "skipped",
+                    FunctionCompilationOutcomeKind::OptedOut => "optedOut",
+                    FunctionCompilationOutcomeKind::Analyzed => "analyzed",
+                };
+                CompilationOutcome {
+                    start: outcome.span.start,
+                    end: outcome.span.end,
+                    kind: kind.to_owned(),
+                    reason: outcome.reason,
+                    memo_slots: outcome.memo_slots,
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Async task for [`transform`].
@@ -136,6 +191,7 @@ fn transform_impl(
 
     let options = options.unwrap_or_default();
     let report_diagnostics = options.report_react_compiler_diagnostics();
+    let mut outcomes = options.report_compilation_outcomes().then(Vec::new);
     let (react_compiler_options, transform_options) = match options.resolve(filename) {
         Ok(options) => options,
         Err(error) => {
@@ -170,19 +226,27 @@ fn transform_impl(
 
     let react_output = match react_compiler_options {
         None => None,
-        Some(options) => match react_compiler_compile(&program, &semantic, &allocator, options) {
-            // Include recoverable diagnostics only when requested.
-            CompileResult::Success { output, diagnostics: react_diagnostics } => {
-                if report_diagnostics {
-                    diagnostics.extend(react_diagnostics);
+        Some(options) => {
+            let result = if let Some(outcomes) = &mut outcomes {
+                compile_with_outcomes(&program, &semantic, &allocator, options, outcomes)
+            } else {
+                react_compiler_compile(&program, &semantic, &allocator, options)
+            };
+            match result {
+                CompileResult::Success { output, diagnostics: react_diagnostics } => {
+                    if report_diagnostics {
+                        diagnostics.extend(react_diagnostics);
+                    }
+                    output
                 }
-                output
+                CompileResult::Fatal { diagnostics: react_diagnostics } => {
+                    diagnostics.extend(react_diagnostics);
+                    let mut result = error_result(filename, source_text, diagnostics);
+                    result.compilation_outcomes = into_compilation_outcomes(outcomes, source_text);
+                    return result;
+                }
             }
-            CompileResult::Fatal { diagnostics: react_diagnostics } => {
-                diagnostics.extend(react_diagnostics);
-                return error_result(filename, source_text, diagnostics);
-            }
-        },
+        }
     };
 
     let mut scoping = semantic.into_scoping();
@@ -196,8 +260,11 @@ fn transform_impl(
         .build_with_scoping(scoping, &mut program);
     let transform_has_errors = transformer_return.diagnostics.has_errors();
     diagnostics.extend(transformer_return.diagnostics);
+    let compilation_outcomes = into_compilation_outcomes(outcomes, source_text);
     if transform_has_errors {
-        return error_result(filename, source_text, diagnostics);
+        let mut result = error_result(filename, source_text, diagnostics);
+        result.compilation_outcomes = compilation_outcomes;
+        return result;
     }
 
     let codegen_return = Codegen::new()
@@ -211,6 +278,7 @@ fn transform_impl(
         code: codegen_return.code,
         map: codegen_return.map.map(SourceMap::from),
         errors: OxcError::from_diagnostics(filename, source_text, diagnostics),
+        compilation_outcomes,
     }
 }
 

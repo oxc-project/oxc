@@ -81,6 +81,18 @@ export interface SourceMap {
   ignoreList?: Array<number>
 }
 
+export interface CompilationOutcome {
+  /** Start offset of the original function, in UTF-16 code units. */
+  start: number
+  /** End offset of the original function, in UTF-16 code units. */
+  end: number
+  kind: 'compiled' | 'bailout' | 'skipped' | 'optedOut' | 'analyzed'
+  /** Optional reason for the outcome. */
+  reason: string | null
+  /** Memo slots used by a compiled function, including zero. */
+  memoSlots: number | null
+}
+
 /**
  * Configure how TSX and JSX are transformed.
  *
@@ -250,6 +262,11 @@ export interface ReactCompilerOptions {
    */
   reportDiagnostics?: boolean
   /**
+   * Include per-function outcomes for React Compiler candidates in the result.
+   * @default false
+   */
+  reportCompilationOutcomes?: boolean
+  /**
    * React runtime target. React 17 and 18 use `react-compiler-runtime`;
    * React 19 uses `react/compiler-runtime`.
    *
@@ -403,6 +420,11 @@ export interface TransformResult {
    * `reactCompiler.reportDiagnostics` is `true`.
    */
   errors: Array<OxcError>
+  /**
+   * Per-function outcomes when `reactCompiler.reportCompilationOutcomes` is enabled
+   * and the source reached React Compiler.
+   */
+  compilationOutcomes?: Array<CompilationOutcome>
 }
 
 /**

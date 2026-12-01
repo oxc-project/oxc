@@ -586,7 +586,7 @@ pub fn lower<'a>(
                 && scope.symbol_scope(symbol) != scope_id
         })
     {
-        env.skip_compilation = true;
+        env.skip_compilation_reason.get_or_insert("Nested mutable parameter capture");
     }
 
     // For top-level functions, context is empty (no captured refs)
@@ -757,7 +757,10 @@ fn lower_inner<'a>(
                 // parameter environment. Moving them into the body can change
                 // which binding a tag resolves to (including fbt/fbs imports).
                 // Lint still lowers the default and validates the function.
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("JSX parameter default");
                 place
             } else {
                 lower_default_to_temp(&mut builder, param_span, initializer, place)?
@@ -6956,7 +6959,10 @@ fn lower_statement<'a>(
             // This retains upstream's operand-free UnsupportedNode representation
             // without changing the source program's runtime semantics.
             if loses_lexical_scope || ts_enum_has_captured_reference(builder, enum_decl) {
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("TypeScript enum scope or capture");
             }
 
             // Upstream preserves inline enums as an opaque `UnsupportedNode`.
@@ -7008,7 +7014,10 @@ fn lower_variable_declaration<'a>(
         // rather than miscompiling it. It's still lowered as `const` below so the HIR
         // stays valid until the pipeline checks the flag. Other functions in the file
         // are unaffected.
-        builder.environment_mut().skip_compilation = true;
+        builder
+            .environment_mut()
+            .skip_compilation_reason
+            .get_or_insert("using or await using declaration");
     }
     let kind = match var_decl.kind {
         VK::Let | VK::Var => InstructionKind::Let,
