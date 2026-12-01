@@ -96,6 +96,9 @@ impl Cpu {
     /// on the platform which supports the feature set.
     ///
     /// Other platforms don't have those target features, so there the attribute does nothing.
+    ///
+    /// For `Simd128`, it also does nothing on wasm32 without SIMD128 enabled for the whole crate.
+    /// See the comment below.
     pub fn target_feature_attr(self) -> TokenStream {
         match self {
             Cpu::Avx2 => quote! {
