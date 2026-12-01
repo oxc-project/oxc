@@ -118,6 +118,8 @@ impl<'a> SourcemapBuilder<'a> {
             token_chunks: None,
             ignore_list: None,
             debug_id: None,
+            scopes: None,
+            ranges: None,
         })
     }
 
