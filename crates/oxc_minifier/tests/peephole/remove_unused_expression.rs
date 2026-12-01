@@ -783,9 +783,6 @@ fn treeshake_options_annotations_false() {
 }
 
 /// A pure annotation before `(` applies when the parentheses contain nothing but a call.
-/// The ignored positions, such as `/*#__PURE__*/ (a().b)`, are covered in
-/// `may_have_side_effects.rs`: compressing them keeps the unapplied comment, which codegen
-/// prints before the unparenthesized expression, so the idempotency check here cannot hold.
 /// <https://github.com/oxc-project/oxc/issues/30331>
 #[test]
 fn pure_comment_before_parentheses() {
@@ -807,6 +804,15 @@ fn pure_comment_before_parentheses() {
     ] {
         let source = format!("function a() {{ console.log('a'); return {{ b: 1 }} }} {source}");
         test_options_with_and_without_parens(&source, "", &options);
+    }
+    // Otherwise the annotation is ignored, and codegen no longer prints it.
+    for (source, expected) in [
+        ("/*#__PURE__*/ (a().b);", "a().b;"),
+        ("/*#__PURE__*/ (a().b).c;", "a().b.c;"),
+        ("/*#__PURE__*/ ((a().b));", "a().b;"),
+        ("/*#__PURE__*/ (a?.().b);", "a?.().b;"),
+    ] {
+        test_options_with_and_without_parens(source, expected, &options);
     }
 }
 
