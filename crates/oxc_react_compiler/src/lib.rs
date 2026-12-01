@@ -22,7 +22,7 @@ use crate::react_compiler::entrypoint::program::compile_program;
 
 pub use crate::diagnostics::{ErrorCategory, LintDiagnostic};
 pub use crate::react_compiler::entrypoint::compile_result::CompileResult;
-pub use crate::react_compiler::entrypoint::program::CompileOutput;
+pub use crate::react_compiler::entrypoint::program::{CompileOutput, react_wrapper_callee_name};
 
 // Re-exported so integrations needn't depend on the upstream `react_compiler` crates.
 pub use crate::options::{
