@@ -99,6 +99,10 @@ impl<'a> Traverse<'a> for Normalize {
         symbol_liveness::register_default_export(node, ctx);
     }
 
+    fn enter_class(&mut self, node: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
+        ctx.state.class_scopes.set_bit(node.scope_id().index());
+    }
+
     fn exit_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,

@@ -119,6 +119,10 @@ pub struct MinifierState<'a> {
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
+
+    /// Class scopes recorded by Normalize. Instance field initializers run when
+    /// the class is constructed, but their references belong to the class scope.
+    pub(crate) class_scopes: BitSet<'a>,
 }
 
 impl<'a> MinifierState<'a> {
@@ -140,6 +144,7 @@ impl<'a> MinifierState<'a> {
                 this_initialized_at: None,
             }),
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
+            class_scopes: BitSet::new_in(scoping.scopes_len(), allocator),
         }
     }
 

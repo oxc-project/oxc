@@ -1803,7 +1803,7 @@ fn test_inline_single_use_variable() {
     );
     test(
         "function wrapper(arg0, arg1) { let x = fn(); arg0 += x}",
-        "function wrapper(arg0, arg1) { let x = fn(); arg0 += x;}",
+        "function wrapper(arg0, arg1) { arg0 += fn();}",
     );
     test(
         "function wrapper(arg0, arg1) { let x = fn(); arg0 ||= x}",
