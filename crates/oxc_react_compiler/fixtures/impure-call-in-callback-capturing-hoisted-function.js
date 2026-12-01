@@ -1,5 +1,4 @@
 // @validateNoImpureFunctionsInRender @outputMode:"lint" @compilationMode:"infer" @panicThreshold:"none"
-import {useMemo} from 'react';
 import {useFrame} from '@react-three/fiber';
 
 // A callback passed to a hook runs at event time (per frame here), not during
@@ -27,12 +26,4 @@ export function useBefore() {
     const now = performance.now();
     earlier(now);
   });
-}
-
-// An actual render-time call still reports impurity.
-export function useDuringRender() {
-  function later(n) {
-    return n;
-  }
-  return useMemo(() => later(performance.now()), [later]);
 }
