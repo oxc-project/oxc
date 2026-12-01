@@ -3252,6 +3252,15 @@ impl Gen for BindingRestElement<'_> {
     }
 }
 
+impl Gen for ArrayPatternElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_binding_pattern().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
@@ -3259,9 +3268,7 @@ impl Gen for ArrayPattern<'_> {
 
         if let Some((first, others)) = self.elements.split_first() {
             let mut item = first;
-            if let Some(item) = item {
-                item.print(p, ctx);
-            }
+            item.print(p, ctx);
 
             for item_ref in others {
                 item = item_ref;
@@ -3269,16 +3276,14 @@ impl Gen for ArrayPattern<'_> {
                 p.print_comma();
                 p.print_soft_space();
 
-                if let Some(item) = item {
-                    item.print(p, ctx);
-                }
+                item.print(p, ctx);
             }
 
             if let Some(rest) = &self.rest {
                 p.print_comma();
                 p.print_soft_space();
                 rest.print(p, ctx);
-            } else if item.is_none() {
+            } else if item.is_elision() {
                 p.print_comma();
             }
         } else if let Some(rest) = &self.rest {

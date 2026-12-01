@@ -912,6 +912,21 @@ pub trait Traverse<'a> {
     fn exit_array_pattern(&mut self, node: &mut ArrayPattern<'a>, ctx: &mut TraverseCtx<'a>) {}
 
     #[inline]
+    fn enter_array_pattern_element(
+        &mut self,
+        node: &mut ArrayPatternElement<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+    #[inline]
+    fn exit_array_pattern_element(
+        &mut self,
+        node: &mut ArrayPatternElement<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+    }
+
+    #[inline]
     fn enter_binding_rest_element(
         &mut self,
         node: &mut BindingRestElement<'a>,

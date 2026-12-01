@@ -2524,14 +2524,14 @@ fn ox_codegen_array_pattern<'a>(
     pattern: &ArrayPattern,
     context: OxLvalueContext,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
-    let mut elements: oxc_allocator::Vec<'a, Option<oxc::BindingPattern<'a>>> =
+    let mut elements: oxc_allocator::Vec<'a, oxc::ArrayPatternElement<'a>> =
         oxc_allocator::ArenaVec::new_in(&cx.ast);
     let mut rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>> = None;
     for item in &pattern.items {
         match item {
             crate::react_compiler_hir::ArrayPatternElement::Place(place) => {
                 let span = ox_lvalue_identifier_span(cx, place, pattern.span, context);
-                elements.push(Some(ox_binding_for_identifier_at_span(
+                elements.push(oxc::ArrayPatternElement::from(ox_binding_for_identifier_at_span(
                     cx,
                     place.identifier,
                     span.unwrap_or_default(),
@@ -2551,7 +2551,7 @@ fn ox_codegen_array_pattern<'a>(
                 ));
             }
             crate::react_compiler_hir::ArrayPatternElement::Hole => {
-                elements.push(None);
+                elements.push(oxc::ArrayPatternElement::new_elision(Span::default(), &cx.ast));
             }
         }
     }
@@ -2748,12 +2748,12 @@ fn ox_binding_pattern_to_assignment_target<'a>(
                 oxc_allocator::ArenaVec::new_in(&cx.ast);
             for element in arr.elements {
                 elements.push(match element {
-                    Some(bp) => oxc::ArrayAssignmentTargetElement::from(
-                        ox_binding_pattern_to_maybe_default(cx, bp)?,
-                    ),
-                    None => {
-                        oxc::ArrayAssignmentTargetElement::new_elision(Span::default(), &cx.ast)
+                    oxc::ArrayPatternElement::Elision(elision) => {
+                        oxc::ArrayAssignmentTargetElement::Elision(elision)
                     }
+                    bp => oxc::ArrayAssignmentTargetElement::from(
+                        ox_binding_pattern_to_maybe_default(cx, bp.into_binding_pattern())?,
+                    ),
                 });
             }
             let rest = ox_binding_rest_to_assignment_rest(cx, arr.rest)?;

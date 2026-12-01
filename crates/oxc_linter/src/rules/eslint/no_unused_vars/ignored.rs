@@ -3,7 +3,7 @@ use lazy_regex::Regex;
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, ArrayAssignmentTargetElement, AssignmentTarget,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, ArrayPatternElement, AssignmentTarget,
         AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern, ClassElement,
         ObjectAssignmentTarget,
     },
@@ -285,7 +285,7 @@ impl NoUnusedVars {
                 })
             }
             BindingPattern::ArrayPattern(arr) => {
-                for el in arr.elements.iter().flatten() {
+                for el in arr.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern) {
                     let status = self.search_binding_pattern(target, el);
                     match el {
                         // el is a simple pattern for the symbol we're looking

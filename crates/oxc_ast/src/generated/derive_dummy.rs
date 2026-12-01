@@ -1157,6 +1157,15 @@ impl<'a> Dummy<'a> for ArrayPattern<'a> {
     }
 }
 
+impl<'a> Dummy<'a> for ArrayPatternElement<'a> {
+    /// Create a dummy [`ArrayPatternElement`].
+    ///
+    /// Has cost of making 1 allocation (16 bytes).
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::Elision(Dummy::dummy(allocator))
+    }
+}
+
 impl<'a> Dummy<'a> for BindingRestElement<'a> {
     /// Create a dummy [`BindingRestElement`].
     ///

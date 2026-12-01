@@ -788,7 +788,10 @@ impl<'a> ObjectRestSpread<'a> {
                     || pat.properties.iter().any(|p| Self::has_nested_object_rest(&p.value))
             }
             BindingPattern::ArrayPattern(pat) => {
-                pat.elements.iter().any(|e| e.as_ref().is_some_and(Self::has_nested_object_rest))
+                pat.elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                    .any(Self::has_nested_object_rest)
                     || pat.rest.as_ref().is_some_and(|e| Self::has_nested_object_rest(&e.argument))
             }
             BindingPattern::AssignmentPattern(pat) => Self::has_nested_object_rest(&pat.left),
@@ -823,7 +826,9 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // Or replace all occurrences of object pattern inside array pattern.
             BindingPattern::ArrayPattern(pat) => {
-                for element in pat.elements.iter_mut().flatten() {
+                for element in
+                    pat.elements.iter_mut().filter_map(ArrayPatternElement::as_binding_pattern_mut)
+                {
                     Self::replace_rest_element(kind, element, body, scope_id, ctx);
                 }
                 if let Some(element) = &mut pat.rest {
@@ -1031,7 +1036,7 @@ impl<'a> ObjectRestSpread<'a> {
             BindingPattern::ArrayPattern(array_pat) => array_pat
                 .elements
                 .iter_mut()
-                .flatten()
+                .filter_map(ArrayPatternElement::as_binding_pattern_mut)
                 .flat_map(|p| self.recursive_walk_binding_pattern(p, state, ctx))
                 .collect::<Vec<_>>(),
             BindingPattern::AssignmentPattern(assign_pat) => {

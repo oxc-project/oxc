@@ -545,13 +545,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let mut rest = None;
                 for element in elements {
                     match element {
-                        ArrayExpressionElement::Elision(_) => list.push(None),
+                        ArrayExpressionElement::Elision(elision) => {
+                            list.push(ArrayPatternElement::Elision(elision));
+                        }
                         ArrayExpressionElement::SpreadElement(spread) => {
                             rest = Some(self.cover_spread_to_binding_rest(spread, span.start));
                         }
                         element => {
                             let element = element.into_expression();
-                            list.push(Some(self.cover_expression_to_binding_element(element)));
+                            let element = self.cover_expression_to_binding_element(element);
+                            list.push(ArrayPatternElement::from(element));
                         }
                     }
                 }
@@ -635,12 +638,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let mut list = ArenaVec::with_capacity_in(elements.len(), self);
                 for element in elements {
                     list.push(match element {
-                        ArrayAssignmentTargetElement::Elision(_) => None,
-                        element => {
-                            Some(self.cover_assignment_target_maybe_default_to_binding_element(
-                                element.into_assignment_target_maybe_default(),
-                            ))
+                        ArrayAssignmentTargetElement::Elision(elision) => {
+                            ArrayPatternElement::Elision(elision)
                         }
+                        element => ArrayPatternElement::from(
+                            self.cover_assignment_target_maybe_default_to_binding_element(
+                                element.into_assignment_target_maybe_default(),
+                            ),
+                        ),
                     });
                 }
                 let rest = rest.map(|rest| self.cover_assignment_target_rest_to_binding_rest(rest));

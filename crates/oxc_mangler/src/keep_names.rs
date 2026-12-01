@@ -192,11 +192,13 @@ impl<'a, 'b: 'a, 't> NameSymbolCollector<'a, 'b, 't> {
                     )
                 })
             }
-            BindingPattern::ArrayPattern(array_pattern) => {
-                array_pattern.elements.iter().flatten().find_map(|binding| {
+            BindingPattern::ArrayPattern(array_pattern) => array_pattern
+                .elements
+                .iter()
+                .filter_map(ArrayPatternElement::as_binding_pattern)
+                .find_map(|binding| {
                     Self::find_assign_binding_pattern_kind_of_specific_symbol(binding, symbol_id)
-                })
-            }
+                }),
             BindingPattern::AssignmentPattern(assign_pattern) => {
                 if Self::is_binding_id_of_specific_symbol(&assign_pattern.left, symbol_id) {
                     return Some(assign_pattern);

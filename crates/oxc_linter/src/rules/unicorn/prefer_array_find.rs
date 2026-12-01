@@ -137,7 +137,7 @@ impl Rule for PreferArrayFind {
                 // `const [foo] = array.filter()`
                 if let BindingPattern::ArrayPattern(array_pat) = &var_decl.id
                     && array_pat.elements.len() == 1
-                    && array_pat.elements[0].is_some()
+                    && !array_pat.elements[0].is_elision()
                     && array_pat.rest.is_none()
                     && let Some(Expression::CallExpression(array_filter)) = &var_decl.init
                     && is_filter_call(array_filter)
@@ -169,7 +169,7 @@ impl Rule for PreferArrayFind {
                             AstKind::VariableDeclarator(var_declarator) => {
                                 if let BindingPattern::ArrayPattern(array_pat) = &var_declarator.id
                                     && array_pat.elements.len() == 1
-                                    && array_pat.elements[0].is_some()
+                                    && !array_pat.elements[0].is_elision()
                                     && array_pat.rest.is_none()
                                 {
                                     destructuring_nodes.push(reference);

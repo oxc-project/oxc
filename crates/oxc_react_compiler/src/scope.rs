@@ -1,6 +1,8 @@
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
-use oxc_ast::ast::{BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration};
+use oxc_ast::ast::{
+    ArrayPatternElement, BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration,
+};
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_str::{Ident, Str};
@@ -717,7 +719,7 @@ fn find_identifier_in_pattern<'a>(
         BindingPattern::ArrayPattern(arr) => arr
             .elements
             .iter()
-            .flatten()
+            .filter_map(ArrayPatternElement::as_binding_pattern)
             .find_map(|element| find_identifier_in_pattern(element, name))
             .or_else(|| {
                 arr.rest.as_ref().and_then(|rest| find_identifier_in_pattern(&rest.argument, name))

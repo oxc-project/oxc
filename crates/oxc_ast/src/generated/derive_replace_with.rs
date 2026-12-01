@@ -184,6 +184,8 @@ impl<'a> ReplaceWith<'a> for BindingProperty<'a> {}
 
 impl<'a> ReplaceWith<'a> for ArrayPattern<'a> {}
 
+impl<'a> ReplaceWith<'a> for ArrayPatternElement<'a> {}
+
 impl<'a> ReplaceWith<'a> for BindingRestElement<'a> {}
 
 impl<'a> ReplaceWith<'a> for Function<'a> {}

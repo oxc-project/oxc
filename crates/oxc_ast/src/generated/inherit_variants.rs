@@ -4714,6 +4714,132 @@ impl<'a> From<AssignmentTargetPattern<'a>> for ForStatementLeft<'a> {
     }
 }
 
+impl<'a> ArrayPatternElement<'a> {
+    /// Return if an [`ArrayPatternElement`] is a [`BindingPattern`].
+    #[inline]
+    pub fn is_binding_pattern(&self) -> bool {
+        matches!(
+            self,
+            Self::BindingIdentifier(_)
+                | Self::ObjectPattern(_)
+                | Self::ArrayPattern(_)
+                | Self::AssignmentPattern(_)
+        )
+    }
+
+    /// Convert an [`ArrayPatternElement`] to a [`BindingPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    #[inline]
+    pub fn into_binding_pattern(self) -> BindingPattern<'a> {
+        BindingPattern::try_from(self).unwrap()
+    }
+
+    /// Convert an [`&ArrayPatternElement`] to a [`&BindingPattern`].
+    ///
+    /// [`&ArrayPatternElement`]: ArrayPatternElement
+    /// [`&BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn as_binding_pattern(&self) -> Option<&BindingPattern<'a>> {
+        if self.is_binding_pattern() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_ref(self).cast::<BindingPattern>().as_ref() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&mut ArrayPatternElement`] to a [`&mut BindingPattern`].
+    ///
+    /// [`&mut ArrayPatternElement`]: ArrayPatternElement
+    /// [`&mut BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn as_binding_pattern_mut(&mut self) -> Option<&mut BindingPattern<'a>> {
+        if self.is_binding_pattern() {
+            // SAFETY: Transmute is safe because discriminants + types are identical between
+            // `parent` and `child` for the shared variants
+            Some(unsafe { NonNull::from_mut(self).cast::<BindingPattern>().as_mut() })
+        } else {
+            None
+        }
+    }
+
+    /// Convert an [`&ArrayPatternElement`] to a [`&BindingPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&ArrayPatternElement`]: ArrayPatternElement
+    /// [`&BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn to_binding_pattern(&self) -> &BindingPattern<'a> {
+        self.as_binding_pattern().unwrap()
+    }
+
+    /// Convert an [`&mut ArrayPatternElement`] to a [`&mut BindingPattern`].
+    ///
+    /// # Panics
+    /// Panics if not convertible.
+    ///
+    /// [`&mut ArrayPatternElement`]: ArrayPatternElement
+    /// [`&mut BindingPattern`]: BindingPattern
+    #[inline]
+    pub fn to_binding_pattern_mut(&mut self) -> &mut BindingPattern<'a> {
+        self.as_binding_pattern_mut().unwrap()
+    }
+}
+
+impl<'a> BindingPattern<'a> {
+    /// Convert a [`&BindingPattern`] to an [`&ArrayPatternElement`].
+    ///
+    /// [`&BindingPattern`]: BindingPattern
+    /// [`&ArrayPatternElement`]: ArrayPatternElement
+    #[inline]
+    pub fn as_array_pattern_element(&self) -> &ArrayPatternElement<'a> {
+        // SAFETY: Transmute is safe because discriminants + types are identical between
+        // `parent` and `child` for the shared variants
+        unsafe { NonNull::from_ref(self).cast::<ArrayPatternElement>().as_ref() }
+    }
+}
+
+impl<'a> TryFrom<ArrayPatternElement<'a>> for BindingPattern<'a> {
+    type Error = ();
+
+    /// Convert an [`ArrayPatternElement`] to a [`BindingPattern`].
+    ///
+    /// # Errors
+    /// Returns `Err` if not convertible.
+    #[inline]
+    fn try_from(value: ArrayPatternElement<'a>) -> Result<Self, Self::Error> {
+        // Compiler should implement this as a check of discriminant and then zero-cost transmute,
+        // as discriminants for `parent` and `child` are aligned
+        match value {
+            ArrayPatternElement::BindingIdentifier(o) => Ok(BindingPattern::BindingIdentifier(o)),
+            ArrayPatternElement::ObjectPattern(o) => Ok(BindingPattern::ObjectPattern(o)),
+            ArrayPatternElement::ArrayPattern(o) => Ok(BindingPattern::ArrayPattern(o)),
+            ArrayPatternElement::AssignmentPattern(o) => Ok(BindingPattern::AssignmentPattern(o)),
+            _ => Err(()),
+        }
+    }
+}
+
+impl<'a> From<BindingPattern<'a>> for ArrayPatternElement<'a> {
+    /// Convert a [`BindingPattern`] to an [`ArrayPatternElement`].
+    #[inline]
+    fn from(value: BindingPattern<'a>) -> Self {
+        // Compiler should implement this as zero-cost transmute as discriminants
+        // for `child` and `parent` are aligned
+        match value {
+            BindingPattern::BindingIdentifier(o) => ArrayPatternElement::BindingIdentifier(o),
+            BindingPattern::ObjectPattern(o) => ArrayPatternElement::ObjectPattern(o),
+            BindingPattern::ArrayPattern(o) => ArrayPatternElement::ArrayPattern(o),
+            BindingPattern::AssignmentPattern(o) => ArrayPatternElement::AssignmentPattern(o),
+        }
+    }
+}
+
 impl<'a> ArrowFunctionBody<'a> {
     /// Return if an [`ArrowFunctionBody`] is an [`Expression`].
     #[inline]
@@ -6445,6 +6571,18 @@ macro_rules! match_declaration {
     };
 }
 pub use match_declaration;
+
+/// Macro for matching [`BindingPattern`]'s variants.
+#[macro_export]
+macro_rules! match_binding_pattern {
+    ($ty:ident) => {
+        $ty::BindingIdentifier(_)
+            | $ty::ObjectPattern(_)
+            | $ty::ArrayPattern(_)
+            | $ty::AssignmentPattern(_)
+    };
+}
+pub use match_binding_pattern;
 
 /// Macro for matching [`ModuleDeclaration`]'s variants.
 #[macro_export]

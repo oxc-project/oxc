@@ -186,6 +186,8 @@ impl<'a> TakeIn<'a> for BindingProperty<'a> {}
 
 impl<'a> TakeIn<'a> for ArrayPattern<'a> {}
 
+impl<'a> TakeIn<'a> for ArrayPatternElement<'a> {}
+
 impl<'a> TakeIn<'a> for BindingRestElement<'a> {}
 
 impl<'a> TakeIn<'a> for Function<'a> {}

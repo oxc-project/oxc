@@ -4478,7 +4478,7 @@ export class ArrayPattern {
     const internal = this.#internal,
       cached = internal.$elements;
     if (cached !== void 0) return cached;
-    return (internal.$elements = constructVecOptionBindingPattern(internal.pos + 16, internal.ast));
+    return (internal.$elements = constructVecArrayPatternElement(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -4496,6 +4496,23 @@ export class ArrayPattern {
 }
 
 const DebugArrayPattern = class ArrayPattern {};
+
+function constructArrayPatternElement(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxBindingIdentifier(pos + 8, ast);
+    case 1:
+      return constructBoxObjectPattern(pos + 8, ast);
+    case 2:
+      return constructBoxArrayPattern(pos + 8, ast);
+    case 3:
+      return constructBoxAssignmentPattern(pos + 8, ast);
+    case 65:
+      return constructBoxElision(pos + 8, ast);
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
+  }
+}
 
 export class BindingRestElement {
   type = "BindingRestElement";
@@ -13657,15 +13674,10 @@ function constructOptionBoxBindingRestElement(pos, ast) {
   return constructBoxBindingRestElement(pos, ast);
 }
 
-function constructOptionBindingPattern(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
-  return constructBindingPattern(pos, ast);
-}
-
-function constructVecOptionBindingPattern(pos, ast) {
+function constructVecArrayPatternElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructOptionBindingPattern, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructArrayPatternElement, ast);
 }
 
 function constructOptionBindingIdentifier(pos, ast) {

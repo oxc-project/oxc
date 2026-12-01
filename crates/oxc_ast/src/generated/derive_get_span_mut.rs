@@ -965,6 +965,18 @@ impl GetSpanMut for ArrayPattern<'_> {
     }
 }
 
+impl GetSpanMut for ArrayPatternElement<'_> {
+    fn span_mut(&mut self) -> &mut Span {
+        match self {
+            Self::Elision(it) => GetSpanMut::span_mut(&mut **it),
+            Self::BindingIdentifier(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ObjectPattern(it) => GetSpanMut::span_mut(&mut **it),
+            Self::ArrayPattern(it) => GetSpanMut::span_mut(&mut **it),
+            Self::AssignmentPattern(it) => GetSpanMut::span_mut(&mut **it),
+        }
+    }
+}
+
 impl GetSpanMut for BindingRestElement<'_> {
     #[inline]
     fn span_mut(&mut self) -> &mut Span {

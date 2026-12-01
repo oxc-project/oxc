@@ -2327,10 +2327,32 @@ function walkArrayPattern(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecOptionBindingPattern(pos + 16, ast, visitors);
+  walkVecArrayPatternElement(pos + 16, ast, visitors);
   walkOptionBoxBindingRestElement(pos + 40, ast, visitors);
 
   if (exit !== null) exit(node);
+}
+
+function walkArrayPatternElement(pos, ast, visitors) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      walkBoxBindingIdentifier(pos + 8, ast, visitors);
+      return;
+    case 1:
+      walkBoxObjectPattern(pos + 8, ast, visitors);
+      return;
+    case 2:
+      walkBoxArrayPattern(pos + 8, ast, visitors);
+      return;
+    case 3:
+      walkBoxAssignmentPattern(pos + 8, ast, visitors);
+      return;
+    case 65:
+      walkBoxElision(pos + 8, ast, visitors);
+      return;
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
+  }
 }
 
 function walkBindingRestElement(pos, ast, visitors) {
@@ -5641,17 +5663,13 @@ function walkOptionBoxBindingRestElement(pos, ast, visitors) {
     walkBoxBindingRestElement(pos, ast, visitors);
 }
 
-function walkOptionBindingPattern(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkBindingPattern(pos, ast, visitors);
-}
-
-function walkVecOptionBindingPattern(pos, ast, visitors) {
+function walkVecArrayPatternElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
   const endPos = pos + int32[pos32 + 2] * 16;
   while (pos < endPos) {
-    walkOptionBindingPattern(pos, ast, visitors);
+    walkArrayPatternElement(pos, ast, visitors);
     pos += 16;
   }
 }

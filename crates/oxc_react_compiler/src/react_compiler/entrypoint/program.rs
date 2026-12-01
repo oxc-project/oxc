@@ -763,7 +763,8 @@ fn calls_hooks_or_creates_jsx_in_binding(pattern: &BindingPattern) -> bool {
         BindingPattern::ArrayPattern(arr) => {
             arr.elements
                 .iter()
-                .any(|e| e.as_ref().is_some_and(calls_hooks_or_creates_jsx_in_binding))
+                .filter_map(oxc_ast::ast::ArrayPatternElement::as_binding_pattern)
+                .any(calls_hooks_or_creates_jsx_in_binding)
                 || arr
                     .rest
                     .as_ref()
@@ -1594,7 +1595,11 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 }
             }
             BindingPattern::ArrayPattern(array) => {
-                for element in array.elements.iter().flatten() {
+                for element in array
+                    .elements
+                    .iter()
+                    .filter_map(oxc_ast::ast::ArrayPatternElement::as_binding_pattern)
+                {
                     self.walk_binding_pattern(element);
                 }
                 if let Some(rest) = &array.rest {

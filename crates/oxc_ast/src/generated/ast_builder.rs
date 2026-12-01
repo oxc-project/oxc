@@ -12939,7 +12939,7 @@ impl<'a> BindingPattern<'a> {
     #[inline]
     pub fn new_array_pattern(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<BindingPattern<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
         rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -13088,7 +13088,7 @@ impl<'a> ArrayPattern<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<BindingPattern<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
         rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -13113,12 +13113,118 @@ impl<'a> ArrayPattern<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<BindingPattern<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
         rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(Self::new(span, elements, rest, builder), &builder.allocator())
+    }
+}
+
+impl<'a> ArrayPatternElement<'a> {
+    /// Build an [`ArrayPatternElement::Elision`].
+    ///
+    /// This node contains an [`Elision`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    #[inline]
+    pub fn new_elision(span: Span, builder: &impl GetAstBuilder<'a>) -> Self {
+        Self::Elision(Elision::boxed(span, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::BindingIdentifier`].
+    ///
+    /// This node contains a [`BindingIdentifier`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The identifier name being bound.
+    #[inline]
+    pub fn new_binding_identifier(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::BindingIdentifier(BindingIdentifier::boxed(span, name, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::BindingIdentifier`] with `symbol_id`.
+    ///
+    /// This node contains a [`BindingIdentifier`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The identifier name being bound.
+    /// * `symbol_id`: Unique identifier for this binding.
+    #[inline]
+    pub fn new_binding_identifier_with_symbol_id(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        symbol_id: SymbolId,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::BindingIdentifier(BindingIdentifier::boxed_with_symbol_id(
+            span,
+            name,
+            symbol_id,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayPatternElement::ObjectPattern`].
+    ///
+    /// This node contains an [`ObjectPattern`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `properties`
+    /// * `rest`
+    #[inline]
+    pub fn new_object_pattern(
+        span: Span,
+        properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
+        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ObjectPattern(ObjectPattern::boxed(span, properties, rest, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::ArrayPattern`].
+    ///
+    /// This node contains an [`ArrayPattern`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `elements`
+    /// * `rest`
+    #[inline]
+    pub fn new_array_pattern(
+        span: Span,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
+        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ArrayPattern(ArrayPattern::boxed(span, elements, rest, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::AssignmentPattern`].
+    ///
+    /// This node contains an [`AssignmentPattern`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `left`
+    /// * `right`
+    #[inline]
+    pub fn new_assignment_pattern(
+        span: Span,
+        left: BindingPattern<'a>,
+        right: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentPattern(AssignmentPattern::boxed(span, left, right, builder.builder()))
     }
 }
 

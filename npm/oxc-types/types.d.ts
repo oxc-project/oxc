@@ -645,11 +645,13 @@ export interface BindingProperty extends Span {
 export interface ArrayPattern extends Span {
   type: "ArrayPattern";
   decorators?: [];
-  elements: Array<BindingPattern | BindingRestElement | null>;
+  elements: Array<ArrayPatternElement | BindingRestElement>;
   optional?: false;
   typeAnnotation?: TSTypeAnnotation | null;
   parent?: Node;
 }
+
+export type ArrayPatternElement = null | BindingPattern;
 
 export interface BindingRestElement extends Span {
   type: "RestElement";

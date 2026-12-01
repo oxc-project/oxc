@@ -636,6 +636,9 @@ const _: () = {
     assert!(offset_of!(ArrayPattern, elements) == 16);
     assert!(offset_of!(ArrayPattern, rest) == 40);
 
+    assert!(size_of::<ArrayPatternElement>() == 16);
+    assert!(align_of::<ArrayPatternElement>() == 8);
+
     // Padding: 4 bytes
     assert!(size_of::<BindingRestElement>() == 32);
     assert!(align_of::<BindingRestElement>() == 8);
@@ -2481,6 +2484,9 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(ArrayPattern, node_id) == 8);
     assert!(offset_of!(ArrayPattern, elements) == 12);
     assert!(offset_of!(ArrayPattern, rest) == 28);
+
+    assert!(size_of::<ArrayPatternElement>() == 8);
+    assert!(align_of::<ArrayPatternElement>() == 4);
 
     // Padding: 0 bytes
     assert!(size_of::<BindingRestElement>() == 20);

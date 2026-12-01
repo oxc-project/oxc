@@ -617,6 +617,13 @@ impl GetNodeId for ArrayPattern<'_> {
     }
 }
 
+impl GetNodeId for ArrayPatternElement<'_> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        self.node_id()
+    }
+}
+
 impl GetNodeId for BindingRestElement<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {

@@ -1082,6 +1082,19 @@ impl ContentEq for ArrayPattern<'_> {
     }
 }
 
+impl ContentEq for ArrayPatternElement<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => a.content_eq(b),
+            (Self::BindingIdentifier(a), Self::BindingIdentifier(b)) => a.content_eq(b),
+            (Self::ObjectPattern(a), Self::ObjectPattern(b)) => a.content_eq(b),
+            (Self::ArrayPattern(a), Self::ArrayPattern(b)) => a.content_eq(b),
+            (Self::AssignmentPattern(a), Self::AssignmentPattern(b)) => a.content_eq(b),
+            _ => false,
+        }
+    }
+}
+
 impl ContentEq for BindingRestElement<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.argument, &other.argument)
