@@ -718,8 +718,8 @@ macro_rules! wrapped_tests {
             #[test]
             fn wrapped() {
                 // This module can see the CPU types' private fields. So where a SIMD feature set
-                // is enabled at compile time (Neon on aarch64, SIMD128 on wasm32, or AVX2
-                // on x86_64), rustc knows that `Generic` and the other SIMD feature sets
+                // is enabled at compile time (Neon on little-endian aarch64, SIMD128 on wasm32,
+                // or AVX2 on x86_64), rustc knows that `Generic` and the other SIMD feature sets
                 // are uninhabited, and for that SIMD feature set this always matches.
                 // `allow`, not `expect`, because it doesn't always.
                 #[allow(irrefutable_let_patterns, clippy::allow_attributes)]

@@ -12,7 +12,7 @@ use syn::Ident;
 pub enum Cpu {
     /// x86_64 with AVX2, BMI2 and POPCNT
     Avx2,
-    /// aarch64 with Neon
+    /// Little-endian aarch64 with Neon
     Neon,
     /// wasm32 with SIMD128
     Simd128,
@@ -77,7 +77,9 @@ impl Cpu {
     pub fn uninhabited_cfg(self) -> TokenStream {
         match self {
             Cpu::Avx2 => quote!(not(target_arch = "x86_64")),
-            Cpu::Neon => quote!(not(all(target_arch = "aarch64", target_feature = "neon"))),
+            Cpu::Neon => quote! {
+                not(all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"))
+            },
             Cpu::Simd128 => quote!(not(all(target_arch = "wasm32", target_feature = "simd128"))),
             Cpu::Generic => quote! {
                 any(
@@ -85,7 +87,7 @@ impl Cpu {
                         target_arch = "x86_64",
                         target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
                     ),
-                    all(target_arch = "aarch64", target_feature = "neon"),
+                    all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
                     all(target_arch = "wasm32", target_feature = "simd128")
                 )
             },
