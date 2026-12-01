@@ -1706,15 +1706,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         })
     }
 
-    /// Parse the consequent of a TypeScript conditional expression that is not itself in
-    /// a consequent.
+    /// Parse the consequent of a TypeScript conditional expression in which arrow functions
+    /// may take a return type.
     ///
-    /// An arrow function in the consequent takes a return type if a `:` follows it, but that
-    /// `:` may belong to an enclosing conditional expression in the consequent.
+    /// In the consequent, an arrow function takes a return type only if a `:` follows it, but
+    /// that `:` may belong to an enclosing conditional expression in the consequent.
     /// `a ? b ? (c) : d => d : e` is `a ? (b ? (c) : (d => d)) : e`, but `(c): d => d` leaves
     /// `b ? …` with the `:` of `a ? …`. If no `:` follows the consequent, or it fails to
-    /// parse, parse it again with the last such arrow function as a parenthesized expression
-    /// or a call.
+    /// parse, parse it again without the rightmost such return type.
     #[inline(never)]
     fn parse_ts_conditional_consequent(&mut self) -> Expression<'a> {
         let start = self.cur_start();

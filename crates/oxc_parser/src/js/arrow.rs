@@ -446,8 +446,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         None
     }
 
-    /// Parse `: Type => body` after an undecided cover list, if it is not the `:` of
-    /// a conditional expression.
+    /// Try to parse `: Type => body` after an undecided cover list. The `:` may instead belong
+    /// to a conditional expression, as in `a ? (b) : c`.
     fn try_parse_cover_arrow_function_with_return_type(
         &mut self,
         cover: Cover,
@@ -843,28 +843,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let body =
             self.parse_arrow_function_expression_body(head, allow_return_type_in_arrow_function);
 
-        // Given:
-        //     x ? y => ({ y }) : z => ({ z })
-        // We try to parse the body of the first arrow function by looking at:
-        //     ({ y }) : z => ({ z })
-        // This is a valid arrow function with "z" as the return type.
-        //
-        // But, if we're in the true side of a conditional expression, this colon
-        // terminates the expression, so we cannot allow a return type if we aren't
-        // certain whether or not the preceding text was parsed as a parameter list.
-        //
-        // For example,
-        //     a() ? (b: number, c?: string): void => d() : e
-        // is determined by isParenthesizedArrowFunctionExpression to unambiguously
-        // be an arrow expression, so we allow a return type.
+        // In the consequent of a conditional expression, the `:` before a return type may
+        // instead end the consequent, as in `a ? (b) : c => c`. Keep the return type only if
+        // another `:` follows the body, as in `a ? (x): string => x : null`, which is not valid
+        // JavaScript. That `:` may still belong to an enclosing conditional expression, so
+        // `parse_ts_conditional_consequent` may parse the consequent again without this
+        // return type.
         if !allow_return_type_in_arrow_function && has_return_type {
-            // However, if the arrow function we were able to parse is followed by another colon
-            // as in:
-            //     a ? (x): string => x : null
-            // Then allow the arrow function, and treat the second colon as terminating
-            // the conditional expression. It's okay to do this because this code would
-            // be a syntax error in JavaScript (as the second colon shouldn't be there).
-
             if !self.at(Kind::Colon) {
                 self.state.not_parenthesized_arrow.insert(pos);
                 self.rewind(checkpoint);
