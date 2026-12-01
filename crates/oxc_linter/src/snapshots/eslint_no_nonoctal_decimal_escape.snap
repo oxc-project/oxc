@@ -52,7 +52,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use the actual character or a valid escape sequence instead.
 
   ⚠ eslint(no-nonoctal-decimal-escape): Don't use '\8' escape sequence.
-   ╭─[no_nonoctal_decimal_escape.tsx:1:6]
+   ╭─[no_nonoctal_decimal_escape.tsx:1:4]
  1 │ '👍\8'
    ·    ──
    ╰────
@@ -122,7 +122,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use the actual character or a valid escape sequence instead.
 
   ⚠ eslint(no-nonoctal-decimal-escape): Don't use '\8' escape sequence.
-   ╭─[no_nonoctal_decimal_escape.tsx:1:7]
+   ╭─[no_nonoctal_decimal_escape.tsx:1:5]
  1 │ '\👍\8'
    ·     ──
    ╰────
@@ -396,7 +396,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Use the actual character or a valid escape sequence instead.
 
   ⚠ eslint(no-nonoctal-decimal-escape): Don't use '\8' escape sequence.
-   ╭─[no_nonoctal_decimal_escape.tsx:1:6]
+   ╭─[no_nonoctal_decimal_escape.tsx:1:4]
  1 │ '\ \8'
    ·    ──
    ╰────

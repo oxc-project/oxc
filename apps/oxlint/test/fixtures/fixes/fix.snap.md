@@ -4,14 +4,14 @@
 # stdout
 ```
   x fixes-plugin(fixes): Replace "a" with "daddy"
-   ,-[files/bom_remove.js:1:4]
+   ,-[files/bom_remove.js:1:1]
  1 | ﻿a = c;
    : ^
  2 | d = b
    `----
 
   x fixes-plugin(fixes): Replace "a" with "daddy"
-   ,-[files/bom_remove2.js:1:4]
+   ,-[files/bom_remove2.js:1:1]
  1 | ﻿a = c;
    : ^
  2 | d = b

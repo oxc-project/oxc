@@ -48,6 +48,7 @@ mod named_source;
 mod protocol;
 mod service;
 mod source_impls;
+mod utf16;
 
 use std::{
     borrow::Cow,

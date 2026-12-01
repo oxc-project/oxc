@@ -5835,7 +5835,7 @@ Negative Passed: 351/351 (100.00%)
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[misc/fail/oxc-4111-1.js:1:43]
+   ╭─[misc/fail/oxc-4111-1.js:1:42]
  1 │ funtransientction as longciiConÞr>ol(cde) {
    ·                                          ▲
    ╰────
@@ -6038,7 +6038,7 @@ Negative Passed: 351/351 (100.00%)
   help: The allowed flags are `gimsuydv`
 
   × Unexpected flag · in regular expression literal
-   ╭─[misc/fail/regex-non-ascii-flag.js:1:6]
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:5]
  1 │ /a/é·g;
    ·     ─
    ╰────

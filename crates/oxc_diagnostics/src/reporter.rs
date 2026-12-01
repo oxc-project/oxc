@@ -1,6 +1,6 @@
 //! [Reporters](DiagnosticReporter) for rendering and writing diagnostics.
 
-use crate::{Error, Severity};
+use crate::{Error, Severity, source_impls::utf16_column};
 
 /// Reporters are responsible for rendering diagnostics to some format and writing them to some
 /// form of output stream.
@@ -134,6 +134,9 @@ pub struct Info {
     pub rule_id: Option<String>,
 }
 
+/// A 1-based line and column. As in ESLint, the column counts UTF-16 code units, and a UTF-8 BOM
+/// at the start of the file is not counted. Line 0 and column 0 mean that the diagnostic has no
+/// position.
 #[derive(PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct InfoPosition {
     pub line: usize,
@@ -161,7 +164,7 @@ fn line_column(data: &[u8], mut offset: usize) -> Option<InfoPosition> {
             index + 1
         };
     }
-    Some(InfoPosition { line, column: offset - line_start + 1 })
+    Some(InfoPosition { line, column: utf16_column(data, offset, offset - line_start) + 1 })
 }
 
 impl Info {
@@ -204,6 +207,8 @@ impl Info {
 
 #[cfg(test)]
 mod test {
+    use oxc_span::Span;
+
     use crate::{Error, NamedSource, OxcDiagnostic};
 
     use super::Info;
@@ -214,5 +219,37 @@ mod test {
             .with_source_code(NamedSource::new("file.js", ""));
 
         assert_eq!(Info::new(&error).filename, "file.js");
+    }
+
+    /// The start and end positions of a label on the first `target` in `source`, as
+    /// `(line, column)` pairs.
+    fn positions(source: &str, target: &str) -> ((usize, usize), (usize, usize)) {
+        let start = u32::try_from(source.find(target).unwrap()).unwrap();
+        let len = u32::try_from(target.len()).unwrap();
+        let error: Error = OxcDiagnostic::error("Something went wrong")
+            .with_label(Span::sized(start, len))
+            .with_source_code(NamedSource::new("file.js", source.to_string()));
+        let info = Info::new(&error);
+        ((info.start.line, info.start.column), (info.end.line, info.end.column))
+    }
+
+    #[test]
+    fn columns_count_utf16_code_units() {
+        // Each hiragana character takes 3 UTF-8 bytes and 1 UTF-16 code unit.
+        assert_eq!(positions("const s = \"ねこ\"; debugger;", "debugger"), ((1, 17), (1, 25)));
+        // `😀` (U+1F600) takes 4 UTF-8 bytes and 2 UTF-16 code units.
+        assert_eq!(positions("const s = \"😀\"; debugger;", "debugger"), ((1, 17), (1, 25)));
+        assert_eq!(positions("const s = \"😀\";", "\"😀\""), ((1, 11), (1, 15)));
+        // Characters on earlier lines do not change the column.
+        assert_eq!(positions("// ねこ\ndebugger;", "debugger"), ((2, 1), (2, 9)));
+        assert_eq!(positions("// ねこ\r\ndebugger;", "debugger"), ((2, 1), (2, 9)));
+        assert_eq!(positions("// ねこ\r\ndebugger;", "\r\n"), ((1, 6), (2, 1)));
+    }
+
+    #[test]
+    fn columns_do_not_count_bom() {
+        assert_eq!(positions("\u{feff}debugger;", "debugger"), ((1, 1), (1, 9)));
+        assert_eq!(positions("\u{feff}debugger;", "\u{feff}"), ((1, 1), (1, 1)));
+        assert_eq!(positions("\u{feff}a;\ndebugger;", "debugger"), ((2, 1), (2, 9)));
     }
 }

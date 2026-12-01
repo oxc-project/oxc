@@ -3,8 +3,32 @@
 use std::str::from_utf8;
 use std::{collections::VecDeque, sync::Arc};
 
-use crate::SourceCode;
+use crate::{SourceCode, utf16::utf16_len};
 use oxc_span::Span;
+
+/// The UTF-8 byte order mark (BOM).
+const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
+
+/// Converts the column of `offset` in `source` from UTF-8 bytes to UTF-16 code units.
+/// ESLint and the Language Server Protocol (LSP) count columns in UTF-16 code units.
+///
+/// `byte_column` is the 0-based column of `offset` in bytes. If `offset` is between the CR and
+/// the LF of a CRLF, `byte_column` is the column of the CR, as the span readers report it.
+/// A UTF-8 BOM at the start of `source` is not counted, as in ESLint.
+pub fn utf16_column(source: &[u8], offset: usize, byte_column: usize) -> usize {
+    let inside_crlf =
+        offset > 0 && source.get(offset - 1) == Some(&b'\r') && source.get(offset) == Some(&b'\n');
+    let end = offset - usize::from(inside_crlf);
+    let line_start = end.saturating_sub(byte_column);
+    let Some(mut line) = source.get(line_start..end) else { return byte_column };
+    if line_start == 0 && source.starts_with(UTF8_BOM) {
+        // An offset inside the BOM also gets column 0, so columns never decrease.
+        line = line.get(UTF8_BOM.len()..).unwrap_or_default();
+    }
+    // No check for ASCII here: `utf16_len` reads a long ASCII line about as fast as `is_ascii`,
+    // or faster.
+    utf16_len(line)
+}
 
 #[derive(Debug)]
 pub struct SpanContents<'a> {
@@ -741,6 +765,11 @@ impl<'a> SpanScanner<'a> {
         }
     }
 
+    /// The source that this scanner indexes.
+    pub(crate) fn input(&self) -> &'a [u8] {
+        self.index.input
+    }
+
     /// Whether this scanner indexes `input`.
     pub fn is_for(&self, input: &[u8]) -> bool {
         std::ptr::eq(self.index.input, input)
@@ -808,6 +837,15 @@ impl<T: ?Sized + SourceCode> SourceCode for Arc<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn utf16_column_does_not_count_bom() {
+        let source = "\u{feff}a".as_bytes();
+        for offset in 0..=3 {
+            assert_eq!(utf16_column(source, offset, offset), 0, "offset={offset}");
+        }
+        assert_eq!(utf16_column(source, 4, 4), 1);
+    }
 
     #[test]
     fn zero_context_prefix_matches_generic_path() {

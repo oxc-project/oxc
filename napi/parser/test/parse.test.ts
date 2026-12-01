@@ -871,7 +871,7 @@ describe("UTF-16 span", () => {
           "codeframe": "
         x Expected a semicolon or an implicit semicolon after a statement, but found
         | none
-         ,-[test.js:1:12]
+         ,-[test.js:1:10]
        1 | "🤨";asdf asdf
          :          ^
          \`----
