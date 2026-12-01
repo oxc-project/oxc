@@ -880,39 +880,19 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.map_to_chain_expression(span, lhs)
     }
 
-    /// Parse a TS type assertion `<T>expr`, applying pure comments before `<` to its operand.
+    /// Parse a TS type assertion `<T>expr`, applying pure comments before `<` to the result.
+    ///
+    /// There is no primary to stop at, so the walk looks through member accesses in the operand
+    /// (`/* #__PURE__ */ <T>(a().b)` marks `a()`).
     #[expect(clippy::inline_always)]
     #[inline(always)]
     fn parse_ts_type_assertion_with_pure_comments(&mut self) -> Expression<'a> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
-        self.parse_ts_type_assertion(pure_comments)
-    }
-
-    /// Parse the operand of a TS type assertion `<T>expr`.
-    ///
-    /// The assertion is transparent to a pure annotation before `<`, so it is applied as if it
-    /// preceded the operand: `/* #__PURE__ */ <T>(a().b)` does not mark `a()`, like
-    /// `/* #__PURE__ */ (a().b as T)`.
-    pub(crate) fn parse_ts_type_assertion_operand(
-        &mut self,
-        lhs_start: u32,
-        pure_comments: Option<(u32, NonZeroU32)>,
-    ) -> Expression<'a> {
-        if pure_comments.is_none() {
-            return self.parse_simple_unary_expression(lhs_start);
+        let mut expr = self.parse_ts_type_assertion();
+        if let Some(comments) = pure_comments {
+            self.apply_pure_comments_to_call(comments, &mut expr, Address::DUMMY);
         }
-        let kind = self.cur_kind();
-        if kind == Kind::LAngle {
-            // A nested type assertion. Type assertions are not parsed in JSX files.
-            return self.parse_ts_type_assertion(pure_comments);
-        }
-        if kind.is_unary_operator() || kind.is_update_operator() || kind == Kind::Await {
-            // The operand is not a call or `new`, so the annotation does not apply.
-            return self.parse_simple_unary_expression(lhs_start);
-        }
-        let start = self.cur_start();
-        let lhs = self.parse_lhs_expression_with_pure_comments(pure_comments);
-        self.parse_postfix_update_expression(start, lhs)
+        expr
     }
 
     fn map_to_chain_expression(&self, span: Span, expr: Expression<'a>) -> Expression<'a> {

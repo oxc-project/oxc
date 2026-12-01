@@ -1,5 +1,3 @@
-use std::num::NonZeroU32;
-
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
@@ -757,16 +755,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
-    pub(crate) fn parse_ts_type_assertion(
-        &mut self,
-        pure_comments: Option<(u32, NonZeroU32)>,
-    ) -> Expression<'a> {
+    pub(crate) fn parse_ts_type_assertion(&mut self) -> Expression<'a> {
         let start = self.cur_start();
         self.expect(Kind::LAngle);
         let type_annotation = self.parse_ts_type();
         self.expect(Kind::RAngle);
         let lhs_start = self.cur_start();
-        let expression = self.parse_ts_type_assertion_operand(lhs_start, pure_comments);
+        let expression = self.parse_simple_unary_expression(lhs_start);
         let span = self.end_span(start);
 
         if matches!(self.source_type.extension(), Some(FileExtension::Mts | FileExtension::Cts)) {
