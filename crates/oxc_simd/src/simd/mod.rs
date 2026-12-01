@@ -152,10 +152,9 @@ pub trait CpuSimd: CpuSimdPrivate + Cpu {}
 ///
 /// Conversion methods are no-ops. This conversion infrastructure is required just to ensure
 /// that [`Vec256<Avx2>`], [`Vec256<Neon>`] and [`Vec256<Simd128>`] always have the same layout,
-/// no matter what
-/// platform the code is compiled on. So e.g. structs containing them always show the correct
-/// size and alignment in IDEs, and assertions about the size and alignment of types work
-/// on any platform.
+/// no matter what platform the code is compiled on. So e.g. structs containing them always show
+/// the correct size and alignment in IDEs, and assertions about the size and alignment of types
+/// work on any platform.
 trait CpuSimdPrivate {
     /// Type which a `Vec256` of this CPU type stores.
     ///
