@@ -3754,10 +3754,21 @@ fn lower_expression<'a>(
             value: PrimitiveValue::String(lit.value),
             span: Some(lit.span),
         }),
-        oxc::Expression::BigIntLiteral(lit) => Ok(InstructionValue::Primitive {
-            value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw },
-            span: Some(lit.span),
-        }),
+        oxc::Expression::BigIntLiteral(lit) => {
+            // Unlike the TS implementation, Oxc lowers BigInt literals. Oxlint opts
+            // into reporting the upstream Todo while continuing to analyze the literal.
+            if builder.environment().config.report_upstream_syntax_todos {
+                builder.record_error(
+                    diagnostics::todo_build_hir_lower_expression_handle_big_int_literal_expressions(
+                        Some(lit.span),
+                    ),
+                )?;
+            }
+            Ok(InstructionValue::Primitive {
+                value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw },
+                span: Some(lit.span),
+            })
+        }
         oxc::Expression::RegExpLiteral(regexp) => Ok(InstructionValue::RegExpLiteral {
             pattern: regexp.regex.pattern.text,
             flags: Str::from_str_in(
@@ -4075,6 +4086,23 @@ fn lower_expression<'a>(
             // instead lowers the tag plus every quasi and every `${...}`
             // subexpression (mirroring `TemplateLiteral`). This is a deliberate
             // divergence from the TS reference.
+            // Unlike the TS implementation, this also compiles templates whose cooked
+            // and raw values differ. Oxlint opts into reporting the upstream Todos
+            // for both forms while continuing to analyze the template.
+            if builder.environment().config.report_upstream_syntax_todos {
+                if !tagged.quasi.expressions.is_empty() {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_with_interpolations(span),
+                    )?;
+                } else if tagged.quasi.quasis.first().is_some_and(|quasi| {
+                    quasi.value.cooked.and_then(|cooked| cooked.as_str())
+                        != Some(quasi.value.raw.as_str())
+                }) {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value_different_from_raw_value(span),
+                    )?;
+                }
+            }
             // Evaluation order: the tag is evaluated first, then each interpolated
             // subexpression left-to-right.
             let tag = lower_expression_to_temporary(builder, &tagged.tag)?;
