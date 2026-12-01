@@ -505,7 +505,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if !self.at(Kind::Colon) {
                 break 'reject;
             }
-            self.state.colon_return_type_arrows.push(cover.start);
+            if return_type.as_ref().is_some_and(|t| reads_as_arrow_parameters(&t.type_annotation)) {
+                self.state.colon_return_type_arrows.push(cover.start);
+            }
             let params = self.cover_elements_to_parameters(cover, params_span);
             return Some(Expression::new_arrow_function_expression(
                 self.end_span(cover.start),
@@ -833,6 +835,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
 
         let has_return_type = head.return_type.is_some();
+        let return_type_reads_as_parameters = head
+            .return_type
+            .as_ref()
+            .is_some_and(|t| reads_as_arrow_parameters(&t.type_annotation));
 
         let body =
             self.parse_arrow_function_expression_body(head, allow_return_type_in_arrow_function);
@@ -864,7 +870,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.rewind(checkpoint);
                 return None;
             }
-            self.state.colon_return_type_arrows.push(pos);
+            if return_type_reads_as_parameters {
+                self.state.colon_return_type_arrows.push(pos);
+            }
         }
 
         Some(body)
@@ -938,5 +946,34 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             body,
             self,
         )
+    }
+}
+
+/// Whether return type `ty`, followed by `=>`, also reads as the parameters of arrow functions.
+///
+/// `(a): T => b` may be `(a)` followed by `: (T => b)`, and `(a): (c) => T => b` may be `(a)`
+/// followed by `: ((c) => (T => b))`, but `(a): T[] => b` has no such reading.
+fn reads_as_arrow_parameters(ty: &TSType<'_>) -> bool {
+    match ty {
+        TSType::TSTypeReference(reference) => {
+            reference.type_arguments.is_none()
+                && matches!(reference.type_name, TSTypeName::IdentifierReference(_))
+        }
+        TSType::TSAnyKeyword(_)
+        | TSType::TSBigIntKeyword(_)
+        | TSType::TSBooleanKeyword(_)
+        | TSType::TSIntrinsicKeyword(_)
+        | TSType::TSNeverKeyword(_)
+        | TSType::TSNumberKeyword(_)
+        | TSType::TSObjectKeyword(_)
+        | TSType::TSStringKeyword(_)
+        | TSType::TSSymbolKeyword(_)
+        | TSType::TSUndefinedKeyword(_)
+        | TSType::TSUnknownKeyword(_) => true,
+        TSType::TSFunctionType(function) => {
+            function.this_param.is_none()
+                && reads_as_arrow_parameters(&function.return_type.type_annotation)
+        }
+        _ => false,
     }
 }

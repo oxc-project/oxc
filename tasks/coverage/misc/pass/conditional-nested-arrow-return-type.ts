@@ -17,6 +17,7 @@ const tripleNested = a ? a ? a ? async() : d => d : b : b;
 const nestedInAlternate = a ? a ? async() : d => d : a ? async() : d => d;
 const nestedTwice = a ? a ? (b) : d => d : a ? (b) : d => d;
 const typedArrow = a ? a ? async (): T => async() : d => d : b;
+const literalReturnType = a ? a ? (b) : d => a ? (x): 0 => x : b : b;
 const nestedArrowBodies = a ? a ? async() : d => a ? a ? async() : d => a ? a ? async() : d => 0 : b : b : b;
 const nestedParenthesizedArrowBodies = a ? a ? (b) : d => a ? a ? (b) : d => a ? a ? (b) : d => 0 : b : b : b;
 const alternateChain = a ? a ? (b) : d => d : a ? a ? (b) : d => d : a ? a ? (b) : d => d : b;
