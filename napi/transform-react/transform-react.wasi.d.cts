@@ -81,6 +81,18 @@ export interface SourceMap {
   ignoreList?: Array<number>
 }
 
+export interface CompilationOutcome {
+  /** Start offset of the original function, in UTF-16 code units. */
+  start: number
+  /** End offset of the original function, in UTF-16 code units. */
+  end: number
+  kind: 'compiled' | 'bailout' | 'skipped' | 'optedOut' | 'analyzed'
+  /** Optional reason for the outcome. */
+  reason: string | null
+  /** Memo slots used by a compiled function, including zero. */
+  memoSlots: number | null
+}
+
 /**
  * Configure how TSX and JSX are transformed.
  *
@@ -226,18 +238,6 @@ export interface ReactCompilerMetaTarget {
  *
  * Fields mirror `babel-plugin-react-compiler` and `react-compiler-napi`.
  */
-export interface CompilationOutcome {
-  /** Start offset of the original function, in UTF-16 code units. */
-  start: number
-  /** End offset of the original function, in UTF-16 code units. */
-  end: number
-  kind: 'compiled' | 'bailout' | 'skipped' | 'optedOut' | 'analyzed'
-  /** Optional reason for the outcome. */
-  reason: string | null
-  /** Memo slots used by a compiled function, including zero. */
-  memoSlots: number | null
-}
-
 export interface ReactCompilerOptions {
   /**
    * Which functions the compiler attempts to compile.
