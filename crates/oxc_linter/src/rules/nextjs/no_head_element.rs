@@ -230,8 +230,6 @@ fn test() {
             }",
             None,
             None,
-            // Regression for https://github.com/oxc-project/oxc/issues/30638:
-            // `is_in_app_dir` must match `app` as a whole path segment.
             Some(PathBuf::from("my-app/components/example.jsx")),
         ),
     ];
