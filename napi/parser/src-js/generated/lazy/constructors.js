@@ -12697,7 +12697,7 @@ export class Error {
 
   get severity() {
     const internal = this.#internal;
-    return constructErrorSeverity(internal.pos + 72, internal.ast);
+    return constructErrorSeverity(internal.pos + 80, internal.ast);
   }
 
   get message() {
@@ -12728,6 +12728,11 @@ export class Error {
     return (internal.$codeframe = constructStr(internal.pos + 56, internal.ast));
   }
 
+  get code() {
+    const internal = this.#internal;
+    return constructOptionBoxErrorCode(internal.pos + 72, internal.ast);
+  }
+
   toJSON() {
     return {
       severity: this.severity,
@@ -12735,6 +12740,7 @@ export class Error {
       labels: this.labels,
       helpMessage: this.helpMessage,
       codeframe: this.codeframe,
+      code: this.code,
     };
   }
 
@@ -12744,6 +12750,48 @@ export class Error {
 }
 
 const DebugError = class Error {};
+
+export class ErrorCode {
+  #internal;
+
+  constructor(pos, ast) {
+    if (ast?.token !== TOKEN) constructorError();
+
+    const { nodes } = ast;
+    const cached = nodes.get(pos);
+    if (cached !== void 0) return cached;
+
+    this.#internal = { pos, ast, $scope: void 0, $name: void 0 };
+    nodes.set(pos, this);
+  }
+
+  get scope() {
+    const internal = this.#internal,
+      cached = internal.$scope;
+    if (cached !== void 0) return cached;
+    return (internal.$scope = constructOptionStr(internal.pos, internal.ast));
+  }
+
+  get name() {
+    const internal = this.#internal,
+      cached = internal.$name;
+    if (cached !== void 0) return cached;
+    return (internal.$name = constructOptionStr(internal.pos + 16, internal.ast));
+  }
+
+  toJSON() {
+    return {
+      scope: this.scope,
+      name: this.name,
+    };
+  }
+
+  [inspectSymbol]() {
+    return Object.setPrototypeOf(this.toJSON(), DebugErrorCode.prototype);
+  }
+}
+
+const DebugErrorCode = class ErrorCode {};
 
 function constructErrorSeverity(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -14177,7 +14225,7 @@ function constructOptionNameSpan(pos, ast) {
 function constructVecError(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 80, constructError, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 88, constructError, ast);
 }
 
 function constructError(pos, ast) {
@@ -14192,6 +14240,15 @@ function constructVecErrorLabel(pos, ast) {
 
 function constructErrorLabel(pos, ast) {
   return new ErrorLabel(pos, ast);
+}
+
+function constructBoxErrorCode(pos, ast) {
+  return new ErrorCode(ast.buffer.int32[pos >> 2], ast);
+}
+
+function constructOptionBoxErrorCode(pos, ast) {
+  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  return constructBoxErrorCode(pos, ast);
 }
 
 function constructVecStaticImport(pos, ast) {
