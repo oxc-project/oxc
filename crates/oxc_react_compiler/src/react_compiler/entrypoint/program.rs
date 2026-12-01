@@ -115,7 +115,7 @@ fn try_find_directive_enabling_memoization<'a>(
 }
 
 /// Check if any opt-out directive is present in the given directives.
-fn find_directive_disabling_memoization<'a>(
+pub(crate) fn find_directive_disabling_memoization<'a>(
     mut directives: impl Iterator<Item = &'a str>,
     custom_opt_out_directives: Option<&[String]>,
 ) -> Option<&'a str> {

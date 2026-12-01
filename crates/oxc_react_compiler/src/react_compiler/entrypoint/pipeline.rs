@@ -291,7 +291,7 @@ pub fn compile_fn<'a, const EMIT: bool>(
     }
 
     if env.config.enable_function_outlining {
-        outline_functions(&mut hir, &mut env, &fbt_operands);
+        outline_functions(&mut hir, &mut env, &fbt_operands, &context.opts);
     }
 
     align_method_call_scopes(&mut hir, &mut env);
