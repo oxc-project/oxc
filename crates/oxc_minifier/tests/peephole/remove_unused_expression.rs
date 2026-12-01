@@ -390,7 +390,7 @@ fn test_template_literal_drop_walks_removed_element_refs() {
 // flatten it and the spread reaches the elision branch with `p`'s
 // references still inside; `p` is multi-use so single-use inlining can't
 // paper over the leak. Without the drop walk the stale reads keep `let p`
-// alive and panic the under-prune debug guard.
+// alive and panic the semantic oracle's under-prune check.
 #[test]
 fn test_array_spread_drop_walks_argument_refs() {
     test("([...[function(){}]])", "");
