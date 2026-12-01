@@ -892,7 +892,7 @@ pub enum AssignmentTargetPattern<'a> {
 pub struct ArrayAssignmentTarget<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
-    pub elements: Vec<'a, Option<AssignmentTargetMaybeDefault<'a>>>,
+    pub elements: Vec<'a, ArrayAssignmentTargetElement<'a>>,
     #[estree(append_to = elements)]
     pub rest: Option<Box<'a, AssignmentTargetRest<'a>>>,
 }
@@ -934,6 +934,23 @@ pub struct AssignmentTargetRest<'a> {
     pub span: Span,
     #[estree(rename = "argument")]
     pub target: AssignmentTarget<'a>,
+}
+
+/// Represents an element in an [`ArrayAssignmentTarget`].
+///
+/// Inherits variants from [`AssignmentTargetMaybeDefault`]. See [`ast` module docs] for explanation of inheritance.
+///
+/// [`ast` module docs]: `super`
+#[ast(visit)]
+#[derive(Debug)]
+#[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
+#[generate_derive(ContentEq, ESTree, GetAddress, GetNodeId, GetSpan, GetSpanMut)]
+pub enum ArrayAssignmentTargetElement<'a> {
+    /// `<empty>` in `[a, , b] = arr;`
+    Elision(Box<'a, Elision>) = 65,
+
+    // `AssignmentTargetMaybeDefault` variants added here by `#[ast]` macro
+    INHERIT(AssignmentTargetMaybeDefault<'a>),
 }
 
 /// Assignment Target Maybe Default

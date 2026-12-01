@@ -1139,6 +1139,41 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetRest<'_> {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for ArrayAssignmentTargetElement<'_> {
+    type Cloned = ArrayAssignmentTargetElement<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::Elision(it) => ArrayAssignmentTargetElement::Elision(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
+            Self::AssignmentTargetWithDefault(_)
+            | Self::AssignmentTargetIdentifier(_)
+            | Self::TSAsExpression(_)
+            | Self::TSSatisfiesExpression(_)
+            | Self::TSNonNullExpression(_)
+            | Self::TSTypeAssertion(_)
+            | Self::ComputedMemberExpression(_)
+            | Self::StaticMemberExpression(_)
+            | Self::PrivateFieldExpression(_)
+            | Self::ArrayAssignmentTarget(_)
+            | Self::ObjectAssignmentTarget(_) => {
+                ArrayAssignmentTargetElement::from(CloneIn::clone_in_impl(
+                    self.to_assignment_target_maybe_default(),
+                    with_semantic_ids,
+                    allocator,
+                ))
+            }
+        }
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetMaybeDefault<'_> {
     type Cloned = AssignmentTargetMaybeDefault<'new_alloc>;
 

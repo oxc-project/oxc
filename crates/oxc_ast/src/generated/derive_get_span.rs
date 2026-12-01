@@ -508,6 +508,25 @@ impl GetSpan for AssignmentTargetRest<'_> {
     }
 }
 
+impl GetSpan for ArrayAssignmentTargetElement<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::Elision(it) => GetSpan::span(&**it),
+            Self::AssignmentTargetWithDefault(it) => GetSpan::span(&**it),
+            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
+            Self::TSAsExpression(it) => GetSpan::span(&**it),
+            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
+            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
+            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
+            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
+            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
+            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
+            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
+            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
+        }
+    }
+}
+
 impl GetSpan for AssignmentTargetMaybeDefault<'_> {
     fn span(&self) -> Span {
         match self {

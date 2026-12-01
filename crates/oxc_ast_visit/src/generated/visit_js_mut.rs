@@ -265,6 +265,11 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_element(&mut self, it: &mut ArrayAssignmentTargetElement<'a>) {
+        walk_array_assignment_target_element(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_maybe_default(&mut self, it: &mut AssignmentTargetMaybeDefault<'a>) {
         walk_assignment_target_maybe_default(self, it);
     }
@@ -969,6 +974,14 @@ pub trait VisitJsMut<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_elements(
+        &mut self,
+        it: &mut ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        walk_array_assignment_target_elements(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_properties(
         &mut self,
         it: &mut ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -1587,9 +1600,7 @@ pub mod walk_js_mut {
         let kind = AstType::ArrayAssignmentTarget;
         visitor.enter_node(kind);
         visitor.visit_span(&mut it.span);
-        for el in it.elements.iter_mut().flatten() {
-            visitor.visit_assignment_target_maybe_default(el);
-        }
+        visitor.visit_array_assignment_target_elements(&mut it.elements);
         if let Some(rest) = &mut it.rest {
             visitor.visit_assignment_target_rest(rest);
         }
@@ -1621,6 +1632,19 @@ pub mod walk_js_mut {
         visitor.visit_span(&mut it.span);
         visitor.visit_assignment_target(&mut it.target);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_element<'a, V: VisitJsMut<'a>>(
+        visitor: &mut V,
+        it: &mut ArrayAssignmentTargetElement<'a>,
+    ) {
+        // No `AstType` for this type
+        match it {
+            ArrayAssignmentTargetElement::Elision(it) => visitor.visit_elision(it),
+            match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => visitor
+                .visit_assignment_target_maybe_default(it.to_assignment_target_maybe_default_mut()),
+        }
     }
 
     #[inline]
@@ -3456,6 +3480,16 @@ pub mod walk_js_mut {
                     visitor.visit_expression(el.to_expression_mut());
                 }
             }
+        }
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_elements<'a, V: VisitJsMut<'a>>(
+        visitor: &mut V,
+        it: &mut ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_assignment_target_element(el);
         }
     }
 

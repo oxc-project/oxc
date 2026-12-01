@@ -1060,12 +1060,10 @@ unsafe fn walk_array_assignment_target<'a, Tr: Traverse<'a>>(
     let pop_token = ctx.push_stack(Ancestor::ArrayAssignmentTargetElements(
         ancestor::ArrayAssignmentTargetWithoutElements(node, PhantomData),
     ));
-    for item in (*((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_ELEMENTS)
-        as *mut ArenaVec<Option<AssignmentTargetMaybeDefault>>))
-        .iter_mut()
-        .flatten()
+    for item in &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_ELEMENTS)
+        as *mut ArenaVec<ArrayAssignmentTargetElement>)
     {
-        walk_assignment_target_maybe_default(traverser, item as *mut _, ctx);
+        walk_array_assignment_target_element(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_REST)
         as *mut Option<ArenaBox<AssignmentTargetRest>>)
@@ -1119,6 +1117,33 @@ unsafe fn walk_assignment_target_rest<'a, Tr: Traverse<'a>>(
     );
     ctx.pop_stack(pop_token);
     traverser.exit_assignment_target_rest(&mut *node, ctx);
+}
+
+unsafe fn walk_array_assignment_target_element<'a, Tr: Traverse<'a>>(
+    traverser: &mut Tr,
+    node: *mut ArrayAssignmentTargetElement<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    traverser.enter_array_assignment_target_element(&mut *node, ctx);
+    match &mut *node {
+        ArrayAssignmentTargetElement::Elision(node) => {
+            walk_elision(traverser, (&mut **node) as *mut _, ctx)
+        }
+        ArrayAssignmentTargetElement::AssignmentTargetWithDefault(_)
+        | ArrayAssignmentTargetElement::AssignmentTargetIdentifier(_)
+        | ArrayAssignmentTargetElement::TSAsExpression(_)
+        | ArrayAssignmentTargetElement::TSSatisfiesExpression(_)
+        | ArrayAssignmentTargetElement::TSNonNullExpression(_)
+        | ArrayAssignmentTargetElement::TSTypeAssertion(_)
+        | ArrayAssignmentTargetElement::ArrayAssignmentTarget(_)
+        | ArrayAssignmentTargetElement::ObjectAssignmentTarget(_)
+        | ArrayAssignmentTargetElement::ComputedMemberExpression(_)
+        | ArrayAssignmentTargetElement::StaticMemberExpression(_)
+        | ArrayAssignmentTargetElement::PrivateFieldExpression(_) => {
+            walk_assignment_target_maybe_default(traverser, node as *mut _, ctx)
+        }
+    }
+    traverser.exit_array_assignment_target_element(&mut *node, ctx);
 }
 
 unsafe fn walk_assignment_target_maybe_default<'a, Tr: Traverse<'a>>(

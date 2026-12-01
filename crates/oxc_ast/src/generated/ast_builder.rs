@@ -6707,7 +6707,7 @@ impl<'a> AssignmentTarget<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -6959,7 +6959,7 @@ impl<'a> AssignmentTargetPattern<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -7008,7 +7008,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -7033,7 +7033,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
@@ -7120,6 +7120,290 @@ impl<'a> AssignmentTargetRest<'a> {
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(Self::new(span, target, builder), &builder.allocator())
+    }
+}
+
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Build an [`ArrayAssignmentTargetElement::Elision`].
+    ///
+    /// This node contains an [`Elision`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    #[inline]
+    pub fn new_elision(span: Span, builder: &impl GetAstBuilder<'a>) -> Self {
+        Self::Elision(Elision::boxed(span, builder.builder()))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::AssignmentTargetWithDefault`].
+    ///
+    /// This node contains an [`AssignmentTargetWithDefault`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `binding`
+    /// * `init`
+    #[inline]
+    pub fn new_assignment_target_with_default(
+        span: Span,
+        binding: AssignmentTarget<'a>,
+        init: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentTargetWithDefault(AssignmentTargetWithDefault::boxed(
+            span,
+            binding,
+            init,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::AssignmentTargetIdentifier`].
+    ///
+    /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The name of the identifier being referenced.
+    #[inline]
+    pub fn new_assignment_target_identifier(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentTargetIdentifier(IdentifierReference::boxed(span, name, builder.builder()))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::AssignmentTargetIdentifier`] with `reference_id`.
+    ///
+    /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The name of the identifier being referenced.
+    /// * `reference_id`: Reference ID
+    #[inline]
+    pub fn new_assignment_target_identifier_with_reference_id(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        reference_id: ReferenceId,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentTargetIdentifier(IdentifierReference::boxed_with_reference_id(
+            span,
+            name,
+            reference_id,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSAsExpression`].
+    ///
+    /// This node contains a [`TSAsExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`
+    /// * `type_annotation`
+    #[inline]
+    pub fn new_ts_as_expression(
+        span: Span,
+        expression: Expression<'a>,
+        type_annotation: TSType<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSAsExpression(TSAsExpression::boxed(
+            span,
+            expression,
+            type_annotation,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSSatisfiesExpression`].
+    ///
+    /// This node contains a [`TSSatisfiesExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`: The value expression being constrained.
+    /// * `type_annotation`: The type `expression` must satisfy.
+    #[inline]
+    pub fn new_ts_satisfies_expression(
+        span: Span,
+        expression: Expression<'a>,
+        type_annotation: TSType<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSSatisfiesExpression(TSSatisfiesExpression::boxed(
+            span,
+            expression,
+            type_annotation,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSNonNullExpression`].
+    ///
+    /// This node contains a [`TSNonNullExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`: The expression to assert as neither `null` nor `undefined`, e.g., `x` in `x!`.
+    #[inline]
+    pub fn new_ts_non_null_expression(
+        span: Span,
+        expression: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSNonNullExpression(TSNonNullExpression::boxed(span, expression, builder.builder()))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSTypeAssertion`].
+    ///
+    /// This node contains a [`TSTypeAssertion`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `type_annotation`
+    /// * `expression`
+    #[inline]
+    pub fn new_ts_type_assertion(
+        span: Span,
+        type_annotation: TSType<'a>,
+        expression: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSTypeAssertion(TSTypeAssertion::boxed(
+            span,
+            type_annotation,
+            expression,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::ComputedMemberExpression`].
+    ///
+    /// This node contains a [`ComputedMemberExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `object`
+    /// * `expression`
+    /// * `optional`
+    #[inline]
+    pub fn new_computed_member_expression(
+        span: Span,
+        object: Expression<'a>,
+        expression: Expression<'a>,
+        optional: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ComputedMemberExpression(ComputedMemberExpression::boxed(
+            span,
+            object,
+            expression,
+            optional,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::StaticMemberExpression`].
+    ///
+    /// This node contains a [`StaticMemberExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `object`
+    /// * `property`
+    /// * `optional`
+    #[inline]
+    pub fn new_static_member_expression(
+        span: Span,
+        object: Expression<'a>,
+        property: IdentifierName<'a>,
+        optional: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::StaticMemberExpression(StaticMemberExpression::boxed(
+            span,
+            object,
+            property,
+            optional,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::PrivateFieldExpression`].
+    ///
+    /// This node contains a [`PrivateFieldExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `object`
+    /// * `field`
+    /// * `optional`
+    #[inline]
+    pub fn new_private_field_expression(
+        span: Span,
+        object: Expression<'a>,
+        field: PrivateIdentifier<'a>,
+        optional: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::PrivateFieldExpression(PrivateFieldExpression::boxed(
+            span,
+            object,
+            field,
+            optional,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::ArrayAssignmentTarget`].
+    ///
+    /// This node contains an [`ArrayAssignmentTarget`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `elements`
+    /// * `rest`
+    #[inline]
+    pub fn new_array_assignment_target(
+        span: Span,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
+        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
+            span,
+            elements,
+            rest,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::ObjectAssignmentTarget`].
+    ///
+    /// This node contains an [`ObjectAssignmentTarget`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `properties`
+    /// * `rest`
+    #[inline]
+    pub fn new_object_assignment_target(
+        span: Span,
+        properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
+        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
+            span,
+            properties,
+            rest,
+            builder.builder(),
+        ))
     }
 }
 
@@ -7360,7 +7644,7 @@ impl<'a> AssignmentTargetMaybeDefault<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -11819,7 +12103,7 @@ impl<'a> ForStatementLeft<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {

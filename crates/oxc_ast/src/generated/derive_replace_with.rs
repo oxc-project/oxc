@@ -92,6 +92,8 @@ impl<'a> ReplaceWith<'a> for ObjectAssignmentTarget<'a> {}
 
 impl<'a> ReplaceWith<'a> for AssignmentTargetRest<'a> {}
 
+impl<'a> ReplaceWith<'a> for ArrayAssignmentTargetElement<'a> {}
+
 impl<'a> ReplaceWith<'a> for AssignmentTargetMaybeDefault<'a> {}
 
 impl<'a> ReplaceWith<'a> for AssignmentTargetWithDefault<'a> {}

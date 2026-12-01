@@ -309,6 +309,9 @@ const _: () = {
     assert!(offset_of!(AssignmentTargetRest, node_id) == 8);
     assert!(offset_of!(AssignmentTargetRest, target) == 16);
 
+    assert!(size_of::<ArrayAssignmentTargetElement>() == 16);
+    assert!(align_of::<ArrayAssignmentTargetElement>() == 8);
+
     assert!(size_of::<AssignmentTargetMaybeDefault>() == 16);
     assert!(align_of::<AssignmentTargetMaybeDefault>() == 8);
 
@@ -2151,6 +2154,9 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(AssignmentTargetRest, span) == 0);
     assert!(offset_of!(AssignmentTargetRest, node_id) == 8);
     assert!(offset_of!(AssignmentTargetRest, target) == 12);
+
+    assert!(size_of::<ArrayAssignmentTargetElement>() == 8);
+    assert!(align_of::<ArrayAssignmentTargetElement>() == 4);
 
     assert!(size_of::<AssignmentTargetMaybeDefault>() == 8);
     assert!(align_of::<AssignmentTargetMaybeDefault>() == 4);

@@ -2127,7 +2127,7 @@ export class ArrayAssignmentTarget {
     const internal = this.#internal,
       cached = internal.$elements;
     if (cached !== void 0) return cached;
-    return (internal.$elements = constructVecOptionAssignmentTargetMaybeDefault(
+    return (internal.$elements = constructVecArrayAssignmentTargetElement(
       internal.pos + 16,
       internal.ast,
     ));
@@ -2245,6 +2245,39 @@ export class AssignmentTargetRest {
 }
 
 const DebugAssignmentTargetRest = class AssignmentTargetRest {};
+
+function constructArrayAssignmentTargetElement(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxIdentifierReference(pos + 8, ast);
+    case 1:
+      return constructBoxTSAsExpression(pos + 8, ast);
+    case 2:
+      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+    case 3:
+      return constructBoxTSNonNullExpression(pos + 8, ast);
+    case 4:
+      return constructBoxTSTypeAssertion(pos + 8, ast);
+    case 8:
+      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+    case 9:
+      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+    case 16:
+      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+    case 48:
+      return constructBoxComputedMemberExpression(pos + 8, ast);
+    case 49:
+      return constructBoxStaticMemberExpression(pos + 8, ast);
+    case 50:
+      return constructBoxPrivateFieldExpression(pos + 8, ast);
+    case 65:
+      return constructBoxElision(pos + 8, ast);
+    default:
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
+      );
+  }
+}
 
 function constructAssignmentTargetMaybeDefault(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -13378,19 +13411,14 @@ function constructBoxObjectAssignmentTarget(pos, ast) {
   return new ObjectAssignmentTarget(ast.buffer.int32[pos >> 2], ast);
 }
 
-function constructOptionAssignmentTargetMaybeDefault(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
-  return constructAssignmentTargetMaybeDefault(pos, ast);
-}
-
-function constructVecOptionAssignmentTargetMaybeDefault(pos, ast) {
+function constructVecArrayAssignmentTargetElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   return new NodeArray(
     int32[pos32],
     int32[pos32 + 2],
     16,
-    constructOptionAssignmentTargetMaybeDefault,
+    constructArrayAssignmentTargetElement,
     ast,
   );
 }

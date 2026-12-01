@@ -246,6 +246,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
+        walk_array_assignment_target_element(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_maybe_default(&mut self, it: &AssignmentTargetMaybeDefault<'a>) {
         walk_assignment_target_maybe_default(self, it);
     }
@@ -1270,6 +1275,14 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_elements(
+        &mut self,
+        it: &ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        walk_array_assignment_target_elements(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_properties(
         &mut self,
         it: &ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -1882,9 +1895,7 @@ pub mod walk {
         let kind = AstKind::ArrayAssignmentTarget(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        for el in it.elements.iter().flatten() {
-            visitor.visit_assignment_target_maybe_default(el);
-        }
+        visitor.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
             visitor.visit_assignment_target_rest(rest);
         }
@@ -1916,6 +1927,19 @@ pub mod walk {
         visitor.visit_span(&it.span);
         visitor.visit_assignment_target(&it.target);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_element<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArrayAssignmentTargetElement<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            ArrayAssignmentTargetElement::Elision(it) => visitor.visit_elision(it),
+            match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => visitor
+                .visit_assignment_target_maybe_default(it.to_assignment_target_maybe_default()),
+        }
     }
 
     #[inline]
@@ -4401,6 +4425,16 @@ pub mod walk {
                     visitor.visit_expression(el.to_expression());
                 }
             }
+        }
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_elements<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_assignment_target_element(el);
         }
     }
 

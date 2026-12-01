@@ -2185,6 +2185,32 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetRes
     }
 }
 
+impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArrayAssignmentTargetElement<'a>> {
+    #[inline]
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        let parent = self.parent;
+        match self.inner {
+            ArrayAssignmentTargetElement::Elision(inner) => {
+                AstNode::<Elision> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+            it @ match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => {
+                let inner = it.to_assignment_target_maybe_default();
+                AstNode::<AssignmentTargetMaybeDefault> {
+                    inner,
+                    parent,
+                    following_span_start: self.following_span_start,
+                }
+                .fmt(f);
+            }
+        }
+    }
+}
+
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, AssignmentTargetMaybeDefault<'a>> {
     #[inline]
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {

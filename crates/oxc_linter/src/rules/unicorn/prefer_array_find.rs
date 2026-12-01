@@ -181,7 +181,7 @@ impl Rule for PreferArrayFind {
                                     &assignment_expr.left
                                 {
                                     if target.elements.len() == 1
-                                        && target.elements[0].is_some()
+                                        && !target.elements[0].is_elision()
                                         && target.rest.is_none()
                                     {
                                         destructuring_nodes.push(reference);
@@ -216,7 +216,7 @@ impl Rule for PreferArrayFind {
                 if let AssignmentTarget::ArrayAssignmentTarget(array_assignment_target) =
                     &assignment_expr.left
                     && array_assignment_target.elements.len() == 1
-                    && array_assignment_target.elements[0].is_some()
+                    && !array_assignment_target.elements[0].is_elision()
                     && array_assignment_target.rest.is_none()
                     && let Expression::CallExpression(array_filter) = &assignment_expr.right
                     && is_filter_call(array_filter)
