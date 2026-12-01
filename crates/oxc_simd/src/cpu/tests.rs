@@ -531,7 +531,7 @@ fn add_if_zero(x: u32, y: u32, cpu: impl Cpu) -> u32 {
     }
 }
 
-/// An `unsafe` function isn't wrapped, so it has `#[target_feature]`, as well as being unsafe.
+/// An `unsafe` function's wrapper is unsafe too, so calling it needs an `unsafe` block.
 #[cpu_version(Avx2)]
 #[inline]
 unsafe fn halve_avx2(x: u32, _cpu: Avx2) -> u32 {
