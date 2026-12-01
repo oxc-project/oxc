@@ -3,18 +3,50 @@ commit: a6c5ca39
 parser_babel Summary:
 AST Parsed     : 2369/2370 (99.96%)
 Positive Passed: 2348/2370 (99.07%)
-Negative Passed: 1932/1949 (99.13%)
+Negative Passed: 1916/1949 (98.31%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/class/invalid-declare-name-eval-arguments/input.ts
 
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-async-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-block-body-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-binding-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-in-params-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-async-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-nested/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-nested-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-followed-by-colon/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-strict-binding-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-use-strict-non-simple-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-strict-binding-error-recovery-false/input.ts
+
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-async-rest/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-optional/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-use-strict-non-simple-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-var-redeclaration-async-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-var-redeclaration-error-recovery-false/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-yield-in-params-error-recovery-false/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/decorators/type-arguments-invalid/input.ts
 
@@ -15581,52 +15613,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  3 │ // Not followed by `:`: the error is discarded when parsing again
    ╰────
 
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-async-error-recovery-false/input.ts:1:33]
- 1 │ a ? b ? async(x, x) : c => d : e;
-   ·   ┬                             ┬
-   ·   │                             ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-block-body-error-recovery-false/input.ts:1:34]
- 1 │ a ? b ? async(x, x) : c => {} : e;
-   ·   ┬                              ┬
-   ·   │                              ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-argument-clash-error-recovery-false/input.ts:1:28]
- 1 │ a ? b ? (x, x) : c => d : e;
-   ·   ┬                        ┬
-   ·   │                        ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Cannot use `await` as an identifier in an async context
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-binding-error-recovery-false/input.ts:1:15]
- 1 │ a ? b ? async(await) : c => d : e;
-   ·               ─────
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-binding-error-recovery-false/input.ts:1:34]
- 1 │ a ? b ? async(await) : c => d : e;
-   ·   ┬                              ┬
-   ·   │                              ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-await-in-params-error-recovery-false/input.ts:1:57]
- 1 │ async function f() { a ? b ? (x = await y) : c => d : e }
-   ·                        ┬                                ┬
-   ·                        │                                ╰── `:` expected
-   ·                        ╰── Conditional starts here
-   ╰────
-
   × Expected `,` or `)` but found `Identifier`
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-deeply-nested-error/input.ts:3:128]
  2 │ // exponential time.
@@ -15645,45 +15631,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
     ·                     ╰── `x` has already been declared here
     ╰────
 
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-async-error-recovery-false/input.ts:1:35]
- 1 │ a ? b ? async<T>(x, x): U => d : e;
-   ·   ┬                               ┬
-   ·   │                               ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
   × Identifier `x` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-error-recovery-false/input.ts:1:9]
  1 │ a ? <T>(x, x): U => d : e;
    ·         ┬  ┬
    ·         │  ╰── It can not be redeclared here
    ·         ╰── `x` has already been declared here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-nested/input.ts:1:30]
- 1 │ a ? b ? <T>(x, x): U => d : e;
-   ·   ┬                          ┬
-   ·   │                          ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-argument-clash-nested-error-recovery-false/input.ts:1:30]
- 1 │ a ? b ? <T>(x, x): U => d : e;
-   ·   ┬                          ┬
-   ·   │                          ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-followed-by-colon/input.ts:2:28]
- 1 │ // Followed by `:`: this is an arrow function with a return type
- 2 │ a ? b ? <T>(c) : d => e : f;
-   ·   ┬                        ┬
-   ·   │                        ╰── `:` expected
-   ·   ╰── Conditional starts here
    ╰────
 
   × Identifier `x` has already been declared
@@ -15736,28 +15689,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ // Not followed by `:`: the error is discarded when parsing again
    ╰────
 
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-kept-errors-nested/input.ts:1:43]
+  × Identifier `y` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-kept-errors-nested/input.ts:1:28]
  1 │ a ? b ? <T>(x): U => { let y; let y; } : e;
-   ·   ┬                                       ┬
-   ·   │                                       ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-strict-binding-error-recovery-false/input.ts:1:30]
- 1 │ a ? b ? <T>(eval): U => d : e;
-   ·   ┬                          ┬
-   ·   │                          ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-generic-use-strict-non-simple-error-recovery-false/input.ts:1:52]
- 1 │ a ? b ? async<T>(x = 1): U => { "use strict"; } : e;
-   ·   ┬                                                ┬
-   ·   │                                                ╰── `:` expected
-   ·   ╰── Conditional starts here
+   ·                            ┬      ┬
+   ·                            │      ╰── It can not be redeclared here
+   ·                            ╰── `y` has already been declared here
    ╰────
 
   × Identifier `x` has already been declared
@@ -15798,14 +15735,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   note: Modules are always strict mode code
 
   × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-strict-binding-error-recovery-false/input.ts:1:33]
- 1 │ a ? b ? async(eval) : c => d : e;
-   ·   ┬                             ┬
-   ·   │                             ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-unambiguous-not-followed-by-colon/input.ts:3:19]
  2 │ // if it is not followed by `:`, like in TypeScript.
  3 │ a ? (b: B): c => d;
@@ -15821,38 +15750,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·      ───────
    ╰────
   help: Arrow function does not bind `this` and inherits `this` from the outer scope
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-use-strict-non-simple-error-recovery-false/input.ts:1:45]
- 1 │ a ? b ? (x = 1) : c => { "use strict"; } : e;
-   ·   ┬                                         ┬
-   ·   │                                         ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-var-redeclaration-async-error-recovery-false/input.ts:1:39]
- 1 │ a ? b ? async(x) : c => { let x; } : e;
-   ·   ┬                                   ┬
-   ·   │                                   ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `;`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-var-redeclaration-error-recovery-false/input.ts:1:34]
- 1 │ a ? b ? (x) : c => { let x; } : e;
-   ·   ┬                              ┬
-   ·   │                              ╰── `:` expected
-   ·   ╰── Conditional starts here
-   ╰────
-
-  × Expected `:` but found `}`
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-yield-in-params-error-recovery-false/input.ts:1:50]
- 1 │ function* g() { a ? b ? (x = yield) : c => d : e }
-   ·                   ┬                              ┬
-   ·                   │                              ╰── `:` expected
-   ·                   ╰── Conditional starts here
-   ╰────
 
   × Unexpected token
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/const/invalid-initializer-ambient-context/input.ts:2:35]

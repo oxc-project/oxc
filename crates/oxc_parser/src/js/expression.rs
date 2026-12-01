@@ -1681,11 +1681,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         question_span: Span,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
-        let consequent = self.context_add(Context::In, |p| {
-            p.parse_assignment_expression_or_higher_impl(
-                /* allow_return_type_in_arrow_function */ false,
-            )
-        });
+        let consequent = if self.is_ts && allow_return_type_in_arrow_function {
+            self.parse_ts_conditional_consequent()
+        } else {
+            self.parse_conditional_consequent()
+        };
         self.expect_conditional_alternative(question_span);
         let alternate =
             self.parse_assignment_expression_or_higher_impl(allow_return_type_in_arrow_function);
@@ -1696,6 +1696,50 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             alternate,
             self,
         )
+    }
+
+    fn parse_conditional_consequent(&mut self) -> Expression<'a> {
+        self.context_add(Context::In, |p| {
+            p.parse_assignment_expression_or_higher_impl(
+                /* allow_return_type_in_arrow_function */ false,
+            )
+        })
+    }
+
+    /// Parse the consequent of a TypeScript conditional expression that is not itself in
+    /// a consequent.
+    ///
+    /// An arrow function in the consequent takes a return type if a `:` follows it, but that
+    /// `:` may belong to an enclosing conditional expression in the consequent.
+    /// `a ? b ? (c) : d => d : e` is `a ? (b ? (c) : (d => d)) : e`, but `(c): d => d` leaves
+    /// `b ? …` with the `:` of `a ? …`. If no `:` follows the consequent, or it fails to
+    /// parse, parse it again with the last such arrow function as a parenthesized expression
+    /// or a call.
+    #[inline(never)]
+    fn parse_ts_conditional_consequent(&mut self) -> Expression<'a> {
+        let start = self.cur_start();
+        let checkpoint = self.checkpoint();
+        let had_module_syntax = self.module_record_builder.has_module_syntax();
+        let deferred_script_errors_len = self.deferred_script_errors.len();
+        let base = self.state.colon_return_type_arrows.len();
+        loop {
+            let consequent = self.parse_conditional_consequent();
+            let last_arrow = self.state.colon_return_type_arrows[base..].iter().max().copied();
+            self.state.colon_return_type_arrows.truncate(base);
+            let Some(last_arrow) = last_arrow else { return consequent };
+            if self.at(Kind::Colon) && self.fatal_error.is_none() {
+                return consequent;
+            }
+            // Discard what `rewind` does not restore.
+            self.state.cover_initialized_name.retain(|&key, _| key < start);
+            self.state.trailing_commas.retain(|&key, _| key < start);
+            self.deferred_script_errors.truncate(deferred_script_errors_len);
+            if !had_module_syntax {
+                self.module_record_builder.unset_module_syntax();
+            }
+            self.rewind(checkpoint);
+            self.state.not_parenthesized_arrow.insert(last_arrow);
+        }
     }
 
     /// `AssignmentExpression`[In, Yield, Await] :
@@ -1765,7 +1809,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             // [+Yield] YieldExpression
             if self.is_yield_expression() {
-                return self.parse_yield_expression();
+                return self.parse_yield_expression(allow_return_type_in_arrow_function);
             }
             'parse_lhs: {
                 // `() => {}`, `(x) => {}`, `async x => {}`, `<T>(x) => {}`

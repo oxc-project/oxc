@@ -566,7 +566,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// yield
     /// yield [no `LineTerminator` here] `AssignmentExpression`
     /// yield [no `LineTerminator` here] * `AssignmentExpression`
-    pub(crate) fn parse_yield_expression(&mut self) -> Expression<'a> {
+    pub(crate) fn parse_yield_expression(
+        &mut self,
+        allow_return_type_in_arrow_function: bool,
+    ) -> Expression<'a> {
         let start = self.cur_start();
         self.bump_any(); // advance `yield`
 
@@ -592,7 +595,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
             if !not_assignment_expr || delegate {
                 self.ctx = self.ctx.union_yield_if(true);
-                argument = Some(self.parse_assignment_expression_or_higher());
+                argument = Some(self.parse_assignment_expression_or_higher_impl(
+                    allow_return_type_in_arrow_function,
+                ));
                 self.ctx = self.ctx.and_yield(has_yield);
             }
         }

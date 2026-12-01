@@ -505,6 +505,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if !self.at(Kind::Colon) {
                 break 'reject;
             }
+            self.state.colon_return_type_arrows.push(cover.start);
             let params = self.cover_elements_to_parameters(cover, params_span);
             return Some(Expression::new_arrow_function_expression(
                 self.end_span(cover.start),
@@ -863,6 +864,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.rewind(checkpoint);
                 return None;
             }
+            self.state.colon_return_type_arrows.push(pos);
         }
 
         Some(body)
