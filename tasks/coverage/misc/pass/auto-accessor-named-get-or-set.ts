@@ -8,3 +8,7 @@ class D { accessor set
  #m() {} }
 class E { accessor get
  "m"() {} }
+abstract class F { abstract accessor get
+ abstract m<T>(value: T): T }
+class G { accessor set
+ [index: number]: string }
