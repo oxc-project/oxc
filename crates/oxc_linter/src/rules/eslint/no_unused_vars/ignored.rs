@@ -3,8 +3,9 @@ use lazy_regex::Regex;
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, BindingPattern, ClassElement, ObjectAssignmentTarget,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, AssignmentTarget,
+        AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern, ClassElement,
+        ObjectAssignmentTarget,
     },
 };
 
@@ -371,7 +372,11 @@ impl NoUnusedVars {
         arr: &ArrayAssignmentTarget<'a>,
     ) -> FoundStatus {
         // check each element in the array spread assignment
-        for el in arr.elements.iter().flatten() {
+        for el in arr
+            .elements
+            .iter()
+            .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+        {
             let status = self.search_assignment_maybe_default(target, el);
 
             // if we found the target symbol and it's not nested in some

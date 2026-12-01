@@ -556,6 +556,15 @@ impl<'a> Dummy<'a> for AssignmentTargetRest<'a> {
     }
 }
 
+impl<'a> Dummy<'a> for ArrayAssignmentTargetElement<'a> {
+    /// Create a dummy [`ArrayAssignmentTargetElement`].
+    ///
+    /// Has cost of making 1 allocation (16 bytes).
+    fn dummy(allocator: &'a Allocator) -> Self {
+        Self::Elision(Dummy::dummy(allocator))
+    }
+}
+
 impl<'a> Dummy<'a> for AssignmentTargetMaybeDefault<'a> {
     /// Create a dummy [`AssignmentTargetMaybeDefault`].
     ///

@@ -504,9 +504,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_array_assignment_target(&mut self, it: &ArrayAssignmentTarget<'a>) {
-        for el in it.elements.iter().flatten() {
-            self.visit_assignment_target_maybe_default(el);
-        }
+        self.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
             self.visit_assignment_target_rest(rest);
         }
@@ -523,6 +521,42 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_assignment_target_rest(&mut self, it: &AssignmentTargetRest<'a>) {
         self.visit_assignment_target(&it.target);
+    }
+
+    fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
+        match it {
+            ArrayAssignmentTargetElement::AssignmentTargetWithDefault(it) => {
+                self.visit_assignment_target_with_default(it)
+            }
+            ArrayAssignmentTargetElement::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ArrayAssignmentTargetElement::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(it)
+            }
+            ArrayAssignmentTargetElement::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(it)
+            }
+            ArrayAssignmentTargetElement::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ArrayAssignmentTargetElement::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(it)
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(it)
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(it)
+            }
+            ArrayAssignmentTargetElement::ArrayAssignmentTarget(it) => {
+                self.visit_array_assignment_target(it)
+            }
+            ArrayAssignmentTargetElement::ObjectAssignmentTarget(it) => {
+                self.visit_object_assignment_target(it)
+            }
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `Elision`
+                // `AssignmentTargetIdentifier`
+            }
+        }
     }
 
     fn visit_assignment_target_maybe_default(&mut self, it: &AssignmentTargetMaybeDefault<'a>) {

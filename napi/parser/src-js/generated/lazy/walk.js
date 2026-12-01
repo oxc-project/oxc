@@ -1255,7 +1255,7 @@ function walkArrayAssignmentTarget(pos, ast, visitors) {
     if (enter !== null) enter(node);
   }
 
-  walkVecOptionAssignmentTargetMaybeDefault(pos + 16, ast, visitors);
+  walkVecArrayAssignmentTargetElement(pos + 16, ast, visitors);
   walkOptionBoxAssignmentTargetRest(pos + 40, ast, visitors);
 
   if (exit !== null) exit(node);
@@ -1292,6 +1292,51 @@ function walkAssignmentTargetRest(pos, ast, visitors) {
   walkAssignmentTarget(pos + 16, ast, visitors);
 
   if (exit !== null) exit(node);
+}
+
+function walkArrayAssignmentTargetElement(pos, ast, visitors) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      walkBoxIdentifierReference(pos + 8, ast, visitors);
+      return;
+    case 1:
+      walkBoxTSAsExpression(pos + 8, ast, visitors);
+      return;
+    case 2:
+      walkBoxTSSatisfiesExpression(pos + 8, ast, visitors);
+      return;
+    case 3:
+      walkBoxTSNonNullExpression(pos + 8, ast, visitors);
+      return;
+    case 4:
+      walkBoxTSTypeAssertion(pos + 8, ast, visitors);
+      return;
+    case 8:
+      walkBoxArrayAssignmentTarget(pos + 8, ast, visitors);
+      return;
+    case 9:
+      walkBoxObjectAssignmentTarget(pos + 8, ast, visitors);
+      return;
+    case 16:
+      walkBoxAssignmentTargetWithDefault(pos + 8, ast, visitors);
+      return;
+    case 48:
+      walkBoxComputedMemberExpression(pos + 8, ast, visitors);
+      return;
+    case 49:
+      walkBoxStaticMemberExpression(pos + 8, ast, visitors);
+      return;
+    case 50:
+      walkBoxPrivateFieldExpression(pos + 8, ast, visitors);
+      return;
+    case 65:
+      walkBoxElision(pos + 8, ast, visitors);
+      return;
+    default:
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
+      );
+  }
 }
 
 function walkAssignmentTargetMaybeDefault(pos, ast, visitors) {
@@ -5347,17 +5392,13 @@ function walkBoxObjectAssignmentTarget(pos, ast, visitors) {
   return walkObjectAssignmentTarget(ast.buffer.int32[pos >> 2], ast, visitors);
 }
 
-function walkOptionAssignmentTargetMaybeDefault(pos, ast, visitors) {
-  if (!(ast.buffer[pos] === 255)) walkAssignmentTargetMaybeDefault(pos, ast, visitors);
-}
-
-function walkVecOptionAssignmentTargetMaybeDefault(pos, ast, visitors) {
+function walkVecArrayAssignmentTargetElement(pos, ast, visitors) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   pos = int32[pos32];
   const endPos = pos + int32[pos32 + 2] * 16;
   while (pos < endPos) {
-    walkOptionAssignmentTargetMaybeDefault(pos, ast, visitors);
+    walkArrayAssignmentTargetElement(pos, ast, visitors);
     pos += 16;
   }
 }

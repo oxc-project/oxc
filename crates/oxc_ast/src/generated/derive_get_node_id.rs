@@ -295,6 +295,13 @@ impl GetNodeId for AssignmentTargetRest<'_> {
     }
 }
 
+impl GetNodeId for ArrayAssignmentTargetElement<'_> {
+    #[inline]
+    fn node_id(&self) -> NodeId {
+        self.node_id()
+    }
+}
+
 impl GetNodeId for AssignmentTargetMaybeDefault<'_> {
     #[inline]
     fn node_id(&self) -> NodeId {

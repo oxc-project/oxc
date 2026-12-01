@@ -456,6 +456,15 @@ impl ArrayExpressionElement<'_> {
     }
 }
 
+impl ArrayAssignmentTargetElement<'_> {
+    /// Returns `true` if this array assignment target element is an [elision](Elision).
+    /// e.g. the second element in `[a, , b] = arr;`.
+    #[inline]
+    pub fn is_elision(&self) -> bool {
+        matches!(self, Self::Elision(_))
+    }
+}
+
 impl<'a> From<Argument<'a>> for ArrayExpressionElement<'a> {
     fn from(argument: Argument<'a>) -> Self {
         match argument {

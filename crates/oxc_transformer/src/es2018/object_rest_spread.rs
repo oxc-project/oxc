@@ -371,12 +371,16 @@ impl<'a> ObjectRestSpread<'a> {
                     })
             }
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                t.elements.iter().flatten().any(|e| match e {
-                    AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
-                        Self::has_nested_target_rest(&t.binding)
-                    }
-                    _ => Self::has_nested_target_rest(e.to_assignment_target()),
-                }) || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
+                t.elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                    .any(|e| match e {
+                        AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
+                            Self::has_nested_target_rest(&t.binding)
+                        }
+                        _ => Self::has_nested_target_rest(e.to_assignment_target()),
+                    })
+                    || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
             }
             _ => false,
         }
@@ -468,7 +472,9 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         match pat {
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                for e in t.elements.iter_mut().flatten() {
+                for e in t.elements.iter_mut().filter_map(
+                    ArrayAssignmentTargetElement::as_assignment_target_maybe_default_mut,
+                ) {
                     Self::recursive_walk_assignment_target_maybe_default(e, decls, exprs, ctx);
                 }
                 if let Some(rest) = &mut t.rest {

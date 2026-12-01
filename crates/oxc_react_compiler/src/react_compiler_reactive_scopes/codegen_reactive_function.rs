@@ -2744,15 +2744,17 @@ fn ox_binding_pattern_to_assignment_target<'a>(
         oxc::BindingPattern::ArrayPattern(arr) => {
             let arr = arr.unbox();
             let span = arr.span;
-            let mut elements: oxc_allocator::Vec<
-                'a,
-                Option<oxc::AssignmentTargetMaybeDefault<'a>>,
-            > = oxc_allocator::ArenaVec::new_in(&cx.ast);
+            let mut elements: oxc_allocator::Vec<'a, oxc::ArrayAssignmentTargetElement<'a>> =
+                oxc_allocator::ArenaVec::new_in(&cx.ast);
             for element in arr.elements {
-                match element {
-                    Some(bp) => elements.push(Some(ox_binding_pattern_to_maybe_default(cx, bp)?)),
-                    None => elements.push(None),
-                }
+                elements.push(match element {
+                    Some(bp) => oxc::ArrayAssignmentTargetElement::from(
+                        ox_binding_pattern_to_maybe_default(cx, bp)?,
+                    ),
+                    None => {
+                        oxc::ArrayAssignmentTargetElement::new_elision(Span::default(), &cx.ast)
+                    }
+                });
             }
             let rest = ox_binding_rest_to_assignment_rest(cx, arr.rest)?;
             Ok(oxc::AssignmentTarget::new_array_assignment_target(span, elements, rest, &cx.ast))

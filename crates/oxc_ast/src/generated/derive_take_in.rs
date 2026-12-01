@@ -94,6 +94,8 @@ impl<'a> TakeIn<'a> for ObjectAssignmentTarget<'a> {}
 
 impl<'a> TakeIn<'a> for AssignmentTargetRest<'a> {}
 
+impl<'a> TakeIn<'a> for ArrayAssignmentTargetElement<'a> {}
+
 impl<'a> TakeIn<'a> for AssignmentTargetMaybeDefault<'a> {}
 
 impl<'a> TakeIn<'a> for AssignmentTargetWithDefault<'a> {}

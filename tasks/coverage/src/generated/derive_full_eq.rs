@@ -717,6 +717,42 @@ impl FullEq for AssignmentTargetRest<'_> {
     }
 }
 
+impl FullEq for ArrayAssignmentTargetElement<'_> {
+    fn full_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => FullEq::full_eq(a, b),
+            (Self::AssignmentTargetWithDefault(a), Self::AssignmentTargetWithDefault(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::AssignmentTargetIdentifier(a), Self::AssignmentTargetIdentifier(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::TSAsExpression(a), Self::TSAsExpression(b)) => FullEq::full_eq(a, b),
+            (Self::TSSatisfiesExpression(a), Self::TSSatisfiesExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::TSNonNullExpression(a), Self::TSNonNullExpression(b)) => FullEq::full_eq(a, b),
+            (Self::TSTypeAssertion(a), Self::TSTypeAssertion(b)) => FullEq::full_eq(a, b),
+            (Self::ComputedMemberExpression(a), Self::ComputedMemberExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::StaticMemberExpression(a), Self::StaticMemberExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::PrivateFieldExpression(a), Self::PrivateFieldExpression(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::ArrayAssignmentTarget(a), Self::ArrayAssignmentTarget(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            (Self::ObjectAssignmentTarget(a), Self::ObjectAssignmentTarget(b)) => {
+                FullEq::full_eq(a, b)
+            }
+            _ => false,
+        }
+    }
+}
+
 impl FullEq for AssignmentTargetMaybeDefault<'_> {
     fn full_eq(&self, other: &Self) -> bool {
         match (self, other) {

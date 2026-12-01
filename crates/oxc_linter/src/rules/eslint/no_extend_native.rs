@@ -196,9 +196,10 @@ fn get_property_assignment<'a>(
                 return Some(parent);
             }
             AstKind::ArrayAssignmentTarget(assign_target)
-                if assign_target.elements.iter().any(|e| {
-                    e.as_ref().is_some_and(|e| e.span().contains_inclusive(node.span()))
-                }) =>
+                if assign_target
+                    .elements
+                    .iter()
+                    .any(|e| !e.is_elision() && e.span().contains_inclusive(node.span())) =>
             {
                 return Some(parent);
             }

@@ -2171,7 +2171,7 @@ fn lower_assignment_target<'a>(
                 }
                 if !found {
                     for elem in &pattern.elements {
-                        match elem {
+                        match elem.as_assignment_target_maybe_default() {
                             Some(maybe) => {
                                 if !assignment_target_is_local_identifier(builder, maybe)? {
                                     found = true;
@@ -2191,7 +2191,7 @@ fn lower_assignment_target<'a>(
             };
 
             for element in &pattern.elements {
-                match element {
+                match element.as_assignment_target_maybe_default() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -2219,7 +2219,9 @@ fn lower_assignment_target<'a>(
                                     items.push(ArrayPatternElement::Place(temp));
                                     followups.push((
                                         temp,
-                                        FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                        FollowupTarget::MaybeDefault(
+                                            element.to_assignment_target_maybe_default(),
+                                        ),
                                     ));
                                 }
                                 None => {
@@ -2232,7 +2234,9 @@ fn lower_assignment_target<'a>(
                             items.push(ArrayPatternElement::Place(temp));
                             followups.push((
                                 temp,
-                                FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                FollowupTarget::MaybeDefault(
+                                    element.to_assignment_target_maybe_default(),
+                                ),
                             ));
                         }
                     }

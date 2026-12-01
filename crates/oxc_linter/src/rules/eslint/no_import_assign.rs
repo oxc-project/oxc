@@ -1,6 +1,9 @@
 use oxc_ast::{
     AstKind,
-    ast::{AssignmentTarget, AssignmentTargetMaybeDefault, Expression, ImportDeclarationSpecifier},
+    ast::{
+        ArrayAssignmentTargetElement, AssignmentTarget, AssignmentTargetMaybeDefault, Expression,
+        ImportDeclarationSpecifier,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -230,13 +233,11 @@ fn is_assignment_condition_met(
         AstKind::ForInStatement(for_in) => for_in.left.span() == parent_node_span,
         AstKind::ForOfStatement(for_of) => for_of.left.span() == parent_node_span,
         AstKind::ArrayAssignmentTarget(array_target) => {
-            array_target.elements.iter().any(|el| match el.as_ref() {
-                Some(AssignmentTargetMaybeDefault::StaticMemberExpression(expr)) if is_static => {
+            array_target.elements.iter().any(|el| match el {
+                ArrayAssignmentTargetElement::StaticMemberExpression(expr) if is_static => {
                     expr.span == parent_node_span
                 }
-                Some(AssignmentTargetMaybeDefault::ComputedMemberExpression(expr))
-                    if !is_static =>
-                {
+                ArrayAssignmentTargetElement::ComputedMemberExpression(expr) if !is_static => {
                     expr.span == parent_node_span
                 }
                 _ => false,

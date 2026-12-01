@@ -114,7 +114,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                 match_expression!(ArrayExpressionElement) => {
                     let expr = elem.into_expression();
                     let target = AssignmentTargetMaybeDefault::cover(expr, p);
-                    elements.push(Some(target));
+                    elements.push(ArrayAssignmentTargetElement::from(target));
                 }
                 ArrayExpressionElement::SpreadElement(elem) => {
                     if i == len - 1 {
@@ -144,7 +144,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         return p.fatal_error(error);
                     }
                 }
-                ArrayExpressionElement::Elision(_) => elements.push(None),
+                ArrayExpressionElement::Elision(elision) => {
+                    elements.push(ArrayAssignmentTargetElement::Elision(elision));
+                }
             }
         }
 
@@ -433,7 +435,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             AssignmentTarget::ArrayAssignmentTarget(array)
                 if !self.is_cover_parenthesized(array.span.start) =>
             {
-                for element in array.elements.iter().flatten() {
+                for element in array
+                    .elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                {
                     self.check_cover_binding_target_maybe_default(element)?;
                 }
                 match &array.rest {
@@ -628,9 +634,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let ArrayAssignmentTarget { span, elements, rest, .. } = array.unbox();
                 let mut list = ArenaVec::with_capacity_in(elements.len(), self);
                 for element in elements {
-                    list.push(element.map(|element| {
-                        self.cover_assignment_target_maybe_default_to_binding_element(element)
-                    }));
+                    list.push(match element {
+                        ArrayAssignmentTargetElement::Elision(_) => None,
+                        element => {
+                            Some(self.cover_assignment_target_maybe_default_to_binding_element(
+                                element.into_assignment_target_maybe_default(),
+                            ))
+                        }
+                    });
                 }
                 let rest = rest.map(|rest| self.cover_assignment_target_rest_to_binding_rest(rest));
                 BindingPattern::new_array_pattern(span, list, rest, self)

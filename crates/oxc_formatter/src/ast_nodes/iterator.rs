@@ -146,7 +146,7 @@ impl_ast_node_vec!(Directive<'a>, has_following_span_in_the_last_item);
 impl_ast_node_vec!(FormalParameter<'a>, has_following_span_in_the_last_item);
 impl_ast_node_vec!(BindingProperty<'a>, has_following_span_in_the_last_item);
 impl_ast_node_vec!(AssignmentTargetProperty<'a>, has_following_span_in_the_last_item);
-// In these two, a `None` element is an elision hole with no span of its own;
+// In these two, elision holes are skipped (a `None` element has no span of its own);
 // `write_array_node` bounds the trailing comments of the element before it at the hole's `,` found in the source
 impl_ast_node_vec!(
     Option<BindingPattern<'a>>,
@@ -154,9 +154,9 @@ impl_ast_node_vec!(
     |opt: &Option<BindingPattern<'a>>| opt.as_ref().map(|n| n.span().start)
 );
 impl_ast_node_vec!(
-    Option<AssignmentTargetMaybeDefault<'a>>,
+    ArrayAssignmentTargetElement<'a>,
     has_following_span_in_the_last_item,
-    |opt: &Option<AssignmentTargetMaybeDefault<'a>>| opt.as_ref().map(|n| n.span().start)
+    |n: &ArrayAssignmentTargetElement<'a>| (!n.is_elision()).then(|| n.span().start)
 );
 
 // Custom get_span for Statement to handle decorated exports.

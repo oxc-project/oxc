@@ -312,7 +312,7 @@ export type AssignmentTargetPattern = ArrayAssignmentTarget | ObjectAssignmentTa
 export interface ArrayAssignmentTarget extends Span {
   type: "ArrayPattern";
   decorators?: [];
-  elements: Array<AssignmentTargetMaybeDefault | AssignmentTargetRest | null>;
+  elements: Array<ArrayAssignmentTargetElement | AssignmentTargetRest>;
   optional?: false;
   typeAnnotation?: null;
   parent: Node;
@@ -336,6 +336,8 @@ export interface AssignmentTargetRest extends Span {
   value?: null;
   parent: Node;
 }
+
+export type ArrayAssignmentTargetElement = null | AssignmentTargetMaybeDefault;
 
 export type AssignmentTargetMaybeDefault = AssignmentTargetWithDefault | AssignmentTarget;
 
