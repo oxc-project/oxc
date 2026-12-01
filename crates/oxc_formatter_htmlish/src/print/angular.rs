@@ -458,7 +458,8 @@ pub fn write_let(
             write!(f, parts.format());
         } else {
             // Up to the `;` the declaration's `end` follows, the whitespace before it too: a line break that ends a line comment.
-            // Its first line decides whether it breaks after the `=`, as Prettier measures it
+            // Its first line decides whether it breaks after the `=`, where Prettier sums its lines
+            // (DIVERGENCES.md#angular-multiline-as-written-width)
             write!(
                 f,
                 text(&source[declaration.value.start as usize..end as usize - 1])
