@@ -34,7 +34,10 @@ use syn::{
 ///
 /// [`fn_keywords`]: Self::fn_keywords
 pub struct Func {
-    /// The function's original tokens. Output when a macro leaves the function unchanged.
+    /// The function's original tokens. Output when a macro leaves the function unchanged,
+    /// or with statements added at the start of its body ([`with_body_prefix`]).
+    ///
+    /// [`with_body_prefix`]: Self::with_body_prefix
     pub original: TokenStream,
     /// The attributes, sorted by which of the generated functions they go on.
     pub attrs: Attrs,
@@ -122,6 +125,19 @@ impl Func {
             return_type: sig.output,
             body,
         })
+    }
+
+    /// The original function, with `statements` at the start of its body.
+    pub fn with_body_prefix(&self, statements: Option<&TokenStream>) -> TokenStream {
+        // Everything but the body
+        let mut head = self.original.clone().into_iter().collect::<Vec<_>>();
+        head.pop();
+
+        let body_statements = self.body.stream();
+        let mut body = Group::new(Delimiter::Brace, quote!(#statements #body_statements));
+        body.set_span(self.body.span());
+
+        quote!(#(#head)* #body)
     }
 
     /// `true` if one of the function's `#[inline]` attributes is `#[inline(always)]`.

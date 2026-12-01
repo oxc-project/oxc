@@ -6,6 +6,7 @@
 //!   - [`Cpu`] trait which they all implement.
 //!   - [`BASELINE`] const which is the most capable SIMD implementation
 //!     statically known to exist on this CPU.
+//!   - [`Const`] for `const` code, which has no other CPU type to pass to functions.
 //! - SIMD vector types: [`Vec128`] and [`Vec256`].
 //! - Vector data types: [`VecData128`] and [`VecData256`], to read/write SIMD vectors from/to.
 //! - Macros which compile code for each CPU feature set: [`cpu_multiversion`] and [`cpu_version`].
@@ -26,6 +27,10 @@ mod cpu;
 mod prefetch;
 mod simd;
 
-pub use cpu::{Avx2, BASELINE, Cpu, DynCpu, Generic, Neon, Simd128};
+pub use cpu::{Avx2, BASELINE, Const, Cpu, DynCpu, Generic, Neon, Simd128};
 pub use prefetch::prefetch;
 pub use simd::{Vec128, Vec256, VecData128, VecData256};
+
+/// Not public API. Used by the output of [`cpu_multiversion`].
+#[doc(hidden)]
+pub use cpu::private as __private;
