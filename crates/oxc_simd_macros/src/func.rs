@@ -25,10 +25,12 @@ use syn::{
 /// - `clippy::inline_always` on the `#[inline(always)]` which the macros add,
 ///   e.g. to a `const fn`'s generated functions, which would start with the user's `const`.
 ///
-/// `cpu_version`'s `__impl` is the exception. It's the user's function as written, so it
-/// starts with the user's own `const`, `unsafe` and `fn` ([`fn_keywords`]).
-/// Lints which check the whole function, like `#[expect(clippy::inline_always)]`
-/// on the user's own `#[inline(always)]`, then apply to it.
+/// `__impl` is the exception. It's the user's function as written, so it starts with the user's
+/// own `const`, `unsafe` and `fn` ([`fn_keywords`]). Lints which check the whole function then
+/// apply to it, e.g. `clippy::inline_always` on the user's own `#[inline(always)]`, or
+/// `clippy::unused_self`. `cpu_multiversion` adds `#[inline(always)]` to its `__impl`, so it adds
+/// `#[allow(clippy::inline_always)]` too. `allow`, not `expect`, because the lint is pedantic,
+/// and some code allows all pedantic lints (e.g. `oxc_lexer`'s `pipeline` module).
 ///
 /// [`fn_keywords`]: Self::fn_keywords
 pub struct Func {
@@ -42,8 +44,8 @@ pub struct Func {
     pub constness: Option<Token![const]>,
     /// `unsafe`, if the function is an `unsafe fn`.
     pub unsafety: Option<Token![unsafe]>,
-    /// `const`, `unsafe` and `fn`, with the user's spans. Only `cpu_version`'s `__impl`
-    /// starts with these. See above.
+    /// `const`, `unsafe` and `fn`, with the user's spans. Only `__impl` starts with these.
+    /// See above.
     pub fn_keywords: TokenStream,
     /// The function's name.
     pub name: Ident,

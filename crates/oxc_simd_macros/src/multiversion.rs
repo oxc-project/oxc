@@ -62,6 +62,7 @@ impl Multiversion<'_> {
     /// /// Do some stuff.
     /// #[inline(always)]
     /// unsafe fn foo<'a, const N: usize, T>(arr: &'a [T; N], cpu: impl Cpu) -> bool {
+    ///     #[allow(clippy::inline_always)]
     ///     #[inline(always)]
     ///     unsafe fn __impl<'a, const N: usize, T>(mut arr: &'a [T; N], cpu: impl Cpu) -> bool {
     ///         // ... original function body ...
@@ -161,6 +162,7 @@ impl Multiversion<'_> {
     ///     }
     /// }
     ///
+    /// #[allow(clippy::inline_always)]
     /// #[inline(always)]
     /// unsafe fn __foo_impl<'a, const N: usize, T>(&self, mut arr: &'a [T; N], cpu: impl Cpu) -> bool {
     ///     // ... original function body ...
@@ -251,7 +253,11 @@ impl Multiversion<'_> {
     /// `__impl`: the original function, which is compiled as part of each entry point.
     /// Lint attributes go on it, as that's where the lints fire.
     ///
+    /// It starts with the user's own `unsafe` and `fn`, so rustc and clippy treat it as the user's
+    /// code. See [`Func`]. The macro adds its `#[inline(always)]`, so it allows the lint for that.
+    ///
     /// ```ignore
+    /// #[allow(clippy::inline_always)]
     /// #[inline(always)]
     /// unsafe fn __impl<'a, const N: usize, T>(mut arr: &'a [T; N], cpu: impl Cpu) -> bool {
     ///     // ... original function body ...
@@ -259,7 +265,7 @@ impl Multiversion<'_> {
     /// ```
     fn impl_fn(&self) -> TokenStream {
         let impl_attrs = &*self.func.attrs.impl_fn;
-        let Func { constness, unsafety, generics, return_type, body, .. } = self.func;
+        let Func { fn_keywords, generics, return_type, body, .. } = self.func;
         let name = self.func.generated_name("impl");
         let params = self.func.params_with_mut();
         let Param { name: cpu_name, ty: cpu_ty, .. } = self.cpu_param;
@@ -267,8 +273,9 @@ impl Multiversion<'_> {
 
         quote! {
             #(#impl_attrs)*
+            #[allow(clippy::inline_always)]
             #[inline(always)]
-            #constness #unsafety fn #name #generics (#params #cpu_name: #cpu_ty) #return_type
+            #fn_keywords #name #generics (#params #cpu_name: #cpu_ty) #return_type
             #where_clause
             #body
         }

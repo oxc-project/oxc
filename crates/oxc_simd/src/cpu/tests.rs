@@ -240,6 +240,7 @@ impl Counter {
 
     #[cpu_multiversion]
     #[track_caller]
+    #[expect(clippy::unused_self, reason = "tests `#[track_caller]` on a method")]
     fn caller_line(&self, _cpu: impl Cpu) -> u32 {
         Location::caller().line()
     }
