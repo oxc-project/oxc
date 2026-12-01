@@ -55,7 +55,8 @@ mod version;
 ///
 /// - `__avx2`: Takes `cpu: Avx2`. Compiled with AVX2 enabled on x86_64.
 /// - `__neon`: Takes `cpu: Neon`. Compiled with Neon enabled on aarch64.
-/// - `__simd128`: Takes `cpu: Simd128`. Compiled with SIMD128 enabled on wasm32.
+/// - `__simd128`: Takes `cpu: Simd128`. Compiled with SIMD128 enabled on wasm32,
+///   if the whole crate has SIMD128 enabled.
 /// - `__generic`: Takes `cpu: Generic`.
 ///
 /// All 4 exist on every platform. On a platform which doesn't have a SIMD feature set,
@@ -65,7 +66,10 @@ mod version;
 /// at compile time (Neon on aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
 /// so the same applies to `__generic` there. `Neon` is uninhabited on aarch64 with Neon disabled
 /// at compile time, so the same applies to `__neon` there, except that it keeps Neon's target
-/// feature. Likewise for `Simd128` and `__simd128` on wasm32 with SIMD128 disabled.
+/// feature. `Simd128` is uninhabited on wasm32 with SIMD128 disabled, so the same applies to
+/// `__simd128` there, and it doesn't keep SIMD128's target feature. WebAssembly has no runtime
+/// feature detection, and a module which contains a SIMD instruction anywhere fails to load on
+/// an engine without SIMD support, so `__simd128` only gets SIMD128 where the whole crate has it.
 ///
 /// Where the feature set's type is uninhabited, the entry point starts with `unreachable!()`,
 /// before it calls `__impl`.
@@ -295,11 +299,19 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   and `#[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))]`.
 ///
 /// - `Simd128`:
-///   The same, with `Simd128`, `Vec128<Simd128>` or `Vec256<Simd128>`,
-///   and `#[cfg_attr(target_arch = "wasm32", target_feature(enable = "simd128"))]`.
+///   The same, with `Simd128`, `Vec128<Simd128>` or `Vec256<Simd128>`, and this attribute,
+///   so it only gets SIMD128 where the whole crate has it (see [`cpu_multiversion`] for why):
+///
+///   ```ignore
+///   #[cfg_attr(
+///       all(target_arch = "wasm32", target_feature = "simd128"),
+///       target_feature(enable = "simd128")
+///   )]
+///   ```
 ///
 /// `Avx2`, `Neon` and `Simd128` versions exist on every platform, so they're compiled
-/// and type-checked everywhere. Their target features only apply on the platform which has them.
+/// and type-checked everywhere. Their target features only apply on the platform which has them
+/// (for `Simd128`, only with SIMD128 enabled for the whole crate).
 /// Elsewhere, the proof parameter's type is uninhabited, so the function can never be called.
 ///
 /// - `Generic`:
