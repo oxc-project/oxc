@@ -192,6 +192,7 @@ mod version;
 /// /// Compress tokens.
 /// #[inline(always)]
 /// pub unsafe fn compress(src: &[u8], n: usize, cpu: impl Cpu) -> usize {
+///     #[allow(clippy::inline_always)]
 ///     #[inline(always)]
 ///     unsafe fn __impl(src: &[u8], n: usize, cpu: impl Cpu) -> usize {
 ///         // ...
