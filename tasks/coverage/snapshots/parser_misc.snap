@@ -1,6 +1,6 @@
 parser_misc Summary:
-AST Parsed     : 209/209 (100.00%)
-Positive Passed: 209/209 (100.00%)
+AST Parsed     : 210/210 (100.00%)
+Positive Passed: 210/210 (100.00%)
 Negative Passed: 353/353 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
@@ -274,6 +274,20 @@ Negative Passed: 353/353 (100.00%)
    ·           ────────
    ╰────
 
+  × TS(1275): 'accessor' modifier can only appear on a property declaration.
+   ╭─[misc/fail/auto-accessor-get-or-set-same-line.ts:1:11]
+ 1 │ class A { accessor get m() {} }
+   ·           ────────
+ 2 │ class B { accessor set m(v) {} }
+   ╰────
+
+  × TS(1275): 'accessor' modifier can only appear on a property declaration.
+   ╭─[misc/fail/auto-accessor-get-or-set-same-line.ts:2:11]
+ 1 │ class A { accessor get m() {} }
+ 2 │ class B { accessor set m(v) {} }
+   ·           ────────
+   ╰────
+
   × `await` is only allowed within async functions and at the top levels of modules
    ╭─[misc/fail/auto-accessor-initializer-await.js:3:18]
  2 │   class C {
@@ -291,21 +305,6 @@ Negative Passed: 353/353 (100.00%)
  4 │   }
    ╰────
   help: Either remove this `yield` or change the enclosing function to a generator function (`function*`)
-
-  × TS(1275): 'accessor' modifier can only appear on a property declaration.
-   ╭─[misc/fail/auto-accessor-named-get-or-set.ts:1:11]
- 1 │ class A { accessor get
-   ·           ────────
- 2 │  m() {} }
-   ╰────
-
-  × TS(1275): 'accessor' modifier can only appear on a property declaration.
-   ╭─[misc/fail/auto-accessor-named-get-or-set.ts:3:11]
- 2 │  m() {} }
- 3 │ class B { accessor set
-   ·           ────────
- 4 │  m(v) {} }
-   ╰────
 
   × TS(1029): 'static' modifier must precede 'accessor' modifier.
    ╭─[misc/fail/auto-accessor-named-static.ts:1:20]
