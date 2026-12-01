@@ -828,6 +828,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Section 13.3 Left-Hand-Side Expression
     pub(crate) fn parse_lhs_expression_or_higher(&mut self) -> Expression<'a> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
+        self.parse_lhs_expression_with_pure_comments(pure_comments)
+    }
+
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    fn parse_lhs_expression_with_pure_comments(
+        &mut self,
+        pure_comments: Option<(u32, NonZeroU32)>,
+    ) -> Expression<'a> {
         let start = self.cur_start();
         // `MemberExpression`
         let primary = self.parse_primary_expression();
@@ -871,17 +880,39 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.map_to_chain_expression(span, lhs)
     }
 
-    /// Parse a TS type assertion `<T>expr`, applying pure comments before `<` to it.
+    /// Parse a TS type assertion `<T>expr`, applying pure comments before `<` to its operand.
     #[expect(clippy::inline_always)]
     #[inline(always)]
     fn parse_ts_type_assertion_with_pure_comments(&mut self) -> Expression<'a> {
         let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
-        let mut expr = self.parse_ts_type_assertion();
-        if let Some(comments) = pure_comments {
-            // The annotation precedes `<`, not a parenthesized primary expression.
-            self.apply_pure_comments_to_call(comments, &mut expr, /* primary_end */ 0);
+        self.parse_ts_type_assertion(pure_comments)
+    }
+
+    /// Parse the operand of a TS type assertion `<T>expr`.
+    ///
+    /// The assertion is transparent to a pure annotation before `<`, so it is applied as if it
+    /// preceded the operand: `/* #__PURE__ */ <T>(a().b)` does not mark `a()`, like
+    /// `/* #__PURE__ */ (a().b as T)`.
+    pub(crate) fn parse_ts_type_assertion_operand(
+        &mut self,
+        lhs_start: u32,
+        pure_comments: Option<(u32, NonZeroU32)>,
+    ) -> Expression<'a> {
+        if pure_comments.is_none() {
+            return self.parse_simple_unary_expression(lhs_start);
         }
-        expr
+        let kind = self.cur_kind();
+        if kind == Kind::LAngle {
+            // A nested type assertion. Type assertions are not parsed in JSX files.
+            return self.parse_ts_type_assertion(pure_comments);
+        }
+        if kind.is_unary_operator() || kind.is_update_operator() || kind == Kind::Await {
+            // The operand is not a call or `new`, so the annotation does not apply.
+            return self.parse_simple_unary_expression(lhs_start);
+        }
+        let start = self.cur_start();
+        let lhs = self.parse_lhs_expression_with_pure_comments(pure_comments);
+        self.parse_postfix_update_expression(start, lhs)
     }
 
     fn map_to_chain_expression(&self, span: Span, expr: Expression<'a>) -> Expression<'a> {
@@ -2001,16 +2032,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     call_expr.pure = true;
                     true
                 }
-                _ if in_primary => false,
-                element @ match_member_expression!(ChainElement) => {
+                element @ match_member_expression!(ChainElement) if !in_primary => {
                     Self::set_pure_on_call_or_new_expr(
                         element.to_member_expression_mut().object_mut(),
                         primary_end,
                     )
                 }
+                // `(a?.()!)`: the inner expression is checked against `primary_end` itself.
                 ChainElement::TSNonNullExpression(non_null_expr) => {
                     Self::set_pure_on_call_or_new_expr(&mut non_null_expr.expression, primary_end)
                 }
+                _ => false,
             },
             _ => false,
         }

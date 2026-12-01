@@ -1221,6 +1221,11 @@ function bar() {}";
             "/*#__PURE__*/ (a().b)!;",
             "x = /*#__PURE__*/ (a().b);",
             "class C extends /*#__PURE__*/ (a().b) {}",
+            "/*#__PURE__*/ (a?.().b!);",
+            "/*#__PURE__*/ (a?.b.c!);",
+            "/*#__PURE__*/ <any>(a().b);",
+            "x = /*#__PURE__*/ <any>(a().b);",
+            "/*#__PURE__*/ <any><unknown>(a().b);",
         ];
         for source_text in cases {
             let comments = get_comments_typescript(source_text);
@@ -1253,6 +1258,13 @@ function bar() {}";
             "/*#__PURE__*/ (a().b)();",
             "x = /*#__PURE__*/ (a());",
             "class C extends /*#__PURE__*/ (a()) {}",
+            "/*#__PURE__*/ (a?.()!);",
+            "/*#__PURE__*/ (a?.b()!);",
+            "/*#__PURE__*/ <any>a();",
+            "/*#__PURE__*/ <any>(a());",
+            "/*#__PURE__*/ <any>a().b;",
+            "/*#__PURE__*/ <any>(a()).b;",
+            "/*#__PURE__*/ <any><unknown>a().b;",
             "a + /* #__PURE__ */ <T>foo(), bar;",
             "x = /* #__PURE__ */ pureOperation() || y;",
             "y || (x = /* #__PURE__ */ pureOperation());",
