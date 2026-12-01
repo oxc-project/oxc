@@ -117,6 +117,18 @@ pub fn write_node_or_suppressed<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_
     false
 }
 
+/// Whether [write_node] prints `node` as its source text:
+/// a prop-less alias, or a plain scalar printing as written.
+pub fn prints_as_written(node: &Node<'_>, f: &YamlFormatter<'_, '_>) -> bool {
+    node.props.anchor.is_none()
+        && node.props.tag.is_none()
+        && match &node.content {
+            Content::Alias(_) => true,
+            Content::Plain(plain) => scalar::content_prints_as_written(plain.multiline, f),
+            _ => false,
+        }
+}
+
 pub fn write_node<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_, 'a>) {
     let content = &node.content;
     let content_start = content.span().start;
