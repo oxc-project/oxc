@@ -73,6 +73,8 @@ pub fn run_lexer_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
         //   It's also marked `json_safe`, so ESTree JSON for `<\u{61} />` is invalid.
         // We need to make `oxc_parser` do the right thing before trying to replicate it.
         "unicodeEscapesInJsxtags.tsx",
+        // `oxc_parser` rejects U+0085 between tokens. `oxc_lexer` still treats it as whitespace.
+        "sourceMap-LineBreaks.ts",
     ];
 
     files

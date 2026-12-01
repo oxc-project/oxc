@@ -2,7 +2,7 @@ commit: 6327ae16
 
 semantic_typescript Summary:
 AST Parsed     : 5863/5863 (100.00%)
-Positive Passed: 4218/5863 (71.94%)
+Positive Passed: 4216/5863 (71.91%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Bindings mismatch:
 after transform: ScopeId(1): ["N", "X", "_M"]
@@ -7814,6 +7814,9 @@ semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/file
 Bindings mismatch:
 after transform: ScopeId(0): ["declared"]
 rebuilt        : ScopeId(0): []
+
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine2.ts
+Invalid Character ``
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/fixingTypeParametersRepeatedly1.ts
 Bindings mismatch:
@@ -21591,6 +21594,9 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: []
 rebuilt        : ["x"]
+
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts
+Invalid Character ``
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sourceMap-StringLiteralWithNewLine.ts
 Bindings mismatch:
