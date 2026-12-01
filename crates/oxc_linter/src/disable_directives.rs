@@ -594,7 +594,7 @@ impl DisableDirectivesBuilder {
         // Wrongly ordered matching pairs are not taken into consideration.
 
         // NOTE: oxlint apply directive's logic not exactly same to eslint
-        // only `disable-all` & `enable-all`, or `disable-rule` & `enable-rule` will add to intervals for disable directives
+        // `enable-all` ends `disable-all` and every `disable-rule`, and `enable-rule` ends only `disable-rule`
         // `disable-all` & `enable-rule` -> lone `disable-all` (enable-rule find not disable-rule before itself)
         // https://github.com/eslint/eslint/blob/f67d5e875324a9d899598b11807a9c7624021432/lib/linter/apply-disable-directives.js#L308
 
@@ -786,24 +786,11 @@ impl DisableDirectivesBuilder {
                 }
                 DirectiveKind::Enable => {
                     if rule_names.is_empty() {
-                        if let Some((
-                            start,
-                            disable_prefix,
-                            disable_comment_span,
-                            disable_fix_span,
-                        )) = self.disable_all_start.take()
-                        {
-                            self.add_interval(
-                                start,
-                                comment_span.start,
-                                DisabledRule::All {
-                                    directive_prefix: disable_prefix,
-                                    comment_span: disable_comment_span,
-                                    fix_span: disable_fix_span,
-                                    is_next_line: false,
-                                },
-                            );
-                        } else {
+                        // Like ESLint, an `eslint-enable` without rule names ends every open
+                        // `eslint-disable` directive, with or without rule names.
+                        let ended_disable_all = self.end_disable_all(comment_span.start);
+                        let ended_disable_rules = self.end_disable_rules(comment_span.start);
+                        if !ended_disable_all && !ended_disable_rules {
                             // collect as unused enable (see more at note comments in beginning of this method)
                             unused_enable_directives.push((directive_prefix, None, comment_span));
                         }
@@ -845,23 +832,42 @@ impl DisableDirectivesBuilder {
             }
         }
 
-        // Lone `eslint-disable`
-        if let Some((start, directive_prefix, comment_span, fix_span)) = self.disable_all_start {
-            self.add_interval(
-                start,
-                source_len,
-                DisabledRule::All { directive_prefix, comment_span, fix_span, is_next_line: false },
-            );
-        }
+        // Lone `eslint-disable` and `eslint-disable rule_name`
+        self.end_disable_all(source_len);
+        self.end_disable_rules(source_len);
 
-        // Lone `eslint-disable rule_name`
+        // Collect unused `enable` directives
+        self.unused_enable_comments = unused_enable_directives;
+    }
+
+    /// Ends the open `eslint-disable` without rule names at `stop`.
+    /// Returns `false` if no such directive is open.
+    fn end_disable_all(&mut self, stop: u32) -> bool {
+        let Some((start, directive_prefix, comment_span, fix_span)) = self.disable_all_start.take()
+        else {
+            return false;
+        };
+        self.add_interval(
+            start,
+            stop,
+            DisabledRule::All { directive_prefix, comment_span, fix_span, is_next_line: false },
+        );
+        true
+    }
+
+    /// Ends all open `eslint-disable rule_name` directives at `stop`.
+    /// Returns `false` if no such directive is open.
+    fn end_disable_rules(&mut self, stop: u32) -> bool {
+        if self.disable_start_map.is_empty() {
+            return false;
+        }
         let disable_start_map = self.disable_start_map.drain().collect::<Vec<_>>();
         for (rule_name, (start, directive_prefix, name_span, comment_span, fix_span)) in
             disable_start_map
         {
             self.add_interval(
                 start,
-                source_len,
+                stop,
                 DisabledRule::Single {
                     directive_prefix,
                     rule_name,
@@ -872,9 +878,7 @@ impl DisableDirectivesBuilder {
                 },
             );
         }
-
-        // Collect unused `enable` directives
-        self.unused_enable_comments = unused_enable_directives;
+        true
     }
 
     /// Matches an `eslint-*` or `oxlint-*` directive (`*-disable*` / `*-enable`) at the start of a comment.
@@ -1090,6 +1094,14 @@ fn test() {
         /* {prefix}-disable no-debugger */
             debugger;
         /* {prefix}-disable no-debugger */
+            debugger;
+        "
+            ),
+            // An `eslint-enable` with the name of another rule does not end `eslint-disable`:
+            format!(
+                "
+        /* {prefix}-disable */
+        /* {prefix}-enable no-console */
             debugger;
         "
             ),
@@ -1339,6 +1351,33 @@ no-debugger
             /* {prefix}-disable no-debugger, no-console */
                 debugger;
             /* {prefix}-enable no-debugger, no-console */
+                debugger;
+            "
+            ),
+            // An `eslint-enable` without rule names also ends `eslint-disable` with rule names
+            format!(
+                "
+            /* {prefix}-disable no-debugger */
+                debugger;
+            /* {prefix}-enable */
+                debugger;
+            "
+            ),
+            format!(
+                "
+            /* {prefix}-disable no-debugger, no-console */
+            /* {prefix}-disable no-alert */
+                debugger;
+            /* {prefix}-enable */
+                debugger;
+            "
+            ),
+            format!(
+                "
+            /* {prefix}-disable */
+            /* {prefix}-disable no-debugger */
+                debugger;
+            /* {prefix}-enable */
                 debugger;
             "
             ),
@@ -1694,6 +1733,73 @@ mod tests {
                 let unused = directives.unused_enable_comments();
 
                 assert_eq!(unused, []);
+            },
+        );
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn enable_all_ends_disable_rules() {
+        test_directives(
+            |prefix| {
+                format!(
+                    r"
+                    /* {prefix}-disable no-debugger */
+                    /* {prefix}-disable no-console */
+                    debugger;
+                    console.log();
+                    /* {prefix}-enable */
+                    debugger;
+                    console.log();
+                    "
+                )
+            },
+            |source_text, _, directives| {
+                let spans = |code: &str| {
+                    source_text
+                        .match_indices(code)
+                        .map(|(start, _)| Span::sized(start as u32, code.len() as u32))
+                        .collect::<Vec<_>>()
+                };
+                let debugger_spans = spans("debugger;");
+                let console_spans = spans("console.log();");
+
+                assert!(directives.contains("no-debugger", debugger_spans[0]));
+                assert!(directives.contains("no-console", console_spans[0]));
+                assert!(!directives.contains("no-debugger", debugger_spans[1]));
+                assert!(!directives.contains("no-console", console_spans[1]));
+                assert_eq!(directives.unused_enable_comments(), []);
+            },
+        );
+    }
+
+    #[test]
+    #[expect(clippy::cast_possible_truncation)]
+    fn unused_disable_rule_before_enable_all() {
+        test_directives(
+            |prefix| {
+                format!(
+                    r"
+                    /* {prefix}-disable no-debugger */
+                    console.log();
+                    /* {prefix}-enable */
+                    debugger;
+                    "
+                )
+            },
+            |source_text, comments, directives| {
+                let debugger_start = source_text.find("debugger;").unwrap() as u32;
+                assert!(!directives.contains("no-debugger", Span::sized(debugger_start, 9)));
+
+                // The `eslint-enable` ends the `eslint-disable no-debugger`, so it is used.
+                assert_eq!(directives.unused_enable_comments(), []);
+
+                // No `debugger` statement is in the range of `eslint-disable no-debugger`, so
+                // the directive is unused.
+                let unused = directives.collect_unused_disable_comments();
+                assert_eq!(unused.len(), 1);
+                assert_eq!(unused[0].span, comments[0].span);
+                assert_eq!(unused[0].r#type, RuleCommentType::All);
             },
         );
     }
