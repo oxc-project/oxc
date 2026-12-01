@@ -1,0 +1,27 @@
+diff --git a/dist/v3-DB68zi9w.mjs b/dist/v3-DB68zi9w.mjs
+index 8e6557150f104792b8ca0e4aec7d60309231f0c2..103de1ca55af647aeb4e67d83fedd171e472f4e5 100644
+--- a/dist/v3-DB68zi9w.mjs
++++ b/dist/v3-DB68zi9w.mjs
+@@ -17032,7 +17032,8 @@ async function loadV3(pkgDir, jsConfig) {
+ 		throw err;
+ 	}
+ 	tailwindConfig.content = ["no-op"];
+-	let context = createContext(resolveConfig(tailwindConfig));
++	let resolvedConfig = resolveConfig(tailwindConfig);
++	let context = createContext(resolvedConfig);
+ 	function getClassOrderPolyfill(classes) {
+ 		let parasiteUtilities = new Set([prefixCandidate(context, "group"), prefixCandidate(context, "peer")]);
+ 		let classNamesWithOrder = [];
+@@ -17045,7 +17046,12 @@ async function loadV3(pkgDir, jsConfig) {
+ 		return classNamesWithOrder;
+ 	}
+ 	context.getClassOrder ?? (context.getClassOrder = getClassOrderPolyfill);
++	let arbitraryScreenVariant = /(?:^|:)(?:min|max)-\[/;
+ 	return { getClassOrder: (classList) => {
++		if (classList.some((className) => arbitraryScreenVariant.test(className))) {
++			let isolated = createContext(resolvedConfig);
++			if (isolated.getClassOrder) return isolated.getClassOrder(classList);
++		}
+ 		return context.getClassOrder ? context.getClassOrder(classList) : getClassOrderPolyfill(classList);
+ 	} };
+ }

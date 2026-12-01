@@ -67,3 +67,4 @@ minimumReleaseAgeExclude:
 patchedDependencies:
   # Babel 8 removed the internal traversal context scope used by FBT 1.0.0.
   babel-plugin-fbt@1.0.0: patches/babel-plugin-fbt@1.0.0.patch
+  prettier-plugin-tailwindcss@0.0.0-insiders.5b27f94: patches/prettier-plugin-tailwindcss@0.0.0-insiders.5b27f94.patch

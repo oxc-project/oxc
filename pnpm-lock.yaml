@@ -215,6 +215,7 @@ packageExtensionsChecksum: sha256-WlkiKBAt7r2UlrZsFUO1bnxo4IcnuMc2XFz6stV9WiY=
 
 patchedDependencies:
   babel-plugin-fbt@1.0.0: e748e7f8d950e1106d80d5b4a4440f76e6465c570a8178450017d12ccd53a491
+  prettier-plugin-tailwindcss@0.0.0-insiders.5b27f94: 59a8427bbf372668b7b7afc019b185f08c3909ec864e619a5d307c27e2d8a8bb
 
 importers:
 
@@ -249,7 +250,7 @@ importers:
         version: 4.1.1(prettier@3.10.1)(svelte@5.59.2(@typescript-eslint/types@8.69.0))
       prettier-plugin-tailwindcss:
         specifier: 0.0.0-insiders.5b27f94
-        version: 0.0.0-insiders.5b27f94(prettier-plugin-astro@1.1.2(prettier@3.10.1))(prettier-plugin-svelte@4.1.1(prettier@3.10.1)(svelte@5.59.2(@typescript-eslint/types@8.69.0)))(prettier@3.10.1)
+        version: 0.0.0-insiders.5b27f94(patch_hash=59a8427bbf372668b7b7afc019b185f08c3909ec864e619a5d307c27e2d8a8bb)(prettier-plugin-astro@1.1.2(prettier@3.10.1))(prettier-plugin-svelte@4.1.1(prettier@3.10.1)(svelte@5.59.2(@typescript-eslint/types@8.69.0)))(prettier@3.10.1)
       tinypool:
         specifier: 2.2.0
         version: 2.2.0
@@ -12901,7 +12902,7 @@ snapshots:
       prettier: 3.10.1
       svelte: 5.59.2(@typescript-eslint/types@8.69.0)
 
-  prettier-plugin-tailwindcss@0.0.0-insiders.5b27f94(prettier-plugin-astro@1.1.2(prettier@3.10.1))(prettier-plugin-svelte@4.1.1(prettier@3.10.1)(svelte@5.59.2(@typescript-eslint/types@8.69.0)))(prettier@3.10.1):
+  prettier-plugin-tailwindcss@0.0.0-insiders.5b27f94(patch_hash=59a8427bbf372668b7b7afc019b185f08c3909ec864e619a5d307c27e2d8a8bb)(prettier-plugin-astro@1.1.2(prettier@3.10.1))(prettier-plugin-svelte@4.1.1(prettier@3.10.1)(svelte@5.59.2(@typescript-eslint/types@8.69.0)))(prettier@3.10.1):
     dependencies:
       prettier: 3.10.1
     optionalDependencies:

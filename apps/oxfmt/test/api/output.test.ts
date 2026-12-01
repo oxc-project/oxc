@@ -74,4 +74,32 @@ function validate(name) {}`;
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("should sort Tailwind v3 arbitrary `min-*` variants regardless of earlier files", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "oxfmt-tailwind-"));
+    try {
+      // Screens in `rem`; a `px` arbitrary variant adds a second unit to Tailwind's unit cache.
+      await writeFile(
+        join(dir, "tailwind.config.js"),
+        "module.exports = { content: [], theme: { screens: { md: '48rem' } }, plugins: [] };",
+      );
+      const options = { sortTailwindcss: { config: join(dir, "tailwind.config.js") } };
+
+      // Tailwind rejects `px` here (mixed units); that must not affect later files.
+      await format(
+        "src/a.tsx",
+        `const A = <div className="min-[1600px]:flex p-4">A</div>;`,
+        options,
+      );
+
+      const result = await format(
+        "src/b.tsx",
+        `const B = <div className="min-[52rem]:flex p-4">B</div>;`,
+        options,
+      );
+      expect(result.code).toContain('className="p-4 min-[52rem]:flex"');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
