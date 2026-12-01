@@ -137,10 +137,18 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
     //     Change data is built by `replace_*` / `drop_*` helpers as subtrees
     //     are removed and is consumed here in one batch.
     if had_removed_references {
-        // Disjoint-field borrows: `state.pass_changes` and `scoping` don't overlap.
-        ctx.scoping
-            .scoping_mut()
-            .retain_resolved_references_excluding(&ctx.state.pass_changes.removed_references);
+        // Disjoint-field borrows: `state.pass_changes`, `state.symbols` and
+        // `scoping` don't overlap.
+        let PassChanges { removed_references, removed_reference_ids, .. } =
+            &mut ctx.state.pass_changes;
+        let scoping = ctx.scoping.scoping_mut();
+        for reference_id in removed_reference_ids.drain(..) {
+            let reference = scoping.get_reference(reference_id);
+            if let Some(symbol_id) = reference.symbol_id() {
+                ctx.state.symbols.unrecord_reference(symbol_id, reference.flags());
+            }
+        }
+        scoping.retain_resolved_references_excluding(removed_references);
     }
 
     // (2) Direct-eval — gated full walk only when an eval was dropped.

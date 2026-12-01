@@ -26,13 +26,15 @@ pub enum FreshValueKind {
     Array,
 }
 
-/// Cached counts for the resolved references to a symbol.
+/// Counts of the resolved references to a symbol.
 ///
 /// Keep queries here so consumers do not have to coordinate related counters
 /// or repeat the invariant that member-write target reads are a subset of all
 /// reads.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ReferenceCounts {
+    /// Every resolved reference, whatever its flags.
+    references: u32,
     reads: u32,
     writes: u32,
     member_write_target_reads: u32,
@@ -42,15 +44,31 @@ impl ReferenceCounts {
     #[inline]
     pub fn record(&mut self, flags: ReferenceFlags) {
         debug_assert!(!flags.is_member_write_target() || flags.is_read());
-        if flags.is_read() {
-            self.reads += 1;
-        }
-        if flags.is_write() {
-            self.writes += 1;
-        }
-        if flags.is_member_write_target() {
-            self.member_write_target_reads += 1;
-        }
+        self.references += 1;
+        self.reads += u32::from(flags.is_read());
+        self.writes += u32::from(flags.is_write());
+        self.member_write_target_reads += u32::from(flags.is_member_write_target());
+    }
+
+    /// Undo a [`Self::record`] of a reference with these `flags`.
+    #[inline]
+    pub fn unrecord(&mut self, flags: ReferenceFlags) {
+        self.references -= 1;
+        self.reads -= u32::from(flags.is_read());
+        self.writes -= u32::from(flags.is_write());
+        self.member_write_target_reads -= u32::from(flags.is_member_write_target());
+    }
+
+    /// Whether the symbol has no resolved references at all.
+    #[inline]
+    pub fn is_unused(self) -> bool {
+        self.references == 0
+    }
+
+    /// Number of resolved references, whatever their flags.
+    #[inline]
+    pub fn total(self) -> u32 {
+        self.references
     }
 
     #[inline]

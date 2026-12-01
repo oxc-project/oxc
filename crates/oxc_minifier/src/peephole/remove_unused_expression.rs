@@ -1016,7 +1016,7 @@ impl<'a> PeepholeOptimizations {
         // remaining reference, it either is the proto write itself or the proto
         // write is already gone, so no setter can ever fire.
         if ctx.state.symbols.member_write_effect(symbol_id).may_mutate_prototype()
-            && ctx.scoping().get_resolved_reference_ids(symbol_id).len() > 1
+            && ctx.state.symbols.usage(symbol_id).total() > 1
         {
             return false;
         }

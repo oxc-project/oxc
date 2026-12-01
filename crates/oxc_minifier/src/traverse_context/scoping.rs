@@ -285,7 +285,7 @@ impl<'a> TraverseScoping<'a> {
     }
 
     /// Create a reference bound to a `SymbolId`
-    pub fn create_bound_reference(
+    pub(super) fn create_bound_reference(
         &mut self,
         symbol_id: SymbolId,
         flags: ReferenceFlags,
@@ -298,7 +298,7 @@ impl<'a> TraverseScoping<'a> {
     }
 
     /// Create an unbound reference
-    pub fn create_unbound_reference(
+    pub(super) fn create_unbound_reference(
         &mut self,
         name: Ident<'_>,
         flags: ReferenceFlags,
@@ -309,48 +309,16 @@ impl<'a> TraverseScoping<'a> {
         reference_id
     }
 
-    /// Create a reference optionally bound to a `SymbolId`.
-    ///
-    /// If you know if there's a `SymbolId` or not, prefer `TraverseCtx::create_bound_reference`
-    /// or `TraverseCtx::create_unbound_reference`.
-    pub fn create_reference(
-        &mut self,
-        name: Ident<'_>,
-        symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
-    ) -> ReferenceId {
-        if let Some(symbol_id) = symbol_id {
-            self.create_bound_reference(symbol_id, flags)
-        } else {
-            self.create_unbound_reference(name, flags)
-        }
-    }
-
-    /// Create reference in current scope, looking up binding for `name`
-    pub fn create_reference_in_current_scope(
-        &mut self,
-        name: Ident<'_>,
-        flags: ReferenceFlags,
-    ) -> ReferenceId {
-        let symbol_id = self.scoping.find_binding(self.current_scope_id, name);
-        self.create_reference(name, symbol_id, flags)
-    }
-
     /// Delete a reference.
     ///
     /// Provided `name` must match `reference_id`.
-    pub fn delete_reference(&mut self, reference_id: ReferenceId, name: Ident<'_>) {
+    pub(super) fn delete_reference(&mut self, reference_id: ReferenceId, name: Ident<'_>) {
         let symbol_id = self.scoping.get_reference(reference_id).symbol_id();
         if let Some(symbol_id) = symbol_id {
             self.scoping.delete_resolved_reference(symbol_id, reference_id);
         } else {
             self.scoping.delete_root_unresolved_reference(name, reference_id);
         }
-    }
-
-    /// Delete reference for an `IdentifierReference`.
-    pub fn delete_reference_for_identifier(&mut self, ident: &IdentifierReference) {
-        self.delete_reference(ident.reference_id(), ident.name);
     }
 }
 

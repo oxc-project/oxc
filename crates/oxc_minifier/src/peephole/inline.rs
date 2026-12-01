@@ -22,7 +22,7 @@ impl<'a> PeepholeOptimizations {
                     || function
                         .id
                         .as_ref()
-                        .is_some_and(|id| !ctx.scoping().symbol_is_unused(id.symbol_id()))
+                        .is_some_and(|id| !ctx.state.symbols.is_unused(id.symbol_id()))
                 {
                     return;
                 }

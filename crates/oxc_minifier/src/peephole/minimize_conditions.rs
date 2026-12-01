@@ -204,8 +204,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let reference = ctx.scoping_mut().get_reference_mut(write_id_ref.reference_id());
-        reference.flags_mut().insert(ReferenceFlags::Read);
+        ctx.add_reference_flags(write_id_ref.reference_id(), ReferenceFlags::Read);
 
         expr.operator = logical_expr.operator.to_assignment_operator();
         ctx.drop_expression(&logical_expr.left);

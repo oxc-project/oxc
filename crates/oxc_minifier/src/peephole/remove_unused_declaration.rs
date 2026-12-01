@@ -21,7 +21,7 @@ impl<'a> PeepholeOptimizations {
     /// resolved references.
     pub(super) fn symbol_is_unused_by_count(symbol_id: SymbolId, ctx: &TraverseCtx<'a>) -> bool {
         !ctx.state.symbols.is_implicitly_observable(symbol_id)
-            && ctx.scoping().symbol_is_unused(symbol_id)
+            && ctx.state.symbols.is_unused(symbol_id)
     }
 
     /// Function declarations additionally consume graph deadness, allowing
@@ -299,9 +299,11 @@ impl<'a> PeepholeOptimizations {
 
         if let Some(phase) = import_decl.phase {
             let (ImportPhase::Defer | ImportPhase::Source) = phase;
-            if ctx.scoping().symbol_is_unused(
-                import_decl.specifiers.as_ref().unwrap().first().unwrap().symbol_id(),
-            ) {
+            if ctx
+                .state
+                .symbols
+                .is_unused(import_decl.specifiers.as_ref().unwrap().first().unwrap().symbol_id())
+            {
                 let new_stmt = Statement::new_empty_statement(import_decl.span, ctx);
                 ctx.replace_statement(stmt, new_stmt);
             }
@@ -315,7 +317,7 @@ impl<'a> PeepholeOptimizations {
 
         let original_len = specifiers.len();
 
-        specifiers.retain(|specifier| !ctx.scoping().symbol_is_unused(specifier.symbol_id()));
+        specifiers.retain(|specifier| !ctx.state.symbols.is_unused(specifier.symbol_id()));
 
         if specifiers.len() != original_len {
             ctx.notice_change();

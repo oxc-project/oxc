@@ -978,13 +978,12 @@ impl<'a> PeepholeOptimizations {
         // bail out if `e` or `a` is used outside the for-loop
         {
             if let Some((_, e_id_symbol_id)) = e_id_info
-                && e_id_symbol_id.is_none_or(|id| {
-                    ctx.scoping().get_resolved_references(id).count() != e_ref_count
-                })
+                && e_id_symbol_id
+                    .is_none_or(|id| ctx.state.symbols.usage(id).total() as usize != e_ref_count)
             {
                 return;
             }
-            if ctx.scoping().get_resolved_references(a_id_symbol_id).count() != a_ref_count {
+            if ctx.state.symbols.usage(a_id_symbol_id).total() as usize != a_ref_count {
                 return;
             }
         }
@@ -996,8 +995,7 @@ impl<'a> PeepholeOptimizations {
             // `var r = [...arguments]` / `var r = [...arguments].slice(n)` is not needed
             // if r is not used by other places because `[...arguments]` does not have a sideeffect
             // `r` is used once in the for-loop (assignment for each index)
-            (ctx.scoping().get_resolved_references(de_id_symbol_id).count() > 1)
-                .then(|| r_id.take_in(ctx))
+            (ctx.state.symbols.usage(de_id_symbol_id).total() > 1).then(|| r_id.take_in(ctx))
         };
 
         if let Some(r_id_pat) = r_id_pat {
@@ -1569,7 +1567,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.options().keep_names.function {
             return;
         }
-        if func.id.as_ref().is_some_and(|id| ctx.scoping().symbol_is_unused(id.symbol_id()))
+        if func.id.as_ref().is_some_and(|id| ctx.state.symbols.is_unused(id.symbol_id()))
             && !ctx.scoping().scope_flags(func.scope_id()).contains_direct_eval()
         {
             func.id = None;
@@ -1587,7 +1585,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        if class.id.as_ref().is_some_and(|id| ctx.scoping().symbol_is_unused(id.symbol_id()))
+        if class.id.as_ref().is_some_and(|id| ctx.state.symbols.is_unused(id.symbol_id()))
             && !ctx.scoping().scope_flags(class.scope_id()).contains_direct_eval()
         {
             class.id = None;
@@ -1769,7 +1767,7 @@ impl<'a> PeepholeOptimizations {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
-            && (catch.body.body.is_empty() || ctx.scoping().symbol_is_unused(ident.symbol_id()))
+            && (catch.body.body.is_empty() || ctx.state.symbols.is_unused(ident.symbol_id()))
             // Direct eval can reference the catch parameter even when static analysis sees no use.
             && !ctx.scoping().scope_flags(catch.scope_id()).contains_direct_eval()
             // Don't remove catch parameter when the body has a `var` with the same name.

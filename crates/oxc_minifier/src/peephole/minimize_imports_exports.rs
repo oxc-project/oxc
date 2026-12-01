@@ -197,7 +197,7 @@ impl<'a> PeepholeOptimizations {
                 })
                 .count();
             if export_count == 0
-                || ctx.scoping().get_resolved_reference_ids(symbol_id).len() != export_count
+                || ctx.state.symbols.usage(symbol_id).total() as usize != export_count
             {
                 return false;
             }
