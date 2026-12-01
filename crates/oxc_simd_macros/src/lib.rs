@@ -298,12 +298,10 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   A vector can only exist if the CPU supports its feature set.
 ///   The type must be written with its `<Avx2>`, because the macro only sees the type's name.
 ///
-///   What the function gets depends on its kind:
-///   - `#[inline(always)]`: Nothing, because it can't be combined with `#[target_feature]`.
-///     It's compiled as part of its callers, with their features.
-///   - `unsafe fn`: It gets
-///     `#[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]`.
-///   - Any other function: It's wrapped in a safe function. See below.
+///   The function is wrapped in another one (see below). Its body goes in `__impl`, which gets
+///   `#[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]`,
+///   unless it's `#[inline(always)]`, which can't be combined with `#[target_feature]`.
+///   An `#[inline(always)]` function is compiled as part of its callers, with their features.
 ///
 /// - `Neon`:
 ///   The same, with `Neon`, `Vec128<Neon>` or `Vec256<Neon>`,
@@ -329,7 +327,7 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   No parameter can have a CPU type (`Avx2`, `Neon`, `Simd128`, `Generic` or `impl Cpu`),
 ///   or be a `Vec128` or `Vec256`.
 ///   A generic version only runs where the CPU feature set is `BASELINE`'s,
-///   so it uses `BASELINE` where it needs a CPU type. The function gets no attributes.
+///   so it uses `BASELINE` where it needs a CPU type. The function is output unchanged.
 ///
 ///   It's also the attribute for functions which only have a generic version, like the whole
 ///   cold path. It checks that nothing passes them a CPU type, which would compile a copy of
@@ -338,16 +336,17 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   A `DynCpu` parameter is allowed. It's one type, so the function is still only compiled once,
 ///   and it can pass the `DynCpu` on to code which picks an implementation at runtime.
 ///
-/// A function which isn't wrapped is otherwise output from its original tokens, with the `let _`
-/// check described below at the start of its body. So it compiles, and is linted, as written.
-///
 /// The parameters must be `name: Type` or `mut name: Type` (no other patterns).
 ///
-/// ## Safe functions
+/// ## Wrapper
 ///
 /// Calling a function with `#[target_feature]` needs an `unsafe` block, unless the caller
 /// has the same features. There's no reason for that when the function has to receive proof that
 /// the CPU supports those features. So the function is wrapped in one which is safe to call.
+///
+/// An `unsafe fn` is wrapped too, and its wrapper is still an `unsafe fn`.
+/// An `#[inline(always)]` function is wrapped so that it gets the `unreachable!()` described below.
+/// Its `__impl` has no `#[target_feature]`, so the wrapper calls it without an `unsafe` block.
 ///
 /// ```ignore
 /// #[cpu_version(Avx2)]
@@ -390,8 +389,8 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// rustc only reports the first unreachable statement after it, so that statement (the `let _`)
 /// has `#[allow(unreachable_code)]`. The lint still covers `__impl`, which holds the original body.
 ///
-/// `unsafe fn` and `#[inline(always)]` versions aren't wrapped, and get no `unreachable!()` -
-/// their parameters are used in the original body, which rustc would then report as unused.
+/// The wrapper's parameters have the macro's span, so rustc doesn't report them as unused after
+/// `unreachable!()`. That's why the `unreachable!()` goes in the wrapper, not in `__impl`.
 ///
 /// The `let _` is required for soundness. The macro only sees the type's name, so it can't tell
 /// that a parameter's type `Avx2` is really `::oxc_simd::Avx2`. It might be a type alias or
