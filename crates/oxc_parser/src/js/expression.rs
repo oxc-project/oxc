@@ -1721,6 +1721,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let checkpoint = self.checkpoint();
         let had_module_syntax = self.module_record_builder.has_module_syntax();
         let deferred_script_errors_len = self.deferred_script_errors.len();
+        let deferred_module_errors_len = self.lexer.deferred_module_errors.len();
         let base = self.state.colon_return_type_arrows.len();
         loop {
             let consequent = self.parse_conditional_consequent();
@@ -1734,6 +1735,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.state.cover_initialized_name.retain(|&key, _| key < start);
             self.state.trailing_commas.retain(|&key, _| key < start);
             self.deferred_script_errors.truncate(deferred_script_errors_len);
+            self.lexer.deferred_module_errors.truncate(deferred_module_errors_len);
             if !had_module_syntax {
                 self.module_record_builder.unset_module_syntax();
             }
