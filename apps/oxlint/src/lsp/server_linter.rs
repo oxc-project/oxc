@@ -857,26 +857,31 @@ impl ServerLinter {
 
         let fs = LspFileSystem::new(path, source_text);
 
-        let line_index = LineIndex::new(source_text);
-        let mut messages: Vec<DiagnosticReport> =
-            match self.runner.run_source(&[Arc::from(path.as_os_str())], &fs) {
-                Ok(results) => results
+        // `LineIndex` is only created if it's needed
+        let mut line_index = None;
+
+        let mut messages = match self.runner.run_source(&[Arc::from(path.as_os_str())], &fs) {
+            Ok(results) if results.is_empty() => vec![],
+            Ok(results) => {
+                let line_index = &*line_index.insert(LineIndex::new(source_text));
+                results
                     .into_iter()
                     .filter_map(|message| {
                         message_to_lsp_diagnostic(
                             message,
                             uri,
-                            &line_index,
+                            line_index,
                             self.rules_customization.as_ref(),
                         )
                     })
-                    .collect(),
-                Err(e) => {
-                    // clear disable directives on error to prevent stale directives
-                    self.runner.directives_coordinator().remove(path);
-                    return Err(e);
-                }
-            };
+                    .collect()
+            }
+            Err(e) => {
+                // clear disable directives on error to prevent stale directives
+                self.runner.directives_coordinator().remove(path);
+                return Err(e);
+            }
+        };
 
         messages.append(&mut generate_inverted_diagnostics(&messages, uri));
 
@@ -887,6 +892,7 @@ impl ServerLinter {
         if let Some(severity) = self.unused_directives_severity
             && let Some(directives) = directives
         {
+            let line_index = line_index.unwrap_or_else(|| LineIndex::new(source_text));
             messages.extend(create_unused_directives_report(&directives, severity, &line_index));
         }
         Ok(messages)
