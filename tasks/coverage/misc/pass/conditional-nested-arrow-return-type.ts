@@ -21,9 +21,12 @@ const literalReturnType = a ? a ? (b) : d => a ? (x): 0 => x : b : b;
 const nestedArrowBodies = a ? a ? async() : d => a ? a ? async() : d => a ? a ? async() : d => 0 : b : b : b;
 const nestedParenthesizedArrowBodies = a ? a ? (b) : d => a ? a ? (b) : d => a ? a ? (b) : d => 0 : b : b : b;
 const alternateChain = a ? a ? (b) : d => d : a ? a ? (b) : d => d : a ? a ? (b) : d => d : b;
+const nestedRetryScopes = a ? a ? (x) : d => d : (a ? a ? async() : d => d : b);
 
 function* generator() {
   const yieldParenthesized = a ? yield (b) : d => d;
   const yieldAsyncSpread = a ? yield async(...c) : d => d;
   const yieldNested = a ? a ? yield (b) : d => d : b;
+  const yieldDelegate = a ? yield* (c) : d => d;
+  const yieldTyped = a ? 0 : yield (x): T => x;
 }
