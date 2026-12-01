@@ -115,12 +115,14 @@ impl Cpu {
                     target_feature(enable = "simd128")
                 )]
             },
-            // Generic code has no target features of its own. This stops the MIR inliner
-            // inlining a generic entry point into the function which calls it.
+            // Generic code has no target features of its own. A feature which is enabled for
+            // the whole crate (SSE2 on x86, `sign-ext` on wasm32) stops the MIR inliner inlining
+            // a generic entry point into the function which calls it.
             // See the docs on `cpu_multiversion`.
-            Cpu::Generic => {
-                quote!(#[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))])
-            }
+            Cpu::Generic => quote! {
+                #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+                #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
+            },
         }
     }
 }

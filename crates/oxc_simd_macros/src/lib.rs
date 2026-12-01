@@ -133,9 +133,14 @@ mod version;
 /// It couldn't have entry points anyway, because `#[inline(always)]` can't be combined with
 /// `#[target_feature]`.
 ///
-/// When SSE2 is enabled for the whole crate, `__generic` also gets
-/// `#[target_feature(enable = "sse2")]`. That's the case on nearly all x86_64 and x86 targets.
-/// It doesn't change the code `__generic` compiles to, because SSE2 is enabled anyway.
+/// `__generic` also gets a target feature which is enabled for the whole crate:
+///
+/// - `#[target_feature(enable = "sse2")]` where SSE2 is enabled.
+///   That's the case on nearly all x86_64 and x86 targets.
+/// - `#[target_feature(enable = "sign-ext")]` where `sign-ext` is enabled.
+///   That's the case on all wasm32 targets except `wasm32v1-none`.
+///
+/// It doesn't change the code `__generic` compiles to, because the feature is enabled anyway.
 /// It stops rustc's MIR inliner from inlining `__generic` into `compress`.
 ///
 /// Without it, an `#[inline]` function would act as if it was `#[inline(always)]` in its
@@ -168,8 +173,8 @@ mod version;
 /// the 1990s, and `i686-unknown-uefi`. 32-bit x86 has no AVX2 version, so there's only one
 /// version of the code there.
 ///
-/// Where SSE2 isn't enabled, `__generic` doesn't get the attribute. The code is still correct,
-/// only bigger.
+/// Where neither feature is enabled (e.g. `i586` targets, `wasm32v1-none`, or other architectures),
+/// `__generic` doesn't get the attribute. The code is still correct, only bigger.
 ///
 /// The last parameter must be `cpu: impl Cpu` (any name instead of `cpu` is fine).
 /// The other parameters must be `name: Type` or `mut name: Type` (no other patterns),
@@ -227,6 +232,7 @@ mod version;
 ///
 ///     // Stops the MIR inliner inlining `__generic` into this function. See the docs above.
 ///     #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+///     #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
 ///     #[allow(unreachable_code)]
 ///     #[inline(never)]
 ///     unsafe fn __generic(src: &[u8], n: usize, cpu: Generic) -> usize {
@@ -250,8 +256,9 @@ mod version;
 ///         DynCpu::Neon(cpu) => unsafe { __neon(src, n, cpu) },
 ///         // SAFETY: `Simd128` type guarantees the CPU supports the features `__simd128` uses
 ///         DynCpu::Simd128(cpu) => unsafe { __simd128(src, n, cpu) },
-///         // SAFETY: `__generic` only has `#[target_feature(enable = "sse2")]`
-///         // when SSE2 is enabled for the whole crate, so the CPU supports it
+///         // SAFETY: `__generic` only has `#[target_feature(enable = "sse2")]` or
+///         // `#[target_feature(enable = "sign-ext")]` when that feature is enabled
+///         // for the whole crate, so the CPU supports it
 ///         DynCpu::Generic(cpu) => unsafe { __generic(src, n, cpu) },
 ///     }
 /// }
