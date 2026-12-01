@@ -458,17 +458,22 @@ fn round_to_precision(digits: &mut String, precision: usize) -> bool {
     }
 }
 
-fn fractional_digits_for_precision(num: f64, precision: usize) -> usize {
-    let exponent = format!("{num:e}")
-        .rsplit_once('e')
-        .and_then(|(_, exp)| exp.parse::<isize>().ok())
-        .unwrap_or_default();
-
-    if exponent.is_negative() {
-        exponent.unsigned_abs().saturating_add(precision).saturating_add(1).max(100)
+/// Number of fractional decimal digits in the exact value of a finite, nonzero `num`.
+///
+/// A double is `m * 2^q` for an odd integer `m`, so its exact decimal expansion has
+/// `max(0, -q)` fractional digits. Formatting with that many shows the exact value, which
+/// `round_to_precision` then rounds only once.
+fn exact_fractional_digits(num: f64) -> usize {
+    let bits = num.to_bits();
+    let biased_exponent = ((bits >> 52) & 0x7ff) as i32;
+    let mantissa = bits & ((1 << 52) - 1);
+    let (significand, exponent) = if biased_exponent == 0 {
+        (mantissa, -1074)
     } else {
-        100
-    }
+        (mantissa | (1 << 52), biased_exponent - 1075)
+    };
+    let lowest_set_bit_exponent = exponent + significand.trailing_zeros().cast_signed();
+    lowest_set_bit_exponent.min(0).unsigned_abs() as usize
 }
 
 /// Mimics JavaScript's `Number.prototype.toPrecision()` method
@@ -514,9 +519,8 @@ fn to_precision(mut num: f64, precision: usize) -> String {
         suffix = "0".repeat(precision);
         exponent = 0;
     } else {
-        // For very small numbers (e.g. 3e-308), we need more than 100 fractional digits
-        // to keep enough significant digits for precision comparison.
-        let fractional_digits = fractional_digits_for_precision(num, precision);
+        // Exact digits: rounding an already rounded string again can round the wrong way.
+        let fractional_digits = exact_fractional_digits(num);
         suffix = format!("{num:.fractional_digits$}");
 
         // Calculate exponent
