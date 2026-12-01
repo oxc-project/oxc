@@ -63,6 +63,8 @@ fn react_compiler_plugin_options(env_options: &ReactCompilerEnvOptions) -> Plugi
             validate_no_derived_computations_in_effects: true,
             validate_exhaustive_memoization_dependencies: true,
             validate_exhaustive_effect_dependencies: ExhaustiveEffectDepsMode::All,
+            // Oxlint reports upstream syntax bailouts even where Oxc can lower the syntax.
+            report_upstream_syntax_todos: env_options.report_todo_and_invariant,
             // The Babel plugin enables this when it detects `react-native-reanimated`, which
             // Oxlint cannot do without a plugin list or resolver. The type model only applies
             // to values imported from `react-native-reanimated`, so enabling it is safe.

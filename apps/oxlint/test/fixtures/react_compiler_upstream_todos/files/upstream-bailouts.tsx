@@ -1,6 +1,5 @@
-// @outputMode:"lint" @panicThreshold:"none"
 // Oxc compiles these forms, but upstream React Compiler records a Todo and skips
-// the function, so lint mode reports the same Todos as `eslint-plugin-react-hooks`.
+// the function, so Oxlint reports the same Todos as `eslint-plugin-react-hooks`.
 import { useState } from "react";
 
 export function BigIntLiteral({ amount }: { amount: bigint }) {
@@ -11,16 +10,24 @@ export function BigIntLiteral({ amount }: { amount: bigint }) {
 export function RawTaggedTemplate({ value }: { value: string }) {
   const [label] = useState("raw");
   const className = String.raw`a\b`;
-  return <span title={label} className={className}>{value}</span>;
+  return (
+    <span title={label} className={className}>
+      {value}
+    </span>
+  );
 }
 
 export function TaggedTemplateInterpolation({ value }: { value: string }) {
   const [label] = useState("interpolated");
   const className = String.raw`a-${value}`;
-  return <span title={label} className={className}>{value}</span>;
+  return (
+    <span title={label} className={className}>
+      {value}
+    </span>
+  );
 }
 
-// Upstream `main` compiles updates to captured variables, so lint mode reports
+// Upstream `main` compiles updates to captured variables, so Oxlint reports
 // nothing here.
 export function CapturedUpdate({ items }: { items: string[] }) {
   const [label] = useState("count");
