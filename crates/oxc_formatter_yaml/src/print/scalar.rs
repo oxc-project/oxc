@@ -49,47 +49,30 @@ pub fn write_quoted(
         FlowScalarKind::Plain => unreachable!("plain scalars are not quoted"),
     };
 
-    if has_unreencodable_escape {
-        let quote = if kind == FlowScalarKind::QuoteDouble { "\"" } else { "'" };
-        write!(f, text(quote));
-        write_flow_scalar_content(kind, raw, multiline, f);
-        write!(f, text(quote));
-        return;
-    }
+    let source_quote = if kind == FlowScalarKind::QuoteDouble { "\"" } else { "'" };
+    // The quote, and whether the content is re-encoded for it (only when it holds the other quote)
+    let (quote, reencode) = if has_unreencodable_escape {
+        (source_quote, false)
+    } else if raw.contains('"') {
+        ("'", kind == FlowScalarKind::QuoteDouble)
+    } else if raw.contains('\'') {
+        ("\"", kind == FlowScalarKind::QuoteSingle)
+    } else {
+        (f.options().single_quote.as_str(), false)
+    };
+    let content = if !reencode {
+        raw
+    } else if kind == FlowScalarKind::QuoteDouble {
+        // `\"` unescapes to `"`; `'` must be doubled in single quotes.
+        // (The second replace may borrow the first's temporary: copy only the result into the arena.)
+        f.allocator().alloc_str(&raw.cow_replace("\\\"", "\"").cow_replace('\'', "''"))
+    } else {
+        // `''` unescapes to `'` (nothing else needs escaping in double quotes here)
+        arena_cow_str(&raw.cow_replace("''", "'"), f)
+    };
 
-    if raw.contains('"') {
-        // Re-quote with single quotes
-        write!(f, text("'"));
-        if kind == FlowScalarKind::QuoteDouble {
-            // `\"` unescapes to `"`; `'` must be doubled in single quotes.
-            // (The guarding `contains('"')` means the first replace always matches,
-            // so the chain is owned; copy it into the arena once.)
-            let content = raw.cow_replace("\\\"", "\"").cow_replace('\'', "''").into_owned();
-            write_flow_scalar_content(kind, f.allocator().alloc_str(&content), multiline, f);
-        } else {
-            write_flow_scalar_content(kind, raw, multiline, f);
-        }
-        write!(f, text("'"));
-        return;
-    }
-
-    if raw.contains('\'') {
-        // Re-quote with double quotes
-        write!(f, text("\""));
-        if kind == FlowScalarKind::QuoteSingle {
-            // `''` unescapes to `'` (nothing else needs escaping in double quotes here)
-            let content = raw.cow_replace("''", "'");
-            write_flow_scalar_content(kind, arena_cow_str(&content, f), multiline, f);
-        } else {
-            write_flow_scalar_content(kind, raw, multiline, f);
-        }
-        write!(f, text("\""));
-        return;
-    }
-
-    let quote = f.options().single_quote.as_str();
     write!(f, text(quote));
-    write_flow_scalar_content(kind, raw, multiline, f);
+    write_flow_scalar_content(kind, content, multiline, f);
     write!(f, text(quote));
 }
 
