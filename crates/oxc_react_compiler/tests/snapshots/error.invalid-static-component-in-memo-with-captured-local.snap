@@ -6,6 +6,7 @@ Diagnostics:
 
 OxcDiagnostic { inner: OxcDiagnosticInner { message: "Cannot create components during render", labels: [LabeledSpan { label: Some("This component is created during render"), span: Span { start: 225, end: 232 }, primary: true }, LabeledSpan { label: Some("The component is created during render here"), span: Span { start: 166, end: 168 }, primary: false }], help: Some("Components created during render will reset their state each time they are created. Declare components outside of render"), note: Some("React Compiler skipped optimizing this component or hook"), severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("StaticComponents") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/static-components") } }
 OxcDiagnostic { inner: OxcDiagnosticInner { message: "Cannot create components during render", labels: [LabeledSpan { label: Some("This component is created during render"), span: Span { start: 367, end: 374 }, primary: true }, LabeledSpan { label: Some("The component is created during render here"), span: Span { start: 299, end: 301 }, primary: false }], help: Some("Components created during render will reset their state each time they are created. Declare components outside of render"), note: Some("React Compiler skipped optimizing this component or hook"), severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("StaticComponents") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/static-components") } }
+OxcDiagnostic { inner: OxcDiagnosticInner { message: "Cannot create components during render", labels: [LabeledSpan { label: Some("This component is created during render"), span: Span { start: 1078, end: 1079 }, primary: true }, LabeledSpan { label: Some("The component is created during render here"), span: Span { start: 1034, end: 1036 }, primary: false }], help: Some("Components created during render will reset their state each time they are created. Declare components outside of render"), note: Some("React Compiler skipped optimizing this component or hook"), severity: Error, code: OxcCode { scope: Some("react-compiler"), number: Some("StaticComponents") }, url: Some("https://react.dev/reference/eslint-plugin-react-hooks/lints/static-components") } }
 
 // @validateStaticComponents @outputMode:"lint"
 import { useMemo } from "react";
@@ -48,4 +49,16 @@ function ReturnedCallback() {
 			return <Dynamic />;
 		};
 	}, []);
+}
+function DynamicResult({ useStable }) {
+	const C = useMemo(() => {
+		let cached;
+		const read = () => cached = 1;
+		read();
+		if (useStable) {
+			return Stable;
+		}
+		return () => <div />;
+	}, [useStable]);
+	return <C />;
 }

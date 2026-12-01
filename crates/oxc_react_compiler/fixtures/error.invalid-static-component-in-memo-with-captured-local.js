@@ -37,3 +37,16 @@ function ReturnedCallback() {
     };
   }, []);
 }
+
+function DynamicResult({ useStable }) {
+  const C = useMemo(() => {
+    let cached;
+    const read = () => (cached = 1);
+    read();
+    if (useStable) {
+      return Stable;
+    }
+    return () => <div />;
+  }, [useStable]);
+  return <C />;
+}
