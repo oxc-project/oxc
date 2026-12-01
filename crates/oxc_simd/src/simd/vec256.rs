@@ -452,6 +452,13 @@ impl<C: CpuSimd> Vec256<C> {
     /// `BITS` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shl_u16<const BITS: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 0 to 15.
+        // - SIMD128: Any, but it's taken modulo 16.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec256<Avx2>`, so CPU supports AVX2
@@ -469,6 +476,13 @@ impl<C: CpuSimd> Vec256<C> {
     /// `BITS` must be between 1 and 15 (inclusive).
     #[inline(always)]
     pub fn shr_u16<const BITS: i32>(self) -> Self {
+        // Shift counts each CPU allows:
+        // - AVX2: 0 to 255. 16 or more gives 0.
+        // - Neon: 1 to 16. 16 gives 0.
+        // - SIMD128: Any, but it's taken modulo 16.
+        // 0 is pointless (no-op), and 16 or more differs between CPUs, so only allow 1 to 15.
+        const { assert!(BITS >= 1 && BITS <= 15, "`BITS` must be 1 to 15") };
+
         cpu_select!(self.cpu(), {
             Avx2 => {
                 // SAFETY: `Avx2` arm only runs if `self` is a `Vec256<Avx2>`, so CPU supports AVX2
