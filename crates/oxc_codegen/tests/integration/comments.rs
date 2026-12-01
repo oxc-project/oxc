@@ -739,7 +739,11 @@ pub mod legal {
 }
 
 pub mod pure {
-    use crate::snapshot;
+    use oxc_allocator::Allocator;
+    use oxc_parser::Parser;
+    use oxc_span::SourceType;
+
+    use crate::{codegen, snapshot, test};
 
     #[test]
     fn annotate_comment() {
@@ -961,6 +965,45 @@ delete /* @__PURE__ */ (() => {})();",
         ];
 
         snapshot("pure_comments", &cases);
+    }
+
+    /// Annotations the parser did not apply are dropped: printed without the parentheses that
+    /// blocked them, they could apply to a different node on the next parse.
+    /// <https://github.com/oxc-project/oxc/issues/20334>
+    #[test]
+    fn drop_not_applied_annotations() {
+        let cases = [
+            ("/*#__PURE__*/ (a(), b())", "a(), b();\n"),
+            ("x = /*#__PURE__*/ 1", "x = 1;\n"),
+            ("/*#__PURE__*/ function f(){}", "function f() {}\n"),
+            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n"),
+            ("/*#__PURE__*/ a()", "/*#__PURE__*/ a();\n"),
+            ("(/*#__PURE__*/ a()).b", "(/*#__PURE__*/ a()).b;\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ let f = () => {}", "let f = () => {};\n"),
+            // Without its `as`, the function expression would take the annotation.
+            ("/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)", "(function f() {}) as any;\n"),
+            (
+                "/*#__NO_SIDE_EFFECTS__*/ function f() {}",
+                "/*#__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
+            ),
+        ];
+        for (source, expected) in cases {
+            test(source, expected);
+            // Parse → print → parse applies no annotation the source did not.
+            assert_eq!(
+                applied_annotations(source),
+                applied_annotations(&codegen(source)),
+                "for source: {source}"
+            );
+        }
+    }
+
+    fn applied_annotations(source_text: &str) -> usize {
+        let allocator = Allocator::default();
+        let ret = Parser::new(&allocator, source_text, SourceType::tsx()).parse();
+        assert!(ret.diagnostics.is_empty(), "for source: {source_text}");
+        ret.program.comments.iter().filter(|c| c.is_pure() || c.is_no_side_effects()).count()
     }
 }
 
