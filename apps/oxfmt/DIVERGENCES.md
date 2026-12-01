@@ -1022,6 +1022,63 @@ the parser would have to know JS's reserved words to find them, for code real te
 `@for`'s `let` aliases format, as its other parameters do.
 Prettier prints them as written.
 
+## js-in-angular-defer-parameters-formatted
+
+- Why: uniform-rule (same construct, same output: `@if`'s parameters)
+- Pin: `conformance/fixtures/js-in-angular/defer-parameters-formatted.component.html`
+
+```html
+<!-- input -->
+@defer (on viewport({trigger: t,rootMargin: '10px'}); prefetch when isReady&&loaded) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: t,
+  }); hydrate on hover) {
+  <p>x</p>
+}
+@defer (on   idle ,timer( 500ms ) ;prefetch   on  interaction( btn ),; hydrate   never) {
+  <p>x</p>
+}
+
+<!-- ours -->
+@defer (on viewport({ trigger: t, rootMargin: "10px" }); prefetch when isReady && loaded) {
+  <p>x</p>
+}
+@defer (
+  on viewport({
+    trigger: t,
+  });
+  hydrate on hover
+) {
+  <p>x</p>
+}
+@defer (on idle, timer(500ms); prefetch on interaction(btn); hydrate   never) {
+  <p>x</p>
+}
+
+<!-- prettier -->
+@defer (on viewport({trigger: t,rootMargin: '10px'}); prefetch when isReady&&loaded) {
+  <p>x</p>
+}
+@defer (on viewport({
+    trigger: t,
+  }); hydrate on hover) {
+  <p>x</p>
+}
+@defer (on   idle ,timer( 500ms ); prefetch   on  interaction( btn ),; hydrate   never) {
+  <p>x</p>
+}
+```
+
+`@defer`'s `when` expressions and `viewport` options format, as `@if`'s parameters do: Angular's compiler reads both as expressions.
+An object keeps its lines as `objectWrap` says, so one written over several breaks the parameters, as it does `@if`'s.
+The `on` triggers print as Angular's compiler splits them (`OnTriggerParser`): `, ` between them, each parameter from its first token to its last
+(as written inside: `timer(500 ms)` is no time), the keywords one space apart; a parameter it does not split so prints as written (`hydrate never`).
+Prettier prints `@defer`'s parameters as written.
+Under `embeddedLanguageFormatting: off`, or where an expression in them does not format, the parameters print as written
+(`oxc_formatter_htmlish`'s DIVERGENCES.md#angular-multiline-as-written-width).
+
 ## js-in-angular-unread-code-as-written
 
 - Why: uniform-rule (code Angular's compiler does not read prints as written)

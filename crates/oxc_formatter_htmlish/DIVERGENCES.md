@@ -1079,7 +1079,7 @@ Other blocks read their parameters through a lexer that skips the whitespace, an
 - Drop when: the core printer can measure a multi-line `Text` as a whole, the way Prettier measures a string
 
 ```html
-<!-- input (printWidth: 80) -->
+<!-- input (printWidth: 80, embeddedLanguageFormatting: off) -->
 <div>
   @defer (on viewport({
       trigger: triggerXXXXXXXX,
@@ -1122,7 +1122,7 @@ Other blocks read their parameters through a lexer that skips the whitespace, an
 );
 ```
 
-A block's parameters printed as written (`@defer`'s, `@placeholder`'s, `@loading`'s, any block's under `embeddedLanguageFormatting: off`) break where they do not fit on one line.
+A block's parameters printed as written (`@placeholder`'s, `@loading`'s, any block's whose expressions do not format, as under `embeddedLanguageFormatting: off`) break where they do not fit on one line.
 Prettier measures a parameter holding a line break by its lines' widths summed, the core printer up to its first line break (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width").
 Ours sums them from column 0, the block's column being unknown when building the IR:
 a top-level block matches, a nested one pushed over only by its column stays on one line.
