@@ -434,6 +434,40 @@ fn test() {
                 "C:\\Users\\username\\projects\\project-name\\src\\pages\\layout.tsx",
             )),
         ),
+        (
+            r#"import Script from "next/script";
+
+                  export default function Index() {
+                    return (
+                      <Script
+                        src="https://example.com/script.js"
+                        strategy="beforeInteractive"
+                      ></Script>
+                    );
+                  }
+			"#,
+            None,
+            None,
+            // Regression for https://github.com/oxc-project/oxc/issues/30638:
+            // `is_in_app_dir` must match `app` as a whole path segment.
+            Some(PathBuf::from("my-app/components/example.jsx")),
+        ),
+        (
+            r#"import Script from "next/script";
+
+                  export default function Index() {
+                    return (
+                      <Script
+                        src="https://example.com/script.js"
+                        strategy="beforeInteractive"
+                      ></Script>
+                    );
+                  }
+			"#,
+            None,
+            None,
+            Some(PathBuf::from("webapp/components/example.jsx")),
+        ),
     ];
 
     Tester::new(

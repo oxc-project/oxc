@@ -214,6 +214,26 @@ fn test() {
             None,
             Some(PathBuf::from("pages/index.tsx")),
         ),
+        (
+            r"import Head from 'next/head';
+
+                  export class MyComponent {
+                    render() {
+                      return (
+                        <div>
+                          <head>
+                            <title>My page title</title>
+                          </head>
+                        </div>
+                      );
+                    }
+            }",
+            None,
+            None,
+            // Regression for https://github.com/oxc-project/oxc/issues/30638:
+            // `is_in_app_dir` must match `app` as a whole path segment.
+            Some(PathBuf::from("my-app/components/example.jsx")),
+        ),
     ];
 
     Tester::new(NoHeadElement::NAME, NoHeadElement::PLUGIN, pass, fail).test_and_snapshot();
