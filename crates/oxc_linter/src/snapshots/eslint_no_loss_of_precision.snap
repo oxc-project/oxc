@@ -524,6 +524,14 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ eslint(no-loss-of-precision): This number literal will lose precision at runtime.
    ╭─[no_loss_of_precision.tsx:1:9]
+ 1 │ var x = 4.484155085839414626955934666527731620096838214004850469622618508447331464594753924757242202758789062e-44
+   ·         ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+   ╰────
+  help: Use a number literal representable by a 64-bit floating-point number, or use a `BigInt` literal (for example, `9007199254740993n`) for exact large integers.
+  note: In JavaScript, `Number` values exactly represent integers only in the range -9007199254740991 to 9007199254740991 (`Number.MIN_SAFE_INTEGER` to `Number.MAX_SAFE_INTEGER`). `BigInt` supports arbitrarily large integers.
+
+  ⚠ eslint(no-loss-of-precision): This number literal will lose precision at runtime.
+   ╭─[no_loss_of_precision.tsx:1:9]
  1 │ var x = 4e-324
    ·         ──────
    ╰────

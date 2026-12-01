@@ -519,23 +519,39 @@ fn to_precision(mut num: f64, precision: usize) -> String {
         suffix = "0".repeat(precision);
         exponent = 0;
     } else {
+        // With at least this many fractional digits, a double's exact decimal expansion
+        // `m * 5^k / 10^k` (odd `m`, `k` fractional digits) has at least `digits(5^145) = 102`
+        // significant digits, ending in 5. Rounding it to at most 100 significant digits then
+        // never meets an exact tie.
+        const MIN_FRACTIONAL_DIGITS_WITHOUT_TIES: usize = 145;
+
         // Exact digits: rounding an already rounded string again can round the wrong way.
         let fractional_digits = exact_fractional_digits(num);
-        suffix = format!("{num:.fractional_digits$}");
+        if fractional_digits >= MIN_FRACTIONAL_DIGITS_WITHOUT_TIES {
+            // The formatter rounds the exact value once, half to even, which differs from
+            // `toPrecision` only on an exact tie, and this value has none (see the constant).
+            let formatted = format!("{num:.prec$e}", prec = precision - 1);
+            let (mantissa, exp) =
+                formatted.split_once('e').expect("scientific formatting always has an exponent");
+            suffix = mantissa.cow_replace('.', "").into_owned();
+            exponent = exp.parse().expect("scientific formatting writes an integer exponent");
+        } else {
+            suffix = format!("{num:.fractional_digits$}");
 
-        // Calculate exponent
-        exponent = flt_str_to_exp(&suffix);
+            // Calculate exponent
+            exponent = flt_str_to_exp(&suffix);
 
-        // Extract relevant digits only
-        if exponent < 0 {
-            suffix = suffix.split_off((1 - exponent) as usize);
-        } else if let Some(n) = suffix.find('.') {
-            suffix.remove(n);
-        }
+            // Extract relevant digits only
+            if exponent < 0 {
+                suffix = suffix.split_off((1 - exponent) as usize);
+            } else if let Some(n) = suffix.find('.') {
+                suffix.remove(n);
+            }
 
-        // Round to the specified precision
-        if round_to_precision(&mut suffix, precision) {
-            exponent += 1;
+            // Round to the specified precision
+            if round_to_precision(&mut suffix, precision) {
+                exponent += 1;
+            }
         }
 
         // Decide between scientific and fixed notation
