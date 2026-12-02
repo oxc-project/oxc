@@ -432,6 +432,8 @@ impl<'a> FunctionGraph<'a> {
         published_new_dead
     }
 
+    #[cold]
+    #[inline(never)]
     fn propagate_eval(&mut self, program: &Program<'_>, scoping: &Scoping) -> BitSet<'a> {
         struct Eval<'a, 'g, 's>(
             &'g FunctionGraph<'a>,
