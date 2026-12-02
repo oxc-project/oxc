@@ -1,0 +1,39 @@
+# Clippy uses the nearest config file only, and doesn't merge it with the ones above it.
+# So this file repeats the workspace `.clippy.toml`, and adds entries specific to `oxc_minifier`.
+# Keep the repeated part in sync with the workspace file.
+
+avoid-breaking-exported-api = false
+
+ignore-interior-mutability = ["oxc_linter::rules::RuleEnum"]
+
+disallowed-methods = [
+  # Copied from root config
+  { path = "str::to_ascii_lowercase", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_to_ascii_lowercase` instead." },
+  { path = "str::to_ascii_uppercase", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_to_ascii_uppercase` instead." },
+  { path = "str::to_lowercase", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_to_lowercase` instead." },
+  { path = "str::to_uppercase", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_to_uppercase` instead." },
+  { path = "str::replace", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_replace` instead." },
+  { path = "str::replacen", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_replacen` instead." },
+  # Specific to `oxc_minifier`
+  { path = "oxc_semantic::Scoping::get_reference_mut", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::create_reference", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::delete_reference", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::add_resolved_reference", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::delete_resolved_reference", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::retain_resolved_references_excluding", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::add_root_unresolved_reference", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::delete_root_unresolved_reference", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::add_symbol_redeclaration", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::remove_symbol_declaration", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::clear_symbol_redeclarations", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::scope_flags_mut", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::symbol_flags_mut", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_semantic::Scoping::union_symbol_flag", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_syntax::reference::Reference::flags_mut", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+  { path = "oxc_syntax::reference::Reference::set_symbol_id", reason = "Semantic writes are journaled: use the `TraverseCtx` helpers, which keep the pass flush and symbol usage table in sync." },
+]
+
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "Use `rustc_hash::FxHashMap` instead, which is typically faster." },
+  { path = "std::collections::HashSet", reason = "Use `rustc_hash::FxHashSet` instead, which is typically faster." },
+]

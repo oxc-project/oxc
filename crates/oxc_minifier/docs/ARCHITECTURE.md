@@ -96,9 +96,15 @@ together with `Scoping`, and pass completion unrecords pruned references.
 ### Pass Completion (`compression_pass.rs`)
 
 After normalization and each peephole traversal, pass completion prunes removed
-semantic references from scoping and the usage table, refreshes direct-eval scope flags when needed, and updates
-function reachability. Its outcome drives `Compressor::run_in_loop`; debug
-guards check for references that were incorrectly removed or left behind.
+semantic references from scoping and the usage table, refreshes direct-eval
+scope flags when needed, and updates function reachability. Its outcome drives
+`Compressor::run_in_loop`; a debug oracle checks the result after every flush.
+
+Only `traverse_context` can reach a mutable `Scoping`: peepholes write it
+through the journaling helpers, and pass completion through
+`traverse_context/pass_flush.rs`. The crate's `.clippy.toml` also rejects
+direct reference, flag and redeclaration writes inside `traverse_context`
+outside those helpers.
 
 ## Optimization Pipeline
 

@@ -64,7 +64,7 @@ impl<'a> TraverseScoping<'a> {
 
     /// Get mutable scopes tree
     #[inline]
-    pub fn scoping_mut(&mut self) -> &mut Scoping {
+    pub(super) fn scoping_mut(&mut self) -> &mut Scoping {
         &mut self.scoping
     }
 
@@ -285,6 +285,10 @@ impl<'a> TraverseScoping<'a> {
     }
 
     /// Create a reference bound to a `SymbolId`
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "journaled by `TraverseCtx::create_bound_reference`"
+    )]
     pub(super) fn create_bound_reference(
         &mut self,
         symbol_id: SymbolId,
@@ -298,6 +302,10 @@ impl<'a> TraverseScoping<'a> {
     }
 
     /// Create an unbound reference
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "journaled by `TraverseCtx::create_unbound_reference`"
+    )]
     pub(super) fn create_unbound_reference(
         &mut self,
         name: Ident<'_>,
@@ -312,6 +320,7 @@ impl<'a> TraverseScoping<'a> {
     /// Delete a reference.
     ///
     /// Provided `name` must match `reference_id`.
+    #[expect(clippy::disallowed_methods, reason = "journaled by `TraverseCtx::delete_reference`")]
     pub(super) fn delete_reference(&mut self, reference_id: ReferenceId, name: Ident<'_>) {
         let symbol_id = self.scoping.get_reference(reference_id).symbol_id();
         if let Some(symbol_id) = symbol_id {

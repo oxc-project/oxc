@@ -24,6 +24,7 @@ mod bound_identifier;
 mod dropped_subtree_collector;
 mod ecma_context;
 mod maybe_bound_identifier;
+mod pass_flush;
 mod reusable;
 mod scopes_collector;
 mod scoping;
@@ -47,7 +48,7 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 ///
 /// Provides ability to:
 /// * Query parent/ancestor of current node via [`parent`], [`ancestor`], [`ancestors`].
-/// * Get scopes tree and symbols table via [`scoping`] and [`scoping_mut`],
+/// * Get scopes tree and symbols table via [`scoping`],
 ///   [`ancestor_scopes`].
 /// * Create AST nodes via AST builder [`ast`].
 /// * Allocate into arena via [`alloc`].
@@ -120,7 +121,6 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 /// [`ancestor`]: `TraverseCtx::ancestor`
 /// [`ancestors`]: `TraverseCtx::ancestors`
 /// [`scoping`]: `TraverseCtx::scoping`
-/// [`scoping_mut`]: `TraverseCtx::scoping_mut`
 /// [`ancestor_scopes`]: `TraverseCtx::ancestor_scopes`
 /// [`ast`]: `TraverseCtx::ast`
 /// [`alloc`]: `TraverseCtx::alloc`
@@ -222,14 +222,6 @@ impl<'a, State> TraverseCtx<'a, State> {
     #[inline]
     pub fn scoping(&self) -> &Scoping {
         self.scoping.scoping()
-    }
-
-    /// Get mutable scopes tree.
-    ///
-    /// Shortcut for `ctx.scoping.scopes_mut`.
-    #[inline]
-    pub fn scoping_mut(&mut self) -> &mut Scoping {
-        self.scoping.scoping_mut()
     }
 
     /// Get iterator over scopes, starting with current scope and working up.
@@ -669,6 +661,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     /// Declare `symbol_id` again with a regenerated `var` at `span`, and tell
     /// the pass flush that this declaration is live.
+    #[expect(clippy::disallowed_methods, reason = "records the declaration as re-emitted")]
     pub fn reemit_var_declaration(&mut self, symbol_id: SymbolId, span: Span) {
         self.scoping.scoping_mut().add_symbol_redeclaration(
             symbol_id,
@@ -682,6 +675,10 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Add `flags` to a reference whose position changed, for example when
     /// `x = x || y` becomes `x ||= y` and the write target now also reads.
     /// Keeps the symbol usage table in step with the new flags.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "moves the reference's counts in the symbol usage table"
+    )]
     pub fn add_reference_flags(&mut self, reference_id: ReferenceId, flags: ReferenceFlags) {
         let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
         let old_flags = reference.flags();
