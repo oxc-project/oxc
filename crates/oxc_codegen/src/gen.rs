@@ -1946,11 +1946,11 @@ impl Gen for PropertyKey<'_> {
 
 impl GenExpr for ArrowFunctionExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let wrap = precedence >= Precedence::Assign || self.pife;
-        // Clear FORBID_IN: always for param defaults (always parenthesized), and for
-        // the concise body only when the arrow is wrapped (which resets the `for` init).
-        let params_ctx = ctx & Context::FORBID_IN.not();
-        let body_ctx = if wrap { params_ctx } else { ctx };
+        // Wrap arrows in a `for` init: JavaScriptCore rejects an `in` in their params or block
+        // body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+        let wrap = precedence >= Precedence::Assign || self.pife || ctx.forbid_in();
+        // Params and body are either wrapped or outside a `for` init, so `in` is allowed.
+        let inner_ctx = ctx & Context::FORBID_IN.not();
         p.wrap(wrap, |p| {
             // `pife` wrap: emit leading comments inside the `(`, so the
             // source position `(/* c */ arrow)` is preserved.
@@ -1981,7 +1981,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                         && !param.optional
                 };
             p.wrap(!remove_params_wrap, |p| {
-                self.params.print(p, params_ctx);
+                self.params.print(p, inner_ctx);
             });
             if let Some(return_type) = &self.return_type {
                 p.print_colon();
@@ -1993,12 +1993,12 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             p.print_soft_space();
             match &self.body {
                 ArrowFunctionBody::FunctionBody(b) => {
-                    b.print(p, body_ctx);
+                    b.print(p, inner_ctx);
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
                     p.start_of_arrow_expr = p.code_len();
-                    expression.print_expr(p, Precedence::Comma, body_ctx);
+                    expression.print_expr(p, Precedence::Comma, inner_ctx);
                 }
             }
         });
