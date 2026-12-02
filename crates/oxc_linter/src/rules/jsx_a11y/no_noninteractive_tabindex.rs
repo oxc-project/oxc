@@ -17,7 +17,7 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
     utils::{
         get_element_type, has_jsx_prop_ignore_case, is_interactive_element, is_interactive_role,
-        parse_jsx_value,
+        is_nullish_jsx_attribute_value, parse_jsx_value,
     },
 };
 
@@ -113,18 +113,24 @@ impl Rule for NoNoninteractiveTabindex {
             return;
         };
 
-        let Ok(tabindex) = parse_jsx_value(tabindex_value) else {
-            if matches!(tabindex_value, JSXAttributeValue::ExpressionContainer(_))
-                && !self.0.allow_expression_values
-            {
-                ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
-            }
-            return;
-        };
-
-        if tabindex < 0.0 || tabindex.fract() != 0.0 {
+        // `tabIndex={undefined}` counts as no `tabIndex`, as in upstream `getTabIndex`.
+        if is_nullish_jsx_attribute_value(tabindex_value) {
             return;
         }
+
+        let tabindex = parse_jsx_value(tabindex_value);
+
+        // Negative and fractional values do not add the element to the tab ring.
+        if tabindex.is_ok_and(|tabindex| tabindex < 0.0 || tabindex.fract() != 0.0) {
+            return;
+        }
+
+        // An expression value is only a violation when expression values are disallowed,
+        // but it must pass the same tag, element and role checks as a literal value.
+        let is_violating_value = tabindex.is_ok()
+            || (tabindex.is_err()
+                && matches!(tabindex_value, JSXAttributeValue::ExpressionContainer(_))
+                && !self.0.allow_expression_values);
 
         let component = &get_element_type(ctx, jsx_el);
 
@@ -143,7 +149,9 @@ impl Rule for NoNoninteractiveTabindex {
         let Some(JSXAttributeItem::Attribute(role_attr)) = has_jsx_prop_ignore_case(jsx_el, "role")
         else {
             // if the component is not an interactive element and has no role, the tabindex is invalid.
-            ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
+            if is_violating_value {
+                ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
+            }
             return;
         };
 
@@ -170,7 +178,9 @@ impl Rule for NoNoninteractiveTabindex {
             }
         }
 
-        ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
+        if is_violating_value {
+            ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
+        }
     }
 
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
@@ -211,6 +221,36 @@ fn test() {
             r"<div tabIndex={someVar} />",
             Some(serde_json::json!([{ "allowExpressionValues": true }])),
             None,
+        ),
+        (
+            r"<div tabIndex={undefined} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<button tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<input tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r#"<div role="button" tabIndex={someVar} />"#,
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<Foo tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<MyButton tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            Some(settings()),
         ),
         (
             r"<div tabIndex={-1} />",
