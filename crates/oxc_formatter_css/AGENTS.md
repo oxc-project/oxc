@@ -164,7 +164,7 @@ What the formatter relies on per shape:
 
 - Raw is verbatim where the grammar owner says the bytes ARE the value:
   a raw name (with the usual lowercasing), a raw prelude, unknown at-rule params, and a custom property value the typed grammar could not read.
-  A postcss-simple-vars value the typed grammar could not read is verbatim too: the plugin substitutes those bytes textually.
+  A postcss-simple-vars value or a Less variable value the typed grammar could not read is verbatim too: the plugin / `@{name}` substitutes those bytes textually.
   "Raw plus a little normalization" is the failure mode: re-spacing unknown params corrupts Tailwind syntax (`dark:bg-x` → `dark: bg-x`, `py-1.5` → `py-10.5`).
   A normal property's `<any-value>` fallback is not raw in this sense; it rides the value writer
 - The one sanctioned "raw plus normalization" (`adjust_numbers_and_strings`):

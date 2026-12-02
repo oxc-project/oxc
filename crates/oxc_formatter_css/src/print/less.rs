@@ -82,7 +82,13 @@ pub(super) fn write_less_variable_declaration<'a>(
                 write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
             }
         }
-        write_top_level_list_element(&decl.value, value_ctx, f);
+        if decl.value_is_raw {
+            // less.js `permissiveValue` text: `@{name}` substitutes these bytes as written,
+            // so re-spacing would change what it compiles to (DIVERGENCES.md#substituted-raw-verbatim)
+            value::write_verbatim_value(to_span(decl.value.span()), f);
+        } else {
+            write_top_level_list_element(&decl.value, value_ctx, f);
+        }
     });
     if indented {
         // No `dedent` unlike `write_declaration`: the value opens no indent of its own (`no_leading_softline`)
