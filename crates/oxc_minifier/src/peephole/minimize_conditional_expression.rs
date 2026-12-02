@@ -100,6 +100,7 @@ impl<'a> PeepholeOptimizations {
             {
                 test_expr.operator = test_expr.operator.equality_inverse_operator().unwrap();
                 std::mem::swap(&mut expr.consequent, &mut expr.alternate);
+                ctx.notice_change();
                 return Self::minimize_conditional_expression(expr, ctx);
             }
             _ => {}

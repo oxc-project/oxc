@@ -80,9 +80,11 @@ impl<'a> PeepholeOptimizations {
             }
             Some(Statement::BlockStatement(s)) if s.body.is_empty() => {
                 if_stmt.alternate = None;
+                ctx.notice_change();
             }
             Some(Statement::EmptyStatement(_)) => {
                 if_stmt.alternate = None;
+                ctx.notice_change();
             }
             _ => {}
         }
@@ -476,6 +478,7 @@ impl<'a> PeepholeOptimizations {
             && s.handler.is_some()
         {
             s.finalizer = None;
+            ctx.notice_change();
         }
 
         if s.block.body.is_empty()
@@ -838,8 +841,12 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    pub fn remove_dead_code_exit_class_body(body: &mut ClassBody<'a>, _ctx: &mut TraverseCtx<'a>) {
+    pub fn remove_dead_code_exit_class_body(body: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a>) {
+        let len = body.body.len();
         body.body.retain(|e| !matches!(e, ClassElement::StaticBlock(s) if s.body.is_empty()));
+        if body.body.len() != len {
+            ctx.notice_change();
+        }
     }
 
     pub fn remove_empty_spread_arguments(args: &mut ArenaVec<'a, Argument<'a>>) {
