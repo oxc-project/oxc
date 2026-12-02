@@ -1,5 +1,6 @@
 use crate::{
-    CompressOptions, CompressOptionsKeepNames, default_options, test, test_same, test_target,
+    CompressOptions, CompressOptionsKeepNames, default_options, test, test_options, test_same,
+    test_same_options, test_target,
 };
 
 #[test]
@@ -211,21 +212,27 @@ fn test_conditional_to_unary_plus_uses_to_boolean() {
 fn test_keep_names_on_merged_conditional_assignments() {
     let options =
         CompressOptions { keep_names: CompressOptionsKeepNames::all_true(), ..default_options() };
-    let function_output = crate::run(
-        "let f; x ? f = () => 1 : f = () => 2",
-        oxc_span::SourceType::mjs(),
-        Some(options.clone()),
+    // Merging would move the function or class out of the assignment that names it.
+    test_same_options("let f; x ? f = () => 1 : f = () => 2", &options);
+    test_same_options("let f; x ? f = () => 1 : f = 2", &options);
+    test_same_options("let f; x ? f = 1 : f = () => 2", &options);
+    test_same_options("function g(f, x) { x ? f ||= () => 1 : f ||= () => 2 }", &options);
+    test_options("let f; x ? f = class {} : f = class {}", "let f; x, f = class {}", &options);
+    // No name is inferred for these, so they still merge.
+    test_options("let f; x ? f = 1 : f = 2", "let f; f = x ? 1 : 2", &options);
+    test_options(
+        "let o = {}; x ? o.f = () => 1 : o.f = () => 2",
+        "let o = {}; o.f = x ? () => 1 : () => 2",
+        &options,
     );
-    assert_eq!(function_output, "let f;\nx ? f = () => 1 : f = () => 2;\n");
-
-    let class_output = crate::run(
-        "let f; x ? f = class {} : f = class {}",
-        oxc_span::SourceType::mjs(),
-        Some(options.clone()),
+    test_options(
+        "x ? this.f = () => 1 : this.f = () => 2",
+        "this.f = x ? () => 1 : () => 2",
+        &options,
     );
-    assert_eq!(class_output, "let f;\nx, f = class {};\n");
-
-    let number_output =
-        crate::run("let f; x ? f = 1 : f = 2", oxc_span::SourceType::mjs(), Some(options));
-    assert_eq!(number_output, "let f;\nf = x ? 1 : 2;\n");
+    test_options(
+        "function g(f, x) { x ? f += () => 1 : f += () => 2 }",
+        "function g(f, x) { f += x ? () => 1 : () => 2 }",
+        &options,
+    );
 }

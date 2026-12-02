@@ -606,16 +606,18 @@ impl<'a> PeepholeOptimizations {
             return None;
         };
 
-        // Merging these assignments moves the function or class expression inside a conditional,
-        // where assignment name inference no longer applies. Preserve the original assignments
-        // when `keep_names` is enabled.
-        if ctx.is_expression_whose_name_needs_to_be_kept(&consequent.right)
-            || ctx.is_expression_whose_name_needs_to_be_kept(&alternate.right)
+        if consequent.operator != alternate.operator || consequent.left.content_ne(&alternate.left)
         {
             return None;
         }
 
-        if consequent.operator != alternate.operator || consequent.left.content_ne(&alternate.left)
+        // `f = () => {}` names the function `f`, but `f = x ? () => {} : ...` does not,
+        // because name inference does not apply through a conditional.
+        // Keep the assignments separate when that name must be preserved.
+        if matches!(consequent.left, AssignmentTarget::AssignmentTargetIdentifier(_))
+            && (consequent.operator.is_assign() || consequent.operator.is_logical())
+            && (ctx.is_expression_whose_name_needs_to_be_kept(&consequent.right)
+                || ctx.is_expression_whose_name_needs_to_be_kept(&alternate.right))
         {
             return None;
         }
