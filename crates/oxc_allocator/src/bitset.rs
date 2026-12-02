@@ -5,7 +5,7 @@ use std::{
     slice,
 };
 
-use crate::{Allocator, Box, CloneIn, CloneInSemanticIds};
+use crate::{Allocator, Box, CloneIn, CloneInOptions};
 
 const USIZE_BITS: usize = usize::BITS as usize;
 
@@ -176,7 +176,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BitSet<'_> {
 
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        _options: &CloneInOptions<'new_alloc>,
         allocator: &'new_alloc Allocator,
     ) -> BitSet<'new_alloc> {
         let slice = self.entries.as_ref();

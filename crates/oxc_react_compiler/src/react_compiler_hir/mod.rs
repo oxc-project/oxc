@@ -23,7 +23,7 @@ pub use assert_terminal_blocks_exist::{
 };
 pub use assert_valid_block_nesting::assert_valid_block_nesting;
 pub(crate) use assert_valid_block_nesting::{get_scopes, recursively_traverse_items};
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Vec as ArenaVec};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, Vec as ArenaVec};
 use oxc_ast::ast::*;
 use oxc_index::define_nonmax_u32_index_type;
 use oxc_str::{Ident, JSStr, Str};
@@ -1421,7 +1421,7 @@ macro_rules! impl_trivial_clone_in {
         $(impl<'a> CloneIn<'a> for $ty {
             type Cloned = $ty;
             #[inline(always)]
-            fn clone_in_impl(&self, _: CloneInSemanticIds, _: &'a Allocator) -> $ty {
+            fn clone_in_impl(&self, _: &CloneInOptions<'a>, _: &'a Allocator) -> $ty {
                 *self
             }
         })+
@@ -1456,7 +1456,7 @@ impl_trivial_clone_in!(
 
 impl<'a> CloneIn<'a> for ReactiveScopeDependency<'a> {
     type Cloned = ReactiveScopeDependency<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ReactiveScopeDependency {
             identifier: self.identifier,
             reactive: self.reactive,
@@ -1573,7 +1573,7 @@ pub struct AliasingSignature<'a> {
 
 impl<'a> CloneIn<'a> for HirFunction<'a> {
     type Cloned = HirFunction<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         HirFunction {
             span: self.span,
             body_span: self.body_span,
@@ -1600,7 +1600,7 @@ impl<'a> CloneIn<'a> for HirFunction<'a> {
 
 impl<'a> CloneIn<'a> for FunctionDirective<'a> {
     type Cloned = FunctionDirective<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         FunctionDirective {
             raw: self.raw.clone_in_impl(sem, alloc),
             value: self.value.clone_in_impl(sem, alloc),
@@ -1612,7 +1612,7 @@ impl<'a> CloneIn<'a> for FunctionDirective<'a> {
 
 impl<'a> CloneIn<'a> for HIR<'a> {
     type Cloned = HIR<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         let mut blocks = OrderedMap::default();
         for (id, block) in self.blocks.iter() {
             blocks.insert(*id, block.clone_in_impl(sem, alloc));
@@ -1623,7 +1623,7 @@ impl<'a> CloneIn<'a> for HIR<'a> {
 
 impl<'a> CloneIn<'a> for BasicBlock<'a> {
     type Cloned = BasicBlock<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         BasicBlock {
             kind: self.kind,
             id: self.id,
@@ -1637,14 +1637,14 @@ impl<'a> CloneIn<'a> for BasicBlock<'a> {
 
 impl<'a> CloneIn<'a> for Phi<'a> {
     type Cloned = Phi<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         Phi { place: self.place, operands: self.operands.clone_in_impl(sem, alloc) }
     }
 }
 
 impl<'a> CloneIn<'a> for Terminal<'a> {
     type Cloned = Terminal<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             Terminal::Unreachable { id, span } => Terminal::Unreachable { id: *id, span: *span },
             Terminal::Throw { value, id, span } => {
@@ -1851,7 +1851,7 @@ impl<'a> CloneIn<'a> for Terminal<'a> {
 
 impl<'a> CloneIn<'a> for Instruction<'a> {
     type Cloned = Instruction<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         Instruction {
             id: self.id,
             lvalue: self.lvalue,
@@ -1864,7 +1864,7 @@ impl<'a> CloneIn<'a> for Instruction<'a> {
 
 impl<'a> CloneIn<'a> for InstructionValue<'a> {
     type Cloned = InstructionValue<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             // --- Copy-only variants: field-copy ---
             InstructionValue::LoadLocal { place, span } => {
@@ -2168,14 +2168,14 @@ impl<'a> CloneIn<'a> for InstructionValue<'a> {
 
 impl<'a> CloneIn<'a> for LValuePattern<'a> {
     type Cloned = LValuePattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         LValuePattern { pattern: self.pattern.clone_in_impl(sem, alloc), kind: self.kind }
     }
 }
 
 impl<'a> CloneIn<'a> for Pattern<'a> {
     type Cloned = Pattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             Pattern::Array(p) => Pattern::Array(p.clone_in_impl(sem, alloc)),
             Pattern::Object(p) => Pattern::Object(p.clone_in_impl(sem, alloc)),
@@ -2185,21 +2185,21 @@ impl<'a> CloneIn<'a> for Pattern<'a> {
 
 impl<'a> CloneIn<'a> for ArrayPattern<'a> {
     type Cloned = ArrayPattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ArrayPattern { items: self.items.clone_in_impl(sem, alloc), span: self.span }
     }
 }
 
 impl<'a> CloneIn<'a> for ObjectPattern<'a> {
     type Cloned = ObjectPattern<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ObjectPattern { properties: self.properties.clone_in_impl(sem, alloc), span: self.span }
     }
 }
 
 impl<'a> CloneIn<'a> for ManualMemoDependency<'a> {
     type Cloned = ManualMemoDependency<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ManualMemoDependency {
             root: self.root,
             path: self.path.clone_in_impl(sem, alloc),
@@ -2210,7 +2210,7 @@ impl<'a> CloneIn<'a> for ManualMemoDependency<'a> {
 
 impl<'a> CloneIn<'a> for AliasingEffect<'a> {
     type Cloned = AliasingEffect<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             AliasingEffect::Freeze { value, reason } => {
                 AliasingEffect::Freeze { value: *value, reason: *reason }
@@ -2288,7 +2288,7 @@ impl<'a> CloneIn<'a> for AliasingEffect<'a> {
 
 impl<'a> CloneIn<'a> for AliasingSignature<'a> {
     type Cloned = AliasingSignature<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         AliasingSignature {
             receiver: self.receiver,
             params: self.params.clone_in_impl(sem, alloc),

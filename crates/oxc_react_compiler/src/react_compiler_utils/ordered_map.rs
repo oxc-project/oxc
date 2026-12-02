@@ -15,9 +15,7 @@
 use std::fmt;
 use std::hash::Hash;
 
-use oxc_allocator::{
-    Allocator, CloneIn, CloneInSemanticIds, HashMap as ArenaHashMap, Vec as ArenaVec,
-};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, HashMap as ArenaHashMap, Vec as ArenaVec};
 use rustc_hash::FxHashMap;
 
 /// Insertion-ordered map with O(1) keyed lookup. Mirrors the subset of the
@@ -434,7 +432,7 @@ where
     V: CloneIn<'a, Cloned = V>,
 {
     type Cloned = ArenaOrderedMap<'a, K, V>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         let entries = ArenaVec::from_iter_in(
             self.entries.iter().map(|(k, v)| (*k, v.clone_in_impl(sem, alloc))),
             &alloc,
@@ -534,7 +532,7 @@ where
     K: Copy + Eq + Hash + 'a,
 {
     type Cloned = ArenaOrderedSet<'a, K>;
-    fn clone_in_impl(&self, _sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, _sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         let entries = ArenaVec::from_iter_in(self.entries.iter().copied(), &alloc);
         let mut index = ArenaHashMap::with_capacity_in(entries.len(), alloc);
         for (i, k) in entries.iter().enumerate() {

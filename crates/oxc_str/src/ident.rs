@@ -14,7 +14,8 @@ use std::{
 use serde::{Serialize, Serializer as SerdeSerializer};
 
 use oxc_allocator::{
-    Allocator, ArenaStringBuilder, CloneIn, CloneInSemanticIds, Dummy, FromIn, GetAllocator,
+    Allocator, ArenaStringBuilder, CloneIn, CloneInOptions, CloneInSize, Dummy, FromIn,
+    GetAllocator,
 };
 use oxc_span::ContentEq;
 
@@ -472,16 +473,24 @@ impl<'new_alloc> CloneIn<'new_alloc> for Ident<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
-        let s = allocator.alloc_str(self.as_str());
+        let s =
+            options.shared_str(self.as_str()).unwrap_or_else(|| allocator.alloc_str(self.as_str()));
         let ptr = NonNull::from_ref(s).cast::<u8>();
         // SAFETY: `ptr` points to a `&str`, with length `self.ident_len()`.
-        // The `&str` was just allocated and so inherits the allocator lifetime.
+        // The `&str` is shared source text or was just allocated, so it lives for the allocator lifetime.
         // `hash` is taken from an existing `Ident` containing the same string,
         // which was originally calculated with `ident_hash`.
         unsafe { Ident::from_raw(ptr, self.ident_len(), self.ident_hash_value()) }
+    }
+}
+
+impl CloneInSize for Ident<'_> {
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        self.as_str().clone_in_size(options)
     }
 }
 
