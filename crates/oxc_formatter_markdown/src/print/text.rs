@@ -94,6 +94,31 @@ pub fn push_text<'a>(
         f.context().delimiter_depth().get() > 0 && !f.context().literal_markers().get();
     let prose_wrap = f.options().prose_wrap;
 
+    // Outside emphasis and unless `always`, a whitespace run prints as one space and a word as written:
+    // a text whose runs are single spaces prints as is.
+    // A lone word (fake setext underline) and a last word ending with `\` take the loop.
+    if !in_delimiter && prose_wrap != ProseWrap::Always {
+        // Branchless, no early exit: measured faster than an `all()` scan
+        let bytes = raw.as_bytes();
+        let mut single_spaces = true;
+        let mut spaces = 0usize;
+        let mut prev_space = false;
+        for &b in bytes {
+            let space = b == b' ';
+            single_spaces &= !(matches!(b, b'\t' | b'\n') || (space && prev_space));
+            spaces += usize::from(space);
+            prev_space = space;
+        }
+        // Two words at least: a space between them
+        let inner_spaces = spaces
+            - usize::from(bytes.first() == Some(&b' '))
+            - usize::from(bytes.len() > 1 && bytes.last() == Some(&b' '));
+        if single_spaces && inner_spaces > 0 && !raw.trim_end_matches(' ').ends_with('\\') {
+            parts.push_str(raw);
+            return;
+        }
+    }
+
     let mut rest = raw;
     let mut is_first = true;
     let leading_ws = raw.starts_with(is_split_whitespace);
