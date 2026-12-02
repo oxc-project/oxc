@@ -21,11 +21,16 @@ while an `align` becomes a tab under `useTabs` once an `indent` or a blockquote 
 
 ### Escaping
 
-Text is printed as written. Escapes are added in three places only:
+Text is printed as written. Escapes are added in these places only:
 
 - `*` / `_` runs inside emphasis
 - a lone `===` / `---` word starting a line
+- a text's last `\` ending a line or right before a closing marker (it would be a hard break, or escape the marker)
+- a paragraph's first line that opens a block (`\- x`, `1\. x`; the rest of a paragraph a definition was split from)
 - link destinations / titles / labels
+
+`print/text.rs` pushes a text that none of them touch whole, without splitting it into words;
+a new escape on text has to be excluded there too (a debug assertion compares it with the word-by-word path).
 
 Emphasis marker normalization is verified before it is committed:
 `print/pairing.rs` runs the parser's delimiter resolver on the printed text and falls back to the markers as written when the nodes would differ.

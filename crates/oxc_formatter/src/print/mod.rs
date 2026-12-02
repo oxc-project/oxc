@@ -388,7 +388,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrayAssignmentTarget<'a>> {
                         write_array_node(
                             self.span(),
                             self.rest.as_ref().map(|rest| rest.span.start),
-                            self.elements().iter().map(|element| element.as_ref()),
+                            self.elements().iter(),
+                            ArrayAssignmentTargetElement::is_elision,
                             f,
                         );
                     }

@@ -157,7 +157,7 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             );
             write_closing_tag_end(t, id, f);
         }
-        NodeKind::LetDeclaration(declaration) => {
+        NodeKind::AngularLetDeclaration(declaration) => {
             write!(f, opening_tag_prefix(t, id));
             if !angular::write_let(declaration, item.span.end, f) {
                 write!(f, text(item.span.slice(t.source())));
@@ -170,8 +170,8 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
         NodeKind::Comment(_)
         | NodeKind::Cdata
         | NodeKind::EndTag(_)
-        | NodeKind::Icu(_)
-        | NodeKind::IcuCase(_) => write!(
+        | NodeKind::AngularIcu(_)
+        | NodeKind::AngularIcuCase(_) => write!(
             f,
             [
                 opening_tag_prefix(t, id),
@@ -179,7 +179,7 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
                 closing_tag_suffix(t, id)
             ]
         ),
-        NodeKind::Block(block) => write_block(t, id, block, f),
+        NodeKind::AngularBlock(block) => write_block(t, id, block, f),
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

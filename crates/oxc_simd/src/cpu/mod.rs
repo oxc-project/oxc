@@ -1,12 +1,16 @@
 //! Types representing CPU feature sets, used to choose between SIMD and generic implementations.
 //!
 //! - [`Avx2`]: x86_64 with AVX2, BMI2 and POPCNT.
-//! - [`Neon`]: aarch64 with Neon.
+//! - [`Neon`]: Little-endian aarch64 with Neon.
 //! - [`Simd128`]: wasm32 with SIMD128.
 //! - [`Generic`]: No SIMD.
 //!
 //! All 4 types exist on all platforms. On a platform where a feature set is never used,
 //! its type is uninhabited - it can never be created.
+//!
+//! SIMD code assumes little-endian byte order (e.g. that a vector's `u64` lanes hold its bytes
+//! in little-endian order). So on big-endian platforms, [`Generic`] is the only feature set.
+//! x86_64 and wasm32 are always little-endian, so only [`Neon`] needs to check for it.
 //!
 //! [`DynCpu`] is an enum of these types. [`DynCpu::detect`] returns the best one available.
 //!
@@ -86,6 +90,8 @@ use std::{
     fmt::{self, Debug},
     mem,
 };
+
+use oxc_data_structures::unreachable_unchecked;
 
 mod detect;
 
@@ -175,8 +181,8 @@ enum Dispatch {
 // x86_64 without all of AVX2, BMI2 and POPCNT features enabled at compile time is
 // the only circumstance in which runtime feature detection is necessary,
 // and the only case where `DynCpu` has more than 1 inhabited variant, so isn't a ZST.
-// `Neon` and `Simd128` are uninhabited, so `Generic` (0) and `Avx2` (1) are the only usable
-// variants, making this type equivalent to a `bool`.
+// `Neon` and `Simd128` are uninhabited, so `Generic` (0) and `Avx2` (1) are the only
+// usable variants, making this type equivalent to a `bool`.
 #[cfg(all(
     target_arch = "x86_64",
     not(all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"))
@@ -266,12 +272,9 @@ impl DynCpu {
             }
             Dispatch::Static(dyn_cpu) => dyn_cpu,
             Dispatch::Never => {
-                if cfg!(debug_assertions) {
-                    unreachable!();
-                }
                 // SAFETY: `C::DISPATCH` is only `Never` when `C` is uninhabited,
                 // so `cpu` can't exist, and this can't be reached
-                unsafe { std::hint::unreachable_unchecked() }
+                unsafe { unreachable_unchecked!() }
             }
         }
     }
@@ -329,6 +332,7 @@ impl Debug for Avx2 {
 ///
 /// - Platforms other than aarch64.
 /// - aarch64 with Neon disabled at compile time.
+/// - Big-endian aarch64 (`aarch64_be-*` targets). SIMD code assumes little-endian byte order.
 ///
 /// So [`DynCpu::Neon`] can never exist there, and the compiler removes code which handles it.
 ///
@@ -340,7 +344,7 @@ impl Debug for Avx2 {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Neon(
     cfg_select! {
-        all(target_arch = "aarch64", target_feature = "neon") => (),
+        all(target_arch = "aarch64", target_endian = "little", target_feature = "neon") => (),
         _ => Never,
     },
 );
@@ -351,7 +355,7 @@ impl Cpu for Neon {}
 // (holding a `Neon`) where `Neon` can exist, and `Never` where it can't
 unsafe impl CpuPrivate for Neon {
     const DISPATCH: Dispatch = cfg_select! {
-        all(target_arch = "aarch64", target_feature = "neon") => {
+        all(target_arch = "aarch64", target_endian = "little", target_feature = "neon") => {
             Dispatch::Static(DynCpu::Neon(Neon(())))
         }
         _ => Dispatch::Never,
@@ -377,7 +381,7 @@ impl Debug for Neon {
 /// The type still exists there, so [`DynCpu`] has the same variants on every platform.
 ///
 /// SIMD128 is enabled by compiling with `-C target-feature=+simd128`.
-/// WebAssembly has no runtime feature detection: a module which uses SIMD instructions
+/// WebAssembly has no runtime feature detection - a module which uses SIMD instructions
 /// fails to load on an engine without SIMD support. So it's only detected at compile time.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Simd128(
@@ -412,9 +416,9 @@ impl Debug for Simd128 {
 /// Where a SIMD feature set is enabled at compile time, this type is uninhabited -
 /// `Generic` can never be created for:
 ///
-/// - aarch64 with Neon enabled.
+/// - Little-endian aarch64 with Neon enabled.
 ///   Every aarch64 target with `std` enables Neon by default,
-///   so in practice this applies to all aarch64 builds.
+///   so in practice this applies to all little-endian aarch64 builds.
 /// - x86_64 with AVX2, BMI2 and POPCNT all enabled, e.g. with `-C target-cpu=x86-64-v3`.
 /// - wasm32 with SIMD128 enabled, with `-C target-feature=+simd128`.
 ///
@@ -432,7 +436,7 @@ pub struct Generic(
                 target_arch = "x86_64",
                 all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
             ),
-            all(target_arch = "aarch64", target_feature = "neon"),
+            all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
             all(target_arch = "wasm32", target_feature = "simd128")
         )) => (),
         _ => Never,
@@ -450,7 +454,7 @@ unsafe impl CpuPrivate for Generic {
                 target_arch = "x86_64",
                 all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
             ),
-            all(target_arch = "aarch64", target_feature = "neon"),
+            all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
             all(target_arch = "wasm32", target_feature = "simd128")
         )) => {
             Dispatch::Static(DynCpu::Generic(Generic(())))
@@ -478,7 +482,7 @@ pub const BASELINE: Avx2 = Avx2(());
 /// Feature set to use without detecting the CPU's features.
 ///
 /// Neon is enabled at compile time, which guarantees that it's available.
-#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[cfg(all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"))]
 pub const BASELINE: Neon = Neon(());
 
 /// Feature set to use without detecting the CPU's features.
@@ -495,7 +499,7 @@ pub const BASELINE: Simd128 = Simd128(());
         target_arch = "x86_64",
         all(target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt")
     ),
-    all(target_arch = "aarch64", target_feature = "neon"),
+    all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
     all(target_arch = "wasm32", target_feature = "simd128")
 )))]
 pub const BASELINE: Generic = Generic(());

@@ -55,17 +55,25 @@ mod version;
 ///
 /// - `__avx2`: Takes `cpu: Avx2`. Compiled with AVX2 enabled on x86_64.
 /// - `__neon`: Takes `cpu: Neon`. Compiled with Neon enabled on aarch64.
-/// - `__simd128`: Takes `cpu: Simd128`. Compiled with SIMD128 enabled on wasm32.
+/// - `__simd128`: Takes `cpu: Simd128`. Compiled with SIMD128 enabled on wasm32,
+///   if the whole crate has SIMD128 enabled.
 /// - `__generic`: Takes `cpu: Generic`.
 ///
 /// All 4 exist on every platform. On a platform which doesn't have a SIMD feature set,
 /// that feature set's type is uninhabited, so its entry point can never be called,
 /// and the compiler removes it. Its target features only apply on the platform which has them,
-/// so there are none there. `Generic` is uninhabited where a SIMD feature set is enabled
-/// at compile time (Neon on aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
-/// so the same applies to `__generic` there. `Neon` is uninhabited on aarch64 with Neon disabled
-/// at compile time, so the same applies to `__neon` there, except that it keeps Neon's target
-/// feature. Likewise for `Simd128` and `__simd128` on wasm32 with SIMD128 disabled.
+/// so there are none there.
+///
+/// - `Generic` is uninhabited where a SIMD feature set is enabled at compile time
+///   (Neon on little-endian aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64),
+///   so the same applies to `__generic` there.
+/// - `Neon` is uninhabited on big-endian aarch64, and on aarch64 with Neon disabled at compile
+///   time, so the same applies to `__neon` there, except that it keeps Neon's target feature.
+/// - `Simd128` is uninhabited on wasm32 with SIMD128 disabled, so the same applies to `__simd128`
+///   there, and it doesn't keep SIMD128's target feature.
+///   WebAssembly has no runtime feature detection, and a module which contains a SIMD instruction
+///   anywhere fails to load on an engine without SIMD support, so `__simd128` only gets SIMD128
+///   where the whole crate has it.
 ///
 /// Where the feature set's type is uninhabited, the entry point starts with `unreachable!()`,
 /// before it calls `__impl`.
@@ -103,7 +111,7 @@ mod version;
 ///
 /// They aren't methods of a trait defined inside the method, because rustc gives trait methods
 /// external linkage. That stops LLVM from inlining helpers into them, and from removing the
-/// generic entry point on aarch64 with Neon, where it can never be called.
+/// generic entry point on little-endian aarch64 with Neon, where it can never be called.
 ///
 /// Attributes go on the generated function where they take effect:
 ///
@@ -125,9 +133,14 @@ mod version;
 /// It couldn't have entry points anyway, because `#[inline(always)]` can't be combined with
 /// `#[target_feature]`.
 ///
-/// When SSE2 is enabled for the whole crate, `__generic` also gets
-/// `#[target_feature(enable = "sse2")]`. That's the case on nearly all x86_64 and x86 targets.
-/// It doesn't change the code `__generic` compiles to, because SSE2 is enabled anyway.
+/// `__generic` also gets a target feature which is enabled for the whole crate:
+///
+/// - `#[target_feature(enable = "sse2")]` where SSE2 is enabled.
+///   That's the case on nearly all x86_64 and x86 targets.
+/// - `#[target_feature(enable = "sign-ext")]` where `sign-ext` is enabled.
+///   That's the case on all wasm32 targets except `wasm32v1-none`.
+///
+/// It doesn't change the code `__generic` compiles to, because the feature is enabled anyway.
 /// It stops rustc's MIR inliner from inlining `__generic` into `compress`.
 ///
 /// Without it, an `#[inline]` function would act as if it was `#[inline(always)]` in its
@@ -160,8 +173,8 @@ mod version;
 /// the 1990s, and `i686-unknown-uefi`. 32-bit x86 has no AVX2 version, so there's only one
 /// version of the code there.
 ///
-/// Where SSE2 isn't enabled, `__generic` doesn't get the attribute. The code is still correct,
-/// only bigger.
+/// Where neither feature is enabled (e.g. `i586` targets, `wasm32v1-none`, or other architectures),
+/// `__generic` doesn't get the attribute. The code is still correct, only bigger.
 ///
 /// The last parameter must be `cpu: impl Cpu` (any name instead of `cpu` is fine).
 /// The other parameters must be `name: Type` or `mut name: Type` (no other patterns),
@@ -179,6 +192,7 @@ mod version;
 /// /// Compress tokens.
 /// #[inline(always)]
 /// pub unsafe fn compress(src: &[u8], n: usize, cpu: impl Cpu) -> usize {
+///     #[allow(clippy::inline_always)]
 ///     #[inline(always)]
 ///     unsafe fn __impl(src: &[u8], n: usize, cpu: impl Cpu) -> usize {
 ///         // ...
@@ -198,8 +212,8 @@ mod version;
 ///     #[allow(unreachable_code)]
 ///     #[inline(never)]
 ///     unsafe fn __neon(src: &[u8], n: usize, cpu: Neon) -> usize {
-///         // `Neon` is uninhabited except on aarch64 with Neon enabled. See above.
-///         #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+///         // `Neon` is uninhabited except on little-endian aarch64 with Neon enabled. See above.
+///         #[cfg(not(all(target_arch = "aarch64", target_endian = "little", target_feature = "neon")))]
 ///         unreachable!();
 ///         __impl(src, n, cpu)
 ///     }
@@ -219,6 +233,7 @@ mod version;
 ///
 ///     // Stops the MIR inliner inlining `__generic` into this function. See the docs above.
 ///     #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+///     #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
 ///     #[allow(unreachable_code)]
 ///     #[inline(never)]
 ///     unsafe fn __generic(src: &[u8], n: usize, cpu: Generic) -> usize {
@@ -228,7 +243,7 @@ mod version;
 ///                 target_arch = "x86_64",
 ///                 target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
 ///             ),
-///             all(target_arch = "aarch64", target_feature = "neon"),
+///             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
 ///             all(target_arch = "wasm32", target_feature = "simd128")
 ///         ))]
 ///         unreachable!();
@@ -242,8 +257,9 @@ mod version;
 ///         DynCpu::Neon(cpu) => unsafe { __neon(src, n, cpu) },
 ///         // SAFETY: `Simd128` type guarantees the CPU supports the features `__simd128` uses
 ///         DynCpu::Simd128(cpu) => unsafe { __simd128(src, n, cpu) },
-///         // SAFETY: `__generic` only has `#[target_feature(enable = "sse2")]`
-///         // when SSE2 is enabled for the whole crate, so the CPU supports it
+///         // SAFETY: `__generic` only has `#[target_feature(enable = "sse2")]` or
+///         // `#[target_feature(enable = "sign-ext")]` when that feature is enabled
+///         // for the whole crate, so the CPU supports it
 ///         DynCpu::Generic(cpu) => unsafe { __generic(src, n, cpu) },
 ///     }
 /// }
@@ -283,30 +299,36 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   A vector can only exist if the CPU supports its feature set.
 ///   The type must be written with its `<Avx2>`, because the macro only sees the type's name.
 ///
-///   What the function gets depends on its kind:
-///   - `#[inline(always)]`: Nothing, because it can't be combined with `#[target_feature]`.
-///     It's compiled as part of its callers, with their features.
-///   - `unsafe fn`: It gets
-///     `#[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]`.
-///   - Any other function: It's wrapped in a safe function. See below.
+///   The function is wrapped in another one (see below). Its body goes in `__impl`, which gets
+///   `#[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]`,
+///   unless it's `#[inline(always)]`, which can't be combined with `#[target_feature]`.
+///   An `#[inline(always)]` function is compiled as part of its callers, with their features.
 ///
 /// - `Neon`:
 ///   The same, with `Neon`, `Vec128<Neon>` or `Vec256<Neon>`,
 ///   and `#[cfg_attr(target_arch = "aarch64", target_feature(enable = "neon"))]`.
 ///
 /// - `Simd128`:
-///   The same, with `Simd128`, `Vec128<Simd128>` or `Vec256<Simd128>`,
-///   and `#[cfg_attr(target_arch = "wasm32", target_feature(enable = "simd128"))]`.
+///   The same, with `Simd128`, `Vec128<Simd128>` or `Vec256<Simd128>`, and this attribute,
+///   so it only gets SIMD128 where the whole crate has it (see [`cpu_multiversion`] for why):
+///
+///   ```ignore
+///   #[cfg_attr(
+///       all(target_arch = "wasm32", target_feature = "simd128"),
+///       target_feature(enable = "simd128")
+///   )]
+///   ```
 ///
 /// `Avx2`, `Neon` and `Simd128` versions exist on every platform, so they're compiled
-/// and type-checked everywhere. Their target features only apply on the platform which has them.
+/// and type-checked everywhere. Their target features only apply on the platform which has them
+/// (for `Simd128`, only with SIMD128 enabled for the whole crate).
 /// Elsewhere, the proof parameter's type is uninhabited, so the function can never be called.
 ///
 /// - `Generic`:
 ///   No parameter can have a CPU type (`Avx2`, `Neon`, `Simd128`, `Generic` or `impl Cpu`),
 ///   or be a `Vec128` or `Vec256`.
 ///   A generic version only runs where the CPU feature set is `BASELINE`'s,
-///   so it uses `BASELINE` where it needs a CPU type. The function gets no attributes.
+///   so it uses `BASELINE` where it needs a CPU type. The function is output unchanged.
 ///
 ///   It's also the attribute for functions which only have a generic version, like the whole
 ///   cold path. It checks that nothing passes them a CPU type, which would compile a copy of
@@ -315,16 +337,17 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 ///   A `DynCpu` parameter is allowed. It's one type, so the function is still only compiled once,
 ///   and it can pass the `DynCpu` on to code which picks an implementation at runtime.
 ///
-/// A function which isn't wrapped is otherwise output from its original tokens, with the `let _`
-/// check described below at the start of its body. So it compiles, and is linted, as written.
-///
 /// The parameters must be `name: Type` or `mut name: Type` (no other patterns).
 ///
-/// ## Safe functions
+/// ## Wrapper
 ///
 /// Calling a function with `#[target_feature]` needs an `unsafe` block, unless the caller
 /// has the same features. There's no reason for that when the function has to receive proof that
 /// the CPU supports those features. So the function is wrapped in one which is safe to call.
+///
+/// An `unsafe fn` is wrapped too, and its wrapper is still an `unsafe fn`.
+/// An `#[inline(always)]` function is wrapped so that it gets the `unreachable!()` described below.
+/// Its `__impl` has no `#[target_feature]`, so the wrapper calls it without an `unsafe` block.
 ///
 /// ```ignore
 /// #[cpu_version(Avx2)]
@@ -359,7 +382,7 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// ```
 ///
 /// Where the proof's type is uninhabited, the wrapper starts with `unreachable!()`, like
-/// [`cpu_multiversion`]'s entry points, and for the same reason: otherwise `__impl` is part of
+/// [`cpu_multiversion`]'s entry points, and for the same reason - otherwise `__impl` is part of
 /// the call graph, and changes how rustc's MIR inliner treats the code which calls the wrapper,
 /// even though it can never run. Without it, adding a SIMD128 version of a function which many
 /// AVX2 functions inline changed their x86_64 code.
@@ -367,8 +390,8 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// rustc only reports the first unreachable statement after it, so that statement (the `let _`)
 /// has `#[allow(unreachable_code)]`. The lint still covers `__impl`, which holds the original body.
 ///
-/// `unsafe fn` and `#[inline(always)]` versions aren't wrapped, and get no `unreachable!()`:
-/// their parameters are used in the original body, which rustc would then report as unused.
+/// The wrapper's parameters have the macro's span, so rustc doesn't report them as unused after
+/// `unreachable!()`. That's why the `unreachable!()` goes in the wrapper, not in `__impl`.
 ///
 /// The `let _` is required for soundness. The macro only sees the type's name, so it can't tell
 /// that a parameter's type `Avx2` is really `::oxc_simd::Avx2`. It might be a type alias or
@@ -463,8 +486,9 @@ pub fn cpu_version(args: TokenStream, item: TokenStream) -> TokenStream {
 /// `DynCpu::detect` returns, then with the generic one, if it's different.
 ///
 /// - On an x86_64 CPU with AVX2, that's AVX2, then generic.
-/// - On aarch64, that's Neon only.
+/// - On little-endian aarch64, that's Neon only.
 /// - On wasm32 with SIMD128 enabled, that's SIMD128 only.
+/// - Elsewhere, that's generic only.
 ///
 /// If the inner function panics, `for_each_supported` prints which feature set it panicked with,
 /// so a test failure says which one failed.

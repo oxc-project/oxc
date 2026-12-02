@@ -765,6 +765,14 @@ fn remove_pure_function_calls() {
     test("var foo = () => 1; foo(), foo()", "");
     test("var foo = function() {}; foo()", "");
     test_same("function foo() { bar() } foo()");
+
+    // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
+    test("var foo = true ? () => {} : 0; foo('a'), foo('b')", "");
+    test("var foo = (0, function() {}); foo('a'), foo('b')", "");
+    test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
+    test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
+    test("const foo = (bar(), () => {}); foo('a'), foo('b')", "bar()");
+    test_same("var foo = (bar(), () => {}); foo('a'), foo('b')");
 }
 
 #[test]

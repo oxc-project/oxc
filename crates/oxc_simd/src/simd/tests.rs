@@ -374,7 +374,9 @@ fn vec128_rearrange_bytes() {
     let shifted = to_bytes128(v.shr_bytes::<8>());
     assert_eq!(shifted[..8], bytes[8..]);
     assert_eq!(shifted[8..], [0; 8]);
-    assert_eq!(to_bytes128(v.shr_bytes::<0>()), bytes);
+    let shifted = to_bytes128(v.shr_bytes::<1>());
+    assert_eq!(shifted[..15], bytes[1..]);
+    assert_eq!(shifted[15], 0);
     let shifted = to_bytes128(v.shr_bytes::<15>());
     assert_eq!(shifted[0], bytes[15]);
     assert_eq!(shifted[1..], [0; 15]);

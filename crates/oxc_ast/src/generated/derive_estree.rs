@@ -685,6 +685,27 @@ impl ESTree for AssignmentTargetRest<'_> {
     }
 }
 
+impl ESTree for ArrayAssignmentTargetElement<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        match self {
+            Self::Elision(it) => it.serialize(serializer),
+            Self::AssignmentTargetWithDefault(_)
+            | Self::AssignmentTargetIdentifier(_)
+            | Self::TSAsExpression(_)
+            | Self::TSSatisfiesExpression(_)
+            | Self::TSNonNullExpression(_)
+            | Self::TSTypeAssertion(_)
+            | Self::ComputedMemberExpression(_)
+            | Self::StaticMemberExpression(_)
+            | Self::PrivateFieldExpression(_)
+            | Self::ArrayAssignmentTarget(_)
+            | Self::ObjectAssignmentTarget(_) => {
+                self.to_assignment_target_maybe_default().serialize(serializer)
+            }
+        }
+    }
+}
+
 impl ESTree for AssignmentTargetMaybeDefault<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) {
         match self {
@@ -1307,6 +1328,18 @@ impl ESTree for ArrayPattern<'_> {
         );
         state.serialize_span(self.span);
         state.end();
+    }
+}
+
+impl ESTree for ArrayPatternElement<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        match self {
+            Self::Elision(it) => it.serialize(serializer),
+            Self::BindingIdentifier(_)
+            | Self::ObjectPattern(_)
+            | Self::ArrayPattern(_)
+            | Self::AssignmentPattern(_) => self.to_binding_pattern().serialize(serializer),
+        }
     }
 }
 

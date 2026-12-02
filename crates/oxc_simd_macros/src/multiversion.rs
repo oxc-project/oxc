@@ -62,6 +62,7 @@ impl Multiversion<'_> {
     /// /// Do some stuff.
     /// #[inline(always)]
     /// unsafe fn foo<'a, const N: usize, T>(arr: &'a [T; N], cpu: impl Cpu) -> bool {
+    ///     #[allow(clippy::inline_always)]
     ///     #[inline(always)]
     ///     unsafe fn __impl<'a, const N: usize, T>(mut arr: &'a [T; N], cpu: impl Cpu) -> bool {
     ///         // ... original function body ...
@@ -80,7 +81,7 @@ impl Multiversion<'_> {
     ///     #[allow(unreachable_code)]
     ///     #[inline(never)]
     ///     unsafe fn __neon<'a, const N: usize, T>(arr: &'a [T; N], cpu: ::oxc_simd::Neon) -> bool {
-    ///         #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+    ///         #[cfg(not(all(target_arch = "aarch64", target_endian = "little", target_feature = "neon")))]
     ///         unreachable!();
     ///         __impl::<N, T>(arr, cpu)
     ///     }
@@ -98,6 +99,7 @@ impl Multiversion<'_> {
     ///     }
     ///
     ///     #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+    ///     #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
     ///     #[allow(unreachable_code)]
     ///     #[inline(never)]
     ///     unsafe fn __generic<'a, const N: usize, T>(arr: &'a [T; N], cpu: ::oxc_simd::Generic) -> bool {
@@ -106,7 +108,7 @@ impl Multiversion<'_> {
     ///                 target_arch = "x86_64",
     ///                 target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
     ///             ),
-    ///             all(target_arch = "aarch64", target_feature = "neon"),
+    ///             all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
     ///             all(target_arch = "wasm32", target_feature = "simd128")
     ///         ))]
     ///         unreachable!();
@@ -160,6 +162,7 @@ impl Multiversion<'_> {
     ///     }
     /// }
     ///
+    /// #[allow(clippy::inline_always)]
     /// #[inline(always)]
     /// unsafe fn __foo_impl<'a, const N: usize, T>(&self, mut arr: &'a [T; N], cpu: impl Cpu) -> bool {
     ///     // ... original function body ...
@@ -178,7 +181,7 @@ impl Multiversion<'_> {
     /// #[allow(unreachable_code)]
     /// #[inline(never)]
     /// unsafe fn __foo_neon<'a, const N: usize, T>(&self, arr: &'a [T; N], cpu: ::oxc_simd::Neon) -> bool {
-    ///     #[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
+    ///     #[cfg(not(all(target_arch = "aarch64", target_endian = "little", target_feature = "neon")))]
     ///     unreachable!();
     ///     Self::__foo_impl::<N, T>(self, arr, cpu)
     /// }
@@ -196,6 +199,7 @@ impl Multiversion<'_> {
     /// }
     ///
     /// #[cfg_attr(target_feature = "sse2", target_feature(enable = "sse2"))]
+    /// #[cfg_attr(target_feature = "sign-ext", target_feature(enable = "sign-ext"))]
     /// #[allow(unreachable_code)]
     /// #[inline(never)]
     /// unsafe fn __foo_generic<'a, const N: usize, T>(&self, arr: &'a [T; N], cpu: ::oxc_simd::Generic) -> bool {
@@ -204,7 +208,7 @@ impl Multiversion<'_> {
     ///             target_arch = "x86_64",
     ///             target_feature = "avx2", target_feature = "bmi2", target_feature = "popcnt"
     ///         ),
-    ///         all(target_arch = "aarch64", target_feature = "neon"),
+    ///         all(target_arch = "aarch64", target_endian = "little", target_feature = "neon"),
     ///         all(target_arch = "wasm32", target_feature = "simd128")
     ///     ))]
     ///     unreachable!();
@@ -249,7 +253,11 @@ impl Multiversion<'_> {
     /// `__impl`: the original function, which is compiled as part of each entry point.
     /// Lint attributes go on it, as that's where the lints fire.
     ///
+    /// It starts with the user's own `unsafe` and `fn`, so rustc and clippy treat it as the user's
+    /// code. See [`Func`]. The macro adds its `#[inline(always)]`, so it allows the lint for that.
+    ///
     /// ```ignore
+    /// #[allow(clippy::inline_always)]
     /// #[inline(always)]
     /// unsafe fn __impl<'a, const N: usize, T>(mut arr: &'a [T; N], cpu: impl Cpu) -> bool {
     ///     // ... original function body ...
@@ -257,7 +265,7 @@ impl Multiversion<'_> {
     /// ```
     fn impl_fn(&self) -> TokenStream {
         let impl_attrs = &*self.func.attrs.impl_fn;
-        let Func { constness, unsafety, generics, return_type, body, .. } = self.func;
+        let Func { fn_keywords, generics, return_type, body, .. } = self.func;
         let name = self.func.generated_name("impl");
         let params = self.func.params_with_mut();
         let Param { name: cpu_name, ty: cpu_ty, .. } = self.cpu_param;
@@ -265,8 +273,9 @@ impl Multiversion<'_> {
 
         quote! {
             #(#impl_attrs)*
+            #[allow(clippy::inline_always)]
             #[inline(always)]
-            #constness #unsafety fn #name #generics (#params #cpu_name: #cpu_ty) #return_type
+            #fn_keywords #name #generics (#params #cpu_name: #cpu_ty) #return_type
             #where_clause
             #body
         }
@@ -292,10 +301,11 @@ impl Multiversion<'_> {
     ///
     /// - `__avx2` on platforms other than x86_64
     /// - `__neon` on platforms other than aarch64
+    /// - `__neon` on big-endian aarch64
     /// - `__neon` on aarch64 with Neon disabled at compile time
     /// - `__simd128` on platforms other than wasm32, and on wasm32 without SIMD128
     /// - `__generic` where a SIMD feature set is enabled at compile time
-    ///   (Neon on aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64)
+    ///   (Neon on little-endian aarch64, SIMD128 on wasm32, or AVX2, BMI2 and POPCNT on x86_64)
     ///
     /// ```ignore
     /// #[cfg_attr(target_arch = "x86_64", target_feature(enable = "avx2,bmi2,popcnt"))]
@@ -355,7 +365,8 @@ impl Multiversion<'_> {
 
             // SAFETY: `Avx2`, `Neon` and `Simd128` types guarantee the CPU supports the features
             // their entry points use. `__generic` only has `#[target_feature(enable = "sse2")]`
-            // when SSE2 is enabled for the whole crate, so the CPU supports it.
+            // or `#[target_feature(enable = "sign-ext")]` when that feature is enabled
+            // for the whole crate, so the CPU supports it.
             quote! {
                 #variant(#cpu_name) => unsafe { #call },
             }

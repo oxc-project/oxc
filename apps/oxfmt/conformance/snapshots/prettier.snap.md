@@ -345,7 +345,7 @@
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
   - crates/oxc_formatter_css/DIVERGENCES.md#math-function-operator-spacing
 - externals/prettier/css/parens/empty-lines.css (💥, 31.58%)
-  - crates/oxc_formatter_css/DIVERGENCES.md#postcss-simple-var-raw-verbatim
+  - crates/oxc_formatter_css/DIVERGENCES.md#substituted-raw-verbatim
 - externals/prettier/css/parens/parens.css (💥, 91.72%)
   - crates/oxc_formatter_css/DIVERGENCES.md#unary-plus-glue
   - crates/oxc_formatter_css/DIVERGENCES.md#css-glued-minus-paren
@@ -654,7 +654,7 @@
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-reserved-word-as-written
 - externals/prettier/angular/expression/logical-expressions.html (💥, 91.43%)
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
-- externals/prettier/angular/icu-expression/basic-plural-01.html (💥, 0.00%)
+- externals/prettier/angular/icu-expression/basic-plural-01.html (💥, 36.36%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
 - externals/prettier/angular/icu-expression/basic-plural-02.html (💥, 31.58%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
@@ -662,7 +662,7 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
 - externals/prettier/angular/icu-expression/basic-plural-04.html (💥, 20.00%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
-- externals/prettier/angular/icu-expression/basic-select-01.html (💥, 0.00%)
+- externals/prettier/angular/icu-expression/basic-select-01.html (💥, 57.14%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
 - externals/prettier/angular/icu-expression/basic-select-02.html (💥, 20.00%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written

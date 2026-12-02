@@ -1139,6 +1139,41 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetRest<'_> {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for ArrayAssignmentTargetElement<'_> {
+    type Cloned = ArrayAssignmentTargetElement<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::Elision(it) => ArrayAssignmentTargetElement::Elision(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
+            Self::AssignmentTargetWithDefault(_)
+            | Self::AssignmentTargetIdentifier(_)
+            | Self::TSAsExpression(_)
+            | Self::TSSatisfiesExpression(_)
+            | Self::TSNonNullExpression(_)
+            | Self::TSTypeAssertion(_)
+            | Self::ComputedMemberExpression(_)
+            | Self::StaticMemberExpression(_)
+            | Self::PrivateFieldExpression(_)
+            | Self::ArrayAssignmentTarget(_)
+            | Self::ObjectAssignmentTarget(_) => {
+                ArrayAssignmentTargetElement::from(CloneIn::clone_in_impl(
+                    self.to_assignment_target_maybe_default(),
+                    with_semantic_ids,
+                    allocator,
+                ))
+            }
+        }
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetMaybeDefault<'_> {
     type Cloned = AssignmentTargetMaybeDefault<'new_alloc>;
 
@@ -2163,6 +2198,32 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayPattern<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             elements: CloneIn::clone_in_impl(&self.elements, with_semantic_ids, allocator),
             rest: CloneIn::clone_in_impl(&self.rest, with_semantic_ids, allocator),
+        }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for ArrayPatternElement<'_> {
+    type Cloned = ArrayPatternElement<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::Elision(it) => ArrayPatternElement::Elision(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
+            Self::BindingIdentifier(_)
+            | Self::ObjectPattern(_)
+            | Self::ArrayPattern(_)
+            | Self::AssignmentPattern(_) => ArrayPatternElement::from(CloneIn::clone_in_impl(
+                self.to_binding_pattern(),
+                with_semantic_ids,
+                allocator,
+            )),
         }
     }
 }
