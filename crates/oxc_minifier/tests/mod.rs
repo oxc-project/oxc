@@ -198,22 +198,24 @@ fn run_with_binding_spans(
     (code, iterations)
 }
 
+/// Run the full minifier (default options, no mangling) and print with minified codegen,
+/// returning the exact output text.
+pub(crate) fn minify(source: &str) -> String {
+    let allocator = Allocator::default();
+    let ret = Parser::new(&allocator, source, SourceType::mjs()).parse();
+    assert!(ret.diagnostics.is_empty());
+    let mut program = ret.program;
+    let ret = oxc_minifier::Minifier::new(oxc_minifier::MinifierOptions::default())
+        .minify(&allocator, &mut program);
+    Codegen::new()
+        .with_options(CodegenOptions::minify())
+        .with_scoping(ret.scoping)
+        .build(&program)
+        .code
+}
+
 #[test]
 fn minified_template_dollar_escapes() {
-    fn minify(source: &str) -> String {
-        let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, source, SourceType::mjs()).parse();
-        assert!(ret.diagnostics.is_empty());
-        let mut program = ret.program;
-        let ret = oxc_minifier::Minifier::new(oxc_minifier::MinifierOptions::default())
-            .minify(&allocator, &mut program);
-        Codegen::new()
-            .with_options(CodegenOptions::minify())
-            .with_scoping(ret.scoping)
-            .build(&program)
-            .code
-    }
-
     for (source, expected) in [
         (r"use(`^${pattern}\$`)", r"use(`^${pattern}$`);"),
         (r"use(`\$${pattern}\$`)", r"use(`$${pattern}$`);"),

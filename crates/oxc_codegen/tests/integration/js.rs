@@ -192,7 +192,6 @@ fn private_in() {
         ("a = (#x in o) || o", "a=(#x in o)||o"),
         ("a = o || (#x in o)", "a=o||(#x in o)"),
         ("a = (#x in o) ? 1 : 2", "a=(#x in o)?1:2"),
-        ("a = () => (#x in o)", "a=()=>(#x in o)"),
         ("a = 1 * (#x in o == 1)", "a=1*(#x in o==1)"),
         ("a = (() => #x in o)", "a=(()=>#x in o)"),
     ] {
@@ -338,6 +337,30 @@ fn for_stmt() {
         "for (var a = 1 || (2 in {}) in { x: 1 }) count++;",
         "for (var a = 1 || (2 in {}) in { x: 1 }) count++;\n",
     );
+
+    // Arrows in a `for` init are wrapped: JavaScriptCore rejects `in` in their params or
+    // block body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+    test(
+        "for (a = () => { if ('x' in o) return; };;) break;",
+        "for (a = (() => {\n\tif (\"x\" in o) return;\n});;) break;\n",
+    );
+    test_minify(
+        "for (a = () => { if ('x' in o) return; };;) break;",
+        "for(a=(()=>{if(`x`in o)return});;)break;",
+    );
+    test_minify("for (f = (e = 'a' in g) => e;;) break;", "for(f=((e=`a`in g)=>e);;)break;");
+    test_minify("for (f = (e) => ('a' in g);;) break;", "for(f=(e=>`a`in g);;)break;");
+    test_minify(
+        "for (f = async () => { 'x' in o };;) break;",
+        "for(f=(async()=>{`x`in o});;)break;",
+    );
+    test_minify("for (var f = () => 1, g;;) break;", "for(var f=(()=>1),g;;)break;");
+    test_minify("for (f = g ? 1 : () => 1;;) break;", "for(f=g?1:(()=>1);;)break;");
+    // No wrap outside the `for` init or where `in` is already allowed.
+    test_minify_same("for(f=g?()=>1:1;;)break;");
+    test_minify_same("for(f=g(()=>1);;)break;");
+    test_minify_same("for(;;f=()=>{`x`in o})break;");
+    test_minify_same("f=()=>{`x`in o};for(;;)break;");
 
     // A `for...of` head may not start with `let` or `async`; `for...in` may.
     test("for ((let) of x);", "for ((let) of x);\n");
