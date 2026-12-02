@@ -270,7 +270,9 @@ impl Builder<'_> {
         let (mut self_closing, mut pre_like, mut script_like) = (true, false, false);
         match &node.kind {
             NodeKind::Text(text) if !in_whitespace_sensitive => self.facts(id).span = text.content,
-            NodeKind::Interpolation(_) | NodeKind::ConditionalComment(_) | NodeKind::Block(_) => {
+            NodeKind::Interpolation(_)
+            | NodeKind::ConditionalComment(_)
+            | NodeKind::AngularBlock(_) => {
                 self_closing = false;
             }
             NodeKind::Element(el) => {

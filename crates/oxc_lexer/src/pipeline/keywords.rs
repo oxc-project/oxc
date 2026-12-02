@@ -3,7 +3,7 @@ use std::hint;
 use constcat::concat_slices;
 
 use oxc_data_structures::str::const_str_eq;
-use oxc_simd::{Avx2, BASELINE, Cpu, DynCpu, Neon, Vec128, cpu_multiversion, cpu_version};
+use oxc_simd::{Avx2, BASELINE, Cpu, DynCpu, Neon, Simd128, Vec128, cpu_multiversion, cpu_version};
 
 use crate::token::{KW_KIND_BASE, TokenKind};
 
@@ -418,6 +418,7 @@ pub(super) fn kw_match<const IS_TS: bool>(word: &[u8; 16], len: usize, cpu: impl
         match DynCpu::from(cpu) {
             DynCpu::Avx2(cpu) => ts_match_avx2(word, len, cpu),
             DynCpu::Neon(cpu) => ts_match_neon(word, len, cpu),
+            DynCpu::Simd128(cpu) => ts_match_simd128(word, len, cpu),
             DynCpu::Generic(_) => ts_match_generic(word, len),
         }
     } else {
@@ -425,6 +426,7 @@ pub(super) fn kw_match<const IS_TS: bool>(word: &[u8; 16], len: usize, cpu: impl
         let is_match = match DynCpu::from(cpu) {
             DynCpu::Avx2(cpu) => js_match_avx2(word, slot, cpu),
             DynCpu::Neon(cpu) => js_match_neon(word, slot, cpu),
+            DynCpu::Simd128(cpu) => js_match_simd128(word, slot, cpu),
             DynCpu::Generic(_) => js_match_generic(word, slot),
         };
         (slot, is_match)
@@ -453,6 +455,14 @@ fn js_match_neon(word: &[u8; 16], slot: usize, cpu: Neon) -> bool {
     ((word ^ text) & Vec128::read_unaligned(&KW_MASKS_JS.0[slot], cpu)).is_zero()
 }
 
+#[cpu_version(Simd128)]
+#[inline(always)]
+fn js_match_simd128(word: &[u8; 16], slot: usize, cpu: Simd128) -> bool {
+    let word = Vec128::read_unaligned(word, cpu);
+    let text = Vec128::read_unaligned(KW_TEXT_JS.0[slot..].first_chunk::<2>().unwrap(), cpu);
+    ((word ^ text) & Vec128::read_unaligned(&KW_MASKS_JS.0[slot], cpu)).is_zero()
+}
+
 #[cpu_version(Generic)]
 #[inline(always)]
 fn js_match_generic(word: &[u8; 16], slot: usize) -> bool {
@@ -476,6 +486,14 @@ fn ts_match_avx2(word: &[u8; 16], len: usize, cpu: Avx2) -> (usize, bool) {
 #[cpu_version(Neon)]
 #[inline(always)]
 fn ts_match_neon(word: &[u8; 16], len: usize, cpu: Neon) -> (usize, bool) {
+    let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
+    let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
+    (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))
+}
+
+#[cpu_version(Simd128)]
+#[inline(always)]
+fn ts_match_simd128(word: &[u8; 16], len: usize, cpu: Simd128) -> (usize, bool) {
     let word = Vec128::read_unaligned(word, cpu) & Vec128::read_unaligned(len_mask(len, cpu), cpu);
     let slot = keyword_hash_ts(word.get_u64::<0>(), cpu);
     (slot, word.all_eq_u8(Vec128::read_unaligned(&KW_TEXT_TS.0[slot], cpu)))

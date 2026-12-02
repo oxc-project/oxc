@@ -586,7 +586,7 @@ pub fn lower<'a>(
                 && scope.symbol_scope(symbol) != scope_id
         })
     {
-        env.skip_compilation = true;
+        env.skip_compilation_reason.get_or_insert("Nested mutable parameter capture");
     }
 
     // For top-level functions, context is empty (no captured refs)
@@ -757,7 +757,10 @@ fn lower_inner<'a>(
                 // parameter environment. Moving them into the body can change
                 // which binding a tag resolves to (including fbt/fbs imports).
                 // Lint still lowers the default and validates the function.
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("JSX parameter default");
                 place
             } else {
                 lower_default_to_temp(&mut builder, param_span, initializer, place)?
@@ -868,6 +871,8 @@ fn lower_inner<'a>(
             instructions,
             generator,
             is_async,
+            is_memo_callback: false,
+            preserve_memo_callback_scope: false,
             directives,
             aliasing_effects: None,
         },
@@ -1512,7 +1517,7 @@ fn lower_binding_assignment<'a>(
             let mut followups: Vec<(Place, &oxc::BindingPattern)> = Vec::new();
 
             for element in &pattern.elements {
-                match element {
+                match element.as_binding_pattern() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -1538,7 +1543,7 @@ fn lower_binding_assignment<'a>(
                                     let temp = build_temporary_place(builder, Some(id.span));
                                     promote_temporary(builder, temp.identifier);
                                     items.push(ArrayPatternElement::Place(temp));
-                                    followups.push((temp, element.as_ref().unwrap()));
+                                    followups.push((temp, element.to_binding_pattern()));
                                 }
                                 None => {
                                     items.push(ArrayPatternElement::Hole);
@@ -1548,7 +1553,7 @@ fn lower_binding_assignment<'a>(
                             let temp = build_temporary_place(builder, Some(id.span));
                             promote_temporary(builder, temp.identifier);
                             items.push(ArrayPatternElement::Place(temp));
-                            followups.push((temp, element.as_ref().unwrap()));
+                            followups.push((temp, element.to_binding_pattern()));
                         }
                     }
                     Some(other) => {
@@ -1648,14 +1653,14 @@ fn lower_binding_assignment<'a>(
                 // Computed string literals can be normalized to static property keys. Other
                 // computed keys need to remain expressions, which destructuring does not support
                 // yet.
-                if prop.computed && !is_static_property_key(&prop.key) {
+                if prop.key.is_computed() && !is_static_property_key(&prop.key) {
                     builder.record_error(
                         diagnostics::todo_build_hir_lower_assignment_handle_computed_properties_object_pattern(prop.span),
                     )?;
                     continue;
                 }
 
-                let key = match lower_object_property_key(builder, &prop.key, prop.computed)? {
+                let key = match lower_object_property_key(builder, &prop.key)? {
                     Some(k) => k,
                     None => continue,
                 };
@@ -2166,7 +2171,7 @@ fn lower_assignment_target<'a>(
                 }
                 if !found {
                     for elem in &pattern.elements {
-                        match elem {
+                        match elem.as_assignment_target_maybe_default() {
                             Some(maybe) => {
                                 if !assignment_target_is_local_identifier(builder, maybe)? {
                                     found = true;
@@ -2186,7 +2191,7 @@ fn lower_assignment_target<'a>(
             };
 
             for element in &pattern.elements {
-                match element {
+                match element.as_assignment_target_maybe_default() {
                     None => {
                         items.push(ArrayPatternElement::Hole);
                     }
@@ -2214,7 +2219,9 @@ fn lower_assignment_target<'a>(
                                     items.push(ArrayPatternElement::Place(temp));
                                     followups.push((
                                         temp,
-                                        FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                        FollowupTarget::MaybeDefault(
+                                            element.to_assignment_target_maybe_default(),
+                                        ),
                                     ));
                                 }
                                 None => {
@@ -2227,7 +2234,9 @@ fn lower_assignment_target<'a>(
                             items.push(ArrayPatternElement::Place(temp));
                             followups.push((
                                 temp,
-                                FollowupTarget::MaybeDefault(element.as_ref().unwrap()),
+                                FollowupTarget::MaybeDefault(
+                                    element.to_assignment_target_maybe_default(),
+                                ),
                             ));
                         }
                     }
@@ -2434,13 +2443,13 @@ fn lower_assignment_target<'a>(
                         }
                     }
                     oxc::AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
-                        if p.computed && !is_static_property_key(&p.name) {
+                        if p.name.is_computed() && !is_static_property_key(&p.name) {
                             builder.record_error(
                                 diagnostics::todo_build_hir_lower_assignment_handle_computed_properties_object_pattern_2(p.span),
                             )?;
                             continue;
                         }
-                        let key = match lower_object_property_key(builder, &p.name, p.computed)? {
+                        let key = match lower_object_property_key(builder, &p.name)? {
                             Some(k) => k,
                             None => continue,
                         };
@@ -3752,10 +3761,21 @@ fn lower_expression<'a>(
             value: PrimitiveValue::String(lit.value),
             span: Some(lit.span),
         }),
-        oxc::Expression::BigIntLiteral(lit) => Ok(InstructionValue::Primitive {
-            value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw, base: lit.base },
-            span: Some(lit.span),
-        }),
+        oxc::Expression::BigIntLiteral(lit) => {
+            // Unlike the TS implementation, Oxc lowers BigInt literals. Oxlint opts
+            // into reporting the upstream Todo while continuing to analyze the literal.
+            if builder.environment().config.report_upstream_syntax_todos {
+                builder.record_error(
+                    diagnostics::todo_build_hir_lower_expression_handle_big_int_literal_expressions(
+                        Some(lit.span),
+                    ),
+                )?;
+            }
+            Ok(InstructionValue::Primitive {
+                value: PrimitiveValue::BigInt { value: lit.value, raw: lit.raw },
+                span: Some(lit.span),
+            })
+        }
         oxc::Expression::RegExpLiteral(regexp) => Ok(InstructionValue::RegExpLiteral {
             pattern: regexp.regex.pattern.text,
             flags: Str::from_str_in(
@@ -4073,6 +4093,23 @@ fn lower_expression<'a>(
             // instead lowers the tag plus every quasi and every `${...}`
             // subexpression (mirroring `TemplateLiteral`). This is a deliberate
             // divergence from the TS reference.
+            // Unlike the TS implementation, this also compiles templates whose cooked
+            // and raw values differ. Oxlint opts into reporting the upstream Todos
+            // for both forms while continuing to analyze the template.
+            if builder.environment().config.report_upstream_syntax_todos {
+                if !tagged.quasi.expressions.is_empty() {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_with_interpolations(span),
+                    )?;
+                } else if tagged.quasi.quasis.first().is_some_and(|quasi| {
+                    quasi.value.cooked.and_then(|cooked| cooked.as_str())
+                        != Some(quasi.value.raw.as_str())
+                }) {
+                    builder.record_error(
+                        diagnostics::todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value_different_from_raw_value(span),
+                    )?;
+                }
+            }
             // Evaluation order: the tag is evaluated first, then each interpolated
             // subexpression left-to-right.
             let tag = lower_expression_to_temporary(builder, &tagged.tag)?;
@@ -4378,20 +4415,13 @@ fn lower_expression<'a>(
             let mut properties = ArenaVec::new_in(&alloc);
             for prop in &obj.properties {
                 match prop {
-                    oxc::ObjectPropertyKind::ObjectProperty(p) => {
-                        // In oxc, getters/setters/methods are encoded as an
-                        // `ObjectProperty` whose value is a `FunctionExpression`
-                        // (the Babel AST instead carried a separate `ObjectMethod`
-                        // node). Route those through `lower_object_method`.
-                        if p.method
-                            || matches!(p.kind, oxc::PropertyKind::Get | oxc::PropertyKind::Set)
-                        {
-                            if let Some(method_prop) = lower_object_method(builder, p)? {
-                                properties.push(ObjectPropertyOrSpread::Property(method_prop));
-                            }
-                            continue;
+                    oxc::ObjectPropertyKind::MethodProperty(p) => {
+                        if let Some(method_prop) = lower_object_method(builder, p)? {
+                            properties.push(ObjectPropertyOrSpread::Property(method_prop));
                         }
-                        let key = lower_object_property_key(builder, &p.key, p.computed)?;
+                    }
+                    oxc::ObjectPropertyKind::ObjectProperty(p) => {
+                        let key = lower_object_property_key(builder, &p.key)?;
                         let key = match key {
                             Some(k) => k,
                             None => continue,
@@ -5832,24 +5862,21 @@ fn expression_type_name(expr: &oxc::Expression) -> &'static str {
     }
 }
 
-/// Lower an oxc object getter/setter/method (`ObjectProperty` whose value is a
-/// `FunctionExpression`). Faithful to the original `lower_object_method`:
-/// `get`/`set` record a Todo error and are skipped. The `method` case lowers the
-/// key and the nested function (`lower_function_for_object_method`) and emits an
-/// `ObjectMethod` instruction value.
+/// Lower an oxc object getter/setter/method. Faithful to the original
+/// `lower_object_method`: `get`/`set` record a Todo error and are skipped. The
+/// `method` case lowers the key and the nested function
+/// (`lower_function_for_object_method`) and emits an `ObjectMethod` instruction
+/// value.
 fn lower_object_method<'a>(
     builder: &mut HirBuilder<'a, '_>,
-    method: &oxc::ObjectProperty<'a>,
+    method: &oxc::ObjectMethodProperty<'a>,
 ) -> Result<Option<ObjectProperty<'a>>, OxcDiagnostic> {
-    // In oxc, a shorthand method is encoded as `kind: Init, method: true`; only
-    // getters/setters carry a non-`Init` `PropertyKind`.
-    let is_method = method.method && matches!(method.kind, oxc::PropertyKind::Init);
-    if !is_method {
-        let kind_str = match method.kind {
-            oxc::PropertyKind::Get => "get",
-            oxc::PropertyKind::Set => "set",
-            oxc::PropertyKind::Init => "method",
-        };
+    let kind_str = match method.kind {
+        oxc::ObjectMethodKind::Method => None,
+        oxc::ObjectMethodKind::Get => Some("get"),
+        oxc::ObjectMethodKind::Set => Some("set"),
+    };
+    if let Some(kind_str) = kind_str {
         let kind_span = Span::new(
             method.span.start,
             method.span.start.saturating_add(kind_str.len() as u32).min(method.span.end),
@@ -5858,13 +5885,10 @@ fn lower_object_method<'a>(
         return Ok(None);
     }
 
-    let key = lower_object_property_key(builder, &method.key, method.computed)?
+    let key = lower_object_property_key(builder, &method.key)?
         .unwrap_or(ObjectPropertyKey::String { name: Ident::empty(), span: None });
 
-    let func = match &method.value {
-        oxc::Expression::FunctionExpression(func) => func,
-        _ => unreachable!("object method value is always a FunctionExpression in oxc"),
-    };
+    let func = &method.value;
     let body = func.body.as_ref().expect("object method always has a body");
     let lowered_func = lower_function_for_object_method(
         builder,
@@ -5887,12 +5911,13 @@ fn lower_object_method<'a>(
 fn lower_object_property_key<'a>(
     builder: &mut HirBuilder<'a, '_>,
     key: &oxc::PropertyKey<'a>,
-    computed: bool,
 ) -> Result<Option<ObjectPropertyKey<'a>>, OxcDiagnostic> {
     match key {
         // `{ ["__proto__"]: v }` defines an own property, while the non-computed
         // `"__proto__": v` sets the prototype, so the key must stay computed.
-        oxc::PropertyKey::StringLiteral(lit) if !(computed && lit.value == "__proto__") => {
+        oxc::PropertyKey::StaticStringLiteral(lit) | oxc::PropertyKey::StringLiteral(lit)
+            if !(key.is_computed() && lit.value == "__proto__") =>
+        {
             let Some(name) = lit.value.as_str() else {
                 // Record the diagnostic so the compiler discards this function's partial HIR.
                 let error =
@@ -5902,37 +5927,29 @@ fn lower_object_property_key<'a>(
             };
             Ok(Some(ObjectPropertyKey::String { name: Ident::from(name), span: Some(lit.span) }))
         }
-        oxc::PropertyKey::StaticIdentifier(ident) if !computed => {
+        oxc::PropertyKey::StaticIdentifier(ident) => {
             Ok(Some(ObjectPropertyKey::Identifier { name: ident.name, span: Some(ident.span) }))
         }
-        oxc::PropertyKey::Identifier(ident) if !computed => {
-            Ok(Some(ObjectPropertyKey::Identifier { name: ident.name, span: Some(ident.span) }))
-        }
-        oxc::PropertyKey::NumericLiteral(lit) if !computed => {
-            Ok(Some(ObjectPropertyKey::Identifier {
-                name: format_ident!(builder.environment().allocator, "{}", lit.value),
-                span: Some(lit.span),
-            }))
-        }
+        oxc::PropertyKey::StaticNumericLiteral(lit) => Ok(Some(ObjectPropertyKey::Identifier {
+            name: format_ident!(builder.environment().allocator, "{}", lit.value),
+            span: Some(lit.span),
+        })),
         // BigInt property keys are coerced to their canonical decimal string at
         // runtime. Preserve that value rather than the source spelling so keys
         // such as `0x10n` and `16n` remain equivalent.
-        oxc::PropertyKey::BigIntLiteral(lit) if !computed => Ok(Some(ObjectPropertyKey::String {
+        oxc::PropertyKey::StaticBigIntLiteral(lit) => Ok(Some(ObjectPropertyKey::String {
             name: Ident::from(lit.value.as_str()),
             span: Some(lit.span),
         })),
-        _ if computed => {
-            let place = lower_expression_to_temporary(builder, key.to_expression())?;
-            Ok(Some(ObjectPropertyKey::Computed { name: place, span: Some(key.span()) }))
+        oxc::PropertyKey::PrivateIdentifier(_) => {
+            builder.record_error(diagnostics::todo_unsupported_key_type_object_expression(
+                None::<Span>,
+            ))?;
+            Ok(None)
         }
         _ => {
-            let span = match key {
-                oxc::PropertyKey::StaticIdentifier(i) => Some(i.span),
-                oxc::PropertyKey::Identifier(i) => Some(i.span),
-                _ => None,
-            };
-            builder.record_error(diagnostics::todo_unsupported_key_type_object_expression(span))?;
-            Ok(None)
+            let place = lower_expression_to_temporary(builder, key.to_expression())?;
+            Ok(Some(ObjectPropertyKey::Computed { name: place, span: Some(key.span()) }))
         }
     }
 }
@@ -6028,9 +6045,7 @@ fn is_reorderable_expression(
         }),
         oxc::Expression::ObjectExpression(obj) => obj.properties.iter().all(|prop| match prop {
             oxc::ObjectPropertyKind::ObjectProperty(p) => {
-                !p.computed
-                    && !p.method
-                    && matches!(p.kind, oxc::PropertyKind::Init)
+                !p.key.is_computed()
                     && is_reorderable_expression(builder, &p.value, allow_local_identifiers)
             }
             _ => false,
@@ -6948,7 +6963,10 @@ fn lower_statement<'a>(
             // This retains upstream's operand-free UnsupportedNode representation
             // without changing the source program's runtime semantics.
             if loses_lexical_scope || ts_enum_has_captured_reference(builder, enum_decl) {
-                builder.environment_mut().skip_compilation = true;
+                builder
+                    .environment_mut()
+                    .skip_compilation_reason
+                    .get_or_insert("TypeScript enum scope or capture");
             }
 
             // Upstream preserves inline enums as an opaque `UnsupportedNode`.
@@ -7000,7 +7018,10 @@ fn lower_variable_declaration<'a>(
         // rather than miscompiling it. It's still lowered as `const` below so the HIR
         // stays valid until the pipeline checks the flag. Other functions in the file
         // are unaffected.
-        builder.environment_mut().skip_compilation = true;
+        builder
+            .environment_mut()
+            .skip_compilation_reason
+            .get_or_insert("using or await using declaration");
     }
     let kind = match var_decl.kind {
         VK::Let | VK::Var => InstructionKind::Let,
@@ -7149,7 +7170,8 @@ fn collect_catch_pattern_identifier_spans(pat: &oxc::BindingPattern, locs: &mut 
             }
         }
         oxc::BindingPattern::ArrayPattern(arr) => {
-            for elem in arr.elements.iter().flatten() {
+            for elem in arr.elements.iter().filter_map(oxc::ArrayPatternElement::as_binding_pattern)
+            {
                 collect_catch_pattern_identifier_spans(elem, locs);
             }
             if let Some(rest) = &arr.rest {

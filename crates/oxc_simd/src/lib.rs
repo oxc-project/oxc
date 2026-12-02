@@ -1,7 +1,7 @@
 //! CPU feature sets, and SIMD vector types which work with them.
 //!
 //! - CPU feature sets:
-//!   - [`Avx2`], [`Neon`] and [`Generic`].
+//!   - [`Avx2`], [`Neon`], [`Simd128`] and [`Generic`].
 //!   - [`DynCpu`] which holds any of them.
 //!   - [`Cpu`] trait which they all implement.
 //!   - [`BASELINE`] const which is the most capable SIMD implementation
@@ -12,11 +12,6 @@
 //! - Macro for testing SIMD code `test_cpus` (with `testing` Cargo feature).
 //!
 //! The docs on the `cpu` and `simd` modules explain how they work.
-
-// The SIMD code and its tests assume little-endian byte order
-// (e.g. that a vector's `u64` lanes hold its bytes in little-endian order).
-// The SIMD code is only tested in CI on little-endian platforms.
-#![cfg(target_endian = "little")]
 
 // The macros' output refers to this crate's items as `::oxc_simd::...`,
 // so it works in other crates. This makes those paths work in this crate too.
@@ -31,6 +26,6 @@ mod cpu;
 mod prefetch;
 mod simd;
 
-pub use cpu::{Avx2, BASELINE, Cpu, DynCpu, Generic, Neon};
+pub use cpu::{Avx2, BASELINE, Cpu, DynCpu, Generic, Neon, Simd128};
 pub use prefetch::prefetch;
 pub use simd::{Vec128, Vec256, VecData128, VecData256};

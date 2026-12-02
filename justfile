@@ -22,7 +22,7 @@ init:
 
 # Clone or update submodules
 submodules:
-  node .github/scripts/clone-parallel.mjs
+  node .github/scripts/clone-parallel.mts
   just update-transformer-fixtures
 
 # Install git pre-commit hook to format files

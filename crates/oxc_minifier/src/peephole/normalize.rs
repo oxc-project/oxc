@@ -6,6 +6,7 @@ use oxc_ecmascript::{
     side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
 use oxc_semantic::IsGlobalReference;
+use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
 use super::PeepholeOptimizations;
@@ -143,10 +144,16 @@ impl<'a> Traverse<'a> for Normalize {
         // argument subtrees may contain resolved references) into `PassChanges`.
         if ctx.options().drop_console
             && let Expression::CallExpression(call_expr) = &*expr
-            && Self::is_console_call_expression(call_expr)
+            && Self::is_console_call_expression(call_expr, ctx)
         {
             let new_expr = Expression::new_void_0(call_expr.span, ctx);
             ctx.replace_expression(expr, new_expr);
+            return;
+        }
+        if ctx.options().drop_console
+            && let Expression::CallExpression(call_expr) = &mut *expr
+            && Self::replace_bound_console_method(call_expr, ctx)
+        {
             return;
         }
         if let Some(e) = match expr {
@@ -249,11 +256,50 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>) -> bool {
+    fn is_console_call_expression(call_expr: &CallExpression<'_>, ctx: &TraverseCtx<'a>) -> bool {
         let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
         let obj = member_expr.object();
         let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console"
+        ident.name == "console" && ident.is_global_reference(ctx.scoping())
+    }
+
+    fn replace_bound_console_method(
+        call_expr: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let Some(bind_member) = call_expr.callee.as_member_expression_mut() else {
+            return false;
+        };
+        if !bind_member.static_property_name().is_some_and(|name| name == "bind") {
+            return false;
+        }
+        let bound_method = bind_member.object_mut();
+        let Some(console_member) = bound_method.as_member_expression() else {
+            return false;
+        };
+        let Some(console) = console_member.object().get_identifier_reference() else {
+            return false;
+        };
+        if console.name != "console" || !console.is_global_reference(ctx.scoping()) {
+            return false;
+        }
+
+        let span = bound_method.span();
+        let params = FormalParameters::boxed(
+            span,
+            FormalParameterKind::ArrowFormalParameters,
+            [],
+            None,
+            ctx,
+        );
+        let body = ArrowFunctionBody::new_function_body(span, [], [], ctx);
+        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function);
+        let empty_function =
+            Expression::new_arrow_function_expression_with_scope_id_and_pure_and_pife(
+                span, false, None, params, None, body, scope_id, true, false, ctx,
+            );
+        ctx.replace_expression(bound_method, empty_function);
+        true
     }
 
     fn convert_while_to_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -316,13 +362,7 @@ impl<'a> Normalize {
                 if Self::is_unary_delete_ancestor(ctx.ancestors()) {
                     return None;
                 }
-                Some(Expression::new_numeric_literal(
-                    ident.span,
-                    f64::INFINITY,
-                    None,
-                    NumberBase::Decimal,
-                    ctx,
-                ))
+                Some(Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx))
             }
             "NaN" if ident.is_global_reference(ctx.scoping()) => {
                 // `delete NaN` returns `false`
@@ -396,7 +436,11 @@ impl<'a> Normalize {
         };
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            if ctx.scoping().no_side_effects().contains(&symbol_id) {
+            // The annotation only describes the function value at declaration, so a call
+            // cannot be treated as pure when the binding is reassigned to another value.
+            if ctx.scoping().no_side_effects().contains(&symbol_id)
+                && !ctx.scoping().symbol_is_mutated(symbol_id)
+            {
                 call_expr.pure = true;
             }
         }
@@ -416,7 +460,10 @@ impl<'a> Normalize {
         };
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            if ctx.scoping().no_side_effects().contains(&symbol_id) {
+            // Same as calls: the annotation is invalid once the binding is reassigned.
+            if ctx.scoping().no_side_effects().contains(&symbol_id)
+                && !ctx.scoping().symbol_is_mutated(symbol_id)
+            {
                 new_expr.pure = true;
             }
             return;
