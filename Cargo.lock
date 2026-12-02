@@ -2836,7 +2836,7 @@ dependencies = [
 
 [[package]]
 name = "oxc_transform_react_napi"
-version = "0.143.0"
+version = "0.161.0"
 dependencies = [
  "mimalloc-safe",
  "napi",
