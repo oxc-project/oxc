@@ -5,7 +5,7 @@ use oxc_formatter_core::{
     builders::{group, hard_line_break, indent, soft_line_break, space, text},
     format_args, text_width, write,
 };
-use oxc_htmlish_parser::ast::{Block, BlockKind, NodeId};
+use oxc_htmlish_parser::ast::{AngularBlock, AngularBlockKind, NodeId};
 
 use super::{
     HtmlishFormatter,
@@ -42,12 +42,12 @@ pub fn between_block(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
 pub fn write_block<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
-    block: &'a Block<'a>,
+    block: &'a AngularBlock<'a>,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
     let item = &t[id];
     let name = t.block_name(block);
-    let default_never = block.kind == BlockKind::DefaultNever;
+    let default_never = block.kind == AngularBlockKind::DefaultNever;
     write!(f, ["@", text(name)]);
     if let Some(parameters) = super::angular::format_block_parameters(block, f) {
         write!(f, [space(), parameters]);
@@ -67,8 +67,9 @@ pub fn write_block<'a>(
         }
         // `soft_block_indent`, but `@placeholder`'s and `@loading`'s `)`, whose last parameter Angular reads up to it:
         // a time there rejects the whitespace before it (DIVERGENCES.md#angular-time-parameter-before-paren)
-        let close = (!matches!(block.kind, BlockKind::Placeholder | BlockKind::Loading))
-            .then_some(soft_line_break());
+        let close =
+            (!matches!(block.kind, AngularBlockKind::Placeholder | AngularBlockKind::Loading))
+                .then_some(soft_line_break());
         // NOTE: Prettier sums a multi-line parameter's line widths, the core measures up to its first line break:
         // matched from column 0, the block's column being unknown here (DIVERGENCES.md#angular-multiline-as-written-width).
         // `@defer`'s `when` and `viewport({…})` options are expressions to Angular, as written to Prettier: they may format as `@if`'s do;

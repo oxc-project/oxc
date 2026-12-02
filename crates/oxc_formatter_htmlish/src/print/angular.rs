@@ -19,8 +19,9 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAction, AngularCode, AngularExpression, Attribute, Block, BlockParameterKind,
-        LetDeclaration, NestedPipe, NestedPipeParent, TemplateBinding, ValueInterpolation,
+        AngularAction, AngularBlock, AngularBlockParameterKind, AngularCode, AngularExpression,
+        AngularLetDeclaration, AngularNestedPipe, AngularNestedPipeParent, AngularTemplateBinding,
+        AngularValueInterpolation, Attribute,
     },
 };
 
@@ -45,7 +46,7 @@ pub struct JsInAngularPiece {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JsInAngularTemplate {
     /// A piece of code in `{{ }}` (all of it, but its pipes and comment): an expression the interpolation lays out.
-    /// `before_brace`: an object's `}` follows it, the last piece of a nested pipe that is an object's last value ([`NestedPipe::last_value`]).
+    /// `before_brace`: an object's `}` follows it, the last piece of a nested pipe that is an object's last value ([`AngularNestedPipe::last_value`]).
     Interpolation { before_brace: bool },
     /// A binding's value (`[a]`, `[(a)]`, `bind-a`, a lone expression of `*a`) without a pipe or a comment:
     /// an expression in a `"`-quoted attribute value, whose strings print in `'`;
@@ -207,7 +208,7 @@ pub fn write_action(action: Option<&AngularAction<'_>>, f: &mut HtmlishFormatter
 /// on lines of its own when it breaks (as Prettier prints it); `false` to print it as written, where none formats.
 pub fn write_value_interpolations<'a>(
     attribute: &Attribute<'_>,
-    interpolations: &[ValueInterpolation<'_>],
+    interpolations: &[AngularValueInterpolation<'_>],
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
     let source = f.context().tree().source();
@@ -256,7 +257,7 @@ pub fn write_value_interpolations<'a>(
 /// the directive's own expression alone as a binding's value (`value`, its quote entities read back);
 /// `false` to print it as written.
 pub fn write_template_bindings<'a>(
-    bindings: Option<&'a [TemplateBinding<'a>]>,
+    bindings: Option<&'a [AngularTemplateBinding<'a>]>,
     value: &'a str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
@@ -265,7 +266,9 @@ pub fn write_template_bindings<'a>(
         // `*ngFor`'s own expression, which is none
         Some(
             [
-                TemplateBinding::Expression { key: None, expression: None, alias: None, .. },
+                AngularTemplateBinding::Expression {
+                    key: None, expression: None, alias: None, ..
+                },
                 rest @ ..,
             ],
         ) => rest,
@@ -274,13 +277,13 @@ pub fn write_template_bindings<'a>(
     };
     match bindings {
         [] => return false,
-        [TemplateBinding::Expression { key: None, angular, alias: None, .. }] => {
+        [AngularTemplateBinding::Expression { key: None, angular, alias: None, .. }] => {
             return write_binding(angular.as_deref(), value, false, f);
         }
         // With an alias, it lays out as a binding's value, the alias in its layout;
         // with a pipe or a comment, which `Parts::dispatch` refuses, as the other bindings do
         [
-            TemplateBinding::Expression {
+            AngularTemplateBinding::Expression {
                 key: None,
                 angular: Some(angular),
                 alias: Some(alias),
@@ -301,8 +304,8 @@ pub fn write_template_bindings<'a>(
         .iter()
         .map(|binding| match binding {
             // The directive's own key without an expression, which is none
-            TemplateBinding::Expression { key: None, expression: None, .. } => None,
-            TemplateBinding::Expression { expression: Some(_), angular, .. } => {
+            AngularTemplateBinding::Expression { key: None, expression: None, .. } => None,
+            AngularTemplateBinding::Expression { expression: Some(_), angular, .. } => {
                 let parts = Parts::dispatch(
                     angular.as_deref()?,
                     JsInAngularTemplate::AttributePiece { tailwind_classes: false },
@@ -316,10 +319,11 @@ pub fn write_template_bindings<'a>(
     else {
         return false;
     };
-    let directive_first = matches!(bindings[0], TemplateBinding::Expression { key: None, .. });
+    let directive_first =
+        matches!(bindings[0], AngularTemplateBinding::Expression { key: None, .. });
     let of_second = matches!(
         bindings.get(1),
-        Some(TemplateBinding::Expression { key: Some(key), .. }) if key.slice(source) == "of"
+        Some(AngularTemplateBinding::Expression { key: Some(key), .. }) if key.slice(source) == "of"
     );
     let bindings = format_once(move |f| {
         for (i, (binding, parts)) in bindings.iter().zip(parts).enumerate() {
@@ -332,7 +336,7 @@ pub fn write_template_bindings<'a>(
                 }
             }
             match binding {
-                TemplateBinding::Expression { key, alias, .. } => {
+                AngularTemplateBinding::Expression { key, alias, .. } => {
                     if let Some(key) = key.map(|key| key.slice(source)) {
                         // Prettier's `shouldNotPrintColon`; a key alone (`b` of `*ngIf="a; b"`) none
                         let no_colon = of
@@ -350,13 +354,13 @@ pub fn write_template_bindings<'a>(
                         write!(f, [ALIAS, text(alias.slice(source))]);
                     }
                 }
-                TemplateBinding::Let { name, value } => {
+                AngularTemplateBinding::Let { name, value } => {
                     write!(f, ["let ", text(name.slice(source))]);
                     if let Some(value) = value {
                         write!(f, [" = ", text(value.slice(source))]);
                     }
                 }
-                TemplateBinding::As { key, alias } => {
+                AngularTemplateBinding::As { key, alias } => {
                     write!(f, [text(key.slice(source)), ALIAS, text(alias.slice(source))]);
                 }
             }
@@ -371,7 +375,7 @@ pub fn write_template_bindings<'a>(
 /// in parens, `; ` between them, on lines of their own when they break (as Prettier prints them);
 /// `None` to print them as written, as the other blocks' are, which hold no expression (`@defer (on viewport)`).
 pub fn format_block_parameters<'a>(
-    block: &'a Block<'a>,
+    block: &'a AngularBlock<'a>,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
     if block.parameters.is_empty() {
@@ -383,14 +387,16 @@ pub fn format_block_parameters<'a>(
         .parameters
         .iter()
         .map(|parameter| match &parameter.kind {
-            BlockParameterKind::Plain(angular)
-            | BlockParameterKind::ForOf { angular, .. }
-            | BlockParameterKind::Track { angular, .. } => Some(Some(Parts::dispatch(
+            AngularBlockParameterKind::Plain(angular)
+            | AngularBlockParameterKind::ForOf { angular, .. }
+            | AngularBlockParameterKind::Track { angular, .. } => Some(Some(Parts::dispatch(
                 angular.as_deref()?,
                 JsInAngularTemplate::BlockPiece,
                 f,
             )?)),
-            BlockParameterKind::Let(_) | BlockParameterKind::As { .. } => Some(None),
+            AngularBlockParameterKind::Let(_) | AngularBlockParameterKind::As { .. } => Some(None),
+            // `@defer`'s `when` and triggers, which print as written
+            AngularBlockParameterKind::When { .. } | AngularBlockParameterKind::On { .. } => None,
         })
         .collect::<Option<Vec<_>>>()?;
     let parameters = format_once(move |f| {
@@ -398,7 +404,7 @@ pub fn format_block_parameters<'a>(
         for (parameter, parts) in block.parameters.iter().zip(parts) {
             join.entry(&format_once(move |f| {
                 match &parameter.kind {
-                    BlockParameterKind::Let(variables) => {
+                    AngularBlockParameterKind::Let(variables) => {
                         write!(f, "let ");
                         for (i, variable) in variables.iter().enumerate() {
                             if i > 0 {
@@ -409,14 +415,16 @@ pub fn format_block_parameters<'a>(
                             write!(f, [text(name), " = ", text(value)]);
                         }
                     }
-                    BlockParameterKind::As { alias } => {
+                    AngularBlockParameterKind::As { alias } => {
                         write!(f, ["as ", text(alias.slice(source))]);
                     }
-                    BlockParameterKind::ForOf { item, .. } => {
+                    AngularBlockParameterKind::ForOf { item, .. } => {
                         write!(f, [text(item.slice(source)), " of "]);
                     }
-                    BlockParameterKind::Track { .. } => write!(f, "track "),
-                    BlockParameterKind::Plain(_) => {}
+                    AngularBlockParameterKind::Track { .. } => write!(f, "track "),
+                    AngularBlockParameterKind::Plain(_)
+                    | AngularBlockParameterKind::When { .. }
+                    | AngularBlockParameterKind::On { .. } => {}
                 }
                 if let Some(parts) = parts {
                     parts.write(f);
@@ -437,7 +445,7 @@ pub fn format_block_parameters<'a>(
 /// (apps/oxfmt/DIVERGENCES.md#js-in-angular-unread-code-as-written).
 /// The `;` ends it whatever `semi` says: Angular's lexer ends the value there.
 pub fn write_let(
-    declaration: &LetDeclaration<'_>,
+    declaration: &AngularLetDeclaration<'_>,
     end: u32,
     f: &mut HtmlishFormatter<'_, '_>,
 ) -> bool {
@@ -507,8 +515,8 @@ struct Code<'a> {
 /// in its parens where Angular needs them.
 struct Replacement<'a> {
     parts: Parts<'a>,
-    /// [`NestedPipe::parens`].
-    parens: Option<NestedPipeParent>,
+    /// [`AngularNestedPipe::parens`].
+    parens: Option<AngularNestedPipeParent>,
 }
 
 /// What a nested pipe is dispatched as: a name of its own, `oxfmt_ng_{index}_`.
@@ -547,7 +555,7 @@ impl<'a> Code<'a> {
         let mut replaced = String::with_capacity(piece.len());
         let mut replacements = Vec::with_capacity(code.nested.len());
         let mut at = code.span.start as usize;
-        for NestedPipe { span, parens, last_value, spread, expression } in &code.nested {
+        for AngularNestedPipe { span, parens, last_value, spread, expression } in &code.nested {
             replaced.push_str(&source[at..span.start as usize]);
             PLACEHOLDER.write(&mut replaced, replacements.len());
             // The last value of an object: its `}` and the pipe's last may meet (`{k: a | p: {x: 1}}`), which ends a `{{ }}`.
@@ -555,7 +563,7 @@ impl<'a> Code<'a> {
             let before_brace = *last_value && !*spread;
             let parts = Parts::dispatch(expression, nested_part.before_brace(before_brace), f)?;
             // A spread's prints in parens, as Prettier parens it (`[...(a | p)]`)
-            let parens = parens.or(spread.then_some(NestedPipeParent::Other));
+            let parens = parens.or(spread.then_some(AngularNestedPipeParent::Other));
             replacements.push(Replacement { parts, parens });
             at = span.end as usize;
         }
@@ -684,22 +692,22 @@ impl<'a> Parts<'a> {
     ///   (an object's value too, where Prettier lines them up: after a `k:` JS keeps on its line, they indent past it, as Prettier's do)
     fn format_in_parens(
         self,
-        parent: NestedPipeParent,
+        parent: AngularNestedPipeParent,
     ) -> impl Format<'a, HtmlishFormatContext<'a>> {
         format_once(move |f| match parent {
-            NestedPipeParent::Callee
-            | NestedPipeParent::MemberObject { computed: false }
-            | NestedPipeParent::UnaryArgument => {
+            AngularNestedPipeParent::Callee
+            | AngularNestedPipeParent::MemberObject { computed: false }
+            | AngularNestedPipeParent::UnaryArgument => {
                 let parts = format_once(move |f| self.write_with(false, f));
                 write!(f, ["(", group(&soft_block_indent(&parts)), ")"]);
             }
-            NestedPipeParent::Conditional { call_argument: false } => {
+            AngularNestedPipeParent::Conditional { call_argument: false } => {
                 write!(f, ["(", format_once(move |f| self.write_with(false, f)), ")"]);
             }
-            NestedPipeParent::Conditional { call_argument: true }
-            | NestedPipeParent::MemberObject { computed: true }
-            | NestedPipeParent::ObjectValue
-            | NestedPipeParent::Other => write!(f, ["(", self.format(), ")"]),
+            AngularNestedPipeParent::Conditional { call_argument: true }
+            | AngularNestedPipeParent::MemberObject { computed: true }
+            | AngularNestedPipeParent::ObjectValue
+            | AngularNestedPipeParent::Other => write!(f, ["(", self.format(), ")"]),
         })
     }
 

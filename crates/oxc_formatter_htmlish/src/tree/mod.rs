@@ -17,8 +17,8 @@ use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, Attribute, AttributeKind, Block, BlockKind, Element, Namespace, NodeId,
-        NodeKind, Root,
+        AngularAttribute, AngularBlock, AngularBlockKind, Attribute, AttributeKind, Element,
+        Namespace, NodeId, NodeKind, Root,
     },
 };
 
@@ -195,32 +195,41 @@ impl<'a> Tree<'a> {
 
     /// An Angular control flow block: transparent, its markers print no box (`@if (a) {` … `}`).
     pub fn is_block(&self, id: NodeId) -> bool {
-        self.rules.has_blocks && matches!(self.kind(id), NodeKind::Block(_))
+        self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
     }
 
     /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`.
     pub fn continues_block(&self, prev: NodeId, next: NodeId) -> bool {
-        let (NodeKind::Block(prev), NodeKind::Block(next)) = (self.kind(prev), self.kind(next))
+        let (NodeKind::AngularBlock(prev), NodeKind::AngularBlock(next)) =
+            (self.kind(prev), self.kind(next))
         else {
             return false;
         };
         match prev.kind {
-            BlockKind::If | BlockKind::ElseIf => {
-                matches!(next.kind, BlockKind::ElseIf | BlockKind::Else)
+            AngularBlockKind::If | AngularBlockKind::ElseIf => {
+                matches!(next.kind, AngularBlockKind::ElseIf | AngularBlockKind::Else)
             }
-            BlockKind::For => next.kind == BlockKind::Empty,
-            BlockKind::Defer | BlockKind::Placeholder | BlockKind::Loading | BlockKind::Error => {
-                matches!(next.kind, BlockKind::Placeholder | BlockKind::Loading | BlockKind::Error)
+            AngularBlockKind::For => next.kind == AngularBlockKind::Empty,
+            AngularBlockKind::Defer
+            | AngularBlockKind::Placeholder
+            | AngularBlockKind::Loading
+            | AngularBlockKind::Error => {
+                matches!(
+                    next.kind,
+                    AngularBlockKind::Placeholder
+                        | AngularBlockKind::Loading
+                        | AngularBlockKind::Error
+                )
             }
-            BlockKind::Boundary => next.kind == BlockKind::Error,
+            AngularBlockKind::Boundary => next.kind == AngularBlockKind::Error,
             _ => false,
         }
     }
 
-    /// The block's name as Angular reads it ([`BlockKind::name`]);
+    /// The block's name as Angular reads it ([`AngularBlockKind::name`]);
     /// one it reports as written, whitespace collapsed unless it spans lines
     /// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
-    pub fn block_name(&self, block: &Block<'_>) -> &'a str {
+    pub fn block_name(&self, block: &AngularBlock<'_>) -> &'a str {
         if let Some(name) = block.kind.name() {
             return name;
         }
@@ -370,7 +379,7 @@ impl<'a> Tree<'a> {
         match &self.root[id].kind {
             NodeKind::Element(el) => el.start_tag.end,
             NodeKind::ConditionalComment(comment) => comment.content.start,
-            NodeKind::Block(block) => block.open.end,
+            NodeKind::AngularBlock(block) => block.open.end,
             _ => self[id].span.start,
         }
     }
@@ -380,7 +389,7 @@ impl<'a> Tree<'a> {
         match &self.root[id].kind {
             NodeKind::Element(el) => el.end_tag.map(|tag| tag.span.start),
             NodeKind::ConditionalComment(comment) => Some(comment.content.end),
-            NodeKind::Block(block) => block.close.map(|close| close.start),
+            NodeKind::AngularBlock(block) => block.close.map(|close| close.start),
             _ => None,
         }
     }
