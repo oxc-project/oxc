@@ -336,10 +336,41 @@ impl Parse for FuncParts {
 
 /// `true` if `ty` is `impl Cpu`.
 pub fn is_impl_cpu(ty: &Type) -> bool {
-    let Type::ImplTrait(impl_trait) = ty else { return false };
-    impl_trait.bounds.iter().any(|bound| match bound {
-        TypeParamBound::Trait(bound) => bound.path.is_ident("Cpu"),
-        _ => false,
+    impl_idents(ty).any(|ident| ident == "Cpu")
+}
+
+/// Whether `ty` is a CPU type written as `impl Trait`, and if so, which trait.
+///
+/// - `impl Cpu` -> `Some(false)`
+/// - `impl CpuSimd` -> `Some(true)`
+/// - Any other type -> `None`
+///
+/// Other bounds don't affect it, e.g. `impl Cpu + Send` is `Some(false)`.
+///
+/// A `CpuSimd` bound wins over a `Cpu` bound, in either order. `impl Cpu + CpuSimd` only accepts
+/// `CpuSimd` types, so it must not get a `__generic` entry point, or a `__const` path.
+pub fn get_impl_cpu(ty: &Type) -> Option<bool> {
+    let mut ret = None;
+    for ident in impl_idents(ty) {
+        match ident.to_string().as_str() {
+            "CpuSimd" => return Some(true),
+            "Cpu" => ret = Some(false),
+            _ => {}
+        }
+    }
+    ret
+}
+
+/// If `ty` is `impl Trait1 + Trait2 + ...`, the traits which are written as a single `Ident`.
+/// Empty for any other type.
+fn impl_idents(ty: &Type) -> impl Iterator<Item = &Ident> {
+    let bounds = match ty {
+        Type::ImplTrait(impl_trait) => Some(&impl_trait.bounds),
+        _ => None,
+    };
+    bounds.into_iter().flatten().filter_map(|bound| match bound {
+        TypeParamBound::Trait(bound) => bound.path.get_ident(),
+        _ => None,
     })
 }
 

@@ -177,8 +177,8 @@ mod version;
 /// Where neither feature is enabled (e.g. `i586` targets, `wasm32v1-none`, or other architectures),
 /// `__generic` doesn't get the attribute. The code is still correct, only bigger.
 ///
-/// The last parameter must be `cpu: impl Cpu` (any name instead of `cpu` is fine).
-/// The other parameters must be `name: Type` or `mut name: Type` (no other patterns),
+/// The last parameter must be `cpu: impl Cpu` or `cpu: impl CpuSimd` (any name instead of `cpu`
+/// is fine). The other parameters must be `name: Type` or `mut name: Type` (no other patterns),
 /// and can't be called `__impl`, `__avx2`, etc.
 /// `mut` only goes on `__impl`'s parameters. The other functions just pass the values on.
 ///
@@ -197,6 +197,18 @@ mod version;
 ///
 /// See the docs on `oxc_simd::Const` for what `Const` is, and why it can only be used in
 /// `const` code.
+///
+/// A function which takes `cpu: impl CpuSimd` is only called with `Avx2`, `Neon` or `Simd128`,
+/// e.g. by code which has already picked between them and a generic version.
+/// It has no `__generic` entry point. It dispatches with `DynCpu::from_simd`, which is guaranteed
+/// never to return `DynCpu::Generic`, so the `match`'s arm for `DynCpu::Generic` is
+/// `unsafe { ::std::hint::unreachable_unchecked() }`. `from_simd` only takes a `CpuSimd`,
+/// so it also checks that the parameter's trait really is `oxc_simd::CpuSimd`, not another trait
+/// with that name, e.g. an alias.
+///
+/// `Const` doesn't implement `CpuSimd`, so for function that take `impl CpuSimd`:
+/// - a `const fn` gets no `__const`.
+/// - an `#[inline(always)]` function gets no check for `Const`.
 ///
 /// ## Expansion
 ///
@@ -339,8 +351,8 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// Elsewhere, the proof parameter's type is uninhabited, so the function can never be called.
 ///
 /// - `Generic`:
-///   No parameter can have a CPU type (`Avx2`, `Neon`, `Simd128`, `Generic` or `impl Cpu`),
-///   or be a `Vec128` or `Vec256`.
+///   No parameter can have a CPU type (`Avx2`, `Neon`, `Simd128`, `Generic`, `impl Cpu`
+///   or `impl CpuSimd`), or be a `Vec128` or `Vec256`.
 ///   A generic version only runs where the CPU feature set is `BASELINE`'s,
 ///   so it uses `BASELINE` where it needs a CPU type. The function is output unchanged.
 ///

@@ -29,7 +29,7 @@ mod simd;
 
 pub use cpu::{Avx2, BASELINE, Const, Cpu, DynCpu, Generic, Neon, Simd128};
 pub use prefetch::prefetch;
-pub use simd::{Vec128, Vec256, VecData128, VecData256};
+pub use simd::{CpuSimd, Vec128, Vec256, VecData128, VecData256};
 
 /// Not public API. Used by the output of [`cpu_multiversion`].
 #[doc(hidden)]

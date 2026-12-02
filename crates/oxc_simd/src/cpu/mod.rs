@@ -104,6 +104,8 @@ use std::{
 
 use oxc_data_structures::unreachable_unchecked;
 
+use crate::simd::CpuSimd;
+
 mod detect;
 pub mod private;
 
@@ -297,6 +299,26 @@ impl DynCpu {
                 unsafe { unreachable_unchecked!() }
             }
         }
+    }
+
+    /// Get the [`DynCpu`] for a type implementing [`CpuSimd`].
+    ///
+    /// Same as [`DynCpu::from`], but only for a CPU feature set which has SIMD vector types.
+    /// It's guaranteed never to return [`DynCpu::Generic`]. Only [`Avx2`], [`Neon`] and
+    /// [`Simd128`] implement [`CpuSimd`], and [`DynCpu::from`] returns the variant for the type
+    /// it's given. Unsafe code can rely on that.
+    ///
+    /// [`#[cpu_multiversion]`] calls this for a function which takes `cpu: impl CpuSimd`,
+    /// and relies on the guarantee: the `match` on its result has `unreachable_unchecked()`
+    /// for [`DynCpu::Generic`]. The bound also checks that the function's parameter really is
+    /// a [`CpuSimd`]. The macro only sees the trait's name, which could be an alias for another
+    /// trait, e.g. `use oxc_simd::Cpu as CpuSimd;`.
+    ///
+    /// [`#[cpu_multiversion]`]: macro@crate::cpu_multiversion
+    #[expect(clippy::inline_always, reason = "folds to a constant")]
+    #[inline(always)]
+    pub const fn from_simd(cpu: impl CpuSimd) -> DynCpu {
+        Self::from(cpu)
     }
 }
 

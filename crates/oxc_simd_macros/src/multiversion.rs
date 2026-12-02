@@ -20,16 +20,21 @@ use syn::{Error, Result};
 
 use crate::{
     cpu::Cpu,
-    func::{Func, Macro, Param, is_impl_cpu},
+    func::{Func, Macro, Param, get_impl_cpu},
 };
 
-/// The function, with its `cpu: impl Cpu` parameter split off.
+/// The function, with its `cpu: impl Cpu` or `cpu: impl CpuSimd` parameter split off.
 /// Each generated function declares that parameter with a different type.
 struct Multiversion<'a> {
-    /// The function, without its `cpu: impl Cpu` parameter.
+    /// The function, without its CPU parameter.
     func: &'a Func,
-    /// The last parameter, `cpu: impl Cpu`. Removed from `func.params`.
+    /// The last parameter, `cpu: impl Cpu` or `cpu: impl CpuSimd`. Removed from `func.params`.
     cpu_param: &'a Param,
+    /// `true` if the CPU parameter is `cpu: impl CpuSimd`.
+    ///
+    /// Then the function is only called with `Avx2`, `Neon` or `Simd128`.
+    /// It has no generic version, and can't be called with `Const`, which isn't a `CpuSimd`.
+    is_simd_only: bool,
 }
 
 /// The expansion of `#[cpu_multiversion]` on a function.
@@ -41,11 +46,26 @@ pub fn expand(args: TokenStream, item: TokenStream) -> Result<TokenStream> {
     }
 
     let mut func = Func::parse(item, Macro::Multiversion)?;
-    let Some(cpu_param) = func.params.pop_if(|param| is_impl_cpu(&param.ty)) else {
-        return Err(Error::new_spanned(&func.name, "the last parameter must be `cpu: impl Cpu`"));
-    };
 
-    let versions = Multiversion { func: &func, cpu_param: &cpu_param };
+    let mut is_simd_only = false;
+    let cpu_param = func
+        .params
+        .pop_if(|param| {
+            if let Some(is_cpu_simd) = get_impl_cpu(&param.ty) {
+                is_simd_only = is_cpu_simd;
+                true
+            } else {
+                false
+            }
+        })
+        .ok_or_else(|| {
+            Error::new_spanned(
+                &func.name,
+                "the last parameter must be `cpu: impl Cpu` or `cpu: impl CpuSimd`",
+            )
+        })?;
+
+    let versions = Multiversion { func: &func, cpu_param: &cpu_param, is_simd_only };
 
     Ok(if func.is_inline_always() {
         versions.with_runtime_check()
@@ -247,6 +267,9 @@ impl Multiversion<'_> {
     /// Only `#[inline(always)]` functions need the check, and it's only there with debug
     /// assertions. See `oxc_simd::__private::forbid_const_at_runtime` for why, and how it works.
     ///
+    /// A function which takes `cpu: impl CpuSimd` can't be called with `Const`,
+    /// so it's output unchanged.
+    ///
     /// For the example function, if it was `#[inline(always)]`:
     ///
     /// ```ignore
@@ -261,6 +284,10 @@ impl Multiversion<'_> {
     /// }
     /// ```
     fn with_runtime_check(&self) -> TokenStream {
+        if self.is_simd_only {
+            return self.func.original.clone();
+        }
+
         let cpu_name = self.cpu_param.arg();
         let check = quote! {
             #[cfg(debug_assertions)]
@@ -329,9 +356,16 @@ impl Multiversion<'_> {
     /// `__neon` only has Neon's on aarch64, and `__simd128` only has SIMD128's on wasm32 with
     /// SIMD128 enabled. See [`entry_point`] for what they do elsewhere.
     ///
+    /// A function which takes `cpu: impl CpuSimd` has no `__generic`.
+    /// `Generic` does not implement `CpuSimd`.
+    ///
     /// [`entry_point`]: Self::entry_point
     fn entry_points(&self) -> TokenStream {
-        Cpu::ALL.into_iter().map(|cpu| self.entry_point(cpu)).collect()
+        Cpu::ALL
+            .into_iter()
+            .filter(|&cpu| !(self.is_simd_only && cpu == Cpu::Generic))
+            .map(|cpu| self.entry_point(cpu))
+            .collect()
     }
 
     /// An entry point: calls `__impl`, compiled with one feature set's target features.
@@ -391,6 +425,13 @@ impl Multiversion<'_> {
     /// for each. On a platform which doesn't have a SIMD feature set, that feature set's type
     /// is uninhabited, so its arm can never run.
     ///
+    /// For a function which takes `cpu: impl CpuSimd`, it's a `match` on `DynCpu::from_simd(cpu)`.
+    /// That's guaranteed never to return `DynCpu::Generic`, so the `Generic` arm is
+    /// `unsafe { ::std::hint::unreachable_unchecked() }`. There's no `__generic` to call.
+    /// `from_simd`'s `CpuSimd` bound also checks that the parameter really is
+    /// `oxc_simd::CpuSimd`. The macro only sees the trait's name, which could be an alias
+    /// for another trait.
+    ///
     /// ```ignore
     /// match ::oxc_simd::DynCpu::from(cpu) {
     ///     ::oxc_simd::DynCpu::Avx2(cpu) => unsafe { __avx2::<N, T>(arr, cpu) },
@@ -400,9 +441,19 @@ impl Multiversion<'_> {
     /// }
     /// ```
     fn cpu_match(&self) -> TokenStream {
+        let from = if self.is_simd_only { quote!(from_simd) } else { quote!(from) };
         let cpu_name = self.cpu_param.arg();
+
         let arms = Cpu::ALL.into_iter().map(|cpu| {
             let variant = cpu.variant();
+
+            if self.is_simd_only && cpu == Cpu::Generic {
+                return quote! {
+                    // SAFETY: `DynCpu::from_simd` never returns `DynCpu::Generic`. See its docs.
+                    #variant(_) => unsafe { ::std::hint::unreachable_unchecked() },
+                };
+            }
+
             let call = self.call(cpu.lower_name());
 
             // SAFETY: `Avx2`, `Neon` and `Simd128` types guarantee the CPU supports the features
@@ -415,14 +466,16 @@ impl Multiversion<'_> {
         });
 
         quote! {
-            match ::oxc_simd::DynCpu::from(#cpu_name) {
+            match ::oxc_simd::DynCpu::#from(#cpu_name) {
                 #(#arms)*
             }
         }
     }
 
     /// For a `const fn` only - the entry point for `Const`, and the early return which calls it.
-    /// Both `None` for any other function.
+    ///
+    /// Both `None` for any other function, and for one which takes `cpu: impl CpuSimd`,
+    /// which can't be called with `Const`.
     ///
     /// `Const` isn't a CPU feature set, so it can't go through `DynCpu`. See `oxc_simd::Const`.
     ///
@@ -465,7 +518,7 @@ impl Multiversion<'_> {
     ///
     /// [its check]: Self::with_runtime_check
     fn const_entry_point_and_early_return(&self) -> (Option<TokenStream>, Option<TokenStream>) {
-        if self.func.constness.is_none() {
+        if self.func.constness.is_none() || self.is_simd_only {
             return (None, None);
         }
 
