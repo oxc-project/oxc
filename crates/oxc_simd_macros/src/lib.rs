@@ -127,7 +127,8 @@ mod version;
 /// `#[inline(never)]` keeps the entry points as separate functions.
 /// Without it, they can be inlined into their callers in builds which enable AVX2 globally.
 ///
-/// An `#[inline(always)]` function is output unchanged, after the same checks as any other.
+/// An `#[inline(always)]` function is output as it is, after the same checks as any other,
+/// except for the check that it isn't used at runtime with `Const` (see below).
 /// It's compiled for each CPU feature set as part of its callers' entry points, so it needs
 /// none of its own. The macro only marks it as code which is compiled for each feature set.
 /// It couldn't have entry points anyway, because `#[inline(always)]` can't be combined with
@@ -183,6 +184,19 @@ mod version;
 ///
 /// The function can be a `const fn`, `unsafe fn` or `const unsafe fn`,
 /// and can have generic parameters of any kind, with bounds or a `where` clause.
+///
+/// A `const fn` can also be called with `Const`, the CPU type for `const` code. It gets one more
+/// entry point, `__const`, which calls `__impl`. Before the `match`, the outer function calls
+/// `__const` if the CPU type is `Const`, and returns. That generates no code for any other
+/// CPU type. `__const` is `#[inline(never)]`, so the MIR inliner doesn't inline `__impl` into
+/// the outer function through it.
+///
+/// In builds with debug assertions, an `#[inline(always)]` function starts with a check that
+/// it isn't compiled for runtime with `Const`. Other functions dispatch on the CPU type,
+/// which already fails to compile for `Const`.
+///
+/// See the docs on `oxc_simd::Const` for what `Const` is, and why it can only be used in
+/// `const` code.
 ///
 /// ## Expansion
 ///

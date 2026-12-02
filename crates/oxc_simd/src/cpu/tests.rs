@@ -4,7 +4,7 @@ use crate::simd::{Vec128, Vec256};
 
 use crate::{cpu_multiversion, cpu_version};
 
-use super::{Avx2, BASELINE, Cpu, DynCpu, Neon, Simd128};
+use super::{Avx2, BASELINE, Const, Cpu, DynCpu, Neon, Simd128};
 
 #[cpu_multiversion]
 const fn add_one(x: u32, _cpu: impl Cpu) -> u32 {
@@ -165,6 +165,13 @@ fn caller_line(_cpu: impl Cpu) -> u32 {
     Location::caller().line()
 }
 
+// The same, as a `const fn`. Called with `Const`, it goes through `__const`, not an entry point.
+#[cpu_multiversion]
+#[track_caller]
+const fn const_caller_line(_cpu: impl Cpu) -> u32 {
+    Location::caller().line()
+}
+
 struct Counter(u32);
 
 impl Counter {
@@ -246,6 +253,13 @@ impl Counter {
     }
 
     #[cpu_multiversion]
+    #[track_caller]
+    #[expect(clippy::unused_self, reason = "tests `#[track_caller]` on a method")]
+    const fn const_caller_line(&self, _cpu: impl Cpu) -> u32 {
+        Location::caller().line()
+    }
+
+    #[cpu_multiversion]
     #[expect(clippy::inline_always, reason = "tests an `#[inline(always)]` method")]
     #[inline(always)]
     const fn minus(&self, x: u32, _cpu: impl Cpu) -> u32 {
@@ -298,10 +312,47 @@ const AT_COMPILE_TIME: [u32; 13] = {
 const SIZES_AT_COMPILE_TIME: [usize; 2] =
     [size::<u64>(BASELINE_DYN), Counter(1).plus_size::<u16>(BASELINE)];
 
+/// The same calls as [`AT_COMPILE_TIME`], with [`Const`].
+///
+/// A `const` function made with `#[cpu_multiversion]` calls its original function directly
+/// when called with a `Const`. An `#[inline(always)]` one (`add_two`, `minus`) has no entry
+/// points, so doesn't dispatch at all.
+const WITH_CONST: [u32; 12] = {
+    let bytes: [u8; 2] = [1, 2];
+    [
+        add_one(1, Const),
+        Counter(100).plus(1, Const),
+        // SAFETY: Pointer is valid for reads of 1 byte
+        unsafe { read_byte(&raw const bytes[1], Const) } as u32,
+        // SAFETY: Pointer is valid for reads of 1 byte
+        unsafe { Counter(100).plus_byte(&raw const bytes[1], Const) },
+        *larger(&bytes[0], &bytes[1], Const) as u32,
+        *larger_at::<0>(&bytes, &[3, 0], Const) as u32,
+        *Counter(1).at::<0>(&bytes, Const) as u32,
+        first([4, 5], Const),
+        add_two(1, Const),
+        Counter(100).minus(1, Const),
+        Counter::of(5, Const).0,
+        Counter::double_of(6, Const),
+    ]
+};
+
+/// The same calls as [`SIZES_AT_COMPILE_TIME`], with [`Const`].
+const SIZES_WITH_CONST: [usize; 2] = [size::<u64>(Const), Counter(1).plus_size::<u16>(Const)];
+
+/// `#[track_caller]` functions called with [`Const`], each with the line it's called on.
+const CALLER_LINES_WITH_CONST: [[u32; 2]; 2] =
+    [[const_caller_line(Const), line!()], [Counter(5).const_caller_line(Const), line!()]];
+
 #[test]
 fn const_fn_at_compile_time() {
     assert_eq!(AT_COMPILE_TIME, [2, 11, 101, 2, 102, 2, 3, 2, 4, 3, 99, 5, 12]);
     assert_eq!(SIZES_AT_COMPILE_TIME, [8, 3]);
+    assert_eq!(WITH_CONST, [2, 101, 2, 102, 2, 3, 2, 4, 3, 99, 5, 12]);
+    assert_eq!(SIZES_WITH_CONST, [8, 3]);
+    for [caller_line, line] in CALLER_LINES_WITH_CONST {
+        assert_eq!(caller_line, line);
+    }
 }
 
 #[test]
@@ -375,6 +426,8 @@ fn attributes() {
         assert_eq!(Counter(5).plus_unused(1, cpu), 5);
         assert_eq!(Counter(5).plus_unused_cfg_attr(1, cpu), 5);
         assert_eq!(Counter(5).caller_line(cpu), line!());
+        assert_eq!(const_caller_line(cpu), line!());
+        assert_eq!(Counter(5).const_caller_line(cpu), line!());
     }
 }
 

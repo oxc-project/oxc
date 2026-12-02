@@ -17,6 +17,10 @@
 //! [`BASELINE`] is the feature set to use without detecting the CPU's features.
 //! It's the best one which is known at compile time to be available.
 //!
+//! [`Const`] is for `const` code, which has no other CPU type to pass to functions which take
+//! `impl Cpu`. It's not a feature set, so it can only be passed to functions which don't dispatch
+//! on the CPU type, and `const fn`s with [`#[cpu_multiversion]`]. It can't be used at runtime.
+//!
 //! Code which has SIMD implementations takes a type implementing [`Cpu`],
 //! and picks an implementation with a `match` on [`DynCpu::from`]:
 //!
@@ -80,6 +84,13 @@
 //! The rest of the lexer relies on this for safety. A function which takes `Avx2`, `Neon`
 //! or `Simd128` can use instructions that rely on support for those features without any checks.
 //!
+//! [`Const`] is the exception. Any code can create one, but it isn't a CPU feature set,
+//! and it can't become one:
+//!
+//! - Its `CpuPrivate::DISPATCH` panics, so code which reads it fails to compile.
+//!   [`DynCpu::from`] reads it, so a [`Const`] can't become a [`DynCpu`].
+//! - It doesn't implement `CpuSimd`, so it can't create a SIMD vector.
+//!
 //! DO NOT add any other way to create these types (e.g. a `Default` impl or a public constructor).
 //!
 //! [`#[cpu_version]`]: macro@crate::cpu_version
@@ -94,6 +105,7 @@ use std::{
 use oxc_data_structures::unreachable_unchecked;
 
 mod detect;
+pub mod private;
 
 #[cfg(any(test, feature = "testing"))]
 mod testing;
@@ -133,6 +145,7 @@ pub trait Cpu: CpuPrivate + Copy {
 /// - [`Dispatch::Static`] only for a type which can exist on this platform,
 ///   holding the [`DynCpu`] variant for that same type.
 /// - [`Dispatch::Never`] only for a type which is uninhabited on this platform.
+/// - A panic, only for [`Const`], so code which reads it fails to compile.
 ///
 /// For [`Avx2`], [`Neon`], [`Simd128`] and [`Generic`], that means the `cfg_select!`
 /// in the implementation must match the one on the type's field.
@@ -141,6 +154,11 @@ pub trait Cpu: CpuPrivate + Copy {
 unsafe trait CpuPrivate {
     /// How this type is dispatched on this platform. See [`Dispatch`].
     const DISPATCH: Dispatch;
+
+    /// `true` only for [`Const`]. See [`is_const`].
+    ///
+    /// [`is_const`]: private::is_const
+    const IS_CONST: bool = false;
 }
 
 /// How a [`Cpu`] type is dispatched on this platform.
@@ -265,6 +283,8 @@ impl DynCpu {
     #[expect(clippy::inline_always, reason = "folds to a constant, except for `DynCpu`")]
     #[inline(always)]
     pub const fn from<C: Cpu>(cpu: C) -> DynCpu {
+        // If `C` is `Const`, accessing `C::DISPATCH` here is a compile-time panic,
+        // which prevents a `Const` being converted into a `DynCpu`
         match C::DISPATCH {
             Dispatch::Dynamic => {
                 // SAFETY: `C::DISPATCH` is only `Dynamic` when `C` is `DynCpu`
@@ -503,3 +523,52 @@ pub const BASELINE: Simd128 = Simd128(());
     all(target_arch = "wasm32", target_feature = "simd128")
 )))]
 pub const BASELINE: Generic = Generic(());
+
+/// CPU type for `const` code, which has no other CPU type to pass to functions which take
+/// `impl Cpu`, e.g. code which builds a lookup table at compile time.
+///
+/// It doesn't represent a CPU feature set. It can only be used in `const` code,
+/// and only passed to:
+///
+/// - Functions which don't dispatch on the CPU type.
+/// - A `const fn` with [`#[cpu_multiversion]`]. Called with a `Const`, it calls the original
+///   function directly, instead of dispatching.
+///
+/// Anything else which dispatches on it ([`DynCpu::from`]) fails to compile. That includes
+/// a `const fn` with [`#[cpu_multiversion]`] which is compiled for runtime with a `Const`,
+/// because it only skips dispatching in `const` code.
+///
+/// A [`#[cpu_multiversion]`] function with `#[inline(always)]` doesn't dispatch. But in a build
+/// with debug assertions, e.g. for tests, it contains a branch which never runs, but which fails
+/// to compile if the function is compiled for runtime with a `Const`. The error says which
+/// function it was.
+///
+/// Both errors also catch a `const fn` without [`#[cpu_multiversion]`] which passes a `Const` to
+/// one of these functions (e.g. one which builds a lookup table), if code which runs at runtime
+/// calls it, e.g. a test. Then the `const fn` is compiled for runtime, so the function it passes
+/// the `Const` to is too.
+///
+/// If such a `const fn` is needed at runtime too, give it a `cpu: impl Cpu` parameter and
+/// [`#[cpu_multiversion]`], and have it pass `cpu` on instead of `Const`. Then `const` code
+/// calls it with `Const`, and runtime code with a real CPU type.
+///
+/// Unlike the other CPU types, any code can create one. That's safe, because it can't
+/// become any of the others. See the module docs.
+///
+/// [`#[cpu_multiversion]`]: macro@crate::cpu_multiversion
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Const;
+
+impl Cpu for Const {}
+
+// SAFETY: `Const` isn't a CPU feature set, so it must never be dispatched.
+// Evaluating `DISPATCH` panics, so code which reads it fails to compile,
+// and `DynCpu::from` can never return a `DynCpu` for a `Const`.
+unsafe impl CpuPrivate for Const {
+    const DISPATCH: Dispatch = panic!(
+        "`Const` can only be passed to functions which don't dispatch on the CPU type, \
+        or to a `const fn` with `#[cpu_multiversion]` in `const` code"
+    );
+
+    const IS_CONST: bool = true;
+}
