@@ -52,8 +52,8 @@ pub fn write_block<'a>(
     if let Some(parameters) = super::angular::format_block_parameters(block, f) {
         write!(f, [space(), parameters]);
     } else if !block.parameters.is_empty() {
-        // Each as written: a block whose parameters are no expressions (`@defer`'s), or one that does not format
-        // (`@for`'s Angular does not read: apps/oxfmt/DIVERGENCES.md#js-in-angular-unread-code-as-written).
+        // Each as written: a block whose parameters are no expressions (`@placeholder`'s), or one that does not format
+        // (any under `embeddedLanguageFormatting: off`, `@for`'s Angular does not read: apps/oxfmt/DIVERGENCES.md#js-in-angular-unread-code-as-written).
         // They break as formatted ones do; a line break in one does not break them, as in Prettier
         let source = t.source();
         let parameters = format_with(|f| {
@@ -71,9 +71,7 @@ pub fn write_block<'a>(
             (!matches!(block.kind, AngularBlockKind::Placeholder | AngularBlockKind::Loading))
                 .then_some(soft_line_break());
         // NOTE: Prettier sums a multi-line parameter's line widths, the core measures up to its first line break:
-        // matched from column 0, the block's column being unknown here (DIVERGENCES.md#angular-multiline-as-written-width).
-        // `@defer`'s `when` and `viewport({…})` options are expressions to Angular, as written to Prettier: they may format as `@if`'s do;
-        // the parameters left as written next to them (`timer(500ms)`, any under `embeddedLanguageFormatting: off`) still measure this way
+        // matched from column 0, the block's column being unknown here (DIVERGENCES.md#angular-multiline-as-written-width)
         let expand = block.parameters.iter().any(|p| p.span.slice(source).contains('\n')) && {
             let indent_width = f.options().indent_width();
             let width = |s: &str| {

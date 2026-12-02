@@ -19,9 +19,9 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAction, AngularBlock, AngularBlockParameterKind, AngularCode, AngularExpression,
-        AngularLetDeclaration, AngularNestedPipe, AngularNestedPipeParent, AngularTemplateBinding,
-        AngularValueInterpolation, Attribute,
+        AngularAction, AngularBlock, AngularBlockKind, AngularBlockParameterKind, AngularCode,
+        AngularExpression, AngularLetDeclaration, AngularNestedPipe, AngularNestedPipeParent,
+        AngularTemplateBinding, AngularValueInterpolation, Attribute,
     },
 };
 
@@ -371,38 +371,55 @@ pub fn write_template_bindings<'a>(
     true
 }
 
-/// A block's parameters formatted, where every expression in them formats (`@if`'s, `@else if`'s, `@for`'s, `@switch`'s, `@case`'s):
+/// A block's parameters formatted, where every expression in them formats (`@if`'s, `@else if`'s, `@for`'s, `@switch`'s, `@case`'s,
+/// `@defer`'s `when` and `viewport` options, the rest of `@defer`'s as Angular splits them):
 /// in parens, `; ` between them, on lines of their own when they break (as Prettier prints them);
-/// `None` to print them as written, as the other blocks' are, which hold no expression (`@defer (on viewport)`).
+/// `None` to print them as written, as the other blocks' are, which hold no expression (`@placeholder (minimum 1s)`).
 pub fn format_block_parameters<'a>(
     block: &'a AngularBlock<'a>,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
-    if block.parameters.is_empty() {
+    // With no dispatcher (`embeddedLanguageFormatting: off`), every block's parameters print as written, as their code does
+    if block.parameters.is_empty() || !f.session().has_dispatcher() {
         return None;
     }
     let source = f.context().tree().source();
-    // Each expression's, by parameter
+    let dispatch = |angular: &AngularExpression<'_>| {
+        Parts::dispatch(angular, JsInAngularTemplate::BlockPiece, f)
+    };
+    // Each parameter's expressions, in order: `on`'s are its `viewport` options
     let parts = block
         .parameters
         .iter()
         .map(|parameter| match &parameter.kind {
+            // `@defer`'s parameters are read one by one: one that holds no expression (`hydrate never`),
+            // or one Angular reports (`on idle viewport`), prints as written next to the others.
+            // The keywords of `hydrate never`, `name x`, `@placeholder`'s `minimum 1s` could print one space apart,
+            // and `@boundary`'s `@error (when x)` format as `@defer`'s `when`, once the parser reads them
+            AngularBlockParameterKind::Plain(None) if block.kind == AngularBlockKind::Defer => {
+                Some(vec![])
+            }
             AngularBlockParameterKind::Plain(angular)
             | AngularBlockParameterKind::ForOf { angular, .. }
-            | AngularBlockParameterKind::Track { angular, .. } => Some(Some(Parts::dispatch(
-                angular.as_deref()?,
-                JsInAngularTemplate::BlockPiece,
-                f,
-            )?)),
-            AngularBlockParameterKind::Let(_) | AngularBlockParameterKind::As { .. } => Some(None),
-            // `@defer`'s `when` and triggers, which print as written
-            AngularBlockParameterKind::When { .. } | AngularBlockParameterKind::On { .. } => None,
+            | AngularBlockParameterKind::Track { angular, .. }
+            | AngularBlockParameterKind::When { angular, .. } => {
+                Some(vec![dispatch(angular.as_deref()?)?])
+            }
+            AngularBlockParameterKind::On { triggers, .. } => triggers
+                .iter()
+                .filter_map(|trigger| trigger.options.as_deref())
+                .map(dispatch)
+                .collect(),
+            AngularBlockParameterKind::Let(_) | AngularBlockParameterKind::As { .. } => {
+                Some(vec![])
+            }
         })
         .collect::<Option<Vec<_>>>()?;
     let parameters = format_once(move |f| {
         let mut join = f.join_with(SEPARATOR);
         for (parameter, parts) in block.parameters.iter().zip(parts) {
             join.entry(&format_once(move |f| {
+                let mut parts = parts.into_iter();
                 match &parameter.kind {
                     AngularBlockParameterKind::Let(variables) => {
                         write!(f, "let ");
@@ -422,11 +439,47 @@ pub fn format_block_parameters<'a>(
                         write!(f, [text(item.slice(source)), " of "]);
                     }
                     AngularBlockParameterKind::Track { .. } => write!(f, "track "),
-                    AngularBlockParameterKind::Plain(_)
-                    | AngularBlockParameterKind::When { .. }
-                    | AngularBlockParameterKind::On { .. } => {}
+                    AngularBlockParameterKind::When { prefix, .. } => {
+                        if let Some(prefix) = prefix {
+                            write!(f, [text(prefix.slice(source)), " "]);
+                        }
+                        write!(f, "when ");
+                    }
+                    // `on a, b(x, y)`
+                    AngularBlockParameterKind::On { prefix, triggers, .. } => {
+                        if let Some(prefix) = prefix {
+                            write!(f, [text(prefix.slice(source)), " "]);
+                        }
+                        write!(f, "on ");
+                        for (i, trigger) in triggers.iter().enumerate() {
+                            if i > 0 {
+                                write!(f, ", ");
+                            }
+                            write!(f, text(trigger.name.slice(source)));
+                            let Some(parameters) = &trigger.parameters else { continue };
+                            write!(f, "(");
+                            for (i, parameter) in parameters.iter().enumerate() {
+                                if i > 0 {
+                                    write!(f, ", ");
+                                }
+                                if i == 0
+                                    && trigger.options.is_some()
+                                    && let Some(options) = parts.next()
+                                {
+                                    options.write(f);
+                                } else {
+                                    write!(f, text(parameter.slice(source)));
+                                }
+                            }
+                            write!(f, ")");
+                        }
+                    }
+                    AngularBlockParameterKind::Plain(None) => {
+                        write!(f, text(parameter.span.slice(source)).without_expand_parent());
+                    }
+                    AngularBlockParameterKind::Plain(Some(_)) => {}
                 }
-                if let Some(parts) = parts {
+                for parts in parts {
                     parts.write(f);
                 }
             }));
