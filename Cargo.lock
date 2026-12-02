@@ -744,22 +744,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fmtperf"
-version = "0.0.0"
-dependencies = [
- "oxc_allocator",
- "oxc_formatter",
- "oxc_formatter_core",
- "oxc_formatter_css",
- "oxc_formatter_graphql",
- "oxc_formatter_htmlish",
- "oxc_formatter_json",
- "oxc_formatter_markdown",
- "oxc_formatter_yaml",
- "oxc_span",
-]
-
-[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
