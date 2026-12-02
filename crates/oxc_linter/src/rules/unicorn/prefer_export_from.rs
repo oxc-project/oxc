@@ -1772,6 +1772,10 @@ fn test() {
             "export { foo } from './foo.json';\n\n            export {bar} from './foo.json' with { type: 'unknown' };",
         ),
         (
+            "import {foo, bar} from './foo.json' with { type: 'json' };\nexport {foo};\nconsole.log(bar);",
+            "import {bar} from './foo.json' with { type: 'json' };\nexport { foo } from './foo.json' with { type: 'json' };\n\nconsole.log(bar);",
+        ),
+        (
             r#"import { foo } from "foo";
             export { foo };
             export type { bar } from "foo";"#,

@@ -368,9 +368,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Assert if !self.cur_token().is_on_new_line() => WithClauseKeyword::Assert,
             _ => return None,
         };
+        let start = self.cur_start();
         self.advance(keyword_kind);
 
-        let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LCurly);
         let (with_entries, _) = self.context_remove(self.ctx, |p| {

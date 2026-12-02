@@ -7,7 +7,10 @@ use crate::{
     ast_nodes::{AstNode, AstNodeKind},
     format_args,
     formatter::{
-        JsFormatter, prelude::*, separated::FormatSeparatedIter, trivia::FormatLeadingComments,
+        JsFormatter,
+        prelude::*,
+        separated::FormatSeparatedIter,
+        trivia::{FormatLeadingComments, FormatTrailingComments},
     },
     print::semicolon::{FormatContentWithSemicolon, OptionalSemicolon},
     utils::{
@@ -211,13 +214,31 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, WithClause<'a>> {
             f.context_mut().push_quote_needed(quote_needed);
         }
 
+        let comments_before_brace =
+            f.context().comments().comments_before_character(self.span.start, b'{');
+        let same_line_count = comments_before_brace
+            .iter()
+            .take_while(|comment| !comment.preceded_by_newline())
+            .count();
+        let same_line_comments = &comments_before_brace[..same_line_count];
+
         let format_comment = format_with(|f| {
             if self.with_entries().is_empty() {
                 let comments = f.context().comments().comments_before(self.span.end);
                 write!(f, [space(), FormatLeadingComments::Comments(comments)]);
             }
         });
-        write!(f, [space(), format_comment, self.keyword().as_str(), space(), self.with_entries()]);
+        write!(
+            f,
+            [
+                FormatTrailingComments::Comments(same_line_comments),
+                space(),
+                format_comment,
+                self.keyword().as_str(),
+                space(),
+                self.with_entries()
+            ]
+        );
 
         if f.options().quote_properties.is_consistent() {
             f.context_mut().pop_quote_needed();

@@ -1053,7 +1053,6 @@ impl Gen for WithClause<'_> {
         p.add_source_mapping(self.span);
         p.print_str(self.keyword.as_str());
         p.print_soft_space();
-        p.add_source_mapping(self.span);
         p.print_ascii_byte(b'{');
         if !self.with_entries.is_empty() {
             p.print_soft_space();
