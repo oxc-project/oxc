@@ -1600,7 +1600,7 @@ fn test_inline_nested_template_literals() {
     fold_same("tag`a${`b${c}d`}e`");
     fold(r"`$${`{${a}`}`", r"`$\{${a}`");
     fold(r"`${`${a}$`}{b`", r"`${a}$\{b`");
-    fold(r"`\0${`1${a}`}`", r"`\x001${a}`");
+    fold(r"`\0${`1${a}`}`", "`\x001${a}`");
     fold(r"`a${`b${c}$`}${`{${d}e`}f`", r"`ab${c}$\{${d}ef`");
     test(
         r"function f() { let y; y = 'Q'; return `\u0061${`b${y}c`}\u0064` }",
@@ -1647,12 +1647,12 @@ fn template_joins_preserve_raw_boundaries() {
     fold(r#"x = `$${"{a}\uD800"}${z}`"#, r"x = `$\{a}\ud800${z}`");
     fold(r#"x = `$${""}{a}${z}`"#, r"x = `$\{a}${z}`");
     fold(r"x = `${z}$` + `{a}${w}`", r"x = `${z}$\{a}${w}`");
-    fold(r#"x = `${z}\0` + "1\uD800""#, r"x = `${z}\x001\ud800`");
-    fold(r"x = `${z}\0` + `1${w}`", r"x = `${z}\x001${w}`");
-    fold(r#"x = `${z}\0${""}1${w}`"#, r"x = `${z}\x001${w}`");
+    fold(r#"x = `${z}\0` + "1\uD800""#, "x = `${z}\x001\\ud800`");
+    fold(r"x = `${z}\0` + `1${w}`", "x = `${z}\x001${w}`");
+    fold(r#"x = `${z}\0${""}1${w}`"#, "x = `${z}\x001${w}`");
     // An escaped backslash followed by zero is not a null escape.
     fold(r#"x = `${z}\\0` + "1\uD800""#, r"x = `${z}\\01\ud800`");
-    fold(r#"x = `${z}\\\0` + "1\uD800""#, r"x = `${z}\\\x001\ud800`");
+    fold(r#"x = `${z}\\\0` + "1\uD800""#, "x = `${z}\\\\\x001\\ud800`");
     // Removing an unnecessary dollar escape before the join must still preserve the boundary.
     fold(r#"x = `${z}\$` + "{a}\uD800""#, r"x = `${z}$\{a}\ud800`");
 }
@@ -1749,11 +1749,10 @@ fn test_unescape_dynamic_template_literals() {
     fold(r"`${x}\uD83D\uDE80`", "`${x}🚀`");
     fold(r"`${x}\u0024\u007By\u007D\u0060\u005C`", r"`${x}\${y}\`\\`");
     fold(r"`${f()}\$\u0024`", "`${f()}$$`");
-    fold(r"`${x}\u000D\u0000`", r"`${x}\r\0`");
-    fold(r"`${x}\u00000`", r"`${x}\x000`");
-    fold(r"`${x}\u00001`", r"`${x}\x001`");
-    fold(r"`${x}\u00009`", r"`${x}\x009`");
-    fold_same(r"`${x}\0${y}`");
+    // NUL is written raw, so a following digit cannot form a legacy octal escape.
+    fold(r"`${x}\u000D\u0000`", "`${x}\\r\0`");
+    fold(r"`${x}\u00000`", "`${x}\x000`");
+    fold(r"`${x}\0${y}`", "`${x}\0${y}`");
     fold(r"`${x}\uD800\u0061\uDC00`", r"`${x}\ud800a\udc00`");
     fold_same(r"`${x}\uD800`");
     fold_same(r"`${x}\uDC00`");

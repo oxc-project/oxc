@@ -573,7 +573,7 @@ impl<'a> PeepholeOptimizations {
         original: Option<&'a str>,
     ) -> Cow<'a, str> {
         if let Some(s) = value.as_str()
-            && !s.contains(['\\', '`', '\r', '\0'])
+            && !s.contains(['\\', '`', '\r'])
             && !s.contains("${")
         {
             return Cow::Borrowed(s);
@@ -586,11 +586,6 @@ impl<'a> PeepholeOptimizations {
                 Some('`') => Some("\\`"),
                 Some('\r') => Some("\\r"),
                 Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
-                Some('\0') => {
-                    let next_is_digit =
-                        matches!(chars.peek().and_then(|c| c.to_char()), Some('0'..='9'));
-                    Some(if next_is_digit { "\\x00" } else { "\\0" })
-                }
                 _ => None,
             };
             Some((c, escape))
