@@ -40,7 +40,7 @@ fn write_gap(gap: &[u8], f: &mut GraphqlFormatter<'_, '_>) {
 /// Emit comments that precede a node,
 /// preserving the source's vertical spacing (0/1/blank) between each comment and the next position.
 ///
-/// NOTE: Known FORMATTER_POLICY violation ("own-line comments stay own-line"):
+/// NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
 /// the line break BEFORE the first comment is never reproduced,
 /// so an own-line comment claimed mid-line (right after `type`, `:`, `=`) inlines onto that line
 /// ```graphql
@@ -55,8 +55,9 @@ fn write_gap(gap: &[u8], f: &mut GraphqlFormatter<'_, '_>) {
 ///   f: Int
 /// }
 /// ```
-/// Kept for now: Prettier byte-compat outweighs the invariant
-/// (fixable in the existing IR: hardline before flushing at the claim points).
+/// A `-next-line` directive keeps its target, the line after the comment is unchanged.
+/// Applying the rule: `hard_line_break` before an own-line first comment (a no-op at a line start),
+/// once the claim points' literals stop carrying a trailing space (`": "`, `" = "`, `"implements "`).
 fn write_leading_comments(comments: &[Span], value_start: u32, f: &mut GraphqlFormatter<'_, '_>) {
     let source = f.context().source_text();
     for (i, &span) in comments.iter().enumerate() {
@@ -73,13 +74,14 @@ pub fn flush_leading_comments(value_start: u32, f: &mut GraphqlFormatter<'_, '_>
 }
 
 /// Emit dangling comments inside an otherwise empty container (the caller wraps the result in
-/// [`oxc_formatter_core::builders::block_indent`] or similar).
+/// [`oxc_formatter_core::builders::block_indent`] or similar), preserving a blank line between two of them.
 pub fn write_dangling_comments(comments: &[Span], f: &mut GraphqlFormatter<'_, '_>) {
-    for (i, &span) in comments.iter().enumerate() {
-        if i > 0 {
-            write!(f, hard_line_break());
-        }
-        write_single_comment(span, f);
+    let Some(&first) = comments.first() else { return };
+    write_single_comment(first, f);
+    let source = f.context().source_text();
+    for pair in comments.windows(2) {
+        write_gap(source.bytes_range(pair[0].end, pair[1].start), f);
+        write_single_comment(pair[1], f);
     }
 }
 
@@ -136,7 +138,8 @@ fn take_and_write_line_suffix_comment<'a>(span: Span, f: &mut GraphqlFormatter<'
         write!(f, space());
         write_single_comment(span, f);
     });
-    write!(f, [line_suffix(&content), expand_parent()]);
+    // See `write_trailing_inside_comments` for the boundary
+    write!(f, [line_suffix_boundary(), line_suffix(&content), expand_parent()]);
 }
 
 /// `true` if only whitespace precedes `position` on its source line.
@@ -186,9 +189,16 @@ pub fn flush_trailing_comment_before_break(upper: u32, f: &mut GraphqlFormatter<
 /// Every GraphQL comment is a line comment, so each one is deferred to a `line_suffix()`
 /// (its width must not count toward the `fits` measurement of the preceding group)
 /// with `expand_parent()` so the enclosing container stays multi-line.
+/// Each gap is measured from the last token before the comment (whitespace and insignificant commas skipped),
+/// at `lower_bound` or the previous comment's end at the least, so a caller may pass a bound before tokens it printed.
 /// `lower_bound` seeds the gap measurement for the first comment;
 /// `None` when the source gap is not measurable (the printed output has already moved past the comment's position),
 /// the comment then goes on its own line.
+///
+/// Each `line_suffix` follows a `line_suffix_boundary`: a comment still pending from an earlier claim
+/// (one moved past tokens, `h: String` + `# a` + `! # b`) ends its line first,
+/// or a same-line one would join it and the two merge into one comment (lossless).
+/// Nothing is pending otherwise, and the boundary is a no-op.
 fn write_trailing_inside_comments<'a>(
     comments: &[Span],
     lower_bound: Option<u32>,
@@ -199,7 +209,7 @@ fn write_trailing_inside_comments<'a>(
     for &span in comments {
         // Positional-cursor invariant; see `flush_overlooked_inside_comments`
         debug_assert!(prev_end.is_none_or(|pe| pe <= span.start));
-        let gap_start = prev_end;
+        let gap_start = prev_end.map(|lower| last_token_end(source, lower, span.start));
         let content = format_with(move |f: &mut GraphqlFormatter<'_, 'a>| {
             if let Some(gap_start) = gap_start {
                 write_gap(source.bytes_range(gap_start, span.start), f);
@@ -208,18 +218,27 @@ fn write_trailing_inside_comments<'a>(
             }
             write_single_comment(span, f);
         });
-        write!(f, [line_suffix(&content), expand_parent()]);
+        write!(f, [line_suffix_boundary(), line_suffix(&content), expand_parent()]);
         prev_end = Some(span.end);
     }
 }
 
+/// End of the last token in `lower..position` (whitespace and insignificant commas aside), `lower` when there is none.
+fn last_token_end(source: SourceText<'_>, lower: u32, position: u32) -> u32 {
+    source
+        .bytes_range(lower, position)
+        .iter()
+        .rposition(|b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | b','))
+        .map_or(lower, |i| lower + u32::try_from(i).unwrap() + 1)
+}
+
 /// Fallback flush for comments still pending inside a just-printed node's span:
-/// positions no printer claims (e.g. between a type and its `!`, or after the last argument's directives).
+/// positions no printer claims (a safety net: a comment reaching it is a missing claim point).
 /// Draining them here keeps the positional cursor monotonic,
 /// a later flush point would sit AFTER these comments in the source, making its gap range inverted (start > end).
 ///
-/// The cost: the comments land after the node, possibly crossing remaining in-span tokens (e.g. a type's `!`).
-/// Known "never crosses user content" violation, accepted for monotonicity.
+/// The cost: the comments land after the node, possibly crossing remaining in-span tokens,
+/// so their position is not kept (FORMATTER_POLICY best effort).
 pub fn flush_overlooked_inside_comments(upper_bound: u32, f: &mut GraphqlFormatter<'_, '_>) {
     let leftover = f.context().comments().take_before(upper_bound);
     write_trailing_inside_comments(leftover, None, f);

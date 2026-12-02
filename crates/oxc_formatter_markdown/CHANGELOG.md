@@ -4,6 +4,46 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- c3a141a formatter_markdown: Join adjacent words and spaces into one source slice (#28459) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 0f02da6 formatter_markdown: Document the width check of a multi-line definition title (#30230) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 7053128 formatter_markdown: Handle empty footnote (#29735) (leaysgur)
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- 1905d2b formatter_markdown: Keep whitespace as written only between two CJ characters (#29170) (leaysgur)
+
+## [0.76.0] - 2026-11-02
+
+### ⚡ Performance
+
+- b6f1ac9 formatter_markdown: Bump parser to 0.0.4 and skip unread work (#28713) (leaysgur)
+
+### 📚 Documentation
+
+- 49fbffb formatter_core: Tighten FORMATTER_POLICY (#28206) (leaysgur)
+
 ## [0.75.0] - 2026-10-27
 
 ### 🐛 Bug Fixes

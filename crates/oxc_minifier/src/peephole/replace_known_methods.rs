@@ -1,7 +1,5 @@
 use std::{borrow::Cow, fmt::Write, mem};
 
-use cow_utils::CowUtils;
-
 use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
@@ -11,7 +9,7 @@ use oxc_ecmascript::{
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
 use oxc_span::SPAN;
-use oxc_str::{JSStr, JSStrBuilder};
+use oxc_str::{JSChar, JSStr, JSStrBuilder};
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
@@ -231,6 +229,15 @@ impl<'a> PeepholeOptimizations {
         {
             return;
         }
+        if matches!(member.object, Expression::ArrayExpression(_))
+            && !Self::array_concat_calls_can_merge(
+                collected_arguments.iter().rev().map(|args| &**args),
+                ctx,
+            )
+        {
+            Self::fold_innermost_array_concat(node, ctx);
+            return;
+        }
 
         let new_expr = Expression::new_call_expression(
             original_span,
@@ -244,6 +251,22 @@ impl<'a> PeepholeOptimizations {
             ctx,
         );
         ctx.replace_expression(node, new_expr);
+    }
+
+    /// When a chain cannot merge, its innermost call can still fold into the array literal it is
+    /// called on: `[1].concat(1, a).concat(b())` -> `[1, 1].concat(a).concat(b())`.
+    /// [`Self::try_fold_concat`] leaves that call to the chain, so fold it here.
+    fn fold_innermost_array_concat(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::CallExpression(call) = node else { return };
+        let Expression::StaticMemberExpression(member) = &mut call.callee else { return };
+        if !matches!(member.object, Expression::ArrayExpression(_)) {
+            Self::fold_innermost_array_concat(&mut member.object, ctx);
+            return;
+        }
+        let CallExpression { span, callee, arguments, .. } = call.as_mut();
+        if let Some(replacement) = Self::try_fold_concat(*span, arguments, callee, ctx) {
+            ctx.replace_expression(node, replacement);
+        }
     }
 
     /// `[].concat(1, 2)` -> `[1, 2]`
@@ -407,6 +430,42 @@ impl<'a> PeepholeOptimizations {
         true
     }
 
+    /// Each call in an array `concat` chain reads its arguments' elements before the next call
+    /// evaluates its arguments. Merging the calls delays those reads, so a later argument can
+    /// mutate an earlier one first: `[].concat(arr).concat(arr.pop())`.
+    /// Arguments of the same call are already evaluated together, so only later calls matter.
+    fn array_concat_calls_can_merge<'b>(
+        calls: impl Iterator<Item = &'b Arguments<'a>>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool
+    where
+        'a: 'b,
+    {
+        // A spread argument both runs an iterator and passes values that are read later.
+        let mut may_read_object = false;
+        for arguments in calls {
+            if may_read_object
+                && arguments.iter().any(|argument| {
+                    argument.as_expression().is_none_or(|e| e.may_have_side_effects(ctx))
+                })
+            {
+                return false;
+            }
+            may_read_object |= arguments.iter().any(|argument| {
+                argument.as_expression().is_none_or(|argument| {
+                    // An array literal is a fresh array that no other argument can reach.
+                    !argument.is_literal()
+                        && !matches!(argument, Expression::ArrayExpression(_))
+                        && matches!(
+                            argument.value_type(ctx),
+                            ValueType::Object | ValueType::Undetermined
+                        )
+                })
+            });
+        }
+        true
+    }
+
     /// `['a','b'].join()` -> `'a,b'`
     fn try_fold_array_join(
         span: Span,
@@ -508,35 +567,63 @@ impl<'a> PeepholeOptimizations {
 
     /// Escape a string value as template literal raw text.
     /// Raw text is source, so a lone surrogate is written as a `\u` escape.
-    pub fn escape_string_for_template_literal(value: JSStr<'_>) -> Cow<'_, str> {
-        let Some(s) = value.as_str() else {
-            let mut raw = String::with_capacity(value.len());
-            for c in value.chars() {
-                match c.to_char() {
-                    Some(c @ ('\\' | '`' | '$')) => {
-                        raw.push('\\');
-                        raw.push(c);
-                    }
-                    Some('\r') => raw.push_str("\\r"),
-                    Some(c) => raw.push(c),
-                    None => {
-                        let _ = write!(raw, "\\u{:04x}", c.to_u32());
-                    }
-                }
-            }
-            return Cow::Owned(raw);
-        };
-        if s.contains(['\\', '`', '$', '\r']) {
-            Cow::Owned(
-                s.cow_replace("\\", "\\\\")
-                    .cow_replace("`", "\\`")
-                    .cow_replace("$", "\\$")
-                    .cow_replace('\r', "\\r")
-                    .into_owned(),
-            )
-        } else {
-            Cow::Borrowed(s)
+    pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
+        if let Some(s) = value.as_str()
+            && !s.contains(['\\', '`', '\r'])
+            && !s.contains("${")
+        {
+            return Cow::Borrowed(s);
         }
+        let len =
+            Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum();
+        let mut raw = String::with_capacity(len);
+        for (c, escape) in Self::template_literal_raw_pieces(value) {
+            if let Some(escape) = escape {
+                raw.push_str(escape);
+            } else if let Some(c) = c.to_char() {
+                raw.push(c);
+            } else {
+                let _ = write!(raw, "\\u{:04x}", c.to_u32());
+            }
+        }
+        Cow::Owned(raw)
+    }
+
+    /// Whether escaping `value` as template literal raw text yields fewer than `limit` bytes.
+    /// Stops counting once the length reaches `limit`.
+    pub fn is_escaped_template_literal_shorter(value: JSStr<'a>, limit: usize) -> bool {
+        Self::template_literal_raw_pieces(value)
+            .map(Self::template_literal_raw_len)
+            .try_fold(0, |len, piece_len| {
+                let len = len + piece_len;
+                (len < limit).then_some(len)
+            })
+            // An empty value skips the closure, so check the limit here too.
+            .is_some_and(|len| len < limit)
+    }
+
+    /// Each code unit of `value`, with the escape sequence that replaces it in raw text.
+    fn template_literal_raw_pieces(
+        value: JSStr<'a>,
+    ) -> impl Iterator<Item = (JSChar, Option<&'static str>)> + 'a {
+        let mut chars = value.chars().peekable();
+        std::iter::from_fn(move || {
+            let c = chars.next()?;
+            let escape = match c.to_char() {
+                Some('\\') => Some("\\\\"),
+                Some('`') => Some("\\`"),
+                Some('\r') => Some("\\r"),
+                Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
+                _ => None,
+            };
+            Some((c, escape))
+        })
+    }
+
+    /// Byte length of one piece from [`Self::template_literal_raw_pieces`].
+    fn template_literal_raw_len((c, escape): (JSChar, Option<&'static str>)) -> usize {
+        // A lone surrogate is written as `\uXXXX`.
+        escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
     }
 
     pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -648,9 +735,7 @@ impl<'a> PeepholeOptimizations {
         span: Span,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        let num = |span: Span, n: f64| {
-            Expression::new_numeric_literal(span, n, None, NumberBase::Decimal, ctx)
-        };
+        let num = |span: Span, n: f64| Expression::new_numeric_literal(span, n, None, ctx);
         // [neg] base ** exponent [op] a
         let pow_with_expr =
             |span: Span, base: f64, exponent: f64, op: BinaryOperator, a: f64| -> Expression<'a> {

@@ -76,9 +76,17 @@ fn test_vars_simple() {
         ("console.log(a ? function b() {} : c)", None),
         ("console.log(a ? b : function c() {})", None),
         ("cb => (cb(), 0)", None),
+        // `vars: local` skips the global scope of a script
+        (
+            "var unused = 1; let unusedLet; function unusedFn() {} class UnusedClass {}",
+            Some(json!([{ "vars": "local" }])),
+        ),
     ];
     let fail = vec![
         ("let a = 1", None),
+        // the root scope of a module is not global
+        ("var unused = 1; export {};", Some(json!([{ "vars": "local" }]))),
+        ("let unused;", Some(json!([{ "varsIgnorePattern": "" }]))),
         ("let a: number = 1", None),
         ("let a = 1; a = 2", None),
         (
@@ -204,6 +212,12 @@ fn test_vars_simple() {
         ),
         // type annotations do not get clobbered
         ("let x: number = 1; x = 2;", "let _x: number = 1; _x = 2;", None, FixKind::DangerousFix),
+        // statement bodies are replaced with an empty statement
+        ("if (true) var a = 1;", "if (true) ;", None, FixKind::DangerousSuggestion),
+        ("if (x) f(); else var a = 1;", "if (x) f(); else ;", None, FixKind::DangerousSuggestion),
+        ("while (x) var a = 1;", "while (x) ;", None, FixKind::DangerousSuggestion),
+        ("for (;;) var a = 1;", "for (;;) ;", None, FixKind::DangerousSuggestion),
+        ("label: var a = 1;", "label: ;", None, FixKind::DangerousSuggestion),
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
@@ -234,6 +248,18 @@ fn test_vars_self_use() {
             chain = chain.extend();
         }
         ",
+        "let a = 0; export function f() { a = a + 1; }",
+        "let a = 0; export function f() { a += a; }",
+        "let a = 0; export function f() { a ||= 1; }",
+        "let a = 0; export function f() { for (;; a += 1) { break; } }",
+        "let a = 0; export function f() { return a += 1; }",
+        "let a = 0; export function f() { g(a += 1); }",
+        "let a = 0; export function f(c = (a += 1)) { return c; }",
+        "let a = 0; export function f(c) { c && (a += 1); }",
+        "let a = 0; export function f(c) { c && (0, a += 1); }",
+        "let a = 0; export function f(c) { c && (0, (1, a += 1)); }",
+        "let a = ''; export function f() { for (const c of (a += 'x')) g(c); }",
+        "let a = 0; export const f = () => a += 1;",
     ];
     let fail = vec![
         "
@@ -260,6 +286,12 @@ fn test_vars_self_use() {
         let chain = new Chain();
         chain = chain.extend();
         ",
+        "let a = 0; export function f() { a += 1; }",
+        "let a = 0; export function f() { a **= 2; }",
+        "let a = 0; addEventListener('x', () => { a += 1; });",
+        "let a = 0; addEventListener('x', async () => { a <<= 1; });",
+        "let a = 0; export function f() { (0, a += 1); }",
+        "let a = 0; export class C { m() { a += 1; } }",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
@@ -556,6 +588,18 @@ fn test_vars_destructure() {
         ),
         ("let [f,\u{a0}a]=p", "let [,a]=p", None, FixKind::DangerousSuggestion),
         (
+            "const { a\u{feff}, b } = obj; f(b)",
+            "const { b } = obj; f(b)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "const [a,\u{feff}b] = arr; f(a)",
+            "const [a] = arr; f(a)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
             "const [a, b, c, d, e] = arr; f(a, e)",
             "const [a, ,c, ,e] = arr; f(a, e)",
             None,
@@ -611,6 +655,13 @@ fn test_vars_catch() {
             "try {} catch(_e) { }",
             Some(json!([{ "caughtErrors": "all", "caughtErrorsIgnorePattern": "^_" }])),
         ),
+        // a defaulted element is not a direct array destructure
+        (
+            "try { throw [1] } catch ([error = 0]) { console.log(error) }",
+            Some(
+                json!([{ "caughtErrors": "none", "destructuredArrayIgnorePattern": "^error$", "reportUsedIgnorePattern": true }]),
+            ),
+        ),
     ];
 
     let fail = vec![
@@ -630,6 +681,11 @@ fn test_vars_catch() {
                 json!([{ "caughtErrors": "all", "caughtErrorsIgnorePattern": "^_", "reportUsedIgnorePattern": true }]),
             ),
         ),
+        // The `var` is unused, but its initializer writes the catch parameter.
+        ("function f() { try { throw 0 } catch (e) { var e = 1; console.log(e) } } f();", None),
+        // The catch parameter is unused, but the `var` initializer writes it.
+        ("function f() { try { throw 0 } catch (e) { var e = 1 } return e } f();", None),
+        ("try { throw { keep: 1 } } catch ({ unused, keep }) { console.log(keep) }", None),
     ];
 
     // these suggestion fixes are safe
@@ -641,7 +697,14 @@ fn test_vars_catch() {
             None,
             FixKind::Suggestion,
         ),
-        ("try {} catch ({ msg }) { }", "try {} catch  { }", None, FixKind::Suggestion),
+        // destructuring patterns are kept, since they bind other names and can throw
+        ("try {} catch ({ msg }) { }", "try {} catch ({ msg }) { }", None, FixKind::Suggestion),
+        (
+            "try { throw { keep: 1 } } catch ({ unused, keep }) { console.log(keep) }",
+            "try { throw { keep: 1 } } catch ({ unused, keep }) { console.log(keep) }",
+            None,
+            FixKind::Suggestion,
+        ),
         // spacing
         ("try {} catch (e) { }", "try {} catch  { }", None, FixKind::Suggestion),
         ("try {} catch(e){ }", "try {} catch{ }", None, FixKind::Suggestion),
@@ -672,6 +735,19 @@ fn test_vars_catch() {
             "try {} catch  { }",
             None,
             FixKind::Suggestion,
+        ),
+        // Removing either declaration would retarget the `var` initializer, so no fix applies.
+        (
+            "function f() { try { throw 0 } catch (e) { var e = 1; console.log(e) } } f();",
+            "function f() { try { throw 0 } catch (e) { var e = 1; console.log(e) } } f();",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "function f() { try { throw 0 } catch (e) { var e = 1 } return e } f();",
+            "function f() { try { throw 0 } catch (e) { var e = 1 } return e } f();",
+            None,
+            FixKind::DangerousSuggestion,
         ),
     ];
 
@@ -955,6 +1031,31 @@ fn test_imports() {
         ("import * as foo from './foo';", "", None, FixKind::DangerousSuggestion),
         ("import { Foo } from './foo';", "", None, FixKind::DangerousSuggestion),
         ("import { Foo as Bar } from './foo';", "", None, FixKind::DangerousSuggestion),
+        // The line break after the import is removed with it
+        (
+            "import foo from './foo';\nexport {};\n",
+            "export {};\n",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "import foo from './foo';\r\nexport {};\r\n",
+            "export {};\r\n",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "import foo from './foo';\rexport {};\r",
+            "export {};\r",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "import foo from './foo';\n\r\nexport {};\n",
+            "\r\nexport {};\n",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
         // Some used
         (
             "import foo, { bar } from './foo'; bar();",
@@ -1278,6 +1379,15 @@ fn test_arguments() {
                 json!([{ "args": "after-used", "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }]),
             ),
         ),
+        // ignored bindings in later parameters do not make earlier parameters used
+        (
+            "export function f(unused, [_ignored]) {}",
+            Some(json!([{ "args": "after-used", "destructuredArrayIgnorePattern": "^_" }])),
+        ),
+        (
+            "export function f(unused, { a, ...rest }) {}",
+            Some(json!([{ "args": "after-used", "ignoreRestSiblings": true }])),
+        ),
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
@@ -1411,6 +1521,141 @@ fn test_argument_parameter_rename_fix() {
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail).expect_fix(fix).test();
+}
+
+#[test]
+fn test_type_parameter_remove_fix() {
+    let pass: Vec<(&str, Option<serde_json::Value>)> = vec![];
+    let fail: Vec<(&str, Option<serde_json::Value>)> = vec![];
+    let fix = vec![
+        ("export type Foo<T> = {}", "export type Foo = {}", None, FixKind::DangerousSuggestion),
+        (
+            "export function foo<T>() {}",
+            "export function foo() {}",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export const foo = <T,>() => {}",
+            "export const foo = () => {}",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export class Foo { bar<T>() {} }",
+            "export class Foo { bar() {} }",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export function foo<T, U>(u: U) { return u }",
+            "export function foo<U>(u: U) { return u }",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export function foo<T, U>(t: T) { return t }",
+            "export function foo<T>(t: T) { return t }",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export function foo<T, U, V>(t: T, v: V) { return [t, v] }",
+            "export function foo<T, V>(t: T, v: V) { return [t, v] }",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export type Foo<T, U,> = T",
+            "export type Foo<T,> = T",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "export type Foo<T extends string = 'a'> = {}",
+            "export type Foo = {}",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        // `infer` type parameters can't simply be removed
+        (
+            "export type F<T> = T extends Array<infer R> ? string : never",
+            "export type F<T> = T extends Array<infer R> ? string : never",
+            None,
+            FixKind::None,
+        ),
+        // interfaces and classes can merge with other declarations, which must
+        // all declare identical type parameters
+        ("export interface Foo<T> {}", "export interface Foo<T> {}", None, FixKind::None),
+        ("export class Foo<T> {}", "export class Foo<T> {}", None, FixKind::None),
+        (
+            "export type Foo<T> = {}",
+            "export type Foo<T> = {}",
+            Some(json!([{ "fix": { "variables": "off" } }])),
+            FixKind::None,
+        ),
+        // removing a type parameter is dangerous, so it is not applied as a safe fix
+        (
+            "export type Foo<T> = {}",
+            "export type Foo<T> = {}",
+            Some(json!([{ "fix": { "variables": "safe-fix" } }])),
+            FixKind::SafeFix,
+        ),
+        (
+            "export type Foo<T> = {}",
+            "export type Foo = {}",
+            Some(json!([{ "fix": { "variables": "fix" } }])),
+            FixKind::DangerousFix,
+        ),
+    ];
+
+    Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .change_rule_path_extension("ts")
+        .test();
+}
+
+#[test]
+fn test_type_parameter_remove_arrow_fix() {
+    for extension in ["ts", "tsx", "mts", "cts"] {
+        let fix = vec![
+            (
+                "export const foo = <T, U>(t: T) => t",
+                "export const foo = <T,>(t: T) => t",
+                None,
+                FixKind::DangerousSuggestion,
+            ),
+            (
+                "export const foo = <U, T>(t: T) => t",
+                "export const foo = <T,>(t: T) => t",
+                None,
+                FixKind::DangerousSuggestion,
+            ),
+            (
+                "export const foo = <T, U,>(t: T) => t",
+                "export const foo = <T,>(t: T) => t",
+                None,
+                FixKind::DangerousSuggestion,
+            ),
+            (
+                "export const foo = <U, T,>(t: T) => t",
+                "export const foo = <T,>(t: T) => t",
+                None,
+                FixKind::DangerousSuggestion,
+            ),
+            (
+                "export const foo = <T, U /* , */>(t: T) => t",
+                "export const foo = <T /* , */,>(t: T) => t",
+                None,
+                FixKind::DangerousSuggestion,
+            ),
+        ];
+
+        Tester::new::<&str>(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, vec![], vec![])
+            .expect_fix(fix)
+            .change_rule_path_extension(extension)
+            .test();
+    }
 }
 
 #[test]
@@ -1744,9 +1989,14 @@ fn test_loops() {
         "for (let len = 10;; len++) {}",
         "for (let len = 10; len < 0; len += 1) {}",
         "for (const _unused of []) {}",
+        "export function f(rows) { let x; for (x of rows) return; }",
     ];
 
-    let fail: Vec<&str> = vec!["for (let len = 10;;) {}"];
+    let fail: Vec<&str> = vec![
+        "for (let len = 10;;) {}",
+        "export function f(rows) { let x; for ([x] of rows) return; }",
+        "export function f(rows) { let x; for ({ x } of rows) return; }",
+    ];
     let fix = vec![
         ("for (const unused of arr) {}", "for (const _unused of arr) {}"),
         ("for (const unused in arr) {}", "for (const _unused in arr) {}"),
@@ -1891,6 +2141,15 @@ fn test_ignore() {
         // top-level var matches default _ prefix and is used — but reportUsedIgnorePattern
         // only fires when varsIgnorePattern is explicitly set, not the default prefix
         ("const _x = 1; console.log(_x)", Some(json!([{ "reportUsedIgnorePattern": true }]))),
+        // exporting a declaration does not use it
+        (
+            "export const _api = 1;",
+            Some(json!([{ "varsIgnorePattern": "^_", "reportUsedIgnorePattern": true }])),
+        ),
+        (
+            "export function _api() {}",
+            Some(json!([{ "varsIgnorePattern": "^_", "reportUsedIgnorePattern": true }])),
+        ),
     ];
 
     let fail = vec![
@@ -1938,6 +2197,19 @@ fn test_ignore() {
         (
             "try { foo() } catch (_err) { console.error(_err) }",
             Some(json!([{ "reportUsedIgnorePattern": true, "caughtErrorsIgnorePattern": "^_" }])),
+        ),
+        (
+            "export const _api = 1; console.log(_api);",
+            Some(json!([{ "varsIgnorePattern": "^_", "reportUsedIgnorePattern": true }])),
+        ),
+        (
+            "const _api = 1; export { _api };",
+            Some(json!([{ "varsIgnorePattern": "^_", "reportUsedIgnorePattern": true }])),
+        ),
+        // a defaulted element is not a direct array destructure
+        (
+            "const [_a = 0, b] = arr; console.log(b)",
+            Some(json!([{ "destructuredArrayIgnorePattern": "^_" }])),
         ),
     ];
 

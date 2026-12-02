@@ -1,91 +1,37 @@
 ## js-in-vue
 
-### Option 1: 331/334 (99.10%)
+### Option 1: 320/322 (99.38%)
 
 ```json
 {"printWidth":80}
 ```
 
-- [edge-cases/js-in-vue/generic-trailing-comma.vue](diffs/js-in-vue/edge-cases__js-in-vue__generic-trailing-comma.vue.md)
-  - apps/oxfmt/DIVERGENCES.md#ts-in-vue-generic-trailing-comma
 - [externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue](diffs/js-in-vue/externals__vue-vben-admin__@core__ui-kit__shadcn-ui__src__components__render-content__render-content.vue.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/vue-vben-admin/effects/common-ui/src/components/api-component/api-component.vue](diffs/js-in-vue/externals__vue-vben-admin__effects__common-ui__src__components__api-component__api-component.vue.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
   - apps/oxfmt/DIVERGENCES.md#ts-in-vue-generic-trailing-comma
 
-### Option 2: 332/334 (99.40%)
+### Option 2: 320/322 (99.38%)
 
 ```json
-{"printWidth":100,"vueIndentScriptAndStyle":true,"singleQuote":true}
+{"printWidth":100,"vueIndentScriptAndStyle":true,"singleQuote":true,"semi":false}
 ```
 
-- [edge-cases/js-in-vue/generic-trailing-comma.vue](diffs/js-in-vue/edge-cases__js-in-vue__generic-trailing-comma.vue.md)
-  - apps/oxfmt/DIVERGENCES.md#ts-in-vue-generic-trailing-comma
 - [externals/vue-vben-admin/effects/common-ui/src/components/api-component/api-component.vue](diffs/js-in-vue/externals__vue-vben-admin__effects__common-ui__src__components__api-component__api-component.vue.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
   - apps/oxfmt/DIVERGENCES.md#ts-in-vue-generic-trailing-comma
-
-## gql-in-js
-
-### Option 1: 5/7 (71.43%)
-
-```json
-{"printWidth":80}
-```
-
-- [edge-cases/gql-in-js/embedded-template-invalid-content.js](diffs/gql-in-js/edge-cases__gql-in-js__embedded-template-invalid-content.js.md)
-  - apps/oxfmt/DIVERGENCES.md#embedded-template-invalid-content
-- [edge-cases/gql-in-js/embedded-template-short-argument.js](diffs/gql-in-js/edge-cases__gql-in-js__embedded-template-short-argument.js.md)
-  - apps/oxfmt/DIVERGENCES.md#embedded-template-short-argument
-
-### Option 2: 5/7 (71.43%)
-
-```json
-{"printWidth":100}
-```
-
-- [edge-cases/gql-in-js/embedded-template-invalid-content.js](diffs/gql-in-js/edge-cases__gql-in-js__embedded-template-invalid-content.js.md)
-  - apps/oxfmt/DIVERGENCES.md#embedded-template-invalid-content
-- [edge-cases/gql-in-js/embedded-template-short-argument.js](diffs/gql-in-js/edge-cases__gql-in-js__embedded-template-short-argument.js.md)
-  - apps/oxfmt/DIVERGENCES.md#embedded-template-short-argument
-
-## css-in-js
-
-### Option 1: 7/8 (87.50%)
-
-```json
-{"printWidth":80}
-```
-
-- [edge-cases/css-in-js/styled-extend-tag.js](diffs/css-in-js/edge-cases__css-in-js__styled-extend-tag.js.md)
-  - apps/oxfmt/DIVERGENCES.md#styled-extend-tag
-
-### Option 2: 7/8 (87.50%)
-
-```json
-{"printWidth":100}
-```
-
-- [edge-cases/css-in-js/styled-extend-tag.js](diffs/css-in-js/edge-cases__css-in-js__styled-extend-tag.js.md)
-  - apps/oxfmt/DIVERGENCES.md#styled-extend-tag
+- [externals/vue-vben-admin/effects/layouts/src/authentication/icons/slogan.vue](diffs/js-in-vue/externals__vue-vben-admin__effects__layouts__src__authentication__icons__slogan.vue.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#text-display-width
 
 ## html-in-js
 
-### Option 1: 167/195 (85.64%)
+### Option 1: 159/184 (86.41%)
 
 ```json
 {"printWidth":80}
 ```
 
-- [edge-cases/html-in-js/dynamic-tag-name.js](diffs/html-in-js/edge-cases__html-in-js__dynamic-tag-name.js.md)
-  - apps/oxfmt/DIVERGENCES.md#dynamic-tag-name-end-tag
-- [edge-cases/html-in-js/placeholder-case-in-child.js](diffs/html-in-js/edge-cases__html-in-js__placeholder-case-in-child.js.md)
-  - apps/oxfmt/DIVERGENCES.md#placeholder-case-in-child
-- [edge-cases/html-in-js/pre-like-template-expression.js](diffs/html-in-js/edge-cases__html-in-js__pre-like-template-expression.js.md)
-  - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
-- [edge-cases/html-in-js/template-expression-indent.js](diffs/html-in-js/edge-cases__html-in-js__template-expression-indent.js.md)
-  - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
 - [externals/webawesome/badge/badge.ts](diffs/html-in-js/externals__webawesome__badge__badge.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/button/button.ts](diffs/html-in-js/externals__webawesome__button__button.ts.md)
@@ -93,6 +39,8 @@
   - apps/oxfmt/DIVERGENCES.md#dynamic-tag-name-end-tag
 - [externals/webawesome/callout/callout.ts](diffs/html-in-js/externals__webawesome__callout__callout.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/webawesome/carousel/carousel.test.ts](diffs/html-in-js/externals__webawesome__carousel__carousel.test.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#assignment-class-heritage
 - [externals/webawesome/checkbox/checkbox.ts](diffs/html-in-js/externals__webawesome__checkbox__checkbox.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/color-picker/color-picker.ts](diffs/html-in-js/externals__webawesome__color-picker__color-picker.ts.md)
@@ -137,25 +85,19 @@
 - [externals/webawesome/textarea/textarea.ts](diffs/html-in-js/externals__webawesome__textarea__textarea.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 
-### Option 2: 181/195 (92.82%)
+### Option 2: 173/184 (94.02%)
 
 ```json
 {"printWidth":100,"htmlWhitespaceSensitivity":"ignore"}
 ```
 
-- [edge-cases/html-in-js/dynamic-tag-name.js](diffs/html-in-js/edge-cases__html-in-js__dynamic-tag-name.js.md)
-  - apps/oxfmt/DIVERGENCES.md#dynamic-tag-name-end-tag
-- [edge-cases/html-in-js/placeholder-case-in-child.js](diffs/html-in-js/edge-cases__html-in-js__placeholder-case-in-child.js.md)
-  - apps/oxfmt/DIVERGENCES.md#placeholder-case-in-child
-- [edge-cases/html-in-js/pre-like-template-expression.js](diffs/html-in-js/edge-cases__html-in-js__pre-like-template-expression.js.md)
-  - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
-- [edge-cases/html-in-js/template-expression-indent.js](diffs/html-in-js/edge-cases__html-in-js__template-expression-indent.js.md)
-  - apps/oxfmt/DIVERGENCES.md#pre-like-template-expression
 - [externals/webawesome/button/button.ts](diffs/html-in-js/externals__webawesome__button__button.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
   - apps/oxfmt/DIVERGENCES.md#dynamic-tag-name-end-tag
 - [externals/webawesome/callout/callout.ts](diffs/html-in-js/externals__webawesome__callout__callout.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/webawesome/carousel/carousel.test.ts](diffs/html-in-js/externals__webawesome__carousel__carousel.test.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#assignment-class-heritage
 - [externals/webawesome/copy-button/copy-button.ts](diffs/html-in-js/externals__webawesome__copy-button__copy-button.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/webawesome/format-number/format-number.ts](diffs/html-in-js/externals__webawesome__format-number__format-number.ts.md)
@@ -175,45 +117,117 @@
 
 ## angular-in-js
 
-### Option 1: 3/3 (100.00%)
+### Option 1: 221/240 (92.08%)
 
 ```json
 {"printWidth":80}
 ```
 
-### Option 2: 3/3 (100.00%)
+- [externals/ng-zorro-antd/components/auto-complete/autocomplete.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__auto-complete__autocomplete.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#arrow-exact-fill-signature
+- [externals/ng-zorro-antd/components/button/button.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__button__button.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/cdk/overflow/overflow-container.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__cdk__overflow__overflow-container.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/date-picker/date-picker.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__date-picker__date-picker.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/date-picker/date-range-popup.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__date-picker__date-range-popup.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/date-picker/inner-popup.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__date-picker__inner-popup.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/drawer/drawer.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__drawer__drawer.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/empty/embed-empty.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__empty__embed-empty.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/empty/empty.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__empty__empty.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/form/form-control.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__form__form-control.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/form/form-item.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__form__form-item.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/modal/modal.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__modal__modal.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/slider/handle.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__slider__handle.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/slider/slider.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__slider__slider.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/steps/steps.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__steps__steps.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__time-picker__time-picker-panel.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/transfer/transfer-list.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__transfer__transfer-list.component.ts.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
+- [externals/ng-zorro-antd/components/tree-select/tree-select.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__tree-select__tree-select.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/upload/upload.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__upload__upload.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+
+### Option 2: 234/240 (97.50%)
 
 ```json
 {"printWidth":100,"htmlWhitespaceSensitivity":"ignore"}
 ```
 
-## md-in-js
+- [externals/ng-zorro-antd/components/date-picker/date-picker.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__date-picker__date-picker.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/dropdown/dropdown-menu.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__dropdown__dropdown-menu.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/empty/empty.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__empty__empty.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/form/form-control.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__form__form-control.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/resizable/resize-handle.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__resizable__resize-handle.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/tabs/tab-body.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__tabs__tab-body.component.ts.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 
-### Option 1: 4/4 (100.00%)
+## angular
+
+### Option 1: 790/804 (98.26%)
 
 ```json
 {"printWidth":80}
 ```
 
-### Option 2: 4/4 (100.00%)
+- [externals/angular-adev/content/examples/i18n/src/app/app.component.html](diffs/angular/externals__angular-adev__content__examples__i18n__src__app__app.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
+- [externals/angular-components/dev-app/input/input-demo.component.html](diffs/angular/externals__angular-components__dev-app__input__input-demo.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-action-without-parens
+- [externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/profiler/recording-timeline/visualizer-controls/visualizer-controls.component.html](diffs/angular/externals__angular-devtools__projects__ng-devtools__src__lib__devtools-tabs__profiler__recording-timeline__visualizer-controls__visualizer-controls.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-details-row/route-details-row.component.html](diffs/angular/externals__angular-devtools__projects__ng-devtools__src__lib__devtools-tabs__router-tree__router-details-row__route-details-row.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/angular-devtools/src/app/demo-app/todo/home/todos.component.html](diffs/angular/externals__angular-devtools__src__app__demo-app__todo__home__todos.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-license-web/auth/sso/sso-manage.component.html](diffs/angular/externals__bitwarden-license-web__auth__sso__sso-manage.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-license-web/pam/approvals/withdraw-approval-dialog/withdraw-approval-dialog.component.html](diffs/angular/externals__bitwarden-license-web__pam__approvals__withdraw-approval-dialog__withdraw-approval-dialog.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-license-web/pam/rotation/managed-credentials/rotation-history.component.html](diffs/angular/externals__bitwarden-license-web__pam__rotation__managed-credentials__rotation-history.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent
+- [externals/bitwarden-license-web/pam/rotation/managed-credentials/rotation-job-drawer/rotation-job-drawer.component.html](diffs/angular/externals__bitwarden-license-web__pam__rotation__managed-credentials__rotation-job-drawer__rotation-job-drawer.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent
+- [externals/bitwarden-web/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.html](diffs/angular/externals__bitwarden-web__admin-console__organizations__shared__components__collection-dialog__collection-dialog.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
+- [externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__change-plan-dialog.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-pipe-operand-as-root
+- [externals/bitwarden-web/billing/organizations/churn-mitigation-offer-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__churn-mitigation-offer-dialog.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-web/billing/organizations/organization-plans.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__organization-plans.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-pipe-operand-as-root
+- [externals/bitwarden-web/billing/organizations/organization-subscription-cloud.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__organization-subscription-cloud.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+
+### Option 2: 802/804 (99.75%)
 
 ```json
-{"printWidth":100,"proseWrap":"always"}
+{"printWidth":100,"htmlWhitespaceSensitivity":"ignore"}
 ```
 
-## xxx-in-js-comment
-
-### Option 1: 3/3 (100.00%)
-
-```json
-{"printWidth":80}
-```
-
-### Option 2: 3/3 (100.00%)
-
-```json
-{"printWidth":100}
-```
+- [externals/angular-components/dev-app/input/input-demo.component.html](diffs/angular/externals__angular-components__dev-app__input__input-demo.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-action-without-parens
+- [externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__change-plan-dialog.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-pipe-operand-as-root
 
 ## svelte
 
@@ -231,14 +245,12 @@
 
 ## astro
 
-### Option 1: 108/113 (95.58%)
+### Option 1: 108/112 (96.43%)
 
 ```json
 {"printWidth":80,"astro":{}}
 ```
 
-- [edge-cases/astro/style-lang-sass.astro](diffs/astro/edge-cases__astro__style-lang-sass.astro.md)
-  - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 - [externals/plugin-astro/other/prettier-ignore-js/input.astro](diffs/astro/externals__plugin-astro__other__prettier-ignore-js__input.astro.md)
   - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - [externals/plugin-astro/styles/format-nested-sass-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-sass-style-tag-content__input.astro.md)
@@ -248,14 +260,12 @@
 - [externals/plugin-astro/styles/with-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 
-### Option 2: 109/113 (96.46%)
+### Option 2: 109/112 (97.32%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"semi":false,"astroAllowShorthand":true,"astroCompressHTML":"html","astro":{"allowShorthand":true,"compressHTML":"html"}}
 ```
 
-- [edge-cases/astro/style-lang-sass.astro](diffs/astro/edge-cases__astro__style-lang-sass.astro.md)
-  - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 - [externals/plugin-astro/styles/format-nested-sass-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-sass-style-tag-content__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 - [externals/plugin-astro/styles/with-indented-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-indented-sass__input.astro.md)
@@ -263,45 +273,9 @@
 - [externals/plugin-astro/styles/with-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 
-## xxx-in-md
-
-### Option 1: 3/8 (37.50%)
-
-```json
-{"printWidth":80}
-```
-
-- [edge-cases/xxx-in-md/front-matter-indented-delimiter.md](diffs/xxx-in-md/edge-cases__xxx-in-md__front-matter-indented-delimiter.md.md)
-  - apps/oxfmt/DIVERGENCES.md#front-matter-indented-delimiter
-- [edge-cases/xxx-in-md/line-ranged-code-block.md](diffs/xxx-in-md/edge-cases__xxx-in-md__line-ranged-code-block.md.md)
-  - apps/oxfmt/DIVERGENCES.md#line-ranged-code-block
-- [edge-cases/xxx-in-md/lwc-code-block.md](diffs/xxx-in-md/edge-cases__xxx-in-md__lwc-code-block.md.md)
-  - apps/oxfmt/DIVERGENCES.md#lwc-code-block
-- [edge-cases/xxx-in-md/nested-fence-length.md](diffs/xxx-in-md/edge-cases__xxx-in-md__nested-fence-length.md.md)
-  - apps/oxfmt/DIVERGENCES.md#nested-fence-length
-- [edge-cases/xxx-in-md/whitespace-only-code-block.md](diffs/xxx-in-md/edge-cases__xxx-in-md__whitespace-only-code-block.md.md)
-  - apps/oxfmt/DIVERGENCES.md#whitespace-only-code-block
-
-### Option 2: 3/8 (37.50%)
-
-```json
-{"printWidth":100,"proseWrap":"always"}
-```
-
-- [edge-cases/xxx-in-md/front-matter-indented-delimiter.md](diffs/xxx-in-md/edge-cases__xxx-in-md__front-matter-indented-delimiter.md.md)
-  - apps/oxfmt/DIVERGENCES.md#front-matter-indented-delimiter
-- [edge-cases/xxx-in-md/line-ranged-code-block.md](diffs/xxx-in-md/edge-cases__xxx-in-md__line-ranged-code-block.md.md)
-  - apps/oxfmt/DIVERGENCES.md#line-ranged-code-block
-- [edge-cases/xxx-in-md/lwc-code-block.md](diffs/xxx-in-md/edge-cases__xxx-in-md__lwc-code-block.md.md)
-  - apps/oxfmt/DIVERGENCES.md#lwc-code-block
-- [edge-cases/xxx-in-md/nested-fence-length.md](diffs/xxx-in-md/edge-cases__xxx-in-md__nested-fence-length.md.md)
-  - apps/oxfmt/DIVERGENCES.md#nested-fence-length
-- [edge-cases/xxx-in-md/whitespace-only-code-block.md](diffs/xxx-in-md/edge-cases__xxx-in-md__whitespace-only-code-block.md.md)
-  - apps/oxfmt/DIVERGENCES.md#whitespace-only-code-block
-
 ## markdown-mdn
 
-### Option 1: 357/362 (98.62%)
+### Option 1: 358/362 (98.90%)
 
 ```json
 {"printWidth":80,"bracketSameLine":true}
@@ -309,16 +283,14 @@
 
 - [externals/mdn-css-guides/custom_functions_and_mixins/using_custom_functions/index.md](diffs/markdown-mdn/externals__mdn-css-guides__custom_functions_and_mixins__using_custom_functions__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#value-semicolon-glue
+- [externals/mdn-css-guides/scroll-driven_animations/timeline_insets/index.md](diffs/markdown-mdn/externals__mdn-css-guides__scroll-driven_animations__timeline_insets__index.md.md)
+  - apps/oxfmt/DIVERGENCES.md#multiline-text-in-code-block-fits
 - [externals/mdn-css-guides/values_and_units/textual_data_types/index.md](diffs/markdown-mdn/externals__mdn-css-guides__values_and_units__textual_data_types__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#prelude-string-requote
-- [externals/mdn-learn/css_layout/multiple-column_layout/index.md](diffs/markdown-mdn/externals__mdn-learn__css_layout__multiple-column_layout__index.md.md)
-  - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
-- [externals/mdn-learn/css_layout/positioning/index.md](diffs/markdown-mdn/externals__mdn-learn__css_layout__positioning__index.md.md)
-  - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
 - [externals/mdn-learn/structuring_content/basic_html_syntax/index.md](diffs/markdown-mdn/externals__mdn-learn__structuring_content__basic_html_syntax__index.md.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unquoted-value-with-slash
 
-### Option 2: 357/362 (98.62%)
+### Option 2: 358/362 (98.90%)
 
 ```json
 {"printWidth":100}
@@ -326,47 +298,39 @@
 
 - [externals/mdn-css-guides/custom_functions_and_mixins/using_custom_functions/index.md](diffs/markdown-mdn/externals__mdn-css-guides__custom_functions_and_mixins__using_custom_functions__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#value-semicolon-glue
+- [externals/mdn-css-guides/scroll-driven_animations/timeline_insets/index.md](diffs/markdown-mdn/externals__mdn-css-guides__scroll-driven_animations__timeline_insets__index.md.md)
+  - apps/oxfmt/DIVERGENCES.md#multiline-text-in-code-block-fits
 - [externals/mdn-css-guides/values_and_units/textual_data_types/index.md](diffs/markdown-mdn/externals__mdn-css-guides__values_and_units__textual_data_types__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#prelude-string-requote
-- [externals/mdn-learn/css_layout/multiple-column_layout/index.md](diffs/markdown-mdn/externals__mdn-learn__css_layout__multiple-column_layout__index.md.md)
-  - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
-- [externals/mdn-learn/css_layout/positioning/index.md](diffs/markdown-mdn/externals__mdn-learn__css_layout__positioning__index.md.md)
-  - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
 - [externals/mdn-learn/structuring_content/basic_html_syntax/index.md](diffs/markdown-mdn/externals__mdn-learn__structuring_content__basic_html_syntax__index.md.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unquoted-value-with-slash
 
 ## html
 
-### Option 1: 488/490 (99.59%)
+### Option 1: 487/488 (99.80%)
 
 ```json
 {"printWidth":80}
 ```
 
-- [edge-cases/html/script-end-in-gql-template.html](diffs/html/edge-cases__html__script-end-in-gql-template.html.md)
-  - apps/oxfmt/DIVERGENCES.md#script-end-in-embedded-template
 - [externals/vite/html/valid.html](diffs/html/externals__vite__html__valid.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unquoted-value-with-slash
 
-### Option 2: 488/490 (99.59%)
+### Option 2: 487/488 (99.80%)
 
 ```json
 {"printWidth":100,"htmlWhitespaceSensitivity":"ignore","singleAttributePerLine":true}
 ```
 
-- [edge-cases/html/script-end-in-gql-template.html](diffs/html/edge-cases__html__script-end-in-gql-template.html.md)
-  - apps/oxfmt/DIVERGENCES.md#script-end-in-embedded-template
 - [externals/vite/html/valid.html](diffs/html/externals__vite__html__valid.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unquoted-value-with-slash
 
-### Option 3: 488/490 (99.59%)
+### Option 3: 487/488 (99.80%)
 
 ```json
 {"printWidth":120,"htmlWhitespaceSensitivity":"strict","bracketSameLine":true}
 ```
 
-- [edge-cases/html/script-end-in-gql-template.html](diffs/html/edge-cases__html__script-end-in-gql-template.html.md)
-  - apps/oxfmt/DIVERGENCES.md#script-end-in-embedded-template
 - [externals/vite/html/valid.html](diffs/html/externals__vite__html__valid.html.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unquoted-value-with-slash
 
@@ -449,12 +413,14 @@
 - [externals/aws-cloudformation-templates/RainModules/load-balancer.yml](diffs/yaml/externals__aws-cloudformation-templates__RainModules__load-balancer.yml.md)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#comment-over-indented
 
-### Option 2: 301/302 (99.67%)
+### Option 2: 300/302 (99.34%)
 
 ```json
 {"printWidth":100,"tabWidth":4,"proseWrap":"always"}
 ```
 
+- [externals/aws-cloudformation-templates/EC2/ec2_with_waitcondition_template.yaml](diffs/yaml/externals__aws-cloudformation-templates__EC2__ec2_with_waitcondition_template.yaml.md)
+  - crates/oxc_formatter_yaml/DIVERGENCES.md#block-scalar-explicit-indent
 - [externals/aws-cloudformation-templates/RainModules/load-balancer.yml](diffs/yaml/externals__aws-cloudformation-templates__RainModules__load-balancer.yml.md)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#comment-over-indented
 
@@ -537,11 +503,8 @@
 
 ## jsdoc
 
-### Option 1: 369/370 (99.73%)
+### Option 1: 370/370 (100.00%)
 
 ```json
 {"printWidth":100}
 ```
-
-- [externals/svelte/compiler/print/index.js](diffs/jsdoc/externals__svelte__compiler__print__index.js.md)
-  - ❓unclassified

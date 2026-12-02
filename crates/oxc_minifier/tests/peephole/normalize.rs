@@ -1,5 +1,6 @@
 use crate::{
     CompressOptions, default_options, test, test_options, test_options_source_type, test_same,
+    test_same_options,
 };
 
 #[test]
@@ -61,6 +62,25 @@ fn drop_console() {
     // return-position `console.*` call was dropped (otherwise the call would
     // keep the IIFE alive).
     test_options("(() => { try { return console.log() } catch {} })()", "", &options);
+    // Keep the bind call and its arguments, while replacing the console method with a no-op.
+    test_options(
+        "const log = console.log.bind(console); log('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        &options,
+    );
+    test_options(
+        "const error = console['error'].bind(console); error('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        &options,
+    );
+    // A shadowed `console` is not the global console.
+    test_same_options("function f(console) { console.log('x') }", &options);
+    test_options(
+        "{ let console = { log() {} }; console.log('x') }",
+        "({ log() {} }).log('x');",
+        &options,
+    );
+    test_same_options("const console = foo(); console.log.bind(console)", &options);
 }
 
 // Same leak class as `test_void_ident_does_not_leak_reference`: dropped
@@ -364,4 +384,53 @@ fn preserve_legal_comment_above_removed_inner_function_use_strict() {
         "//! outer\n'use strict';\nexport function f() {\n  //! inner\n  'use strict';\n  bar();\n}",
         "//! outer\nexport function f() {\n\t//! inner\n\tbar();\n}",
     );
+}
+
+#[test]
+fn preserve_throwing_buffer_lengths_and_uri_arguments() {
+    for expression in [
+        "new ArrayBuffer(-1)",
+        "new ArrayBuffer('-1')",
+        "new ArrayBuffer(Infinity)",
+        "new ArrayBuffer(9007199254740992)",
+        "new ArrayBuffer(0, { get maxByteLength() { foo(); } })",
+        "decodeURI('%')",
+        "decodeURIComponent('%')",
+        "decodeURIComponent('%C0%AF')",
+        "decodeURIComponent('%ED%A0%80')",
+        r#"encodeURI("\uD800")"#,
+        r#"encodeURIComponent("\uDC00")"#,
+        "decodeURIComponent(x)",
+        "encodeURI(x)",
+    ] {
+        let expected = if expression == "new ArrayBuffer(Infinity)" {
+            "new ArrayBuffer(1e400)"
+        } else {
+            expression
+        };
+        test(expression, expected);
+        test_options(
+            &format!("try {{ const unused = {expression}; after(); }} catch (e) {{ caught(e); }}"),
+            &format!("try {{ {expected}, after(); }} catch (e) {{ caught(e); }}"),
+            &CompressOptions::smallest(),
+        );
+    }
+    for expression in [
+        "new ArrayBuffer(-0.5)",
+        "new ArrayBuffer(NaN)",
+        "decodeURI('%23')",
+        "decodeURIComponent('%F0%9F%98%80')",
+        r#"encodeURI("\uD83D\uDE00")"#,
+        "encodeURIComponent(123)",
+    ] {
+        test(expression, "");
+    }
+}
+
+#[test]
+fn builtin_purity_preserves_argument_evaluation() {
+    // Preserve the existing conservative ArrayBuffer flagging and the RegExp
+    // handler's ability to discard the invocation while keeping argument effects.
+    test_same("new ArrayBuffer(void foo())");
+    test("new RegExp('x', 'g', foo())", "foo()");
 }

@@ -4,6 +4,56 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 🚀 Features
+
+- c1a8f99 formatter_core: Add `empty_line().without_expand_parent()` (#30144) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 48d0f88 formatter_core: Keep `without_expand_parent()` on texts `map_text_in_ir` rewrites (#30226) (Yuji Sugiura)
+- e7ed925 formatter_htmlish: Respect html-in-js placeholders in `<script type="text/html">` (#29936) (Yuji Sugiura)
+- c935a1c formatter: Resume newlines in md-in-js (#30146) (Yuji Sugiura)
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 11baabc formatter_htmlish: Print tags as written as source slices (#30317) (Yuji Sugiura)
+- 5a04c3e formatter: Check first characters only once in `split_bom` (#30461) (overlookmotel)
+- 1a7d2f8 formatter_core: Measure and print single-leaf fill entries without walking them (#28454) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+- ce03f24 formatter_css: Refer to divergences in the policy form and note the prelude comment flush (#30246) (Yuji Sugiura)
+- af67db1 oxfmt: Note current limitation multiline content in xxx-in-markdown (#29929) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+No significant changes.
+
+## [0.79.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- 1905d2b formatter_markdown: Keep whitespace as written only between two CJ characters (#29170) (leaysgur)
+
+## [0.76.0] - 2026-11-02
+
+### 💥 BREAKING CHANGES
+
+- 296623d oxfmt: [**BREAKING**] Format `parser:html` files by `oxc_formatter_htmlish` (#28273) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- e9392c8 formatter_core: Search line terminators with memchr (#28699) (leaysgur)
+
+### 📚 Documentation
+
+- 6586050 formatter_core: Document tab width in text width policy (#28393) (leaysgur)
+- 49fbffb formatter_core: Tighten FORMATTER_POLICY (#28206) (leaysgur)
+
 ## [0.75.0] - 2026-10-27
 
 ### 🐛 Bug Fixes

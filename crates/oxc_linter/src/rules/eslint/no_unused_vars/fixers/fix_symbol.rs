@@ -111,8 +111,11 @@ impl<'a> Symbol<'_, 'a> {
                     BindingInfo::multi_or_single(arr.rest.as_ref().map(|r| (r.span, true)), true)
                 }
                 1 => {
-                    let own_span =
-                        arr.elements.iter().filter_map(|el| el.as_ref()).find(|el| self == *el);
+                    let own_span = arr
+                        .elements
+                        .iter()
+                        .filter_map(ArrayPatternElement::as_binding_pattern)
+                        .find(|el| self == *el);
                     if let Some(rest) = arr.rest.as_ref() {
                         if rest.span.contains_inclusive(self.span()) {
                             // spreads are after all elements, otherwise it
@@ -131,7 +134,7 @@ impl<'a> Symbol<'_, 'a> {
                         arr.elements
                             .iter()
                             .enumerate()
-                            .filter_map(|(idx, el)| el.as_ref().map(|el| (idx, el)))
+                            .filter_map(|(idx, el)| el.as_binding_pattern().map(|el| (idx, el)))
                             .find_map(|(idx, el)| {
                                 if self == el {
                                     Some((el.span(), arr.rest.is_none() && idx == last_position))

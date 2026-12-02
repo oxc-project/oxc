@@ -55,3 +55,21 @@ source: crates/oxc_linter/src/tester.rs
  10 │                         />
     ╰────
   help: See https://nextjs.org/docs/messages/no-before-interactive-script-outside-document
+
+  ⚠ next(no-before-interactive-script-outside-document): next/script's `beforeInteractive` strategy should not be used outside of `pages/_document.js`
+   ╭─[no_before_interactive_script_outside_document.tsx:7:25]
+ 6 │                         src="https://example.com/script.js"
+ 7 │                         strategy="beforeInteractive"
+   ·                         ────────────────────────────
+ 8 │                       ></Script>
+   ╰────
+  help: See https://nextjs.org/docs/messages/no-before-interactive-script-outside-document
+
+  ⚠ next(no-before-interactive-script-outside-document): next/script's `beforeInteractive` strategy should not be used outside of `pages/_document.js`
+   ╭─[no_before_interactive_script_outside_document.tsx:7:25]
+ 6 │                         src="https://example.com/script.js"
+ 7 │                         strategy="beforeInteractive"
+   ·                         ────────────────────────────
+ 8 │                       ></Script>
+   ╰────
+  help: See https://nextjs.org/docs/messages/no-before-interactive-script-outside-document
