@@ -1,8 +1,9 @@
 //! Angular control flow blocks: transparent, their markers print no box (`@if (a) {` … `}`).
 
 use oxc_formatter_core::{
+    FormatOptions,
     builders::{group, hard_line_break, indent, soft_line_break, space, text},
-    format_args, write,
+    format_args, text_width, write,
 };
 use oxc_htmlish_parser::ast::{Block, BlockKind, NodeId};
 
@@ -53,13 +54,11 @@ pub fn write_block<'a>(
     } else if !block.parameters.is_empty() {
         // Each as written: a block whose parameters are no expressions (`@defer`'s), or one that does not format
         // (`@for`'s Angular does not read: apps/oxfmt/DIVERGENCES.md#js-in-angular-unread-code-as-written).
-        // They break as formatted ones do; one holding a line break measures to it, as Prettier does not break on it
+        // They break as formatted ones do; a line break in one does not break them, as in Prettier
+        let source = t.source();
         let parameters = format_with(|f| {
             f.join_with(super::angular::SEPARATOR).entries(
-                block
-                    .parameters
-                    .iter()
-                    .map(|p| text(p.span.slice(t.source())).without_expand_parent()),
+                block.parameters.iter().map(|p| text(p.span.slice(source)).without_expand_parent()),
             );
         });
         // `@default never(state)`: Prettier glues the parameters to `never`
@@ -70,6 +69,32 @@ pub fn write_block<'a>(
         // a time there rejects the whitespace before it (DIVERGENCES.md#angular-time-parameter-before-paren)
         let close = (!matches!(block.kind, BlockKind::Placeholder | BlockKind::Loading))
             .then_some(soft_line_break());
+        // NOTE: Prettier sums a multi-line parameter's line widths, the core measures up to its first line break:
+        // matched from column 0, the block's column being unknown here (DIVERGENCES.md#angular-multiline-as-written-width).
+        // `@defer`'s `when` and `viewport({…})` options are expressions to Angular, as written to Prettier: they may format as `@if`'s do;
+        // the parameters left as written next to them (`timer(500ms)`, any under `embeddedLanguageFormatting: off`) still measure this way
+        let expand = block.parameters.iter().any(|p| p.span.slice(source).contains('\n')) && {
+            let indent_width = f.options().indent_width();
+            let width = |s: &str| {
+                s.split('\n').map(|l| text_width(l, indent_width) as usize).sum::<usize>()
+            };
+            // As one line: `@name (a; b) {`, `@default never(a);`, `; ` being `angular::SEPARATOR` flat
+            let gap = if default_never { "" } else { " " };
+            let tail = if block.close.is_some() {
+                " {"
+            } else if default_never {
+                ";"
+            } else {
+                ""
+            };
+            let flat = ["@", name, gap, "(", ")", tail]
+                .into_iter()
+                .chain(block.parameters.iter().map(|p| p.span.slice(source)))
+                .map(width)
+                .sum::<usize>()
+                + "; ".len() * (block.parameters.len() - 1);
+            flat > usize::from(f.options().line_width().value())
+        };
         write!(
             f,
             group(&format_args!(
@@ -78,6 +103,7 @@ pub fn write_block<'a>(
                 close,
                 ")"
             ))
+            .should_expand(expand)
         );
     }
     if block.close.is_none() {
