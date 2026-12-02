@@ -199,6 +199,18 @@ fn test_vars_self_use() {
             chain = chain.extend();
         }
         ",
+        "let a = 0; export function f() { a = a + 1; }",
+        "let a = 0; export function f() { a += a; }",
+        "let a = 0; export function f() { a ||= 1; }",
+        "let a = 0; export function f() { for (;; a += 1) { break; } }",
+        "let a = 0; export function f() { return a += 1; }",
+        "let a = 0; export function f() { g(a += 1); }",
+        "let a = 0; export function f(c = (a += 1)) { return c; }",
+        "let a = 0; export function f(c) { c && (a += 1); }",
+        "let a = 0; export function f(c) { c && (0, a += 1); }",
+        "let a = 0; export function f(c) { c && (0, (1, a += 1)); }",
+        "let a = ''; export function f() { for (const c of (a += 'x')) g(c); }",
+        "let a = 0; export const f = () => a += 1;",
     ];
     let fail = vec![
         "
@@ -225,6 +237,12 @@ fn test_vars_self_use() {
         let chain = new Chain();
         chain = chain.extend();
         ",
+        "let a = 0; export function f() { a += 1; }",
+        "let a = 0; export function f() { a **= 2; }",
+        "let a = 0; addEventListener('x', () => { a += 1; });",
+        "let a = 0; addEventListener('x', async () => { a <<= 1; });",
+        "let a = 0; export function f() { (0, a += 1); }",
+        "let a = 0; export class C { m() { a += 1; } }",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)

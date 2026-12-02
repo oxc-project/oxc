@@ -505,7 +505,7 @@ impl<'a> Symbol<'_, 'a> {
                     }
                 // RHS usage when LHS != reference's symbol is definitely used by
                 // others
-                AstKind::AssignmentExpression(AssignmentExpression { left, .. }) => {
+                AstKind::AssignmentExpression(AssignmentExpression { left, operator, .. }) => {
                     match left {
                         AssignmentTarget::AssignmentTargetIdentifier(id) => {
                             if self.scoping().get_reference(id.reference_id()).symbol_id()
@@ -528,8 +528,18 @@ impl<'a> Symbol<'_, 'a> {
                                 //   cancel = cancel?.();  // `cancel` is used
                                 // }
                                 // ```
-                                if self.get_parent_variable_scope(Symbol::get_ref_scope(reference))
-                                    != self.get_parent_variable_scope(self.scope_id())
+                                //
+                                // The left side of a compound assignment such as `a += 1;` reads `a`
+                                // only to update `a`. If the result is discarded, this read is not a
+                                // usage in any variable scope. ESLint does the same. A logical
+                                // assignment such as `a ||= 1` keeps the variable scope check.
+                                let is_discarded_self_update = id.node_id() == reference.node_id()
+                                    && !operator.is_assign()
+                                    && !operator.is_logical()
+                                    && self.is_unused_expression(node.id());
+                                if !is_discarded_self_update
+                                    && self.get_parent_variable_scope(Symbol::get_ref_scope(reference))
+                                        != self.get_parent_variable_scope(self.scope_id())
                                 {
                                     return false;
                                 }
@@ -641,6 +651,37 @@ impl<'a> Symbol<'_, 'a> {
         }
 
         !is_used_by_others
+    }
+
+    /// Returns `true` if the value of the expression at `node_id` is discarded:
+    /// the expression is an expression statement, an item of a sequence
+    /// expression that is not the last item, or the last item of a sequence
+    /// expression whose own value is discarded. This follows
+    /// `isUnusedExpression` in ESLint.
+    ///
+    /// ```ts
+    /// a += 1;          // discarded
+    /// (a += 1, 0);     // discarded
+    /// (0, a += 1);     // discarded
+    /// f(a += 1);       // used
+    /// x = (0, a += 1); // used
+    /// ```
+    fn is_unused_expression(&self, node_id: NodeId) -> bool {
+        let mut span = self.nodes().get_node(node_id).span();
+        for parent in self.nodes().ancestors(node_id) {
+            match parent.kind() {
+                AstKind::ExpressionStatement(_) => return true,
+                AstKind::ParenthesizedExpression(_) => {}
+                AstKind::SequenceExpression(seq) => {
+                    if seq.expressions.last().is_none_or(|last| last.span() != span) {
+                        return true;
+                    }
+                }
+                _ => return false,
+            }
+            span = parent.span();
+        }
+        false
     }
 
     /// Check if a [`AstNode`] is within the test or update section of a for loop.
