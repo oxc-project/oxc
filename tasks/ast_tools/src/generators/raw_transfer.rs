@@ -718,11 +718,11 @@ impl<'s> StructDeserializerGenerator<'s> {
                             .push(format!("const {option_field_name} = {field_fn}({field_pos});"));
                         if index == 0 {
                             self.assignments_preamble.push(format!(
-                                "const {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
+                                "const {field_name} = {option_field_name} == null ? [] : [{option_field_name}];"
                             ));
                         } else {
                             self.assignments_preamble.push(format!(
-                                "if ({option_field_name} !== null) {field_name}.push({option_field_name});"
+                                "if ({option_field_name} != null) {field_name}.push({option_field_name});"
                             ));
                         }
                     }
@@ -787,7 +787,17 @@ impl<'s> StructDeserializerGenerator<'s> {
 
             let value_fn = field_type.deser_name(self.schema);
             let pos = pos_offset(field_offset);
-            format!("{value_fn}({pos})")
+            let value = format!("{value_fn}({pos})");
+            // For fields marked `#[estree(undefined_when_none)]`, `Option::None` deserializes
+            // as `undefined` in the linter variant (matching TS-ESTree's convention for
+            // TS-extension fields like `typeArguments`), not `null`.
+            // Only the linter deserializer is affected - `oxc-parser`'s deserializers keep
+            // `null`, matching the ESTree conformance fixtures.
+            if field.estree.undefined_when_none && matches!(field_type, TypeDef::Option(_)) {
+                format!("{value} /* IF LINTER */ ?? undefined /* END_IF */")
+            } else {
+                value
+            }
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, inline });

@@ -202,7 +202,7 @@ function deserializeIdentifierName(pos) {
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
-    (node$0.typeAnnotation = null),
+    (node$0.typeAnnotation = void 0),
     (node$0.start = start = deserializeI32(pos)),
     (node$0.end = end = deserializeI32(pos + 4)),
     (node$0.range = [start, end]),
@@ -219,7 +219,7 @@ function deserializeIdentifierReference(pos) {
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
-    (node$0.typeAnnotation = null),
+    (node$0.typeAnnotation = void 0),
     (node$0.start = start = deserializeI32(pos)),
     (node$0.end = end = deserializeI32(pos + 4)),
     (node$0.range = [start, end]),
@@ -236,7 +236,7 @@ function deserializeBindingIdentifier(pos) {
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
-    (node$0.typeAnnotation = null),
+    (node$0.typeAnnotation = void 0),
     (node$0.start = start = deserializeI32(pos)),
     (node$0.end = end = deserializeI32(pos + 4)),
     (node$0.range = [start, end]),
@@ -253,7 +253,7 @@ function deserializeLabelIdentifier(pos) {
     (node$0.decorators = []),
     (node$0.name = deserializeStr(pos + 16)),
     (node$0.optional = false),
-    (node$0.typeAnnotation = null),
+    (node$0.typeAnnotation = void 0),
     (node$0.start = start = deserializeI32(pos)),
     (node$0.end = end = deserializeI32(pos + 4)),
     (node$0.range = [start, end]),
@@ -637,7 +637,7 @@ function deserializeTaggedTemplateExpression(pos) {
       (node$0.parent = parent),
       node$0));
   node.tag = deserializeExpression(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   node.quasi = deserializeTemplateLiteral(pos + 40);
   parent = previousParent;
   return node;
@@ -756,7 +756,7 @@ function deserializeCallExpression(pos) {
       (node$0.parent = parent),
       node$0));
   node.callee = deserializeExpression(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   node.arguments = deserializeVecArgument(pos + 40);
   parent = previousParent;
   return node;
@@ -779,7 +779,7 @@ function deserializeNewExpression(pos) {
       (node$0.parent = parent),
       node$0));
   node.callee = deserializeExpression(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   node.arguments = deserializeVecArgument(pos + 40);
   parent = previousParent;
   return node;
@@ -808,7 +808,7 @@ function deserializeImportMeta(pos) {
       (node$0.decorators = []),
       (node$0.name = "import"),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = importStart),
       (node$0.end = importEnd),
       (node$0.range = [importStart, importEnd]),
@@ -822,7 +822,7 @@ function deserializeImportMeta(pos) {
       (node$0.decorators = []),
       (node$0.name = "meta"),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = metaStart),
       (node$0.end = metaEnd),
       (node$0.range = [metaStart, metaEnd]),
@@ -857,7 +857,7 @@ function deserializeNewTarget(pos) {
       (node$0.decorators = []),
       (node$0.name = "new"),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = newStart),
       (node$0.end = newEnd),
       (node$0.range = [newStart, newEnd]),
@@ -871,7 +871,7 @@ function deserializeNewTarget(pos) {
       (node$0.decorators = []),
       (node$0.name = "target"),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = targetStart),
       (node$0.end = targetEnd),
       (node$0.range = [targetStart, targetEnd]),
@@ -1213,7 +1213,7 @@ function deserializeArrayAssignmentTarget(pos) {
       (node$0.decorators = []),
       (node$0.elements = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -1221,7 +1221,7 @@ function deserializeArrayAssignmentTarget(pos) {
       node$0)),
     elements = deserializeVecArrayAssignmentTargetElement(pos + 16),
     rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
-  rest !== null && elements.push(rest);
+  rest != null && elements.push(rest);
   node.elements = elements;
   parent = previousParent;
   return node;
@@ -1238,7 +1238,7 @@ function deserializeObjectAssignmentTarget(pos) {
       (node$0.decorators = []),
       (node$0.properties = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -1246,7 +1246,7 @@ function deserializeObjectAssignmentTarget(pos) {
       node$0)),
     properties = deserializeVecAssignmentTargetProperty(pos + 16),
     rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
-  rest !== null && properties.push(rest);
+  rest != null && properties.push(rest);
   node.properties = properties;
   parent = previousParent;
   return node;
@@ -1263,8 +1263,8 @@ function deserializeAssignmentTargetRest(pos) {
       (node$0.decorators = []),
       (node$0.argument = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
-      (node$0.value = null),
+      (node$0.typeAnnotation = void 0),
+      (node$0.value = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -1347,7 +1347,7 @@ function deserializeAssignmentTargetWithDefault(pos) {
       (node$0.left = null),
       (node$0.right = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -1399,14 +1399,14 @@ function deserializeAssignmentTargetPropertyIdentifier(pos) {
       (node$0.decorators = []),
       (node$0.name = key.name),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = keyStart = key.start),
       (node$0.end = keyEnd = key.end),
       (node$0.range = [keyStart, keyEnd]),
       (node$0.parent = parent),
       node$0),
     init = deserializeOptionExpression(pos + 48);
-  if (init !== null) {
+  if (init != null) {
     let left = value;
     value =
       ((node$0 = Object.create(NodeProto)),
@@ -1415,7 +1415,7 @@ function deserializeAssignmentTargetPropertyIdentifier(pos) {
       (node$0.left = left),
       (node$0.right = init),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start),
       (node$0.end = end),
       (node$0.range = [start, end]),
@@ -1753,7 +1753,7 @@ function deserializeVariableDeclarator(pos) {
     let previousParent = parent;
     parent = pattern;
     let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
-    if (typeAnnotation !== null) {
+    if (typeAnnotation != null) {
       pattern.typeAnnotation = typeAnnotation;
       pattern.range[1] = pattern.end = typeAnnotation.end;
     }
@@ -1787,7 +1787,7 @@ function deserializeExpressionStatement(pos) {
       ((node$0 = Object.create(NodeProto)),
       (node$0.type = "ExpressionStatement"),
       (node$0.expression = null),
-      (node$0.directive = null),
+      (node$0.directive = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2270,9 +2270,9 @@ function deserializeCatchParameter(pos) {
     pattern = deserializeBindingPattern(pos + 16);
   {
     parent = pattern;
-    let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+    let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32) ?? void 0;
     pattern.typeAnnotation = typeAnnotation;
-    if (typeAnnotation !== null) {
+    if (typeAnnotation != null) {
       pattern.end = typeAnnotation.end;
       pattern.range[1] = typeAnnotation.end;
     }
@@ -2321,7 +2321,7 @@ function deserializeAssignmentPattern(pos) {
       (node$0.left = null),
       (node$0.right = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2344,7 +2344,7 @@ function deserializeObjectPattern(pos) {
       (node$0.decorators = []),
       (node$0.properties = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2352,7 +2352,7 @@ function deserializeObjectPattern(pos) {
       node$0)),
     properties = deserializeVecBindingProperty(pos + 16),
     rest = deserializeOptionBoxBindingRestElement(pos + 40);
-  rest !== null && properties.push(rest);
+  rest != null && properties.push(rest);
   node.properties = properties;
   parent = previousParent;
   return node;
@@ -2395,7 +2395,7 @@ function deserializeArrayPattern(pos) {
       (node$0.decorators = []),
       (node$0.elements = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
+      (node$0.typeAnnotation = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2403,7 +2403,7 @@ function deserializeArrayPattern(pos) {
       node$0)),
     elements = deserializeVecArrayPatternElement(pos + 16),
     rest = deserializeOptionBoxBindingRestElement(pos + 40);
-  rest !== null && elements.push(rest);
+  rest != null && elements.push(rest);
   node.elements = elements;
   parent = previousParent;
   return node;
@@ -2437,8 +2437,8 @@ function deserializeBindingRestElement(pos) {
       (node$0.decorators = []),
       (node$0.argument = null),
       (node$0.optional = false),
-      (node$0.typeAnnotation = null),
-      (node$0.value = null),
+      (node$0.typeAnnotation = void 0),
+      (node$0.value = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2474,13 +2474,13 @@ function deserializeFunction(pos) {
     params = deserializeBoxFormalParameters(pos + 64);
   {
     let thisParam = deserializeOptionBoxTSThisParameter(pos + 56);
-    thisParam !== null && params.unshift(thisParam);
+    thisParam != null && params.unshift(thisParam);
   }
   node.id = deserializeOptionBindingIdentifier(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48) ?? void 0;
   node.params = params;
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 72);
-  node.body = deserializeOptionBoxFunctionBody(pos + 80);
+  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 72) ?? void 0;
+  node.body = deserializeOptionBoxFunctionBody(pos + 80) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -2515,8 +2515,8 @@ function deserializeFormalParameters(pos) {
         (node$0.decorators = []),
         (node$0.argument = null),
         (node$0.optional = false),
-        (node$0.typeAnnotation = null),
-        (node$0.value = null),
+        (node$0.typeAnnotation = void 0),
+        (node$0.value = void 0),
         (node$0.start = start = deserializeI32(pos + 40)),
         (node$0.end = end = deserializeI32(pos + 44)),
         (node$0.range = [start, end]),
@@ -2525,8 +2525,8 @@ function deserializeFormalParameters(pos) {
     rest.argument = deserializeBindingPattern(pos + 56);
     rest.decorators = deserializeVecDecorator(pos + 16);
     rest.decorators.length !== 0 && (start = rest.decorators[0].start);
-    rest.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 72);
-    rest.typeAnnotation !== null && (end = rest.typeAnnotation.end);
+    rest.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 72) ?? void 0;
+    rest.typeAnnotation != null && (end = rest.typeAnnotation.end);
     rest.start = start;
     rest.end = end;
     rest.range = [start, end];
@@ -2546,7 +2546,7 @@ function deserializeFormalParameter(pos) {
     let accessibility = deserializeOptionTSAccessibility(pos + 13),
       readonly = deserializeBool(pos + 14),
       override = deserializeBool(pos + 15);
-    if (accessibility === null && !readonly && !override) {
+    if (accessibility == null && !readonly && !override) {
       let optional = deserializeBool(pos + 12);
       if (hasInitializer) {
         let start, end;
@@ -2557,7 +2557,7 @@ function deserializeFormalParameter(pos) {
           (node$0.left = null),
           (node$0.right = null),
           (node$0.optional = optional),
-          (node$0.typeAnnotation = null),
+          (node$0.typeAnnotation = void 0),
           (node$0.start = start = deserializeI32(pos)),
           (node$0.end = end = deserializeI32(pos + 4)),
           (node$0.range = [start, end]),
@@ -2568,9 +2568,9 @@ function deserializeFormalParameter(pos) {
         param.left.decorators = [];
         param.left.optional = false;
         parent = param.left;
-        let leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        let leftTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
         param.left.typeAnnotation = leftTypeAnnotation;
-        if (leftTypeAnnotation !== null) {
+        if (leftTypeAnnotation != null) {
           param.left.end = leftTypeAnnotation.end;
           param.left.range[1] = leftTypeAnnotation.end;
         }
@@ -2582,9 +2582,9 @@ function deserializeFormalParameter(pos) {
         parent = param;
         param.decorators = deserializeVecDecorator(pos + 16);
         param.optional = optional;
-        let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        let typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
         param.typeAnnotation = typeAnnotation;
-        if (typeAnnotation !== null) {
+        if (typeAnnotation != null) {
           param.end = typeAnnotation.end;
           param.range[1] = typeAnnotation.end;
         } else if (optional) {
@@ -2622,7 +2622,7 @@ function deserializeFormalParameter(pos) {
             (node$0.left = null),
             (node$0.right = null),
             (node$0.optional = false),
-            (node$0.typeAnnotation = null),
+            (node$0.typeAnnotation = void 0),
             (node$0.start = assignStart = pattern.start),
             (node$0.end = assignEnd = initializer.end),
             (node$0.range = [assignStart, assignEnd]),
@@ -2633,15 +2633,15 @@ function deserializeFormalParameter(pos) {
         pattern.decorators = [];
         pattern.optional = false;
         parent = pattern;
-        let patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        let patternTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
         pattern.typeAnnotation = patternTypeAnnotation;
-        if (patternTypeAnnotation !== null) {
+        if (patternTypeAnnotation != null) {
           pattern.end = patternTypeAnnotation.end;
           pattern.range[1] = patternTypeAnnotation.end;
         }
         parent = assignParam;
         assignParam.right = initializer;
-        initializer !== null && (initializer.parent = assignParam);
+        initializer != null && (initializer.parent = assignParam);
         param.parameter = assignParam;
       } else {
         param.parameter = deserializeBindingPattern(pos + 40);
@@ -2649,9 +2649,9 @@ function deserializeFormalParameter(pos) {
         let paramOptional = deserializeBool(pos + 12);
         param.parameter.optional = paramOptional;
         parent = param.parameter;
-        let paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+        let paramTypeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
         param.parameter.typeAnnotation = paramTypeAnnotation;
-        if (paramTypeAnnotation !== null) {
+        if (paramTypeAnnotation != null) {
           param.parameter.end = paramTypeAnnotation.end;
           param.parameter.range[1] = paramTypeAnnotation.end;
         } else if (paramOptional) {
@@ -2806,9 +2806,9 @@ function deserializeArrowFunctionExpression(pos) {
       (node$0.range = [start, end]),
       (node$0.parent = parent),
       node$0));
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16) ?? void 0;
   node.params = deserializeBoxFormalParameters(pos + 24);
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32) ?? void 0;
   node.body = deserializeArrowFunctionBody(pos + 40);
   parent = previousParent;
   return node;
@@ -2859,12 +2859,12 @@ function deserializeClass(pos) {
     superClass = deserializeOptionExpression(pos + 80);
   node.decorators = deserializeVecDecorator(pos + 16);
   node.id = deserializeOptionBindingIdentifier(pos + 40);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 72);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 72) ?? void 0;
   node.superClass = superClass;
   node.superTypeArguments =
     superClass === null
-      ? null
-      : deserializeOptionBoxTSTypeParameterInstantiation(pos + 80 + (pos + 16 - pos));
+      ? void 0
+      : (deserializeOptionBoxTSTypeParameterInstantiation(pos + 80 + (pos + 16 - pos)) ?? void 0);
   node.implements = deserializeVecTSClassImplements(pos + 104);
   node.body = deserializeBoxClassBody(pos + 128);
   parent = previousParent;
@@ -2934,7 +2934,7 @@ function deserializeMethodDefinition(pos) {
       (node$0.static = deserializeBool(pos + 14)),
       (node$0.override = deserializeBool(pos + 15)),
       (node$0.optional = deserializeBool(pos + 64)),
-      (node$0.accessibility = deserializeOptionTSAccessibility(pos + 65)),
+      (node$0.accessibility = deserializeOptionTSAccessibility(pos + 65) ?? void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2977,7 +2977,7 @@ function deserializePropertyDefinition(pos) {
       (node$0.optional = deserializeBool(pos + 80)),
       (node$0.definite = deserializeBool(pos + 81)),
       (node$0.readonly = deserializeBool(pos + 82)),
-      (node$0.accessibility = deserializeOptionTSAccessibility(pos + 83)),
+      (node$0.accessibility = deserializeOptionTSAccessibility(pos + 83) ?? void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -2985,7 +2985,7 @@ function deserializePropertyDefinition(pos) {
       node$0));
   node.decorators = deserializeVecDecorator(pos + 16);
   node.key = deserializePropertyKey(pos + 40);
-  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
   node.value = deserializeOptionExpression(pos + 64);
   parent = previousParent;
   return node;
@@ -3077,7 +3077,7 @@ function deserializeAccessorProperty(pos) {
       (node$0.static = deserializeBool(pos + 13)),
       (node$0.override = deserializeBool(pos + 14)),
       (node$0.definite = deserializeBool(pos + 15)),
-      (node$0.accessibility = deserializeOptionTSAccessibility(pos + 80)),
+      (node$0.accessibility = deserializeOptionTSAccessibility(pos + 80) ?? void 0),
       (node$0.declare = false),
       (node$0.optional = false),
       (node$0.readonly = false),
@@ -3088,7 +3088,7 @@ function deserializeAccessorProperty(pos) {
       node$0));
   node.decorators = deserializeVecDecorator(pos + 16);
   node.key = deserializePropertyKey(pos + 40);
-  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
   node.value = deserializeOptionExpression(pos + 64);
   parent = previousParent;
   return node;
@@ -3135,11 +3135,11 @@ function deserializeImportDeclaration(pos) {
       (node$0.parent = parent),
       node$0)),
     specifiers = deserializeOptionVecImportDeclarationSpecifier(pos + 16);
-  specifiers === null && (specifiers = []);
+  specifiers ??= [];
   let withClause = deserializeOptionBoxWithClause(pos + 88);
   node.specifiers = specifiers;
   node.source = deserializeStringLiteral(pos + 40);
-  node.attributes = withClause === null ? [] : withClause.attributes;
+  node.attributes = withClause == null ? [] : withClause.attributes;
   parent = previousParent;
   return node;
 }
@@ -3338,7 +3338,7 @@ function deserializeExportFromDeclaration(pos) {
     withClause = deserializeOptionBoxWithClause(pos + 88);
   node.specifiers = deserializeVecExportSpecifier(pos + 16);
   node.source = deserializeStringLiteral(pos + 40);
-  node.attributes = withClause === null ? [] : withClause.attributes;
+  node.attributes = withClause == null ? [] : withClause.attributes;
   parent = previousParent;
   return node;
 }
@@ -3383,7 +3383,7 @@ function deserializeExportAllDeclaration(pos) {
     withClause = deserializeOptionBoxWithClause(pos + 120);
   node.exported = deserializeOptionModuleExportName(pos + 16);
   node.source = deserializeStringLiteral(pos + 72);
-  node.attributes = withClause === null ? [] : withClause.attributes;
+  node.attributes = withClause == null ? [] : withClause.attributes;
   parent = previousParent;
   return node;
 }
@@ -3715,7 +3715,7 @@ function deserializeJSXElement(pos) {
       node$0)),
     closingElement = deserializeOptionBoxJSXClosingElement(pos + 48),
     openingElement = deserializeBoxJSXOpeningElement(pos + 16);
-  closingElement === null && (openingElement.selfClosing = true);
+  closingElement ?? (openingElement.selfClosing = true);
   node.openingElement = openingElement;
   node.children = deserializeVecJSXChild(pos + 24);
   node.closingElement = closingElement;
@@ -4286,7 +4286,7 @@ function deserializeTSEnumMember(pos) {
       (node$0.parent = parent),
       node$0));
   node.id = deserializeTSEnumMemberName(pos + 16);
-  node.initializer = deserializeOptionExpression(pos + 32);
+  node.initializer = deserializeOptionExpression(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -4947,7 +4947,7 @@ function deserializeTSTypeReference(pos) {
       (node$0.parent = parent),
       node$0));
   node.typeName = deserializeTSTypeName(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5025,8 +5025,8 @@ function deserializeTSTypeParameter(pos) {
       (node$0.parent = parent),
       node$0));
   node.name = deserializeBindingIdentifier(pos + 16);
-  node.constraint = deserializeOptionTSType(pos + 48);
-  node.default = deserializeOptionTSType(pos + 64);
+  node.constraint = deserializeOptionTSType(pos + 48) ?? void 0;
+  node.default = deserializeOptionTSType(pos + 64) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5068,7 +5068,7 @@ function deserializeTSTypeAliasDeclaration(pos) {
       (node$0.parent = parent),
       node$0));
   node.id = deserializeBindingIdentifier(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48) ?? void 0;
   node.typeAnnotation = deserializeTSType(pos + 56);
   parent = previousParent;
   return node;
@@ -5144,7 +5144,7 @@ function deserializeTSClassImplements(pos) {
     }
   }
   node.expression = expression;
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5168,7 +5168,7 @@ function deserializeTSInterfaceDeclaration(pos) {
       (node$0.parent = parent),
       node$0));
   node.id = deserializeBindingIdentifier(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 48) ?? void 0;
   node.extends = deserializeVecTSInterfaceHeritage(pos + 56);
   node.body = deserializeBoxTSInterfaceBody(pos + 80);
   parent = previousParent;
@@ -5207,7 +5207,7 @@ function deserializeTSPropertySignature(pos) {
       (node$0.readonly = deserializeBool(pos + 13)),
       (node$0.key = null),
       (node$0.typeAnnotation = null),
-      (node$0.accessibility = null),
+      (node$0.accessibility = void 0),
       (node$0.static = false),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
@@ -5215,7 +5215,7 @@ function deserializeTSPropertySignature(pos) {
       (node$0.parent = parent),
       node$0));
   node.key = deserializePropertyKey(pos + 16);
-  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+  node.typeAnnotation = deserializeOptionBoxTSTypeAnnotation(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5249,7 +5249,7 @@ function deserializeTSIndexSignature(pos) {
       (node$0.typeAnnotation = null),
       (node$0.readonly = deserializeBool(pos + 12)),
       (node$0.static = deserializeBool(pos + 13)),
-      (node$0.accessibility = null),
+      (node$0.accessibility = void 0),
       (node$0.start = start = deserializeI32(pos)),
       (node$0.end = end = deserializeI32(pos + 4)),
       (node$0.range = [start, end]),
@@ -5279,10 +5279,10 @@ function deserializeTSCallSignatureDeclaration(pos) {
       node$0)),
     params = deserializeBoxFormalParameters(pos + 32),
     thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
-  thisParam !== null && params.unshift(thisParam);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+  thisParam != null && params.unshift(thisParam);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16) ?? void 0;
   node.params = params;
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 40);
+  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 40) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5315,7 +5315,7 @@ function deserializeTSMethodSignature(pos) {
       (node$0.typeParameters = null),
       (node$0.params = null),
       (node$0.returnType = null),
-      (node$0.accessibility = null),
+      (node$0.accessibility = void 0),
       (node$0.readonly = false),
       (node$0.static = false),
       (node$0.start = start = deserializeI32(pos)),
@@ -5325,11 +5325,11 @@ function deserializeTSMethodSignature(pos) {
       node$0)),
     params = deserializeBoxFormalParameters(pos + 48),
     thisParam = deserializeOptionBoxTSThisParameter(pos + 40);
-  thisParam !== null && params.unshift(thisParam);
+  thisParam != null && params.unshift(thisParam);
   node.key = deserializePropertyKey(pos + 16);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 32);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 32) ?? void 0;
   node.params = params;
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 56);
+  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 56) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5350,9 +5350,9 @@ function deserializeTSConstructSignatureDeclaration(pos) {
       (node$0.range = [start, end]),
       (node$0.parent = parent),
       node$0));
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16) ?? void 0;
   node.params = deserializeBoxFormalParameters(pos + 24);
-  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32);
+  node.returnType = deserializeOptionBoxTSTypeAnnotation(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5436,7 +5436,7 @@ function deserializeTSInterfaceHeritage(pos) {
     }
   }
   node.expression = expression;
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5485,7 +5485,7 @@ function deserializeTSExternalModuleDeclaration(pos) {
       ((node$0 = Object.create(NodeProto)),
       (node$0.type = "TSModuleDeclaration"),
       (node$0.id = null),
-      body !== null && (node$0.body = body),
+      body != null && (node$0.body = body),
       (node$0.kind = "module"),
       (node$0.declare = declare),
       (node$0.global = false),
@@ -5495,7 +5495,7 @@ function deserializeTSExternalModuleDeclaration(pos) {
       (node$0.parent = parent),
       node$0));
   node.id = deserializeStringLiteral(pos + 16);
-  body !== null && (body.parent = node);
+  body != null && (body.parent = node);
   parent = previousParent;
   return node;
 }
@@ -5625,7 +5625,7 @@ function deserializeTSGlobalDeclaration(pos) {
     (node$0.decorators = []),
     (node$0.name = "global"),
     (node$0.optional = false),
-    (node$0.typeAnnotation = null),
+    (node$0.typeAnnotation = void 0),
     (node$0.start = keywordStart = deserializeI32(pos + 16)),
     (node$0.end = keywordEnd = deserializeI32(pos + 20)),
     (node$0.range = [keywordStart, keywordEnd]),
@@ -5711,7 +5711,7 @@ function deserializeTSTypeQuery(pos) {
       (node$0.parent = parent),
       node$0));
   node.exprName = deserializeTSTypeQueryExprName(pos + 16);
-  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32);
+  node.typeArguments = deserializeOptionBoxTSTypeParameterInstantiation(pos + 32) ?? void 0;
   parent = previousParent;
   return node;
 }
@@ -5806,8 +5806,8 @@ function deserializeTSFunctionType(pos) {
       node$0)),
     params = deserializeBoxFormalParameters(pos + 32),
     thisParam = deserializeOptionBoxTSThisParameter(pos + 24);
-  thisParam !== null && params.unshift(thisParam);
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+  thisParam != null && params.unshift(thisParam);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16) ?? void 0;
   node.params = params;
   node.returnType = deserializeBoxTSTypeAnnotation(pos + 40);
   parent = previousParent;
@@ -5831,7 +5831,7 @@ function deserializeTSConstructorType(pos) {
       (node$0.range = [start, end]),
       (node$0.parent = parent),
       node$0));
-  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16);
+  node.typeParameters = deserializeOptionBoxTSTypeParameterDeclaration(pos + 16) ?? void 0;
   node.params = deserializeBoxFormalParameters(pos + 24);
   node.returnType = deserializeBoxTSTypeAnnotation(pos + 32);
   parent = previousParent;
@@ -5858,7 +5858,7 @@ function deserializeTSMappedType(pos) {
       (node$0.parent = parent),
       node$0)),
     optional = deserializeOptionTSMappedTypeModifierOperator(pos + 96);
-  optional === null && (optional = false);
+  optional ??= false;
   node.key = deserializeBindingIdentifier(pos + 16);
   node.constraint = deserializeTSType(pos + 48);
   node.nameType = deserializeOptionTSType(pos + 64);

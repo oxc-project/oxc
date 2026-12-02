@@ -449,7 +449,7 @@ function traverse(node: ESTreeNode): ESTreeNode {
       // TODO: Binary search would be faster, especially for arrays of statements, which can be large
       for (let arrIndex = 0, arrLen = child.length; arrIndex < arrLen; arrIndex++) {
         const entry = child[arrIndex];
-        if (entry !== null) {
+        if (entry != null) {
           // Array entries are in source order, so if this node is after the index,
           // all remaining nodes in the array are after the index too. So we can skip checking the rest of them.
           // We cannot skip all the rest of the outer loop, because in `TemplateLiteral`,
@@ -460,7 +460,7 @@ function traverse(node: ESTreeNode): ESTreeNode {
           if (entry.end > index) return traverse(entry);
         }
       }
-    } else if (child !== null) {
+    } else if (child != null) {
       // Node properties are in source order, so if this node is after the index,
       // all other properties are too. So we can skip checking the rest of them.
       if (child.start > index) break;

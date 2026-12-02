@@ -142,6 +142,7 @@ pub struct TSEnumMember<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub id: TSEnumMemberName<'a>,
+    #[estree(undefined_when_none)]
     pub initializer: Option<Expression<'a>>,
 }
 
@@ -798,6 +799,7 @@ pub struct TSTypeReference<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub type_name: TSTypeName<'a>,
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
@@ -874,8 +876,10 @@ pub struct TSTypeParameter<'a> {
     /// The name of the parameter, e.g. `T` in `type Foo<T> = ...`.
     pub name: BindingIdentifier<'a>,
     /// Constrains what types can be passed to the type parameter.
+    #[estree(undefined_when_none)]
     pub constraint: Option<TSType<'a>>,
     /// Default value of the type parameter if no type is provided when using the type.
+    #[estree(undefined_when_none)]
     pub default: Option<TSType<'a>>,
     /// Was an `in` modifier keyword present?
     pub r#in: bool,
@@ -914,6 +918,7 @@ pub struct TSTypeAliasDeclaration<'a> {
     /// Type alias's identifier, e.g. `Foo` in `type Foo = number`.
     pub id: BindingIdentifier<'a>,
     #[scope(enter_before)]
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     pub type_annotation: TSType<'a>,
     pub declare: bool,
@@ -949,6 +954,7 @@ pub struct TSClassImplements<'a> {
     pub span: Span,
     #[estree(via = TSClassImplementsExpression)]
     pub expression: TSTypeName<'a>,
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
@@ -979,6 +985,7 @@ pub struct TSInterfaceDeclaration<'a> {
     pub id: BindingIdentifier<'a>,
     /// Type parameters that get bound to the interface.
     #[scope(enter_before)]
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// Other interfaces/types this interface extends.
     pub extends: Vec<'a, TSInterfaceHeritage<'a>>,
@@ -1019,7 +1026,7 @@ pub struct TSInterfaceBody<'a> {
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
 #[estree(
-    add_fields(computed = PropertyKeyComputed, accessibility = Null, r#static = False),
+    add_fields(computed = PropertyKeyComputed, accessibility = TsUndefined, r#static = False),
     field_order(computed, optional, readonly, key, type_annotation, accessibility, r#static, span),
 )]
 pub struct TSPropertySignature<'a> {
@@ -1028,6 +1035,7 @@ pub struct TSPropertySignature<'a> {
     pub optional: bool,
     pub readonly: bool,
     pub key: PropertyKey<'a>,
+    #[estree(undefined_when_none)]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
 }
 
@@ -1058,7 +1066,7 @@ pub enum TSSignature<'a> {
 #[derive(Debug)]
 #[generate_derive(CloneIn, Dummy, ReplaceWith, TakeIn)]
 #[generate_derive(ContentEq, ESTree, GetNodeId, GetSpan, GetSpanMut, UnstableAddress)]
-#[estree(add_fields(accessibility = Null))]
+#[estree(add_fields(accessibility = TsUndefined))]
 pub struct TSIndexSignature<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
@@ -1077,11 +1085,13 @@ pub struct TSIndexSignature<'a> {
 pub struct TSCallSignatureDeclaration<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     #[estree(skip)]
     pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
     #[estree(via = TSCallSignatureDeclarationParams)]
     pub params: Box<'a, FormalParameters<'a>>,
+    #[estree(undefined_when_none)]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
@@ -1114,7 +1124,7 @@ pub enum TSMethodSignatureKind {
 #[estree(
     add_fields(
         computed = PropertyKeyComputed,
-        accessibility = Null,
+        accessibility = TsUndefined,
         readonly = False,
         r#static = False,
     ),
@@ -1130,11 +1140,13 @@ pub struct TSMethodSignature<'a> {
     pub optional: bool,
     pub kind: TSMethodSignatureKind,
     #[scope(enter_before)]
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     #[estree(skip)]
     pub this_param: Option<Box<'a, TSThisParameter<'a>>>,
     #[estree(via = TSMethodSignatureParams)]
     pub params: Box<'a, FormalParameters<'a>>,
+    #[estree(undefined_when_none)]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
@@ -1148,8 +1160,10 @@ pub struct TSMethodSignature<'a> {
 pub struct TSConstructSignatureDeclaration<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     pub params: Box<'a, FormalParameters<'a>>,
+    #[estree(undefined_when_none)]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
 }
@@ -1179,6 +1193,7 @@ pub struct TSInterfaceHeritage<'a> {
     pub span: Span,
     #[estree(rename = "expression", via = TSInterfaceHeritageExpression)]
     pub type_name: TSTypeName<'a>,
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
@@ -1426,6 +1441,7 @@ pub struct TSTypeQuery<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub expr_name: TSTypeQueryExprName<'a>,
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
 }
 
@@ -1523,6 +1539,7 @@ pub struct TSFunctionType<'a> {
     /// type T = <U>(x: U) => U;
     /// //        ^
     /// ```
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// `this` parameter
     ///
@@ -1554,6 +1571,7 @@ pub struct TSConstructorType<'a> {
     pub node_id: Cell<NodeId>,
     pub span: Span,
     pub r#abstract: bool,
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     pub params: Box<'a, FormalParameters<'a>>,
     pub return_type: Box<'a, TSTypeAnnotation<'a>>,

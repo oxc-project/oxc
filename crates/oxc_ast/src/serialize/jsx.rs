@@ -14,7 +14,7 @@ use crate::ast::*;
     ts_type = "JSXOpeningElement",
     raw_deser = "
         const openingElement = DESER[Box<JSXOpeningElement>](POS_OFFSET.opening_element);
-        if (THIS.closingElement === null) openingElement.selfClosing = true;
+        if (THIS.closingElement == null) openingElement.selfClosing = true;
         openingElement
     "
 )]

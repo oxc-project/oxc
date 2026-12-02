@@ -109,7 +109,7 @@ function fixES3Ast(): void {
 
 function fixES3NodesArray(nodes: any[]): void {
   for (const node of nodes) {
-    if (node !== null) fixES3Node(node);
+    if (node != null) fixES3Node(node);
   }
 }
 
@@ -122,7 +122,7 @@ function fixES3Node(node: any): void {
     const child = node[key];
     if (Array.isArray(child)) {
       fixES3NodesArray(child);
-    } else if (typeof child === "object" && child !== null) {
+    } else if (typeof child === "object" && child != null) {
       fixES3Node(child);
     }
   }
