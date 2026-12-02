@@ -60,6 +60,11 @@ pub fn write_quoted(
     } else {
         (f.options().single_quote.as_str(), false)
     };
+    // Same quote, so nothing is re-encoded: printed as written, the scalar is one slice of the source
+    if quote == source_quote && content_prints_as_written(multiline, f) {
+        write!(f, text(source.text_for(&span)));
+        return;
+    }
     let content = if !reencode {
         raw
     } else if kind == FlowScalarKind::QuoteDouble {
@@ -85,16 +90,14 @@ pub fn write_flow_scalar_content<'a>(
     multiline: bool,
     f: &mut YamlFormatter<'_, 'a>,
 ) {
-    let prose_wrap = f.options().prose_wrap;
-    // Fast path:
-    // a single-line scalar under `preserve` (the default) prints verbatim,
-    // skip the line-contents machinery and its allocations.
-    if prose_wrap == ProseWrap::Preserve && !multiline {
+    // Fast path: skip the line-contents machinery and its allocations
+    if content_prints_as_written(multiline, f) {
         if !content.is_empty() {
             write!(f, text(content));
         }
         return;
     }
+    let prose_wrap = f.options().prose_wrap;
     // Words fold to the arena lifetime:
     // borrowed words already slice the arena-backed source, only owned (merged) words need an arena copy.
     let line_groups: Vec<Vec<&'a str>> = flow_scalar_line_contents(kind, content, prose_wrap)
@@ -153,6 +156,12 @@ pub fn write_flow_scalar_content<'a>(
             write!(f, exact_line_breaks(separators));
         }
     }
+}
+
+/// Whether [write_flow_scalar_content] prints the content as written:
+/// a single-line scalar under `preserve` (the default).
+pub fn content_prints_as_written(multiline: bool, f: &YamlFormatter<'_, '_>) -> bool {
+    f.options().prose_wrap == ProseWrap::Preserve && !multiline
 }
 
 /// Prettier's `getFlowScalarLineContents`:
