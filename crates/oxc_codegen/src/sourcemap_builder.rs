@@ -112,12 +112,14 @@ impl<'a> SourcemapBuilder<'a> {
             file: None,
             names: self.names.into_iter().map(Cow::Borrowed).collect(),
             source_root: None,
-            sources: vec![Cow::Owned(self.source_name)],
+            sources: vec![Some(Cow::Owned(self.source_name))],
             source_contents: vec![Some(Cow::Borrowed(self.original_source))],
             tokens: self.tokens.into_boxed_slice(),
             token_chunks: None,
             ignore_list: None,
             debug_id: None,
+            scopes: None,
+            ranges: None,
         })
     }
 
@@ -154,6 +156,27 @@ impl<'a> SourcemapBuilder<'a> {
             self.original_source.len()
         );
         self.original_source.get(span.start as usize..span.end as usize)
+    }
+
+    /// End the preceding source range before emitting generated code.
+    pub fn add_unmapped_source_mapping(&mut self, output: &[u8]) {
+        if self.last_position.is_none() {
+            return;
+        }
+        self.update_generated_line_and_column(output);
+        let token =
+            oxc_sourcemap::Token::new(self.generated_line, self.generated_column, 0, 0, None, None);
+        match self.tokens.last_mut() {
+            Some(last)
+                if last.get_dst_line() == self.generated_line
+                    && last.get_dst_col() == self.generated_column =>
+            {
+                *last = token;
+            }
+            _ => self.tokens.push(token),
+        }
+        self.last_position = None;
+        self.last_token_has_name = false;
     }
 
     pub fn add_source_mapping(&mut self, output: &[u8], position: u32, name: Option<&'a str>) {

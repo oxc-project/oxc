@@ -5,7 +5,7 @@ use std::{
     hash::{BuildHasherDefault, Hash, Hasher},
     mem::take,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, atomic::Ordering, mpsc},
+    sync::{Arc, atomic::Ordering, mpsc},
 };
 
 use indexmap::IndexSet;
@@ -27,9 +27,8 @@ use oxc_span::{SourceType, VALID_EXTENSIONS};
 use oxc_str::CompactStr;
 
 use crate::{
-    Fixer, Linter, Message, PossibleFixes, RuleTimingStore,
+    DirectivesStore, Fixer, Linter, Message, PossibleFixes, RuleTimingStore,
     context::{ContextSubHost, ContextSubHostOptions},
-    disable_directives::DisableDirectives,
     loader::{JavaScriptSource, LINT_PARTIAL_LOADER_EXTENSIONS, PartialLoader},
     module_graph_scc::{ImportGraphGroup, ImportGraphRun, cyclic_components},
     module_record::ModuleRecord,
@@ -98,7 +97,7 @@ pub struct Runtime {
     /// `modules_by_path` must own `ModuleRecord` with `Arc`, all other references must use `Weak<ModuleRecord>`.
     modules_by_path: ModulesByPath,
     /// Collected disable directives from linted files
-    disable_directives_map: Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
+    pub(super) directives_store: DirectivesStore,
 }
 
 /// Resolved module requests of each section of a module.
@@ -506,7 +505,7 @@ impl Runtime {
                 .hasher(BuildHasherDefault::default())
                 .resize_mode(papaya::ResizeMode::Blocking)
                 .build(),
-            disable_directives_map: Arc::new(Mutex::new(FxHashMap::default())),
+            directives_store: DirectivesStore::new(),
         }
     }
 
@@ -519,13 +518,6 @@ impl Runtime {
         let pool = None;
 
         pool
-    }
-
-    pub fn set_disable_directives_map(
-        &mut self,
-        map: Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
-    ) {
-        self.disable_directives_map = map;
     }
 
     fn get_resolver(tsconfig_path: Option<PathBuf>) -> Resolver {
@@ -972,10 +964,7 @@ impl Runtime {
                             if me.linter.options().fix.is_some() {
                                 disable_directives.record_source(dep.source_text);
                             }
-                            me.disable_directives_map
-                                .lock()
-                                .expect("disable_directives_map mutex poisoned")
-                                .insert(path.to_path_buf(), disable_directives);
+                            me.directives_store.insert(path.to_path_buf(), disable_directives);
                         }
 
                         if me.linter.options().fix.is_some() {
@@ -1112,10 +1101,7 @@ impl Runtime {
                                 );
 
                             if let Some(disable_directives) = disable_directives {
-                                me.disable_directives_map
-                                    .lock()
-                                    .expect("disable_directives_map mutex poisoned")
-                                    .insert(path.to_path_buf(), disable_directives);
+                                me.directives_store.insert(path.to_path_buf(), disable_directives);
                             }
 
                             messages.lock().unwrap().extend(section_messages);
@@ -1366,7 +1352,7 @@ impl Runtime {
         mut out_sections: Option<&mut SectionContents<'a>>,
     ) -> SmallVec<[Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1]> {
         let section_sources = PartialLoader::parse(ext, source_text)
-            .unwrap_or_else(|| vec![JavaScriptSource::partial(source_text, source_type, 0)]);
+            .unwrap_or_else(|| vec![JavaScriptSource::new(source_text, source_type)]);
 
         let mut section_module_records = SmallVec::<
             [Result<ResolvedModuleRecord, Vec<OxcDiagnostic>>; 1],

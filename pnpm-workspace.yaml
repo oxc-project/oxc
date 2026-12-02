@@ -2,12 +2,12 @@ packages:
   - apps/*
   - napi/*
   - packages/*
-  - wasm/*
   - npm/*
   - tasks/codegen_conformance
   - tasks/e2e
   - tasks/transform_conformance
   - tasks/compat_data
+  - tasks/sprout
 
 catalog:
   "@emnapi/core": 2.0.0-alpha.6
@@ -31,9 +31,12 @@ overrides:
   rolldown: "catalog:"
   emnapi: "catalog:"
 
+packageExtensions:
+  fbt@1.0.2:
+    dependencies:
+      object-assign: ^4.1.1
+
 allowBuilds:
-  "@vscode/vsce-sign@2.0.8": true
-  esbuild@0.27.7: true
   esbuild@0.28.2: true
   "@nestjs/core@11.1.9": false
 
@@ -59,3 +62,8 @@ minimumReleaseAgeExclude:
   - vite
   - vite-plus
   - vitest
+  - prettier@3.10.1
+
+patchedDependencies:
+  # Babel 8 removed the internal traversal context scope used by FBT 1.0.0.
+  babel-plugin-fbt@1.0.0: patches/babel-plugin-fbt@1.0.0.patch

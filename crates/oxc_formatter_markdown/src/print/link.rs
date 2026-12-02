@@ -157,7 +157,10 @@ pub fn write_definition<'a>(definition: &'a Definition<'a>, f: &mut MarkdownForm
                 indent(&format_with(|f| {
                     write!(f, [line_or_space, text(url)]);
                     if let Some(title) = title {
-                        // A multi-line title prints as is; its newlines do not break the group
+                        // A multi-line title prints as is; its newlines do not break the group.
+                        // NOTE: Prettier measures it by its lines' widths summed, the core up to its first line break
+                        // (DIVERGENCES.md#definition-multiline-title-width). Summing them from column 0 into the group's `should_expand`
+                        // would match a top-level definition, as `oxc_formatter_htmlish`'s block parameters do
                         write!(f, [line_or_space, text(title).without_expand_parent()]);
                     }
                 }))
@@ -193,7 +196,7 @@ fn print_label<'a>(pieces: &[Segment], f: &MarkdownFormatter<'_, 'a>) -> &'a str
     out.into_str()
 }
 
-/// The destination as Prettier `main` prints it (prettier/prettier#19482, #19849, #19891):
+/// The destination as Prettier prints it (prettier/prettier#19482, #19849, #19891):
 ///
 /// - `\` followed by ASCII punctuation, or last, is doubled (it would start an escape)
 /// - `&` that would start a character reference becomes `\&`

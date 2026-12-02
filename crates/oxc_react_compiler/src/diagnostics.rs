@@ -874,6 +874,47 @@ where
 }
 
 #[cold]
+pub fn todo_build_hir_lower_expression_handle_big_int_literal_expressions<L, T>(
+    labels: T,
+) -> OxcDiagnostic
+where
+    L: Into<oxc_diagnostics::LabeledSpan>,
+    T: IntoIterator<Item = L>,
+{
+    diagnostic(ErrorCategory::Todo, "(BuildHIR::lowerExpression) Handle BigIntLiteral expressions")
+        .with_labels(labels)
+}
+
+#[cold]
+pub fn todo_build_hir_lower_expression_handle_tagged_template_with_interpolations<L, T>(
+    labels: T,
+) -> OxcDiagnostic
+where
+    L: Into<oxc_diagnostics::LabeledSpan>,
+    T: IntoIterator<Item = L>,
+{
+    diagnostic(
+        ErrorCategory::Todo,
+        "(BuildHIR::lowerExpression) Handle tagged template with interpolations",
+    )
+    .with_labels(labels)
+}
+
+#[cold]
+pub fn todo_build_hir_lower_expression_handle_tagged_template_where_cooked_value_different_from_raw_value<
+    L,
+    T,
+>(
+    labels: T,
+) -> OxcDiagnostic
+where
+    L: Into<oxc_diagnostics::LabeledSpan>,
+    T: IntoIterator<Item = L>,
+{
+    diagnostic(ErrorCategory::Todo, "(BuildHIR::lowerExpression) Handle tagged template where cooked value is different from raw value").with_labels(labels)
+}
+
+#[cold]
 pub fn todo_build_hir_lower_expression_handle_yield_expression_expressions<L, T>(
     labels: T,
 ) -> OxcDiagnostic
@@ -2541,9 +2582,18 @@ pub fn immutable_value(
     variable: &str,
     mutation_span: Option<Span>,
     declaration_span: Option<Span>,
+    is_assigning_current_property: bool,
 ) -> OxcDiagnostic {
+    let help = if is_assigning_current_property {
+        format!(
+            "{}\n\nHint: If this value is a Ref (value returned by `useRef()`), rename the variable to end in \"Ref\".",
+            reason.as_ref()
+        )
+    } else {
+        reason.as_ref().to_string()
+    };
     let mut diagnostic = diagnostic(ErrorCategory::Immutability, "This value cannot be modified")
-        .with_help(reason.as_ref().to_string())
+        .with_help(help)
         .with_labels(
             mutation_span.map(|span| span.primary_label(format!("{variable} cannot be modified"))),
         );

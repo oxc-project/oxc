@@ -53,6 +53,7 @@ pub struct ContextSubHost<'a> {
 }
 
 impl<'a> ContextSubHost<'a> {
+    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
     pub(crate) fn source_text_offset(&self) -> u32 {
         self.source_text_offset
     }
@@ -90,17 +91,6 @@ impl<'a> ContextSubHost<'a> {
     #[inline]
     pub fn semantic(&self) -> &Semantic<'a> {
         &self.semantic
-    }
-
-    /// Shared reference to the [`ModuleRecord`]
-    #[inline]
-    pub fn module_record(&self) -> &ModuleRecord {
-        &self.module_record
-    }
-
-    /// Shared reference to the [`DisableDirectives`]
-    pub fn disable_directives(&self) -> &DisableDirectives {
-        &self.disable_directives
     }
 
     /// Shared reference to the [`FrameworkOptions`]
