@@ -1,6 +1,6 @@
 use std::panic::Location;
 
-use crate::simd::{Vec128, Vec256};
+use crate::simd::{CpuSimd, Vec128, Vec256};
 
 use crate::{cpu_multiversion, cpu_version};
 
@@ -845,6 +845,79 @@ fn cpu_version_fns() {
     assert_eq!(double_dyn(21, cpu), 42);
     assert_eq!(nth_mapped::<_, _, 1>([1, 2], |byte| byte + 1), 3);
     assert_eq!(Counter(100).plus_generic(1), 101);
+}
+
+#[cpu_multiversion]
+fn simd_add(x: u32, y: u32, _cpu: impl CpuSimd) -> u32 {
+    x + y
+}
+
+#[cpu_multiversion]
+#[expect(clippy::inline_always, reason = "tests an `#[inline(always)]` function")]
+#[inline(always)]
+fn simd_double(x: u32, cpu: impl CpuSimd) -> u32 {
+    simd_add(x, x, cpu)
+}
+
+#[cpu_multiversion]
+const fn simd_triple(x: u32, _cpu: impl CpuSimd) -> u32 {
+    x * 3
+}
+
+#[cpu_multiversion]
+fn splat_is_zero(n: u8, cpu: impl CpuSimd) -> bool {
+    Vec128::splat(n, cpu).is_zero()
+}
+
+/// Functions with both a `CpuSimd` and a `Cpu` bound, in both orders. Both are SIMD-only.
+mod both_bounds {
+    #![expect(
+        clippy::implied_bounds_in_impls,
+        reason = "tests `CpuSimd` and `Cpu` bounds together"
+    )]
+
+    use super::{Cpu, CpuSimd, cpu_multiversion};
+
+    #[cpu_multiversion]
+    pub fn simd_and_cpu(x: u32, _cpu: impl CpuSimd + Cpu) -> u32 {
+        x + 1
+    }
+
+    #[cpu_multiversion]
+    pub const fn cpu_and_simd(x: u32, _cpu: impl Cpu + CpuSimd) -> u32 {
+        x + 2
+    }
+}
+
+impl Counter {
+    #[cpu_multiversion]
+    fn simd_plus(&self, x: u32, _cpu: impl CpuSimd) -> u32 {
+        self.0 + x
+    }
+}
+
+/// Functions which take `cpu: impl CpuSimd` have no generic version,
+/// so they only run where the CPU supports a SIMD feature set.
+#[test]
+fn cpu_simd_fns() {
+    #[cpu_multiversion]
+    fn check(cpu: impl CpuSimd) {
+        assert_eq!(simd_add(1, 2, cpu), 3);
+        assert_eq!(simd_double(21, cpu), 42);
+        assert_eq!(simd_triple(5, cpu), 15);
+        assert!(splat_is_zero(0, cpu));
+        assert!(!splat_is_zero(1, cpu));
+        assert_eq!(Counter(100).simd_plus(1, cpu), 101);
+        assert_eq!(both_bounds::simd_and_cpu(1, cpu), 2);
+        assert_eq!(both_bounds::cpu_and_simd(1, cpu), 3);
+    }
+
+    match DynCpu::detect() {
+        DynCpu::Avx2(cpu) => check(cpu),
+        DynCpu::Neon(cpu) => check(cpu),
+        DynCpu::Simd128(cpu) => check(cpu),
+        DynCpu::Generic(_) => {}
+    }
 }
 
 /// Check [`DynCpu::detect`] returns [`Avx2`] only if the CPU supports AVX2, BMI2 and POPCNT.
