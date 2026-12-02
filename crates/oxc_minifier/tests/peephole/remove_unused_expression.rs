@@ -3,8 +3,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsUnused, TreeShakeOptions, default_options, test, test_options,
-    test_options_source_type, test_same, test_same_options, test_same_options_source_type,
-    test_same_smallest, test_smallest,
+    test_options_source_type, test_options_with_and_without_parens, test_same, test_same_options,
+    test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
 #[test]
@@ -780,6 +780,40 @@ fn treeshake_options_annotations_false() {
     };
     test_options("function test() {} /* @__PURE__ */ test()", "function test() {}", &options);
     test_options("function test() {} /* @__PURE__ */ new test()", "function test() {}", &options);
+}
+
+/// A pure annotation before `(` applies when the parentheses contain nothing but a call.
+/// <https://github.com/oxc-project/oxc/issues/30331>
+#[test]
+fn pure_comment_before_parentheses() {
+    let options = CompressOptions {
+        treeshake: TreeShakeOptions {
+            property_read_side_effects: PropertyReadSideEffects::None,
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    for source in [
+        "/*#__PURE__*/ (a());",
+        "/*#__PURE__*/ ((a()));",
+        "/*#__PURE__*/ (a?.());",
+        "/*#__PURE__*/ (a?.b());",
+        "/*#__PURE__*/ (a()).b;",
+        // Unparenthesized, the annotation still applies to the innermost call, as in Rollup.
+        "/*#__PURE__*/ a().b;",
+    ] {
+        let source = format!("function a() {{ console.log('a'); return {{ b: 1 }} }} {source}");
+        test_options_with_and_without_parens(&source, "", &options);
+    }
+    // Otherwise the annotation is ignored, and codegen no longer prints it.
+    for (source, expected) in [
+        ("/*#__PURE__*/ (a().b);", "a().b;"),
+        ("/*#__PURE__*/ (a().b).c;", "a().b.c;"),
+        ("/*#__PURE__*/ ((a().b));", "a().b;"),
+        ("/*#__PURE__*/ (a?.().b);", "a?.().b;"),
+    ] {
+        test_options_with_and_without_parens(source, expected, &options);
+    }
 }
 
 #[test]

@@ -103,6 +103,24 @@ pub(crate) fn test_same_options(source_text: &str, options: &CompressOptions) {
     test_options(source_text, source_text, options);
 }
 
+/// Like [`test_options`], and again with `preserve_parens: false`, which Rolldown uses.
+#[track_caller]
+pub(crate) fn test_options_with_and_without_parens(
+    source_text: &str,
+    expected: &str,
+    options: &CompressOptions,
+) {
+    test_options(source_text, expected, options);
+    let source_type = SourceType::mjs();
+    let first =
+        run_with_parse_options(source_text, source_type, Some(options.clone()), false, false).0;
+    let expected = run(expected, source_type, None);
+    assert_eq!(
+        first, expected,
+        "\nwithout parens for source\n{source_text}\nexpect\n{expected}\ngot\n{first}"
+    );
+}
+
 #[track_caller]
 pub(crate) fn test_smallest(source_text: &str, expected: &str) {
     test_options(source_text, expected, &CompressOptions::smallest());
@@ -152,7 +170,7 @@ fn run_with_iterations(
     source_type: SourceType,
     options: Option<CompressOptions>,
 ) -> (String, u8) {
-    run_with_binding_spans(source_text, source_type, options, false)
+    run_with_parse_options(source_text, source_type, options, false, true)
 }
 
 /// Like [`test_smallest`], with every binding given the synthesized `SPAN`, so
@@ -161,20 +179,22 @@ fn run_with_iterations(
 #[track_caller]
 pub(crate) fn test_unspanned_bindings(source_text: &str, expected: &str) {
     let options = CompressOptions::smallest();
-    let output = run_with_binding_spans(source_text, SourceType::mjs(), Some(options), true).0;
+    let output =
+        run_with_parse_options(source_text, SourceType::mjs(), Some(options), true, true).0;
     assert_eq!(output, run(expected, SourceType::mjs(), None), "for source\n{source_text}");
 }
 
-fn run_with_binding_spans(
+fn run_with_parse_options(
     source_text: &str,
     source_type: SourceType,
     options: Option<CompressOptions>,
     unspanned: bool,
+    preserve_parens: bool,
 ) -> (String, u8) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, source_type)
-        .with_options(ParseOptions { allow_return_outside_function: true, ..Default::default() })
-        .parse();
+    let parse_options =
+        ParseOptions { allow_return_outside_function: true, preserve_parens, ..Default::default() };
+    let ret = Parser::new(&allocator, source_text, source_type).with_options(parse_options).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
     let mut program = ret.program;
