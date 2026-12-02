@@ -439,10 +439,10 @@ fn test() {
             Some(serde_json::json!(["type"])),
         ),
         // Issue: <https://github.com/oxc-project/oxc/issues/7552>
-        ("declaretype S={}", Some(serde_json::json!(["interface"]))),
-        ("declareinterface S {}", Some(serde_json::json!(["type"]))),
-        ("export declaretype S={}", Some(serde_json::json!(["interface"]))),
-        ("export declareinterface S {}", Some(serde_json::json!(["type"]))),
+        ("declare\u{00a0}type S={}", Some(serde_json::json!(["interface"]))),
+        ("declare\u{00a0}interface S {}", Some(serde_json::json!(["type"]))),
+        ("export declare\u{00a0}type S={}", Some(serde_json::json!(["interface"]))),
+        ("export declare\u{00a0}interface S {}", Some(serde_json::json!(["type"]))),
         ("declare /* interface */ interface T { x: number; };", Some(serde_json::json!(["type"]))),
         ("declare /* type */ type T =  { x: number; };", Some(serde_json::json!(["interface"]))),
         ("type foo = ({});", Some(serde_json::json!(["interface"]))),
@@ -594,16 +594,24 @@ export declare type Test = {
             Some(serde_json::json!(["type"])),
         ),
         // Issue: <https://github.com/oxc-project/oxc/issues/7552>
-        ("declaretype S={}", "declareinterface S {}", Some(serde_json::json!(["interface"]))),
-        ("declareinterface S {}", "declaretype S = {}", Some(serde_json::json!(["type"]))),
         (
-            "export declaretype S={}",
-            "export declareinterface S {}",
+            "declare\u{00a0}type S={}",
+            "declare\u{00a0}interface S {}",
             Some(serde_json::json!(["interface"])),
         ),
         (
-            "export declareinterface S {}",
-            "export declaretype S = {}",
+            "declare\u{00a0}interface S {}",
+            "declare\u{00a0}type S = {}",
+            Some(serde_json::json!(["type"])),
+        ),
+        (
+            "export declare\u{00a0}type S={}",
+            "export declare\u{00a0}interface S {}",
+            Some(serde_json::json!(["interface"])),
+        ),
+        (
+            "export declare\u{00a0}interface S {}",
+            "export declare\u{00a0}type S = {}",
             Some(serde_json::json!(["type"])),
         ),
         ("type foo = ({});", "interface foo {}", Some(serde_json::json!(["interface"]))),

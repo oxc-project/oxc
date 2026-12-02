@@ -44,3 +44,7 @@ export const TS_SNAPSHOT_PATH = pathJoin(
   ROOT_DIR_PATH,
   "tasks/coverage/snapshots/estree_typescript.snap",
 );
+export const TS_TOKENS_SNAPSHOT_PATH = pathJoin(
+  ROOT_DIR_PATH,
+  "tasks/coverage/snapshots/estree_typescript_tokens.snap",
+);

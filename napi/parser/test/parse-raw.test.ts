@@ -27,6 +27,7 @@ import {
   TS_ESTREE_DIR_PATH,
   TS_SHORT_DIR_PATH,
   TS_SNAPSHOT_PATH,
+  TS_TOKENS_SNAPSHOT_PATH,
 } from "./parse-raw-common.ts";
 
 import type { NumericLiteral, TSTypeAliasDeclaration, VariableDeclaration } from "./parser.ts";
@@ -210,9 +211,20 @@ describeRangeParent.concurrent("range & parent TypeScript", () => {
   );
 });
 
+const tsTokenFailPaths = await getTestFailurePaths(
+  TS_TOKENS_SNAPSHOT_PATH,
+  TS_SHORT_DIR_PATH,
+  "Expect to Parse",
+);
+const tsTokenFixturePaths = tsFixturePaths.filter(
+  (path) => !tsTokenFailPaths.has(path.slice(0, -3)),
+);
+
 describeTokens.concurrent("tokens TypeScript", () => {
   // oxlint-disable-next-line jest/expect-expect
-  it.each(tsFixturePaths)("%s", (path) => runCaseInWorker(TEST_TYPE_TS | TEST_TYPE_TOKENS, path));
+  it.each(tsTokenFixturePaths)("%s", (path) =>
+    runCaseInWorker(TEST_TYPE_TS | TEST_TYPE_TOKENS, path),
+  );
 });
 
 // Check lazy deserialization doesn't throw
@@ -296,16 +308,15 @@ describeLazy.concurrent("lazy fixtures", () => {
 });
 
 // Get `Set` containing test paths which failed from snapshot file
-async function getTestFailurePaths(snapshotPath: string, pathPrefix: string) {
-  const mismatchPrefix = `Mismatch: ${pathPrefix}/`,
-    mismatchPrefixLen = mismatchPrefix.length;
+async function getTestFailurePaths(snapshotPath: string, pathPrefix: string, failure = "Mismatch") {
+  const failurePrefix = `${failure}: ${pathPrefix}/`;
 
   const snapshot = await readFile(snapshotPath, "utf8");
   return new Set(
     snapshot
       .split("\n")
-      .filter((line) => line.startsWith(mismatchPrefix))
-      .map((line) => line.slice(mismatchPrefixLen)),
+      .filter((line) => line.startsWith(failurePrefix))
+      .map((line) => line.slice(failurePrefix.length)),
   );
 }
 
