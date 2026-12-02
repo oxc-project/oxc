@@ -1,8 +1,8 @@
 checker.ts:
   file size: 2922154 # 2.92 MB
-  sys allocs: 42
+  sys allocs: 39
   sys reallocs: 5
-  sys deallocs: 42
+  sys deallocs: 39
   sys alloc bytes: 14995460 # 15.00 MB
   sys peak growth: 10169560 # 10.17 MB
   arena allocs: 35056
@@ -44,9 +44,9 @@ pdf.mjs:
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 134
+  sys allocs: 159
   sys reallocs: 33
-  sys deallocs: 134
+  sys deallocs: 159
   sys alloc bytes: 29960368 # 29.96 MB
   sys peak growth: 19934725 # 19.93 MB
   arena allocs: 129747
