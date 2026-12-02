@@ -589,7 +589,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
                 Expression::BinaryExpression(e) => {
-                    Self::substitute_swap_binary_expressions(e);
+                    Self::substitute_swap_binary_expressions(e, ctx);
                     Self::fold_binary_expr(expr, ctx);
                     Self::fold_binary_typeof_comparison(expr, ctx);
                     Self::fold_sequence_expression(expr, ctx);
@@ -610,7 +610,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::YieldExpression(e) => {
-                    Self::substitute_yield_expression(e);
+                    Self::substitute_yield_expression(e, ctx);
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::AwaitExpression(_) => {
@@ -659,7 +659,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::remove_unused_assignment_expr(expr, ctx);
                 }
                 Expression::SequenceExpression(_) => Self::remove_sequence_expression(expr, ctx),
-                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e),
+                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e, ctx),
                 Expression::FunctionExpression(e) => Self::try_remove_name_from_functions(e, ctx),
                 Expression::ClassExpression(e) => Self::try_remove_name_from_classes(e, ctx),
                 Expression::NewExpression(e) => {
@@ -691,7 +691,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         }
         // Re-evaluate each iteration: peephole folding/inlining may expose a
         // pure-eligible arg shape that `Normalize`'s one-shot pass missed.
+        let was_pure = e.pure;
         Normalize::set_no_side_effects_to_call_expr(e, ctx);
+        if e.pure != was_pure {
+            ctx.notice_change();
+        }
     }
 
     fn exit_new_expression(&mut self, e: &mut NewExpression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -699,7 +703,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             Self::substitute_new_expression(e, ctx);
             Self::remove_empty_spread_arguments(&mut e.arguments);
         }
+        let was_pure = e.pure;
         Normalize::set_pure_or_no_side_effects_to_new_expr(e, ctx);
+        if e.pure != was_pure {
+            ctx.notice_change();
+        }
     }
 
     fn exit_object_property(&mut self, prop: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {

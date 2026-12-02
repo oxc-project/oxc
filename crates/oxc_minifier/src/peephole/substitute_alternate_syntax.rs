@@ -215,17 +215,24 @@ impl<'a> PeepholeOptimizations {
         Self::substitute_chain_call_expression(e, ctx);
     }
 
-    pub fn substitute_swap_binary_expressions(e: &mut BinaryExpression<'a>) {
+    pub fn substitute_swap_binary_expressions(
+        e: &mut BinaryExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if e.operator.is_equality()
             && (e.left.is_literal() || e.left.is_no_substitution_template() || e.left.is_void_0())
             && !e.right.is_literal()
         {
             std::mem::swap(&mut e.left, &mut e.right);
+            ctx.notice_change();
         }
     }
 
     /// `() => { return foo })` -> `() => foo`
-    pub fn substitute_arrow_expression(arrow_expr: &mut ArrowFunctionExpression<'a>) {
+    pub fn substitute_arrow_expression(
+        arrow_expr: &mut ArrowFunctionExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if let Some(body) = arrow_expr.get_function_body_mut()
             && body.directives.is_empty()
             && body.statements.len() == 1
@@ -233,6 +240,7 @@ impl<'a> PeepholeOptimizations {
             && let Some(expr) = return_statement.argument.take()
         {
             arrow_expr.body = ArrowFunctionBody::from(expr);
+            ctx.notice_change();
         }
     }
 
@@ -1101,9 +1109,12 @@ impl<'a> PeepholeOptimizations {
 
     /// Remove `void 0` from a non-delegating `yield`.
     /// `yield void 0` -> `yield`
-    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>) {
-        if !expr.delegate && expr.argument.as_ref().is_some_and(Expression::is_void_0) {
-            expr.argument = None;
+    pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if !expr.delegate
+            && expr.argument.as_ref().is_some_and(Expression::is_void_0)
+            && let Some(old) = expr.argument.take()
+        {
+            ctx.drop_expression(&old);
         }
     }
 
@@ -1604,7 +1615,10 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// `new Int8Array(0)` -> `new Int8Array()` (also for other TypedArrays)
-    pub fn substitute_typed_array_constructor(e: &mut NewExpression<'a>, ctx: &TraverseCtx<'a>) {
+    pub fn substitute_typed_array_constructor(
+        e: &mut NewExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         let Expression::Identifier(ident) = &e.callee else { return };
         let name = ident.name.as_str();
         if !is_typed_array_constructor(name) || !ctx.is_global_reference(ident) {
@@ -1614,6 +1628,7 @@ impl<'a> PeepholeOptimizations {
             && e.arguments[0].as_expression().is_some_and(Expression::is_number_0)
         {
             e.arguments.clear();
+            ctx.notice_change();
         }
     }
 
@@ -1773,7 +1788,7 @@ impl<'a> PeepholeOptimizations {
         DELIMITERS.into_iter().find(|&delimiter| strings.clone().all(|s| !s.contains(delimiter)))
     }
 
-    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &TraverseCtx<'a>) {
+    pub fn substitute_catch_clause(catch: &mut CatchClause<'a>, ctx: &mut TraverseCtx<'a>) {
         if ctx.supports_feature(ESFeature::ES2019OptionalCatchBinding)
             && let Some(param) = &catch.param
             && let BindingPattern::BindingIdentifier(ident) = &param.pattern
@@ -1787,6 +1802,7 @@ impl<'a> PeepholeOptimizations {
             && !Self::catch_body_has_same_name_var(&catch.body, ident.name)
         {
             catch.param = None;
+            ctx.notice_change();
         }
     }
 
