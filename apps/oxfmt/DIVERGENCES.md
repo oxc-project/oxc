@@ -1028,7 +1028,7 @@ Prettier prints them as written.
 - Pin: `conformance/fixtures/js-in-angular/defer-parameters-formatted.component.html`
 
 ```html
-<!-- input -->
+<!-- input (printWidth: 100) -->
 @defer (on viewport({trigger: t,rootMargin: '10px'}); prefetch when isReady&&loaded) {
   <p>x</p>
 }
