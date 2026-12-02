@@ -5,7 +5,7 @@ use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ArrayJoin, ToBigInt, ToIntegerIndex, ToJsString,
-    constant_evaluation::{ConstantEvaluation, DetermineValueType, ValueType},
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
 use oxc_span::SPAN;
@@ -25,6 +25,12 @@ impl<'a> PeepholeOptimizations {
 
         // Use constant evaluation for known method calls
         if let Some(constant_value) = ce.evaluate_value(ctx) {
+            // A folded string can print longer than the call, e.g. `'aa'.replaceAll('a', 'aaaa')`.
+            if let ConstantValue::String(s) = &constant_value
+                && s.len() + 2 > ce.span.size() as usize
+            {
+                return;
+            }
             let new_expr = ctx.value_to_expr(ce.span, constant_value);
             ctx.replace_expression(node, new_expr);
             return;

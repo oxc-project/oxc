@@ -542,7 +542,8 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Lower bound for the minified size of a string addition operand, along with
-    /// whether folding it would materialize a non-inlineable tracked constant.
+    /// whether folding it would materialize a non-inlineable tracked constant or a call
+    /// that `replace_known_global_methods` kept because its value prints longer.
     fn string_expression_size_lower_bound(
         expr: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
@@ -564,6 +565,7 @@ impl<'a> PeepholeOptimizations {
                             && !value.can_inline_initialized_constant()
                     }),
             ),
+            Expression::CallExpression(e) => (e.span.size() as usize, true),
             Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => {
                 let (left_size, left_has_non_inlineable) =
                     Self::string_expression_size_lower_bound(&e.left, ctx)?;
