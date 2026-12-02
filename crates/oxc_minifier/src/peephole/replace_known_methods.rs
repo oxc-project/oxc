@@ -9,7 +9,7 @@ use oxc_ecmascript::{
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
 use oxc_span::SPAN;
-use oxc_str::{JSStr, JSStrBuilder};
+use oxc_str::{JSChar, JSStr, JSStrBuilder};
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
@@ -513,7 +513,7 @@ impl<'a> PeepholeOptimizations {
         tail: bool,
         ast: &AstBuilder<'a>,
     ) -> TemplateElement<'a> {
-        let raw = Str::from_cow_in(&Self::escape_string_for_template_literal(cooked, None), ast);
+        let raw = Str::from_cow_in(&Self::escape_string_for_template_literal(cooked), ast);
         TemplateElement::new(SPAN, TemplateElementValue { raw, cooked: Some(cooked) }, tail, ast)
     }
 
@@ -567,42 +567,17 @@ impl<'a> PeepholeOptimizations {
 
     /// Escape a string value as template literal raw text.
     /// Raw text is source, so a lone surrogate is written as a `\u` escape.
-    /// When rebuilding an existing quasi, reuse its raw text unless escaping saves bytes.
-    pub fn escape_string_for_template_literal(
-        value: JSStr<'a>,
-        original: Option<&'a str>,
-    ) -> Cow<'a, str> {
+    pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
         if let Some(s) = value.as_str()
             && !s.contains(['\\', '`', '\r'])
             && !s.contains("${")
         {
             return Cow::Borrowed(s);
         }
-        let mut chars = value.chars().peekable();
-        let pieces = std::iter::from_fn(move || {
-            let c = chars.next()?;
-            let escape = match c.to_char() {
-                Some('\\') => Some("\\\\"),
-                Some('`') => Some("\\`"),
-                Some('\r') => Some("\\r"),
-                Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
-                _ => None,
-            };
-            Some((c, escape))
-        });
-        let len = pieces
-            .clone()
-            .map(|(c, escape)| {
-                escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
-            })
-            .sum();
-        if let Some(original) = original
-            && original.len() <= len
-        {
-            return Cow::Borrowed(original);
-        }
+        let len =
+            Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum();
         let mut raw = String::with_capacity(len);
-        for (c, escape) in pieces {
+        for (c, escape) in Self::template_literal_raw_pieces(value) {
             if let Some(escape) = escape {
                 raw.push_str(escape);
             } else if let Some(c) = c.to_char() {
@@ -612,6 +587,43 @@ impl<'a> PeepholeOptimizations {
             }
         }
         Cow::Owned(raw)
+    }
+
+    /// Whether escaping `value` as template literal raw text yields fewer than `limit` bytes.
+    /// Stops counting once the length reaches `limit`.
+    pub fn is_escaped_template_literal_shorter(value: JSStr<'a>, limit: usize) -> bool {
+        Self::template_literal_raw_pieces(value)
+            .map(Self::template_literal_raw_len)
+            .try_fold(0, |len, piece_len| {
+                let len = len + piece_len;
+                (len < limit).then_some(len)
+            })
+            // An empty value skips the closure, so check the limit here too.
+            .is_some_and(|len| len < limit)
+    }
+
+    /// Each code unit of `value`, with the escape sequence that replaces it in raw text.
+    fn template_literal_raw_pieces(
+        value: JSStr<'a>,
+    ) -> impl Iterator<Item = (JSChar, Option<&'static str>)> + 'a {
+        let mut chars = value.chars().peekable();
+        std::iter::from_fn(move || {
+            let c = chars.next()?;
+            let escape = match c.to_char() {
+                Some('\\') => Some("\\\\"),
+                Some('`') => Some("\\`"),
+                Some('\r') => Some("\\r"),
+                Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
+                _ => None,
+            };
+            Some((c, escape))
+        })
+    }
+
+    /// Byte length of one piece from [`Self::template_literal_raw_pieces`].
+    fn template_literal_raw_len((c, escape): (JSChar, Option<&'static str>)) -> usize {
+        // A lone surrogate is written as `\uXXXX`.
+        escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
     }
 
     pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
