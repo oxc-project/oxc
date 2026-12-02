@@ -122,7 +122,7 @@ impl<'a> PeepholeOptimizations {
 
     fn remove_unused_logical_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         // Preserve `0 && (module.exports = { ... })` — see
-        // `is_cjs_module_exports_hint` in `fold_constants.rs`. esbuild emits
+        // `is_cjs_module_exports_hint` in `fold_constants/logical.rs`. esbuild emits
         // this shape on Node platform as a `cjs-module-lexer` hint
         // (https://github.com/evanw/esbuild/blob/v0.28.0/internal/linker/linker.go#L5127-L5138).
         // Without this guard, callers that disable
