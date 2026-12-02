@@ -4,6 +4,7 @@
 //! only the decisions below touch it:
 //! - `*` / `_` runs that could open or close emphasis get escaped inside emphasis / strong
 //! - a lone `===` / `---` word starting a line gets escaped (it would read as a setext underline)
+//! - a text's last `\` ending a line or right before a closing marker gets escaped (a hard break, an escaped marker)
 //! - a line break before a word that would start a block (`-`, `1.`, `#`, `>`) never breaks
 //!
 //! Between two Chinese / Japanese characters a whitespace keeps its kind:
@@ -74,7 +75,7 @@ pub struct TextContext<'a> {
     /// the word a break before it would put at a line start.
     pub glued_last_word: Option<&'a str>,
     /// The last word of the previous sibling text (a soft break's other side), for the CJK rules only;
-    /// a trailing `\` there was escaped by the text (see `push_text`).
+    /// a trailing `\` there was escaped by the text (`escapes_trailing_backslash`).
     pub prev_word: Option<&'a str>,
     /// The sentence has CJK text (the parser's `contains_cjk`); without it the word edges are not classified.
     pub has_cjk: bool,
@@ -82,7 +83,7 @@ pub struct TextContext<'a> {
     pub is_link: bool,
 }
 
-/// Splits `raw` into words and whitespace and pushes them, in one pass.
+/// Pushes `raw`: whole when it prints as written, else word by word (`push_words`).
 pub fn push_text<'a>(
     raw: &'a str,
     cx: TextContext<'a>,
@@ -92,33 +93,66 @@ pub fn push_text<'a>(
     // Markers printed as written need no escapes: the text pairs as the source did
     let in_delimiter =
         f.context().delimiter_depth().get() > 0 && !f.context().literal_markers().get();
-    let prose_wrap = f.options().prose_wrap;
-
-    // Outside emphasis and unless `always`, a whitespace run prints as one space and a word as written:
-    // a text whose runs are single spaces prints as is.
-    // A lone word (fake setext underline) and a last word ending with `\` take the loop.
-    if !in_delimiter && prose_wrap != ProseWrap::Always {
-        // Branchless, no early exit: measured faster than an `all()` scan
-        let bytes = raw.as_bytes();
-        let mut single_spaces = true;
-        let mut spaces = 0usize;
-        let mut prev_space = false;
-        for &b in bytes {
-            let space = b == b' ';
-            single_spaces &= !(matches!(b, b'\t' | b'\n') || (space && prev_space));
-            spaces += usize::from(space);
-            prev_space = space;
+    if !in_delimiter && prints_as_written(raw, &cx, f.options().prose_wrap) {
+        // A decision `push_words` adds outside emphasis has to be excluded in `prints_as_written` too
+        #[cfg(debug_assertions)]
+        {
+            let mut words = Parts::new(f.allocator(), f.context().source_text().as_str());
+            push_words(raw, cx, in_delimiter, &mut words, f);
+            assert!(words.is_text(raw, f.allocator()), "`push_words` changes {raw:?}");
         }
-        // Two words at least: a space between them
-        let inner_spaces = spaces
-            - usize::from(bytes.first() == Some(&b' '))
-            - usize::from(bytes.len() > 1 && bytes.last() == Some(&b' '));
-        if single_spaces && inner_spaces > 0 && !raw.trim_end_matches(' ').ends_with('\\') {
-            parts.push_str(raw);
-            return;
-        }
+        parts.push_str(raw);
+        return;
     }
+    push_words(raw, cx, in_delimiter, parts, f);
+}
 
+/// Outside emphasis, `push_words` prints a text as written
+/// when each whitespace run is one space that cannot break (not `always`) and no escape applies to its words.
+fn prints_as_written(raw: &str, cx: &TextContext<'_>, prose_wrap: ProseWrap) -> bool {
+    if prose_wrap == ProseWrap::Always {
+        return false;
+    }
+    // `is_split_whitespace`'s characters. Branchless, no early exit: measured faster than an `all()` scan
+    let mut single_spaces = true;
+    let mut prev_space = false;
+    for &b in raw.as_bytes() {
+        let space = b == b' ';
+        single_spaces &= !(matches!(b, b'\t' | b'\n') || (space && prev_space));
+        prev_space = space;
+    }
+    // Ends with the last word's `\` run; is that word when it is the only one
+    let words = raw.trim_end_matches(' ');
+    single_spaces
+        && !escapes_trailing_backslash(words, cx)
+        && !escapes_fake_setext(words, cx, prose_wrap)
+}
+
+/// A `===` / `---` word alone on its line under `preserve` reads as a setext underline: it gets a `\`
+/// (the caller makes sure it is the text's only word).
+fn escapes_fake_setext(word: &str, cx: &TextContext<'_>, prose_wrap: ProseWrap) -> bool {
+    prose_wrap == ProseWrap::Preserve
+        && cx.after_soft_break
+        // Alone on its line: a node after it (`== `x``) makes the line text
+        && cx.last_on_line
+        && is_fake_setext_underline(word)
+}
+
+/// A line ending with `\` is a hard break (the source had whitespace after it, which goes);
+/// a `\` right before the closing marker would escape the marker's first character:
+/// the text's last word gets one more `\`.
+fn escapes_trailing_backslash(word: &str, cx: &TextContext<'_>) -> bool {
+    (cx.before_soft_break || cx.last_of_delimiter.is_some()) && ends_with_unescaped_backslash(word)
+}
+
+/// Splits `raw` into words and whitespace and pushes them, in one pass.
+fn push_words<'a>(
+    raw: &'a str,
+    cx: TextContext<'a>,
+    in_delimiter: bool,
+    parts: &mut Parts<'a>,
+    f: &MarkdownFormatter<'_, 'a>,
+) {
     let mut rest = raw;
     let mut is_first = true;
     let leading_ws = raw.starts_with(is_split_whitespace);
@@ -172,25 +206,16 @@ pub fn push_text<'a>(
                 is_first && !leading_ws && cx.first_of_delimiter == Some(word.as_bytes()[0]);
             let autolink_stretch = if is_first { cx.autolink_stretch } else { 0 };
             print_delimited_word(word, escape_leading, autolink_stretch, prev, next)
-        } else if prose_wrap == ProseWrap::Preserve
-            && is_first
+        } else if is_first
             && is_last
             && !leading_ws
-            && cx.after_soft_break
-            // Alone on its line: a node after it (`== `x``) makes the line text
-            && cx.last_on_line
-            && is_fake_setext_underline(word)
+            && escapes_fake_setext(word, &cx, f.options().prose_wrap)
         {
             Cow::Owned(format!("\\{word}"))
         } else {
             Cow::Borrowed(word)
         };
-        // A line ending with `\` is a hard break (the source had whitespace after it, which goes);
-        // a `\` right before the closing marker would escape the marker's first character
-        let printed: Cow<'a, str> = if is_last
-            && (cx.before_soft_break || cx.last_of_delimiter.is_some())
-            && ends_with_unescaped_backslash(&printed)
-        {
+        let printed: Cow<'a, str> = if is_last && escapes_trailing_backslash(&printed, &cx) {
             Cow::Owned(format!("{printed}\\"))
         } else {
             printed
