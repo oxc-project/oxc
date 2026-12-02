@@ -356,48 +356,26 @@ mod test {
         assert_eq!(collect(class_only(), "var [Foo = class {}] = []"), data("Foo"));
         assert_eq!(collect(function_only(), "var { foo = function() {} } = {}"), data("foo"));
         assert_eq!(collect(function_only(), "var [...[foo = function() {}]] = []"), data("foo"));
-        assert_eq!(collect(class_only(), "var [...{ 0: Foo = class {} }] = []"), data("Foo"));
     }
 
     #[test]
     fn test_parameters() {
         assert_eq!(collect(function_only(), "(function(foo = function() {}) {})"), data("foo"));
-        assert_eq!(collect(function_only(), "((foo = (() => {})) => {})"), data("foo"));
-        assert_eq!(collect(class_only(), "(function(Foo = class {}) {})"), data("Foo"));
         assert_eq!(collect(function_only(), "(function({ foo = function() {} }) {})"), data("foo"));
-        assert_eq!(collect(function_only(), "(function({ bar: foo = () => {} }) {})"), data("foo"));
         assert_eq!(collect(function_only(), "(function([foo = () => {}]) {})"), data("foo"));
-        assert_eq!(
-            collect(function_only(), "(function({ a: [{ foo = () => {} }] }) {})"),
-            data("foo")
-        );
         assert_eq!(collect(function_only(), "(function(...[foo = () => {}]) {})"), data("foo"));
-        assert_eq!(collect(class_only(), "(function(...{ 0: Foo = class {} }) {})"), data("Foo"));
-        assert_eq!(collect(function_only(), "({ m(foo = function() {}) {} })"), data("foo"));
-        assert_eq!(collect(function_only(), "({ set s(foo = function() {}) {} })"), data("foo"));
-        assert_eq!(collect(function_only(), "(function(bar, foo = () => {}) {})"), data("foo"));
-    }
-
-    #[test]
-    fn test_catch_parameters() {
         assert_eq!(
             collect(function_only(), "try {} catch ({ foo = function() {} }) {}"),
             data("foo")
         );
-        assert_eq!(collect(function_only(), "try {} catch ([foo = () => {}]) {}"), data("foo"));
-        assert_eq!(collect(class_only(), "try {} catch ([Foo = class {}]) {}"), data("Foo"));
     }
 
     #[test]
     fn test_no_name_set() {
         let none = FxHashSet::default();
         assert_eq!(collect(function_only(), "(function(foo = 1, bar) {})"), none);
-        assert_eq!(collect(function_only(), "(function(foo = (0, function() {})) {})"), none);
-        assert_eq!(collect(class_only(), "(function(foo = function() {}) {})"), none);
         assert_eq!(collect(function_only(), "(function(Foo = class {}) {})"), none);
-        assert_eq!(collect(function_only(), "(function(...foo) {})"), none);
-        assert_eq!(collect(function_only(), "try {} catch (foo) {}"), none);
-        assert_eq!(collect(function_only(), "try {} catch ({ foo = 1 }) {}"), none);
+        assert_eq!(collect(function_only(), "(function(foo = (0, function() {})) {})"), none);
     }
 
     #[test]

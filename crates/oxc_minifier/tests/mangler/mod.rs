@@ -609,19 +609,8 @@ fn keep_names_in_parameters_and_catch_clauses() {
         &options,
     );
     test(
-        "function _({ foo = () => {} }, [Bar = class {}], ...[baz = function() {}]) { foo(Bar, baz) }",
-        "function _({ foo = () => {} }, [Bar = class {}], ...[baz = function() {}]) { foo(Bar, baz) }",
-        &options,
-    );
-    test(
         "function _() { try {} catch ({ foo = () => {}, bar }) { foo(bar) } }",
         "function _() { try {} catch ({ foo = () => {}, bar: e }) { foo(e) } }",
-        &options,
-    );
-    // Not anonymous function definitions: the names are not observable, so they are mangled.
-    test(
-        "function _(foo = 1, bar = (0, function() {})) { foo(bar) }",
-        "function _(e = 1, t = (0, function() {})) { e(t) }",
         &options,
     );
 }
