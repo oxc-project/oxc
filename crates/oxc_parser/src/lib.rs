@@ -1932,6 +1932,7 @@ mod test {
     fn parser_new_copies_source_text() {
         let allocator = Allocator::default();
         let source_text = "let x = 1;";
+        #[expect(clippy::disallowed_methods)]
         let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
         assert_eq!(ret.program.source_text, source_text);
         assert_ne!(ret.program.source_text.as_ptr(), source_text.as_ptr());
@@ -1943,6 +1944,7 @@ mod test {
         let allocator = Allocator::default();
         let options = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
 
+        #[expect(clippy::disallowed_methods)]
         let ret = Parser::new(&allocator, "(x);", SourceType::mjs())
             .with_options(options)
             .with_config(config::TokensParserConfig)
@@ -1952,6 +1954,7 @@ mod test {
         assert!(matches!(stmt.expression, Expression::Identifier(_)));
         assert!(!ret.tokens.is_empty());
 
+        #[expect(clippy::disallowed_methods)]
         let expr = Parser::new(&allocator, "(x)", SourceType::mjs())
             .with_options(options)
             .with_config(config::TokensParserConfig)
