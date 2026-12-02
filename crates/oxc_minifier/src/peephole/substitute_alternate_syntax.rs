@@ -1403,14 +1403,12 @@ impl<'a> PeepholeOptimizations {
                     continue;
                 }
                 let Some(cooked) = quasi.value.cooked else { continue };
-                let raw = Self::escape_string_for_template_literal(
-                    cooked,
-                    Some(quasi.value.raw.as_str()),
-                );
-                if raw.len() < quasi.value.raw.len() {
-                    quasi.value.raw = Str::from_cow_in(&raw, ctx);
-                    ctx.notice_change();
+                if !Self::is_escaped_template_literal_shorter(cooked, quasi.value.raw.len()) {
+                    continue;
                 }
+                let raw = Self::escape_string_for_template_literal(cooked);
+                quasi.value.raw = Str::from_cow_in(&raw, ctx);
+                ctx.notice_change();
             }
         }
         if t.may_have_side_effects(ctx) {
