@@ -592,3 +592,25 @@ fn labels() {
         assert_eq!(pass1, pass2);
     }
 }
+
+/// With `keep_names`, a binding whose value is an anonymous function or class gets its `name`
+/// from the binding (NamedEvaluation), also when it is a parameter or a catch clause binding
+/// with a default value: `((foo = () => {}) => foo.name)()` is `"foo"`.
+#[test]
+fn keep_names_in_parameters_and_catch_clauses() {
+    let options = MangleOptions {
+        keep_names: MangleOptionsKeepNames::all_true(),
+        ..MangleOptions::default()
+    };
+
+    test(
+        "function _(foo = function() {}, bar) { foo(bar) }",
+        "function _(foo = function() {}, e) { foo(e) }",
+        &options,
+    );
+    test(
+        "function _() { try {} catch ({ foo = () => {}, bar }) { foo(bar) } }",
+        "function _() { try {} catch ({ foo = () => {}, bar: e }) { foo(e) } }",
+        &options,
+    );
+}
