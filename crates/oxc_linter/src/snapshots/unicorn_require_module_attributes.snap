@@ -44,6 +44,13 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Remove the unused import attribute.
 
+  ⚠ unicorn(require-module-attributes): import statement with empty attribute list is not allowed.
+   ╭─[require_module_attributes.tsx:1:36]
+ 1 │ import foo from "foo" with /* { */ {}
+   ·                                    ──
+   ╰────
+  help: Remove the unused import attribute.
+
   ⚠ unicorn(require-module-attributes): import expression with empty attribute list is not allowed.
    ╭─[require_module_attributes.tsx:1:15]
  1 │ import("foo", {})

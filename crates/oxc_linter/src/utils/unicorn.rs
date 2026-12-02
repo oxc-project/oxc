@@ -5,7 +5,7 @@ use oxc_ast::{
     ast::{
         BindingPattern, CallExpression, Expression, FormalParameters, FunctionBody,
         IdentifierReference, ImportDeclarationSpecifier, LogicalExpression, MemberExpression,
-        Statement, match_member_expression,
+        Statement, WithClause, match_member_expression,
     },
 };
 use oxc_semantic::AstNode;
@@ -37,6 +37,14 @@ pub const BUILT_IN_ERRORS: [&str; 10] = [
     "AggregateError",
     "SuppressedError",
 ];
+
+/// Returns the span of `with_clause` from its opening `{`, excluding the `with`/`assert` keyword
+/// and any trivia before the brace.
+pub fn with_clause_braces_span(ctx: &LintContext, with_clause: &WithClause) -> Span {
+    let Span { start, end, .. } = with_clause.span;
+    ctx.find_next_token_within(start, end, "{")
+        .map_or(with_clause.span, |offset| Span::new(start + offset, end))
+}
 
 /// Returns `true` when `ident` resolves to any import binding from `module_name`.
 ///

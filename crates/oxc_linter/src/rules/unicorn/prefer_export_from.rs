@@ -23,7 +23,7 @@ use crate::{
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
-    utils::default_true,
+    utils::{default_true, with_clause_braces_span},
 };
 
 fn prefer_export_from_diagnostic(import_span: Span, export_span: Span) -> OxcDiagnostic {
@@ -1190,7 +1190,8 @@ fn has_matching_with_clause(
     match (import_with_clause, export_with_clause) {
         (None, None) => true,
         (Some(import_with_clause), Some(export_with_clause)) => {
-            ctx.source_range(import_with_clause.span) == ctx.source_range(export_with_clause.span)
+            ctx.source_range(with_clause_braces_span(ctx, import_with_clause))
+                == ctx.source_range(with_clause_braces_span(ctx, export_with_clause))
         }
         _ => false,
     }
@@ -1770,6 +1771,10 @@ fn test() {
             export {foo};
             export {bar} from './foo.json' with { type: 'unknown' };",
             "export { foo } from './foo.json';\n\n            export {bar} from './foo.json' with { type: 'unknown' };",
+        ),
+        (
+            "import {foo} from './foo.json' with  { type: 'json' };\nexport {foo};\nexport {bar} from './foo.json' with { type: 'json' };",
+            "export {bar, foo} from './foo.json' with { type: 'json' };",
         ),
         (
             "import {foo, bar} from './foo.json' with { type: 'json' };\nexport {foo};\nconsole.log(bar);",
