@@ -6,7 +6,7 @@ use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
 use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
-use super::TraverseCtx;
+use super::MinifierTraverseCtx;
 
 use super::MaybeBoundIdentifier;
 
@@ -60,18 +60,15 @@ impl<'a> BoundIdentifier<'a> {
     }
 
     /// Create `BindingIdentifier` for this binding
-    pub fn create_binding_identifier<State>(
+    pub fn create_binding_identifier(
         &self,
-        ctx: &TraverseCtx<'a, State>,
+        ctx: &MinifierTraverseCtx<'a>,
     ) -> BindingIdentifier<'a> {
         BindingIdentifier::new_with_symbol_id(SPAN, self.name, self.symbol_id, ctx)
     }
 
     /// Create `BindingPattern` for this binding
-    pub fn create_binding_pattern<State>(
-        &self,
-        ctx: &TraverseCtx<'a, State>,
-    ) -> BindingPattern<'a> {
+    pub fn create_binding_pattern(&self, ctx: &MinifierTraverseCtx<'a>) -> BindingPattern<'a> {
         let ident = self.create_binding_identifier(ctx);
         BindingPattern::BindingIdentifier(ctx.alloc(ident))
     }
@@ -79,35 +76,32 @@ impl<'a> BoundIdentifier<'a> {
     // --- Read only ---
 
     /// Create `IdentifierReference` referencing this binding, which is read from, with dummy `Span`
-    pub fn create_read_reference<State>(
+    pub fn create_read_reference(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_read_reference(SPAN, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, which is read from, with dummy `Span`
-    pub fn create_read_expression<State>(
-        &self,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) -> Expression<'a> {
+    pub fn create_read_expression(&self, ctx: &mut MinifierTraverseCtx<'a>) -> Expression<'a> {
         self.create_spanned_read_expression(SPAN, ctx)
     }
 
     /// Create `IdentifierReference` referencing this binding, which is read from, with specified `Span`
-    pub fn create_spanned_read_reference<State>(
+    pub fn create_spanned_read_reference(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_reference(span, ReferenceFlags::Read, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, which is read from, with specified `Span`
-    pub fn create_spanned_read_expression<State>(
+    pub fn create_spanned_read_expression(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> Expression<'a> {
         self.create_spanned_expression(span, ReferenceFlags::Read, ctx)
     }
@@ -115,69 +109,63 @@ impl<'a> BoundIdentifier<'a> {
     // --- Write only ---
 
     /// Create `IdentifierReference` referencing this binding, which is written to, with dummy `Span`
-    pub fn create_write_reference<State>(
+    pub fn create_write_reference(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_write_reference(SPAN, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, which is written to, with dummy `Span`
-    pub fn create_write_expression<State>(
-        &self,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) -> Expression<'a> {
+    pub fn create_write_expression(&self, ctx: &mut MinifierTraverseCtx<'a>) -> Expression<'a> {
         self.create_spanned_write_expression(SPAN, ctx)
     }
 
     /// Create `AssignmentTarget` referencing this binding, which is written to, with dummy `Span`
-    pub fn create_write_target<State>(
-        &self,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) -> AssignmentTarget<'a> {
+    pub fn create_write_target(&self, ctx: &mut MinifierTraverseCtx<'a>) -> AssignmentTarget<'a> {
         self.create_spanned_write_target(SPAN, ctx)
     }
 
     /// Create `SimpleAssignmentTarget` referencing this binding, which is written to, with dummy `Span`
-    pub fn create_write_simple_target<State>(
+    pub fn create_write_simple_target(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> SimpleAssignmentTarget<'a> {
         self.create_spanned_write_simple_target(SPAN, ctx)
     }
 
     /// Create `IdentifierReference` referencing this binding, which is written to, with specified `Span`
-    pub fn create_spanned_write_reference<State>(
+    pub fn create_spanned_write_reference(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_reference(span, ReferenceFlags::Write, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, which is written to, with specified `Span`
-    pub fn create_spanned_write_expression<State>(
+    pub fn create_spanned_write_expression(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> Expression<'a> {
         self.create_spanned_expression(span, ReferenceFlags::Write, ctx)
     }
 
     /// Create `AssignmentTarget` referencing this binding, which is written to, with specified `Span`
-    pub fn create_spanned_write_target<State>(
+    pub fn create_spanned_write_target(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> AssignmentTarget<'a> {
         self.create_spanned_target(span, ReferenceFlags::Write, ctx)
     }
 
     /// Create `SimpleAssignmentTarget` referencing this binding, which is written to, with specified `Span`
-    pub fn create_spanned_write_simple_target<State>(
+    pub fn create_spanned_write_simple_target(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> SimpleAssignmentTarget<'a> {
         self.create_spanned_simple_target(span, ReferenceFlags::Write, ctx)
     }
@@ -186,76 +174,76 @@ impl<'a> BoundIdentifier<'a> {
 
     /// Create `IdentifierReference` referencing this binding, which is read from + written to,
     /// with dummy `Span`
-    pub fn create_read_write_reference<State>(
+    pub fn create_read_write_reference(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_read_write_reference(SPAN, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, which is read from + written to,
     /// with dummy `Span`
-    pub fn create_read_write_expression<State>(
+    pub fn create_read_write_expression(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> Expression<'a> {
         self.create_spanned_read_write_expression(SPAN, ctx)
     }
 
     /// Create `AssignmentTarget` referencing this binding, which is read from + written to,
     /// with dummy `Span`
-    pub fn create_read_write_target<State>(
+    pub fn create_read_write_target(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> AssignmentTarget<'a> {
         self.create_spanned_read_write_target(SPAN, ctx)
     }
 
     /// Create `SimpleAssignmentTarget` referencing this binding, which is read from + written to,
     /// with dummy `Span`
-    pub fn create_read_write_simple_target<State>(
+    pub fn create_read_write_simple_target(
         &self,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> SimpleAssignmentTarget<'a> {
         self.create_spanned_read_write_simple_target(SPAN, ctx)
     }
 
     /// Create `IdentifierReference` referencing this binding, which is read from + written to,
     /// with specified `Span`
-    pub fn create_spanned_read_write_reference<State>(
+    pub fn create_spanned_read_write_reference(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_reference(span, ReferenceFlags::Read | ReferenceFlags::Write, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, which is read from + written to,
     /// with specified `Span`
-    pub fn create_spanned_read_write_expression<State>(
+    pub fn create_spanned_read_write_expression(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> Expression<'a> {
         self.create_spanned_expression(span, ReferenceFlags::Read | ReferenceFlags::Write, ctx)
     }
 
     /// Create `AssignmentTarget` referencing this binding, which is read from + written to,
     /// with specified `Span`
-    pub fn create_spanned_read_write_target<State>(
+    pub fn create_spanned_read_write_target(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> AssignmentTarget<'a> {
         self.create_spanned_target(span, ReferenceFlags::Read | ReferenceFlags::Write, ctx)
     }
 
     /// Create `SimpleAssignmentTarget` referencing this binding, which is read from + written to,
     /// with specified `Span`
-    pub fn create_spanned_read_write_simple_target<State>(
+    pub fn create_spanned_read_write_simple_target(
         &self,
         span: Span,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> SimpleAssignmentTarget<'a> {
         self.create_spanned_simple_target(span, ReferenceFlags::Read | ReferenceFlags::Write, ctx)
     }
@@ -263,57 +251,57 @@ impl<'a> BoundIdentifier<'a> {
     // --- Specified ReferenceFlags ---
 
     /// Create `IdentifierReference` referencing this binding, with specified `ReferenceFlags`
-    pub fn create_reference<State>(
+    pub fn create_reference(
         &self,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         self.create_spanned_reference(SPAN, flags, ctx)
     }
 
     /// Create `Expression::Identifier` referencing this binding, with specified `ReferenceFlags`
-    pub fn create_expression<State>(
+    pub fn create_expression(
         &self,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> Expression<'a> {
         self.create_spanned_expression(SPAN, flags, ctx)
     }
 
     /// Create `AssignmentTarget` referencing this binding, with specified `ReferenceFlags`
-    pub fn create_target<State>(
+    pub fn create_target(
         &self,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> AssignmentTarget<'a> {
         self.create_spanned_target(SPAN, flags, ctx)
     }
 
     /// Create `SimpleAssignmentTarget` referencing this binding, with specified `ReferenceFlags`
-    pub fn create_simple_target<State>(
+    pub fn create_simple_target(
         &self,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> SimpleAssignmentTarget<'a> {
         self.create_spanned_simple_target(SPAN, flags, ctx)
     }
 
     /// Create `IdentifierReference` referencing this binding, with specified `Span` and `ReferenceFlags`
-    pub fn create_spanned_reference<State>(
+    pub fn create_spanned_reference(
         &self,
         span: Span,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> IdentifierReference<'a> {
         ctx.create_bound_ident_reference(span, self.name, self.symbol_id, flags)
     }
 
     /// Create `Expression::Identifier` referencing this binding, with specified `Span` and `ReferenceFlags`
-    pub fn create_spanned_expression<State>(
+    pub fn create_spanned_expression(
         &self,
         span: Span,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> Expression<'a> {
         let ident = self.create_spanned_reference(span, flags, ctx);
         Expression::Identifier(ctx.alloc(ident))
@@ -321,11 +309,11 @@ impl<'a> BoundIdentifier<'a> {
 
     /// Create `AssignmentTarget::AssignmentTargetIdentifier` referencing this binding,
     /// with specified `Span` and `ReferenceFlags`
-    pub fn create_spanned_target<State>(
+    pub fn create_spanned_target(
         &self,
         span: Span,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> AssignmentTarget<'a> {
         let ident = self.create_spanned_reference(span, flags, ctx);
         AssignmentTarget::AssignmentTargetIdentifier(ctx.alloc(ident))
@@ -333,11 +321,11 @@ impl<'a> BoundIdentifier<'a> {
 
     /// Create `SimpleAssignmentTarget::AssignmentTargetIdentifier` referencing this binding,
     /// with specified `Span` and `ReferenceFlags`
-    pub fn create_spanned_simple_target<State>(
+    pub fn create_spanned_simple_target(
         &self,
         span: Span,
         flags: ReferenceFlags,
-        ctx: &mut TraverseCtx<'a, State>,
+        ctx: &mut MinifierTraverseCtx<'a>,
     ) -> SimpleAssignmentTarget<'a> {
         let ident = self.create_spanned_reference(span, flags, ctx);
         SimpleAssignmentTarget::AssignmentTargetIdentifier(ctx.alloc(ident))

@@ -88,12 +88,15 @@ for in-place edits that retain their subtrees.
 ### State Management (`state.rs`, `symbol_state.rs`)
 
 `MinifierState` stores configuration, per-body state, private-member usage, and
-per-pass changes. `SymbolState` groups symbol values, metadata, and liveness.
+per-pass changes. `SymbolState` groups symbol usage counts, values, metadata,
+and liveness. The usage table holds each symbol's read and write counts; the
+`TraverseCtx` helpers that mint references or change their flags update it
+together with `Scoping`, and pass completion unrecords pruned references.
 
 ### Pass Completion (`compression_pass.rs`)
 
 After normalization and each peephole traversal, pass completion prunes removed
-semantic references, refreshes direct-eval scope flags when needed, and updates
+semantic references from scoping and the usage table, refreshes direct-eval scope flags when needed, and updates
 function reachability. Its outcome drives `Compressor::run_in_loop`; debug
 guards check for references that were incorrectly removed or left behind.
 

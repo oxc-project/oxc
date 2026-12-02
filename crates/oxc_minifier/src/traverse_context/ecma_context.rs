@@ -18,7 +18,7 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
-    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue},
+    symbol_value::{FreshValueKind, SymbolValue},
 };
 
 use oxc_ast_visit::Visit;
@@ -302,10 +302,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         falsy_init: bool,
         implicit_undefined_source: bool,
     ) -> &mut SymbolValue<'a> {
-        let mut references = ReferenceCounts::default();
-        for reference in self.scoping().get_resolved_references(symbol_id) {
-            references.record(reference.flags());
-        }
+        let references = self.state.symbols.usage(symbol_id);
 
         let scope_id = self.scoping().symbol_scope_id(symbol_id);
         let scope_flags = self.scoping().scope_flags(scope_id);

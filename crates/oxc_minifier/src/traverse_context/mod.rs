@@ -7,6 +7,7 @@ use oxc_semantic::Scoping;
 use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::{
+    node::NodeId,
     reference::{ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
@@ -506,16 +507,21 @@ impl<'a, State> TraverseCtx<'a, State> {
         let name = get_var_name_from_node(node);
         self.generate_uid_in_current_hoist_scope(&name)
     }
+}
 
-    /// Create a reference bound to a `SymbolId`.
-    ///
-    /// This is a shortcut for `ctx.scoping.create_bound_reference`.
+// Reference creation and deletion. These keep the minifier's symbol usage
+// table (`SymbolState::usage`) in step with `Scoping`'s resolved references,
+// so they exist only for the minifier state.
+impl<'a> TraverseCtx<'a, MinifierState<'a>> {
+    /// Create a reference bound to a `SymbolId`, and record it in the symbol
+    /// usage table.
     #[inline]
     pub fn create_bound_reference(
         &mut self,
         symbol_id: SymbolId,
         flags: ReferenceFlags,
     ) -> ReferenceId {
+        self.state.symbols.record_reference(symbol_id, flags);
         self.scoping.create_bound_reference(symbol_id, flags)
     }
 
@@ -582,7 +588,6 @@ impl<'a, State> TraverseCtx<'a, State> {
     /// If you know if there's a `SymbolId` or not, prefer `TraverseCtx::create_bound_reference`
     /// or `TraverseCtx::create_unbound_reference`.
     ///
-    /// This is a shortcut for `ctx.scoping.create_reference`.
     #[inline]
     pub fn create_reference(
         &mut self,
@@ -590,7 +595,11 @@ impl<'a, State> TraverseCtx<'a, State> {
         symbol_id: Option<SymbolId>,
         flags: ReferenceFlags,
     ) -> ReferenceId {
-        self.scoping.create_reference(name, symbol_id, flags)
+        if let Some(symbol_id) = symbol_id {
+            self.create_bound_reference(symbol_id, flags)
+        } else {
+            self.create_unbound_reference(name, flags)
+        }
     }
 
     /// Create an `IdentifierReference` optionally bound to a `SymbolId`.
@@ -631,30 +640,60 @@ impl<'a, State> TraverseCtx<'a, State> {
 
     /// Create reference in current scope, looking up binding for `name`,
     ///
-    /// This is a shortcut for `ctx.scoping.create_reference_in_current_scope`.
     #[inline]
     pub fn create_reference_in_current_scope(
         &mut self,
         name: Ident<'_>,
         flags: ReferenceFlags,
     ) -> ReferenceId {
-        self.scoping.create_reference_in_current_scope(name, flags)
+        let symbol_id = self.scoping().find_binding(self.current_scope_id(), name);
+        self.create_reference(name, symbol_id, flags)
     }
 
-    /// Delete a reference.
+    /// Delete a reference, and unrecord it from the symbol usage table.
     ///
     /// Provided `name` must match `reference_id`.
-    ///
-    /// This is a shortcut for `ctx.scoping.delete_reference`.
     pub fn delete_reference(&mut self, reference_id: ReferenceId, name: Ident<'_>) {
+        let reference = self.scoping().get_reference(reference_id);
+        if let Some(symbol_id) = reference.symbol_id() {
+            let flags = reference.flags();
+            self.state.symbols.unrecord_reference(symbol_id, flags);
+        }
         self.scoping.delete_reference(reference_id, name);
     }
 
     /// Delete reference for an `IdentifierReference`.
-    ///
-    /// This is a shortcut for `ctx.scoping.delete_reference_for_identifier`.
     pub fn delete_reference_for_identifier(&mut self, ident: &IdentifierReference) {
-        self.scoping.delete_reference_for_identifier(ident);
+        self.delete_reference(ident.reference_id(), ident.name);
+    }
+
+    /// Declare `symbol_id` again with a regenerated `var` at `span`, and tell
+    /// the pass flush that this declaration is live.
+    pub fn reemit_var_declaration(&mut self, symbol_id: SymbolId, span: Span) {
+        self.scoping.scoping_mut().add_symbol_redeclaration(
+            symbol_id,
+            SymbolFlags::FunctionScopedVariable,
+            NodeId::DUMMY,
+            span,
+        );
+        self.state.pass_changes.reemitted_declarations.insert((symbol_id, span));
+    }
+
+    /// Add `flags` to a reference whose position changed, for example when
+    /// `x = x || y` becomes `x ||= y` and the write target now also reads.
+    /// Keeps the symbol usage table in step with the new flags.
+    pub fn add_reference_flags(&mut self, reference_id: ReferenceId, flags: ReferenceFlags) {
+        let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
+        let old_flags = reference.flags();
+        let new_flags = old_flags | flags;
+        if new_flags == old_flags {
+            return;
+        }
+        *reference.flags_mut() = new_flags;
+        if let Some(symbol_id) = reference.symbol_id() {
+            self.state.symbols.unrecord_reference(symbol_id, old_flags);
+            self.state.symbols.record_reference(symbol_id, new_flags);
+        }
     }
 }
 

@@ -160,9 +160,10 @@ flush. One walk of the live program checks that scoping matches it: every live
 identifier has a reference id, no live reference is pruned, no pruned reference
 is still listed, references in read or write positions carry the matching flags
 and only member write targets carry `MemberWriteTarget`, live direct `eval`
-calls keep their scope flags, and the recorded redeclarations match the live
-declarations in both directions. These checks cover bookkeeping, not arbitrary
-runtime equivalence.
+calls keep their scope flags, the recorded redeclarations match the live
+declarations in both directions, and the symbol usage table matches the
+resolved references. These checks cover bookkeeping, not arbitrary runtime
+equivalence.
 
 ## Known Limitations
 

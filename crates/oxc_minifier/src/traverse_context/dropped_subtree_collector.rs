@@ -127,8 +127,10 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         // and are treated as live — see `PassChanges::removed_references`.
         // This is a legal flow (a fresh ident minted by one optimization can
         // be dropped later in the same pass by another), so no debug_assert.
-        if idx < self.pass_changes.removed_references.capacity() {
-            self.pass_changes.removed_references.set_bit(idx);
+        let removed = &mut self.pass_changes.removed_references;
+        if idx < removed.capacity() && !removed.has_bit(idx) {
+            removed.set_bit(idx);
+            self.pass_changes.removed_reference_ids.push(reference_id);
         }
     }
 

@@ -311,8 +311,7 @@ impl<'a> PeepholeOptimizations {
     ) {
         let object = match assign_target {
             AssignmentTarget::AssignmentTargetIdentifier(id) => {
-                let reference = ctx.scoping_mut().get_reference_mut(id.reference_id());
-                reference.flags_mut().insert(ReferenceFlags::Read);
+                ctx.add_reference_flags(id.reference_id(), ReferenceFlags::Read);
                 return;
             }
             AssignmentTarget::StaticMemberExpression(e) => &e.object,

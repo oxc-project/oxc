@@ -1,9 +1,9 @@
-use oxc_allocator::{Allocator, BitSet};
+use oxc_allocator::{Allocator, ArenaVec, BitSet};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
-use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
 use rustc_hash::FxHashSet;
 
 use crate::{CompressOptions, symbol_state::SymbolState};
@@ -57,6 +57,12 @@ pub struct PassChanges<'a> {
     /// taken at construction is exact for the first pass.
     pub(crate) removed_references: BitSet<'a>,
 
+    /// The ids set in `removed_references` this pass, in drop order, so the
+    /// flush can unrecord them from the symbol usage table without scanning
+    /// the whole bitset. Kept in step with the bitset: an id is pushed only
+    /// when its bit is first set.
+    pub(crate) removed_reference_ids: ArenaVec<'a, ReferenceId>,
+
     /// At least one direct `eval(...)` call was dropped this pass. Gates
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
@@ -75,6 +81,7 @@ impl<'a> PassChanges<'a> {
         Self {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
+            removed_reference_ids: ArenaVec::new_in(&allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
@@ -203,6 +210,7 @@ impl<'a> MinifierState<'a> {
     pub(crate) fn pass_changes_are_clean(&self) -> bool {
         !self.pass_changes.revisit_requested
             && self.pass_changes.removed_references.is_empty()
+            && self.pass_changes.removed_reference_ids.is_empty()
             && !self.pass_changes.direct_eval_dropped
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()
