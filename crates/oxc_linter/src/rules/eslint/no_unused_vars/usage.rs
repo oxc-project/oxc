@@ -615,12 +615,10 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::ForInStatement(_)
                 | AstKind::ForOfStatement(_)
                 | AstKind::WhileStatement(_) => break,
-                // this is needed to handle `return () => foo++`
+                // An expression statement discards its value, so stop here. This is also
+                // true in a returned callback, such as `return () => { foo++; }`.
                 AstKind::ExpressionStatement(_) => {
                     if self.is_in_loop_body(node.id()) {
-                        return false;
-                    }
-                    if self.is_in_return_statement(node.id()) {
                         return false;
                     }
                     break;
@@ -729,23 +727,6 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::Function(_)
                 | AstKind::ArrowFunctionExpression(_)
                 | AstKind::Program(_) => return false,
-                _ => {}
-            }
-        }
-        false
-    }
-
-    /// Check if a [`AstNode`] is within a return statement or implicit return.
-    fn is_in_return_statement(&self, node_id: NodeId) -> bool {
-        for parent in self.iter_relevant_parents_of(node_id).map(AstNode::kind) {
-            match parent {
-                AstKind::ReturnStatement(_) => return true,
-                AstKind::ExpressionStatement(_) => {}
-                AstKind::Function(f) if f.is_expression() => {}
-                AstKind::ArrowFunctionExpression(f) if f.is_expression() => {
-                    return true;
-                }
-                x if x.is_statement() => return false,
                 _ => {}
             }
         }

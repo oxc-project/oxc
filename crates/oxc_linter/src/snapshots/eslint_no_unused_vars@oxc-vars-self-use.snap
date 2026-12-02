@@ -114,3 +114,102 @@ source: crates/oxc_linter/src/tester.rs
    ·     ╰── 'a' is declared here
    ╰────
   help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function f() { return () => { a += 1; }; }
+   ·     ┬                                           ┬
+   ·     │                                           ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function f() { return () => { a++; }; }
+   ·     ┬                                           ┬
+   ·     │                                           ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function f() { return function () { a++; }; }
+   ·     ┬                                                 ┬
+   ·     │                                                 ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function f() { return { inc() { a += 1; } }; }
+   ·     ┬                                             ┬
+   ·     │                                             ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function f() { return class { static { a += 1; } }; }
+   ·     ┬                                                    ┬
+   ·     │                                                    ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function f(xs) { return xs.map((x) => { a += x; }); }
+   ·     ┬                                                     ┬
+   ·     │                                                     ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export const f = () => g(() => { a += 1; });
+   ·     ┬                                       ┬
+   ·     │                                       ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export const f = () => () => { a += 1; };
+   ·     ┬                                     ┬
+   ·     │                                     ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:5]
+ 1 │ let a = 0; export function F() { return <button onClick={() => { a += 1; }} />; }
+   ·     ┬                                                            ┬
+   ·     │                                                            ╰── it was last assigned here
+   ·     ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:27]
+ 1 │ export function f() { let a = 0; return () => { a++; }; }
+   ·                           ┬                     ┬
+   ·                           │                     ╰── it was last assigned here
+   ·                           ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'a' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:1:42]
+ 1 │ export function f() { return () => { let a = 0; a = a + 1; }; }
+   ·                                          ┬      ┬
+   ·                                          │      ╰── it was last assigned here
+   ·                                          ╰── 'a' is declared here
+   ╰────
+  help: Did you mean to use this variable?

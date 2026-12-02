@@ -211,6 +211,10 @@ fn test_vars_self_use() {
         "let a = 0; export function f(c) { c && (0, (1, a += 1)); }",
         "let a = ''; export function f() { for (const c of (a += 'x')) g(c); }",
         "let a = 0; export const f = () => a += 1;",
+        "let a = 0; export function f() { return () => a++; }",
+        "let a = 0; export function f() { return () => { g(a += 1); }; }",
+        "let a = 0; export function f() { return () => { return a += 1; }; }",
+        "let cancel = () => {}; export function f() { return () => { cancel = cancel?.(); }; }",
     ];
     let fail = vec![
         "
@@ -243,6 +247,18 @@ fn test_vars_self_use() {
         "let a = 0; addEventListener('x', async () => { a <<= 1; });",
         "let a = 0; export function f() { (0, a += 1); }",
         "let a = 0; export class C { m() { a += 1; } }",
+        // The callback that changes `a` is returned or passed, but its own body discards the result.
+        "let a = 0; export function f() { return () => { a += 1; }; }",
+        "let a = 0; export function f() { return () => { a++; }; }",
+        "let a = 0; export function f() { return function () { a++; }; }",
+        "let a = 0; export function f() { return { inc() { a += 1; } }; }",
+        "let a = 0; export function f() { return class { static { a += 1; } }; }",
+        "let a = 0; export function f(xs) { return xs.map((x) => { a += x; }); }",
+        "let a = 0; export const f = () => g(() => { a += 1; });",
+        "let a = 0; export const f = () => () => { a += 1; };",
+        "let a = 0; export function F() { return <button onClick={() => { a += 1; }} />; }",
+        "export function f() { let a = 0; return () => { a++; }; }",
+        "export function f() { return () => { let a = 0; a = a + 1; }; }",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)
