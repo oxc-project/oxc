@@ -483,7 +483,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let decl = match self.cur_kind() {
             // `export import A = B`
             Kind::Import => {
-                self.report_decorators_not_valid_here(&decorators);
+                self.report_decorators_not_valid_here(decorators);
                 let import_start = self.cur_start();
                 self.bump_any();
                 // Pass `should_record_module_record: false` to prevent an `import` module record
@@ -522,14 +522,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 ModuleDeclaration::ExportDeclaration(export_decl)
             }
             Kind::Eq if self.is_ts => {
-                self.report_decorators_not_valid_here(&decorators);
+                self.report_decorators_not_valid_here(decorators);
                 ModuleDeclaration::TSExportAssignment(
                     self.parse_ts_export_assignment_declaration(start),
                 )
             }
             Kind::As if self.is_ts && self.eat_if_next(|next| next.kind() == Kind::Namespace) => {
                 // `export as namespace ...`
-                self.report_decorators_not_valid_here(&decorators);
+                self.report_decorators_not_valid_here(decorators);
                 ModuleDeclaration::TSNamespaceExportDeclaration(
                     self.parse_ts_export_namespace(start),
                 )
@@ -538,18 +538,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.parse_export_default_declaration(start, decorators),
             ),
             Kind::Star => {
-                self.report_decorators_not_valid_here(&decorators);
+                self.report_decorators_not_valid_here(decorators);
                 ModuleDeclaration::ExportAllDeclaration(
                     self.parse_export_all_declaration(start, ImportOrExportKind::Value),
                 )
             }
             Kind::LCurly => {
-                self.report_decorators_not_valid_here(&decorators);
+                self.report_decorators_not_valid_here(decorators);
                 self.parse_export_named_specifiers(start, ImportOrExportKind::Value)
             }
             Kind::Type if self.is_ts => {
                 if self.eat_if_next(|next| matches!(next.kind(), Kind::LCurly | Kind::Star)) {
-                    self.report_decorators_not_valid_here(&decorators);
+                    self.report_decorators_not_valid_here(decorators);
                     if self.at(Kind::LCurly) {
                         // `export type { ...`
                         self.parse_export_named_specifiers(start, ImportOrExportKind::Type)
@@ -583,12 +583,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.apply_no_side_effects_comments_to_statement(comments, &mut stmt);
         }
         stmt
-    }
-
-    fn report_decorators_not_valid_here(&mut self, decorators: &[Decorator<'a>]) {
-        for decorator in decorators {
-            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-        }
     }
 
     // export NamedExports ;
@@ -767,9 +761,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.is_ts && kind == Kind::Interface {
             let interface_start = self.cur_start();
             self.bump_any();
-            for decorator in &decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+            self.report_decorators_not_valid_here(decorators);
             return ExportDefaultDeclarationKind::TSInterfaceDeclaration(
                 self.parse_ts_interface_declaration(interface_start, &Modifiers::empty()),
             );
@@ -777,9 +769,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if kind == Kind::Async {
             if self.eat_if_next(|next| !next.is_on_new_line() && next.kind() == Kind::Function) {
                 // export default async function f() {}
-                for decorator in &decorators {
-                    self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-                }
+                self.report_decorators_not_valid_here(decorators);
                 let mut func = self.parse_function_impl(
                     function_start,
                     /* r#async */ true,
@@ -811,9 +801,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ));
         }
 
-        for decorator in &decorators {
-            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-        }
+        self.report_decorators_not_valid_here(decorators);
 
         // export default function f() {}
         if kind == Kind::Function {

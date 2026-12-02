@@ -631,9 +631,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let decl = self.parse_class_declaration(start, modifiers, decorators);
             return Declaration::ClassDeclaration(decl);
         }
-        for decorator in &decorators {
-            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-        }
+        self.report_decorators_not_valid_here(decorators);
         match kind {
             Kind::Var | Kind::Let | Kind::Const => {
                 let kind = self.get_variable_declaration_kind();
