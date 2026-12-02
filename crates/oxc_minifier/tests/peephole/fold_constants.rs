@@ -1457,6 +1457,151 @@ fn test_long_mixed_string_addition_chain_does_not_blow_up_arena() {
 }
 
 #[test]
+fn test_long_addition_chains_stay_linear_in_arena() {
+    let chunk = "x".repeat(256);
+
+    let mut mixed_expr = format!("'{chunk}'");
+    for i in 1..1000 {
+        if i % 2 == 1 {
+            mixed_expr.push_str(" + part");
+        } else {
+            mixed_expr.push_str(" + '");
+            mixed_expr.push_str(&chunk);
+            mixed_expr.push('\'');
+        }
+    }
+    let mixed_source =
+        format!("export const part = '{chunk}'; export const result = {mixed_expr};");
+
+    let mut literal_expr = format!("'{chunk}'");
+    for _ in 1..1000 {
+        literal_expr.push_str(" + '");
+        literal_expr.push_str(&chunk);
+        literal_expr.push('\'');
+    }
+    let literal_source = format!("export const result = {literal_expr};");
+
+    for (label, source, expect_part) in
+        [("mixed", &mixed_source, true), ("literal", &literal_source, false)]
+    {
+        for dce_only in [true, false] {
+            let allocator = Allocator::default();
+            let ret = Parser::new(&allocator, source, SourceType::mjs()).parse();
+            assert!(ret.diagnostics.is_empty());
+            let mut program = ret.program;
+            let compressor = Compressor::new(&allocator);
+            if dce_only {
+                compressor.dead_code_elimination(&mut program, default_options());
+            } else {
+                compressor.build(&mut program, default_options());
+            }
+            let used_bytes = allocator.used_bytes();
+            assert!(
+                used_bytes < 4 * 1024 * 1024,
+                "{label} arena allocation too large (dce_only={dce_only}): {used_bytes} bytes",
+            );
+            let code = Codegen::new().build(&program).code;
+            if expect_part {
+                assert!(code.contains("part"), "expected non-inlineable chain to stay unfolded");
+            } else {
+                assert!(!code.contains(" + "), "expected literal chain to fold into one string");
+            }
+        }
+    }
+}
+
+#[test]
+fn test_fold_add_chains() {
+    // Partial literal runs around a non-inlineable tracked constant.
+    test(
+        "const part = '1234567890'; export const a = atob(part), out = 'x' + 'y' + part + 'a' + 'b';",
+        "const part = '1234567890'; export const a = atob(part), out = 'xy' + part + 'ab';",
+    );
+    // Non-string prefixes before a string phase.
+    fold("x = 1 + 2 + foo() + 'a' + 'b'", "x = 3 + foo() + 'ab'");
+    fold("x = 1 + 2 + 'a' + 'b'", "x = '3ab'");
+    fold("x = 1 / 3 + 1 / 3 + 1 / 3", "x = 1");
+    fold("x = 1 / 3 + 1 / 3 + 'a'", "x = '0.6666666666666666a'");
+    fold("x = 1 + 2 + typeof y", "x = 3 + typeof y");
+    fold_same("x = 0.1 + 0.2 + typeof y");
+    fold("x = 1 + 2 + `${y}`", "x = `3${y}`");
+    test(
+        "const p = '1234567890'; export const a = atob(p), b = atob(p), out = 1 + 2 + p;",
+        "const p = '1234567890'; export const a = atob(p), b = atob(p), out = 3 + p;",
+    );
+    test_same(
+        "const p = '1234567890'; export const a = atob(p), b = atob(p), out = 0.1 + 0.2 + p;",
+    );
+    test(
+        "const part = 'abcd'; export const a = atob(part), b = atob(part), out = 1 + 2 + part;",
+        "const part = 'abcd'; export const a = atob(part), b = atob(part), out = 3 + part;",
+    );
+    // Suffix folding preserves untouched prefixes and drops redundant empty strings.
+    fold("x = 'a' + foo() + bar() + 'b' + 'c'", "x = 'a' + foo() + bar() + 'bc'");
+    fold("x = 'a' + foo() + '' + ''", "x = 'a' + foo()");
+    // Small non-inlineable tracked constants absorb only when overall output shrinks.
+    test(
+        "const p = 'abcd'; export const a = atob(p), b = 'x' + p + 'y';",
+        "const p = 'abcd'; export const a = atob('abcd'), b = 'xabcdy';",
+    );
+    test(
+        "const p = 'abcd'; export const a = atob(p), b = atob(p), c = 'x' + p + 'y';",
+        "const p = 'abcd'; export const a = atob(p), b = atob(p), c = 'xabcdy';",
+    );
+    test(
+        "const p = 'abcd'; export const a = atob(p), b = 'x' + 'y' + p;",
+        "const p = 'abcd'; export const a = atob(p), b = 'xy' + p;",
+    );
+    // Folding a tracked constant in a non-string prefix prunes its reference.
+    test(
+        "const n = 1000; export const a = atob(n), b = n + 1 + foo() + 'a' + 'b';",
+        "const n = 1000; export const a = atob(1000), b = 1001 + foo() + 'ab';",
+    );
+    // Reassigned bindings must never be absorbed as tracked constants.
+    test_same("let p = 'abcd'; foo() && (p = 'efgh'); export const a = 'x' + p + 'y';");
+    // Template-literal chains fold literals and avoid duplicating large tracked constants.
+    fold("x = `${a}x` + 'y' + 'z'", "x = `${a}xyz`");
+    fold("x = a + 'b' + `${c}d`", "x = a + `b${c}d`");
+    test_same("const part = '1234567890'; export const a = atob(part), out = `${foo}` + part;");
+    test(
+        "const big = '12345678901234567890'; export const a = atob(big), b = atob(big), out = 'x' + (big + 'y') + 'z';",
+        "const big = '12345678901234567890'; export const a = atob(big), b = atob(big), out = 'x' + big + 'yz';",
+    );
+    test(
+        "const big = '12345678901234567890'; export const a = atob(big), b = atob(big), out = `${foo}` + (big + 'y');",
+        "const big = '12345678901234567890'; export const a = atob(big), b = atob(big), out = `${foo}` + big + 'y';",
+    );
+    // Kept known-method calls whose folded literal is longer are not expanded in chains.
+    fold(
+        "x = 'aaaaaaa'.replaceAll('a', 'aaaaaaa') + 'b' + 'c'",
+        "x = 'aaaaaaa'.replaceAll('a', 'aaaaaaa') + 'bc'",
+    );
+    fold_same("x = 'a' + 'aaaaaaa'.replaceAll('a', 'aaaaaaa') + 'b'");
+    fold(
+        "x = 1 + 2 + 'aaaaaaa'.replaceAll('a', 'aaaaaaa')",
+        "x = 3 + 'aaaaaaa'.replaceAll('a', 'aaaaaaa')",
+    );
+    fold_same("x = `${foo}` + 'aaaaaaa'.replaceAll('a', 'aaaaaaa')");
+    // `delete` on a string-typed identifier must not fold `delete (p + '' + '')` to `delete p`.
+    test(
+        "const p = '1234567890'; export const a = atob(p), b = atob(p), c = delete (p + '' + '');",
+        "const p = '1234567890'; export const a = atob(p), b = atob(p), c = !0;",
+    );
+    // Chains whose first string is only discovered via constant evaluation (e.g. in DCE mode).
+    let allocator = Allocator::default();
+    let ret = Parser::new(
+        &allocator,
+        "export const x = String.fromCharCode(65) + 1 + 2;",
+        SourceType::mjs(),
+    )
+    .parse();
+    assert!(ret.diagnostics.is_empty());
+    let mut program = ret.program;
+    Compressor::new(&allocator).dead_code_elimination(&mut program, default_options());
+    assert_eq!(Codegen::new().build(&program).code, "export const x = \"A12\";\n");
+}
+
+#[test]
 fn test_to_number() {
     fold("x = +''", "x = 0");
     fold("x = +'+Infinity'", "x = 1e400");

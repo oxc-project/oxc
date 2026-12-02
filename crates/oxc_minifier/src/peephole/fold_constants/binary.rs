@@ -215,7 +215,7 @@ impl<'a> PeepholeOptimizations {
     ///
     /// `**` is excluded because engines approximate exponentiation differently, so a folded
     /// result could differ from the runtime value.
-    fn numeric_expression_size_lower_bound(expr: &Expression<'a>) -> Option<usize> {
+    pub(super) fn numeric_expression_size_lower_bound(expr: &Expression<'a>) -> Option<usize> {
         match expr {
             // Minified codegen prints non-finite numbers as `1/0` or `-1/0`, which the next run
             // measures as a division.
@@ -296,6 +296,35 @@ impl<'a> PeepholeOptimizations {
         (lit.value.fract() == 0.0 && lit.value.abs() <= MAX_SAFE_INTEGER).then_some(lit.value)
     }
 
+    pub(super) fn combine_int32_offsets(
+        left_op: BinaryOperator,
+        c1: f64,
+        right_op: BinaryOperator,
+        c2: f64,
+    ) -> Option<f64> {
+        // `A` is within `[-2^31, 2^32 - 1]`, so `A + k` for an integer `k` up to this bound is an
+        // integer within `[-MAX_SAFE_INTEGER, MAX_SAFE_INTEGER]`, which IEEE-754 computes exactly.
+        // `c1 ± c2` below is exact while it is at most `2^53`, and rounds to at least `2^53`
+        // otherwise, so either way the bound check is exact.
+        const MAX_SAFE_OFFSET: f64 = MAX_SAFE_INTEGER - 4_294_967_295.0;
+
+        let s1 = if left_op == BinaryOperator::Addition { c1 } else { -c1 };
+        let s2 = if right_op == BinaryOperator::Addition { c2 } else { -c2 };
+        let combined = s1 + s2;
+        if s1.abs() > MAX_SAFE_OFFSET || combined.abs() > MAX_SAFE_OFFSET {
+            return None;
+        }
+        if combined == 0.0 {
+            return Some(0.0);
+        }
+        let original_len =
+            2 + Self::number_literal_source_len(c1)? + Self::number_literal_source_len(c2)?;
+        if 1 + Self::number_literal_source_len(combined.abs())? > original_len {
+            return None;
+        }
+        Some(combined)
+    }
+
     /// Folds additive identities and constant offsets around an expression `A` known to be an
     /// int32 or uint32, such as the result of a bitwise operator:
     ///
@@ -305,12 +334,6 @@ impl<'a> PeepholeOptimizations {
         e: &mut BinaryExpression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        // `A` is within `[-2^31, 2^32 - 1]`, so `A + k` for an integer `k` up to this bound is an
-        // integer within `[-MAX_SAFE_INTEGER, MAX_SAFE_INTEGER]`, which IEEE-754 computes exactly.
-        // `c1 ± c2` below is exact while it is at most `2^53`, and rounds to at least `2^53`
-        // otherwise, so either way the bound check is exact.
-        const MAX_SAFE_OFFSET: f64 = MAX_SAFE_INTEGER - 4_294_967_295.0;
-
         if e.right.is_number_0() && e.left.is_int32_or_uint32(ctx) {
             return Some(e.left.take_in(ctx));
         }
@@ -331,12 +354,7 @@ impl<'a> PeepholeOptimizations {
             return None;
         }
 
-        let s1 = if left_bin.operator == BinaryOperator::Addition { c1 } else { -c1 };
-        let s2 = if e.operator == BinaryOperator::Addition { c2 } else { -c2 };
-        let combined = s1 + s2;
-        if s1.abs() > MAX_SAFE_OFFSET || combined.abs() > MAX_SAFE_OFFSET {
-            return None;
-        }
+        let combined = Self::combine_int32_offsets(left_bin.operator, c1, e.operator, c2)?;
         if combined == 0.0 {
             return Some(left_bin.left.take_in(ctx));
         }
@@ -344,11 +362,6 @@ impl<'a> PeepholeOptimizations {
         let new_op =
             if combined > 0.0 { BinaryOperator::Addition } else { BinaryOperator::Subtraction };
         let new_abs = combined.abs();
-        let original_len =
-            2 + Self::number_literal_source_len(c1)? + Self::number_literal_source_len(c2)?;
-        if 1 + Self::number_literal_source_len(new_abs)? > original_len {
-            return None;
-        }
 
         let right_span = left_bin.right.span().merge_within(e.right.span(), e.span).unwrap_or(SPAN);
         let right = ctx.value_to_expr(right_span, ConstantValue::Number(new_abs));
