@@ -165,8 +165,9 @@ impl Rule for MaxLinesPerFunction {
         let source_text = ctx.source_text();
 
         let comment_lines = if self.skip_comments {
+            let skip_blank_lines = self.skip_blank_lines;
             ctx.comments_range(span.start..span.end)
-                .map(|comment| count_comment_lines(comment, source_text))
+                .map(|comment| count_comment_lines(comment, source_text, skip_blank_lines))
                 .sum()
         } else {
             0
@@ -388,6 +389,23 @@ fn test() {
                 serde_json::json!([{ "max": 2, "skipComments": true, "skipBlankLines": false, "IIFEs": false }]),
             ),
         ),
+        (
+            // Blank lines inside a block comment are excluded only once.
+            "function f() {
+    /*
+     a
+
+
+     b
+    */
+    const a = 1;
+    const b = 2;
+    const c = 3;
+    const d = a + b + c;
+    return d;
+}",
+            Some(serde_json::json!([{ "max": 7, "skipComments": true, "skipBlankLines": true }])),
+        ),
     ];
 
     let repeat_60 = format!("() => {{{}}}", "foo\n".repeat(60));
@@ -603,6 +621,24 @@ fn test() {
             Some(
                 serde_json::json!([{ "max": 2, "skipComments": true, "skipBlankLines": false, "IIFEs": true }]),
             ),
+        ),
+        (
+            // Blank lines inside a block comment are excluded only once, so this
+            // function counts 7 lines, the same as with `skipComments` alone.
+            "function f() {
+    /*
+     a
+
+
+     b
+    */
+    const a = 1;
+    const b = 2;
+    const c = 3;
+    const d = a + b + c;
+    return d;
+}",
+            Some(serde_json::json!([{ "max": 6, "skipComments": true, "skipBlankLines": true }])),
         ),
     ];
 
