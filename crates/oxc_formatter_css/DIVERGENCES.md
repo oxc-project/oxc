@@ -1558,10 +1558,10 @@ Consistent for Prettier, and the same token stream for css-syntax (a whitespace 
 We print it verbatim because raw is verbatim everywhere else too (raw names, `UnknownQualifiedRule` and `TokenSeq` preludes, unknown at-rule params);
 re-spacing a value we could not read is not a layout rule of ours.
 
-## postcss-simple-var-raw-verbatim
+## substituted-raw-verbatim
 
 - Why: semantics
-- Pin: `tests/fixtures/format/css/postcss-simple-vars/vars.css`
+- Pin: `tests/fixtures/format/css/postcss-simple-vars/vars.css`, `tests/fixtures/format/less/variable-raw-verbatim.less`
 - Conformance:
   - `externals/prettier/css/parens/empty-lines.css`
 
@@ -1575,10 +1575,21 @@ $x: * /;
 a { --fragment: $x; }
 ```
 
-postcss-simple-vars substitutes a variable's value textually.
-With the plugin, the input produces `--fragment: */`, while Prettier's output produces `--fragment: * /`;
-the added whitespace changes the custom property's preserved token stream.
-A `$var` value the typed grammar cannot read therefore prints verbatim, like a raw custom-property value.
+```less
+/* input and ours */
+@p: .a:hover .b;
+.x @{p} { c: d; }
+
+/* prettier */
+@p: .a: hover .b;
+.x @{p} { c: d; }
+```
+
+A variable value the typed grammar cannot read is substituted textually:
+by postcss-simple-vars for `$x`, and by `@{p}` for less.js `permissiveValue` text (`oxc-css-parser` flags both `value_is_raw`).
+Prettier's added whitespace changes what the substitution produces:
+`--fragment: * /` instead of the preserved `*/`, and `.x .a: hover .b`, no longer a `:hover` selector.
+Such a value therefore prints verbatim, like a raw custom-property value, whitespace runs included.
 
 ## important-comment-run
 

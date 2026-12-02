@@ -261,7 +261,7 @@ fn force_break_content(t: &Tree<'_>, id: NodeId) -> bool {
         && (item.script_like
             || t.tag(id) == "body"
             || t.children(id)
-                .filter(|&child| !matches!(t.kind(child), NodeKind::Icu(_)))
+                .filter(|&child| !matches!(t.kind(child), NodeKind::AngularIcu(_)))
                 .any(|child| t.children(child).any(|grandchild| !t.is_text_content(grandchild))))
     {
         return true;

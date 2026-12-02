@@ -131,6 +131,13 @@ impl<'a> Parts<'a> {
         self.items.push(item);
     }
 
+    /// Every item is text (no separator), and they join into `raw` (however split).
+    #[cfg(debug_assertions)]
+    pub fn is_text(&self, raw: &str, allocator: &'a Allocator) -> bool {
+        self.items.iter().all(|item| matches!(item, Item::Atom(Atom::Str(_))))
+            && self.flat(allocator) == raw
+    }
+
     pub fn mark(&mut self, mark: Mark) {
         self.marks.push(mark);
     }

@@ -92,6 +92,8 @@ impl<'a> ReplaceWith<'a> for ObjectAssignmentTarget<'a> {}
 
 impl<'a> ReplaceWith<'a> for AssignmentTargetRest<'a> {}
 
+impl<'a> ReplaceWith<'a> for ArrayAssignmentTargetElement<'a> {}
+
 impl<'a> ReplaceWith<'a> for AssignmentTargetMaybeDefault<'a> {}
 
 impl<'a> ReplaceWith<'a> for AssignmentTargetWithDefault<'a> {}
@@ -181,6 +183,8 @@ impl<'a> ReplaceWith<'a> for ObjectPattern<'a> {}
 impl<'a> ReplaceWith<'a> for BindingProperty<'a> {}
 
 impl<'a> ReplaceWith<'a> for ArrayPattern<'a> {}
+
+impl<'a> ReplaceWith<'a> for ArrayPatternElement<'a> {}
 
 impl<'a> ReplaceWith<'a> for BindingRestElement<'a> {}
 

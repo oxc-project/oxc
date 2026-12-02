@@ -17,7 +17,9 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::{
     Span,
-    ast::{AngularAttribute, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment},
+    ast::{
+        AngularAttribute, AngularStartTagComment, Attribute, AttributeKind, NodeId, NodeKind, Quote,
+    },
 };
 
 use super::{
@@ -130,7 +132,7 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
 
 /// An Angular start-tag comment `//`, which runs to the line's end.
 fn is_line_comment(attribute: &Attribute<'_>) -> bool {
-    matches!(attribute.kind, AttributeKind::Comment(StartTagComment::Line))
+    matches!(attribute.kind, AttributeKind::AngularComment(AngularStartTagComment::Line))
 }
 
 fn write_attribute<'a>(

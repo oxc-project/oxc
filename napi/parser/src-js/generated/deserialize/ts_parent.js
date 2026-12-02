@@ -1047,7 +1047,7 @@ function deserializeArrayAssignmentTarget(pos) {
       end: deserializeI32(pos + 4),
       parent,
     }),
-    elements = deserializeVecOptionAssignmentTargetMaybeDefault(pos + 16),
+    elements = deserializeVecArrayAssignmentTargetElement(pos + 16),
     rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
   rest !== null && elements.push(rest);
   node.elements = elements;
@@ -1091,6 +1091,37 @@ function deserializeAssignmentTargetRest(pos) {
   node.argument = deserializeAssignmentTarget(pos + 16);
   parent = previousParent;
   return node;
+}
+
+function deserializeArrayAssignmentTargetElement(pos) {
+  switch (uint8[pos]) {
+    case 0:
+      return deserializeBoxIdentifierReference(pos + 8);
+    case 1:
+      return deserializeBoxTSAsExpression(pos + 8);
+    case 2:
+      return deserializeBoxTSSatisfiesExpression(pos + 8);
+    case 3:
+      return deserializeBoxTSNonNullExpression(pos + 8);
+    case 4:
+      return deserializeBoxTSTypeAssertion(pos + 8);
+    case 8:
+      return deserializeBoxArrayAssignmentTarget(pos + 8);
+    case 9:
+      return deserializeBoxObjectAssignmentTarget(pos + 8);
+    case 16:
+      return deserializeBoxAssignmentTargetWithDefault(pos + 8);
+    case 48:
+      return deserializeBoxComputedMemberExpression(pos + 8);
+    case 49:
+      return deserializeBoxStaticMemberExpression(pos + 8);
+    case 50:
+      return deserializeBoxPrivateFieldExpression(pos + 8);
+    case 65:
+      return deserializeBoxElision(pos + 8);
+    default:
+      throw Error(`Unexpected discriminant ${uint8[pos]} for ArrayAssignmentTargetElement`);
+  }
 }
 
 function deserializeAssignmentTargetMaybeDefault(pos) {
@@ -2035,12 +2066,29 @@ function deserializeArrayPattern(pos) {
       end: deserializeI32(pos + 4),
       parent,
     }),
-    elements = deserializeVecOptionBindingPattern(pos + 16),
+    elements = deserializeVecArrayPatternElement(pos + 16),
     rest = deserializeOptionBoxBindingRestElement(pos + 40);
   rest !== null && elements.push(rest);
   node.elements = elements;
   parent = previousParent;
   return node;
+}
+
+function deserializeArrayPatternElement(pos) {
+  switch (uint8[pos]) {
+    case 0:
+      return deserializeBoxBindingIdentifier(pos + 8);
+    case 1:
+      return deserializeBoxObjectPattern(pos + 8);
+    case 2:
+      return deserializeBoxArrayPattern(pos + 8);
+    case 3:
+      return deserializeBoxAssignmentPattern(pos + 8);
+    case 65:
+      return deserializeBoxElision(pos + 8);
+    default:
+      throw Error(`Unexpected discriminant ${uint8[pos]} for ArrayPatternElement`);
+  }
 }
 
 function deserializeBindingRestElement(pos) {
@@ -5555,11 +5603,19 @@ function deserializeRawTransferData(pos) {
 
 function deserializeError(pos) {
   return {
-    severity: deserializeErrorSeverity(pos + 72),
+    severity: deserializeErrorSeverity(pos + 80),
     message: deserializeStr(pos),
     labels: deserializeVecErrorLabel(pos + 16),
     helpMessage: deserializeOptionStr(pos + 40),
     codeframe: deserializeStr(pos + 56),
+    code: deserializeOptionBoxErrorCode(pos + 72),
+  };
+}
+
+function deserializeErrorCode(pos) {
+  return {
+    scope: deserializeOptionStr(pos),
+    name: deserializeOptionStr(pos + 16),
   };
 }
 
@@ -5990,16 +6046,12 @@ function deserializeBoxObjectAssignmentTarget(pos) {
   return deserializeObjectAssignmentTarget(int32[pos >> 2]);
 }
 
-function deserializeOptionAssignmentTargetMaybeDefault(pos) {
-  return uint8[pos] === 255 ? null : deserializeAssignmentTargetMaybeDefault(pos);
-}
-
-function deserializeVecOptionAssignmentTargetMaybeDefault(pos, arr = []) {
+function deserializeVecArrayAssignmentTargetElement(pos, arr = []) {
   let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
-    arr.push(deserializeOptionAssignmentTargetMaybeDefault(pos));
+    arr.push(deserializeArrayAssignmentTargetElement(pos));
     pos += 16;
   }
   return arr;
@@ -6249,16 +6301,12 @@ function deserializeOptionBoxBindingRestElement(pos) {
     : deserializeBoxBindingRestElement(pos);
 }
 
-function deserializeOptionBindingPattern(pos) {
-  return uint8[pos] === 255 ? null : deserializeBindingPattern(pos);
-}
-
-function deserializeVecOptionBindingPattern(pos, arr = []) {
+function deserializeVecArrayPatternElement(pos, arr = []) {
   let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
-    arr.push(deserializeOptionBindingPattern(pos));
+    arr.push(deserializeArrayPatternElement(pos));
     pos += 16;
   }
   return arr;
@@ -6874,10 +6922,10 @@ function deserializeOptionNameSpan(pos) {
 function deserializeVecError(pos, arr = []) {
   let pos32 = pos >> 2;
   pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 80;
+  let endPos = pos + int32[pos32 + 2] * 88;
   for (; pos !== endPos;) {
     arr.push(deserializeError(pos));
-    pos += 80;
+    pos += 88;
   }
   return arr;
 }
@@ -6891,6 +6939,14 @@ function deserializeVecErrorLabel(pos, arr = []) {
     pos += 24;
   }
   return arr;
+}
+
+function deserializeBoxErrorCode(pos) {
+  return deserializeErrorCode(int32[pos >> 2]);
+}
+
+function deserializeOptionBoxErrorCode(pos) {
+  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0 ? null : deserializeBoxErrorCode(pos);
 }
 
 function deserializeVecStaticImport(pos, arr = []) {

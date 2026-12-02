@@ -42,7 +42,7 @@ pub(super) struct MergedLuts {
 pub(super) const KWINIT_MASK: u8 = 0b_0000_0011;
 /// Bits of a [`MERGED_LUTS`] lookup which are set if a byte is an operator char.
 ///
-/// Only used in tests. AVX2 and Neon both compare against [`KWINIT_MASK`] instead.
+/// Only used in tests. AVX2, Neon, and SIMD128 compare against [`KWINIT_MASK`] instead.
 #[cfg(test)]
 pub(super) const OPCH_MASK: u8 = 0b_0011_1100;
 /// Bit of a [`MERGED_LUTS`] lookup which is set if a byte is `.`.

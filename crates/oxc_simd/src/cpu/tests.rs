@@ -240,6 +240,7 @@ impl Counter {
 
     #[cpu_multiversion]
     #[track_caller]
+    #[expect(clippy::unused_self, reason = "tests `#[track_caller]` on a method")]
     fn caller_line(&self, _cpu: impl Cpu) -> u32 {
         Location::caller().line()
     }
@@ -531,7 +532,7 @@ fn add_if_zero(x: u32, y: u32, cpu: impl Cpu) -> u32 {
     }
 }
 
-/// An `unsafe` function isn't wrapped, so it has `#[target_feature]`, as well as being unsafe.
+/// An `unsafe` function's wrapper is unsafe too, so calling it needs an `unsafe` block.
 #[cpu_version(Avx2)]
 #[inline]
 unsafe fn halve_avx2(x: u32, _cpu: Avx2) -> u32 {
@@ -717,9 +718,9 @@ macro_rules! wrapped_tests {
             #[test]
             fn wrapped() {
                 // This module can see the CPU types' private fields. So where a SIMD feature set
-                // is enabled at compile time (Neon on aarch64, SIMD128 on wasm32, or AVX2 on
-                // x86_64), rustc knows that `Generic` and the other SIMD feature sets are
-                // uninhabited, and for that SIMD feature set this always matches.
+                // is enabled at compile time (Neon on little-endian aarch64, SIMD128 on wasm32,
+                // or AVX2 on x86_64), rustc knows that `Generic` and the other SIMD feature sets
+                // are uninhabited, and for that SIMD feature set this always matches.
                 // `allow`, not `expect`, because it doesn't always.
                 #[allow(irrefutable_let_patterns, clippy::allow_attributes)]
                 let DynCpu::$cpu(cpu) = DynCpu::detect() else { return };
