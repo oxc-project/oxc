@@ -39,6 +39,7 @@ use crate::react_compiler_lowering::lower;
 use crate::react_compiler_optimization::constant_propagation;
 use crate::react_compiler_optimization::dead_code_elimination;
 use crate::react_compiler_optimization::drop_manual_memoization;
+use crate::react_compiler_optimization::hoist_jsx_prop_literals;
 use crate::react_compiler_optimization::inline_immediately_invoked_function_expressions;
 use crate::react_compiler_optimization::merge_consecutive_blocks::merge_consecutive_blocks;
 use crate::react_compiler_optimization::name_anonymous_functions;
@@ -279,6 +280,13 @@ pub fn compile_fn<'a, const EMIT: bool>(
     }
 
     if env.enable_memoization() {
+        // Unlike the TS implementation, hoist pure outer-scope object and array
+        // literals passed as JSX props out of nested functions into their enclosing
+        // function so reactive scopes can memoize them (e.g., inline Context values
+        // inside render helper functions).
+        if EMIT {
+            hoist_jsx_prop_literals(&mut hir, &mut env, &context.opts);
+        }
         infer_reactive_scope_variables(&mut hir, &mut env)?;
     }
 

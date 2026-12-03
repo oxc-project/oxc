@@ -1,0 +1,210 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/hoist-jsx-prop-literal-skip-unsafe.js
+---
+import { c as _c } from "react/compiler-runtime";
+import { createContext, useContext } from "react";
+import { Stringify } from "shared-runtime";
+const Ctx = createContext(null);
+function ReadCtx(t0) {
+	const $ = _c(3);
+	const { tag } = t0;
+	const value = useContext(Ctx);
+	let t1;
+	if ($[0] !== tag || $[1] !== value) {
+		t1 = <Stringify tag={tag} value={value} />;
+		$[0] = tag;
+		$[1] = value;
+		$[2] = t1;
+	} else {
+		t1 = $[2];
+	}
+	return t1;
+}
+function MutatedLocal(t0) {
+	const $ = _c(2);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		const render = () => {
+			const obj = { a };
+			obj.extra = 1;
+			return <Ctx value={obj}><ReadCtx tag="mutated-local" /></Ctx>;
+		};
+		t1 = <div>{render()}</div>;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function SpreadAndComputed(t0) {
+	const $ = _c(4);
+	const { base, keyName, a } = t0;
+	let t1;
+	if ($[0] !== a || $[1] !== base || $[2] !== keyName) {
+		const render = () => <><Ctx value={{ ...base }}><ReadCtx tag="spread" /></Ctx><Ctx value={{ [keyName]: a }}><ReadCtx tag="computed" /></Ctx><Ctx value={{ get() {
+			return a;
+		} }}><ReadCtx tag="method" /></Ctx></>;
+		t1 = <div>{render()}</div>;
+		$[0] = a;
+		$[1] = base;
+		$[2] = keyName;
+		$[3] = t1;
+	} else {
+		t1 = $[3];
+	}
+	return t1;
+}
+function ReassignedOuter(t0) {
+	const $ = _c(3);
+	const { a, b } = t0;
+	let t1;
+	if ($[0] !== a || $[1] !== b) {
+		let x = a;
+		const render = () => <Ctx value={{ x }}><ReadCtx tag="reassigned-outer" /></Ctx>;
+		x = b;
+		t1 = <div>{render()}</div>;
+		$[0] = a;
+		$[1] = b;
+		$[2] = t1;
+	} else {
+		t1 = $[2];
+	}
+	return t1;
+}
+function MutatedOuter(t0) {
+	const $ = _c(2);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		const arr = [a];
+		const render = () => <Ctx value={{ arr }}><ReadCtx tag="mutated-outer" /></Ctx>;
+		arr.push(99);
+		t1 = <div>{render()}</div>;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function HoistedFnDecl(t0) {
+	const $ = _c(4);
+	const { a } = t0;
+	let early;
+	if ($[0] !== a) {
+		early = render();
+		function render() {
+			return <Ctx value={{ a }}><ReadCtx tag="hoisted-fn" /></Ctx>;
+		}
+		$[0] = a;
+		$[1] = early;
+	} else {
+		early = $[1];
+	}
+	let t1;
+	if ($[2] !== early) {
+		t1 = <div>{early}</div>;
+		$[2] = early;
+		$[3] = t1;
+	} else {
+		t1 = $[3];
+	}
+	return t1;
+}
+function RefPropLiteral(t0) {
+	const $ = _c(2);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		const render = () => <div ref={{ current: a }} />;
+		t1 = <div>{render()}</div>;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function Component(props) {
+	const $ = _c(20);
+	let t0;
+	if ($[0] !== props.a) {
+		t0 = <MutatedLocal a={props.a} />;
+		$[0] = props.a;
+		$[1] = t0;
+	} else {
+		t0 = $[1];
+	}
+	let t1;
+	if ($[2] !== props.a || $[3] !== props.base || $[4] !== props.keyName) {
+		t1 = <SpreadAndComputed base={props.base} keyName={props.keyName} a={props.a} />;
+		$[2] = props.a;
+		$[3] = props.base;
+		$[4] = props.keyName;
+		$[5] = t1;
+	} else {
+		t1 = $[5];
+	}
+	let t2;
+	if ($[6] !== props.a || $[7] !== props.b) {
+		t2 = <ReassignedOuter a={props.a} b={props.b} />;
+		$[6] = props.a;
+		$[7] = props.b;
+		$[8] = t2;
+	} else {
+		t2 = $[8];
+	}
+	let t3;
+	let t4;
+	let t5;
+	if ($[9] !== props.a) {
+		t3 = <MutatedOuter a={props.a} />;
+		t4 = <HoistedFnDecl a={props.a} />;
+		t5 = <RefPropLiteral a={props.a} />;
+		$[9] = props.a;
+		$[10] = t3;
+		$[11] = t4;
+		$[12] = t5;
+	} else {
+		t3 = $[10];
+		t4 = $[11];
+		t5 = $[12];
+	}
+	let t6;
+	if ($[13] !== t0 || $[14] !== t1 || $[15] !== t2 || $[16] !== t3 || $[17] !== t4 || $[18] !== t5) {
+		t6 = <>{t0}{t1}{t2}{t3}{t4}{t5}</>;
+		$[13] = t0;
+		$[14] = t1;
+		$[15] = t2;
+		$[16] = t3;
+		$[17] = t4;
+		$[18] = t5;
+		$[19] = t6;
+	} else {
+		t6 = $[19];
+	}
+	return t6;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		a: 1,
+		b: 2,
+		base: { k: 3 },
+		keyName: "dyn"
+	}],
+	sequentialRenders: [{
+		a: 1,
+		b: 2,
+		base: { k: 3 },
+		keyName: "dyn"
+	}, {
+		a: 1,
+		b: 4,
+		base: { k: 3 },
+		keyName: "dyn2"
+	}]
+};
