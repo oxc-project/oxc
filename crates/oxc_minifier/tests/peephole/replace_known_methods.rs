@@ -211,6 +211,11 @@ fn test_fold_string_replace_all() {
     test("x = typeof 'aaaaaaa'.replaceAll('a','aaaaaaa')", "x = 'string'");
     test("x = 'aaaaaaa'.replaceAll('a','aaaaaaa') === 'x'", "x = !1");
     test("'aaaaaaa'.replaceAll('a','aaaaaaa')", "");
+    // The call is measured after `e` is inlined, not by the span of `e.slice(1)`.
+    test(
+        "function f() { const e = 'xabcdefghijklmnopqrstuvwxyz'; return e.slice(1) }",
+        "function f() { let e = 'xabcdefghijklmnopqrstuvwxyz'; return 'abcdefghijklmnopqrstuvwxyz' }",
+    );
 
     test("x = 'c_c_c'.replaceAll('c','x')", "x = 'x_x_x'");
     test("x = 'acaca'.replaceAll('c',/x/)", "x = 'a/x/a/x/a'");

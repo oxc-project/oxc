@@ -8,7 +8,7 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
-use oxc_span::SPAN;
+use oxc_span::{GetSpan, SPAN};
 use oxc_str::{JSStr, JSStrBuilder};
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
@@ -27,7 +27,7 @@ impl<'a> PeepholeOptimizations {
         if let Some(constant_value) = ce.evaluate_value(ctx) {
             // A folded string can print longer than the call, e.g. `'aa'.replaceAll('a', 'aaaa')`.
             if let ConstantValue::String(s) = &constant_value
-                && s.len() + 2 > ce.span.size() as usize
+                && s.len() + 2 > Self::call_size_lower_bound(ce)
             {
                 return;
             }
@@ -63,6 +63,30 @@ impl<'a> PeepholeOptimizations {
         if let Some(replacement) = replacement {
             ctx.replace_expression(node, replacement);
         }
+    }
+
+    /// Lower bound for the minified size of a call, measured from its parts rather than its
+    /// span, which is stale after an operand is inlined and includes source whitespace.
+    pub(super) fn call_size_lower_bound(ce: &CallExpression<'a>) -> usize {
+        fn size(e: &Expression) -> usize {
+            match e {
+                Expression::StringLiteral(s) => s.value.len() + 2,
+                Expression::NumericLiteral(n) => {
+                    PeepholeOptimizations::number_literal_source_len(n.value).unwrap_or(1)
+                }
+                Expression::Identifier(ident) => ident.name.len(),
+                Expression::StaticMemberExpression(m) => {
+                    size(&m.object) + 1 + m.property.name.len()
+                }
+                Expression::ComputedMemberExpression(m) => {
+                    size(&m.object) + 2 + size(&m.expression)
+                }
+                _ => e.span().size() as usize,
+            }
+        }
+        let args =
+            ce.arguments.iter().map(|arg| arg.as_expression().map_or(1, size)).sum::<usize>();
+        size(&ce.callee) + 2 + args + ce.arguments.len().saturating_sub(1)
     }
 
     /// `Math.pow(a, b)` -> `+(a) ** +b`

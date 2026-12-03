@@ -509,7 +509,7 @@ impl<'a> PeepholeOptimizations {
         )
     }
 
-    fn number_literal_source_len(value: f64) -> Option<usize> {
+    pub(super) fn number_literal_source_len(value: f64) -> Option<usize> {
         value.is_finite().then(|| {
             usize::from(value.is_sign_negative()) + with_number_literal(value.abs(), str::len)
         })
@@ -565,7 +565,7 @@ impl<'a> PeepholeOptimizations {
                             && !value.can_inline_initialized_constant()
                     }),
             ),
-            Expression::CallExpression(e) => (e.span.size() as usize, true),
+            Expression::CallExpression(e) => (Self::call_size_lower_bound(e), true),
             Expression::BinaryExpression(e) if e.operator == BinaryOperator::Addition => {
                 let (left_size, left_has_non_inlineable) =
                     Self::string_expression_size_lower_bound(&e.left, ctx)?;
