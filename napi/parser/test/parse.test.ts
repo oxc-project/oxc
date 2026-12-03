@@ -11,6 +11,15 @@ import type {
   VariableDeclaration,
 } from "../src-js/index.js";
 
+it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+  "preserves structured diagnostic codes (%j)",
+  (options) => {
+    const result = parseRawSync("test.ts", "namespace N { export = value; }", options);
+    const { scope, name } = result.errors[0].code!;
+    expect({ scope, name }).toEqual({ scope: "TS", name: "1063" });
+  },
+);
+
 describe("parse", () => {
   const code = "/* comment */ foo";
 
@@ -858,6 +867,7 @@ describe("UTF-16 span", () => {
     expect(ret.errors).toMatchInlineSnapshot(`
       [
         {
+          "code": null,
           "codeframe": "
         x Expected a semicolon or an implicit semicolon after a statement, but found
         | none
@@ -891,6 +901,7 @@ describe("error", () => {
     expect(ret.errors.length).toBe(1);
     delete ret.errors[0].codeframe;
     expect(ret.errors[0]).toStrictEqual({
+      code: null,
       helpMessage: "Try inserting a semicolon here",
       labels: [
         {

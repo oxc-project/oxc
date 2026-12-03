@@ -100,24 +100,13 @@ impl Lexer {
         let src = Source::new(src, n);
         // Lend the caller's lane buffers to the stages, so they fill them in place.
         self.state.begin(mem::take(&mut tokens.lanes), src.len(), &options, self.cpu);
-        let count = self.lex_raw(src, &mut tokens.kinds, &mut tokens.spans, options);
+        let count = self.lex_raw(src, &mut tokens.kinds, &mut tokens.spans, options, self.cpu);
         tokens.lanes =
             self.state.finish(src.bytes(), &tokens.kinds[..count], &tokens.spans[..count]);
     }
 
-    #[cpu_version(Generic)]
-    fn lex_raw(
-        &mut self,
-        src: Source,
-        out_kinds: &mut Vec<TokenKind>,
-        out_spans: &mut Vec<Span>,
-        options: LexOptions,
-    ) -> usize {
-        self.lex_raw_impl(src, out_kinds, out_spans, options, self.cpu)
-    }
-
     #[cpu_multiversion]
-    fn lex_raw_impl(
+    fn lex_raw(
         &mut self,
         src: Source,
         out_kinds: &mut Vec<TokenKind>,

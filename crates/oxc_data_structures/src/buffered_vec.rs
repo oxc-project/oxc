@@ -3,7 +3,7 @@
 /// Backing storage for a [`BufferedVec`].
 ///
 /// Implementations must preserve insertion order and follow [`Vec`] semantics for
-/// reserving capacity, pushing, extending, and consuming elements.
+/// reserving capacity, pushing, extending, truncating, popping, and consuming elements.
 pub trait BufferedVecBacking: IntoIterator {
     /// Whether the backing vector contains no elements.
     fn is_empty(&self) -> bool;
@@ -22,6 +22,12 @@ pub trait BufferedVecBacking: IntoIterator {
 
     /// Append all elements from an iterator.
     fn extend(&mut self, iter: impl IntoIterator<Item = Self::Item>);
+
+    /// Keep the first `len` elements, dropping the rest.
+    fn truncate(&mut self, len: usize);
+
+    /// Remove and return the last element.
+    fn pop(&mut self) -> Option<Self::Item>;
 }
 
 /// Buffer the first `N` elements inline before using a backing vector.
@@ -45,6 +51,18 @@ impl<V: BufferedVecBacking, const N: usize> BufferedVec<V, N> {
     pub fn new(vec: V) -> Self {
         assert!(vec.is_empty(), "BufferedVec requires an empty backing vector");
         Self { buffer: std::array::from_fn(|_| None), len: 0, vec }
+    }
+
+    /// Number of elements.
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Whether there are no elements.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
     }
 
     /// Reserve space for a batch of additional elements, keeping batches that
@@ -88,6 +106,28 @@ impl<V: BufferedVecBacking, const N: usize> BufferedVec<V, N> {
             self.vec.push(value);
         }
         self.len += 1;
+    }
+
+    /// Keep the first `len` elements, dropping the rest.
+    ///
+    /// Does nothing if there are at most `len` elements. When the list shrinks to fit the
+    /// inline buffer, its elements move back into the buffer.
+    #[inline]
+    pub fn truncate(&mut self, len: usize) {
+        if len >= self.len {
+            return;
+        }
+        if self.len <= N {
+            self.buffer[len..self.len].fill_with(|| None);
+        } else {
+            self.vec.truncate(len);
+            if len <= N {
+                for slot in self.buffer[..len].iter_mut().rev() {
+                    *slot = self.vec.pop();
+                }
+            }
+        }
+        self.len = len;
     }
 
     /// Move all elements into the backing vector, reserving only the final length
@@ -142,5 +182,51 @@ impl<T> BufferedVecBacking for Vec<T> {
     #[inline]
     fn extend(&mut self, iter: impl IntoIterator<Item = T>) {
         Extend::extend(self, iter);
+    }
+
+    #[inline]
+    fn truncate(&mut self, len: usize) {
+        self.truncate(len);
+    }
+
+    #[inline]
+    fn pop(&mut self) -> Option<T> {
+        self.pop()
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::BufferedVec;
+
+    fn push_all(vec: &mut BufferedVec<Vec<u32>, 4>, values: impl IntoIterator<Item = u32>) {
+        for value in values {
+            vec.push(value);
+        }
+    }
+
+    #[test]
+    fn truncate_inline() {
+        let mut vec = BufferedVec::<Vec<u32>, 4>::new(Vec::new());
+        push_all(&mut vec, 0..3);
+        vec.truncate(3);
+        assert_eq!(vec.len(), 3);
+        vec.truncate(1);
+        assert_eq!(vec.len(), 1);
+        vec.push(9);
+        assert_eq!(vec.into_vec(), [0, 9]);
+    }
+
+    #[test]
+    fn truncate_spilled() {
+        let mut vec = BufferedVec::<Vec<u32>, 4>::new(Vec::new());
+        push_all(&mut vec, 0..6);
+        vec.truncate(5);
+        assert_eq!(vec.len(), 5);
+        vec.truncate(3);
+        assert_eq!(vec.len(), 3);
+        assert_eq!(vec.vec, []);
+        push_all(&mut vec, 6..9);
+        assert_eq!(vec.into_vec(), [0, 1, 2, 6, 7, 8]);
     }
 }

@@ -115,7 +115,7 @@ fn walk(
                 let expression = Interpolation::expression(root[id].span).slice(source);
                 write!(out, "{{{{{}}}}}", words(expression)).unwrap();
             }
-            NodeKind::Block(block) => {
+            NodeKind::AngularBlock(block) => {
                 write!(out, "[@{}", words(block.name.slice(source))).unwrap();
                 for parameter in &block.parameters {
                     write!(out, " ({:?})", parameter.span.slice(source)).unwrap();
@@ -123,6 +123,11 @@ fn walk(
                 out.push('{');
                 walk(source, root, id, text, fold_names, out);
                 out.push_str(if block.close.is_some() { "}]" } else { "]" });
+            }
+            // Its head is formatted, its value prints as written with no dispatcher
+            NodeKind::AngularLetDeclaration(declaration) => {
+                let name = declaration.name.slice(source);
+                write!(out, "[@let {name} = {:?}]", declaration.value.slice(source)).unwrap();
             }
             // HTML reads a doctype ASCII case-insensitively
             NodeKind::DocType(_) => {
