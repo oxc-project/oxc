@@ -16,7 +16,45 @@ use crate::{
 
 use super::PeepholeOptimizations;
 
-type StatementIter<'a> = <ArenaVec<'a, Statement<'a>> as IntoIterator>::IntoIter;
+/// The statements of a list that [`PeepholeOptimizations::minimize_statements`]
+/// has not visited yet.
+///
+/// The list is reversed up front, so taking the next statement is a `pop`.
+/// That empties the list while keeping its buffer, which then receives the
+/// result. `into_iter` would give the buffer up, and the result would need a
+/// new one for every list on every pass.
+struct StatementIter<'a, 's> {
+    reversed: &'s mut ArenaVec<'a, Statement<'a>>,
+}
+
+impl<'a, 's> StatementIter<'a, 's> {
+    fn new(stmts: &'s mut ArenaVec<'a, Statement<'a>>) -> Self {
+        stmts.reverse();
+        Self { reversed: stmts }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.reversed.is_empty()
+    }
+
+    /// The statements not visited yet, next one first.
+    fn remaining(&self) -> impl Iterator<Item = &Statement<'a>> {
+        self.reversed.iter().rev()
+    }
+}
+
+impl<'a> Iterator for StatementIter<'a, '_> {
+    type Item = Statement<'a>;
+
+    fn next(&mut self) -> Option<Statement<'a>> {
+        self.reversed.pop()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.reversed.len();
+        (len, Some(len))
+    }
+}
 
 /// `false` when dropping `stmt` produces a byte-identical AST — a `var`
 /// with no initializers, which `KeepVar` re-emits unchanged at the end of
@@ -51,8 +89,13 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
-        let mut new_stmts = ArenaVec::with_capacity_in(stmts.len(), ctx);
-        let mut old_stmts = stmts.take_in(ctx).into_iter();
+        // Build the result in a reused buffer, then move it back into `stmts`.
+        // A new vector per call would leave the old one behind in the arena
+        // for every statement list on every pass.
+        let mut new_stmts =
+            ctx.state.statement_buffers.pop().unwrap_or_else(|| ArenaVec::new_in(ctx));
+        new_stmts.reserve(stmts.len());
+        let mut old_stmts = StatementIter::new(stmts);
         let mut is_control_flow_dead = false;
         let mut keep_var = KeepVar::new();
         let mut identity_drops = 0u32;
@@ -82,7 +125,7 @@ impl<'a> PeepholeOptimizations {
             // every branch jumps — makes the rest of the list unreachable.
             // https://github.com/rolldown/rolldown/issues/10184
             if !is_control_flow_dead
-                && !old_stmts.as_slice().is_empty()
+                && !old_stmts.is_empty()
                 && new_stmts.last().is_some_and(Statement::is_terminated)
             {
                 is_control_flow_dead = true;
@@ -114,7 +157,10 @@ impl<'a> PeepholeOptimizations {
             let dropped = new_stmts.pop().unwrap();
             ctx.drop_statement(&dropped);
         }
-        *stmts = new_stmts;
+        // Every statement was taken, so `stmts` is empty and still has its buffer.
+        debug_assert!(stmts.is_empty());
+        stmts.append(&mut new_stmts);
+        ctx.state.statement_buffers.push(new_stmts);
     }
 
     /// Some parsers cannot parse long conditional expressions.
@@ -134,7 +180,7 @@ impl<'a> PeepholeOptimizations {
 
     fn minimize_statement(
         stmt: Statement<'a>,
-        stmts: &mut StatementIter<'a>,
+        stmts: &mut StatementIter<'a, '_>,
         result: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
@@ -691,7 +737,7 @@ impl<'a> PeepholeOptimizations {
     }
 
     fn handle_if_statement(
-        stmts: &mut StatementIter<'a>,
+        stmts: &mut StatementIter<'a, '_>,
         mut if_stmt: ArenaBox<'a, IfStatement<'a>>,
         result: &mut ArenaVec<'a, Statement<'a>>,
 
@@ -752,7 +798,7 @@ impl<'a> PeepholeOptimizations {
                 //
                 let can_move_branch_condition_outside_scope =
                     !if_stmt.alternate.as_ref().is_some_and(Self::statement_cares_about_scope)
-                        && !stmts.as_slice().iter().any(Self::statement_cares_about_scope);
+                        && !stmts.remaining().any(Self::statement_cares_about_scope);
 
                 if can_move_branch_condition_outside_scope {
                     let drained_stmts = stmts.by_ref();

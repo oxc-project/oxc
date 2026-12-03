@@ -1,4 +1,5 @@
-use oxc_allocator::{Allocator, BitSet};
+use oxc_allocator::{Allocator, ArenaVec, BitSet};
+use oxc_ast::ast::Statement;
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
@@ -119,6 +120,12 @@ pub struct MinifierState<'a> {
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
+
+    /// Empty buffers that `minimize_statements` builds its result in, so
+    /// visiting a statement list does not allocate a new vector on every pass.
+    /// A stack, because `minimize_statements` calls itself for the statements
+    /// it nests under an `if`.
+    pub(crate) statement_buffers: Vec<ArenaVec<'a, Statement<'a>>>,
 }
 
 impl<'a> MinifierState<'a> {
@@ -140,6 +147,7 @@ impl<'a> MinifierState<'a> {
                 this_initialized_at: None,
             }),
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
+            statement_buffers: Vec::new(),
         }
     }
 

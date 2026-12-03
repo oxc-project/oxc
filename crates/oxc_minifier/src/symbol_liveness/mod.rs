@@ -438,8 +438,8 @@ impl<'a> FunctionGraph<'a> {
         struct Eval<'a, 'g, 's>(
             &'g FunctionGraph<'a>,
             &'s Scoping,
-            ArenaVec<'a, ScopeId>,
-            ArenaVec<'a, (usize, ScopeId)>,
+            Vec<ScopeId>,
+            Vec<(usize, ScopeId)>,
         );
         impl<'a> VisitJs<'a> for Eval<'a, '_, '_> {
             fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
@@ -463,12 +463,11 @@ impl<'a> FunctionGraph<'a> {
                 .take_while(move |&&(k, _)| k == key)
                 .map(|&(_, val)| val)
         }
-        let alloc = self.allocator;
-        let mut c = Eval(self, scoping, ArenaVec::new_in(&alloc), ArenaVec::new_in(&alloc));
+        let mut c = Eval(self, scoping, Vec::new(), Vec::new());
         c.visit_program(program);
         let (mut pending, mut fn_evals) = (c.2, c.3);
-        let mut live_scopes = BitSet::new_in(scoping.scopes_len(), alloc);
-        let (root, mut scope_fns) = (scoping.root_scope_id(), ArenaVec::new_in(&alloc));
+        let mut live_scopes = BitSet::new_in(scoping.scopes_len(), self.allocator);
+        let (root, mut scope_fns) = (scoping.root_scope_id(), Vec::new());
         for (idx, maybe_sym) in self.function_by_scope.iter().enumerate() {
             let Some(sym) = *maybe_sym else { continue };
             let decl = scoping.scope_parent_id(ScopeId::from_usize(idx)).unwrap_or(root);
@@ -503,9 +502,9 @@ struct GraphScratch<'a> {
     /// All functions proven live during the current analysis.
     live: BitSet<'a>,
     /// Live functions whose owned references have not been propagated yet.
-    live_worklist: ArenaVec<'a, SymbolId>,
+    live_worklist: Vec<SymbolId>,
     /// `(owner, target)` for each reference to `target` inside `owner`'s body.
-    owned_references: ArenaVec<'a, (SymbolId, SymbolId)>,
+    owned_references: Vec<(SymbolId, SymbolId)>,
     /// Candidates that no longer need graph reachability and will stop being
     /// tracked after reference collection.
     candidates_to_untrack: BitSet<'a>,
@@ -515,8 +514,8 @@ impl<'a> GraphScratch<'a> {
     fn new(symbols_len: usize, allocator: &'a Allocator) -> Self {
         Self {
             live: BitSet::new_in(symbols_len, allocator),
-            live_worklist: ArenaVec::new_in(&allocator),
-            owned_references: ArenaVec::new_in(&allocator),
+            live_worklist: Vec::new(),
+            owned_references: Vec::new(),
             candidates_to_untrack: BitSet::new_in(symbols_len, allocator),
         }
     }
