@@ -44,10 +44,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // may become.
         let cover_depth = std::mem::replace(&mut self.state.cover_depth, 0);
 
-        // Add Return context, remove TopLevel context
-        let (directives, statements) = self.context(Context::Return, Context::TopLevel, |p| {
-            p.parse_directives_and_statements(/* in_ts_namespace_body */ false)
-        });
+        let (directives, statements) =
+            self.context(Context::Return, Context::TopLevel | Context::Decorator, |p| {
+                p.parse_directives_and_statements(/* in_ts_namespace_body */ false)
+            });
 
         self.state.cover_depth = cover_depth;
 

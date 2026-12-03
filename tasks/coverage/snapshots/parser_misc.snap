@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 210/210 (100.00%)
 Positive Passed: 210/210 (100.00%)
-Negative Passed: 352/352 (100.00%)
+Negative Passed: 353/353 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1044,6 +1044,21 @@ Negative Passed: 352/352 (100.00%)
     ·                       ─────
  25 │ class D3 { @this.x m() {} }
     ╰────
+
+  × Expression must be enclosed in parentheses to be used as a decorator.
+   ╭─[misc/fail/decorator-nested-body-context.js:1:2]
+ 1 │ @function() { let y = x[0]; } class A {}
+   ·  ────────────────────────────
+ 2 │ 
+   ╰────
+
+  × Expression must be enclosed in parentheses to be used as a decorator.
+   ╭─[misc/fail/decorator-nested-body-context.js:4:4]
+ 3 │ class B {
+ 4 │   @class { static { let y = x[0]; } } m() {}
+   ·    ──────────────────────────────────
+ 5 │ }
+   ╰────
 
   × Encountered diff marker
     ╭─[misc/fail/diff-markers.js:10:1]
