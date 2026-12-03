@@ -192,7 +192,8 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Fold `target` expression into previous expression as sequence
-    /// `a; b` -> `a, b`.
+    /// `a; b` -> `a, b`, dropping a read of the local `a` just assigned:
+    /// `x = e; return x` -> `return x = e`.
     fn merge_last_expression_into_sequence(
         target: &mut Expression<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
@@ -206,7 +207,13 @@ impl<'a> PeepholeOptimizations {
         let last_epr = result.pop().unwrap();
         let Statement::ExpressionStatement(prev_expr_stmt) = last_epr else { unreachable!() };
         let ExpressionStatement { span, expression: a, .. } = prev_expr_stmt.unbox();
-        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        if let Expression::Identifier(read) = target
+            && Self::reads_last_assigned_local(&a, read, ctx)
+        {
+            ctx.replace_expression(target, a);
+        } else {
+            ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        }
     }
 
     /// For variable declarations:
@@ -1910,6 +1917,23 @@ impl<'a> PeepholeOptimizations {
                                 }
                                 prop.shorthand = false;
                                 return Some(changed);
+                            }
+                        }
+                        ObjectPropertyKind::MethodProperty(prop) => {
+                            if prop.key.is_computed() {
+                                if let Some(changed) =
+                                    Self::substitute_single_use_symbol_in_expression(
+                                        prop.key.to_expression_mut(),
+                                        search_for,
+                                        replacement,
+                                        replacement_has_side_effect,
+                                        ctx,
+                                    )
+                                {
+                                    return Some(changed);
+                                }
+                                // Stop now because computed keys have side effects
+                                return Some(false);
                             }
                         }
                         ObjectPropertyKind::SpreadProperty(prop) => {

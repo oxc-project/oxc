@@ -371,12 +371,16 @@ impl<'a> ObjectRestSpread<'a> {
                     })
             }
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                t.elements.iter().flatten().any(|e| match e {
-                    AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
-                        Self::has_nested_target_rest(&t.binding)
-                    }
-                    _ => Self::has_nested_target_rest(e.to_assignment_target()),
-                }) || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
+                t.elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                    .any(|e| match e {
+                        AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(t) => {
+                            Self::has_nested_target_rest(&t.binding)
+                        }
+                        _ => Self::has_nested_target_rest(e.to_assignment_target()),
+                    })
+                    || t.rest.as_ref().is_some_and(|r| Self::has_nested_target_rest(&r.target))
             }
             _ => false,
         }
@@ -468,7 +472,9 @@ impl<'a> ObjectRestSpread<'a> {
     ) {
         match pat {
             AssignmentTarget::ArrayAssignmentTarget(t) => {
-                for e in t.elements.iter_mut().flatten() {
+                for e in t.elements.iter_mut().filter_map(
+                    ArrayAssignmentTargetElement::as_assignment_target_maybe_default_mut,
+                ) {
                     Self::recursive_walk_assignment_target_maybe_default(e, decls, exprs, ctx);
                 }
                 if let Some(rest) = &mut t.rest {
@@ -664,6 +670,9 @@ impl<'a> ObjectRestSpread<'a> {
                     );
                 });
             }
+            // Scopes within the moved patterns (e.g. functions in default values) now live in
+            // the body scope too.
+            ctx.move_scopes_of_statements(&clause.body.body[..inserted], body_scope_id);
         }
     }
 
@@ -684,6 +693,7 @@ impl<'a> ObjectRestSpread<'a> {
                 let old_scope_id =
                     if decl.kind.is_var() { ctx.current_hoist_scope_id() } else { scope_id };
 
+                let body_len = block.body.len();
                 Self::replace_rest_element(
                     decl.kind,
                     &mut declarator.id,
@@ -691,6 +701,10 @@ impl<'a> ObjectRestSpread<'a> {
                     old_scope_id,
                     ctx,
                 );
+                // The patterns moved out of the loop head are inserted at the start of the body,
+                // so scopes within them (e.g. functions in default values) now live in the body scope.
+                let inserted = block.body.len() - body_len;
+                ctx.move_scopes_of_statements(&block.body[..inserted], new_scope_id);
 
                 // Move the bindings from the for init scope to scope of the loop body.
                 for symbol_id in bound_symbol_ids {
@@ -727,7 +741,7 @@ impl<'a> ObjectRestSpread<'a> {
             ArenaVec::from_value_in(VariableDeclarator::new(SPAN, id, None, None, false, ctx), ctx);
         let decl = VariableDeclaration::boxed(SPAN, kind, declarations, false, ctx);
         *left = ForStatementLeft::VariableDeclaration(decl);
-        Self::try_replace_statement_with_block(body, scope_id, ctx);
+        let body_scope_id = Self::try_replace_statement_with_block(body, scope_id, ctx);
         let Statement::BlockStatement(block) = body else {
             unreachable!();
         };
@@ -736,6 +750,9 @@ impl<'a> ObjectRestSpread<'a> {
         let expr = Expression::new_assignment_expression(SPAN, operator, assign_left, right, ctx);
         let stmt = Statement::new_expression_statement(SPAN, expr, ctx);
         block.body.insert(0, stmt);
+        // The assignment target moved out of the loop head is now in the body, so scopes within
+        // it (e.g. functions in default values) now live in the body scope.
+        ctx.move_scopes_of_statements(&block.body[..1], body_scope_id);
     }
 
     fn try_replace_statement_with_block(
@@ -756,6 +773,10 @@ impl<'a> ObjectRestSpread<'a> {
             };
             Statement::new_block_statement_with_scope_id(span, stmts, scope_id, ctx)
         });
+        // The original body statement is now inside the new block, so its scopes are children
+        // of the block scope.
+        let Statement::BlockStatement(block) = stmt else { unreachable!() };
+        ctx.move_scopes_of_statements(&block.body, scope_id);
         scope_id
     }
 
@@ -767,7 +788,10 @@ impl<'a> ObjectRestSpread<'a> {
                     || pat.properties.iter().any(|p| Self::has_nested_object_rest(&p.value))
             }
             BindingPattern::ArrayPattern(pat) => {
-                pat.elements.iter().any(|e| e.as_ref().is_some_and(Self::has_nested_object_rest))
+                pat.elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                    .any(Self::has_nested_object_rest)
                     || pat.rest.as_ref().is_some_and(|e| Self::has_nested_object_rest(&e.argument))
             }
             BindingPattern::AssignmentPattern(pat) => Self::has_nested_object_rest(&pat.left),
@@ -802,7 +826,9 @@ impl<'a> ObjectRestSpread<'a> {
             }
             // Or replace all occurrences of object pattern inside array pattern.
             BindingPattern::ArrayPattern(pat) => {
-                for element in pat.elements.iter_mut().flatten() {
+                for element in
+                    pat.elements.iter_mut().filter_map(ArrayPatternElement::as_binding_pattern_mut)
+                {
                     Self::replace_rest_element(kind, element, body, scope_id, ctx);
                 }
                 if let Some(element) = &mut pat.rest {
@@ -1010,7 +1036,7 @@ impl<'a> ObjectRestSpread<'a> {
             BindingPattern::ArrayPattern(array_pat) => array_pat
                 .elements
                 .iter_mut()
-                .flatten()
+                .filter_map(ArrayPatternElement::as_binding_pattern_mut)
                 .flat_map(|p| self.recursive_walk_binding_pattern(p, state, ctx))
                 .collect::<Vec<_>>(),
             BindingPattern::AssignmentPattern(assign_pat) => {

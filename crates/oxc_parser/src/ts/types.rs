@@ -19,6 +19,9 @@ use super::{
 
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
+        if self.ctx.intersects(Context::Await | Context::Yield) {
+            return self.context_remove(Context::Await | Context::Yield, Self::parse_ts_type);
+        }
         if self.is_start_of_function_type_or_constructor_type() {
             return self.parse_function_or_constructor_type();
         }
@@ -623,7 +626,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Import
             | Kind::Asserts
             | Kind::NoSubstitutionTemplate
-            | Kind::TemplateHead => true,
+            | Kind::TemplateHead
+            | Kind::Await
+            | Kind::Yield => true,
             Kind::Function => !in_start_of_parameter,
             Kind::Minus => !in_start_of_parameter && self.lexer.peek_token().kind().is_number(),
             Kind::LParen => {
@@ -954,7 +959,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     #[inline]
-    pub(crate) fn parse_type_arguments_of_type_reference(
+    fn parse_type_arguments_of_type_reference(
         &mut self,
     ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
         // Type references attach `<...>` only when `<` is on the same line as the name.
@@ -1031,10 +1036,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// reference otherwise accepts any identifier name, as in `let a: class`, but `A<class>`
     /// is not a type-argument list.
     fn parse_type_argument(&mut self) -> TSType<'a> {
-        if is_reserved_non_type_start(self.cur_kind()) {
+        if self.is_reserved_type_argument_start(self.cur_kind()) {
             return self.unexpected();
         }
         self.parse_ts_type()
+    }
+
+    /// Whether `kind` is a reserved word which cannot start a type argument here.
+    ///
+    /// TypeScript checks the first token before it leaves the `await` and `yield` contexts
+    /// for the type, so where they are reserved they rule out the list: `g<await>()`.
+    fn is_reserved_type_argument_start(&self, kind: Kind) -> bool {
+        is_reserved_non_type_start(kind)
+            || (kind == Kind::Await && self.ctx.has_await())
+            || (kind == Kind::Yield && self.ctx.has_yield())
     }
 
     /// Speculatively parse a `<T, U>` type-argument list in an expression
@@ -1187,7 +1202,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             && !matches!(first, Kind::Null | Kind::This | Kind::Str | Kind::True | Kind::False)
             && !first.is_number()
         {
-            return !is_reserved_non_type_start(first);
+            return !self.is_reserved_type_argument_start(first);
         }
         let mut next = self.lexer.next_token().kind();
         while is_name && next == Kind::Dot {
@@ -1540,10 +1555,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // Create the outer `with: { ... }` property
         let with_property = ObjectPropertyKind::new_object_property(
             self.end_span(with_key_start),
-            PropertyKind::Init,
             PropertyKey::StaticIdentifier(with_key),
             value,
-            false,
             false,
             self,
         );
@@ -1612,10 +1625,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
             let property = ObjectPropertyKind::new_object_property(
                 self.end_span(prop_start),
-                PropertyKind::Init,
                 key,
                 value,
-                false,
                 false,
                 self,
             );
@@ -1639,7 +1650,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_return_type(&mut self, separator: Kind) -> TSType<'a> {
         self.expect(separator);
-        self.context_remove(Context::DisallowConditionalTypes, Self::parse_type_or_type_predicate)
+        self.context_remove(
+            Context::DisallowConditionalTypes | Context::Await | Context::Yield,
+            Self::parse_type_or_type_predicate,
+        )
     }
 
     fn parse_type_or_type_predicate(&mut self) -> TSType<'a> {

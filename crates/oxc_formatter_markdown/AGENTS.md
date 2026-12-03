@@ -21,11 +21,16 @@ while an `align` becomes a tab under `useTabs` once an `indent` or a blockquote 
 
 ### Escaping
 
-Text is printed as written. Escapes are added in three places only:
+Text is printed as written. Escapes are added in these places only:
 
 - `*` / `_` runs inside emphasis
 - a lone `===` / `---` word starting a line
+- a text's last `\` ending a line or right before a closing marker (it would be a hard break, or escape the marker)
+- a paragraph's first line that opens a block (`\- x`, `1\. x`; the rest of a paragraph a definition was split from)
 - link destinations / titles / labels
+
+`print/text.rs` pushes a text that none of them touch whole, without splitting it into words;
+a new escape on text has to be excluded there too (a debug assertion compares it with the word-by-word path).
 
 Emphasis marker normalization is verified before it is committed:
 `print/pairing.rs` runs the parser's delimiter resolver on the printed text and falls back to the markers as written when the nodes would differ.
@@ -41,7 +46,7 @@ Front matter (`---` / `+++`, `oxc_formatter_core::spec::parse_front_matter`) is 
 its yaml formats through the session's dispatcher when there is one, anything else stays verbatim; a blank line separates it from the body.
 
 A fenced code block with a language dispatches its content as a `VirtualDocument` (`print/code.rs`), its name as written (decoded), the dispatcher resolving it:
-the child IR is wrapped in `mark_as_root` with every newline in its texts made a literal line, so continuation lines keep the fence's column,
+the child IR is wrapped in `embedded_root`, so its literal lines and the newlines in its texts keep the fence's column,
 and the fence outnumbers the backtick runs of the printed content (printed once to count them when a text holds a backtick).
 No dispatcher, an unknown language or a failed parse keeps the block verbatim, as does a meta with line ranges (`apps/oxfmt/DIVERGENCES.md#line-ranged-code-block`).
 Embedding is verified end to end by oxfmt's conformance (`conformance:prettier`, `markdown-mdn` in `conformance:live`, and `fixtures/xxx-in-md` recorded by `conformance:fixture`), not here.

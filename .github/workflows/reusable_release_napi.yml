@@ -307,7 +307,7 @@ jobs:
         if: ${{ inputs.name == 'parser' }}
 
       - name: Check Publish
-        run: node .github/scripts/check-npm-packages.js "${npm_dir}/*" "${package_path}"
+        run: node .github/scripts/check-npm-packages.mts "${npm_dir}/*" "${package_path}"
 
       - name: Prepare release packages without publishing
         if: github.event_name == 'workflow_dispatch' || inputs.dry-run
@@ -334,5 +334,5 @@ jobs:
           # Publish sub-packages and adds `optionalDependencies` to `package_path`.
           pnpm napi pre-publish --no-gh-release -t npm --package-json-path ${package_path}/package.json --npm-dir ${npm_dir}
           # npm publish can finish before package metadata and tarballs are available.
-          node .github/scripts/wait-for-npm-packages.mjs ${npm_dir}/*
+          node .github/scripts/wait-for-npm-packages.mts ${npm_dir}/*
           bash .github/scripts/publish-if-needed.sh ${package_path} ${PUBLISH_FLAGS}

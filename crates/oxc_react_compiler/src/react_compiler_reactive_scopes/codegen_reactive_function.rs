@@ -2524,14 +2524,14 @@ fn ox_codegen_array_pattern<'a>(
     pattern: &ArrayPattern,
     context: OxLvalueContext,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
-    let mut elements: oxc_allocator::Vec<'a, Option<oxc::BindingPattern<'a>>> =
+    let mut elements: oxc_allocator::Vec<'a, oxc::ArrayPatternElement<'a>> =
         oxc_allocator::ArenaVec::new_in(&cx.ast);
     let mut rest: Option<oxc_allocator::Box<'a, oxc::BindingRestElement<'a>>> = None;
     for item in &pattern.items {
         match item {
             crate::react_compiler_hir::ArrayPatternElement::Place(place) => {
                 let span = ox_lvalue_identifier_span(cx, place, pattern.span, context);
-                elements.push(Some(ox_binding_for_identifier_at_span(
+                elements.push(oxc::ArrayPatternElement::from(ox_binding_for_identifier_at_span(
                     cx,
                     place.identifier,
                     span.unwrap_or_default(),
@@ -2551,7 +2551,7 @@ fn ox_codegen_array_pattern<'a>(
                 ));
             }
             crate::react_compiler_hir::ArrayPatternElement::Hole => {
-                elements.push(None);
+                elements.push(oxc::ArrayPatternElement::new_elision(Span::default(), &cx.ast));
             }
         }
     }
@@ -2744,15 +2744,17 @@ fn ox_binding_pattern_to_assignment_target<'a>(
         oxc::BindingPattern::ArrayPattern(arr) => {
             let arr = arr.unbox();
             let span = arr.span;
-            let mut elements: oxc_allocator::Vec<
-                'a,
-                Option<oxc::AssignmentTargetMaybeDefault<'a>>,
-            > = oxc_allocator::ArenaVec::new_in(&cx.ast);
+            let mut elements: oxc_allocator::Vec<'a, oxc::ArrayAssignmentTargetElement<'a>> =
+                oxc_allocator::ArenaVec::new_in(&cx.ast);
             for element in arr.elements {
-                match element {
-                    Some(bp) => elements.push(Some(ox_binding_pattern_to_maybe_default(cx, bp)?)),
-                    None => elements.push(None),
-                }
+                elements.push(match element {
+                    oxc::ArrayPatternElement::Elision(elision) => {
+                        oxc::ArrayAssignmentTargetElement::Elision(elision)
+                    }
+                    bp => oxc::ArrayAssignmentTargetElement::from(
+                        ox_binding_pattern_to_maybe_default(cx, bp.into_binding_pattern())?,
+                    ),
+                });
             }
             let rest = ox_binding_rest_to_assignment_rest(cx, arr.rest)?;
             Ok(oxc::AssignmentTarget::new_array_assignment_target(span, elements, rest, &cx.ast))
@@ -2971,15 +2973,8 @@ fn ox_codegen_function_expression<'a>(
             None,
             &cx.ast,
         );
-        let prop = oxc_ast::ast::ObjectPropertyKind::new_object_property(
-            SPAN,
-            oxc::PropertyKind::Init,
-            key,
-            value,
-            false,
-            false,
-            &cx.ast,
-        );
+        let prop =
+            oxc_ast::ast::ObjectPropertyKind::new_object_property(SPAN, key, value, false, &cx.ast);
         let object = oxc_ast::ast::Expression::new_object_expression(SPAN, [prop], &cx.ast);
         let member = oxc_ast::ast::MemberExpression::new_computed_member_expression(
             SPAN,
@@ -3049,10 +3044,8 @@ fn ox_codegen_object_expression<'a>(
                         );
                         let p = oxc_ast::ast::ObjectProperty::new(
                             obj_prop.place.span.unwrap_or_default(),
-                            oxc::PropertyKind::Init,
                             key,
                             value,
-                            false,
                             shorthand,
                             &cx.ast,
                         );
@@ -3079,7 +3072,7 @@ fn ox_codegen_object_expression<'a>(
                         prune_unused_lvalues(&mut reactive_fn, cx.env);
 
                         let fn_result = ox_codegen_inner_function(cx, &reactive_fn)?;
-                        let method = oxc_ast::ast::Function::new(
+                        let method = oxc_ast::ast::Function::boxed(
                             property_span,
                             oxc::FunctionType::FunctionExpression,
                             None,
@@ -3093,20 +3086,12 @@ fn ox_codegen_object_expression<'a>(
                             Some(fn_result.body),
                             &cx.ast,
                         );
-                        let func_expr = oxc::Expression::FunctionExpression(
-                            oxc_allocator::ArenaBox::new_in(method, &cx.ast),
-                        );
-                        let p = oxc_ast::ast::ObjectProperty::new(
+                        props.push(oxc::ObjectPropertyKind::new_method_property(
                             obj_prop.place.span.unwrap_or_default(),
-                            oxc::PropertyKind::Init,
+                            oxc::ObjectMethodKind::Method,
                             key,
-                            func_expr,
-                            true,
-                            false,
+                            method,
                             &cx.ast,
-                        );
-                        props.push(oxc::ObjectPropertyKind::ObjectProperty(
-                            oxc_allocator::ArenaBox::new_in(p, &cx.ast),
                         ));
                     }
                 }

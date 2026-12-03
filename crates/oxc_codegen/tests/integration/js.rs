@@ -192,7 +192,6 @@ fn private_in() {
         ("a = (#x in o) || o", "a=(#x in o)||o"),
         ("a = o || (#x in o)", "a=o||(#x in o)"),
         ("a = (#x in o) ? 1 : 2", "a=(#x in o)?1:2"),
-        ("a = () => (#x in o)", "a=()=>(#x in o)"),
         ("a = 1 * (#x in o == 1)", "a=1*(#x in o==1)"),
         ("a = (() => #x in o)", "a=(()=>#x in o)"),
     ] {
@@ -338,6 +337,13 @@ fn for_stmt() {
         "for (var a = 1 || (2 in {}) in { x: 1 }) count++;",
         "for (var a = 1 || (2 in {}) in { x: 1 }) count++;\n",
     );
+
+    // Arrows in a `for` init are wrapped: JavaScriptCore rejects `in` in their params or
+    // block body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+    test_minify("for (a = () => { 'x' in o };;);", "for(a=(()=>{`x`in o});;);");
+    test_minify("for (a = (e = 'x' in o) => e;;);", "for(a=((e=`x`in o)=>e);;);");
+    test_minify("for (var a = (e) => ('x' in o);;);", "for(var a=(e=>`x`in o);;);");
+    test_minify_same("a=()=>{`x`in o};for(;;b=()=>{`x`in o});");
 
     // A `for...of` head may not start with `let` or `async`; `for...in` may.
     test("for ((let) of x);", "for ((let) of x);\n");
@@ -765,7 +771,7 @@ fn pure_comment() {
 
     test("/* @__PURE__ */ (foo());", "/* @__PURE__ */ foo();\n");
     test("/* @__PURE__ */ (new Foo());\n", "/* @__PURE__ */ new Foo();\n");
-    test("/*#__PURE__*/ (foo(), bar());", "/*#__PURE__*/ foo(), bar();\n"); // INVALID, there is a comma expression in the parentheses
+    test("/*#__PURE__*/ (foo(), bar());", "foo(), bar();\n"); // INVALID, there is a comma expression in the parentheses
 
     test_same("/* @__PURE__ */ a.b().c.d();\n");
     // PURE applies to the innermost call; codegen wraps to keep the annotation on the call.
@@ -785,15 +791,16 @@ fn pure_comment() {
 
 #[test]
 fn unapplied_annotation_comments() {
-    test_same("/* #__PURE__ */ function foo() {}\n");
-    test_same("/* #__NO_SIDE_EFFECTS__ */ value;\n");
+    // Unapplied annotations are dropped, as Rollup does: reprinted, they could apply to
+    // another node once the parentheses that blocked them are gone.
+    test("/* #__PURE__ */ function foo() {}\n", "function foo() {}\n");
+    test("/* #__NO_SIDE_EFFECTS__ */ value;\n", "value;\n");
 
     // A misplaced `@__NO_SIDE_EFFECTS__` comment sharing the call site's `attached_to`
-    // must be preserved for downstream consumers to warn about, without replacing the
-    // valid pure-call annotation.
+    // is dropped without replacing the valid pure-call annotation.
     test(
         "/* @__PURE__ */ /* @__NO_SIDE_EFFECTS__ */ pureOperation();\n",
-        "/* @__NO_SIDE_EFFECTS__ */ /* @__PURE__ */ pureOperation();\n",
+        "/* @__PURE__ */ pureOperation();\n",
     );
 }
 

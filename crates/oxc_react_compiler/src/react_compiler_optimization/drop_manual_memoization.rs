@@ -28,11 +28,13 @@ use crate::react_compiler_hir::ArrayElement;
 use crate::react_compiler_hir::DependencyPathEntry;
 use crate::react_compiler_hir::Effect;
 use crate::react_compiler_hir::EvaluationOrder;
+use crate::react_compiler_hir::FunctionId;
 use crate::react_compiler_hir::HirFunction;
 use crate::react_compiler_hir::IdentifierId;
 use crate::react_compiler_hir::IdentifierName;
 use crate::react_compiler_hir::Instruction;
 use crate::react_compiler_hir::InstructionId;
+use crate::react_compiler_hir::InstructionKind;
 use crate::react_compiler_hir::InstructionValue;
 use crate::react_compiler_hir::ManualMemoDependency;
 use crate::react_compiler_hir::ManualMemoDependencyRoot;
@@ -64,8 +66,8 @@ struct ManualMemoCallee {
 }
 
 struct IdentifierSidemap<'a> {
-    /// Maps identifier id -> InstructionId of FunctionExpression instructions
-    functions: FxHashSet<IdentifierId>,
+    /// Maps identifier id -> FunctionId of FunctionExpression instructions
+    functions: FxHashMap<IdentifierId, FunctionId>,
     /// Maps identifier id -> ManualMemoCallee for useMemo/useCallback callees
     manual_memos: FxHashMap<IdentifierId, ManualMemoCallee>,
     /// Set of identifier ids that loaded 'React' global
@@ -106,7 +108,7 @@ pub fn drop_manual_memoization<'a>(
 
     let optionals = find_optional_places(func)?;
     let mut sidemap = IdentifierSidemap {
-        functions: FxHashSet::default(),
+        functions: FxHashMap::default(),
         manual_memos: FxHashMap::default(),
         react: FxHashSet::default(),
         maybe_deps: FxHashMap::default(),
@@ -221,6 +223,24 @@ fn process_manual_memo_call<'a>(
 
     let ExtractedMemoArgs { fn_place, deps_list, deps_span } = memo_details;
 
+    if manual_memo.kind == ManualMemoKind::UseMemo
+        && let Some(&function_id) = sidemap.functions.get(&fn_place.identifier)
+    {
+        let callback = &mut env.functions[function_id];
+        // useMemo invokes its callback during render even when inlining fails.
+        callback.is_memo_callback = true;
+        // Unlike the TS implementation, preserve scope when a nested closure
+        // captures a local. Inlining makes that local appear to belong to render.
+        callback.preserve_memo_callback_scope =
+            callback.instructions.iter().any(|instr| match &instr.value {
+                InstructionValue::DeclareContext { .. } => true,
+                InstructionValue::StoreContext { lvalue, .. } => {
+                    lvalue.kind != InstructionKind::Reassign
+                }
+                _ => false,
+            });
+    }
+
     let span = func.instructions[instr_id.index()].value.span().cloned();
     let callee_span = func.instructions[manual_memo.load_instr_id.index()].value.span().copied();
 
@@ -231,7 +251,7 @@ fn process_manual_memo_call<'a>(
 
     if is_validation_enabled {
         // Bail out when we encounter manual memoization without inline function expressions
-        if !sidemap.functions.contains(&fn_place.identifier) {
+        if !sidemap.functions.contains_key(&fn_place.identifier) {
             let diag = diagnostics::expected_inline_memo_function(fn_place.span);
             env.record_diagnostic(diag);
             return;
@@ -276,8 +296,8 @@ fn collect_temporaries<'a>(
     let lvalue_id = instr.lvalue.identifier;
 
     match &instr.value {
-        InstructionValue::FunctionExpression { .. } => {
-            sidemap.functions.insert(lvalue_id);
+        InstructionValue::FunctionExpression { lowered_func, .. } => {
+            sidemap.functions.insert(lvalue_id, lowered_func.func);
         }
         InstructionValue::LoadGlobal { binding, .. } => {
             let hook_name = get_hook_detection_name(binding);
