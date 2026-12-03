@@ -122,14 +122,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         // by `take_in`) have no `reference_id` yet. Such nodes carry no
         // semantic state to mark removed, so skip them.
         let Some(reference_id) = it.reference_id.get() else { return };
-        let idx = reference_id.index();
-        // References minted mid-pass have indices beyond the bitset's capacity
-        // and are treated as live — see `PassChanges::removed_references`.
-        // This is a legal flow (a fresh ident minted by one optimization can
-        // be dropped later in the same pass by another), so no debug_assert.
-        if idx < self.pass_changes.removed_references.capacity() {
-            self.pass_changes.removed_references.set_bit(idx);
-        }
+        self.pass_changes.remove_reference(reference_id, self.scoping);
     }
 
     fn visit_binding_identifier(&mut self, it: &BindingIdentifier<'a>) {
