@@ -222,7 +222,6 @@ just test-transform --filter <path>             # Filter tests
 
 - **Integration tests** in `tests/integration/`
 - Test files: `js.rs`, `ts.rs`, `sourcemap.rs`, `comments.rs`
-- Output changes must also be made in the JS printer (`packages/codegen/src-js`); CI's `Test Codegen` compares the two: `pnpm --filter oxc-codegen build-test && pnpm --filter oxc-codegen test`
 
 #### oxc_isolated_declarations
 
