@@ -1,8 +1,8 @@
 checker.ts:
   file size: 2922154 # 2.92 MB
-  sys allocs: 18979
-  sys reallocs: 491
-  sys deallocs: 18978
+  sys allocs: 18977
+  sys reallocs: 490
+  sys deallocs: 18976
   sys alloc bytes: 6244889 # 6.24 MB
   sys peak growth: 2973842 # 2.97 MB
   arena allocs: 36968
@@ -11,9 +11,9 @@ checker.ts:
 
 App.tsx:
   file size: 415342 # 415.34 kB
-  sys allocs: 5177
-  sys reallocs: 89
-  sys deallocs: 5176
+  sys allocs: 5175
+  sys reallocs: 87
+  sys deallocs: 5174
   sys alloc bytes: 1130046 # 1.13 MB
   sys peak growth: 435478 # 435.48 kB
   arena allocs: 11511
@@ -22,9 +22,9 @@ App.tsx:
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
-  sys allocs: 68
+  sys allocs: 67
   sys reallocs: 52
-  sys deallocs: 67
+  sys deallocs: 66
   sys alloc bytes: 28124 # 28.12 kB
   sys peak growth: 12728 # 12.73 kB
   arena allocs: 57
@@ -33,9 +33,9 @@ RadixUIAdoptionSection.jsx:
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
-  sys allocs: 9755
-  sys reallocs: 167
-  sys deallocs: 9754
+  sys allocs: 9754
+  sys reallocs: 166
+  sys deallocs: 9753
   sys alloc bytes: 2384856 # 2.38 MB
   sys peak growth: 1156488 # 1.16 MB
   arena allocs: 21652
@@ -44,9 +44,9 @@ pdf.mjs:
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 74784
-  sys reallocs: 351
-  sys deallocs: 74783
+  sys allocs: 74782
+  sys reallocs: 350
+  sys deallocs: 74781
   sys alloc bytes: 23137418 # 23.14 MB
   sys peak growth: 13710144 # 13.71 MB
   arena allocs: 120676
@@ -55,9 +55,9 @@ antd.js:
 
 binder.ts:
   file size: 193077 # 193.08 kB
-  sys allocs: 968
+  sys allocs: 967
   sys reallocs: 35
-  sys deallocs: 967
+  sys deallocs: 966
   sys alloc bytes: 320893 # 320.89 kB
   sys peak growth: 195197 # 195.20 kB
   arena allocs: 2092
@@ -66,9 +66,9 @@ binder.ts:
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 12609
-  sys reallocs: 398
-  sys deallocs: 12608
+  sys allocs: 12607
+  sys reallocs: 396
+  sys deallocs: 12606
   sys alloc bytes: 3737938 # 3.74 MB
   sys peak growth: 1491884 # 1.49 MB
   arena allocs: 30654

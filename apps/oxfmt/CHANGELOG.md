@@ -4,6 +4,81 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- 836f56d oxfmt: [**BREAKING**] Format `parser:angular` files by `oxc_formatter_htmlish` (#29885) (Yuji Sugiura)
+- c9ff940 formatter_toml: [**BREAKING**] Rework `oxc_formatter_toml` based on `oxc-toml/parser` (#29928) (Yuji Sugiura)
+- 783eb98 oxfmt: [**BREAKING**] Stop formatting extension-less `README` file as markdown (#30138) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 0a06514 formatter_htmlish/angular: Format nested pipes (#29921) (Yuji Sugiura)
+- c1a8f99 formatter_core: Add `empty_line().without_expand_parent()` (#30144) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 9daed1f formatter: Keep a comment after `implements` and an interface's `extends` after the keyword (#30454) (Yuji Sugiura)
+- 89a15ba formatter: Keep a comment after `extends` after the keyword (#30453) (Yuji Sugiura)
+- b944f13 formatter_css: Keep the content after a block comment ending its line on the next line (#30452) (Yuji Sugiura)
+- 1d78c62 oxfmt: Handle directory targets overlapping or mixed with globs (#30548) (Yuji Sugiura)
+- 74d6855 oxfmt: Support absolute glob patterns in CLI paths (#30547) (Yuji Sugiura)
+- 68fdb4c formatter_css: Bump oxc-css-parser to 0.0.24 and keep SCSS at-rule names and the Less keyword `-` as written (#30395) (Yuji Sugiura)
+- 6995724 formatter_css: Make `/` spacing symmetric and space math-function operators (#30392) (Yuji Sugiura)
+- d5e8529 formatter: Hug negated logical conditions in statement heads (#30391) (Yuji Sugiura)
+- a6dbdae formatter_css: Space block comments around a declaration's `:` as in a media feature (#30312) (Yuji Sugiura)
+- 5d44160 formatter_css: Print a commented `@import` prelude as an uncommented one (#30309) (Yuji Sugiura)
+- 570f5bc formatter_css: Print a commented `@media` query as an uncommented one (#30308) (Yuji Sugiura)
+- f7d158d formatter_css: Print a commented `@supports` declaration as in a rule (#30307) (Yuji Sugiura)
+- 328b70a formatter_css: Keep a comment before an at-rule prelude in front of it (#30245) (Yuji Sugiura)
+- 0520d5d formatter,formatter_css: Keep strings as written in a css-in-js selector holding `${}` (#30227) (Yuji Sugiura)
+- 48d0f88 formatter_core: Keep `without_expand_parent()` on texts `map_text_in_ir` rewrites (#30226) (Yuji Sugiura)
+- 58b07b7 formatter_htmlish/angular: Keep a block's markers glued when its body's edge is whitespace-only text (#30252) (oxc-captain[bot])
+- 0397e63 oxfmt: Match `.editorconfig` sections as the spec says (#30225) (Yuji Sugiura)
+- c02cbe4 formatter_yaml: Count a keep-chomped scalar's lone space-only EOF line as yaml@2 does (#30222) (Yuji Sugiura)
+- 79ab8e9 formatter_yaml: Re-indent block scalar content with an explicit indentation indicator (#30217) (Yuji Sugiura)
+- b54b83c formatter_htmlish: Keep a `{{ }}` holding a reference to a quote as written (#30211) (Yuji Sugiura)
+- 0ec0e12 formatter,formatter_htmlish/angular: Break a conditional before a pipe with its closing paren (#30206) (Yuji Sugiura)
+- 16c3d72 formatter_htmlish/angular: Lay out a nested pipe's parens as JS does a binary's (#30201) (Yuji Sugiura)
+- 9343247 formatter_htmlish: Break `{{ }}` only when it does not fit on its own (#30157) (Yuji Sugiura)
+- b172afc formatter_htmlish/angular: Keep a block glued when only whitespace-only text is outside it (#30154) (Yuji Sugiura)
+- e7ed925 formatter_htmlish: Respect html-in-js placeholders in `<script type="text/html">` (#29936) (Yuji Sugiura)
+- f35d090 formatter_htmlish/angular: Hug lone expression with alias in directive (#29924) (Yuji Sugiura)
+- 60ccf19 formatter_htmlish/angular: Indent the pipes of a binding whose code is a pipe in parens (#29923) (Yuji Sugiura)
+- 558c03c formatter_htmlish/angular: Format `@let` name even with `embeddedLanguageFormatting: off` (#29887) (Yuji Sugiura)
+- c935a1c formatter: Resume newlines in md-in-js (#30146) (Yuji Sugiura)
+- c7f6275 formatter_yaml,formatter_toml: Keep a blank line in a broken group without expanding it (#30145) (Yuji Sugiura)
+- 105c2da formatter_toml: Expand an array holding a multi-line string, as in JS and YAML (#29940) (Yuji Sugiura)
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 11baabc formatter_htmlish: Print tags as written as source slices (#30317) (Yuji Sugiura)
+- 4dc97cc oxlint,oxfmt: Stat config candidates before reading a directory (#30324) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- c925a91 formatter_css: Merge the divergences sharing a rule (#30313) (Yuji Sugiura)
+- 653c7a2 oxfmt: Name interpolation-in-broken-parent for Vue and Angular alike (#30207) (Yuji Sugiura)
+- 2fb0104 formatter_htmlish,oxfmt: Sync comments with the native Angular route (#29888) (Yuji Sugiura)
+- af67db1 oxfmt: Note current limitation multiline content in xxx-in-markdown (#29929) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 🚀 Features
+
+- 42f62d6 formatter/sort_imports: Break ties for the same source by subgroup (#29817) (leaysgur)
+- d3af78a formatter_htmlish/angular: Support Tailwind class sorting (#29737) (leaysgur)
+- 0fe3d0c formatter_htmlish/angular: Format template JS expressions (#29726) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- f1816d8 formatter_htmlish: Count a blank line after unclosed element (#29881) (leaysgur)
+- 488a9fa formatter: Break an assigned class's heritage as a class anywhere else (#29869) (leaysgur)
+- 7caf3be oxfmt: Run `WalkRunner` in `block_in_place()` to avoid hang with 1 Tokio worker (#29728) (Yuji Sugiura)
+
 ## [0.79.0] - 2026-11-16
 
 ### 🚀 Features

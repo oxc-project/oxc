@@ -50,19 +50,31 @@ pub use token::Token;
 
 use source::{Source, SourcePosition};
 use token::PendingToken;
-use trivia_builder::{AnnotationComments, TriviaBuilder};
+use trivia_builder::{TriviaBuilder, TriviaCheckpoint};
 
 #[derive(Debug, Clone, Copy)]
 pub struct LexerCheckpoint<'a> {
     source_position: SourcePosition<'a>,
     errors_len: usize,
     tokens_len: usize,
-    annotation_comments: AnnotationComments,
+    trivia: TriviaCheckpoint,
 }
 
 impl LexerCheckpoint<'_> {
     pub(crate) fn errors_len(&self) -> usize {
         self.errors_len
+    }
+
+    pub(crate) fn tokens_len(&self) -> usize {
+        self.tokens_len
+    }
+
+    pub(crate) fn comments_len(&self) -> usize {
+        self.trivia.comments_len
+    }
+
+    pub(crate) fn irregular_whitespaces_len(&self) -> usize {
+        self.trivia.irregular_whitespaces_len
     }
 }
 
@@ -227,7 +239,7 @@ impl<'a, C: Config> Lexer<'a, C> {
             source_position: self.source.position(),
             errors_len: self.errors.len(),
             tokens_len: self.tokens.len(),
-            annotation_comments: self.trivia_builder.annotation_comments,
+            trivia: self.trivia_builder.checkpoint(),
         }
     }
 
@@ -240,7 +252,17 @@ impl<'a, C: Config> Lexer<'a, C> {
 
         self.tokens.truncate(checkpoint.tokens_len);
         self.source.set_position(checkpoint.source_position);
-        self.trivia_builder.annotation_comments = checkpoint.annotation_comments;
+        self.trivia_builder.rewind(checkpoint.trivia);
+    }
+
+    /// Continue lexing after the token of `checkpoint`, keeping all output.
+    ///
+    /// The output before `checkpoint` must have been put back, though maybe at different indexes.
+    pub(crate) fn resume(&mut self, checkpoint: &LexerCheckpoint<'a>) {
+        debug_assert_eq!(self.pending, PendingToken::NONE);
+
+        self.source.set_position(checkpoint.source_position);
+        self.trivia_builder.resume(&checkpoint.trivia);
     }
 
     pub fn peek_token(&mut self) -> Token {
@@ -505,7 +527,7 @@ impl<'a, C: Config> Lexer<'a, C> {
 
     /// Overwrite the last token in the collected token stream.
     ///
-    /// Used by `re_lex_as_typescript_l_angle` to replace a compound token (`<<`, `<=` or `<<=`)
+    /// Used by `re_lex_as_typescript_l_angle` to replace a compound token (`<<` or `<<=`)
     /// with the single `<` it re-lexed, and to restore the compound token when `try_parse`
     /// fails and rewinds.
     #[inline]
@@ -536,8 +558,9 @@ impl<'a, C: Config> Lexer<'a, C> {
         mem::replace(&mut self.tokens, ArenaVec::new_in(&self.allocator))
     }
 
-    pub(crate) fn set_tokens(&mut self, tokens: ArenaVec<'a, Token>) {
-        self.tokens = tokens;
+    /// Collected tokens. Empty if tokens are disabled.
+    pub(crate) fn tokens_mut(&mut self) -> &mut ArenaVec<'a, Token> {
+        &mut self.tokens
     }
 
     /// Finalize tokens and return them.

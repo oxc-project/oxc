@@ -17,7 +17,37 @@ pub struct ParserCheckpoint<'a> {
     prev_token_end: u32,
     errors_pos: usize,
     cover_parenthesized_len: usize,
+    parenthesized_targets_len: usize,
+    dynamic_imports_len: usize,
+    import_metas_len: usize,
     has_fatal_error: bool,
+}
+
+impl<'a> ParserCheckpoint<'a> {
+    pub(crate) fn lexer(&self) -> &LexerCheckpoint<'a> {
+        &self.lexer
+    }
+
+    /// The current token when the checkpoint was saved.
+    pub(crate) fn token(&self) -> Token {
+        self.cur_token
+    }
+
+    pub(crate) fn prev_token_end(&self) -> u32 {
+        self.prev_token_end
+    }
+
+    pub(crate) fn errors_len(&self) -> usize {
+        self.errors_pos
+    }
+
+    pub(crate) fn dynamic_imports_len(&self) -> usize {
+        self.dynamic_imports_len
+    }
+
+    pub(crate) fn import_metas_len(&self) -> usize {
+        self.import_metas_len
+    }
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -316,7 +346,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return false;
         }
         let kind = self.cur_kind();
-        if kind == Kind::ShiftLeft || kind == Kind::LtEq {
+        if kind == Kind::ShiftLeft {
             self.token = self.lexer.re_lex_as_typescript_l_angle(2);
             true
         } else if kind == Kind::ShiftLeftEq {
@@ -350,6 +380,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             prev_token_end: self.prev_token_end,
             errors_pos: self.errors.len(),
             cover_parenthesized_len: self.state.cover_parenthesized.len(),
+            parenthesized_targets_len: self.state.parenthesized_targets.len(),
+            dynamic_imports_len: self.module_record_builder.dynamic_imports_len(),
+            import_metas_len: self.module_record_builder.import_metas_len(),
             has_fatal_error: self.fatal_error.is_some(),
         }
     }
@@ -361,6 +394,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             prev_token_end,
             errors_pos,
             cover_parenthesized_len,
+            parenthesized_targets_len,
+            dynamic_imports_len,
+            import_metas_len,
             has_fatal_error,
         } = checkpoint;
 
@@ -377,6 +413,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.prev_token_end = prev_token_end;
         self.errors.truncate(errors_pos);
         self.state.cover_parenthesized.truncate(cover_parenthesized_len);
+        self.state.parenthesized_targets.truncate(parenthesized_targets_len);
+        self.module_record_builder
+            .truncate_expression_records(dynamic_imports_len, import_metas_len);
+    }
+
+    /// Continue parsing from `checkpoint`, keeping all output.
+    ///
+    /// The output before `checkpoint` must have been put back, though maybe at different indexes.
+    /// That output can include a fatal error, which stopped parsing at `checkpoint`.
+    /// `top_level_await.rs` takes such a checkpoint with the fatal error moved out, and puts it
+    /// back before resuming.
+    pub(crate) fn resume(&mut self, checkpoint: &ParserCheckpoint<'a>) {
+        debug_assert!(!checkpoint.has_fatal_error);
+        debug_assert_eq!(self.state.cover_parenthesized.len(), checkpoint.cover_parenthesized_len);
+        self.lexer.resume(&checkpoint.lexer);
+        self.token = checkpoint.cur_token;
+        self.prev_token_end = checkpoint.prev_token_end;
     }
 
     pub(crate) fn lookahead<U>(&mut self, predicate: impl Fn(&mut ParserImpl<'a, C>) -> U) -> U {

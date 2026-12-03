@@ -49,12 +49,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LCurly);
-        let (members, _) = self.parse_delimited_list(
-            Kind::RCurly,
-            Kind::Comma,
-            opening_span,
-            Self::parse_ts_enum_member,
-        );
+        let (members, _) =
+            self.context_remove(Context::Await | Context::Yield | Context::TopLevel, |p| {
+                p.parse_delimited_list(
+                    Kind::RCurly,
+                    Kind::Comma,
+                    opening_span,
+                    Self::parse_ts_enum_member,
+                )
+            });
         self.expect(Kind::RCurly);
         TSEnumBody::new(self.end_span(start), members, self)
     }
@@ -147,31 +150,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         self.expect(Kind::Eq);
 
-        let intrinsic_token = self.cur_token();
-        let ty = if self.at(Kind::Intrinsic) {
+        let ty = if self.at(Kind::Intrinsic) && self.lexer.peek_token().kind() != Kind::Dot {
+            let span = self.cur_token().span();
             self.bump_any();
-            if self.at(Kind::Dot) {
-                // `type something = intrinsic. ...`
-                let left_name = TSTypeName::new_identifier_reference(
-                    intrinsic_token.span(),
-                    self.ident(self.token_source(&intrinsic_token)),
-                    self,
-                );
-                let type_name =
-                    self.parse_ts_qualified_type_name(intrinsic_token.start(), left_name);
-                let type_parameters = self.parse_type_arguments_of_type_reference();
-                TSType::new_ts_type_reference(
-                    self.end_span(intrinsic_token.start()),
-                    type_name,
-                    type_parameters,
-                    self,
-                )
-            } else {
-                // `type something = intrinsic`
-                TSType::new_ts_intrinsic_keyword(intrinsic_token.span(), self)
-            }
+            TSType::new_ts_intrinsic_keyword(span, self)
         } else {
-            // `type something = ...`
             self.parse_ts_type()
         };
 
@@ -441,8 +424,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             TSNamespaceDeclarationKind::Module
         };
+        let id = self.parse_binding_identifier();
         Declaration::TSNamespaceDeclaration(
-            self.parse_module_or_namespace_declaration(start, kind, modifiers),
+            self.parse_module_or_namespace_declaration(start, kind, modifiers, id),
         )
     }
 
@@ -545,11 +529,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         kind: TSNamespaceDeclarationKind,
         modifiers: &Modifiers,
+        id: BindingIdentifier<'a>,
     ) -> ArenaBox<'a, TSNamespaceDeclaration<'a>> {
-        let id = self.parse_binding_identifier();
         let body = if self.eat(Kind::Dot) {
             let start = self.cur_start();
-            let decl = self.parse_module_or_namespace_declaration(start, kind, &Modifiers::empty());
+            let id = if self.cur_kind().is_identifier_name() {
+                let (span, name) = self.parse_identifier_kind(Kind::Ident);
+                BindingIdentifier::new(span, name, self)
+            } else {
+                self.unexpected()
+            };
+            let decl =
+                self.parse_module_or_namespace_declaration(start, kind, &Modifiers::empty(), id);
             TSNamespaceDeclarationBody::TSNamespaceDeclaration(decl)
         } else {
             // Internal namespace body — validate each statement inline as it is parsed
@@ -789,18 +780,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.expect(Kind::Eq);
 
         let reference_start = self.cur_start();
-        let module_reference = if self.eat(Kind::Require) {
-            self.expect(Kind::LParen);
-            let expression = self.parse_literal_string();
-            self.expect(Kind::RParen);
-            TSModuleReference::new_external_module_reference(
-                self.end_span(reference_start),
-                expression,
-                self,
-            )
-        } else {
-            self.parse_ts_module_reference(reference_start)
-        };
+        let module_reference =
+            if self.at(Kind::Require) && self.eat_if_next(|next| next.kind() == Kind::LParen) {
+                self.advance(Kind::LParen);
+                let expression = self.parse_literal_string();
+                self.expect(Kind::RParen);
+                // `import x = require("x")` makes a TypeScript source a module, like `export =`.
+                if self.ctx.has_top_level() {
+                    self.module_record_builder.set_module_syntax();
+                }
+                TSModuleReference::new_external_module_reference(
+                    self.end_span(reference_start),
+                    expression,
+                    self,
+                )
+            } else {
+                self.parse_ts_module_reference(reference_start)
+            };
 
         self.asi();
 
@@ -825,37 +821,36 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Parse `TSModuleReference` for `import x = foo` or `import x = foo.bar`.
     ///
-    /// Unlike `parse_ts_type_name`, this does not allow `this` as the identifier.
+    /// Reports reserved words such as `this` or `true` in any part of the name, and parses them
+    /// as identifiers to recover.
     fn parse_ts_module_reference(&mut self, start: u32) -> TSModuleReference<'a> {
-        // Check for invalid `this` keyword
-        if self.at(Kind::This) {
-            let this_span = self.cur_token().span();
-            self.error(diagnostics::identifier_reserved_word(this_span, "this"));
-            self.bump_any();
-            // Recover by creating an identifier
-            let this = self.ident(this_span.source_text(self.source_text));
-            debug_assert_eq!(this, "this");
-            let ident = IdentifierReference::boxed(this_span, this, self);
-            return TSModuleReference::IdentifierReference(ident);
+        let ident = self.parse_ts_module_reference_name();
+        let mut type_name = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
+        while self.eat(Kind::Dot) {
+            let right = self.parse_ts_module_reference_name();
+            type_name =
+                TSTypeName::new_qualified_name(self.end_span(start), type_name, right, self);
         }
 
-        let ident = self.parse_identifier_name();
-        let left = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
-
-        // Parse qualified name: foo.bar.baz
-        let type_name =
-            if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left };
-
-        // Convert TSTypeName to TSModuleReference
         match type_name {
             TSTypeName::IdentifierReference(ident) => TSModuleReference::IdentifierReference(ident),
             TSTypeName::QualifiedName(qualified) => TSModuleReference::QualifiedName(qualified),
             TSTypeName::ThisExpression(_) => {
-                // This shouldn't happen since we check for `this` above,
-                // but handle it for completeness
-                unreachable!("ThisExpression should have been caught earlier")
+                unreachable!("module references are built without ThisExpression")
             }
         }
+    }
+
+    fn parse_ts_module_reference_name(&mut self) -> IdentifierName<'a> {
+        let kind = self.cur_kind();
+        // TypeScript accepts `await` and `yield` here.
+        if kind.is_reserved_keyword() && !matches!(kind, Kind::Await | Kind::Yield) {
+            self.error(diagnostics::identifier_reserved_word(
+                self.cur_token().span(),
+                kind.to_str(),
+            ));
+        }
+        self.parse_identifier_name()
     }
 
     pub(crate) fn parse_ts_this_parameter(&mut self) -> ArenaBox<'a, TSThisParameter<'a>> {

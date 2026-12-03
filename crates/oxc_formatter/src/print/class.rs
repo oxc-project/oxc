@@ -49,9 +49,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ClassBody<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
         if f.options().quote_properties.is_consistent() {
             let quote_needed = self.body.iter().any(|element| {
-                element
-                    .property_key()
-                    .is_some_and(|key| should_preserve_quote(key, element.computed(), f))
+                element.property_key().is_some_and(|key| should_preserve_quote(key, f))
             });
             f.context_mut().push_quote_needed(quote_needed);
         }
@@ -118,7 +116,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, MethodDefinition<'a>> {
         if value.generator {
             write!(f, "*");
         }
-        format_property_key(&self.key(), self.computed, f);
+        format_property_key(&self.key(), f);
 
         if self.optional {
             write!(f, "?");
@@ -306,9 +304,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
         let head = format_with(|f| {
             if let Some(id) = self.id() {
                 write!(f, space());
-                if type_parameters.is_none() && super_class.is_none() && implements.is_empty() {
+                if type_parameters.is_none() {
                     // The id's trailing pass would claim an end-of-line comment
-                    // and flush it past the body's `{`; leave it for the head-body separator.
+                    // and flush it past the body's `{`, or past a heritage keyword;
+                    // leave it for the head-body separator or the split below.
                     FormatNodeWithoutTrailingComments(&id).fmt(f);
                 } else {
                     write!(f, id);
@@ -327,9 +326,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                         }
                     )
                 );
-                if super_class.is_some() || !implements.is_empty() {
-                    type_parameters.format_trailing_comments(f);
-                }
             }
 
             // Handle comments that appear between the class name and the extends keyword.
@@ -340,10 +336,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
             //
             // The logic here ensures these comments are formatted as trailing comments
             // after the class name, maintaining their position before the extends clause.
-            if let Some(super_class) = &super_class {
-                let comments = f.context().comments().comments_before(super_class.span().start);
+            // Only those before the first heritage keyword: the ones after it lead the heritage (`extends // c` + break + `B`),
+            // so `B` still starts the line after an own-line one (FORMATTER_POLICY "Comment placement")
+            let first_heritage = super_class
+                .as_ref()
+                .map(|super_class| super_class.span().start)
+                .or_else(|| implements.first().map(|implements| implements.span().start));
+            if let Some(first_heritage) = first_heritage {
+                let (comments, _) = f.context().comments().split_at_token_before(first_heritage);
                 if comments.iter().any(Comment::preceded_by_newline) {
                     indent(&FormatTrailingComments::Comments(comments)).fmt(f);
+                } else {
+                    FormatTrailingComments::Comments(comments).fmt(f);
                 }
             }
         });
@@ -392,8 +396,19 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     }
                 });
 
-                let format_extends =
-                    format_with(|f| write!(f, ["extends", space(), &format_super]));
+                // The head printed the comments before the keyword
+                let own_line_block = has_own_line_block(
+                    f.context().comments().comments_before(extends.span().start),
+                );
+                let format_extends = format_with(|f| {
+                    write!(f, "extends");
+                    if own_line_block {
+                        write!(f, hard_line_break());
+                    } else {
+                        write!(f, space());
+                    }
+                    write!(f, format_super);
+                });
 
                 if group_mode {
                     write!(f, [soft_line_break_or_space(), group(&format_extends)]);
@@ -403,8 +418,10 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
             }
 
             if !implements.is_empty() {
-                let leading_comments =
-                    f.context().comments().comments_before(implements[0].span().start);
+                // After a superclass, those before the keyword lead it; the ones after it lead the first type
+                let (leading_comments, after_keyword) =
+                    f.context().comments().split_at_token_before(implements[0].span().start);
+                let own_line_block = has_own_line_block(after_keyword);
 
                 if usize::from(super_class.is_some()) + implements.len() > 1 {
                     write!(
@@ -421,13 +438,14 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatClass<'a, '_> {
                     let format_inner = format_with(|f| {
                         write!(
                             f,
-                            [
-                                FormatLeadingComments::Comments(leading_comments),
-                                "implements",
-                                space(),
-                                implements,
-                            ]
+                            [FormatLeadingComments::Comments(leading_comments), "implements"]
                         );
+                        if own_line_block {
+                            write!(f, hard_line_break());
+                        } else {
+                            write!(f, space());
+                        }
+                        write!(f, implements);
                     });
 
                     if group_mode {
@@ -491,6 +509,17 @@ fn should_group<'a>(class: &AstNode<'_, 'a, Class<'a>>, f: &JsFormatter<'_, 'a>)
     }
 
     let comments = f.comments();
+
+    // Without an id the span walk below sees nothing before the first heritage
+    let first_heritage = heritage
+        .map(|heritage| heritage.expression.span().start)
+        .or_else(|| class.implements.first().map(|implements| implements.span().start));
+    if class.id.is_none()
+        && class.type_parameters.is_none()
+        && first_heritage.is_some_and(|start| comments.has_comment_before(start))
+    {
+        return true;
+    }
 
     let id_span = class.id.as_ref().map(GetSpan::span);
     let type_parameters_span = class.type_parameters.as_ref().map(|t| t.span);
@@ -585,10 +614,17 @@ impl<'a, 'b> FormatClassElementWithSemicolon<'a, 'b> {
 /// `in` or `instanceof` would continue the previous property's value as a binary operator.
 /// A string key may be printed unquoted, so it is checked by its value.
 /// See DIVERGENCES.md#string-binary-keyword-class-key
+/// An own-line block comment right after a heritage keyword keeps its line:
+/// inlined (`extends /* c */` + break), a second pass would glue the type to it.
+/// A `//` inlines (`extends // c` + break), as Prettier prints it, and stays put.
+pub fn has_own_line_block(after_keyword: &[Comment]) -> bool {
+    after_keyword.iter().any(|c| c.is_block() && c.preceded_by_newline())
+}
+
 fn is_binary_keyword_key(key: &PropertyKey<'_>) -> bool {
     match key {
         PropertyKey::StaticIdentifier(ident) => matches!(ident.name.as_str(), "in" | "instanceof"),
-        PropertyKey::StringLiteral(literal) => {
+        PropertyKey::StaticStringLiteral(literal) => {
             literal.value == "in" || literal.value == "instanceof"
         }
         _ => false,
