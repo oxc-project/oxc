@@ -192,13 +192,15 @@ fn parse_test_config(json: &str) -> JsFormatOptions {
 
 fn format_code(code: &str, options: &JsFormatOptions) -> String {
     use oxc_allocator::Allocator;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
 
     let allocator = Allocator::new();
     let source_type = SourceType::from_path("dummy.tsx").unwrap();
+    let source = Source::from_str(code, source_type, &allocator);
 
-    match oxc_formatter::format(&allocator, code, source_type, options.clone()) {
-        Ok(formatted) => formatted.print().unwrap().into_code(),
-        Err(error) => panic!("💥 Parser error: {}", error.message),
+    match oxc_formatter::format(source, options.clone()) {
+        Ok((formatted, _)) => formatted.print().unwrap().into_code(),
+        Err((error, _)) => panic!("💥 Parser error: {}", error.message),
     }
 }
