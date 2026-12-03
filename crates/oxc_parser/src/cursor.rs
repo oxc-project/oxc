@@ -234,8 +234,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(never)]
     fn handle_expect_failure(&mut self, expected_kind: Kind) {
         let range = self.cur_token().span();
-        let error =
-            diagnostics::expect_token(expected_kind.to_str(), self.cur_kind().to_str(), range);
+        let error = diagnostics::expect_token(expected_kind, self.cur_kind(), range);
         self.set_fatal_error(error);
     }
 
@@ -261,12 +260,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn expect_closing(&mut self, kind: Kind, opening_span: Span) {
         if !self.at(kind) {
             let range = self.cur_token().span();
-            let error = diagnostics::expect_closing(
-                kind.to_str(),
-                self.cur_kind().to_str(),
-                range,
-                opening_span,
-            );
+            let error = diagnostics::expect_closing(kind, self.cur_kind(), range, opening_span);
             self.set_fatal_error(error);
         }
         self.advance(kind);
@@ -276,11 +270,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn expect_conditional_alternative(&mut self, question_span: Span) {
         if !self.at(Kind::Colon) {
             let range = self.cur_token().span();
-            let error = diagnostics::expect_conditional_alternative(
-                self.cur_kind().to_str(),
-                range,
-                question_span,
-            );
+            let error =
+                diagnostics::expect_conditional_alternative(self.cur_kind(), range, question_span);
             self.set_fatal_error(error);
         }
         self.bump_any(); // bump `:`

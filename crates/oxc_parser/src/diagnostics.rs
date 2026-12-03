@@ -6,6 +6,7 @@ use oxc_span::Span;
 
 use crate::{
     MAX_LEN_ERROR,
+    lexer::Kind,
     modifiers::{Modifier, ModifierKind, ModifierKinds},
 };
 
@@ -167,12 +168,16 @@ parser_diagnostics! {
             .with_help("JSX syntax is disabled and should be enabled via the parser options")
     };
 
-    expect_token(expected: &'a str, found: &'a str, span: Span) => {
+    expect_token(expected: Kind, found: Kind, span: Span) => {
+        let expected = expected.to_str();
+        let found = found.to_str();
         OxcDiagnostic::error(format!("Expected `{expected}` but found `{found}`"))
             .with_label(span.label(format!("`{expected}` expected")))
     };
 
-    expect_closing(expected_closing: &'a str, actual: &'a str, span: Span, opening_span: Span) => {
+    expect_closing(expected_closing: Kind, actual: Kind, span: Span, opening_span: Span) => {
+        let expected_closing = expected_closing.to_str();
+        let actual = actual.to_str();
         OxcDiagnostic::error(format!("Expected `{expected_closing}` but found `{actual}`")).with_labels(
             [
                 span.primary_label(format!("`{expected_closing}` expected")),
@@ -181,7 +186,10 @@ parser_diagnostics! {
         )
     };
 
-    expect_closing_or_separator(expected_closing: &'a str, expected_separator: &'a str, actual: &'a str, span: Span, opening_span: Span) => {
+    expect_closing_or_separator(expected_closing: Kind, expected_separator: Kind, actual: Kind, span: Span, opening_span: Span) => {
+        let expected_closing = expected_closing.to_str();
+        let expected_separator = expected_separator.to_str();
+        let actual = actual.to_str();
         OxcDiagnostic::error(format!(
             "Expected `{expected_separator}` or `{expected_closing}` but found `{actual}`"
         ))
@@ -191,7 +199,8 @@ parser_diagnostics! {
         ])
     };
 
-    expect_conditional_alternative(found: &'a str, span: Span, question_span: Span) => {
+    expect_conditional_alternative(found: Kind, span: Span, question_span: Span) => {
+        let found = found.to_str();
         OxcDiagnostic::error(format!("Expected `:` but found `{found}`")).with_labels([
             span.primary_label("`:` expected"),
             question_span.label("Conditional starts here"),

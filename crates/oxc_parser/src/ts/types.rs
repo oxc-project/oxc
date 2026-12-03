@@ -126,11 +126,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let checkpoint = self.checkpoint();
                 self.bump_any();
 
-                // `( ...`
-                if matches!(self.cur_kind(), Kind::RParen | Kind::Dot3) {
-                    self.rewind(checkpoint);
-                    return true;
-                }
                 if self.skip_parameter_start() {
                     // ( xxx :
                     // ( xxx ,
@@ -1860,9 +1855,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             while !self.at(Kind::RBrack) && !self.has_fatal_error() {
                 if !self.at(Kind::Comma) {
                     self.set_fatal_error(diagnostics::expect_closing_or_separator(
-                        Kind::RBrack.to_str(),
-                        Kind::Comma.to_str(),
-                        self.cur_kind().to_str(),
+                        Kind::RBrack,
+                        Kind::Comma,
+                        self.cur_kind(),
                         self.cur_token().span(),
                         opening_span,
                     ));
