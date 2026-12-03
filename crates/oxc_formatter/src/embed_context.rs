@@ -109,9 +109,6 @@ pub struct ExpressionRoot {
     /// before a template literal substitution's `}` and, under `bracketSpacing: false`, an object's
     /// (but for the known gap, `crates/oxc_formatter/AGENTS.md` "js-in-xxx").
     pub ends_at_double_brace: bool,
-    /// The host prints an object's `}` right after the code (an Angular pipe's last argument, the last value of an object):
-    /// with `ends_at_double_brace`, an object ending the code prints in parens under `bracketSpacing: false`, as one ending an object's last value does.
-    pub ends_before_brace: bool,
     /// The root starts a statement: the host reads code holding a `;` as statements (Vue's `@click`), and its bodies may print one.
     /// A leading `{`, `function`, `class` or `let[` (an object pattern's assignment too) prints in parens, as in an expression statement.
     pub reads_as_statements: bool,
@@ -122,10 +119,6 @@ pub struct ExpressionRoot {
     /// they print as written right after the root, inside its layout (`{⏎  a: 1,⏎} as x` when it hugs),
     /// and the other fields' "after the code" is after them. Left as written when the code ends in a line comment.
     pub host_suffix: usize,
-    /// The host prints a `)` right after the code, in parens of its own (an Angular conditional before a pipe, prettier#5389):
-    /// a conditional at the root breaks before it, as a member's object does (`(a⏎  ? b⏎  : c⏎) | p`).
-    /// Unlike [`Self::in_parens`], whose parens the host reads the code in and does not print.
-    pub closes_paren: bool,
 }
 
 /// The layout an expression prints in, inside its host's delimiters.
@@ -154,7 +147,12 @@ pub struct JsEmbeddedIn {
     /// (but in parens, the source's or the host's: [`ExpressionRoot::in_parens`]).
     pub inlines_code: bool,
     /// The host reads the code with a parser of its own, for a subset of JS (Angular's expressions):
-    /// code holding syntax outside it, which the host reads otherwise or not at all, is left as written (`delete(x)` calls `delete`),
+    /// code holding syntax outside it, which the host reads otherwise or not at all, is left as written (`delete(x)` calls `delete`, `/* a */` is a regex),
     /// and no trailing comma prints in a call's arguments or an arrow's params, which it rejects (`f(a,)`).
+    /// Its grammar has pipes: set with [`Self::pipes`].
     pub template_expressions_only: bool,
+    /// The host reads a pipe (Angular's `a | name: x : y`), which the code holds as `(a) | new (~"name")((x), (y))`
+    /// (`~`, which the host's code never holds, tells it from a `|` the code holds as written):
+    /// it prints as the host writes it, the left side in no parens of its precedence (`a && b | p`), see `print/embedded/host_pipe.rs`.
+    pub pipes: bool,
 }

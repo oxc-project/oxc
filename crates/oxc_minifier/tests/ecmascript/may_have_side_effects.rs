@@ -481,7 +481,7 @@ fn closure_compiler_tests() {
     // Try the string RegExp ops.
     test("''.match('a')", true);
     test("''.match(/(a)/)", true);
-    test("''.replace('a')", true);
+    test("''.replace('a')", false); // a string search value runs no RegExp code
     test("''.search('a')", true);
     test("''.split('a')", true);
 
@@ -1288,6 +1288,16 @@ fn test_call_expressions() {
     test("Uint32Array.of()", false);
     test("Uint8Array.of()", false);
     test("Uint8ClampedArray.of()", false);
+
+    // `String.prototype` methods folded at build time, on a string literal.
+    test("'a'.replaceAll('a', 1)", false);
+    test("'a'.replace(/a/, 'b')", true); // `Symbol.replace` and `lastIndex`
+    test("'a'.replace('a', () => {})", true); // replacer function
+    test("'a'.replace({ toString() {} }, 'b')", true); // `ToString` calls user code
+    test("'a'.slice(1n)", true); // `ToNumber(1n)` throws
+    test("'a'.replace(foo, 'b')", true); // unknown argument type
+    test("`${a}`.replace('a', 'b')", true); // not a string literal receiver
+    test("'a'.at(0)", true); // not folded
 
     // may have side effects if shadowed
     test_with_global_variables("Date()", &[], true);

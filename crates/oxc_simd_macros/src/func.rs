@@ -34,7 +34,10 @@ use syn::{
 ///
 /// [`fn_keywords`]: Self::fn_keywords
 pub struct Func {
-    /// The function's original tokens. Output when a macro leaves the function unchanged.
+    /// The function's original tokens. Output when a macro leaves the function unchanged,
+    /// or with statements added at the start of its body ([`with_body_prefix`]).
+    ///
+    /// [`with_body_prefix`]: Self::with_body_prefix
     pub original: TokenStream,
     /// The attributes, sorted by which of the generated functions they go on.
     pub attrs: Attrs,
@@ -122,6 +125,19 @@ impl Func {
             return_type: sig.output,
             body,
         })
+    }
+
+    /// The original function, with `statements` at the start of its body.
+    pub fn with_body_prefix(&self, statements: Option<&TokenStream>) -> TokenStream {
+        // Everything but the body
+        let mut head = self.original.clone().into_iter().collect::<Vec<_>>();
+        head.pop();
+
+        let body_statements = self.body.stream();
+        let mut body = Group::new(Delimiter::Brace, quote!(#statements #body_statements));
+        body.set_span(self.body.span());
+
+        quote!(#(#head)* #body)
     }
 
     /// `true` if one of the function's `#[inline]` attributes is `#[inline(always)]`.
@@ -320,10 +336,41 @@ impl Parse for FuncParts {
 
 /// `true` if `ty` is `impl Cpu`.
 pub fn is_impl_cpu(ty: &Type) -> bool {
-    let Type::ImplTrait(impl_trait) = ty else { return false };
-    impl_trait.bounds.iter().any(|bound| match bound {
-        TypeParamBound::Trait(bound) => bound.path.is_ident("Cpu"),
-        _ => false,
+    impl_idents(ty).any(|ident| ident == "Cpu")
+}
+
+/// Whether `ty` is a CPU type written as `impl Trait`, and if so, which trait.
+///
+/// - `impl Cpu` -> `Some(false)`
+/// - `impl CpuSimd` -> `Some(true)`
+/// - Any other type -> `None`
+///
+/// Other bounds don't affect it, e.g. `impl Cpu + Send` is `Some(false)`.
+///
+/// A `CpuSimd` bound wins over a `Cpu` bound, in either order. `impl Cpu + CpuSimd` only accepts
+/// `CpuSimd` types, so it must not get a `__generic` entry point, or a `__const` path.
+pub fn get_impl_cpu(ty: &Type) -> Option<bool> {
+    let mut ret = None;
+    for ident in impl_idents(ty) {
+        match ident.to_string().as_str() {
+            "CpuSimd" => return Some(true),
+            "Cpu" => ret = Some(false),
+            _ => {}
+        }
+    }
+    ret
+}
+
+/// If `ty` is `impl Trait1 + Trait2 + ...`, the traits which are written as a single `Ident`.
+/// Empty for any other type.
+fn impl_idents(ty: &Type) -> impl Iterator<Item = &Ident> {
+    let bounds = match ty {
+        Type::ImplTrait(impl_trait) => Some(&impl_trait.bounds),
+        _ => None,
+    };
+    bounds.into_iter().flatten().filter_map(|bound| match bound {
+        TypeParamBound::Trait(bound) => bound.path.get_ident(),
+        _ => None,
     })
 }
 

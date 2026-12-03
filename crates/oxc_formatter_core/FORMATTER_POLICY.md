@@ -181,7 +181,12 @@ The printer cannot tell:
 
 - Widths add up across a boundary with an ASCII character other than a keycap base (`#`, `*`, a digit) on either side ([Text width](#text-width))
 - `fits_text` measures a multiline text up to its first line break and `print_text` tracks the column through it, joined or not
-- A group around a single group, or one with no line break inside, decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
+- A group around a single group decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
+
+A group with no line break inside still decides something:
+its start, printed in break mode, measures the rest of the line and clears a pending re-measure (`measured_group_fits`, Prettier's `shouldRemeasure`),
+which a line break or a multiline text printed in flat mode leaves behind.
+Without it, the next flat group measures instead and can break where it printed flat, so `oxc_formatter`'s `tests/fixtures/js/jsx/issue-27496.jsx` changes when such groups are dropped.
 
 What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees them one by one,
 so a joined boundary must not form or split what it looks for (a `${` to escape, a placeholder's sentinel, ...).

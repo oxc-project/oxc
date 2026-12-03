@@ -143,6 +143,7 @@ pub fn format_to_ir<'a>(
     let mut js_context =
         JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
     js_context.set_in_html_attribute(embedded_in.in_html_attribute);
+    js_context.set_reads_pipes(embedded_in.pipes);
 
     let node = AstNode::new(program, AstNodes::Dummy());
     let content =
