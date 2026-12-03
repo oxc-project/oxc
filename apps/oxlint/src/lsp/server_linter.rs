@@ -855,8 +855,7 @@ impl ServerLinter {
             &read_to_string(path).map_err(|e| format!("Failed to read file: {e}"))?
         };
 
-        let mut fs = LspFileSystem::default();
-        fs.add_file(path.to_path_buf(), Arc::from(source_text));
+        let fs = LspFileSystem::new(path, source_text);
 
         let line_index = LineIndex::new(source_text);
         let mut messages: Vec<DiagnosticReport> =
