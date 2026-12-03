@@ -2,6 +2,7 @@ use std::{env, path::Path};
 
 use serde_json::Value;
 
+use oxc_allocator::Allocator;
 use oxc_napi::OxcError;
 
 use crate::core::{
@@ -41,7 +42,6 @@ pub fn run(
     // Normalizing `filename` is not strictly required, since downstream consumers resolve it against `process.cwd()` too.
     // It only keeps paths absolute and consistent inside, e.g. for error messages.
     let cwd = env::current_dir().expect("Failed to get current working directory");
-    let num_of_threads = 1;
 
     let external_services =
         ExternalServices::new(format_file_cb, format_embedded_doc_cb, sort_tailwind_classes_cb);
@@ -72,11 +72,11 @@ pub fn run(
         }
     };
 
-    let formatter =
-        SourceFormatter::new(num_of_threads).with_external_services(Some(external_services));
+    let formatter = SourceFormatter::new().with_external_services(Some(external_services));
+    let allocator = Allocator::default();
 
     // Use `block_in_place()` to avoid nested async runtime access
-    match tokio::task::block_in_place(|| formatter.format(&source_text, plan)) {
+    match tokio::task::block_in_place(|| formatter.format(&source_text, plan, &allocator)) {
         FormatResult::Success { code, .. } => ApiFormatResult { code, errors: vec![] },
         FormatResult::Error(diagnostics) => {
             let errors = OxcError::from_diagnostics(filename, &source_text, diagnostics);
