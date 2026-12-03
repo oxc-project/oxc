@@ -490,6 +490,72 @@ fn into_str() {
     assert_eq!(source_text, "let x = 1;");
 }
 
+/// Parsing a section which is the whole source records that the source is valid UTF-8,
+/// if the parser finds that it is.
+#[test]
+fn parse_section_records_valid_utf8() {
+    let allocator = Allocator::default();
+    let text = "let x = '日本語';";
+
+    // Section is the whole source
+    let mut source = Source::from_bytes(text.as_bytes(), SourceType::mjs(), &allocator);
+    assert!(!source.is_valid_utf8);
+    let ret = source.parse_section(SourceType::mjs(), 0, text.len());
+    assert!(ret.diagnostics.is_empty());
+    assert!(source.is_valid_utf8);
+    assert_eq!(source.into_str(), Ok(text));
+
+    // Section is the whole source, and has a syntax error
+    let text_with_error = "let x = '日本語' +;";
+    let mut source = Source::from_bytes(text_with_error.as_bytes(), SourceType::mjs(), &allocator);
+    let ret = source.parse_section(SourceType::mjs(), 0, text_with_error.len());
+    assert!(!ret.diagnostics.is_empty());
+    assert!(source.is_valid_utf8);
+    assert_eq!(source.into_str(), Ok(text_with_error));
+
+    // Section is the whole source, which is empty
+    let mut source = Source::from_bytes(b"", SourceType::mjs(), &allocator);
+    let ret = source.parse_section(SourceType::mjs(), 0, 0);
+    assert!(ret.diagnostics.is_empty());
+    assert!(source.is_valid_utf8);
+
+    // Section is the whole source, which is not valid UTF-8
+    let invalid = b"let x = '\xFF';";
+    let mut source = Source::from_bytes(invalid, SourceType::mjs(), &allocator);
+    let ret = source.parse_section(SourceType::mjs(), 0, invalid.len());
+    assert!(ret.fatal_error);
+    assert!(!source.is_valid_utf8);
+    assert_eq!(source.into_str().unwrap_err().valid_up_to(), 9);
+
+    // Section is not the whole source.
+    // The source is valid UTF-8, but the parser has only checked the section.
+    for (start, end) in [(0, 3), (4, text.len()), (4, 5), (0, 0), (text.len(), text.len())] {
+        let mut source = Source::from_bytes(text.as_bytes(), SourceType::mjs(), &allocator);
+        source.parse_section(SourceType::mjs(), start, end);
+        assert!(!source.is_valid_utf8, "{start}..{end}");
+        assert_eq!(source.into_str(), Ok(text));
+    }
+
+    // Source which is already known to be valid UTF-8 stays that way
+    let mut source = Source::from_str(text, SourceType::mjs(), &allocator);
+    source.parse_section(SourceType::mjs(), 4, 5);
+    assert!(source.is_valid_utf8);
+}
+
+/// A section cannot be split into sections itself.
+#[test]
+#[should_panic(expected = "Section overlaps a section which is already parsed")]
+fn with_section_nested() {
+    let allocator = Allocator::default();
+    let mut source = Source::from_str("let x = 1;", SourceType::mjs(), &allocator);
+    // SAFETY: The section `Source`s do not leave the closures they are passed to
+    unsafe {
+        source.with_section(SourceType::mjs(), 0, 5, |mut section| {
+            section.with_section(SourceType::mjs(), 0, 1, |_| {});
+        });
+    }
+}
+
 #[test]
 fn read_from_file_with_source_type() {
     let allocator = Allocator::default();
