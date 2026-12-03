@@ -127,7 +127,8 @@ mod version;
 /// `#[inline(never)]` keeps the entry points as separate functions.
 /// Without it, they can be inlined into their callers in builds which enable AVX2 globally.
 ///
-/// An `#[inline(always)]` function is output unchanged, after the same checks as any other.
+/// An `#[inline(always)]` function is output as it is, after the same checks as any other,
+/// except for the check that it isn't used at runtime with `Const` (see below).
 /// It's compiled for each CPU feature set as part of its callers' entry points, so it needs
 /// none of its own. The macro only marks it as code which is compiled for each feature set.
 /// It couldn't have entry points anyway, because `#[inline(always)]` can't be combined with
@@ -176,13 +177,38 @@ mod version;
 /// Where neither feature is enabled (e.g. `i586` targets, `wasm32v1-none`, or other architectures),
 /// `__generic` doesn't get the attribute. The code is still correct, only bigger.
 ///
-/// The last parameter must be `cpu: impl Cpu` (any name instead of `cpu` is fine).
-/// The other parameters must be `name: Type` or `mut name: Type` (no other patterns),
+/// The last parameter must be `cpu: impl Cpu` or `cpu: impl CpuSimd` (any name instead of `cpu`
+/// is fine). The other parameters must be `name: Type` or `mut name: Type` (no other patterns),
 /// and can't be called `__impl`, `__avx2`, etc.
 /// `mut` only goes on `__impl`'s parameters. The other functions just pass the values on.
 ///
 /// The function can be a `const fn`, `unsafe fn` or `const unsafe fn`,
 /// and can have generic parameters of any kind, with bounds or a `where` clause.
+///
+/// A `const fn` can also be called with `Const`, the CPU type for `const` code. It gets one more
+/// entry point, `__const`, which calls `__impl`. Before the `match`, the outer function calls
+/// `__const` if the CPU type is `Const`, and returns. That generates no code for any other
+/// CPU type. `__const` is `#[inline(never)]`, so the MIR inliner doesn't inline `__impl` into
+/// the outer function through it.
+///
+/// In builds with debug assertions, an `#[inline(always)]` function starts with a check that
+/// it isn't compiled for runtime with `Const`. Other functions dispatch on the CPU type,
+/// which already fails to compile for `Const`.
+///
+/// See the docs on `oxc_simd::Const` for what `Const` is, and why it can only be used in
+/// `const` code.
+///
+/// A function which takes `cpu: impl CpuSimd` is only called with `Avx2`, `Neon` or `Simd128`,
+/// e.g. by code which has already picked between them and a generic version.
+/// It has no `__generic` entry point. It dispatches with `DynCpu::from_simd`, which is guaranteed
+/// never to return `DynCpu::Generic`, so the `match`'s arm for `DynCpu::Generic` is
+/// `unsafe { ::std::hint::unreachable_unchecked() }`. `from_simd` only takes a `CpuSimd`,
+/// so it also checks that the parameter's trait really is `oxc_simd::CpuSimd`, not another trait
+/// with that name, e.g. an alias.
+///
+/// `Const` doesn't implement `CpuSimd`, so for function that take `impl CpuSimd`:
+/// - a `const fn` gets no `__const`.
+/// - an `#[inline(always)]` function gets no check for `Const`.
 ///
 /// ## Expansion
 ///
@@ -325,8 +351,8 @@ pub fn cpu_multiversion(args: TokenStream, item: TokenStream) -> TokenStream {
 /// Elsewhere, the proof parameter's type is uninhabited, so the function can never be called.
 ///
 /// - `Generic`:
-///   No parameter can have a CPU type (`Avx2`, `Neon`, `Simd128`, `Generic` or `impl Cpu`),
-///   or be a `Vec128` or `Vec256`.
+///   No parameter can have a CPU type (`Avx2`, `Neon`, `Simd128`, `Generic`, `impl Cpu`
+///   or `impl CpuSimd`), or be a `Vec128` or `Vec256`.
 ///   A generic version only runs where the CPU feature set is `BASELINE`'s,
 ///   so it uses `BASELINE` where it needs a CPU type. The function is output unchanged.
 ///

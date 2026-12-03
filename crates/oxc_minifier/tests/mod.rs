@@ -142,7 +142,11 @@ pub(crate) fn test_same_options_source_type(
 }
 
 #[track_caller]
-fn run(source_text: &str, source_type: SourceType, options: Option<CompressOptions>) -> String {
+pub(crate) fn run(
+    source_text: &str,
+    source_type: SourceType,
+    options: Option<CompressOptions>,
+) -> String {
     run_with_iterations(source_text, source_type, options).0
 }
 
