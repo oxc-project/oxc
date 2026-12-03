@@ -16,6 +16,8 @@ use oxc_language_server::{
     ToolRestartChanges, offset_to_position, uri_utils::uri_to_file_path,
     utils::normalize_user_config_path_to_watch_pattern,
 };
+use oxc_parser::Source;
+use oxc_span::SourceType;
 
 use crate::core::{
     ConfigScopes, ExternalServices, FormatResult, JsConfigLoaderCb, Language, ResolveOutcome,
@@ -220,42 +222,46 @@ impl Tool for ServerFormatter {
     }
 
     fn run_format(&self, document: TextDocument) -> Result<Vec<TextEdit>, String> {
-        let file_content;
-        let (result, source_text) = if document.uri.scheme().as_str() == "file" {
+        let allocator = self.allocator_pool.get();
+
+        let result = if document.uri.scheme().as_str() == "file" {
             let Some(path) = uri_to_file_path(document.uri) else {
                 return Err("Invalid file URI".to_string());
             };
 
-            let source_text = if let Some(c) = document.text.as_deref() {
-                c
+            let source = if let Some(text) = document.text.as_deref() {
+                // The server owns the document's text, so copy it into the arena
+                Source::from_str(text, SourceType::default(), &allocator)
             } else {
-                file_content = utils::read_to_string(&path)
-                    .map_err(|e| format!("Failed to read file: {e}"))?;
-                &file_content
+                // Read the file directly into the arena
+                Source::read_from_file_with_source_type(&path, SourceType::default(), &allocator)
+                    .and_then(utils::ensure_source_is_utf8)
+                    .map_err(|e| format!("Failed to read file: {e}"))?
             };
 
-            let Some(result) = self.format_file(&path, source_text)? else {
+            let Some(result) = self.format_file(&path, source)? else {
                 return Ok(vec![]); // No formatting for this file (unsupported or ignored)
             };
-
-            (result, source_text)
+            result
         } else {
-            let source_text = document
+            let text = document
                 .text
                 .as_deref()
                 .ok_or_else(|| "In-memory formatting requires content".to_string())?;
+            // The server owns the document's text, so copy it into the arena
+            let source = Source::from_str(text, SourceType::default(), &allocator);
 
             let Some(result) =
-                self.format_in_memory(document.uri, source_text, &document.language_id)?
+                self.format_in_memory(document.uri, source, &document.language_id)?
             else {
                 return Ok(vec![]); // currently not supported
             };
-            (result, source_text)
+            result
         };
 
         // Handle result
         match result {
-            FormatResult::Success { code, is_changed } => {
+            FormatResult::Success { source_text, code, is_changed } => {
                 if !is_changed {
                     return Ok(vec![]);
                 }
@@ -269,7 +275,7 @@ impl Tool for ServerFormatter {
                     replacement.to_string(),
                 )])
             }
-            FormatResult::Error(_) => {
+            FormatResult::Error { .. } => {
                 // Errors should not be returned to the user.
                 // The user probably wanted to format while typing incomplete code.
                 Ok(Vec::new())
@@ -376,13 +382,13 @@ impl ServerFormatter {
     ///
     /// `language` is given for an in-memory document (from its `languageId`),
     /// which then decides the formatter, see [`crate::core::ConfigResolver::classify`].
-    fn resolve_and_format(
+    fn resolve_and_format<'a>(
         &self,
         scopes: &ConfigScopes,
         path: &Path,
-        source_text: &str,
+        source: Source<'a>,
         language: Option<Language>,
-    ) -> Result<Option<FormatResult>, String> {
+    ) -> Result<Option<FormatResult<'a>>, String> {
         let resolver = match scopes.resolve(path) {
             Ok(r) => r,
             Err(err) => {
@@ -417,34 +423,36 @@ impl ServerFormatter {
         };
         debug!("plan = {plan:?}");
 
-        let allocator = self.allocator_pool.get();
-        let result = tokio::task::block_in_place(|| {
-            self.source_formatter.format(source_text, plan, &allocator)
-        });
+        let result = tokio::task::block_in_place(|| self.source_formatter.format(source, plan));
         Ok(Some(result))
     }
 
-    fn format_file(&self, path: &Path, source_text: &str) -> Result<Option<FormatResult>, String> {
+    fn format_file<'a>(
+        &self,
+        path: &Path,
+        source: Source<'a>,
+    ) -> Result<Option<FormatResult<'a>>, String> {
         let state = self.snapshot();
         if is_ignored(&state.ignore_matchers, path, false, true) {
             debug!("File is ignored by .prettierignore: {}", path.display());
             return Ok(None);
         }
-        self.resolve_and_format(&state.scopes, path, source_text, None)
+        self.resolve_and_format(&state.scopes, path, source, None)
     }
 
-    fn format_in_memory(
+    fn format_in_memory<'a>(
         &self,
         uri: &Uri,
-        source_text: &str,
+        source: Source<'a>,
         language_id: &LanguageId,
-    ) -> Result<Option<FormatResult>, String> {
+    ) -> Result<Option<FormatResult<'a>>, String> {
         let Some(language) = Language::from_lsp_id(language_id.as_str()) else {
             debug!("Unsupported language id for in-memory formatting: {language_id:?}");
             return Ok(None);
         };
         let path = create_fake_file_path(language, &self.root_path, uri);
-        self.resolve_and_format(&self.snapshot().scopes, &path, source_text, Some(language))
+        let scopes = &self.snapshot().scopes;
+        self.resolve_and_format(scopes, &path, source, Some(language))
     }
 }
 
