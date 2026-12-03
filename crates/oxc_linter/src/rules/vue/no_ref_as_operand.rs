@@ -138,7 +138,7 @@ impl<'a, 'c> ReferenceTracker<'a, 'c> {
 
         for statement in &ctx.nodes().program().body {
             let Statement::ImportDeclaration(decl) = statement else { continue };
-            if !COMPOSITION_API_MODULES.contains(&decl.source.value.as_str()) {
+            if !decl.source.value.as_str().is_some_and(|source| COMPOSITION_API_MODULES.contains(&source)) {
                 continue;
             }
             let Some(specifiers) = &decl.specifiers else { continue };
@@ -284,7 +284,7 @@ impl<'a, 'c> ReferenceTracker<'a, 'c> {
                 let TraceLevel::Module = level else { return };
                 for prop in &object.properties {
                     if let Some(key) = prop.key.static_name()
-                        && let Some(name) = factory_name(&key)
+                        && let Some(name) = key.as_str().and_then(factory_name)
                     {
                         self.iterate_binding_references(&prop.value, TraceLevel::Factory(name));
                     }
@@ -316,7 +316,7 @@ impl<'a, 'c> ReferenceTracker<'a, 'c> {
                         }
                         AssignmentTargetProperty::AssignmentTargetPropertyProperty(prop) => {
                             if let Some(key) = prop.name.static_name()
-                                && let Some(name) = factory_name(&key)
+                                && let Some(name) = key.as_str().and_then(factory_name)
                             {
                                 self.iterate_maybe_default_references(
                                     &prop.binding,
@@ -574,12 +574,14 @@ impl<'a, 'c> RefObjectExtractor<'a, 'c> {
         let span = self.ctx.nodes().get_node(call_id).span();
         match pattern {
             Pattern::Binding(BindingPattern::ArrayPattern(array)) => {
-                if let Some(Some(first)) = array.elements.first() {
+                if let Some(first) = array.elements.first().and_then(|el| el.as_binding_pattern()) {
                     pattern = Pattern::Binding(first);
                 }
             }
             Pattern::Target(AssignmentTarget::ArrayAssignmentTarget(array)) => {
-                if let Some(Some(first)) = array.elements.first() {
+                if let Some(first) =
+                    array.elements.first().and_then(|el| el.as_assignment_target_maybe_default())
+                {
                     pattern = Pattern::TargetMaybeDefault(first);
                 }
             }
@@ -684,8 +686,10 @@ impl<'a, 'c> RefObjectExtractor<'a, 'c> {
                     return Rc::new(PropertyReferences::Any);
                 }
             }
-            AstKind::ExpressionStatement(_) if is_arrow_expression_body(parent, ctx) => {
-                return Rc::new(PropertyReferences::Any);
+            AstKind::ArrowFunctionExpression(arrow) => {
+                if arrow.get_expression().is_some_and(|body| body.without_parentheses().span() == span) {
+                    return Rc::new(PropertyReferences::Any);
+                }
             }
             AstKind::ReturnStatement(_) => return Rc::new(PropertyReferences::Any),
             _ => {}
@@ -927,7 +931,7 @@ fn all_properties(references: &PropertyReferences<'_>) -> Vec<String> {
 fn object_pattern_references<'a>(object: &'a ObjectPattern<'a>) -> PropertyReferences<'a> {
     let mut properties: Vec<(String, Vec<Pattern<'a>>)> = vec![];
     for prop in &object.properties {
-        let Some(name) = property_key_name(&prop.key, prop.computed) else {
+        let Some(name) = property_key_name(&prop.key) else {
             return PropertyReferences::Any;
         };
         push_property(&mut properties, name, Pattern::Binding(&prop.value));
@@ -950,7 +954,7 @@ fn object_target_references<'a>(object: &'a ObjectAssignmentTarget<'a>) -> Prope
                 );
             }
             AssignmentTargetProperty::AssignmentTargetPropertyProperty(prop) => {
-                let Some(name) = property_key_name(&prop.name, prop.computed) else {
+                let Some(name) = property_key_name(&prop.name) else {
                     return PropertyReferences::Any;
                 };
                 push_property(&mut properties, name, Pattern::TargetMaybeDefault(&prop.binding));
@@ -1008,13 +1012,6 @@ fn is_maybe_externally_used(target: &AstNode<'_>, ctx: &LintContext<'_>) -> bool
         }
         _ => false,
     }
-}
-
-/// Whether `statement` is the synthetic statement holding an arrow function's expression body.
-fn is_arrow_expression_body(statement: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    let body = ctx.nodes().parent_node(statement.id());
-    let AstKind::FunctionBody(_) = body.kind() else { return false };
-    matches!(ctx.nodes().parent_kind(body.id()), AstKind::ArrowFunctionExpression(arrow) if arrow.expression)
 }
 
 fn find_function<'a>(
@@ -1173,13 +1170,21 @@ enum SetupContext {
 
 fn setup_contexts<'a>(object: &'a ObjectExpression<'a>) -> impl Iterator<Item = SetupContext> + 'a {
     object.properties.iter().filter_map(|prop| {
-        let ObjectPropertyKind::ObjectProperty(prop) = prop else { return None };
-        if property_key_name(&prop.key, prop.computed).as_deref() != Some("setup") {
-            return None;
-        }
-        let params = match prop.value.without_parentheses() {
-            Expression::FunctionExpression(function) => &function.params,
-            Expression::ArrowFunctionExpression(arrow) => &arrow.params,
+        let params = match prop {
+            ObjectPropertyKind::ObjectProperty(prop)
+                if property_key_name(&prop.key).as_deref() == Some("setup") =>
+            {
+                match prop.value.without_parentheses() {
+                    Expression::FunctionExpression(function) => &function.params,
+                    Expression::ArrowFunctionExpression(arrow) => &arrow.params,
+                    _ => return None,
+                }
+            }
+            ObjectPropertyKind::MethodProperty(method)
+                if property_key_name(&method.key).as_deref() == Some("setup") =>
+            {
+                &method.value.params
+            }
             _ => return None,
         };
         match &params.items.get(1)?.pattern {
@@ -1188,7 +1193,7 @@ fn setup_contexts<'a>(object: &'a ObjectExpression<'a>) -> impl Iterator<Item = 
             }
             BindingPattern::ObjectPattern(object) => {
                 let emit = object.properties.iter().find(|prop| {
-                    property_key_name(&prop.key, prop.computed).as_deref() == Some("emit")
+                    property_key_name(&prop.key).as_deref() == Some("emit")
                 })?;
                 let BindingPattern::BindingIdentifier(ident) = &emit.value else { return None };
                 Some(SetupContext::Emit(ident.symbol_id()))
@@ -1314,7 +1319,7 @@ fn is_global_or_imported_from_vue(callee: &IdentifierReference<'_>, ctx: &LintCo
             let AstKind::ImportDeclaration(import) = ctx.nodes().parent_kind(decl.id()) else {
                 return true;
             };
-            let source = import.source.value.as_str();
+            let Some(source) = import.source.value.as_str() else { return false };
             VUE_LIKE_PACKAGES.contains(&source)
                 || (source == "#imports" && spec.imported.name() == callee.name)
         }
@@ -1389,12 +1394,14 @@ fn is_string_literal(expr: &Expression<'_>) -> bool {
 /// Upstream `getStringLiteralValue` for a computed key (`obj[key]`).
 fn literal_property_name(expr: &Expression<'_>) -> Option<String> {
     match expr.without_parentheses() {
-        Expression::StringLiteral(lit) => Some(lit.value.to_string()),
+        Expression::StringLiteral(lit) => lit.value.as_str().map(ToString::to_string),
         Expression::NumericLiteral(lit) => Some(lit.value.to_string()),
         Expression::BooleanLiteral(lit) => Some(lit.value.to_string()),
         Expression::BigIntLiteral(lit) => Some(lit.value.to_string()),
         Expression::RegExpLiteral(lit) => Some(lit.regex.to_string()),
-        Expression::TemplateLiteral(lit) => lit.single_quasi().map(|quasi| quasi.to_string()),
+        Expression::TemplateLiteral(lit) => {
+            lit.single_quasi().and_then(|quasi| quasi.as_str().map(ToString::to_string))
+        }
         _ => None,
     }
 }
@@ -1408,12 +1415,11 @@ fn constant_property_name(expr: &Expression<'_>) -> Option<String> {
 }
 
 /// Upstream `getStaticPropertyName` for an object property key.
-fn property_key_name(key: &PropertyKey<'_>, computed: bool) -> Option<String> {
-    match key {
-        PropertyKey::StaticIdentifier(ident) if !computed => Some(ident.name.to_string()),
-        PropertyKey::StaticIdentifier(_) | PropertyKey::PrivateIdentifier(_) => None,
-        key => key.as_expression().and_then(literal_property_name),
+fn property_key_name(key: &PropertyKey<'_>) -> Option<String> {
+    if let Some(expr) = key.as_expression() {
+        return literal_property_name(expr);
     }
+    key.literal_name().and_then(|name| name.as_str().map(ToString::to_string))
 }
 
 #[test]
