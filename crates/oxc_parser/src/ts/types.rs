@@ -384,7 +384,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // The constraint is then unambiguous, so parse it without a checkpoint/rewind.
         if self.ctx.has_disallow_conditional_types() {
             self.bump_any();
-            return Some(self.context_add(Context::DisallowConditionalTypes, Self::parse_ts_type));
+            return Some(self.parse_ts_type());
         }
         let checkpoint = self.checkpoint();
         self.bump_any();
