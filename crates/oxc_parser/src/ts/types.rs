@@ -565,8 +565,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // A keyword and a qualified name both consume the first token, so decide
         // between them afterwards instead of lexing the following token twice.
         if self.at(Kind::Dot) {
-            let ident = IdentifierName::new(span, self.ident(self.token_source(&token)), self);
-            let name = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
+            let ident = self.ident(self.token_source(&token));
+            let name = TSTypeName::new_identifier_reference(span, ident, self);
             let name = self.parse_ts_qualified_type_name(span.start, name);
             return self.parse_type_reference_with_name(span.start, name);
         }
