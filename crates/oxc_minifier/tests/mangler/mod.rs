@@ -110,6 +110,28 @@ fn direct_eval() {
 }
 
 #[test]
+fn with_statement() {
+    let options = MangleOptions::default();
+    let cases = [
+        // A name inside a `with` body may resolve to the object's property, so every binding
+        // visible there keeps its name (like direct eval).
+        "function f(o) { var x; with (o) { console.log(x) } }",
+        // Bindings of enclosing scopes keep their names, and nested bindings must not shadow them.
+        "function f(o) { var x; function g() { var y; with (o) { y; } (function() { var z; z; x; })() } }",
+        // Bindings declared inside the `with` body or in sibling scopes are still mangled.
+        "function f(o) { with (o) { (function() { var inner; inner; })(); } } function g(sibling) { sibling }",
+    ];
+    let mut snapshot = String::new();
+    for case in cases {
+        let mangled = mangle_script(case, &options);
+        write!(snapshot, "{case}\n{mangled}\n").unwrap();
+    }
+    insta::with_settings!({ prepend_module_to_snapshot => false, omit_expression => true }, {
+        insta::assert_snapshot!("with_statement", snapshot);
+    });
+}
+
+#[test]
 fn mangler() {
     let cases = [
         "function foo(a) {a}",

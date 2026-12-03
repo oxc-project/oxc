@@ -17,7 +17,9 @@ use oxc_ast::{
 };
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
-use oxc_semantic::{AstNodes, Reference, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
+use oxc_semantic::{
+    AstNodes, Reference, ScopeFlags, ScopeId, Scoping, Semantic, SemanticBuilder, Stats, SymbolId,
+};
 use oxc_span::SourceType;
 use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
 
@@ -517,6 +519,10 @@ struct Constraints<'a> {
     /// Whether the program is CommonJS. Its top-level `var exports` / `var require` etc.
     /// redeclare the module wrapper's parameters, so they must keep their names.
     is_commonjs: bool,
+    /// Scopes enclosing a `with` statement. A name inside a `with` body may resolve to the
+    /// object's property instead of the binding, so these scopes are treated like direct-`eval`
+    /// scopes. `None` when the program has no `with`.
+    with_enclosing_scopes: Option<BitSet<'a>>,
 }
 
 /// Phase 2 output — each symbol's slot, plus the names a direct `eval` can see.
@@ -572,7 +578,17 @@ impl<'a> Constraints<'a> {
             keep_name_names,
             keep_name_symbols,
             is_commonjs: program.source_type.is_commonjs(),
+            with_enclosing_scopes: collect_with_enclosing_scopes(allocator, scoping),
         }
+    }
+
+    /// Whether bindings in `scope_id` keep their names because code there can look them up
+    /// dynamically (direct `eval`, or a `with` body inside it).
+    #[expect(clippy::inline_always, reason = "per-scope and per-symbol hot path")]
+    #[inline(always)]
+    fn is_dynamic_scope(&self, scope_id: ScopeId, scoping: &Scoping) -> bool {
+        scoping.scope_flags(scope_id).contains_direct_eval()
+            || self.with_enclosing_scopes.as_ref().is_some_and(|s| s.has_bit(scope_id.index()))
     }
 
     /// Whether a binding with this name must keep it.
@@ -599,7 +615,7 @@ impl<'a> Constraints<'a> {
         !(scope_id == scoping.root_scope_id()
             && (!self.top_level
                 || self.exported_symbols.as_ref().is_some_and(|e| e.has_bit(symbol_id.index())))
-            || scoping.scope_flags(scope_id).contains_direct_eval()
+            || self.is_dynamic_scope(scope_id, scoping)
             || self.is_kept_name(scoping.symbol_ident(symbol_id))
             || (self.is_commonjs
                 && scope_id == scoping.root_scope_id()
@@ -647,9 +663,10 @@ impl<'a> SlotAssignment<'a> {
             if bindings.is_empty() {
                 continue;
             }
-            // Scopes with direct eval: collect binding names as reserved (they can be
-            // accessed by eval at runtime) and skip slot assignment (keep original names).
-            if scoping.scope_flags(scope_id).contains_direct_eval() {
+            // Scopes with direct eval or enclosing a `with`: collect binding names as reserved
+            // (they can be looked up by name at runtime) and skip slot assignment (keep
+            // original names).
+            if constraints.is_dynamic_scope(scope_id, scoping) {
                 for (name, _) in bindings {
                     eval_reserved_names.insert(*name);
                 }
@@ -930,6 +947,33 @@ fn collect_exported_symbols<'a>(
         }
     }
     (exported_names, Some(exported_symbols))
+}
+
+/// Collect the scopes enclosing a `with` statement (the `with` scope and all its ancestors).
+///
+/// `with` is a SyntaxError in strict mode code, so strict programs skip the scan.
+fn collect_with_enclosing_scopes<'a>(
+    allocator: &'a Allocator,
+    scoping: &Scoping,
+) -> Option<BitSet<'a>> {
+    if scoping.root_scope_flags().is_strict_mode() {
+        return None;
+    }
+    let mut scopes: Option<BitSet<'a>> = None;
+    for index in 0..scoping.scopes_len() {
+        let scope_id = ScopeId::from_usize(index);
+        if !scoping.scope_flags(scope_id).contains(ScopeFlags::With) {
+            continue;
+        }
+        let scopes = scopes.get_or_insert_with(|| BitSet::new_in(scoping.scopes_len(), allocator));
+        for ancestor_id in scoping.scope_ancestors(scope_id) {
+            if scopes.has_bit(ancestor_id.index()) {
+                break;
+            }
+            scopes.set_bit(ancestor_id.index());
+        }
+    }
+    scopes
 }
 
 fn collect_keep_name_symbols<'alloc>(

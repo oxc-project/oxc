@@ -1,0 +1,39 @@
+---
+source: crates/oxc_minifier/tests/mangler/mod.rs
+---
+function f(o) { var x; with (o) { console.log(x) } }
+function f(o) {
+	var x;
+	with(o) {
+		console.log(x);
+	}
+}
+
+function f(o) { var x; function g() { var y; with (o) { y; } (function() { var z; z; x; })() } }
+function f(o) {
+	var x;
+	function g() {
+		var y;
+		with(o) {
+			y;
+		}
+		(function() {
+			var e;
+			e;
+			x;
+		})();
+	}
+}
+
+function f(o) { with (o) { (function() { var inner; inner; })(); } } function g(sibling) { sibling }
+function f(o) {
+	with(o) {
+		(function() {
+			var e;
+			e;
+		})();
+	}
+}
+function g(e) {
+	e;
+}
