@@ -150,9 +150,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         self.expect(Kind::Eq);
 
-        let ty = if self.at(Kind::Intrinsic) && self.lexer.peek_token().kind() != Kind::Dot {
-            let span = self.cur_token().span();
-            self.bump_any();
+        let span = self.cur_token().span();
+        let ty = if self.at(Kind::Intrinsic) && self.eat_if_next(|next| next.kind() != Kind::Dot) {
             TSType::new_ts_intrinsic_keyword(span, self)
         } else {
             self.parse_ts_type()
@@ -333,13 +332,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let kind = self.cur_kind();
 
         if matches!(kind, Kind::LParen | Kind::LAngle) {
-            return self.parse_signature_member(CallOrConstructorSignature::Call);
+            return self.parse_signature_member(start, CallOrConstructorSignature::Call);
         }
 
         if kind == Kind::New
-            && matches!(self.lexer.peek_token().kind(), Kind::LParen | Kind::LAngle)
+            && self.eat_if_next(|next| matches!(next.kind(), Kind::LParen | Kind::LAngle))
         {
-            return self.parse_signature_member(CallOrConstructorSignature::Constructor);
+            return self.parse_signature_member(start, CallOrConstructorSignature::Constructor);
         }
 
         let modifiers = self.parse_modifiers(

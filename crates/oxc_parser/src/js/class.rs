@@ -290,7 +290,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         );
 
         // static { block }
-        if self.at(Kind::Static) && self.lexer.peek_token().kind() == Kind::LCurly {
+        if self.at(Kind::Static) && self.eat_if_next(|next| next.kind() == Kind::LCurly) {
             for decorator in decorators {
                 self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
             }
@@ -429,7 +429,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `ClassStaticBlockStatementList` :
     ///    `StatementList`[~Yield, +Await, ~Return]
     fn parse_class_static_block(&mut self, start: u32) -> ClassElement<'a> {
-        self.bump_any(); // bump `static`
         let block = self.context(
             Context::In | Context::Await | Context::NewTarget,
             Context::Yield | Context::Return,

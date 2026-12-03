@@ -506,9 +506,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 )
             }
             Kind::Minus => {
-                if self.lexer.peek_token().kind().is_number() {
-                    let minus_start = self.cur_start();
-                    self.bump_any(); // bump `-`
+                let minus_start = self.cur_start();
+                if self.eat_if_next(|next| next.kind().is_number()) {
                     self.parse_literal_type_negative(minus_start)
                 } else {
                     self.parse_type_reference()
@@ -543,11 +542,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::LParen => self.parse_parenthesized_type(),
             Kind::Import => TSType::TSImportType(self.parse_ts_import_type()),
             Kind::Asserts => {
-                // Peek the token after `asserts` to check if this is an asserts type predicate.
-                let next = self.lexer.peek_token();
-                if next.kind().is_identifier_name() && !next.is_on_new_line() {
-                    let asserts_start = self.cur_start();
-                    self.bump_any(); // bump `asserts`
+                let asserts_start = self.cur_start();
+                if self
+                    .eat_if_next(|next| next.kind().is_identifier_name() && !next.is_on_new_line())
+                {
                     self.parse_asserts_type_predicate(asserts_start)
                 } else {
                     self.parse_type_reference()
@@ -1320,10 +1318,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // shared prefix once and continue with the appropriate grammar.
         let label = if self.at(Kind::Ident) {
             let ident = self.parse_known_identifier_name();
-            if self.at(Kind::Colon)
-                || (self.at(Kind::Question) && self.lexer.peek_token().kind() == Kind::Colon)
+            if self.at(Kind::Colon) {
+                Some((ident, false))
+            } else if self.at(Kind::Question) && self.eat_if_next(|next| next.kind() == Kind::Colon)
             {
-                Some(ident)
+                Some((ident, true))
             } else {
                 let ty = self.parse_ts_type_from_identifier(&ident);
                 return if is_rest_type {
@@ -1335,14 +1334,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else if self.cur_kind().is_identifier_name()
             && self.lookahead(Self::is_next_token_colon_or_question_colon)
         {
-            Some(self.parse_known_identifier_name())
+            let ident = self.parse_known_identifier_name();
+            let optional = self.eat(Kind::Question);
+            Some((ident, optional))
         } else {
             None
         };
 
-        if let Some(label) = label {
+        if let Some((label, optional)) = label {
             let member_start = label.span.start;
-            let optional = self.eat(Kind::Question);
             self.expect(Kind::Colon);
             let type_start = self.cur_start();
             let rest_after_tuple_member_name = self.eat(Kind::Dot3);
@@ -1706,12 +1706,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(super) fn parse_signature_member(
         &mut self,
+        start: u32,
         kind: CallOrConstructorSignature,
     ) -> TSSignature<'a> {
-        let start = self.cur_start();
-        if kind == CallOrConstructorSignature::Constructor {
-            self.expect(Kind::New);
-        }
         let type_parameters = self.parse_ts_type_parameters();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
