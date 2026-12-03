@@ -4,6 +4,8 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use oxc_parser::Source;
+
 /// Initialize global tracing subscriber for `oxfmt`.
 ///
 /// Safe to call multiple times from different NAPI entry points
@@ -46,17 +48,31 @@ pub fn read_to_string(path: &Path) -> io::Result<String> {
     // `simdutf8` is faster than `std::str::from_utf8` which `fs::read_to_string` uses internally
     let bytes = fs::read(path)?;
     if simdutf8::basic::from_utf8(&bytes).is_err() {
-        // Same error as `fs::read_to_string` produces (using `io::ErrorKind::InvalidData`)
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "stream did not contain valid UTF-8",
-        ));
+        return Err(invalid_utf8_error());
     }
     // SAFETY: `simdutf8` has ensured it's a valid UTF-8 string
     Ok(unsafe { String::from_utf8_unchecked(bytes) })
 }
 
-pub fn print_and_flush(writer: &mut dyn Write, message: &str) {
+/// Check that `source` is valid UTF-8.
+///
+/// [`Source::as_str`] records that it is, so the check will not be repeated later.
+///
+/// # Errors
+/// Returns an error if `source` is not valid UTF-8.
+pub fn ensure_source_is_utf8(mut source: Source<'_>) -> io::Result<Source<'_>> {
+    if source.as_str().is_err() {
+        return Err(invalid_utf8_error());
+    }
+    Ok(source)
+}
+
+/// Same error as `fs::read_to_string` produces (using `io::ErrorKind::InvalidData`).
+fn invalid_utf8_error() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "stream did not contain valid UTF-8")
+}
+
+pub fn print_and_flush(writer: &mut dyn Write, message: &(impl AsRef<[u8]> + ?Sized)) {
     use std::io::{Error, ErrorKind};
     fn check_for_writer_error(error: Error) -> Result<(), Error> {
         // Do not panic when the process is killed (e.g. piping into `less`).
@@ -70,7 +86,7 @@ pub fn print_and_flush(writer: &mut dyn Write, message: &str) {
         }
     }
 
-    writer.write_all(message.as_bytes()).or_else(check_for_writer_error).unwrap();
+    writer.write_all(message.as_ref()).or_else(check_for_writer_error).unwrap();
     writer.flush().or_else(check_for_writer_error).unwrap();
 }
 
