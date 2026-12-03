@@ -139,7 +139,7 @@ pub fn write_attribute_value<'a>(
 /// `{{ }}`'s expression formatted; `None` to print it as written.
 pub fn dispatch_interpolation<'a>(
     t: &Tree<'_>,
-    expression: &str,
+    expression: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     // The code Vue compiles, trimmed
