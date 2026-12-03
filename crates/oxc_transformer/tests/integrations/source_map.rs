@@ -4,7 +4,7 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use oxc_transformer::{
@@ -21,7 +21,7 @@ fn transform(
     options: &TransformOptions,
 ) -> (String, Vec<Token>) {
     let allocator = Allocator::default();
-    let mut program = Parser::new(&allocator, source, source_type).parse().program;
+    let mut program = Source::from_str(source, source_type, &allocator).parse().program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let ret = Transformer::new(&allocator, Path::new(""), options)
         .build_with_scoping(scoping, &mut program);
