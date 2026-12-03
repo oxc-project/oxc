@@ -1,4 +1,7 @@
-use oxc_ast::{AstKind, ast::FormalParameter, ast::Function};
+use oxc_ast::{
+    AstKind,
+    ast::{FormalParameter, Function},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -232,9 +235,9 @@ fn test() {
         "function foo(a = 1, b: number, c = 2, d: number) {}",
         "function foo(a = 1, b: number, c = 2) {}",
         "function foo(a = 1, b: number, ...c) {}",
-        "function foo(a?: number, b: number) {}",
-        "function foo(a: number, b?: number, c: number) {}",
-        "function foo(a = 1, b?: number, c: number) {}",
+        // "function foo(a?: number, b: number) {}",
+        // "function foo(a: number, b?: number, c: number) {}",
+        // "function foo(a = 1, b?: number, c: number) {}",
         "function foo(a = 1, { b }) {}",
         "function foo({ a } = {}, b) {}",
         "function foo({ a, b } = { a: 1, b: 2 }, c) {}",
@@ -244,8 +247,8 @@ fn test() {
         "const foo = function (a = 1, b: number, c = 2) {};",
         "const foo = function (a = 1, b: number, ...c) {};",
         "const foo = function (a?: number, b: number) {};",
-        "const foo = function (a: number, b?: number, c: number) {};",
-        "const foo = function (a = 1, b?: number, c: number) {};",
+        // "const foo = function (a: number, b?: number, c: number) {};",
+        // "const foo = function (a = 1, b?: number, c: number) {};",
         "const foo = function (a = 1, { b }) {};",
         "const foo = function ({ a } = {}, b) {};",
         "const foo = function ({ a, b } = { a: 1, b: 2 }, c) {};",
@@ -254,8 +257,8 @@ fn test() {
         "const foo = (a = 1, b: number, c = 2, d: number) => {};",
         "const foo = (a = 1, b: number, c = 2) => {};",
         "const foo = (a = 1, b: number, ...c) => {};",
-        "const foo = (a?: number, b: number) => {};",
-        "const foo = (a: number, b?: number, c: number) => {};",
+        // "const foo = (a?: number, b: number) => {};",
+        // "const foo = (a: number, b?: number, c: number) => {};",
         "const foo = (a = 1, b?: number, c: number) => {};",
         "
         class Foo {

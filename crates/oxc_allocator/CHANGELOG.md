@@ -4,6 +4,138 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 🚀 Features
+
+- 45c9e9a allocator: Allow arena chunks to come from a parent allocator (#29903) (YT)
+
+### 🐛 Bug Fixes
+
+- 875da63 parser: Discard dynamic imports and `import.meta`s recorded by a rewound parse (#30507) (Cameron)
+
+### 📚 Documentation
+
+- e6e00d6 allocator: Clarify comments about parent allocators (#30360) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 4fb4887 allocator: Require Sync allocator for Drain Send (#26152) (Cameron)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🚀 Features
+
+- bfe9a81 data_structures: Add buffered vector batch reservations (#29365) (Boshen)
+
+## [0.158.0] - 2026-11-09
+
+### 📚 Documentation
+
+- 261c4a2 allocator: Clarify arena storage and memory reclamation (#29066) (camc314)
+
+## [0.149.0] - 2026-09-07
+
+### 🚀 Features
+
+- 32bdc5b allocator: Construct `ArenaHashSet` with any `Default` hasher (#26372) (Dunqing)
+
+### 🐛 Bug Fixes
+
+- 00dea7a allocator: Gate `Allocator::data_end_ptr` behind fixed_size feature (#26248) (camc314)
+
+## [0.148.0] - 2026-08-31
+
+### 💥 BREAKING CHANGES
+
+- a31567a allocator: [**BREAKING**] Make `Allocator::cursor_ptr` and `data_end_ptr` private (#26081) (overlookmotel)
+
+## [0.147.0] - 2026-08-24
+
+### 🐛 Bug Fixes
+
+- 2cde1f6 rust: Address nightly deprecations (#25998) (Boshen)
+
+## [0.144.0] - 2026-08-10
+
+### 🚀 Features
+
+- b3c1b30 allocator: Add `ArenaVec::push_mut` (#25338) (overlookmotel)
+
+### 📚 Documentation
+
+- fe111eb allocator: Improve doc comments for `Arena` methods (#24922) (overlookmotel)
+
+## [0.143.0] - 2026-08-03
+
+### 💥 BREAKING CHANGES
+
+- f0a41c8 allocator: [**BREAKING**] Remove `ArenaBox::dangling` method (#25236) (overlookmotel)
+
+### 🚀 Features
+
+- 3c8312e allocator: Make `Box` `Send` + `Sync` when the type it contains is (#25242) (overlookmotel)
+
+## [0.141.0] - 2026-07-20
+
+### 🚀 Features
+
+- f08b152 allocator: Implement `FromIn` for array to `Vec` conversion (#24620) (overlookmotel)
+- 2338c13 track-memory-allocations: Track heap deallocs, alloc bytes, and peak growth (#24619) (Boshen)
+
+### 🐛 Bug Fixes
+
+- 40c2f43 allocator: `Vec::from_array_in` do not allocate zero-length array (#24628) (overlookmotel)
+
+### ⚡ Performance
+
+- c35d8ab allocator: Mark `ReplaceWith` panic path cold (#24515) (camc314)
+- ba65790 semantic, allocator: Branchless `clone_in` for semantic IDs (#24564) (overlookmotel)
+
+## [0.140.0] - 2026-07-13
+
+### 🐛 Bug Fixes
+
+- 460176a track-memory-allocations: Exclude arena chunks from Sys allocs (#24292) (Dunqing)
+
+### ⚡ Performance
+
+- 3ff0234 allocator: Remove `unwrap` from `ReplaceWith` (#24365) (overlookmotel)
+
+## [0.139.0] - 2026-07-06
+
+### 🚀 Features
+
+- 7db7a29 allocator: Add `ReplaceWith` trait (#24012) (overlookmotel)
+
+### 📚 Documentation
+
+- 30d17f5 allocator: Clarify docs for `TakeIn::take_in_box` (#24093) (overlookmotel)
+
+## [0.138.0] - 2026-06-29
+
+### 💥 BREAKING CHANGES
+
+- 36009dd allocator: [**BREAKING**] `GetAllocator::allocator` take `&self` (#23676) (overlookmotel)
+- bd74f9d allocator: [**BREAKING**] Rename `AllocatorAccessor` trait to `GetAllocator` (#23675) (overlookmotel)
+
+### 🚀 Features
+
+- fcbf993 allocator: Add `Vec::from_value_in` method (#23718) (overlookmotel)
+- 989ddb7 allocator: Add `Vec::from_box_in` method (#23717) (overlookmotel)
+- 9d1aa7f allocator: Improve `PartialEq` for `Vec` (#23716) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 0b3021f allocator: Remove `Vec::from_box_in` (#23873) (overlookmotel)
+- 7231d55 allocator: Fix unsound lifetime extension in `Box::new_in` (#23685) (overlookmotel)
+
 ## [0.137.0] - 2026-06-18
 
 ### 💥 BREAKING CHANGES

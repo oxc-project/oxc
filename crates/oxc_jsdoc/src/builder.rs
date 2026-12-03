@@ -182,6 +182,7 @@ fn should_attach_jsdoc(kind: &AstKind) -> bool {
         | AstKind::ParenthesizedExpression(_)
 
         | AstKind::ObjectProperty(_)
+        | AstKind::ObjectMethodProperty(_)
 
         | AstKind::Function(_)
         | AstKind::FormalParameter(_)
@@ -194,8 +195,10 @@ fn should_attach_jsdoc(kind: &AstKind) -> bool {
         | AstKind::Decorator(_)
 
         | AstKind::ExportAllDeclaration(_)
+        | AstKind::ExportDeclaration(_)
         | AstKind::ExportDefaultDeclaration(_)
         | AstKind::ExportNamedDeclaration(_)
+        | AstKind::ExportFromDeclaration(_)
         | AstKind::ImportDeclaration(_)
 
         // Maybe JSX, TS related kinds should be added?

@@ -1,4 +1,5 @@
 use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::Value;
 
 use oxc_ast::{
@@ -9,7 +10,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -88,7 +88,7 @@ declare_oxc_lint!(
 
 impl Rule for NoUnassignedImport {
     fn from_configuration(value: Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -97,7 +97,12 @@ impl Rule for NoUnassignedImport {
                 if import_decl.specifiers.is_some() {
                     return;
                 }
-                if !self.is_match_allow_globs(import_decl.source.value.as_str()) {
+                if import_decl
+                    .source
+                    .value
+                    .as_str()
+                    .is_none_or(|source| !self.is_match_allow_globs(source))
+                {
                     ctx.diagnostic(no_unassigned_import_diagnostic(
                         import_decl.span,
                         "Imported module should be assigned",
@@ -115,7 +120,8 @@ impl Rule for NoUnassignedImport {
                 let Argument::StringLiteral(source_str) = first_arg else {
                     return;
                 };
-                if !self.is_match_allow_globs(source_str.value.as_str()) {
+                if source_str.value.as_str().is_none_or(|source| !self.is_match_allow_globs(source))
+                {
                     ctx.diagnostic(no_unassigned_import_diagnostic(
                         call_expr.span,
                         "A `require()` style import is forbidden.",
@@ -135,8 +141,9 @@ impl NoUnassignedImportConfig {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use serde_json::json;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         ("import _ from 'foo'", None),
@@ -162,6 +169,10 @@ fn test() {
     ];
 
     let fail = vec![
+        // A source with a lone surrogate matches no allow glob.
+        (r"import './\uD800.css'", None),
+        (r"import './\uD800.css'", Some(json!([{ "allow": ["**"] }]))),
+        (r"require('./\uD800.css')", Some(json!([{ "allow": ["**/*.css"] }]))),
         ("require('should')", None),
         ("import 'foo'", None),
         ("import './styles/app.css'", Some(json!([{ "allow": ["styles/*.css"]}]))),

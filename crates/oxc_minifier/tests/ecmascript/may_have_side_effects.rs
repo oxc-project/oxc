@@ -4,6 +4,7 @@ use rustc_hash::FxHashSet;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{Expression, IdentifierReference, Statement};
+use oxc_compat::EngineTargets;
 use oxc_ecmascript::{
     GlobalContext,
     side_effects::{
@@ -20,6 +21,7 @@ struct Ctx {
     property_read_side_effects: PropertyReadSideEffects,
     property_write_side_effects: bool,
     unknown_global_side_effects: bool,
+    target: Option<EngineTargets>,
 }
 
 impl Default for Ctx {
@@ -35,6 +37,7 @@ impl Default for Ctx {
             property_read_side_effects: PropertyReadSideEffects::All,
             property_write_side_effects: true,
             unknown_global_side_effects: true,
+            target: None,
         }
     }
 }
@@ -46,6 +49,10 @@ impl<'a> GlobalContext<'a> for Ctx {
 }
 
 impl MayHaveSideEffectsContext<'_> for Ctx {
+    fn engine_targets(&self) -> Option<&EngineTargets> {
+        self.target.as_ref()
+    }
+
     fn annotations(&self) -> bool {
         self.annotation
     }
@@ -78,7 +85,7 @@ fn test_ts(source_text: &str, expected: bool) {
     let ctx = Ctx::default();
     let allocator = Allocator::default();
     let ret = Parser::new(&allocator, source_text, SourceType::tsx()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
@@ -101,10 +108,17 @@ fn test_with_global_variables(
 }
 
 #[track_caller]
+fn test_with_target(source_text: &str, target: &str, expected: bool) {
+    let target = EngineTargets::from_target(target).unwrap();
+    let ctx = Ctx { target: Some(target), ..Default::default() };
+    test_with_ctx(source_text, &ctx, expected);
+}
+
+#[track_caller]
 fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
     let allocator = Allocator::default();
     let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
@@ -118,7 +132,7 @@ fn test_in_function(source_text: &str, expected: bool) {
     let ctx = Ctx::default();
     let allocator = Allocator::default();
     let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let Some(Statement::FunctionDeclaration(stmt)) = &ret.program.body.first() else {
@@ -150,7 +164,7 @@ fn test_assign_target_with_global_variables(
     };
     let allocator = Allocator::default();
     let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let Some(Statement::ExpressionStatement(stmt)) = &ret.program.body.first() else {
@@ -227,14 +241,39 @@ fn closure_compiler_tests() {
     test("templateFunction`template`", true);
     test("st = `${name}template`", true);
     test("tempFunc = templateFunction`template`", true);
-    // RegExp is validated using the regex parser to determine if it's pure.
-    // Valid patterns are pure, invalid patterns have side effects (throw SyntaxError).
+    // RegExp is validated using the regex parser to determine if it's pure. Only portable valid
+    // patterns are pure; invalid or post-ES5 patterns may throw a SyntaxError at runtime.
     // https://github.com/oxc-project/oxc/issues/18050
     test("new RegExp('foobar', 'i')", false); // Valid pattern and flags
     test("new RegExp('foobar', 2)", true); // Non-string flags, can't validate
     test("new RegExp(SomethingWacky(), 'i')", true); // Non-literal pattern, can't validate
     test("new RegExp('[')", true); // Invalid pattern
     test("new RegExp('a', 'xyz')", true); // Invalid flags
+    // Valid post-ES5 syntax and flags may throw on older engines, so feature-detection calls
+    // must remain observable.
+    test(r"new RegExp('\\p{Ll}', 'u')", true);
+    test("new RegExp('(?<name>a)')", true);
+    test("new RegExp('(?<=a)b')", true);
+    test("new RegExp('(?s:a)')", true);
+    test("new RegExp('a', 'u')", true);
+    test("new RegExp('a', 'y')", true);
+    test("new RegExp('a', 's')", true);
+    test("new RegExp('a', 'd')", true);
+    test("new RegExp('a', 'v')", true);
+    test("new RegExp('a', 'gim')", false);
+    test("new RegExp(/a/)", false);
+    test("new RegExp(/a/, 'i')", true);
+    test_with_target("new RegExp(/a/, 'i')", "es2015", false);
+    test_with_target("new RegExp(/a/, 'u')", "es2015", false);
+    test_with_target("new RegExp(/a/, '!')", "esnext", true);
+    test_with_target("new RegExp(/a/, 'uv')", "esnext", true);
+    test_with_target(r"new RegExp('\\p{Ll}', 'u')", "es2018", false);
+    test_with_target("new RegExp('(?<name>a)')", "es2025", false);
+    test(r"new RegExp('[\uD801-\uD800]')", true);
+    test(r"RegExp('\\p{Ll}', 'u')", true);
+    test("RegExp('a', 'gim')", false);
+    test("RegExp(/a/, 'i')", true);
+    test_with_target("RegExp(/a/, 'i')", "es2015", false);
     // test("new Array()", false);
     // test("new Array", false);
     // test("new Array(4)", false);
@@ -442,7 +481,7 @@ fn closure_compiler_tests() {
     // Try the string RegExp ops.
     test("''.match('a')", true);
     test("''.match(/(a)/)", true);
-    test("''.replace('a')", true);
+    test("''.replace('a')", false); // a string search value runs no RegExp code
     test("''.search('a')", true);
     test("''.split('a')", true);
 
@@ -681,6 +720,18 @@ fn test_binary_expressions() {
     test("[] instanceof 1", true); // throws an error
     test("[] instanceof { [Symbol.hasInstance]() { throw 'foo' } }", true);
     test("[] instanceof Object", false);
+    for constructor in ["Object", "Number", "Boolean", "String", "Array"] {
+        for left in [
+            "(foo() > 0)",
+            "!foo()",
+            "void foo()",
+            "[foo()]",
+            "({ value: foo() })",
+            "(class { static value = foo() })",
+        ] {
+            test(&format!("{left} instanceof {constructor}"), true);
+        }
+    }
     test("a instanceof Object", true); // a maybe a proxy that has a side effectful "getPrototypeOf" trap
 
     // b maybe not a object
@@ -800,6 +851,7 @@ fn test_property_access() {
     test("[].length", false);
     test("[]['length']", false);
     test("[][`length`]", false);
+    test("[][`length${foo()}`]", true);
     test("(foo() + '').length", true);
 
     test("a[0]", true);
@@ -875,10 +927,27 @@ fn test_known_global_property_reads() {
     // Math properties
     test("Math.PI", false);
     test("Math.E", false);
+    test("Math.LN10", false);
+    test("Math.LN2", false);
+    test("Math.LOG10E", false);
+    test("Math.LOG2E", false);
+    test("Math.SQRT1_2", false);
+    test("Math.SQRT2", false);
     test("Math.abs", false);
     test("Math.floor", false);
     test("Math.random", false);
     test("Math.unknownProp", true);
+
+    // Number properties
+    test("Number.POSITIVE_INFINITY", false);
+    test("Number.NEGATIVE_INFINITY", false);
+    test("Number.EPSILON", false);
+    test("Number.NaN", false);
+    test("Number.MAX_VALUE", false);
+    test("Number.MIN_VALUE", false);
+    test("Number.MAX_SAFE_INTEGER", false);
+    test("Number.MIN_SAFE_INTEGER", false);
+    test("Number.UNKNOWN", true);
 
     // Object properties
     test("Object.keys", false);
@@ -943,6 +1012,7 @@ fn test_new_expressions() {
     test("new ReferenceError", false);
     // RegExp() with no arguments is valid (returns /(?:)/)
     test("new RegExp", false);
+    test("new RegExp('x', 'g', foo())", true);
     test("new SyntaxError", false);
     test("new TypeError", false);
     test("new URIError", false);
@@ -999,6 +1069,7 @@ fn test_new_expressions() {
     // --- ArrayBuffer: ToIndex -> ToNumber, Symbol and BigInt throw ---
     test("new ArrayBuffer()", false);
     test("new ArrayBuffer(16)", false);
+    test("new ArrayBuffer(void foo())", true);
     test("new ArrayBuffer(x)", true); // unknown -> could be Symbol or BigInt
     test("new ArrayBuffer(0n)", true); // ToNumber(BigInt) throws
 
@@ -1187,19 +1258,24 @@ fn test_call_expressions() {
     test("Object.getPrototypeOf()", true);
     test("Object.hasOwn()", true);
     test("Object.is()", false);
-    test("Object.isExtensible()", true);
-    test("Object.isFrozen()", true);
-    test("Object.isSealed()", true);
     test("Object.keys()", true);
+    // `isExtensible`/`isFrozen`/`isSealed` return a primitive for a non-object receiver
+    // (`Object.isExtensible(undefined)` -> `false`) instead of throwing, so they are pure.
+    test("Object.isExtensible()", false);
+    test("Object.isFrozen()", false);
+    test("Object.isSealed()", false);
 
     test("String.fromCharCode()", false);
     test("String.fromCodePoint()", false);
-    test("String.raw()", false);
+    // `String.raw(undefined)` reads `undefined.raw` -> throws TypeError.
+    test("String.raw()", true);
 
     test("Symbol.for()", false);
-    test("Symbol.keyFor()", false);
+    // `Symbol.keyFor(undefined)` requires a Symbol argument -> throws TypeError.
+    test("Symbol.keyFor()", true);
 
-    test("URL.canParse()", false);
+    // `URL.canParse()` has a required first argument -> throws TypeError with none.
+    test("URL.canParse()", true);
 
     test("BigInt64Array.of()", false);
     test("BigUint64Array.of()", false);
@@ -1212,6 +1288,16 @@ fn test_call_expressions() {
     test("Uint32Array.of()", false);
     test("Uint8Array.of()", false);
     test("Uint8ClampedArray.of()", false);
+
+    // `String.prototype` methods folded at build time, on a string literal.
+    test("'a'.replaceAll('a', 1)", false);
+    test("'a'.replace(/a/, 'b')", true); // `Symbol.replace` and `lastIndex`
+    test("'a'.replace('a', () => {})", true); // replacer function
+    test("'a'.replace({ toString() {} }, 'b')", true); // `ToString` calls user code
+    test("'a'.slice(1n)", true); // `ToNumber(1n)` throws
+    test("'a'.replace(foo, 'b')", true); // unknown argument type
+    test("`${a}`.replace('a', 'b')", true); // not a string literal receiver
+    test("'a'.at(0)", true); // not folded
 
     // may have side effects if shadowed
     test_with_global_variables("Date()", &[], true);
@@ -1239,6 +1325,18 @@ fn test_proxy_sensitive_object_methods() {
     test("Object.isExtensible({})", false);
     test("Object.isFrozen({})", false);
     test("Object.isSealed({})", false);
+
+    // `isExtensible`/`isFrozen`/`isSealed` never `ToObject` their target: a non-object
+    // (missing/null/undefined/primitive) yields a primitive result without throwing, so
+    // they stay pure where `keys`/`getOwnPropertyDescriptor`/... must be kept.
+    test("Object.isExtensible(null)", false);
+    test("Object.isFrozen(undefined)", false);
+    test("Object.isSealed(42)", false);
+    // A Proxy target still fires the `[[IsExtensible]]`/`[[OwnPropertyKeys]]` traps, so an
+    // undetermined target (could be a Proxy) or an inline Proxy is kept.
+    test("Object.isExtensible(x)", true);
+    test("Object.isFrozen(new Proxy({}, {}))", true);
+    test("Object.isSealed(...x)", true);
 
     // Kept when the target could be a Proxy (undetermined) or would throw (null/undefined).
     test("Object.keys(x)", true);
@@ -1270,6 +1368,68 @@ fn test_proxy_sensitive_object_methods() {
     test("Object.create(undefined)", true); // throws
     test("Object.create({}, x)", true); // properties read via [[OwnPropertyKeys]]/[[Get]]
     test("Object.create({}, {})", true);
+}
+
+/// Known-pure global functions/methods that nonetheless *throw* for some arguments,
+/// so the call is not side-effect-free and must not be dropped. Cross-checked against
+/// terser and esbuild, which both keep these.
+#[test]
+fn test_throwing_global_calls() {
+    // Tier 1: missing/invalid required argument always throws a TypeError.
+    // `String.raw(template)` reads `template.raw`; `undefined`/non-template throws.
+    test("String.raw()", true);
+    test("String.raw({})", true);
+    test("String.raw(x)", true);
+    // `Symbol.keyFor(sym)` requires a Symbol argument; anything else throws.
+    test("Symbol.keyFor()", true);
+    test("Symbol.keyFor(42)", true);
+    test("Symbol.keyFor(x)", true);
+    // `URL.canParse(url)` has a required first argument; with none it throws.
+    test("URL.canParse()", true);
+    test("URL.canParse('x')", false); // a string argument is fine
+    test("URL.canParse(x)", false);
+
+    // Tier 2: `String.fromCodePoint(cp)` throws RangeError unless every `cp` is an
+    // integer in [0, 0x10FFFF]. `fromCharCode` truncates via ToUint16 and never
+    // RangeErrors.
+    test("String.fromCodePoint(-1)", true);
+    test("String.fromCodePoint(1.5)", true);
+    test("String.fromCodePoint(0x110000)", true);
+    test("String.fromCodePoint('3.14')", true);
+    test("String.fromCodePoint(+'3.14')", true);
+    test("String.fromCodePoint(undefined)", true);
+    test("String.fromCodePoint(-Infinity)", true);
+    test("String.fromCodePoint(65)", false);
+    test("String.fromCodePoint(0, 0x10FFFF)", false);
+    test("String.fromCodePoint(0, -1)", true);
+    test("String.fromCodePoint(x)", false); // undetermined -> stay droppable
+    test("String.fromCharCode(-1)", false);
+    test("String.fromCharCode(1.5)", false);
+
+    // Tier 3: `ToNumber` coercion throws a TypeError on a BigInt argument (provable).
+    // A Symbol also throws, but oxc can never prove a value is a Symbol, so — like
+    // esbuild — those stay droppable; only the BigInt cases are guarded.
+    test("Math.abs(10n)", true);
+    test("Math.floor(10n)", true);
+    test("Math.max(1, 10n)", true);
+    test("Date.UTC(10n)", true);
+    test("String.fromCharCode(10n)", true);
+    test("String.fromCodePoint(10n)", true);
+    test("isNaN(10n)", true);
+    test("isFinite(10n)", true);
+    // Non-BigInt arguments remain pure/droppable.
+    test("Math.abs(1)", false);
+    test("Math.floor(1.5)", false);
+    test("Math.max(1, 2)", false);
+    test("Date.UTC(2020, 0)", false);
+    // `ToString` coercers (parseInt/parseFloat/decodeURI/.../Date.parse/Symbol.for)
+    // accept BigInt (`ToString(10n)` -> "10"); only a Symbol throws (not provable).
+    test("parseInt(10n)", false);
+    test("parseFloat(10n)", false);
+    test("decodeURI(10n)", false);
+    test("Number.parseInt(10n)", false);
+    test("Date.parse(10n)", false);
+    test("Symbol.for(10n)", false);
 }
 
 #[test]
@@ -1362,6 +1522,8 @@ fn test_property_read_side_effects_support() {
     test_with_ctx("foo[bar()]", &none_ctx, true); // bar() itself has side effects
     test_with_ctx("foo.#bar", &all_ctx, true);
     test_with_ctx("foo.#bar", &none_ctx, false);
+    test_with_ctx("foo().#bar", &all_ctx, true);
+    test_with_ctx("foo().#bar", &none_ctx, true); // foo() itself has side effects
     test_with_ctx("({ bar } = foo)", &all_ctx, true);
     // test_with_ctx("({ bar } = foo)", &none_ctx, false);
 
@@ -1531,4 +1693,39 @@ fn test_property_write_side_effects_support() {
     // Sub-expression side effects still propagate
     test_with_ctx("(foo()).b = 1", &no_side_effects_ctx, true);
     test_with_ctx("a[foo()] = 1", &no_side_effects_ctx, true);
+}
+
+#[test]
+fn throwing_buffer_lengths_and_uri_arguments() {
+    for source in [
+        "new ArrayBuffer(-1)",
+        "new ArrayBuffer('-1')",
+        "new ArrayBuffer(-Infinity)",
+        "new ArrayBuffer(0n)",
+        "new ArrayBuffer(...[])",
+        "new ArrayBuffer(Infinity)",
+        "new ArrayBuffer(9007199254740992)",
+        "new ArrayBuffer(0, { get maxByteLength() { foo(); } })",
+        "decodeURI('%')",
+        "decodeURIComponent('%')",
+        "decodeURIComponent('%C0%AF')",
+        "decodeURIComponent(...[])",
+        "decodeURIComponent('%ED%A0%80')",
+        r#"encodeURI("\uD800")"#,
+        r#"encodeURIComponent("\uDC00")"#,
+        "decodeURIComponent(x)",
+        "encodeURI(x)",
+    ] {
+        test(source, true);
+    }
+    for source in [
+        "new ArrayBuffer(-0.5)",
+        "new ArrayBuffer(NaN)",
+        "decodeURI('hello')",
+        "decodeURIComponent(123)",
+        r#"encodeURI("\uD83D\uDE00")"#,
+        "encodeURIComponent(123)",
+    ] {
+        test(source, false);
+    }
 }

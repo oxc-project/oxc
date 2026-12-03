@@ -1,4 +1,5 @@
 use itertools::Itertools;
+
 use oxc_ast::ast::{ModuleDeclaration, Statement};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -74,8 +75,10 @@ fn is_exports_declaration(statement: &Statement) -> bool {
         matches!(
             declaration,
             ModuleDeclaration::ExportAllDeclaration(_)
+                | ModuleDeclaration::ExportDeclaration(_)
                 | ModuleDeclaration::ExportDefaultDeclaration(_)
                 | ModuleDeclaration::ExportNamedDeclaration(_)
+                | ModuleDeclaration::ExportFromDeclaration(_)
         )
     })
 }

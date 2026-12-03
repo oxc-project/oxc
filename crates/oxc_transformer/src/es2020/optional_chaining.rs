@@ -49,8 +49,9 @@
 
 use std::mem;
 
-use oxc_allocator::{CloneIn, TakeIn};
-use oxc_ast::{NONE, ast::*};
+use oxc_allocator::{ReplaceWith, TakeIn};
+use oxc_ast::ast::*;
+use oxc_semantic::{ScopeFlags, ScopeId};
 use oxc_span::{GetSpan, SPAN, Span};
 use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
 
@@ -72,6 +73,7 @@ enum CallContext<'a> {
 pub struct OptionalChaining<'a> {
     // states
     is_inside_function_parameter: bool,
+    callee_iife_scope_id: Option<ScopeId>,
     temp_binding: Option<BoundIdentifier<'a>>,
     /// .call(context)
     ///       ^^^^^^^
@@ -82,6 +84,7 @@ impl OptionalChaining<'_> {
     pub fn new() -> Self {
         Self {
             is_inside_function_parameter: false,
+            callee_iife_scope_id: None,
             temp_binding: None,
             call_context: CallContext::None,
         }
@@ -140,7 +143,7 @@ impl<'a> OptionalChaining<'a> {
         Argument::from(if let CallContext::Binding(binding) = &self.call_context {
             binding.create_read_expression(ctx)
         } else {
-            ctx.ast.expression_this(SPAN)
+            Expression::new_this_expression(SPAN, ctx)
         })
     }
 
@@ -196,13 +199,25 @@ impl<'a> OptionalChaining<'a> {
         } else {
             BinaryOperator::StrictEquality
         };
-        ctx.ast.expression_binary(SPAN, left, operator, ctx.ast.expression_null_literal(SPAN))
+        Expression::new_binary_expression(
+            SPAN,
+            left,
+            operator,
+            Expression::new_null_literal(SPAN, ctx),
+            ctx,
+        )
     }
 
     /// Return `left === void 0`
     fn wrap_void0_check(left: Expression<'a>, ctx: &TraverseCtx<'a>) -> Expression<'a> {
         let operator = BinaryOperator::StrictEquality;
-        ctx.ast.expression_binary(SPAN, left, operator, ctx.ast.void_0(SPAN))
+        Expression::new_binary_expression(
+            SPAN,
+            left,
+            operator,
+            Expression::new_void_0(SPAN, ctx),
+            ctx,
+        )
     }
 
     /// Return `left1 === null || left2 === void 0`
@@ -223,7 +238,7 @@ impl<'a> OptionalChaining<'a> {
         right: Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Expression<'a> {
-        ctx.ast.expression_logical(SPAN, left, LogicalOperator::Or, right)
+        Expression::new_logical_expression(SPAN, left, LogicalOperator::Or, right, ctx)
     }
 
     /// Return `left ? void 0 : alternative`
@@ -238,11 +253,11 @@ impl<'a> OptionalChaining<'a> {
         ctx: &TraverseCtx<'a>,
     ) -> Expression<'a> {
         let consequent = if is_delete {
-            ctx.ast.expression_boolean_literal(SPAN, true)
+            Expression::new_boolean_literal(SPAN, true, ctx)
         } else {
-            ctx.ast.void_0(SPAN)
+            Expression::new_void_0(SPAN, ctx)
         };
-        ctx.ast.expression_conditional(span, test, consequent, alternate)
+        Expression::new_conditional_expression(span, test, consequent, alternate, ctx)
     }
 
     /// Convert chain expression to expression
@@ -275,7 +290,7 @@ impl<'a> OptionalChaining<'a> {
         right: Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Expression<'a> {
-        ctx.ast.expression_assignment(SPAN, AssignmentOperator::Assign, left, right)
+        Expression::new_assignment_expression(SPAN, AssignmentOperator::Assign, left, right, ctx)
     }
 
     /// Transform chain expression
@@ -284,7 +299,16 @@ impl<'a> OptionalChaining<'a> {
             // To insert the temp binding in the correct scope, we wrap the expression with
             // an arrow function. During the chain expression transformation, the temp binding
             // will be inserted into the arrow function's body.
-            wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx)
+            let is_callee = Self::is_chain_callee(ctx);
+            let wrapped = wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx);
+            if is_callee {
+                let Expression::CallExpression(call) = &wrapped else { unreachable!() };
+                let Expression::ArrowFunctionExpression(arrow) = &call.callee else {
+                    unreachable!()
+                };
+                self.callee_iife_scope_id = arrow.scope_id.get();
+            }
+            wrapped
         } else {
             self.transform_chain_expression_impl(false, expr, ctx)
         }
@@ -318,13 +342,20 @@ impl<'a> OptionalChaining<'a> {
         chain_expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
+        let is_callee = if self.callee_iife_scope_id == Some(ctx.current_scope_id()) {
+            self.callee_iife_scope_id = None;
+            true
+        } else {
+            Self::is_chain_callee(ctx)
+        };
         let span = chain_expr.span();
         let mut chain_expr = Self::convert_chain_expression_to_expression(chain_expr, ctx);
         //      ^^^^^^^^^^ After the recursive transformation, the chain_expr will be transformed into
         //                 a pure non-optional expression and it's the last part of the chain expression.
 
-        let left =
-            self.transform_chain_element_recursion(&mut chain_expr, ctx).unwrap_or_else(|| {
+        let left = self
+            .transform_chain_element_recursion(false, &mut chain_expr, ctx)
+            .unwrap_or_else(|| {
                 unreachable!(
                     "Given chain expression certainly contains at least one optional expression,
                  so it must return a transformed expression"
@@ -336,16 +367,17 @@ impl<'a> OptionalChaining<'a> {
         // `delete foo?.bar` -> `... || delete _Foo.bar;`
         //                              ^^^^^^ ^^^^^^^^ Here we will wrap the right part with a `delete` unary expression
         if is_delete {
-            chain_expr = ctx.ast.expression_unary(SPAN, UnaryOperator::Delete, chain_expr);
+            chain_expr =
+                Expression::new_unary_expression(SPAN, UnaryOperator::Delete, chain_expr, ctx);
         }
 
-        // If this chain expression is a callee of a CallExpression, we need to transform it to accept a proper context
-        // `(Foo?.["m"])();` -> `(...  _Foo["m"].bind(_Foo))();`
-        //                                       ^^^^^^^^^^^ Here we will handle the `right` part to bind a proper context
-        if ctx.parent().is_parenthesized_expression()
-            && matches!(ctx.ancestor(1), Ancestor::CallExpressionCallee(_))
-        {
-            chain_expr = self.transform_expression_to_bind_context(chain_expr, ctx);
+        if is_callee {
+            chain_expr = match chain_expr {
+                expr @ match_member_expression!(Expression) => {
+                    Self::transform_member_to_bind_context(expr.into_member_expression(), ctx)
+                }
+                expr => expr,
+            };
         }
         // Clear states
         self.temp_binding = None;
@@ -354,44 +386,65 @@ impl<'a> OptionalChaining<'a> {
         Self::create_conditional_expression(is_delete, left, chain_expr, span, ctx)
     }
 
-    /// Transform an expression to bind a proper context
-    ///
-    /// `Foo.bar` -> `Foo.bar.bind(context)`
-    fn transform_expression_to_bind_context(
-        &self,
-        mut expr: Expression<'a>,
+    fn is_chain_callee(ctx: &TraverseCtx<'a>) -> bool {
+        matches!(
+            ctx.ancestors().find(|ancestor| !ancestor.is_parenthesized_expression()),
+            Some(Ancestor::CallExpressionCallee(_))
+        )
+    }
+
+    /// Bind the intrinsic call so non-callable values are checked after their arguments.
+    fn transform_member_to_bind_context(
+        mut member: MemberExpression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
-        // Find proper context
-        let context = if let Some(member) = expr.as_member_expression_mut() {
-            let object = member.object_mut().get_inner_expression_mut();
-            let context = if ctx.state.assumptions.pure_getters {
-                // TODO: `clone_in` causes reference loss of reference id
-                object.clone_in(ctx.ast.allocator)
-            } else if let Expression::Identifier(ident) = object {
-                MaybeBoundIdentifier::from_identifier_reference(ident, ctx)
-                    .create_read_expression(ctx)
-            } else {
-                // `foo.bar` -> `_foo$bar = foo.bar`
-                let binding = VarDeclarationsStore::create_uid_var_based_on_node(object, ctx);
-                *object = Self::create_assignment_expression(
-                    binding.create_write_target(ctx),
-                    object.take_in(ctx),
-                    ctx,
-                );
-                binding.create_read_expression(ctx)
-            };
-            Argument::from(context)
+        let object = member.object_mut().get_inner_expression_mut();
+        let receiver = if matches!(object, Expression::Super(_) | Expression::ThisExpression(_)) {
+            Expression::new_this_expression(SPAN, ctx)
         } else {
-            self.get_call_context(ctx)
+            let binding = VarDeclarationsStore::create_uid_var_based_on_node(object, ctx);
+            let target = binding.create_write_target(ctx);
+            object.replace_with(|object| Self::create_assignment_expression(target, object, ctx));
+            binding.create_read_expression(ctx)
         };
 
-        // `expr.bind(context)`
-        let arguments = ctx.ast.vec1(context);
-        let property = ctx.ast.identifier_name(SPAN, "bind");
-        let callee = ctx.ast.member_expression_static(SPAN, expr, property, false);
-        let callee = Expression::from(callee);
-        ctx.ast.expression_call(SPAN, callee, NONE, arguments, false)
+        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function);
+        let params = FormalParameters::boxed(
+            SPAN,
+            FormalParameterKind::ArrowFormalParameters,
+            [],
+            None,
+            ctx,
+        );
+        let body = FunctionBody::boxed(SPAN, [], [], ctx);
+        let function = Expression::new_arrow_function_expression_with_scope_id_and_pure_and_pife(
+            SPAN,
+            false,
+            None,
+            params,
+            None,
+            ArrowFunctionBody::FunctionBody(body),
+            scope_id,
+            false,
+            false,
+            ctx,
+        );
+        let intrinsic_call = Expression::new_static_member_expression(
+            SPAN,
+            function,
+            IdentifierName::new(SPAN, "call", ctx),
+            false,
+            ctx,
+        );
+        let bind = Expression::new_static_member_expression(
+            SPAN,
+            intrinsic_call,
+            IdentifierName::new(SPAN, "bind", ctx),
+            false,
+            ctx,
+        );
+        let arguments = [Argument::from(Expression::from(member)), Argument::from(receiver)];
+        Expression::new_call_expression(SPAN, bind, None, arguments, false, ctx)
     }
 
     /// Recursively transform chain expression elements
@@ -434,6 +487,7 @@ impl<'a> OptionalChaining<'a> {
     /// and it will be used to construct the final conditional expression in [`Self::transform_chain_expression`]
     fn transform_chain_element_recursion(
         &mut self,
+        can_merge_chain: bool,
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
@@ -441,14 +495,18 @@ impl<'a> OptionalChaining<'a> {
         let expr = expr.get_inner_expression_mut();
         match expr {
             // `(foo?.bar)?.baz`
-            //  ^^^^^^^^^^ The nested chain expression is always under the ParenthesizedExpression
-            Expression::ChainExpression(_) => {
+            //  ^^^^^^^^^^ The nested chain expression is under the ParenthesizedExpression
+            Expression::ChainExpression(_) if can_merge_chain => {
                 *expr = Self::convert_chain_expression_to_expression(expr, ctx);
-                self.transform_chain_element_recursion(expr, ctx)
+                self.transform_chain_element_recursion(true, expr, ctx)
             }
             // `foo?.bar?.baz`
             Expression::StaticMemberExpression(member) => {
-                let left = self.transform_chain_element_recursion(&mut member.object, ctx);
+                let left = self.transform_chain_element_recursion(
+                    member.optional,
+                    &mut member.object,
+                    ctx,
+                );
                 if member.optional {
                     member.optional = false;
                     Some(self.transform_optional_expression(false, left, &mut member.object, ctx))
@@ -458,7 +516,11 @@ impl<'a> OptionalChaining<'a> {
             }
             // `foo?.[bar]?.[baz]`
             Expression::ComputedMemberExpression(member) => {
-                let left = self.transform_chain_element_recursion(&mut member.object, ctx);
+                let left = self.transform_chain_element_recursion(
+                    member.optional,
+                    &mut member.object,
+                    ctx,
+                );
                 if member.optional {
                     member.optional = false;
                     Some(self.transform_optional_expression(false, left, &mut member.object, ctx))
@@ -468,7 +530,11 @@ impl<'a> OptionalChaining<'a> {
             }
             // `this?.#foo?.bar`
             Expression::PrivateFieldExpression(member) => {
-                let left = self.transform_chain_element_recursion(&mut member.object, ctx);
+                let left = self.transform_chain_element_recursion(
+                    member.optional,
+                    &mut member.object,
+                    ctx,
+                );
                 if member.optional {
                     member.optional = false;
                     Some(self.transform_optional_expression(false, left, &mut member.object, ctx))
@@ -478,7 +544,8 @@ impl<'a> OptionalChaining<'a> {
             }
             // `foo?.bar?.bar?.()`
             Expression::CallExpression(call) => {
-                let left = self.transform_chain_element_recursion(&mut call.callee, ctx);
+                let left =
+                    self.transform_chain_element_recursion(call.optional, &mut call.callee, ctx);
                 if call.optional {
                     call.optional = false;
                     let callee = call.callee.get_inner_expression_mut();
@@ -492,9 +559,10 @@ impl<'a> OptionalChaining<'a> {
                         {
                             // `foo$bar(...)` -> `foo$bar.call(context, ...)`
                             let callee = callee.take_in(ctx);
-                            let property = ctx.ast.identifier_name(SPAN, "call");
-                            let member =
-                                ctx.ast.member_expression_static(SPAN, callee, property, false);
+                            let property = IdentifierName::new(SPAN, "call", ctx);
+                            let member = MemberExpression::new_static_member_expression(
+                                SPAN, callee, property, false, ctx,
+                            );
                             call.callee = Expression::from(member);
                             call.arguments.insert(0, self.get_call_context(ctx));
                         }
@@ -536,10 +604,10 @@ impl<'a> OptionalChaining<'a> {
         {
             if ident.name == "eval" {
                 // `eval?.()` is an indirect eval call transformed to `(0,eval)()`
-                let zero = ctx.ast.number_0();
-                let original_callee = expr.take_in(ctx);
-                let expressions = ctx.ast.vec_from_array([zero, original_callee]);
-                *expr = ctx.ast.expression_sequence(SPAN, expressions);
+                let zero = Expression::new_number_0(SPAN, ctx);
+                expr.replace_with(|original_callee| {
+                    Expression::new_sequence_expression(SPAN, [zero, original_callee], ctx)
+                });
             }
 
             let left1 = binding.create_read_expression(ctx);
@@ -651,11 +719,10 @@ impl<'a> OptionalChaining<'a> {
                         let binding =
                             VarDeclarationsStore::create_uid_var_based_on_node(object, ctx);
                         // `(_foo = foo)`
-                        *object = Self::create_assignment_expression(
-                            binding.create_write_target(ctx),
-                            object.take_in(ctx),
-                            ctx,
-                        );
+                        let write_target = binding.create_write_target(ctx);
+                        object.replace_with(|object| {
+                            Self::create_assignment_expression(write_target, object, ctx)
+                        });
                         binding.to_maybe_bound_identifier()
                     });
                 self.set_binding_context(binding);

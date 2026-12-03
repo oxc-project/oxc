@@ -1,11 +1,9 @@
 #![cfg_attr(not(all(target_pointer_width = "64", target_endian = "little")), expect(dead_code))]
 
-use std::sync::Arc;
-
 use rustc_hash::FxHashMap;
 
 use oxc::{
-    allocator::{Allocator, FromIn, Vec},
+    allocator::{Allocator, ArenaVec, Box, FromIn},
     ast::ast::{Comment, Program},
     diagnostics::{LabeledSpan, NamedSource, OxcDiagnostic, Severity},
     span::Span,
@@ -13,7 +11,7 @@ use oxc::{
 };
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
-use oxc_str::{Str, format_str};
+use oxc_str::Str;
 
 /// The main struct containing all deserializable data in raw transfer.
 #[ast]
@@ -21,9 +19,9 @@ use oxc_str::{Str, format_str};
 #[estree(no_type, no_ts_def)]
 pub struct RawTransferData<'a> {
     pub program: Program<'a>,
-    pub comments: Vec<'a, Comment>,
+    pub comments: ArenaVec<'a, Comment>,
     pub module: EcmaScriptModule<'a>,
-    pub errors: Vec<'a, Error<'a>>,
+    pub errors: ArenaVec<'a, Error<'a>>,
 }
 
 /// Metadata written to end of buffer.
@@ -65,9 +63,10 @@ impl RawTransferMetadata {
 pub struct Error<'a> {
     pub severity: ErrorSeverity,
     pub message: Str<'a>,
-    pub labels: Vec<'a, ErrorLabel<'a>>,
+    pub labels: ArenaVec<'a, ErrorLabel<'a>>,
     pub help_message: Option<Str<'a>>,
     pub codeframe: Str<'a>,
+    pub code: Option<Box<'a, ErrorCode<'a>>>,
 }
 
 impl<'a> Error<'a> {
@@ -76,37 +75,50 @@ impl<'a> Error<'a> {
         source_text: &str,
         filename: &str,
         allocator: &'a Allocator,
-    ) -> Vec<'a, Self> {
-        let named_source = Arc::new(NamedSource::new(filename, source_text.to_string()));
+    ) -> ArenaVec<'a, Self> {
+        let named_source = NamedSource::new(filename, source_text);
 
-        Vec::from_iter_in(
+        ArenaVec::from_iter_in(
             diagnostics
                 .into_iter()
                 .map(|diagnostic| Self::from_diagnostic_in(diagnostic, &named_source, allocator)),
-            allocator,
+            &allocator,
         )
     }
 
     fn from_diagnostic_in(
         diagnostic: OxcDiagnostic,
-        named_source: &Arc<NamedSource<String>>,
+        named_source: &NamedSource<&str, &str>,
         allocator: &'a Allocator,
     ) -> Self {
-        let labels = Vec::from_iter_in(
+        let labels = ArenaVec::from_iter_in(
             diagnostic.labels.iter().map(|label| ErrorLabel::from_in(label, allocator)),
-            allocator,
+            &allocator,
         );
 
         let severity = ErrorSeverity::from(diagnostic.severity);
         let message = Str::from_in(diagnostic.message.as_ref(), allocator);
         let help_message =
             diagnostic.help.as_ref().map(|help| Str::from_in(help.as_ref(), allocator));
-        let report = diagnostic.with_source_code(Arc::clone(named_source));
-        let codeframe = format_str!(allocator, "{report:?}");
+        let code = diagnostic.code.is_some().then(|| {
+            let scope = diagnostic.code.scope.as_deref().map(|s| Str::from_in(s, allocator));
+            let name = diagnostic.code.number.as_deref().map(|s| Str::from_in(s, allocator));
+            Box::new_in(ErrorCode { scope, name }, &allocator)
+        });
+        let rendered = diagnostic.render_with_source_code(named_source);
+        let codeframe = Str::from_in(rendered.as_str(), allocator);
 
         #[expect(clippy::inconsistent_struct_constructor)] // `#[ast]` macro re-orders struct fields
-        Self { severity, message, labels, help_message, codeframe }
+        Self { severity, message, labels, help_message, codeframe, code }
     }
+}
+
+#[ast]
+#[generate_derive(ESTree)]
+#[estree(no_type, no_ts_def)]
+pub struct ErrorCode<'a> {
+    pub scope: Option<Str<'a>>,
+    pub name: Option<Str<'a>>,
 }
 
 #[ast]
@@ -164,13 +176,13 @@ pub struct EcmaScriptModule<'a> {
     /// Dynamic imports `import('foo')` are ignored since they can be used in non-ESM files.
     pub has_module_syntax: bool,
     /// Import statements.
-    pub static_imports: Vec<'a, StaticImport<'a>>,
+    pub static_imports: ArenaVec<'a, StaticImport<'a>>,
     /// Export statements.
-    pub static_exports: Vec<'a, StaticExport<'a>>,
+    pub static_exports: ArenaVec<'a, StaticExport<'a>>,
     /// Dynamic import expressions.
-    pub dynamic_imports: Vec<'a, DynamicImport>,
+    pub dynamic_imports: ArenaVec<'a, DynamicImport>,
     /// Span positions` of `import.meta`
-    pub import_metas: Vec<'a, Span>,
+    pub import_metas: ArenaVec<'a, Span>,
 }
 
 #[ast]
@@ -189,7 +201,7 @@ pub struct StaticImport<'a> {
     /// Import specifiers.
     ///
     /// Empty for `import "mod"`.
-    pub entries: Vec<'a, ImportEntry<'a>>,
+    pub entries: ArenaVec<'a, ImportEntry<'a>>,
 }
 
 #[ast]
@@ -197,7 +209,7 @@ pub struct StaticImport<'a> {
 #[estree(no_type, no_ts_def)]
 pub struct StaticExport<'a> {
     pub span: Span,
-    pub entries: Vec<'a, ExportEntry<'a>>,
+    pub entries: ArenaVec<'a, ExportEntry<'a>>,
 }
 
 impl<'a> FromIn<'a, ModuleRecord<'a>> for EcmaScriptModule<'a> {
@@ -210,7 +222,7 @@ impl<'a> FromIn<'a, ModuleRecord<'a>> for EcmaScriptModule<'a> {
                         .iter()
                         .filter(|e| e.statement_span == m.statement_span)
                         .cloned();
-                    let entries = Vec::from_iter_in(entries, allocator);
+                    let entries = ArenaVec::from_iter_in(entries, &allocator);
 
                     StaticImport {
                         span: m.statement_span,
@@ -219,7 +231,7 @@ impl<'a> FromIn<'a, ModuleRecord<'a>> for EcmaScriptModule<'a> {
                     }
                 })
             });
-        let mut static_imports = Vec::from_iter_in(static_imports, allocator);
+        let mut static_imports = ArenaVec::from_iter_in(static_imports, &allocator);
         static_imports.sort_unstable_by_key(|e| e.span.start);
 
         let static_exports = record
@@ -227,15 +239,15 @@ impl<'a> FromIn<'a, ModuleRecord<'a>> for EcmaScriptModule<'a> {
             .iter()
             .chain(&record.indirect_export_entries)
             .chain(&record.star_export_entries)
-            .fold(FxHashMap::<Span, Vec<'a, ExportEntry>>::default(), |mut acc, e| {
+            .fold(FxHashMap::<Span, ArenaVec<'a, ExportEntry>>::default(), |mut acc, e| {
                 acc.entry(e.statement_span)
-                    .or_insert_with(|| Vec::new_in(allocator))
+                    .or_insert_with(|| ArenaVec::new_in(&allocator))
                     .push(e.clone());
                 acc
             })
             .into_iter()
             .map(|(span, entries)| StaticExport { span, entries });
-        let mut static_exports = Vec::from_iter_in(static_exports, allocator);
+        let mut static_exports = ArenaVec::from_iter_in(static_exports, &allocator);
         static_exports.sort_unstable_by_key(|e| e.span.start);
 
         Self {

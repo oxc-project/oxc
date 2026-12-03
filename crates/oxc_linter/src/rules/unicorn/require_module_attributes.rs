@@ -1,6 +1,7 @@
+use oxc_allocator::ArenaVec;
 use oxc_ast::{
     AstKind,
-    ast::{Expression, ObjectProperty, PropertyKind, WithClause},
+    ast::{Expression, ObjectProperty, ObjectPropertyKind, WithClause},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -60,6 +61,7 @@ declare_oxc_lint!(
     RequireModuleAttributes,
     unicorn,
     style,
+    recommended,
     suggestion,
     version = "1.35.0",
     short_description = "This rule enforces a non-empty attribute list in `import`/`export` statements and `import()` expressions.",
@@ -89,12 +91,9 @@ impl Rule for RequireModuleAttributes {
                 }
 
                 let empty_with_prop = obj_expr.properties.iter().find_map(|prop| {
-                    let obj_prop = prop.as_property()?;
-                    if !obj_prop.method
-                        && !obj_prop.shorthand
-                        && !obj_prop.computed
-                        && obj_prop.kind == PropertyKind::Init
-                        && obj_prop.key.is_specific_static_name("with")
+                    let ObjectPropertyKind::ObjectProperty(obj_prop) = prop else { return None };
+                    if !obj_prop.shorthand
+                        && obj_prop.key.is_specific_literal_name("with")
                         && is_empty_object_expression(obj_prop.value.get_inner_expression())
                     {
                         Some(obj_prop)
@@ -134,15 +133,13 @@ impl Rule for RequireModuleAttributes {
                     "import statement",
                 );
             }
-            AstKind::ExportNamedDeclaration(decl) => {
-                if let Some(source) = &decl.source {
-                    check_with_clause(
-                        ctx,
-                        decl.with_clause.as_deref(),
-                        source.span,
-                        "export statement",
-                    );
-                }
+            AstKind::ExportFromDeclaration(decl) => {
+                check_with_clause(
+                    ctx,
+                    decl.with_clause.as_deref(),
+                    decl.source.span,
+                    "export statement",
+                );
             }
             AstKind::ExportAllDeclaration(decl) => {
                 check_with_clause(
@@ -177,12 +174,11 @@ fn check_with_clause(
 fn fix_empty_with_property(
     fixer: RuleFixer<'_, '_>,
     empty_with_prop: &ObjectProperty<'_>,
-    properties: &oxc_allocator::Vec<'_, oxc_ast::ast::ObjectPropertyKind<'_>>,
+    properties: &ArenaVec<'_, ObjectPropertyKind<'_>>,
 ) -> RuleFix {
     // Find the position of the empty_with_prop in properties
-    let prop_index = properties
-        .iter()
-        .position(|p| p.as_property().is_some_and(|prop| prop.span() == empty_with_prop.span()));
+    let prop_index =
+        properties.iter().position(|p| !p.is_spread() && p.span() == empty_with_prop.span());
 
     let Some(idx) = prop_index else {
         return fixer.noop();

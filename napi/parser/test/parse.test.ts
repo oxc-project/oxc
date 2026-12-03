@@ -2,12 +2,23 @@ import { Worker } from "node:worker_threads";
 import { describe, expect, it, test } from "vitest";
 
 import { parse, parseSync } from "../src-js/index.js";
+import { parseSync as parseRawSync } from "./parser.ts";
 import type {
   ExpressionStatement,
   ParserOptions,
+  Program,
   TSTypeAliasDeclaration,
   VariableDeclaration,
 } from "../src-js/index.js";
+
+it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+  "preserves structured diagnostic codes (%j)",
+  (options) => {
+    const result = parseRawSync("test.ts", "namespace N { export = value; }", options);
+    const { scope, name } = result.errors[0].code!;
+    expect({ scope, name }).toEqual({ scope: "TS", name: "1063" });
+  },
+);
 
 describe("parse", () => {
   const code = "/* comment */ foo";
@@ -43,6 +54,12 @@ describe("parse", () => {
       showSemanticErrors: true,
     });
     expect(ret.errors.length).toBe(1);
+  });
+
+  it("rejects module syntax in script without semantic checks", () => {
+    const ret = parseSync("test.js", 'import "foo";\nexport {};', { sourceType: "script" });
+    // Reported at `import` and `export` keywords
+    expect(ret.errors.map((error) => error.labels[0].start)).toEqual([0, 14]);
   });
 
   describe("sets lang and sourceType", () => {
@@ -85,7 +102,7 @@ describe("parse", () => {
   describe("TS properties", () => {
     const code = "let x;";
 
-    const withTsFields = {
+    const withTsFields: Program = {
       type: "Program",
       start: 0,
       end: 6,
@@ -120,7 +137,7 @@ describe("parse", () => {
       hashbang: null,
     };
 
-    const withoutTsFields = {
+    const withoutTsFields: Program = {
       type: "Program",
       start: 0,
       end: 6,
@@ -793,7 +810,7 @@ describe("UTF-16 span", () => {
                 "importName": {
                   "end": 13,
                   "kind": "Name",
-                  "name": "x",
+                  "name": "default",
                   "start": 12,
                 },
                 "isType": false,
@@ -850,6 +867,7 @@ describe("UTF-16 span", () => {
     expect(ret.errors).toMatchInlineSnapshot(`
       [
         {
+          "code": null,
           "codeframe": "
         x Expected a semicolon or an implicit semicolon after a statement, but found
         | none
@@ -883,6 +901,7 @@ describe("error", () => {
     expect(ret.errors.length).toBe(1);
     delete ret.errors[0].codeframe;
     expect(ret.errors[0]).toStrictEqual({
+      code: null,
       helpMessage: "Try inserting a semicolon here",
       labels: [
         {
@@ -894,6 +913,13 @@ describe("error", () => {
       message: "Expected a semicolon or an implicit semicolon after a statement, but found none",
       severity: "Error",
     });
+  });
+
+  it("renders raw-transfer diagnostics", () => {
+    const standard = parseSync("test.js", code);
+    const raw = parseRawSync("test.js", code, { experimentalRawTransfer: true });
+
+    expect(raw.errors[0].codeframe).toBe(standard.errors[0].codeframe);
   });
 });
 

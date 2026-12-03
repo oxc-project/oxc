@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{JSXAttributeItem, JSXAttributeValue},
@@ -6,8 +9,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -90,6 +91,7 @@ declare_oxc_lint!(
     NoNoninteractiveTabindex,
     jsx_a11y,
     correctness,
+    recommended,
     config = NoNoninteractiveTabindexConfig,
     version = "0.15.4",
     short_description = "This rule checks that non-interactive elements don't have a tabIndex which would make them interactive via keyboard navigation.",
@@ -148,8 +150,11 @@ impl Rule for NoNoninteractiveTabindex {
         if let Some(role) = role_attr.value.as_ref() {
             match role {
                 JSXAttributeValue::StringLiteral(role) => {
-                    let is_interactive_role =
-                        role.value.split_whitespace().next().is_some_and(|role| {
+                    let is_interactive_role = role
+                        .value
+                        .as_str()
+                        .and_then(|value| value.split_whitespace().next())
+                        .is_some_and(|role| {
                             is_interactive_role(role)
                                 || self.0.roles.iter().any(|allowed_role| allowed_role == role)
                         });
@@ -169,7 +174,7 @@ impl Rule for NoNoninteractiveTabindex {
     }
 
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 }
 

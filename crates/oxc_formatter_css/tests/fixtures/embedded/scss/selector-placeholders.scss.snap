@@ -1,0 +1,104 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+a.`oxfmt_css_0`:focus,a.`oxfmt_css_1`:hover {
+  color: red;
+}
+.foo,   .bar    `oxfmt_css_2` {
+  color: blue;
+}
+& > :not(.`oxfmt_css_3`):not(`oxfmt_css_4`) {
+  display: flex;
+}
+#`oxfmt_css_5` {
+  color: red;
+}
+a[data-x=`oxfmt_css_6`] {
+  color: blue;
+}
+/* A placeholder immediately glued to selector content (no space) is a
+   compound-selector piece: commas + newlines to the next placeholder
+   must NOT split the run into a bare-placeholder statement + separate rule. */
+`oxfmt_css_7`:hover &,
+  `oxfmt_css_8`:focus-within &,
+  `oxfmt_css_9`:after {
+  color: red;
+}
+/* But space-separated placeholders (styled-components' `${sanitize} ${fonts}`
+   mixin idiom) stay standalone; the `html` on the next line is a separate rule. */
+`oxfmt_css_10` `oxfmt_css_11`
+html {
+  margin: 0;
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+a.`oxfmt_css_0`:focus,a.`oxfmt_css_1`:hover {
+  color: red;
+}
+.foo,
+.bar `oxfmt_css_2` {
+  color: blue;
+}
+& > :not(.`oxfmt_css_3`):not(`oxfmt_css_4`) {
+  display: flex;
+}
+#`oxfmt_css_5` {
+  color: red;
+}
+a[data-x=`oxfmt_css_6`] {
+  color: blue;
+}
+/* A placeholder immediately glued to selector content (no space) is a
+   compound-selector piece: commas + newlines to the next placeholder
+   must NOT split the run into a bare-placeholder statement + separate rule. */
+`oxfmt_css_7`:hover &,
+`oxfmt_css_8`:focus-within &,
+`oxfmt_css_9`:after {
+  color: red;
+}
+/* But space-separated placeholders (styled-components' `${sanitize} ${fonts}`
+   mixin idiom) stay standalone; the `html` on the next line is a separate rule. */
+`oxfmt_css_10` `oxfmt_css_11`
+html {
+  margin: 0;
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+a.`oxfmt_css_0`:focus,a.`oxfmt_css_1`:hover {
+  color: red;
+}
+.foo,
+.bar `oxfmt_css_2` {
+  color: blue;
+}
+& > :not(.`oxfmt_css_3`):not(`oxfmt_css_4`) {
+  display: flex;
+}
+#`oxfmt_css_5` {
+  color: red;
+}
+a[data-x=`oxfmt_css_6`] {
+  color: blue;
+}
+/* A placeholder immediately glued to selector content (no space) is a
+   compound-selector piece: commas + newlines to the next placeholder
+   must NOT split the run into a bare-placeholder statement + separate rule. */
+`oxfmt_css_7`:hover &,
+`oxfmt_css_8`:focus-within &,
+`oxfmt_css_9`:after {
+  color: red;
+}
+/* But space-separated placeholders (styled-components' `${sanitize} ${fonts}`
+   mixin idiom) stay standalone; the `html` on the next line is a separate rule. */
+`oxfmt_css_10` `oxfmt_css_11`
+html {
+  margin: 0;
+}
+
+===================== End =====================

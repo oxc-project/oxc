@@ -32,7 +32,7 @@ fn test_with_global_variables(
 ) {
     let allocator = Allocator::default();
     let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let global_reference_checker = GlobalReferenceChecker { global_variable_names };
@@ -235,6 +235,13 @@ fn logical_tests() {
 }
 
 #[test]
+fn string_method_call_tests() {
+    test("''.replace(a, b)", ValueType::String);
+    test("''.indexOf(a)", ValueType::Number);
+    test("''.startsWith(a)", ValueType::Boolean);
+}
+
+#[test]
 fn undetermined_tests() {
     test("foo++", ValueType::Undetermined); // can be number or bigint
     test("foo--", ValueType::Undetermined); // can be number or bigint
@@ -245,6 +252,7 @@ fn undetermined_tests() {
 
     test("this", ValueType::Undetermined);
     test("foo()", ValueType::Undetermined);
+    test("''.at(0)", ValueType::Undetermined);
     test("''.foo", ValueType::Undetermined);
     test("foo.bar", ValueType::Undetermined);
     test("new foo()", ValueType::Undetermined);

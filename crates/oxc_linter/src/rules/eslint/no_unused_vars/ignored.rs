@@ -1,9 +1,11 @@
 use lazy_regex::Regex;
+
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, BindingPattern, ClassElement, ObjectAssignmentTarget,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, ArrayPatternElement, AssignmentTarget,
+        AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern, ClassElement,
+        ObjectAssignmentTarget,
     },
 };
 
@@ -150,7 +152,7 @@ impl NoUnusedVars {
             | AstKind::TSImportEqualsDeclaration(_)
             | AstKind::TSInterfaceDeclaration(_)
             | AstKind::TSMappedType(_)
-            | AstKind::TSModuleDeclaration(_)
+            | AstKind::TSNamespaceDeclaration(_)
             | AstKind::TSTypeAliasDeclaration(_)
             | AstKind::TSTypeParameter(_) => self.is_ignored_var(declared_binding),
             AstKind::Function(func) => {
@@ -283,27 +285,25 @@ impl NoUnusedVars {
                 })
             }
             BindingPattern::ArrayPattern(arr) => {
-                for el in arr.elements.iter().flatten() {
+                for el in arr.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern) {
                     let status = self.search_binding_pattern(target, el);
-                    match el.get_binding_identifier() {
+                    match el {
                         // el is a simple pattern for the symbol we're looking
                         // for. Check if it is ignored.
-                        Some(id) if target == id => {
+                        BindingPattern::BindingIdentifier(id) if target == id.as_ref() => {
                             return status.ignore(self.is_ignored_array_destructured(&id.name));
                         }
-                        // el is a destructuring pattern containing the target
-                        // symbol; our search is done, propegate it upwards
-                        None if status.is_found() => {
-                            debug_assert!(el.is_destructuring_pattern());
-                            return status;
-                        }
-                        // el is a simple pattern for a different symbol, or is
-                        // a destructuring pattern that doesn't contain the target. Keep looking
-                        Some(_) | None => {}
+                        // el is a defaulted or destructuring pattern containing
+                        // the target symbol; our search is done, propagate it upwards
+                        _ if status.is_found() => return status,
+                        // el is a pattern that doesn't contain the target. Keep looking
+                        _ => {}
                     }
                 }
 
-                FoundStatus::NotFound
+                arr.rest.as_ref().map_or(FoundStatus::NotFound, |rest| {
+                    self.search_binding_pattern(target, &rest.argument)
+                })
             }
         }
     }
@@ -372,7 +372,11 @@ impl NoUnusedVars {
         arr: &ArrayAssignmentTarget<'a>,
     ) -> FoundStatus {
         // check each element in the array spread assignment
-        for el in arr.elements.iter().flatten() {
+        for el in arr
+            .elements
+            .iter()
+            .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+        {
             let status = self.search_assignment_maybe_default(target, el);
 
             // if we found the target symbol and it's not nested in some
@@ -421,7 +425,8 @@ impl NoUnusedVars {
     #[inline]
     pub(super) fn is_ignored_arg(&self, name: &str) -> Ignored {
         Ignored::new(
-            Self::is_none_or_match(self.args_ignore_pattern.as_ref(), name),
+            !(self.args.is_none() || name == "_" && self.args_ignore_pattern.is_default())
+                && Self::is_none_or_match(self.args_ignore_pattern.as_ref(), name),
             IgnoreReason::NamePattern,
         )
     }
@@ -451,7 +456,7 @@ impl NoUnusedVars {
         match re {
             IgnorePattern::None => false,
             IgnorePattern::Some(re) => re.is_match(haystack),
-            IgnorePattern::Default => haystack.starts_with('_'),
+            IgnorePattern::Default | IgnorePattern::PrefixUnderscore => haystack.starts_with('_'),
         }
     }
 }
@@ -460,8 +465,7 @@ impl NoUnusedVars {
 mod test {
     use oxc_str::Str;
 
-    use super::super::NoUnusedVars;
-    use super::{IgnoreReason, Ignored};
+    use super::{super::NoUnusedVars, IgnoreReason, Ignored};
     use crate::rule::Rule as _;
 
     impl std::cmp::PartialEq for super::Ignored {

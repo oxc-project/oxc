@@ -1,11 +1,12 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::Value;
+
 use oxc_ast::{AstKind, ast::Expression};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
-use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::Value;
 
 use crate::{
     AstNode,
@@ -123,14 +124,14 @@ declare_oxc_lint!(
 
 impl Rule for NoUselessComputedKey {
     fn from_configuration(value: Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::ObjectProperty(property) if property.computed => {
+            AstKind::ObjectProperty(property) if property.key.is_computed() => {
                 if let Some(expr) =
-                    property.key.as_expression().map(Expression::get_inner_expression)
+                    property.key.as_expression().map(Expression::without_parentheses)
                 {
                     check_computed_class_member(
                         ctx,
@@ -143,9 +144,24 @@ impl Rule for NoUselessComputedKey {
                     );
                 }
             }
-            AstKind::BindingProperty(binding_prop) if binding_prop.computed => {
+            AstKind::ObjectMethodProperty(property) if property.key.is_computed() => {
                 if let Some(expr) =
-                    binding_prop.key.as_expression().map(Expression::get_inner_expression)
+                    property.key.as_expression().map(Expression::without_parentheses)
+                {
+                    check_computed_class_member(
+                        ctx,
+                        property.key.span(),
+                        property.span,
+                        expr,
+                        false,
+                        &[],
+                        &["__proto__"],
+                    );
+                }
+            }
+            AstKind::BindingProperty(binding_prop) if binding_prop.key.is_computed() => {
+                if let Some(expr) =
+                    binding_prop.key.as_expression().map(Expression::without_parentheses)
                 {
                     check_computed_class_member(
                         ctx,
@@ -159,10 +175,12 @@ impl Rule for NoUselessComputedKey {
                 }
             }
             AstKind::PropertyDefinition(prop_def)
-                if self.enforce_for_class_members && prop_def.computed =>
+                if self.enforce_for_class_members
+                    && prop_def.key.is_computed()
+                    && !prop_def.r#type.is_abstract() =>
             {
                 if let Some(expr) =
-                    prop_def.key.as_expression().map(Expression::get_inner_expression)
+                    prop_def.key.as_expression().map(Expression::without_parentheses)
                 {
                     check_computed_class_member(
                         ctx,
@@ -176,10 +194,12 @@ impl Rule for NoUselessComputedKey {
                 }
             }
             AstKind::MethodDefinition(method_def)
-                if self.enforce_for_class_members && method_def.computed =>
+                if self.enforce_for_class_members
+                    && method_def.key.is_computed()
+                    && !method_def.r#type.is_abstract() =>
             {
                 if let Some(expr) =
-                    method_def.key.as_expression().map(Expression::get_inner_expression)
+                    method_def.key.as_expression().map(Expression::without_parentheses)
                 {
                     check_computed_class_member(
                         ctx,
@@ -210,9 +230,9 @@ fn check_computed_class_member(
         Expression::StringLiteral(lit) => {
             let key_name = lit.value.as_str();
             let allowed = if is_static {
-                allow_static.contains(&key_name)
+                key_name.is_some_and(|key_name| allow_static.contains(&key_name))
             } else {
-                allow_non_static.contains(&key_name)
+                key_name.is_some_and(|key_name| allow_non_static.contains(&key_name))
             };
             if !allowed {
                 report_useless_computed_key(
@@ -335,6 +355,10 @@ fn test() {
             Some(serde_json::json!([{ "enforceForClassMembers": true }])),
         ),
         ("({ [99999999999999999n]: 0 })", None), // { "ecmaVersion": 2020 }
+        ("({ ['myKey' as CustomType]: 2 })", None),
+        ("abstract class Task { abstract ['run'](): void; }", None),
+        ("abstract class Task { abstract get ['x'](): number; }", None),
+        ("abstract class Task { abstract ['x']: number; }", None),
     ];
 
     let fail = vec![

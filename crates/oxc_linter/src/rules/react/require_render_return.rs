@@ -9,7 +9,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    context::{ContextHost, LintContext},
+    context::LintContext,
     rule::Rule,
     utils::{is_es5_component, is_es6_component},
 };
@@ -70,14 +70,17 @@ declare_oxc_lint!(
     RequireRenderReturn,
     react,
     nursery,
+    recommended,
     version = "0.2.0",
-    short_description = "Require render methods in ES5 and ES2015 React components to return a value.",
+    short_description =
+        "Require render methods in ES5 and ES2015 React components to return a value.",
 );
 
 impl Rule for RequireRenderReturn {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::ArrowFunctionExpression(_) | AstKind::Function(_) => {}
+            AstKind::ArrowFunctionExpression(_) => {}
+            AstKind::Function(function) if function.body.is_some() => {}
             _ => return,
         }
 
@@ -100,13 +103,12 @@ impl Rule for RequireRenderReturn {
                 AstKind::ObjectProperty(property) => {
                     ctx.diagnostic(require_render_return_diagnostic(property.key.span()));
                 }
+                AstKind::ObjectMethodProperty(property) => {
+                    ctx.diagnostic(require_render_return_diagnostic(property.key.span()));
+                }
                 _ => {}
             }
         }
-    }
-
-    fn should_run(&self, ctx: &ContextHost) -> bool {
-        ctx.source_type().is_jsx()
     }
 }
 
@@ -139,7 +141,7 @@ fn contains_return_statement(node: &AstNode, ctx: &LintContext) -> bool {
         &mut |basic_block_id, _state_going_into_this_rule| {
             // If its an arrow function with an expression, marked as founded and stop walking.
             if let AstKind::ArrowFunctionExpression(arrow_expr) = node.kind()
-                && arrow_expr.expression
+                && arrow_expr.is_expression()
             {
                 return (FoundReturn::Yes, STOP_WALKING_ON_THIS_PATH);
             }
@@ -190,6 +192,11 @@ fn is_render_fn(node: &AstNode) -> bool {
         {
             return true;
         }
+        AstKind::ObjectMethodProperty(property)
+            if property.key.is_specific_static_name(RENDER_METHOD_NAME) =>
+        {
+            return true;
+        }
         _ => {}
     }
     false
@@ -220,31 +227,7 @@ fn is_in_es6_component<'a, 'b>(node: &'b AstNode<'a>, ctx: &'b LintContext<'a>) 
 fn test() {
     use crate::tester::Tester;
 
-    // let too_many_if_else = (1..10)
-    //     .map(|i| {
-    //         "
-    //         if (a > i) {
-    //             foo1()
-    //         } else {
-    //             foo2()
-    //         }
-    //     "
-    //     })
-    //     .collect::<String>();
-
-    // let too_many_if_else_case = format!(
-    //     "
-    //     class Hello extends React.Component {{
-    //         render() {{
-    //             {too_many_if_else}
-    //             return 'div'
-    //         }}
-    //     }}
-    //     ",
-    // );
-
     let pass = vec![
-        // &too_many_if_else_case,
         r"
                     class Hello extends React.Component {
                       render() {
@@ -383,5 +366,52 @@ fn test() {
     ];
 
     Tester::new(RequireRenderReturn::NAME, RequireRenderReturn::PLUGIN, pass, fail)
+        .test_and_snapshot();
+}
+
+/// Regression test for <https://github.com/oxc-project/oxc/issues/29697>.
+/// The rule must also run on non-JSX source types, e.g. `.ts` files.
+/// JSX syntax is not used because it is a parse error in plain TypeScript.
+#[test]
+fn test_non_jsx_source_type() {
+    use crate::tester::Tester;
+
+    let pass = vec![
+        r"
+                    class Hello extends React.Component {
+                      render() {
+                        return 'Hello';
+                      }
+                    }
+                  ",
+        r"
+                    class Hello {
+                      render() {}
+                    }
+                  ",
+        "declare class Hello extends React.Component { render(): string; }",
+        "abstract class Hello extends React.Component { abstract render(): string; }",
+        "class Hello extends React.Component { render(): string; render() { return 'Hello'; } }",
+    ];
+
+    let fail = vec![
+        r"
+                    class Hello extends React.Component {
+                      render() {}
+                    }
+                  ",
+        r"
+                    import { Component } from 'react';
+                    export class Example extends Component {
+                      render() {
+                        console.log('render');
+                      }
+                    }
+                  ",
+    ];
+
+    Tester::new(RequireRenderReturn::NAME, RequireRenderReturn::PLUGIN, pass, fail)
+        .change_rule_path_extension("ts")
+        .with_snapshot_suffix("ts")
         .test_and_snapshot();
 }

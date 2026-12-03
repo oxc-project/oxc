@@ -93,7 +93,7 @@
 //! Now, in the prepare phase, generators can perform any modifications to the `Schema` that require
 //! access to more than 1 [`TypeDef`] at the same time. They do this by implementing the
 //! [`Generator::prepare`] or [`Derive::prepare`] method.
-//! A good example of this is the [`AssertLayouts`] generator.
+//! A good example of this is [`AssertLayoutsGenerator`].
 //!
 //! At the end of this phase, the [`Schema`] is locked as read-only.
 //!
@@ -179,7 +179,7 @@
 //! [`FieldDef`]: schema::FieldDef
 //! [`VariantDef`]: schema::VariantDef
 //! [`MetaType`]: schema::MetaType
-//! [`AssertLayouts`]: generators::AssertLayouts
+//! [`AssertLayoutsGenerator`]: generators::AssertLayoutsGenerator
 //! [`TokenStream`]: proc_macro2::TokenStream
 //! [`AttrLocation`]: parse::attr::AttrLocation
 //! [`AttrPart`]: parse::attr::AttrPart
@@ -231,6 +231,9 @@ const TRAVERSE_CRATE_PATH: &str = "crates/oxc_traverse";
 /// Path to `oxc_minifier` crate
 const MINIFIER_CRATE_PATH: &str = "crates/oxc_minifier";
 
+/// Path to `oxc_coverage` crate
+const COVERAGE_CRATE_PATH: &str = "tasks/coverage";
+
 /// Path to write TS type definitions to
 const TYPESCRIPT_DEFINITIONS_PATH: &str = "npm/oxc-types/types.d.ts";
 
@@ -248,8 +251,10 @@ const DERIVES: &[&(dyn Derive + Sync)] = &[
     &derives::DeriveCloneIn,
     &derives::DeriveDummy,
     &derives::DeriveTakeIn,
+    &derives::DeriveReplaceWith,
     &derives::DeriveGetAddress,
     &derives::DeriveUnstableAddress,
+    &derives::DeriveGetNodeId,
     &derives::DeriveGetSpan,
     &derives::DeriveGetSpanMut,
     &derives::DeriveContentEq,
@@ -258,13 +263,16 @@ const DERIVES: &[&(dyn Derive + Sync)] = &[
 
 /// Code generators
 const GENERATORS: &[&(dyn Generator + Sync)] = &[
-    &generators::AssertLayouts,
+    &generators::AssertLayoutsGenerator,
     &generators::AstKindGenerator,
     &generators::AstBuilderGenerator,
     &generators::GetIdGenerator,
+    &generators::InheritVariantsGenerator,
     &generators::VisitGenerator,
+    &generators::VisitJsGenerator,
     &generators::ScopesCollectorGenerator,
     &generators::Utf8ToUtf16ConverterGenerator,
+    &generators::FullEqGenerator,
     #[cfg(feature = "generate-js")]
     &generators::ESTreeVisitGenerator,
     #[cfg(feature = "generate-js")]

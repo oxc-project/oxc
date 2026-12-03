@@ -20,6 +20,7 @@ src:
   - 'crates/oxc_allocator/src/**/*.rs'
   - 'crates/oxc_ast/src/**/*.rs'
   - 'crates/oxc_ast_macros/src/generated/derived_traits.rs'
+  - 'crates/oxc_ast_macros/src/generated/enums.rs'
   - 'crates/oxc_ast_macros/src/generated/structs.rs'
   - 'crates/oxc_ast_macros/src/lib.rs'
   - 'crates/oxc_ast_visit/src/**/*.rs'
@@ -67,3 +68,4 @@ src:
   - 'oxfmtrc.jsonc'
   - 'package.json'
   - 'tasks/ast_tools/src/**'
+  - 'tasks/coverage/src/generated/derive_full_eq.rs'

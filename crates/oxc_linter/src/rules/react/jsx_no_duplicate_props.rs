@@ -1,3 +1,5 @@
+use rustc_hash::FxHashMap;
+
 use oxc_ast::{
     AstKind,
     ast::{JSXAttributeItem, JSXAttributeName},
@@ -6,7 +8,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::Str;
-use rustc_hash::FxHashMap;
 
 use crate::{
     AstNode,
@@ -57,6 +58,7 @@ declare_oxc_lint!(
     JsxNoDuplicateProps,
     react,
     correctness,
+    recommended,
     version = "0.0.14",
     short_description = "This rule prevents duplicate props in JSX elements.",
 );

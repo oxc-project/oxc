@@ -45,31 +45,35 @@
 
 mod metadata;
 
-use std::borrow::Cow;
 use std::mem;
 
 use oxc_allocator::{
-    Address, Box as ArenaBox, CloneIn, GetAddress, TakeIn, UnstableAddress, Vec as ArenaVec,
+    Address, ArenaVec, CloneIn, GetAddress, GetAllocator, ReplaceWith, TakeIn, UnstableAddress,
 };
-use oxc_ast::{NONE, ast::*};
-use oxc_ast_visit::{Visit, VisitMut};
+use oxc_ast::ast::*;
+use oxc_ast_visit::{VisitJs, VisitMut};
 use oxc_data_structures::stack::NonEmptyStack;
-use oxc_semantic::{ScopeFlags, ScopeId, SymbolFlags};
+use oxc_semantic::{ScopeFlags, SymbolFlags, SymbolId};
 use oxc_span::SPAN;
 use oxc_syntax::operator::AssignmentOperator;
-use oxc_traverse::{Ancestor, BoundIdentifier, Traverse, ast_operations::get_var_name_from_node};
+use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 use rustc_hash::FxHashMap;
 
 use crate::{
     Helper,
-    common::{
-        duplicate::duplicate_expression, helper_loader::helper_call_expr,
-        var_declarations::VarDeclarationsStore,
-    },
+    common::{helper_loader::helper_call_expr, var_declarations::VarDeclarationsStore},
     context::TraverseCtx,
     decorator::DecoratorOptions,
     state::TransformState,
-    utils::ast_builder::{create_assignment, create_class_method, create_prototype_member},
+    utils::{
+        ast_builder::{
+            create_assignment, create_export_default_class_reference,
+            create_export_named_class_reference, create_prototype_member,
+        },
+        decorated_class::{
+            class_body_has_auto_accessors, legacy_decorators_reassign_class_binding,
+        },
+    },
 };
 use metadata::LegacyDecoratorMetadata;
 
@@ -89,6 +93,10 @@ struct ClassDecorations<'a> {
     /// Decoration statements accumulated for the current class.
     /// These will be applied when the class processing is complete.
     decoration_stmts: Vec<Statement<'a>>,
+    /// Decoration statements of static members, kept apart from `decoration_stmts`
+    /// because TypeScript applies every instance member decorator first, then
+    /// every static member decorator. See [`ClassDecorations::append_static_decorations`].
+    static_decoration_stmts: Vec<Statement<'a>>,
     /// Binding for the current class being processed.
     /// Generated on-demand when the first decorator needs it.
     class_binding: Option<BoundIdentifier<'a>>,
@@ -101,6 +109,12 @@ impl ClassDecorations<'_> {
     fn with_should_transform(mut self, should_transform: bool) -> Self {
         self.should_transform = should_transform;
         self
+    }
+
+    /// Move the static member decorations after the instance member ones,
+    /// the order TypeScript applies them in.
+    fn append_static_decorations(&mut self) {
+        self.decoration_stmts.append(&mut self.static_decoration_stmts);
     }
 }
 
@@ -150,9 +164,13 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
     }
 
     #[inline]
-    fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
+    fn enter_statements(
+        &mut self,
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if self.emit_decorator_metadata {
-            self.metadata.enter_statement(stmt, ctx);
+            self.metadata.enter_statements(stmts, ctx);
         }
     }
 
@@ -163,10 +181,16 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
         // transform the newly created private backing fields.
         Self::lower_accessor_properties(class, ctx);
 
-        self.class_decorations_stack.push(
-            ClassDecorations::default()
-                .with_should_transform(!(class.is_expression() || class.declare)),
-        );
+        let should_transform = !(class.is_expression() || class.declare);
+        // Class-properties must see the same binding that decorators will use after the class.
+        if class.id.is_none() && legacy_decorators_reassign_class_binding(class) {
+            let outer_scope_id = ctx.scoping().scope_parent_id(class.scope_id()).unwrap();
+            let binding = ctx.generate_uid("default", outer_scope_id, SymbolFlags::Class);
+            class.id = Some(binding.create_binding_identifier(ctx));
+        }
+
+        self.class_decorations_stack
+            .push(ClassDecorations::default().with_should_transform(should_transform));
 
         if self.emit_decorator_metadata {
             self.metadata.enter_class(class, ctx);
@@ -183,7 +207,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
     fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         match stmt {
             Statement::ClassDeclaration(_) => self.transform_class_statement(stmt, ctx),
-            Statement::ExportNamedDeclaration(_) => {
+            Statement::ExportDeclaration(_) => {
                 self.transform_export_named_class(stmt, ctx);
             }
             Statement::ExportDefaultDeclaration(_) => {
@@ -239,10 +263,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
 
         if let Some(decorations) = self.get_all_decorators_of_class_method(method, ctx) {
             // We emit `null` here to indicate to `_decorate` that it can invoke `Object.getOwnPropertyDescriptor` directly.
-            let descriptor = ctx.ast.expression_null_literal(SPAN);
+            let descriptor = Expression::new_null_literal(SPAN, ctx);
             self.handle_decorated_class_element(
                 method.r#static,
                 &mut method.key,
+                true,
                 descriptor,
                 decorations,
                 ctx,
@@ -264,10 +289,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
             Self::convert_decorators_to_array_expression(prop.decorators.drain(..), ctx);
 
         // We emit `void 0` here to indicate to `_decorate` that it can invoke `Object.defineProperty` directly.
-        let descriptor = ctx.ast.void_0(SPAN);
+        let descriptor = Expression::new_void_0(SPAN, ctx);
+        // The class doesn't evaluate the key of a `declare` field, which TypeScript removes. It has
+        // already replaced a key with side effects by a temp var, which it assigns in order with the
+        // other class keys, so an identifier or literal key is passed to `_decorate` as is.
+        let key_is_evaluated = !(prop.declare
+            && prop
+                .key
+                .as_expression()
+                .is_some_and(|key| matches!(key, Expression::Identifier(_)) || key.is_literal()));
         self.handle_decorated_class_element(
             prop.r#static,
             &mut prop.key,
+            key_is_evaluated,
             descriptor,
             decorations,
             ctx,
@@ -287,10 +321,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
         let decorations =
             Self::convert_decorators_to_array_expression(accessor.decorators.drain(..), ctx);
         // We emit `null` here to indicate to `_decorate` that it can invoke `Object.getOwnPropertyDescriptor` directly.
-        let descriptor = ctx.ast.expression_null_literal(SPAN);
+        let descriptor = Expression::new_null_literal(SPAN, ctx);
         self.handle_decorated_class_element(
             accessor.r#static,
             &mut accessor.key,
+            true,
             descriptor,
             decorations,
             ctx,
@@ -309,258 +344,25 @@ impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
 }
 
 impl<'a> LegacyDecorator<'a> {
-    /// Lower `accessor` properties to private backing fields + get/set pairs.
-    ///
-    /// `accessor prop: T = val` becomes:
-    /// ```js
-    /// #prop_accessor_storage = val;
-    /// get prop() { return this.#prop_accessor_storage; }
-    /// set prop(value) { this.#prop_accessor_storage = value; }
-    /// ```
     fn lower_accessor_properties(class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
-        if !class
-            .body
-            .body
-            .iter()
-            .any(|e| matches!(e, ClassElement::AccessorProperty(p) if !p.r#type.is_abstract()))
-        {
+        if class.declare || !class_body_has_auto_accessors(&class.body) {
             return;
         }
-
-        // For static accessors, use the class name instead of `this` to ensure
-        // correct behavior when accessed via subclasses.
-        // Named class: `C.#storage`, Anonymous class expression: `_a.#storage`
-        let has_static_accessor = class.body.body.iter().any(|e| {
-            matches!(e, ClassElement::AccessorProperty(p) if p.r#static && !p.r#type.is_abstract())
+        let has_static_accessor = class.body.body.iter().any(|element| {
+            matches!(element, ClassElement::AccessorProperty(prop) if prop.r#static && !prop.r#type.is_abstract())
         });
-        let static_class_binding = if has_static_accessor {
-            Some(if let Some(ident) = class.id.as_ref() {
-                BoundIdentifier::from_binding_ident(ident)
-            } else {
-                ctx.generate_uid_in_current_scope("class", SymbolFlags::Class)
-            })
-        } else {
-            None
-        };
-
-        let class_scope_id = class.scope_id();
-        let mut new_body = ctx.ast.vec_with_capacity(class.body.body.len() * 3);
-
-        for element in class.body.body.drain(..) {
-            let ClassElement::AccessorProperty(accessor) = element else {
-                new_body.push(element);
-                continue;
-            };
-            if accessor.r#type.is_abstract() {
-                new_body.push(ClassElement::AccessorProperty(accessor));
-                continue;
-            }
-
-            let mut accessor = accessor.unbox();
-            let is_static = accessor.r#static;
-            let computed = accessor.computed;
-
-            // Transfer decorators to the getter so legacy decorator transform can process them.
-            let decorators = std::mem::replace(&mut accessor.decorators, ctx.ast.vec());
-            // Transfer the type annotation to the getter's return type so that
-            // `emitDecoratorMetadata` can derive `design:type` from it. Without this,
-            // the lowered getter is untyped and `design:type` falls through to `Object`.
-            let type_annotation = accessor.type_annotation.take();
-
-            // For computed keys, duplicate the key expression so getter and setter
-            // each get their own reference:
-            //   `accessor [expr] = val` →
-            //   `get [_expr = expr]() { ... } set [expr](value) { ... }`
-            // Note: Legacy decorators do not support private identifiers,
-            // so we only handle static identifiers and computed keys.
-            let (storage_name, getter_key, setter_key) = if accessor.computed {
-                let key_expr = accessor.key.into_expression();
-                let (assignment, reference) = duplicate_expression(key_expr, true, ctx);
-
-                // Use raw identifier name when possible to avoid collisions from
-                // `get_var_name_from_node` stripping leading underscores.
-                let key_name: Cow<'_, str> = match &reference {
-                    Expression::Identifier(ident) => Cow::Borrowed(ident.name.as_str()),
-                    _ => Cow::Owned(get_var_name_from_node(&reference)),
-                };
-                let getter_key = PropertyKey::from(assignment);
-                let setter_key = PropertyKey::from(reference);
-                let storage_name =
-                    ctx.ast.str_from_strs_array(["_", &key_name, "_computed_accessor_storage"]);
-                (storage_name, getter_key, setter_key)
-            } else {
-                // Use `name()` to get the raw property name, avoiding `get_var_name_from_node`
-                // which strips leading underscores (e.g. `prop` and `_prop` both become "prop").
-                let key_name = accessor
-                    .key
-                    .name()
-                    .unwrap_or_else(|| Cow::Owned(get_var_name_from_node(&accessor.key)));
-                let storage_name =
-                    ctx.ast.str_from_strs_array(["_", &key_name, "_accessor_storage"]);
-                let getter_key = accessor.key.clone_in(ctx.ast.allocator);
-                let setter_key = accessor.key.clone_in(ctx.ast.allocator);
-                (storage_name, getter_key, setter_key)
-            };
-
-            // For static accessors, use class name reference; for instance accessors, use `this`.
-            let object_binding = if is_static { static_class_binding.as_ref() } else { None };
-
-            // 1. Private backing field: `#<name>_accessor_storage = <value>`
-            new_body.push(ctx.ast.class_element_property_definition(
-                SPAN,
-                PropertyDefinitionType::PropertyDefinition,
-                ctx.ast.vec(),
-                ctx.ast.property_key_private_identifier(SPAN, storage_name),
-                NONE,
-                accessor.value.take(),
-                false,
-                is_static,
-                false,
-                false,
-                false,
-                false,
-                false,
-                None,
-            ));
-
-            // 2. Getter: `get <name>() { return <object>.#<name>_accessor_storage; }`
-            new_body.push(Self::create_accessor_method(
-                decorators,
-                getter_key,
-                MethodDefinitionKind::Get,
-                computed,
-                is_static,
-                storage_name,
-                object_binding,
-                class_scope_id,
-                type_annotation,
-                ctx,
-            ));
-
-            // 3. Setter: `set <name>(value) { <object>.#<name>_accessor_storage = value; }`
-            new_body.push(Self::create_accessor_method(
-                ctx.ast.vec(),
-                setter_key,
-                MethodDefinitionKind::Set,
-                computed,
-                is_static,
-                storage_name,
-                object_binding,
-                class_scope_id,
-                None,
-                ctx,
-            ));
-        }
-
-        // For anonymous class expressions with static accessors, assign the class
-        // to the generated binding: `var _class; const c = _class = class { ... }`
-        if let Some(binding) = &static_class_binding
-            && class.id.is_none()
-        {
+        if has_static_accessor && class.id.is_none() {
+            let binding = ctx.generate_uid("class", class.scope_id(), SymbolFlags::Class);
             class.id = Some(binding.create_binding_identifier(ctx));
         }
-
-        class.body.body = new_body;
-    }
-
-    /// Create a getter or setter method that accesses a private backing field.
-    ///
-    /// Instance: `get <key>() { return this.#<storage_name>; }`
-    /// Static:   `get <key>() { return ClassName.#<storage_name>; }`
-    fn create_accessor_method(
-        decorators: ArenaVec<'a, Decorator<'a>>,
-        key: PropertyKey<'a>,
-        kind: MethodDefinitionKind,
-        computed: bool,
-        is_static: bool,
-        storage_name: Str<'a>,
-        object_binding: Option<&BoundIdentifier<'a>>,
-        class_scope_id: ScopeId,
-        return_type: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> ClassElement<'a> {
-        let is_getter = kind == MethodDefinitionKind::Get;
-        let scope_flags = ScopeFlags::Function
-            | ScopeFlags::StrictMode
-            | if is_getter { ScopeFlags::GetAccessor } else { ScopeFlags::SetAccessor };
-        let scope_id = ctx.create_child_scope(class_scope_id, scope_flags);
-
-        // For static accessors use class name, for instance accessors use `this`.
-        let create_object = |ctx: &mut TraverseCtx<'a>| -> Expression<'a> {
-            if let Some(binding) = object_binding {
-                binding.create_read_expression(ctx)
-            } else {
-                ctx.ast.expression_this(SPAN)
-            }
-        };
-
-        let (params, body_stmt) = if is_getter {
-            let params = ctx.ast.alloc_formal_parameters(
-                SPAN,
-                FormalParameterKind::FormalParameter,
-                ctx.ast.vec(),
-                NONE,
-            );
-            let field_expr = Expression::from(ctx.ast.member_expression_private_field_expression(
-                SPAN,
-                create_object(ctx),
-                ctx.ast.private_identifier(SPAN, storage_name),
-                false,
-            ));
-            let stmt = ctx.ast.statement_return(SPAN, Some(field_expr));
-            (params, stmt)
-        } else {
-            let value_binding = ctx.generate_binding(
-                Str::from("value").into(),
-                scope_id,
-                SymbolFlags::FunctionScopedVariable,
-            );
-            let param = ctx.ast.formal_parameter(
-                SPAN,
-                ctx.ast.vec(),
-                value_binding.create_binding_pattern(ctx),
-                NONE,
-                NONE,
-                false,
-                None,
-                false,
-                false,
-            );
-            let params = ctx.ast.alloc_formal_parameters(
-                SPAN,
-                FormalParameterKind::FormalParameter,
-                ctx.ast.vec1(param),
-                NONE,
-            );
-            let assign = ctx.ast.expression_assignment(
-                SPAN,
-                AssignmentOperator::Assign,
-                AssignmentTarget::from(SimpleAssignmentTarget::from(
-                    ctx.ast.member_expression_private_field_expression(
-                        SPAN,
-                        create_object(ctx),
-                        ctx.ast.private_identifier(SPAN, storage_name),
-                        false,
-                    ),
-                )),
-                value_binding.create_read_expression(ctx),
-            );
-            let stmt = ctx.ast.statement_expression(SPAN, assign);
-            (params, stmt)
-        };
-
-        create_class_method(
-            decorators,
-            key,
-            kind,
-            params,
-            return_type,
-            ctx.ast.vec1(body_stmt),
-            computed,
-            is_static,
-            scope_id,
+        let binding = class.id.as_ref().map(BoundIdentifier::from_binding_ident);
+        super::accessor::lower_auto_accessors(
+            &mut class.body,
+            class.scope_id.get().unwrap(),
+            binding.as_ref(),
+            false,
             ctx,
-        )
+        );
     }
 
     /// Helper method to handle a decorated class element (method, property, or accessor).
@@ -569,6 +371,7 @@ impl<'a> LegacyDecorator<'a> {
         &mut self,
         is_static: bool,
         key: &mut PropertyKey<'a>,
+        key_is_evaluated: bool,
         descriptor: Expression<'a>,
         decorations: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
@@ -587,16 +390,23 @@ impl<'a> LegacyDecorator<'a> {
             if let Some(ident) = class.id() {
                 BoundIdentifier::from_binding_ident(ident)
             } else {
-                ctx.generate_uid_in_current_scope("default", SymbolFlags::Class)
+                let class_scope_id = class.scope_id().get().unwrap();
+                let outer_scope_id = ctx.scoping().scope_parent_id(class_scope_id).unwrap();
+                ctx.generate_uid("default", outer_scope_id, SymbolFlags::Class)
             }
         });
 
         let prefix = Self::get_class_member_prefix(class_binding, is_static, ctx);
-        let name = self.get_name_of_property_key(key, ctx);
+        let name = self.get_name_of_property_key(key, key_is_evaluated, ctx);
         let decorator_stmt = self.create_decorator(decorations, prefix, name, descriptor, ctx);
 
         // Push to current decoration stack
-        self.class_decorations_stack.last_mut().decoration_stmts.push(decorator_stmt);
+        let current_class = self.class_decorations_stack.last_mut();
+        if is_static {
+            current_class.static_decoration_stmts.push(decorator_stmt);
+        } else {
+            current_class.decoration_stmts.push(decorator_stmt);
+        }
     }
     /// Transforms a statement that is a class declaration
     ///
@@ -686,8 +496,7 @@ impl<'a> LegacyDecorator<'a> {
             Self::transform_class_decorated(class, &binding, alias_binding.as_ref(), ctx);
 
         // `export default Class`
-        let export_default_class_reference =
-            Self::create_export_default_class_reference(&binding, ctx);
+        let export_default_class_reference = create_export_default_class_reference(&binding, ctx);
         ctx.state.statement_injector.move_insertions(stmt, &new_stmt);
         ctx.state.statement_injector.insert_after(&new_stmt, export_default_class_reference);
         *stmt = new_stmt;
@@ -719,15 +528,15 @@ impl<'a> LegacyDecorator<'a> {
     ///
     /// export { Class };
     /// ```
-    // `#[inline]` so that compiler sees that `stmt` is a `Statement::ExportNamedDeclaration`.
+    // `#[inline]` so that compiler sees that `stmt` is a `Statement::ExportDeclaration`.
     #[inline]
     fn transform_export_named_class(
         &mut self,
         stmt: &mut Statement<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let Statement::ExportNamedDeclaration(export) = stmt else { unreachable!() };
-        let Some(Declaration::ClassDeclaration(class)) = &mut export.declaration else { return };
+        let Statement::ExportDeclaration(export) = stmt else { unreachable!() };
+        let Declaration::ClassDeclaration(class) = &mut export.declaration else { return };
 
         let Some(ClassDecoratedData { binding, alias_binding }) = self.class_decorated_data.take()
         else {
@@ -738,21 +547,19 @@ impl<'a> LegacyDecorator<'a> {
             Self::transform_class_decorated(class, &binding, alias_binding.as_ref(), ctx);
 
         // `export { Class }`
-        let export_class_reference = Self::create_export_named_class_reference(&binding, ctx);
+        let export_class_reference = create_export_named_class_reference(&binding, ctx);
         ctx.state.statement_injector.move_insertions(stmt, &new_stmt);
         ctx.state.statement_injector.insert_after(&new_stmt, export_class_reference);
         *stmt = new_stmt;
     }
 
     fn transform_class(&mut self, class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
-        let current_class_decorations = self.class_decorations_stack.pop();
+        let mut current_class_decorations = self.class_decorations_stack.pop();
+        current_class_decorations.append_static_decorations();
 
         // Legacy decorator does not allow in class expression.
         if current_class_decorations.should_transform {
-            let class_or_constructor_parameter_is_decorated =
-                Self::check_class_has_decorated(class);
-
-            if class_or_constructor_parameter_is_decorated {
+            if legacy_decorators_reassign_class_binding(class) {
                 self.transform_class_declaration_with_class_decorators(
                     class,
                     current_class_decorations,
@@ -879,32 +686,36 @@ impl<'a> LegacyDecorator<'a> {
         // TODO(improve-on-typescript): we can take the class id without keeping it as-is.
         // Now: `class C {}` -> `let C = class C {}`
         // After: `class C {}` -> `let C = class {}`
-        let class_binding = class.id.as_ref().map(|ident| {
-            let new_class_binding =
-                ctx.generate_binding(ident.name, class.scope_id(), SymbolFlags::Class);
+        // `enter_class` names anonymous classes that have class or constructor-parameter
+        // decorators, so the class always has an id here.
+        let class_binding = {
+            let ident =
+                class.id.as_ref().expect("decorated class should have been named in `enter_class`");
+            let binding_span = ident.span;
+            let new_class_binding = ctx.generate_spanned_binding(
+                ident.name,
+                binding_span,
+                class.scope_id(),
+                SymbolFlags::Class,
+            );
             let old_class_symbol_id = ident.symbol_id.replace(Some(new_class_binding.symbol_id));
             let old_class_symbol_id = old_class_symbol_id.expect("class always has a symbol id");
 
+            ctx.scoping_mut().set_symbol_span(old_class_symbol_id, binding_span);
             *ctx.scoping_mut().symbol_flags_mut(old_class_symbol_id) =
                 SymbolFlags::BlockScopedVariable;
             BoundIdentifier::new(ident.name, old_class_symbol_id)
-        });
-        let class_alias_binding = class_binding.as_ref().and_then(|id| {
-            ClassReferenceChanger::new(id.clone(), ctx).get_class_alias_if_needed(&mut class.body)
-        });
+        };
+        let class_alias_binding =
+            ClassReferenceChanger::get_class_alias_if_needed(&class_binding, &mut class.body, ctx);
 
         let ClassDecorations {
-            class_binding: class_binding_tmp,
+            class_binding: _,
             mut decoration_stmts,
+            static_decoration_stmts: _,
             class_has_private_in_expression_in_decorator,
             should_transform: _,
         } = current_class_decorations;
-
-        let class_binding = class_binding.unwrap_or_else(|| {
-            // `class_binding_tmp` maybe already generated a default class binding for unnamed classes, so use it.
-            class_binding_tmp
-                .unwrap_or_else(|| ctx.generate_uid_in_current_scope("default", SymbolFlags::Class))
-        });
 
         let constructor_decoration = self.transform_decorators_of_class_and_constructor(
             class,
@@ -913,71 +724,94 @@ impl<'a> LegacyDecorator<'a> {
             ctx,
         );
 
-        let class_alias_with_this_assignment = if ctx.state.is_class_properties_plugin_enabled {
-            None
-        } else {
-            // If we're emitting to ES2022 or later then we need to reassign the class alias before
-            // static initializers are evaluated.
-            // <https://github.com/microsoft/TypeScript/blob/b86ab7dbe0eb2f1c9a624486d72590d638495c97/src/compiler/transformers/legacyDecorators.ts#L345-L366>
-            class_alias_binding.as_ref().and_then(|class_alias_binding| {
-                let has_static_field_or_block = class.body.body.iter().any(|element| {
-                    matches!(element, ClassElement::StaticBlock(_))
-                        || matches!(element, ClassElement::PropertyDefinition(prop)
-                                if prop.r#static
-                        )
-                });
+        let class_alias_with_this_assignment =
+            if ctx.state.class_lowering_of(class.scope_id()).lowers_fields() {
+                None
+            } else {
+                // If we're emitting to ES2022 or later then we need to reassign the class alias before
+                // static initializers are evaluated.
+                // <https://github.com/microsoft/TypeScript/blob/b86ab7dbe0eb2f1c9a624486d72590d638495c97/src/compiler/transformers/legacyDecorators.ts#L345-L366>
+                class_alias_binding.as_ref().and_then(|class_alias_binding| {
+                    let has_static_field_or_block = class.body.body.iter().any(|element| {
+                        matches!(element, ClassElement::StaticBlock(_))
+                            || matches!(element, ClassElement::PropertyDefinition(prop)
+                                    if prop.r#static
+                            )
+                    });
 
-                if has_static_field_or_block {
-                    // `_Class = this`;
-                    let class_alias_with_this_assignment = ctx.ast.statement_expression(
-                        SPAN,
-                        create_assignment(
-                            class_alias_binding,
-                            ctx.ast.expression_this(SPAN),
+                    if has_static_field_or_block {
+                        // `_Class = this`;
+                        let class_alias_with_this_assignment = Statement::new_expression_statement(
                             SPAN,
+                            create_assignment(
+                                class_alias_binding,
+                                Expression::new_this_expression(SPAN, ctx),
+                                SPAN,
+                                ctx,
+                            ),
                             ctx,
-                        ),
-                    );
-                    let body = ctx.ast.vec1(class_alias_with_this_assignment);
-                    let scope_id = ctx.create_child_scope_of_current(ScopeFlags::ClassStaticBlock);
-                    let element =
-                        ctx.ast.class_element_static_block_with_scope_id(SPAN, body, scope_id);
-                    Some(element)
-                } else {
-                    None
-                }
-            })
-        };
-
-        if class_has_private_in_expression_in_decorator {
-            let decorations = mem::take(&mut decoration_stmts);
-            Self::insert_decorations_into_class_static_block(class, decorations, ctx);
-        } else {
-            let address = match ctx.parent() {
-                parent @ (Ancestor::ExportDefaultDeclarationDeclaration(_)
-                | Ancestor::ExportNamedDeclarationDeclaration(_)) => parent.address(),
-                // `Class` is always stored in a `Box`, so has a stable memory location
-                _ => class.unstable_address(),
+                        );
+                        let body = [class_alias_with_this_assignment];
+                        let scope_id = ctx.create_child_scope(
+                            class.scope_id(),
+                            ScopeFlags::StrictMode | ScopeFlags::ClassStaticBlock,
+                        );
+                        let element =
+                            ClassElement::new_static_block_with_scope_id(SPAN, body, scope_id, ctx);
+                        Some(element)
+                    } else {
+                        None
+                    }
+                })
             };
 
-            decoration_stmts.push(constructor_decoration);
-            self.decorations.entry(address).or_default().append(&mut decoration_stmts);
-            self.class_decorated_data = Some(ClassDecoratedData {
-                binding: class_binding,
-                // If the class alias has reassigned to `this` in the static block, then
-                // don't assign `class` to the class alias again.
-                //
-                // * class_alias_with_this_assignment is `None`:
-                //   `Class = _Class = class Class {}`
-                // * class_alias_with_this_assignment is `Some`:
-                //   `Class = class Class { static { _Class = this; } }`
-                alias_binding: if class_alias_with_this_assignment.is_none() {
-                    class_alias_binding
-                } else {
-                    None
-                },
-            });
+        // Member decorations that use a private-in expression must stay inside the class body
+        // to access the private name, so they move into a static block at the end of the class.
+        // The class decorator still applies after the class, like TypeScript does.
+        if class_has_private_in_expression_in_decorator {
+            let mut decorations = mem::take(&mut decoration_stmts);
+            // Inside the class body, the class name refers to the class's own binding
+            // rather than the outer one, which is still uninitialized when the static block runs.
+            // If class fields are lowered, the static block moves back out of the class, and
+            // class-properties replaces references to the outer binding with a temp var instead.
+            if !ctx.state.class_lowering_of(class.scope_id()).lowers_fields() {
+                let inner_class_binding = BoundIdentifier::from_binding_ident(
+                    class.id.as_ref().expect("decorated class always has an id here"),
+                );
+                ClassReferenceChanger::rebind(
+                    &mut decorations,
+                    class_binding.symbol_id,
+                    inner_class_binding,
+                    ctx,
+                );
+            }
+            Self::insert_decorations_into_class_static_block(class, decorations, ctx);
         }
+
+        let address = match ctx.parent() {
+            parent @ (Ancestor::ExportDefaultDeclarationDeclaration(_)
+            | Ancestor::ExportDeclarationDeclaration(_)) => parent.address(),
+            // `Class` is always stored in a `Box`, so has a stable memory location
+            _ => class.unstable_address(),
+        };
+
+        decoration_stmts.push(constructor_decoration);
+        self.decorations.entry(address).or_default().append(&mut decoration_stmts);
+        self.class_decorated_data = Some(ClassDecoratedData {
+            binding: class_binding,
+            // If the class alias has reassigned to `this` in the static block, then
+            // don't assign `class` to the class alias again.
+            //
+            // * class_alias_with_this_assignment is `None`:
+            //   `Class = _Class = class Class {}`
+            // * class_alias_with_this_assignment is `Some`:
+            //   `Class = class Class { static { _Class = this; } }`
+            alias_binding: if class_alias_with_this_assignment.is_none() {
+                class_alias_binding
+            } else {
+                None
+            },
+        });
 
         if let Some(class_alias_with_this_assignment) = class_alias_with_this_assignment {
             class.body.body.insert(0, class_alias_with_this_assignment);
@@ -995,25 +829,27 @@ impl<'a> LegacyDecorator<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
         let span = class.span;
+        let binding_span = ctx.scoping().symbol_span(binding.symbol_id);
         class.r#type = ClassType::ClassExpression;
         let initializer = Self::get_class_initializer(
             Expression::ClassExpression(class.take_in_box(ctx)),
             alias_binding,
             ctx,
         );
-        let declarator = ctx.ast.variable_declarator(
+        let declarator = VariableDeclarator::new(
             SPAN,
-            VariableDeclarationKind::Let,
-            binding.create_binding_pattern(ctx),
-            NONE,
+            binding.create_spanned_binding_pattern(binding_span, ctx),
+            None,
             Some(initializer),
             false,
+            ctx,
         );
-        let var_declaration = ctx.ast.declaration_variable(
+        let var_declaration = Declaration::new_variable_declaration(
             span,
             VariableDeclarationKind::Let,
-            ctx.ast.vec1(declarator),
+            [declarator],
             false,
+            ctx,
         );
         Statement::from(var_declaration)
     }
@@ -1028,6 +864,7 @@ impl<'a> LegacyDecorator<'a> {
         let ClassDecorations {
             class_binding,
             mut decoration_stmts,
+            static_decoration_stmts: _,
             class_has_private_in_expression_in_decorator,
             should_transform: _,
         } = current_class_decorations;
@@ -1049,7 +886,7 @@ impl<'a> LegacyDecorator<'a> {
         } else {
             let stmt_address = match ctx.parent() {
                 parent @ (Ancestor::ExportDefaultDeclarationDeclaration(_)
-                | Ancestor::ExportNamedDeclarationDeclaration(_)) => parent.address(),
+                | Ancestor::ExportDeclarationDeclaration(_)) => parent.address(),
                 // `Class` is always stored in a `Box`, so has a stable memory location
                 _ => class.unstable_address(),
             };
@@ -1106,16 +943,19 @@ impl<'a> LegacyDecorator<'a> {
         };
 
         // `Class = _decorate(decorations, Class)`
-        let arguments = ctx.ast.vec_from_array([
-            Argument::from(decorations),
-            Argument::from(class_binding.create_read_expression(ctx)),
-        ]);
+        let arguments = ArenaVec::from_array_in(
+            [
+                Argument::from(decorations),
+                Argument::from(class_binding.create_read_expression(ctx)),
+            ],
+            ctx,
+        );
         let helper = helper_call_expr(Helper::Decorate, arguments, ctx);
         let operator = AssignmentOperator::Assign;
         let left = class_binding.create_write_target(ctx);
         let right = Self::get_class_initializer(helper, class_alias_binding, ctx);
-        let assignment = ctx.ast.expression_assignment(SPAN, operator, left, right);
-        ctx.ast.statement_expression(SPAN, assignment)
+        let assignment = Expression::new_assignment_expression(SPAN, operator, left, right, ctx);
+        Statement::new_expression_statement(SPAN, assignment, ctx)
     }
 
     /// Insert all decorations into a static block of a class because there is a
@@ -1148,8 +988,10 @@ impl<'a> LegacyDecorator<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let scope_id = ctx.create_child_scope(class.scope_id(), ScopeFlags::ClassStaticBlock);
-        let decorations = ctx.ast.vec_from_iter(decorations);
-        let element = ctx.ast.class_element_static_block_with_scope_id(SPAN, decorations, scope_id);
+        ctx.move_scopes_of_statements(&decorations, scope_id);
+        let decorations = ArenaVec::from_iter_in(decorations, ctx);
+        let element =
+            ClassElement::new_static_block_with_scope_id(SPAN, decorations, scope_id, ctx);
         class.body.body.push(element);
     }
 
@@ -1167,15 +1009,11 @@ impl<'a> LegacyDecorator<'a> {
             }
             decorations.extend(param.decorators.drain(..).map(|decorator| {
                 // (index, decorator)
-                let index = ctx.ast.expression_numeric_literal(
-                    SPAN,
-                    index as f64,
-                    None,
-                    NumberBase::Decimal,
+                let index = Expression::new_numeric_literal(SPAN, index as f64, None, ctx);
+                let arguments = ArenaVec::from_array_in(
+                    [Argument::from(index), Argument::from(decorator.expression)],
+                    ctx,
                 );
-                let arguments = ctx
-                    .ast
-                    .vec_from_array([Argument::from(index), Argument::from(decorator.expression)]);
                 // _decorateParam(index, decorator)
                 ArrayExpressionElement::from(helper_call_expr(
                     Helper::DecorateParam,
@@ -1190,6 +1028,8 @@ impl<'a> LegacyDecorator<'a> {
     /// all transformed fields are injected before the class decorator statements.
     pub fn exit_class_at_end(&mut self, _class: &mut Class<'a>, ctx: &mut TraverseCtx<'a>) {
         for (address, stmts) in mem::take(&mut self.decorations) {
+            // The statements are inserted next to the class, in the current scope.
+            ctx.move_scopes_of_statements(&stmts, ctx.current_scope_id());
             ctx.state.statement_injector.insert_many_after(&address, stmts);
         }
     }
@@ -1199,10 +1039,11 @@ impl<'a> LegacyDecorator<'a> {
         decorators_iter: impl Iterator<Item = Decorator<'a>>,
         ctx: &TraverseCtx<'a>,
     ) -> Expression<'a> {
-        let decorations = ctx.ast.vec_from_iter(
+        let decorations = ArenaVec::from_iter_in(
             decorators_iter.map(|decorator| ArrayExpressionElement::from(decorator.expression)),
+            ctx,
         );
-        ctx.ast.expression_array(SPAN, decorations)
+        Expression::new_array_expression(SPAN, decorations, ctx)
     }
 
     /// Get all decorators of a class method.
@@ -1248,7 +1089,7 @@ impl<'a> LegacyDecorator<'a> {
             return None;
         }
 
-        let mut decorations = ctx.ast.vec_with_capacity(method_decoration_count);
+        let mut decorations = ArenaVec::with_capacity_in(method_decoration_count, ctx);
 
         // Method decorators should always be injected before all other decorators
         decorations.extend(
@@ -1279,7 +1120,7 @@ impl<'a> LegacyDecorator<'a> {
             }
         }
 
-        Some(ctx.ast.expression_array(SPAN, decorations))
+        Some(Expression::new_array_expression(SPAN, decorations, ctx))
     }
 
     /// * class_alias_binding is `Some`: `Class = _Class = expr`
@@ -1291,29 +1132,10 @@ impl<'a> LegacyDecorator<'a> {
     ) -> Expression<'a> {
         if let Some(class_alias_binding) = class_alias_binding {
             let left = class_alias_binding.create_write_target(ctx);
-            ctx.ast.expression_assignment(SPAN, AssignmentOperator::Assign, left, expr)
+            Expression::new_assignment_expression(SPAN, AssignmentOperator::Assign, left, expr, ctx)
         } else {
             expr
         }
-    }
-
-    /// Check if a class or its constructor parameters have decorators.
-    fn check_class_has_decorated(class: &Class<'a>) -> bool {
-        if !class.decorators.is_empty() {
-            return true;
-        }
-
-        class.body.body.iter().any(|element| {
-            matches!(element,
-                ClassElement::MethodDefinition(method) if method.kind.is_constructor() &&
-                    Self::class_method_parameter_is_decorated(&method.value)
-            )
-        })
-    }
-
-    /// Check if a class method parameter is decorated.
-    fn class_method_parameter_is_decorated(func: &Function<'a>) -> bool {
-        func.params.items.iter().any(|param| !param.decorators.is_empty())
     }
 
     /// * is_static is `true`: `Class`
@@ -1331,6 +1153,10 @@ impl<'a> LegacyDecorator<'a> {
     ///
     /// * StaticIdentifier: `a = 0;` -> `a`
     /// * PrivateIdentifier: `#a = 0;` -> `""`
+    /// * Literal key:
+    ///    * StaticStringLiteral: `"a" = 0;` -> `"a"`
+    ///    * StaticNumericLiteral: `1 = 0;` -> `1`
+    ///    * StaticBigIntLiteral: `1n = 0;` -> `1n`
     /// * Computed property key:
     ///  * Copiable key:
     ///    * NumericLiteral: `[1] = 0;` -> `1`
@@ -1339,31 +1165,43 @@ impl<'a> LegacyDecorator<'a> {
     ///    * NullLiteral: `[null] = 0;` -> `null`
     ///  * Non-copiable key:
     ///    * `[a()] = 0;` mutates the key to `[_a = a()] = 0;` and returns `_a`
+    ///
+    /// When the class doesn't evaluate `key`, it's moved into the decoration instead:
+    /// `@dec declare [_x];` -> `_decorate([dec], C.prototype, _x, void 0)`.
     #[expect(clippy::unused_self)]
     fn get_name_of_property_key(
         &self,
         key: &mut PropertyKey<'a>,
+        key_is_evaluated: bool,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         match key {
             PropertyKey::StaticIdentifier(ident) => {
-                ctx.ast.expression_string_literal(SPAN, ident.name, None)
+                Expression::new_string_literal(SPAN, ident.name, None, ctx)
             }
             // Legacy decorators do not support private key
-            PropertyKey::PrivateIdentifier(_) => ctx.ast.expression_string_literal(SPAN, "", None),
-            // Copiable literals
-            PropertyKey::NumericLiteral(literal) => {
-                Expression::NumericLiteral(ctx.ast.alloc(literal.clone()))
+            PropertyKey::PrivateIdentifier(_) => {
+                Expression::new_string_literal(SPAN, "", None, ctx)
             }
-            PropertyKey::StringLiteral(literal) => {
-                Expression::StringLiteral(ctx.ast.alloc(literal.clone()))
+            // Copiable literals
+            PropertyKey::StaticNumericLiteral(literal) | PropertyKey::NumericLiteral(literal) => {
+                Expression::NumericLiteral(literal.clone_in(ctx.allocator()))
+            }
+            PropertyKey::StaticStringLiteral(literal) | PropertyKey::StringLiteral(literal) => {
+                Expression::StringLiteral(literal.clone_in(ctx.allocator()))
+            }
+            PropertyKey::StaticBigIntLiteral(literal) => {
+                Expression::BigIntLiteral(literal.clone_in(ctx.allocator()))
             }
             PropertyKey::TemplateLiteral(literal) if literal.expressions.is_empty() => {
-                let quasis = ctx.ast.vec_from_iter(literal.quasis.iter().cloned());
-                ctx.ast.expression_template_literal(SPAN, quasis, ctx.ast.vec())
+                let quasis = literal.quasis.clone_in(ctx.allocator());
+                Expression::new_template_literal(SPAN, quasis, [], ctx)
             }
-            PropertyKey::NullLiteral(_) => ctx.ast.expression_null_literal(SPAN),
-            _ => {
+            PropertyKey::NullLiteral(_) => Expression::new_null_literal(SPAN, ctx),
+            key @ match_expression!(PropertyKey) if !key_is_evaluated => {
+                key.to_expression_mut().take_in(ctx)
+            }
+            match_expression!(PropertyKey) => {
                 // ```ts
                 // Input:
                 // class Test {
@@ -1377,13 +1215,15 @@ impl<'a> LegacyDecorator<'a> {
                 //   static [_a = a()] = 0;
                 // ```
 
+                let key = key.to_expression_mut();
+
                 // Create a unique binding for the computed property key, and insert it outside of the class
                 let binding = VarDeclarationsStore::create_uid_var_based_on_node(key, ctx);
                 let operator = AssignmentOperator::Assign;
                 let left = binding.create_write_target(ctx);
-                let right = key.to_expression_mut().take_in(ctx);
-                let key_expr = ctx.ast.expression_assignment(SPAN, operator, left, right);
-                *key = PropertyKey::from(key_expr);
+                key.replace_with(|right| {
+                    Expression::new_assignment_expression(SPAN, operator, left, right, ctx)
+                });
                 binding.create_read_expression(ctx)
             }
         }
@@ -1399,43 +1239,17 @@ impl<'a> LegacyDecorator<'a> {
         descriptor: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
-        let arguments = ctx.ast.vec_from_array([
-            Argument::from(decorations),
-            Argument::from(prefix),
-            Argument::from(name),
-            Argument::from(descriptor),
-        ]);
-        let helper = helper_call_expr(Helper::Decorate, arguments, ctx);
-        ctx.ast.statement_expression(SPAN, helper)
-    }
-
-    /// `export default Class`
-    fn create_export_default_class_reference(
-        class_binding: &BoundIdentifier<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Statement<'a> {
-        let export_default_class_reference = ctx.ast.module_declaration_export_default_declaration(
-            SPAN,
-            ExportDefaultDeclarationKind::Identifier(
-                ctx.ast.alloc(class_binding.create_read_reference(ctx)),
-            ),
+        let arguments = ArenaVec::from_array_in(
+            [
+                Argument::from(decorations),
+                Argument::from(prefix),
+                Argument::from(name),
+                Argument::from(descriptor),
+            ],
+            ctx,
         );
-        Statement::from(export_default_class_reference)
-    }
-
-    /// `export { Class }`
-    fn create_export_named_class_reference(
-        class_binding: &BoundIdentifier<'a>,
-        ctx: &mut TraverseCtx<'a>,
-    ) -> Statement<'a> {
-        let kind = ImportOrExportKind::Value;
-        let local = ModuleExportName::IdentifierReference(class_binding.create_read_reference(ctx));
-        let exported = ctx.ast.module_export_name_identifier_name(SPAN, class_binding.name);
-        let specifiers = ctx.ast.vec1(ctx.ast.export_specifier(SPAN, local, exported, kind));
-        let export_class_reference = ctx
-            .ast
-            .module_declaration_export_named_declaration(SPAN, None, specifiers, None, kind, NONE);
-        Statement::from(export_class_reference)
+        let helper = helper_call_expr(Helper::Decorate, arguments, ctx);
+        Statement::new_expression_statement(SPAN, helper, ctx)
     }
 }
 
@@ -1445,7 +1259,7 @@ struct PrivateInExpressionDetector {
     has_private_in_expression: bool,
 }
 
-impl Visit<'_> for PrivateInExpressionDetector {
+impl VisitJs<'_> for PrivateInExpressionDetector {
     fn visit_private_in_expression(&mut self, _it: &PrivateInExpression<'_>) {
         self.has_private_in_expression = true;
     }
@@ -1469,53 +1283,61 @@ impl PrivateInExpressionDetector {
     }
 }
 
-/// Visitor to change references to the class to a local alias
+/// Visitor to change references to the class to another binding: the given one, or a local
+/// alias created for the first reference found.
 /// <https://github.com/microsoft/TypeScript/blob/8da951cbb629b648753454872df4e1754982aef1/src/compiler/transformers/legacyDecorators.ts#L770-L783>
 struct ClassReferenceChanger<'a, 'ctx> {
-    class_binding: BoundIdentifier<'a>,
-    // `Some` if there are references to the class inside the class body
-    class_alias_binding: Option<BoundIdentifier<'a>>,
+    class_symbol_id: SymbolId,
+    class_name: Ident<'a>,
+    /// The binding references are changed to. If `None`, an alias is created on first use.
+    target_binding: Option<BoundIdentifier<'a>>,
     ctx: &'ctx mut TraverseCtx<'a>,
 }
 
 impl<'a, 'ctx> ClassReferenceChanger<'a, 'ctx> {
-    fn new(class_binding: BoundIdentifier<'a>, ctx: &'ctx mut TraverseCtx<'a>) -> Self {
-        Self { class_binding, class_alias_binding: None, ctx }
+    /// Change references to the class in its body to a local alias, if there are any.
+    fn get_class_alias_if_needed(
+        class_binding: &BoundIdentifier<'a>,
+        body: &mut ClassBody<'a>,
+        ctx: &'ctx mut TraverseCtx<'a>,
+    ) -> Option<BoundIdentifier<'a>> {
+        let mut changer = Self {
+            class_symbol_id: class_binding.symbol_id,
+            class_name: class_binding.name,
+            target_binding: None,
+            ctx,
+        };
+        changer.visit_class_body(body);
+        changer.target_binding
     }
 
-    fn get_class_alias_if_needed(
-        mut self,
-        class: &mut ClassBody<'a>,
-    ) -> Option<BoundIdentifier<'a>> {
-        self.visit_class_body(class);
-        self.class_alias_binding
+    /// Change references to the class in decorations moved into the class body to `target`.
+    fn rebind(
+        stmts: &mut [Statement<'a>],
+        class_symbol_id: SymbolId,
+        target: BoundIdentifier<'a>,
+        ctx: &'ctx mut TraverseCtx<'a>,
+    ) {
+        let mut changer =
+            Self { class_symbol_id, class_name: target.name, target_binding: Some(target), ctx };
+        for stmt in stmts {
+            changer.visit_statement(stmt);
+        }
     }
 }
 
 impl<'a> VisitMut<'a> for ClassReferenceChanger<'a, '_> {
     #[inline]
     fn visit_identifier_reference(&mut self, ident: &mut IdentifierReference<'a>) {
-        if self.is_class_reference(ident) {
-            *ident = self.get_alias_ident_reference();
+        let symbol_id = self.ctx.scoping().get_reference(ident.reference_id()).symbol_id();
+        if symbol_id != Some(self.class_symbol_id) {
+            return;
         }
-    }
-}
 
-impl<'a> ClassReferenceChanger<'a, '_> {
-    // Check if the identifier reference is a reference to the class
-    fn is_class_reference(&self, ident: &IdentifierReference<'a>) -> bool {
-        self.ctx
-            .scoping()
-            .get_reference(ident.reference_id())
-            .symbol_id()
-            .is_some_and(|symbol_id| self.class_binding.symbol_id == symbol_id)
-    }
-
-    fn get_alias_ident_reference(&mut self) -> IdentifierReference<'a> {
-        let binding = self.class_alias_binding.get_or_insert_with(|| {
-            VarDeclarationsStore::create_uid_var(&self.class_binding.name, self.ctx)
+        // Rebind the reference, keeping its `ReferenceId` and flags
+        let target = self.target_binding.get_or_insert_with(|| {
+            VarDeclarationsStore::create_uid_var(&self.class_name, self.ctx)
         });
-
-        binding.create_read_reference(self.ctx)
+        self.ctx.rebind_identifier_reference(ident, target);
     }
 }

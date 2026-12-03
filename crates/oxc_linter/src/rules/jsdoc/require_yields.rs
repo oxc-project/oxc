@@ -1,12 +1,13 @@
 use std::ops::Deref;
 
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{JSDoc, JSDocTag};
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -100,6 +101,7 @@ declare_oxc_lint!(
     RequireYields,
     jsdoc,
     correctness,
+    recommended,
     config = RequireYieldsConfig,
     version = "0.3.2",
     short_description = "Requires that yields are documented with `@yields`.",
@@ -107,7 +109,7 @@ declare_oxc_lint!(
 
 impl Rule for RequireYields {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -137,14 +139,12 @@ impl Rule for RequireYields {
 
                 let settings = &ctx.settings().jsdoc;
                 // If JSDoc is found but safely ignored, skip
-                if jsdocs
+                if !jsdocs
                     .iter()
                     .filter(|jsdoc| !should_ignore_as_custom_skip(jsdoc))
                     .filter(|jsdoc| !should_ignore_as_avoid(jsdoc, settings, &self.exempted_by))
                     .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
-                    .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
-                    .count()
-                    == 0
+                    .any(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
                 {
                     return;
                 }
@@ -230,22 +230,20 @@ impl Rule for RequireYields {
 
                 let settings = &ctx.settings().jsdoc;
                 // If JSDoc is found but safely ignored, skip
-                if jsdocs
+                if !jsdocs
                     .iter()
                     .filter(|jsdoc| !should_ignore_as_custom_skip(jsdoc))
                     .filter(|jsdoc| !should_ignore_as_avoid(jsdoc, settings, &self.exempted_by))
                     .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
-                    .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
-                    .count()
-                    == 0
+                    .any(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
                 {
                     return;
                 }
 
-                let jsdoc_tags = jsdocs.iter().flat_map(JSDoc::tags).collect::<Vec<_>>();
+                let jsdoc_tags = jsdocs.iter().flat_map(JSDoc::tags);
                 let resolved_yields_tag_name = settings.resolve_tag_name("yields");
 
-                if is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name) {
+                if is_missing_special_tag(jsdoc_tags, resolved_yields_tag_name) {
                     ctx.diagnostic(missing_yields(generator_func.span));
                 }
             }

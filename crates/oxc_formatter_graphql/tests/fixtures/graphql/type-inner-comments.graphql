@@ -1,0 +1,24 @@
+# A type is a unit (the policy's unit rule): a comment between its name and its closers (`]`, `!`)
+# prints after the whole type, keeping its line relation to the name (as Prettier does).
+type T {
+  sameLine: String # c
+    !
+  ownLine: [String
+    # c
+    ]!
+  list: [String # c
+  ]
+  withDefault(arg: String # c
+    ! = 1, other: Int): Int
+  # A comment after a `[` too, unlike Prettier (DIVERGENCES.md#type-opener-comment)
+  afterOpener: [ # c
+    String]
+  afterOpenerOwnLine: [
+    # c
+    String]!
+  # A trailing comment on the closer's line starts its own line, never merging into
+  # the own-line one (DIVERGENCES.md#type-inner-comment-merge)
+  merged: String
+    # a
+    ! # b
+}

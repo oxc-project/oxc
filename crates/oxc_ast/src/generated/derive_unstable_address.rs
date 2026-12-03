@@ -28,6 +28,8 @@ impl UnstableAddress for ObjectExpression<'_> {}
 
 impl UnstableAddress for ObjectProperty<'_> {}
 
+impl UnstableAddress for ObjectMethodProperty<'_> {}
+
 impl UnstableAddress for TemplateLiteral<'_> {}
 
 impl UnstableAddress for TaggedTemplateExpression<'_> {}
@@ -44,7 +46,9 @@ impl UnstableAddress for CallExpression<'_> {}
 
 impl UnstableAddress for NewExpression<'_> {}
 
-impl UnstableAddress for MetaProperty<'_> {}
+impl UnstableAddress for ImportMeta {}
+
+impl UnstableAddress for NewTarget {}
 
 impl UnstableAddress for SpreadElement<'_> {}
 
@@ -186,7 +190,11 @@ impl UnstableAddress for WithClause<'_> {}
 
 impl UnstableAddress for ImportAttribute<'_> {}
 
+impl UnstableAddress for ExportDeclaration<'_> {}
+
 impl UnstableAddress for ExportNamedDeclaration<'_> {}
+
+impl UnstableAddress for ExportFromDeclaration<'_> {}
 
 impl UnstableAddress for ExportDefaultDeclaration<'_> {}
 
@@ -334,7 +342,9 @@ impl UnstableAddress for TSInterfaceHeritage<'_> {}
 
 impl UnstableAddress for TSTypePredicate<'_> {}
 
-impl UnstableAddress for TSModuleDeclaration<'_> {}
+impl UnstableAddress for TSExternalModuleDeclaration<'_> {}
+
+impl UnstableAddress for TSNamespaceDeclaration<'_> {}
 
 impl UnstableAddress for TSGlobalDeclaration<'_> {}
 

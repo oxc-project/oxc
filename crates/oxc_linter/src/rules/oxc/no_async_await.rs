@@ -70,7 +70,7 @@ impl Rule for NoAsyncAwait {
                         //     async foo() {}
                         // };
                         // ```
-                        AstKind::ObjectProperty(obj_prop) => {
+                        AstKind::ObjectMethodProperty(obj_prop) => {
                             Span::new(obj_prop.span.start, obj_prop.key.span().start)
                         }
                         _ => func_decl.span,
@@ -92,7 +92,9 @@ const ASYNC_LEN: u32 = 5;
 
 fn report_on_async_span(async_span: Span, ctx: &LintContext<'_>) {
     // find the `async` keyword within the span and report on it
-    let Some(async_keyword_offset) = ctx.find_next_token_from(async_span.start, "async") else {
+    let Some(async_keyword_offset) =
+        ctx.find_next_token_within(async_span.start, async_span.end, "async")
+    else {
         return;
     };
     let async_keyword_span = Span::sized(async_span.start + async_keyword_offset, ASYNC_LEN);

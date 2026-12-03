@@ -1,7 +1,4 @@
-use oxc_ast::{
-    AstKind,
-    ast::{ChainElement, Expression, match_member_expression},
-};
+use oxc_ast::{AstKind, ast::Expression};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -18,8 +15,8 @@ fn no_non_null_asserted_optional_chain_diagnostic(
 ) -> OxcDiagnostic {
     OxcDiagnostic::warn("Optional chain expressions can return undefined by design: using a non-null assertion is unsafe and wrong.")
         .with_help("Remove the non-null assertion.")
-        .with_label(assertion_span.primary_label("non-null assertion made after optional chain"))
-        .and_label(chain_span.label("optional chain used"))
+        .with_label(chain_span.primary_label("optional chain used"))
+        .and_label(assertion_span.label("non-null assertion made after optional chain"))
 }
 
 #[derive(Debug, Default, Clone)]
@@ -57,6 +54,7 @@ declare_oxc_lint!(
     NoNonNullAssertedOptionalChain,
     typescript,
     correctness,
+    recommended,
     suggestion,
     version = "0.0.6",
     short_description = "Disallow non-null assertions after an optional chain expression.",
@@ -68,65 +66,24 @@ impl Rule for NoNonNullAssertedOptionalChain {
             return;
         };
 
-        let chain_span = match non_null_expr.expression.get_inner_expression() {
-            Expression::ChainExpression(chain) => match &chain.expression {
-                ChainElement::ComputedMemberExpression(member) if member.optional => {
-                    Some(member.object.span())
-                }
-                ChainElement::StaticMemberExpression(member) if member.optional => {
-                    Some(member.object.span())
-                }
-                ChainElement::PrivateFieldExpression(member) if member.optional => {
-                    Some(member.object.span())
-                }
-                ChainElement::CallExpression(call) if call.optional => Some(call.callee.span()),
-                _ => None,
-            },
-            Expression::CallExpression(call) => {
-                if call.optional && !is_parent_member_or_call(node, ctx) {
-                    Some(call.callee.span())
-                } else if let Some(member) = call.callee.as_member_expression() {
-                    if member.optional() && !is_parent_member_or_call(node, ctx) {
-                        Some(member.object().span())
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
+        let chain_span = match non_null_expr.expression.without_parentheses() {
+            Expression::ChainExpression(chain) => chain.span,
+            _ if matches!(ctx.nodes().parent_kind(node.id()), AstKind::ChainExpression(_)) => {
+                non_null_expr.expression.span()
             }
-            expr @ match_member_expression!(Expression) => {
-                let member_expr = expr.to_member_expression();
-                if member_expr.optional() && !is_parent_member_or_call(node, ctx) {
-                    Some(member_expr.object().span())
-                } else {
-                    None
-                }
-            }
-            _ => None,
+            _ => return,
         };
 
-        if let Some(chain_span) = chain_span {
-            let chain_span_end = chain_span.end;
-            let non_null_end = non_null_expr.span.end - 1;
-            let diagnostic = no_non_null_asserted_optional_chain_diagnostic(
-                Span::sized(chain_span_end, 1),
-                Span::sized(non_null_end, 1),
-            );
-            ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
-                fixer.delete_range(Span::sized(non_null_end, 1))
-            });
-        }
+        let assertion_span = Span::sized(non_null_expr.span.end - 1, 1);
+        ctx.diagnostic_with_suggestion(
+            no_non_null_asserted_optional_chain_diagnostic(chain_span, assertion_span),
+            |fixer| fixer.delete_range(assertion_span),
+        );
     }
 
     fn should_run(&self, ctx: &ContextHost) -> bool {
         ctx.source_type().is_typescript()
     }
-}
-
-fn is_parent_member_or_call(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    let parent_kind = ctx.nodes().parent_kind(node.id());
-    matches!(parent_kind, AstKind::CallExpression(_)) || parent_kind.is_member_expression_kind()
 }
 
 #[test]
@@ -148,31 +105,45 @@ fn test() {
         "foo?.bar!();",
         "foo?.['bar']!.baz;",
         "foo?.get()!.bar()",
+        "(foo?.bar as string)!;",
+        "foo?.bar!!.baz;",
+        "// eslint-disable-next-line typescript/no-non-null-asserted-optional-chain\nfoo\n  ?.bar!;",
     ];
 
     let fail = vec![
         "foo?.bar!;",
         "foo?.['bar']!;",
         "foo?.bar()!;",
+        "foo?.bar().baz()!;",
+        "foo?.bar.baz!;",
         "foo.bar?.()!;",
+        "foo.bar?.().baz!;",
         "(foo?.bar)!.baz",
         "(foo?.bar)!().baz",
         "(foo?.bar)!",
         "(foo?.bar)!()",
         "(foo?.bar!)",
         "(foo?.bar!)()",
+        "foo?.bar!!;",
+        "foo\u{a0}?.bar!;",
+        "foo\n  ?.bar!;",
     ];
 
     let fix = vec![
         ("foo?.bar!", "foo?.bar"),
         ("foo?.['bar']!", "foo?.['bar']"),
         ("foo?.bar()!", "foo?.bar()"),
+        ("foo?.bar().baz()!", "foo?.bar().baz()"),
+        ("foo?.bar.baz!", "foo?.bar.baz"),
+        ("foo.bar?.().baz!", "foo.bar?.().baz"),
         ("(foo?.bar)!.baz", "(foo?.bar).baz"),
         ("(foo?.bar)!().baz", "(foo?.bar)().baz"),
         ("(foo?.bar)!", "(foo?.bar)"),
         ("(foo?.bar)!()", "(foo?.bar)()"),
         ("(foo?.bar!)", "(foo?.bar)"),
         ("(foo?.bar!)()", "(foo?.bar)()"),
+        ("foo?.bar!!", "foo?.bar!"),
+        ("foo\u{a0}?.bar!", "foo\u{a0}?.bar"),
     ];
 
     Tester::new(

@@ -1,7 +1,7 @@
-use oxc_allocator::{Allocator, Box as ArenaBox, GetAllocator, Vec as ArenaVec};
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator};
 use oxc_ast::{
-    AstBuilder,
     ast::{Expression, IdentifierReference, Statement},
+    builder::{AstBuilder, GetAstBuilder},
 };
 use oxc_semantic::Scoping;
 use oxc_span::Span;
@@ -129,7 +129,7 @@ impl<'a, State> TraverseCtx<'a, State> {
     /// Shortcut for `ctx.ast.alloc`.
     #[inline]
     pub fn alloc<T>(&self, node: T) -> ArenaBox<'a, T> {
-        self.ast.alloc(node)
+        ArenaBox::new_in(node, self)
     }
 
     /// Get parent of current node.
@@ -159,7 +159,7 @@ impl<'a, State> TraverseCtx<'a, State> {
     ///
     /// Shortcut for `ctx.ancestry.ancestors`.
     #[inline]
-    pub fn ancestors<'t>(&'t self) -> impl Iterator<Item = Ancestor<'a, 't>> {
+    pub fn ancestors<'t>(&'t self) -> impl ExactSizeIterator<Item = Ancestor<'a, 't>> {
         self.ancestry.ancestors()
     }
 
@@ -300,6 +300,28 @@ impl<'a, State> TraverseCtx<'a, State> {
         self.scoping.insert_scope_below_expression(expr, flags)
     }
 
+    /// Move the scopes of statements which have been moved to a new location in the AST.
+    ///
+    /// All child scopes of the statements are reassigned to be children of `parent_id`,
+    /// and their strict mode is updated to match.
+    ///
+    /// This is a shortcut for `ctx.scoping.move_scopes_of_statements`.
+    #[inline]
+    pub fn move_scopes_of_statements(&mut self, stmts: &[Statement<'a>], parent_id: ScopeId) {
+        self.scoping.move_scopes_of_statements(stmts, parent_id);
+    }
+
+    /// Move the scopes of expressions which have been moved to a new location in the AST.
+    ///
+    /// All child scopes of the expressions are reassigned to be children of `parent_id`,
+    /// and their strict mode is updated to match.
+    ///
+    /// This is a shortcut for `ctx.scoping.move_scopes_of_expressions`.
+    #[inline]
+    pub fn move_scopes_of_expressions(&mut self, exprs: &[Expression<'a>], parent_id: ScopeId) {
+        self.scoping.move_scopes_of_expressions(exprs, parent_id);
+    }
+
     /// Insert a scope into scope tree below a `Vec` of statements.
     ///
     /// Statements must be in current scope.
@@ -311,7 +333,7 @@ impl<'a, State> TraverseCtx<'a, State> {
     /// This is a shortcut for `ctx.scoping.insert_scope_below_statements`.
     pub fn insert_scope_below_statements(
         &mut self,
-        stmts: &ArenaVec<Statement>,
+        stmts: &ArenaVec<'a, Statement<'a>>,
         flags: ScopeFlags,
     ) -> ScopeId {
         self.scoping.insert_scope_below_statements(stmts, flags)
@@ -377,6 +399,21 @@ impl<'a, State> TraverseCtx<'a, State> {
         self.scoping.generate_binding(name, scope_id, flags)
     }
 
+    /// Generate binding with a source span.
+    ///
+    /// Creates a symbol with the provided name, span, and flags and adds it to the specified scope.
+    ///
+    /// This is a shortcut for `ctx.scoping.generate_spanned_binding`.
+    pub fn generate_spanned_binding(
+        &mut self,
+        name: Ident<'a>,
+        span: Span,
+        scope_id: ScopeId,
+        flags: SymbolFlags,
+    ) -> BoundIdentifier<'a> {
+        self.scoping.generate_spanned_binding(name, span, scope_id, flags)
+    }
+
     /// Generate binding in current scope.
     ///
     /// Creates a symbol with the provided name and flags and adds it to the current scope.
@@ -399,7 +436,7 @@ impl<'a, State> TraverseCtx<'a, State> {
     ///
     /// This is a shortcut for `ctx.scoping.generate_uid_name`.
     pub fn generate_uid_name(&mut self, name: &str) -> Ident<'a> {
-        self.scoping.generate_uid_name(name, self.ast.allocator)
+        self.scoping.generate_uid_name(name, self.allocator())
     }
 
     /// Generate UID.
@@ -413,7 +450,6 @@ impl<'a, State> TraverseCtx<'a, State> {
         scope_id: ScopeId,
         flags: SymbolFlags,
     ) -> BoundIdentifier<'a> {
-        // Get name for UID
         let name = self.generate_uid_name(name);
         let symbol_id = self.scoping.add_binding(name, scope_id, flags);
         BoundIdentifier::new(name, symbol_id)
@@ -518,7 +554,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> IdentifierReference<'a> {
         let reference_id = self.create_bound_reference(symbol_id, flags);
-        self.ast.identifier_reference_with_reference_id(span, name, reference_id)
+        IdentifierReference::new_with_reference_id(span, name, reference_id, self)
     }
 
     /// Create an `Expression::Identifier` bound to a `SymbolId`.
@@ -530,7 +566,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> Expression<'a> {
         let ident = self.create_bound_ident_reference(span, name, symbol_id, flags);
-        Expression::Identifier(self.ast.alloc(ident))
+        Expression::Identifier(ArenaBox::new_in(ident, self))
     }
 
     /// Create an unbound reference.
@@ -553,7 +589,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> IdentifierReference<'a> {
         let reference_id = self.create_unbound_reference(name, flags);
-        self.ast.identifier_reference_with_reference_id(span, name, reference_id)
+        IdentifierReference::new_with_reference_id(span, name, reference_id, self)
     }
 
     /// Create an unbound `Expression::Identifier`.
@@ -564,7 +600,7 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> Expression<'a> {
         let ident = self.create_unbound_ident_reference(span, name, flags);
-        Expression::Identifier(self.ast.alloc(ident))
+        Expression::Identifier(ArenaBox::new_in(ident, self))
     }
 
     /// Create a reference optionally bound to a `SymbolId`.
@@ -646,6 +682,33 @@ impl<'a, State> TraverseCtx<'a, State> {
     pub fn delete_reference_for_identifier(&mut self, ident: &IdentifierReference) {
         self.scoping.delete_reference_for_identifier(ident);
     }
+
+    /// Rebind an existing reference to `symbol_id`, keeping its `ReferenceId` and flags.
+    ///
+    /// Provided `name` must be the current name of `reference_id`.
+    ///
+    /// This is a shortcut for `ctx.scoping.rebind_reference`.
+    #[inline]
+    pub fn rebind_reference(
+        &mut self,
+        reference_id: ReferenceId,
+        name: Ident<'_>,
+        symbol_id: SymbolId,
+    ) {
+        self.scoping.rebind_reference(reference_id, name, symbol_id);
+    }
+
+    /// Rebind an `IdentifierReference` to `binding`, renaming it to `binding`'s name.
+    ///
+    /// The reference keeps its `ReferenceId` and flags. See [`TraverseScoping::rebind_reference`].
+    pub fn rebind_identifier_reference(
+        &mut self,
+        ident: &mut IdentifierReference<'a>,
+        binding: &BoundIdentifier<'a>,
+    ) {
+        self.scoping.rebind_reference(ident.reference_id(), ident.name, binding.symbol_id);
+        ident.name = binding.name;
+    }
 }
 
 // Methods used internally within crate
@@ -714,5 +777,14 @@ impl<'a, State> GetAllocator<'a> for TraverseCtx<'a, State> {
     #[inline]
     fn allocator(&self) -> &'a Allocator {
         self.ast.allocator()
+    }
+}
+
+impl<'a, State> GetAstBuilder<'a> for TraverseCtx<'a, State> {
+    type Builder = AstBuilder<'a>;
+
+    #[inline]
+    fn builder(&self) -> &AstBuilder<'a> {
+        &self.ast
     }
 }

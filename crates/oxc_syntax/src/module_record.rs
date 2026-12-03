@@ -1,6 +1,6 @@
 //! [ECMAScript Module Record](https://tc39.es/ecma262/#sec-abstract-module-records)
 
-use oxc_allocator::{Allocator, HashMap, Vec};
+use oxc_allocator::{Allocator, ArenaHashMap, ArenaVec};
 use oxc_ast_macros::ast;
 use oxc_estree::ESTree;
 use oxc_span::Span;
@@ -28,41 +28,41 @@ pub struct ModuleRecord<'a> {
     ///   export ExportFromClause FromClause
     ///
     /// Keyed by ModuleSpecifier, valued by all node occurrences
-    pub requested_modules: HashMap<'a, Str<'a>, Vec<'a, RequestedModule>>,
+    pub requested_modules: ArenaHashMap<'a, Str<'a>, ArenaVec<'a, RequestedModule>>,
 
     /// `[[ImportEntries]]`
     ///
     /// A List of ImportEntry records derived from the code of this module
-    pub import_entries: Vec<'a, ImportEntry<'a>>,
+    pub import_entries: ArenaVec<'a, ImportEntry<'a>>,
 
     /// `[[LocalExportEntries]]`
     ///
     /// A List of [`ExportEntry`] records derived from the code of this module
     /// that correspond to declarations that occur within the module
-    pub local_export_entries: Vec<'a, ExportEntry<'a>>,
+    pub local_export_entries: ArenaVec<'a, ExportEntry<'a>>,
 
     /// `[[IndirectExportEntries]]`
     ///
     /// A List of [`ExportEntry`] records derived from the code of this module
     /// that correspond to reexported imports that occur within the module
     /// or exports from `export * as namespace` declarations.
-    pub indirect_export_entries: Vec<'a, ExportEntry<'a>>,
+    pub indirect_export_entries: ArenaVec<'a, ExportEntry<'a>>,
 
     /// `[[StarExportEntries]]`
     ///
     /// A List of [`ExportEntry`] records derived from the code of this module
     /// that correspond to `export *` declarations that occur within the module,
     /// not including `export * as namespace` declarations.
-    pub star_export_entries: Vec<'a, ExportEntry<'a>>,
+    pub star_export_entries: ArenaVec<'a, ExportEntry<'a>>,
 
     /// Local exported bindings
-    pub exported_bindings: HashMap<'a, Str<'a>, Span>,
+    pub exported_bindings: ArenaHashMap<'a, Str<'a>, Span>,
 
     /// Dynamic import expressions `import(specifier)`.
-    pub dynamic_imports: Vec<'a, DynamicImport>,
+    pub dynamic_imports: ArenaVec<'a, DynamicImport>,
 
     /// Span position of `import.meta`.
-    pub import_metas: Vec<'a, Span>,
+    pub import_metas: ArenaVec<'a, Span>,
 }
 
 impl<'a> ModuleRecord<'a> {
@@ -70,14 +70,14 @@ impl<'a> ModuleRecord<'a> {
     pub fn new(allocator: &'a Allocator) -> Self {
         Self {
             has_module_syntax: false,
-            requested_modules: HashMap::new_in(allocator),
-            import_entries: Vec::new_in(allocator),
-            local_export_entries: Vec::new_in(allocator),
-            indirect_export_entries: Vec::new_in(allocator),
-            star_export_entries: Vec::new_in(allocator),
-            exported_bindings: HashMap::new_in(allocator),
-            dynamic_imports: Vec::new_in(allocator),
-            import_metas: Vec::new_in(allocator),
+            requested_modules: ArenaHashMap::new_in(allocator),
+            import_entries: ArenaVec::new_in(&allocator),
+            local_export_entries: ArenaVec::new_in(&allocator),
+            indirect_export_entries: ArenaVec::new_in(&allocator),
+            star_export_entries: ArenaVec::new_in(&allocator),
+            exported_bindings: ArenaHashMap::new_in(allocator),
+            dynamic_imports: ArenaVec::new_in(&allocator),
+            import_metas: ArenaVec::new_in(&allocator),
         }
     }
 }
@@ -196,6 +196,9 @@ pub enum ImportImportName<'a> {
     /// `import defaultExport from "mod"`
     #[estree(via = ImportOrExportNameDefault)]
     Default(Span) = 2,
+    /// `import source x from "mod"`, with the span of the local binding `x`
+    #[estree(via = ImportOrExportNameSource)]
+    Source(Span) = 3,
 }
 
 impl ImportImportName<'_> {
@@ -249,6 +252,7 @@ pub struct ExportEntry<'a> {
     /// null if the ExportDeclaration does not have a ModuleSpecifier.
     /// "all" is used for `export * as ns from "mod"`` declarations.
     /// "all-but-default" is used for `export * from "mod" declarations`.
+    /// "source" is used for re-exports of `import source x from "mod"` bindings.
     pub import_name: ExportImportName<'a>,
 
     /// The name used to export this binding by this module.
@@ -291,6 +295,10 @@ pub enum ExportImportName<'a> {
     #[default]
     #[estree(via = ExportNameNull)]
     Null = 3,
+    /// source is used for re-exports of `import source x from "mod"` bindings,
+    /// with the span of `x` in the import declaration.
+    #[estree(via = ImportOrExportNameSource)]
+    Source(Span) = 4,
 }
 
 /// Export Import Name
@@ -395,7 +403,7 @@ impl<'a> ExportLocalName<'a> {
 }
 
 /// RequestedModule
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RequestedModule {
     /// Span of the import statement.
     pub statement_span: Span,
@@ -419,7 +427,7 @@ pub struct RequestedModule {
 
 /// Dynamic import expression.
 #[ast]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[generate_derive(ESTree)]
 #[estree(no_type, no_ts_def)]
 pub struct DynamicImport {
@@ -459,7 +467,9 @@ pub trait VisitMutModuleRecord {
         match import_import_name {
             ImportImportName::Name(name_span) => self.visit_name_span(name_span),
             ImportImportName::NamespaceObject => {}
-            ImportImportName::Default(span) => self.visit_span(span),
+            ImportImportName::Default(span) | ImportImportName::Source(span) => {
+                self.visit_span(span);
+            }
         }
     }
 
@@ -477,6 +487,7 @@ pub trait VisitMutModuleRecord {
     fn visit_export_import_name(&mut self, export_import_name: &mut ExportImportName) {
         match export_import_name {
             ExportImportName::Name(name_span) => self.visit_name_span(name_span),
+            ExportImportName::Source(span) => self.visit_span(span),
             ExportImportName::All | ExportImportName::AllButDefault | ExportImportName::Null => {}
         }
     }
@@ -524,10 +535,12 @@ mod test {
         assert!(!ImportImportName::Name(name.clone()).is_default());
         assert!(!ImportImportName::NamespaceObject.is_default());
         assert!(ImportImportName::Default(Span::new(0, 0)).is_default());
+        assert!(!ImportImportName::Source(Span::new(0, 0)).is_default());
 
         assert!(!ImportImportName::Name(name.clone()).is_namespace_object());
         assert!(ImportImportName::NamespaceObject.is_namespace_object());
         assert!(!ImportImportName::Default(Span::new(0, 0)).is_namespace_object());
+        assert!(!ImportImportName::Source(Span::new(0, 0)).is_namespace_object());
     }
 
     #[test]

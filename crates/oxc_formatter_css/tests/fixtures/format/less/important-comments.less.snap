@@ -1,0 +1,51 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// and so does one already after it, before the `;`.
+a {
+  .mixin() ! /* mixin call */ important;
+  .mixin(1) /* before */ ! /* inside */ important;
+  .mixin(2) !important /* after */;
+  .mixin(3) /* before the semicolon */;
+}
+
+// DIVERGENCE (DIVERGENCES.md#less-variable-value-comments):
+// Prettier DROPS the comment (`@var: red ! important;`).
+@var: red ! /* Less variable */ important;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// and so does one already after it, before the `;`.
+a {
+  .mixin() !important /* mixin call */;
+  .mixin(1) /* before */ !important /* inside */;
+  .mixin(2) !important /* after */;
+  .mixin(3) /* before the semicolon */;
+}
+
+// DIVERGENCE (DIVERGENCES.md#less-variable-value-comments):
+// Prettier DROPS the comment (`@var: red ! important;`).
+@var: red !important /* Less variable */;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// and so does one already after it, before the `;`.
+a {
+  .mixin() !important /* mixin call */;
+  .mixin(1) /* before */ !important /* inside */;
+  .mixin(2) !important /* after */;
+  .mixin(3) /* before the semicolon */;
+}
+
+// DIVERGENCE (DIVERGENCES.md#less-variable-value-comments):
+// Prettier DROPS the comment (`@var: red ! important;`).
+@var: red !important /* Less variable */;
+
+===================== End =====================

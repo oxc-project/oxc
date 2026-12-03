@@ -1,3 +1,7 @@
+use rustc_hash::FxHashMap;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{BindingPattern, Expression, MethodDefinitionKind},
@@ -5,9 +9,6 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use rustc_hash::FxHashMap;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     context::LintContext,
@@ -93,6 +94,7 @@ declare_oxc_lint!(
     RequireReturns,
     jsdoc,
     pedantic,
+    recommended,
     pending,
     config = RequireReturnsConfig,
     version = "0.4.0",
@@ -101,7 +103,7 @@ declare_oxc_lint!(
 
 impl Rule for RequireReturns {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run_once(&self, ctx: &LintContext) {
@@ -186,10 +188,10 @@ impl Rule for RequireReturns {
             let config = &self.0;
             let settings = &ctx.settings().jsdoc;
             // If JSDoc is found but safely ignored, skip
-            if should_ignore_as_custom_skip(&jsdoc)
-                || should_ignore_as_avoid(&jsdoc, settings, &config.exempted_by)
-                || should_ignore_as_private(&jsdoc, settings)
-                || should_ignore_as_internal(&jsdoc, settings)
+            if should_ignore_as_custom_skip(jsdoc)
+                || should_ignore_as_avoid(jsdoc, settings, &config.exempted_by)
+                || should_ignore_as_private(jsdoc, settings)
+                || should_ignore_as_internal(jsdoc, settings)
             {
                 continue;
             }

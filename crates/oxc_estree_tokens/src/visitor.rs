@@ -5,6 +5,7 @@
 use oxc_ast::ast::*;
 use oxc_ast_visit::{Visit, walk};
 use oxc_span::GetSpan;
+use oxc_syntax::scope::ScopeFlags;
 
 use crate::{context::Context, jsx_state::JSXState};
 
@@ -80,6 +81,16 @@ impl<'a, C: Context> Visit<'a> for Visitor<C> {
                         }
                         self.visit_expression(&property.value);
                     }
+                    ObjectPropertyKind::MethodProperty(property) => {
+                        let is_with_key = matches!(
+                            &property.key,
+                            PropertyKey::StaticIdentifier(id) if id.name == "with"
+                        );
+                        if !is_with_key {
+                            self.visit_property_key(&property.key);
+                        }
+                        self.visit_function(&property.value, ScopeFlags::Function);
+                    }
                     ObjectPropertyKind::SpreadProperty(spread) => {
                         self.visit_spread_element(spread);
                     }
@@ -131,12 +142,6 @@ impl<'a, C: Context> Visit<'a> for Visitor<C> {
     fn visit_ts_this_parameter(&mut self, parameter: &TSThisParameter<'a>) {
         self.ctx.emit_this_identifier_at(parameter.this_span.start);
         walk::walk_ts_this_parameter(self, parameter);
-    }
-
-    fn visit_meta_property(&mut self, _meta_property: &MetaProperty<'a>) {
-        // Don't walk.
-        // * `meta` (either `import` or `new`) has a `Keyword` token already, which is correct.
-        // * `property` (either `meta` or `target`) has an `Identifier` token, which is correct.
     }
 
     fn visit_object_property(&mut self, property: &ObjectProperty<'a>) {

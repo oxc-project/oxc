@@ -66,6 +66,12 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
         self.convert_object_property(it);
     }
 
+    fn visit_object_method_property(&mut self, it: &mut ObjectMethodProperty<'a>) {
+        self.convert_offset(&mut it.span.start);
+        walk_mut::walk_object_method_property(self, it);
+        self.convert_offset(&mut it.span.end);
+    }
+
     fn visit_template_literal(&mut self, it: &mut TemplateLiteral<'a>) {
         // Custom implementation
         self.convert_template_literal(it);
@@ -113,9 +119,15 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
         self.convert_offset(&mut it.span.end);
     }
 
-    fn visit_meta_property(&mut self, it: &mut MetaProperty<'a>) {
+    fn visit_import_meta(&mut self, it: &mut ImportMeta) {
         self.convert_offset(&mut it.span.start);
-        walk_mut::walk_meta_property(self, it);
+        walk_mut::walk_import_meta(self, it);
+        self.convert_offset(&mut it.span.end);
+    }
+
+    fn visit_new_target(&mut self, it: &mut NewTarget) {
+        self.convert_offset(&mut it.span.start);
+        walk_mut::walk_new_target(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
@@ -536,9 +548,21 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
         self.convert_offset(&mut it.span.end);
     }
 
-    fn visit_export_named_declaration(&mut self, it: &mut ExportNamedDeclaration<'a>) {
+    fn visit_export_declaration(&mut self, it: &mut ExportDeclaration<'a>) {
         // Custom implementation
-        self.convert_export_named_declaration(it);
+        self.convert_export_declaration(it);
+    }
+
+    fn visit_export_named_declaration(&mut self, it: &mut ExportNamedDeclaration<'a>) {
+        self.convert_offset(&mut it.span.start);
+        walk_mut::walk_export_named_declaration(self, it);
+        self.convert_offset(&mut it.span.end);
+    }
+
+    fn visit_export_from_declaration(&mut self, it: &mut ExportFromDeclaration<'a>) {
+        self.convert_offset(&mut it.span.start);
+        walk_mut::walk_export_from_declaration(self, it);
+        self.convert_offset(&mut it.span.end);
     }
 
     fn visit_export_default_declaration(&mut self, it: &mut ExportDefaultDeclaration<'a>) {
@@ -980,9 +1004,15 @@ impl<'a> VisitMut<'a> for Utf8ToUtf16Converter<'_> {
         self.convert_offset(&mut it.span.end);
     }
 
-    fn visit_ts_module_declaration(&mut self, it: &mut TSModuleDeclaration<'a>) {
+    fn visit_ts_external_module_declaration(&mut self, it: &mut TSExternalModuleDeclaration<'a>) {
         self.convert_offset(&mut it.span.start);
-        walk_mut::walk_ts_module_declaration(self, it);
+        walk_mut::walk_ts_external_module_declaration(self, it);
+        self.convert_offset(&mut it.span.end);
+    }
+
+    fn visit_ts_namespace_declaration(&mut self, it: &mut TSNamespaceDeclaration<'a>) {
+        self.convert_offset(&mut it.span.start);
+        walk_mut::walk_ts_namespace_declaration(self, it);
         self.convert_offset(&mut it.span.end);
     }
 
