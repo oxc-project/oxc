@@ -21,8 +21,8 @@ use oxc_parser::{ParseOptions, ParserReturn, Source};
 use oxc_span::SourceType;
 
 // Internal only AST-wrapping IR primitives.
-// External call-sites use the `Source`-in `format`, the text-in `format_with_session`
-// and `format_to_ir`, or the special-purpose AST-in `format_program`.
+// External call-sites use the `Source`-in `format` and `format_with_session`,
+// the text-in `format_to_ir`, or the special-purpose AST-in `format_program`.
 pub(crate) use crate::ast_nodes::{AstNode, AstNodes};
 pub use crate::embed_context::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn, JsRoot,
@@ -45,7 +45,7 @@ pub(crate) use oxc_formatter_core::Format;
 
 use self::formatter::prelude::tag::Label;
 
-/// Return value of [`format()`].
+/// Return value of [`format()`] and [`format_with_session()`].
 ///
 /// - `Ok`: The formatted program, and the source text.
 /// - `Err`: The first parse error, and the source text.
@@ -77,29 +77,24 @@ pub fn format(source: Source<'_>, options: JsFormatOptions) -> FormatReturn<'_> 
     // so embedded languages stay as-is.
     // Hosts that install services (oxfmt) use [`format_with_session`].
     let session = FormatSession::new(source.allocator(), InputKind::PhysicalFile);
-    let (program, source_text) = parse(source)?;
-    let formatted = format_program_with_session(&session, program, options);
-    Ok((formatted, source_text))
+    format_with_session(&session, source, options)
 }
 
-/// Like [`format()`], but text-in, and on a caller-supplied [`FormatSession`] -
+/// Like [`format()`], but on a caller-supplied [`FormatSession`] -
 /// the root whose session carries the host's `SessionServices`
 /// (embedded dispatch, string embedding, Tailwind sorting).
 ///
-/// `source_text` is copied into the session's allocator.
-///
 /// # Errors
-/// Returns the first parse error as an [`OxcDiagnostic`].
+/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
 /// For now, any parse diagnostic is an error, even when the parser could recover.
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &'a str,
-    source_type: SourceType,
+    source: Source<'a>,
     options: JsFormatOptions,
-) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
-    let source = Source::from_str(source_text, source_type, session.allocator());
-    let (program, _) = parse(source).map_err(|(err, _)| err)?;
-    Ok(format_program_with_session(session, program, options))
+) -> FormatReturn<'a> {
+    let (program, source_text) = parse(source)?;
+    let formatted = format_program_with_session(session, program, options);
+    Ok((formatted, source_text))
 }
 
 /// Parse `source_text` and build the IR for embedding into another formatter's document
