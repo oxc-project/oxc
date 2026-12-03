@@ -554,8 +554,13 @@ impl<'a> Constraints<'a> {
         } else {
             (ArenaIdentHashSet::new_in(allocator), None)
         };
-        let (keep_name_names, keep_name_symbols) =
-            collect_keep_name_symbols(options.keep_names, allocator, scoping, ast_nodes);
+        let (keep_name_names, keep_name_symbols) = collect_keep_name_symbols(
+            options.keep_names,
+            program.source_type.is_jsx(),
+            allocator,
+            scoping,
+            ast_nodes,
+        );
         let mut reserved = ArenaIdentHashSet::from_iter_in(
             options.reserved.iter().map(|name| Ident::from(name.as_str())),
             allocator,
@@ -932,21 +937,56 @@ fn collect_exported_symbols<'a>(
     (exported_names, Some(exported_symbols))
 }
 
+/// Symbols that must keep their names: `keep_names` function / class names, and in JSX,
+/// bindings used as a component tag name.
 fn collect_keep_name_symbols<'alloc>(
     keep_names: MangleOptionsKeepNames,
+    is_jsx: bool,
     allocator: &'alloc Allocator,
     scoping: &'alloc Scoping,
     nodes: &AstNodes,
 ) -> (ArenaIdentHashSet<'alloc>, Option<BitSet<'alloc>>) {
-    if !keep_names.function && !keep_names.class {
-        return (ArenaIdentHashSet::new_in(allocator), None);
+    let mut ids = (keep_names.function || keep_names.class)
+        .then(|| collect_name_symbols(keep_names, allocator, scoping, nodes));
+    if is_jsx {
+        collect_jsx_component_symbols(&mut ids, allocator, scoping, nodes);
     }
-    let ids = collect_name_symbols(keep_names, allocator, scoping, nodes);
+    let Some(ids) = ids else {
+        return (ArenaIdentHashSet::new_in(allocator), None);
+    };
     let names = ArenaIdentHashSet::from_iter_in(
         ids.ones().map(|id| scoping.symbol_ident(SymbolId::from_usize(id))),
         allocator,
     );
     (names, Some(ids))
+}
+
+/// Collect bindings referenced as a JSX tag name (`<Comp />`).
+///
+/// The parser reads a tag starting with `a-z` as an intrinsic element, so renaming `Comp`
+/// to `e` would turn `<Comp />` into `<e />`. A binding whose name starts with `a-z` can't be
+/// referenced by a tag, so it is skipped without looking at its references.
+fn collect_jsx_component_symbols<'alloc>(
+    ids: &mut Option<BitSet<'alloc>>,
+    allocator: &'alloc Allocator,
+    scoping: &Scoping,
+    nodes: &AstNodes,
+) {
+    for symbol_id in scoping.symbol_ids() {
+        if scoping.symbol_name(symbol_id).as_bytes()[0].is_ascii_lowercase() {
+            continue;
+        }
+        let is_jsx_tag = scoping.get_resolved_references(symbol_id).any(|reference| {
+            matches!(
+                nodes.parent_kind(reference.node_id()),
+                AstKind::JSXOpeningElement(_) | AstKind::JSXClosingElement(_)
+            )
+        });
+        if is_jsx_tag {
+            ids.get_or_insert_with(|| BitSet::new_in(scoping.symbols_len(), allocator))
+                .set_bit(symbol_id.index());
+        }
+    }
 }
 
 // Maximum length of string is 15 (`slot_4294967295` for `u32::MAX`).

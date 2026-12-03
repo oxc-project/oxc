@@ -404,6 +404,37 @@ fn reserved_names() {
     );
 }
 
+/// A tag name starting with `a-z` is an intrinsic element, so a binding used as a component
+/// tag must not be renamed to one. <https://github.com/oxc-project/oxc/issues/13248>
+#[test]
+fn jsx_component_names() {
+    let options = MangleOptions { top_level: Some(true), ..MangleOptions::default() };
+    let source_text = "
+        function App() { return <div />; }
+        const Item = () => <li />;
+        function render(list) {
+            const Row = list.Row;
+            const ns = { Item };
+            return <App>{list.map((value) => <Row value={value}><ns.Item /></Row>)}</App>;
+        }
+        render([]);
+    ";
+    let mangled = mangle_with_source_type(source_text, &options, SourceType::jsx());
+    // Component tags keep their names; `Item` (only a member-tag object) and other
+    // bindings are still mangled.
+    assert_eq!(
+        mangled,
+        "function App() {\n\treturn <div />;\n}\n\
+         const e = () => <li />;\n\
+         function t(t) {\n\
+         \tconst Row = t.Row;\n\
+         \tconst n = { Item: e };\n\
+         \treturn <App>{t.map((e) => <Row value={e}><n.Item /></Row>)}</App>;\n\
+         }\n\
+         t([]);\n"
+    );
+}
+
 /// A top-level `var exports` / `var require` in a CommonJS file redeclares the
 /// module wrapper's parameter, so renaming it breaks the module.
 #[test]
