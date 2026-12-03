@@ -782,7 +782,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if cur_token.kind() == Kind::Semicolon {
             self.bump_any();
         } else if !self.can_insert_semicolon() {
-            let error = diagnostics::expect_token(";", cur_token.kind().to_str(), cur_token.span());
+            let error =
+                diagnostics::expect_token(Kind::Semicolon, cur_token.kind(), cur_token.span());
             return self.fatal_error(error);
         }
 
