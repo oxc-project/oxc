@@ -66,7 +66,8 @@ declare_oxc_lint!(
     correctness,
     fix,
     version = "next",
-    short_description = "Disallow use of a value wrapped by `ref()` (Composition API) as an operand.",
+    short_description =
+        "Disallow use of a value wrapped by `ref()` (Composition API) as an operand.",
 );
 
 const REF_FACTORIES: [&str; 7] =
@@ -138,7 +139,12 @@ impl<'a, 'c> ReferenceTracker<'a, 'c> {
 
         for statement in &ctx.nodes().program().body {
             let Statement::ImportDeclaration(decl) = statement else { continue };
-            if !decl.source.value.as_str().is_some_and(|source| COMPOSITION_API_MODULES.contains(&source)) {
+            if !decl
+                .source
+                .value
+                .as_str()
+                .is_some_and(|source| COMPOSITION_API_MODULES.contains(&source))
+            {
                 continue;
             }
             let Some(specifiers) = &decl.specifiers else { continue };
@@ -687,7 +693,10 @@ impl<'a, 'c> RefObjectExtractor<'a, 'c> {
                 }
             }
             AstKind::ArrowFunctionExpression(arrow) => {
-                if arrow.get_expression().is_some_and(|body| body.without_parentheses().span() == span) {
+                if arrow
+                    .get_expression()
+                    .is_some_and(|body| body.without_parentheses().span() == span)
+                {
                     return Rc::new(PropertyReferences::Any);
                 }
             }
@@ -1192,9 +1201,10 @@ fn setup_contexts<'a>(object: &'a ObjectExpression<'a>) -> impl Iterator<Item = 
                 Some(SetupContext::Context(ident.symbol_id()))
             }
             BindingPattern::ObjectPattern(object) => {
-                let emit = object.properties.iter().find(|prop| {
-                    property_key_name(&prop.key).as_deref() == Some("emit")
-                })?;
+                let emit = object
+                    .properties
+                    .iter()
+                    .find(|prop| property_key_name(&prop.key).as_deref() == Some("emit"))?;
                 let BindingPattern::BindingIdentifier(ident) = &emit.value else { return None };
                 Some(SetupContext::Emit(ident.symbol_id()))
             }
