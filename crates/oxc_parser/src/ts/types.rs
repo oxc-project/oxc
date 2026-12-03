@@ -553,7 +553,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     self.parse_type_reference()
                 }
             }
-            Kind::TemplateHead => self.parse_template_type(false),
+            Kind::TemplateHead => self.parse_template_type(),
             _ => self.parse_type_reference(),
         }
     }
@@ -803,39 +803,32 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(self.parse_ts_type())
     }
 
-    fn parse_template_type(&mut self, tagged: bool) -> TSType<'a> {
+    fn parse_template_type(&mut self) -> TSType<'a> {
+        debug_assert!(self.at(Kind::TemplateHead));
         let start = self.cur_start();
         let mut types = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         let mut quasis = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
-        match self.cur_kind() {
-            Kind::NoSubstitutionTemplate => {
-                quasis.push(self.parse_template_element(tagged));
-            }
-            Kind::TemplateHead => {
-                quasis.push(self.parse_template_element(tagged));
-                types.push(self.parse_ts_type());
-                self.re_lex_template_substitution_tail();
-                while self.fatal_error.is_none() {
-                    match self.cur_kind() {
-                        Kind::TemplateTail => {
-                            quasis.push(self.parse_template_element(tagged));
-                            break;
-                        }
-                        Kind::TemplateMiddle => {
-                            quasis.push(self.parse_template_element(tagged));
-                        }
-                        Kind::Eof => {
-                            self.expect(Kind::TemplateTail);
-                            break;
-                        }
-                        _ => {
-                            types.push(self.parse_ts_type());
-                            self.re_lex_template_substitution_tail();
-                        }
-                    }
+        quasis.push(self.parse_template_element(false));
+        types.push(self.parse_ts_type());
+        self.re_lex_template_substitution_tail();
+        while self.fatal_error.is_none() {
+            match self.cur_kind() {
+                Kind::TemplateTail => {
+                    quasis.push(self.parse_template_element(false));
+                    break;
+                }
+                Kind::TemplateMiddle => {
+                    quasis.push(self.parse_template_element(false));
+                }
+                Kind::Eof => {
+                    self.expect(Kind::TemplateTail);
+                    break;
+                }
+                _ => {
+                    types.push(self.parse_ts_type());
+                    self.re_lex_template_substitution_tail();
                 }
             }
-            _ => unreachable!("parse_template_literal"),
         }
 
         TSType::new_ts_template_literal_type(
