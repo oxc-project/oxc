@@ -75,25 +75,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Section [Expression](https://tc39.es/ecma262/#sec-ecmascript-language-expressions)
     pub(crate) fn parse_expr(&mut self) -> Expression<'a> {
-        let start = self.cur_start();
-
-        let has_decorator = self.ctx.has_decorator();
-        if has_decorator {
-            self.ctx = self.ctx.and_decorator(false);
-        }
-
-        let lhs = self.parse_assignment_expression_or_higher();
-        if !self.at(Kind::Comma) {
-            return lhs;
-        }
-
-        let expr = self.parse_sequence_expression(start, lhs);
-
-        if has_decorator {
-            self.ctx = self.ctx.and_decorator(true);
-        }
-
-        expr
+        self.context_remove(Context::Decorator, |p| {
+            let start = p.cur_start();
+            let lhs = p.parse_assignment_expression_or_higher();
+            if !p.at(Kind::Comma) {
+                return lhs;
+            }
+            p.parse_sequence_expression(start, lhs)
+        })
     }
 
     /// `PrimaryExpression`: Identifier Reference
