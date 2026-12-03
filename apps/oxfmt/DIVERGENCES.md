@@ -948,11 +948,11 @@ Prettier indents it when a pipe follows, in a `{{ }}` and a binding (`[title]`) 
 An action's statement prints as the expression it is, as Prettier prints a Vue handler's and a binding's value.
 Prettier wraps one without a side effect (neither an assignment nor a call) in parens, which Angular reads alike, to make a possible mistake visible (`foo == $event`).
 
-## js-in-angular-nested-pipe-as-written
+## js-in-angular-unsplit-pipe-as-written
 
 - Why: cost
-- Pin: `conformance/fixtures/js-in-angular/nested-pipe-as-written.component.html`
-- Drop when: the parser reads these pipes as nested ones (`AngularCode::nested`)
+- Pin: `conformance/fixtures/js-in-angular/unsplit-pipe-as-written.component.html`
+- Drop when: the parser splits these pipes from the code (`AngularCode::nested`)
 
 ```html
 <!-- input -->

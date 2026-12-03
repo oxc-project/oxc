@@ -4,7 +4,7 @@
 //! Angular's own syntax around them (comments, `;`, microsyntax, block parameters) prints here.
 //! A piece the dispatcher does not format leaves what holds it as written: the value, a block's parameters, a `{{ }}`, a `@let`'s value up to its `;`;
 //! as one naming a JS reserved word does (apps/oxfmt/DIVERGENCES.md#js-in-angular-reserved-word-as-written), which TS reads otherwise,
-//! or holding a pipe the parser leaves in the code (apps/oxfmt/DIVERGENCES.md#js-in-angular-nested-pipe-as-written).
+//! or holding a pipe the parser leaves in the code (apps/oxfmt/DIVERGENCES.md#js-in-angular-unsplit-pipe-as-written).
 
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_formatter_core::{
