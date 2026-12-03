@@ -584,7 +584,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     | Kind::Comma
             );
             if !not_assignment_expr || delegate {
-                self.ctx = self.ctx.union_yield_if(true);
+                self.ctx = self.ctx.and_yield(true);
                 argument = Some(self.parse_assignment_expression_or_higher());
                 self.ctx = self.ctx.and_yield(has_yield);
             }
