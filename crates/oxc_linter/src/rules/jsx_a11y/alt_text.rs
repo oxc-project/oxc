@@ -1,3 +1,5 @@
+use schemars::JsonSchema;
+
 use oxc_ast::{
     AstKind,
     ast::{JSXAttributeItem, JSXAttributeValue, JSXElement, JSXOpeningElement},
@@ -6,7 +8,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use schemars::JsonSchema;
 
 use crate::{
     AstNode,
@@ -157,6 +158,7 @@ declare_oxc_lint!(
     AltText,
     jsx_a11y,
     correctness,
+    recommended,
     config = AltTextConfigSchema,
     version = "0.0.16",
     short_description = "Enforce that all elements that require alternative text have meaningful information to relay back to the end user.",

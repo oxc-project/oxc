@@ -23,6 +23,12 @@ export interface OxcError {
   labels: Array<ErrorLabel>
   helpMessage: string | null
   codeframe: string | null
+  code: OxcErrorCode | null
+}
+
+export interface OxcErrorCode {
+  scope: string | null
+  name: string | null
 }
 
 export declare const enum Severity {
@@ -44,16 +50,21 @@ export interface JSONSourceMap {
    * This value is prepended to the individual entries in the "source" field.
    */
   sourceRoot?: string
-  /** A list of original sources used by the "mappings" entry. */
-  sources: Array<string>
+  /** A list of original sources used by the "mappings" entry, with `None` for unknown names. */
+  sources: Array<string | null>
   /**
    * An optional list of source content, useful when the "source" can't be hosted.
    * The contents are listed in the same order as the sources in line 5. "null" may be used if some original sources should be retrieved by name.
    */
-  sourcesContent?: Array<string | undefined | null>
+  sourcesContent?: Array<string | null>
   /** A list of symbol names used by the "mappings" entry. */
   names: Array<string>
-  /** An optional field containing the debugId for this sourcemap. */
+  /**
+   * An optional field containing the debugId for this sourcemap
+   * ([Debug ID proposal](https://github.com/tc39/ecma426/blob/main/proposals/debug-id.md)).
+   *
+   * The proposal requires a UUID, but decoding keeps any value.
+   */
   debugId?: string
   /**
    * Identifies third-party sources (such as framework code or bundler-generated code), allowing developers to avoid code that they don't want to see or step through, without having to configure this beforehand.
@@ -62,6 +73,20 @@ export interface JSONSourceMap {
    * JSON input falls back to the deprecated `x_google_ignoreList` when `ignoreList` is missing or null.
    */
   ignoreList?: Array<number>
+  /**
+   * Encoded original scopes, one entry per source with `None` for sources without scope
+   * information. See [`SourceMap::decode_scope_info`].
+   *
+   * JSON input that is not a list (such as the single-string encoding of earlier drafts of
+   * the proposal) is ignored.
+   */
+  scopes?: Array<string | null>
+  /**
+   * Encoded generated ranges, as a list of segments. See [`SourceMap::decode_scope_info`].
+   *
+   * JSON input that is not a list is ignored.
+   */
+  ranges?: Array<string>
 }
 
 export interface SourceMap {
@@ -69,10 +94,14 @@ export interface SourceMap {
   mappings: string
   names: Array<string>
   sourceRoot?: string
-  sources: Array<string>
+  sources: Array<string | null>
   sourcesContent?: Array<string>
   version: number
   ignoreList?: Array<number>
+  /** Encoded original scopes, one entry per source (ECMA-426 Scopes proposal). */
+  scopes?: Array<string | null>
+  /** Encoded generated ranges, one entry per segment (ECMA-426 Scopes proposal). */
+  ranges?: Array<string>
 }
 
 export interface ArrowFunctionsOptions {
@@ -205,9 +234,16 @@ export interface Helpers {
 }
 
 /**
- * TypeScript Isolated Declarations for Standalone DTS Emit (async)
+ * TypeScript Isolated Declarations for Standalone DTS Emit, asynchronously on a separate thread.
  *
- * Note: This function can be slower than `isolatedDeclarationSync` due to the overhead of spawning a thread.
+ * Note: This function can be slower than `isolatedDeclarationSync`,
+ * due to the overhead of running on another thread.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Isolated declarations options. See {@link IsolatedDeclarationsOptions}.
+ * @returns A `Promise` that resolves to an object containing the declaration code, source map,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function isolatedDeclaration(filename: string, sourceText: string, options?: IsolatedDeclarationsOptions | undefined | null): Promise<IsolatedDeclarationsResult>
 
@@ -230,7 +266,15 @@ export interface IsolatedDeclarationsResult {
   errors: Array<OxcError>
 }
 
-/** TypeScript Isolated Declarations for Standalone DTS Emit */
+/**
+ * TypeScript Isolated Declarations for Standalone DTS Emit, synchronously on current thread.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Isolated declarations options. See {@link IsolatedDeclarationsOptions}.
+ * @returns An object containing the declaration code, source map,
+ *   and any errors that occurred during parsing or transformation.
+ */
 export declare function isolatedDeclarationSync(filename: string, sourceText: string, options?: IsolatedDeclarationsOptions | undefined | null): IsolatedDeclarationsResult
 
 /**
@@ -306,19 +350,18 @@ export interface JsxOptions {
 }
 
 /**
- * Transform JavaScript code to a Vite Node runnable module.
+ * Transform JavaScript code to a Vite Node runnable module, asynchronously on a separate thread.
  *
- * @param filename The name of the file being transformed.
- * @param sourceText the source code itself
- * @param options The options for the transformation. See {@link
- * ModuleRunnerTransformOptions} for more information.
- *
- * @returns an object containing the transformed code, source maps, and any
- * errors that occurred during parsing or transformation.
- *
- * Note: This function can be slower than `moduleRunnerTransformSync` due to the overhead of spawning a thread.
+ * Note: This function can be slower than `moduleRunnerTransformSync`,
+ * due to the overhead of running on another thread.
  *
  * @deprecated Only works for Vite.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link ModuleRunnerTransformOptions}.
+ * @returns A `Promise` that resolves to an object containing the transformed code, source maps,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function moduleRunnerTransform(filename: string, sourceText: string, options?: ModuleRunnerTransformOptions | undefined | null): Promise<ModuleRunnerTransformResult>
 
@@ -348,8 +391,8 @@ export interface ModuleRunnerTransformResult {
    * This will be set if {@link TransformOptions#sourcemap} is `true`.
    */
   map?: SourceMap
-  deps: Array<string>
-  dynamicDeps: Array<string>
+  deps: string[]
+  dynamicDeps: string[]
   /**
    * Parse and transformation errors.
    *
@@ -360,7 +403,17 @@ export interface ModuleRunnerTransformResult {
   errors: Array<OxcError>
 }
 
-/** @deprecated Only works for Vite. */
+/**
+ * Transform JavaScript code to a Vite Node runnable module, synchronously on current thread.
+ *
+ * @deprecated Only works for Vite.
+ *
+ * @param filename - Name of the file being transformed.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link ModuleRunnerTransformOptions}.
+ * @returns An object containing the transformed code, source maps,
+ *   and any errors that occurred during parsing or transformation.
+ */
 export declare function moduleRunnerTransformSync(filename: string, sourceText: string, options?: ModuleRunnerTransformOptions | undefined | null): ModuleRunnerTransformResult
 
 export interface PluginsOptions {
@@ -467,18 +520,18 @@ export interface StyledComponentsOptions {
 }
 
 /**
- * Transpile a JavaScript or TypeScript into a target ECMAScript version, asynchronously.
+ * Transpile a JavaScript or TypeScript into a target ECMAScript version,
+ * asynchronously on a separate thread.
  *
- * Note: This function can be slower than `transform` due to the overhead of spawning a thread.
+ * Note: This function can be slower than `transformSync`,
+ * due to the overhead of running on another thread.
  *
- * @param filename The name of the file being transformed. If this is a
- * relative path, consider setting the {@link TransformOptions#cwd} option.
- * @param sourceText the source code itself
- * @param options The options for the transformation. See {@link
- * TransformOptions} for more information.
- *
- * @returns a promise that resolves to an object containing the transformed code,
- * source maps, and any errors that occurred during parsing or transformation.
+ * @param filename - Name of the file being transformed.
+ *   If this is a relative path, consider setting the {@link TransformOptions#cwd} option.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link TransformOptions}.
+ * @returns A `Promise` that resolves to an object containing the transformed code, source maps,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function transform(filename: string, sourceText: string, options?: TransformOptions | undefined | null): Promise<TransformResult>
 
@@ -624,16 +677,15 @@ export interface TransformResult {
 }
 
 /**
- * Transpile a JavaScript or TypeScript into a target ECMAScript version.
+ * Transpile a JavaScript or TypeScript into a target ECMAScript version,
+ * synchronously on current thread.
  *
- * @param filename The name of the file being transformed. If this is a
- * relative path, consider setting the {@link TransformOptions#cwd} option..
- * @param sourceText the source code itself
- * @param options The options for the transformation. See {@link
- * TransformOptions} for more information.
- *
- * @returns an object containing the transformed code, source maps, and any
- * errors that occurred during parsing or transformation.
+ * @param filename - Name of the file being transformed.
+ *   If this is a relative path, consider setting the {@link TransformOptions#cwd} option.
+ * @param sourceText - Source code
+ * @param options - Transformation options. See {@link TransformOptions}.
+ * @returns An object containing the transformed code, source maps,
+ *   and any errors that occurred during parsing or transformation.
  */
 export declare function transformSync(filename: string, sourceText: string, options?: TransformOptions | undefined | null): TransformResult
 

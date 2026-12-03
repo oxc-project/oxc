@@ -1,3 +1,5 @@
+use std::cmp::Reverse;
+
 use oxc_ast::{
     AstKind,
     ast::{Argument, Expression, ObjectPropertyKind, UnaryOperator},
@@ -134,20 +136,14 @@ impl RequireTestTimeout {
                 }
 
                 if let Some(Argument::ObjectExpression(test_config)) = call_expr.arguments.first() {
-                    let Some(ObjectPropertyKind::ObjectProperty(property)) = test_config
-                        .properties
-                        .iter()
-                        .find(|property| is_property_name_equals(property, "testTimeout"))
-                    else {
+                    let Some(property) = test_config.find_property("testTimeout") else {
                         return;
                     };
 
                     config_positions.push(call_expr.span);
-                    config_positions.sort_by(|config_a, config_b| {
-                        (config_a.end - config_b.end).cmp(&config_a.end)
-                    });
+                    config_positions.sort_by_key(|config| Reverse(config.end));
 
-                    parse_timeout_value(&property.value, property.value.span(), ctx);
+                    parse_timeout_property(property, ctx);
                 } else {
                     ctx.diagnostic(config_missing_timeout_object(call_expr.span()));
                 }
@@ -169,16 +165,12 @@ impl RequireTestTimeout {
                 // test() and it() only have two options, a second parameter with options or a last argument with a number
 
                 if let Some(Argument::ObjectExpression(test_config)) = call_expr.arguments.get(1) {
-                    let Some(ObjectPropertyKind::ObjectProperty(property)) = test_config
-                        .properties
-                        .iter()
-                        .find(|property| is_property_name_equals(property, "timeout"))
-                    else {
+                    let Some(property) = test_config.find_property("timeout") else {
                         ctx.diagnostic(test_options_missing_timeout_property(test_config.span()));
                         return;
                     };
 
-                    parse_timeout_value(&property.value, property.value.span(), ctx);
+                    parse_timeout_property(property, ctx);
                 } else if let Some(last_argument) = call_expr.arguments.get(2) {
                     let Some(argument_expression) = last_argument.as_expression() else {
                         return;
@@ -205,16 +197,16 @@ fn is_todo_or_skipped(member: &KnownMemberExpressionProperty<'_>) -> bool {
     member.is_name_equal("todo") || member.is_name_equal("skip")
 }
 
-fn is_property_name_equals(property: &ObjectPropertyKind<'_>, name: &str) -> bool {
-    let ObjectPropertyKind::ObjectProperty(object_pair) = property else {
-        return false;
-    };
-
-    let Some(object_key_name) = object_pair.key.static_name() else {
-        return false;
-    };
-
-    object_key_name == name
+fn parse_timeout_property(property: &ObjectPropertyKind<'_>, ctx: &LintContext<'_>) {
+    match property {
+        ObjectPropertyKind::ObjectProperty(property) => {
+            parse_timeout_value(&property.value, property.value.span(), ctx);
+        }
+        ObjectPropertyKind::MethodProperty(property) => {
+            ctx.diagnostic(timeout_must_be_a_number(property.value.span));
+        }
+        ObjectPropertyKind::SpreadProperty(_) => {}
+    }
 }
 
 fn parse_timeout_value(expression: &Expression<'_>, span: Span, ctx: &LintContext<'_>) {
@@ -269,6 +261,8 @@ fn test() {
         r#"vi.setConfig({ testTimeout: 1000 }); test("a", () => {}); vi.setConfig({ testTimeout: 2000 }); test("b", () => {})"#,
         r#"vi.setConfig({ testTimeout: 1000 }); test("a", () => {}, 500)"#,
         r#"describe("suite", () => {})"#,
+        r#"vi.setConfig({ testTimeout: 1000 }); vi.setConfig({ testTimeout: 2000 }); vi.setConfig({ testTimeout: 3000 }); test("a", () => {})"#,
+        r#"vi.setConfig({ testTimeout: 1000, nested: [vi.setConfig({ testTimeout: 2000 }), test("a", () => {})] })"#,
     ];
 
     let fail = vec![

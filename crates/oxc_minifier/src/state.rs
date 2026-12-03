@@ -1,9 +1,10 @@
 use oxc_allocator::{Allocator, ArenaVec, BitSet};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
-use oxc_span::SourceType;
+use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
 use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
+use rustc_hash::FxHashSet;
 
 use crate::{CompressOptions, symbol_state::SymbolState};
 
@@ -62,9 +63,7 @@ pub struct PassChanges<'a> {
     removed_reference_counts: ArenaVec<'a, u32>,
 
     /// Symbols whose last live resolved reference was removed this pass, in
-    /// transition order. Consumers treat this as an append-only work journal;
-    /// a future parallel traversal can produce one journal per worker and
-    /// merge them at a deterministic barrier without sharing a mutable queue.
+    /// transition order, for retrying the affected declarations.
     pub(crate) dirty_symbols: ArenaVec<'a, SymbolId>,
 
     /// Sparse reset list for `removed_reference_counts`.
@@ -73,6 +72,14 @@ pub struct PassChanges<'a> {
     /// At least one direct `eval(...)` call was dropped this pass. Gates
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
+
+    /// Declarations `(symbol, binding span)` of redeclared symbols found in dropped
+    /// subtrees, to remove from `Scoping::symbol_redeclarations` at flush time.
+    pub(crate) removed_declarations: FxHashSet<(SymbolId, Span)>,
+
+    /// Declarations `(symbol, binding span)` of redeclared symbols that `KeepVar`
+    /// re-emitted. These may be in `removed_declarations` and still be live.
+    pub(crate) reemitted_declarations: FxHashSet<(SymbolId, Span)>,
 }
 
 impl<'a> PassChanges<'a> {
@@ -87,6 +94,8 @@ impl<'a> PassChanges<'a> {
             dirty_symbols: ArenaVec::new_in(&allocator),
             touched_symbols: ArenaVec::new_in(&allocator),
             direct_eval_dropped: false,
+            removed_declarations: FxHashSet::default(),
+            reemitted_declarations: FxHashSet::default(),
         }
     }
 
@@ -170,14 +179,7 @@ pub struct MinifierState<'a> {
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
 
-    /// Scratch buffer reused by `try_fold_concat` to build template literal
-    /// quasis without allocating a fresh `String` per call.
-    pub concat_scratch: String,
-
-    /// Scratch buffer reused by `drain_dirty_declarators` to hold the statement
-    /// indices queued for one round. Taken out and put back by the caller, so
-    /// its capacity survives across statement lists instead of costing one
-    /// arena allocation per list.
+    /// Reused statement indices for retrying declarations dirtied during this pass.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
 }
 
@@ -204,7 +206,6 @@ impl<'a> MinifierState<'a> {
                 scoping.symbols_len(),
                 allocator,
             ),
-            concat_scratch: String::new(),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
         }
     }
@@ -261,6 +262,8 @@ impl<'a> MinifierState<'a> {
             && self.pass_changes.removed_references.is_empty()
             && self.pass_changes.dirty_symbols.is_empty()
             && !self.pass_changes.direct_eval_dropped
+            && self.pass_changes.removed_declarations.is_empty()
+            && self.pass_changes.reemitted_declarations.is_empty()
     }
 }
 

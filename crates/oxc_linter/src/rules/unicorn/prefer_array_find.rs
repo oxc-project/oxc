@@ -57,6 +57,7 @@ declare_oxc_lint!(
     PreferArrayFind,
     unicorn,
     perf, // Encourages more efficient use of built-in methods
+    recommended,
     pending,
     version = "0.16.12",
     short_description = "Encourages using `Array.prototype.find` and `Array.prototype.findLast` instead of taking the first or last matching element from `filter(...)`.",
@@ -136,7 +137,7 @@ impl Rule for PreferArrayFind {
                 // `const [foo] = array.filter()`
                 if let BindingPattern::ArrayPattern(array_pat) = &var_decl.id
                     && array_pat.elements.len() == 1
-                    && array_pat.elements[0].is_some()
+                    && !array_pat.elements[0].is_elision()
                     && array_pat.rest.is_none()
                     && let Some(Expression::CallExpression(array_filter)) = &var_decl.init
                     && is_filter_call(array_filter)
@@ -168,7 +169,7 @@ impl Rule for PreferArrayFind {
                             AstKind::VariableDeclarator(var_declarator) => {
                                 if let BindingPattern::ArrayPattern(array_pat) = &var_declarator.id
                                     && array_pat.elements.len() == 1
-                                    && array_pat.elements[0].is_some()
+                                    && !array_pat.elements[0].is_elision()
                                     && array_pat.rest.is_none()
                                 {
                                     destructuring_nodes.push(reference);
@@ -180,7 +181,7 @@ impl Rule for PreferArrayFind {
                                     &assignment_expr.left
                                 {
                                     if target.elements.len() == 1
-                                        && target.elements[0].is_some()
+                                        && !target.elements[0].is_elision()
                                         && target.rest.is_none()
                                     {
                                         destructuring_nodes.push(reference);
@@ -215,7 +216,7 @@ impl Rule for PreferArrayFind {
                 if let AssignmentTarget::ArrayAssignmentTarget(array_assignment_target) =
                     &assignment_expr.left
                     && array_assignment_target.elements.len() == 1
-                    && array_assignment_target.elements[0].is_some()
+                    && !array_assignment_target.elements[0].is_elision()
                     && array_assignment_target.rest.is_none()
                     && let Expression::CallExpression(array_filter) = &assignment_expr.right
                     && is_filter_call(array_filter)

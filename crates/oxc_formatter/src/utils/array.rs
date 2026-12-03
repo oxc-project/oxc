@@ -1,90 +1,86 @@
 use oxc_span::{GetSpan, SPAN, Span};
 
-use crate::{formatter::prelude::*, options::FormatTrailingCommas, write};
+use crate::{
+    ast_nodes::AstNode,
+    formatter::{prelude::*, trivia::format_trailing_comments},
+    options::FormatTrailingCommas,
+    utils::statement_body::write_trailing_comments,
+    write,
+};
 
 /// Utility function to print array-like nodes (array expressions, array bindings and assignment patterns)
-pub fn write_array_node<'a, 'b, N>(
-    len: usize,
-    array: impl IntoIterator<Item = Option<&'a N>> + 'b,
+///
+/// `rest_start` is the start of the rest element (`[a, ...rest]`) printed by the caller after this.
+///
+/// A hole's `,` is content (it keeps the hole count), so comments around it stay on their source side:
+/// the hole prints its leading comments, its `,`, then its same-line trailing comments.
+/// Comments after the last entry print before the `]` ([`write_unclaimed_comments`]), or lead the rest element.
+pub fn write_array_node<'b, 'a, T>(
+    array_span: Span,
+    rest_start: Option<u32>,
+    array: impl IntoIterator<Item = AstNode<'b, 'a, T>>,
+    is_elision: fn(&T) -> bool,
     f: &mut JsFormatter<'_, 'a>,
 ) where
-    N: Format<'a, JsFormatContext<'a>> + GetSpan + std::fmt::Debug + 'a,
+    'a: 'b,
+    T: 'a,
+    AstNode<'b, 'a, T>: Format<'a, JsFormatContext<'a>> + GetSpan,
 {
-    // Specifically do not use format_separated as arrays need separators
-    // inserted after holes regardless of the formatting since this makes a
-    // semantic difference
+    // The elements: from the `[` up to the `]` (exclusive) or the rest element
+    let range = Span::new(array_span.start, rest_start.unwrap_or(array_span.end - 1));
+    let has_rest = rest_start.is_some();
 
-    let last_index = len - 1;
-    let source_text = f.context().source_text();
+    // Specifically do not use `format_separated` as arrays need separators inserted after holes
+    // regardless of the formatting since this makes a semantic difference.
+
     let mut join = f.join_nodes_with_soft_line();
     let mut has_seen_elision = false;
+    let mut array_iter = array.into_iter().peekable();
 
-    let mut array_iter = array.into_iter().enumerate().peekable();
+    while let Some(element) = array_iter.next() {
+        // A hole's span is its `,`
+        let span = element.span();
+        let next_start = array_iter.peek().map(|next| next.span().start);
 
-    while let Some((index, element)) = array_iter.next() {
-        let separator_mode = if element.is_none() {
-            TrailingSeparatorMode::Force
-        } else {
-            TrailingSeparatorMode::Auto
-        };
+        // Use fake span to avoid add any empty line between elision and expression element
+        let entry_span = if has_seen_elision { SPAN } else { span };
 
-        let is_disallow = matches!(separator_mode, TrailingSeparatorMode::Disallow);
-        let is_force = matches!(separator_mode, TrailingSeparatorMode::Force);
-
+        let is_hole = is_elision(&element);
         join.entry(
-            // Note(different-with-Biome): this implementation isn't the same as Biome, because its output doesn't exactly match Prettier.
-            if has_seen_elision {
-                // Use fake span to avoid add any empty line between elision and expression element.
-                SPAN
-            } else {
-                has_seen_elision = false;
-                element.map_or_else(
-                    || {
-                        // TODO: improve the `ArrayPattern` AST to simplify this logic.
-                        // Since `ArrayPattern` doesn't have a elision node, so that we have to find the comma position
-                        // by looking through the source text.
-                        let next_span =
-                            array_iter.peek().map_or(SPAN, |e| e.1.map_or(SPAN, GetSpan::span));
-
-                        let comma_position =
-                            source_text.bytes_to(next_span.start).position(|c| c == b',');
-
-                        // comma span
-                        #[expect(clippy::cast_possible_truncation)]
-                        comma_position
-                            .map_or(SPAN, |pos| Span::sized(next_span.start - pos as u32, 1))
-                    },
-                    GetSpan::span,
-                )
-            },
+            entry_span,
             &format_once(|f| {
-                if let Some(element) = element {
-                    write!(f, group(&element));
-
-                    if is_disallow {
-                    } else if is_force || index != last_index {
-                        ",".fmt(f);
-                    } else {
-                        write!(f, FormatTrailingCommas::ES5);
+                if is_hole {
+                    write_unclaimed_comments(span.start, f);
+                    write!(f, ",");
+                    // After the last hole: see the unclaimed comments below
+                    if let Some(next_start) = next_start {
+                        write!(f, format_trailing_comments(range, span, next_start));
                     }
                 } else {
-                    has_seen_elision = true;
-                    write!(f, ",");
+                    write!(f, group(&element));
+                    if next_start.is_none() && !has_rest {
+                        write!(f, FormatTrailingCommas::ES5);
+                    } else {
+                        ",".fmt(f);
+                    }
                 }
             }),
         );
+        has_seen_elision |= is_hole;
+    }
+
+    if !has_rest {
+        write_unclaimed_comments(range.end, join.fmt_mut());
     }
 }
 
-/// Determines if a trailing separator should be inserted after an array element
-#[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub enum TrailingSeparatorMode {
-    /// Trailing separators are not allowed after this element (eg. rest elements)
-    #[expect(unused)]
-    Disallow,
-    /// Trailing separators are inserted after this element except if its the
-    /// last element and the group is not breaking
-    Auto,
-    /// Trailing separators will always be inserted after this element (eg. hole elements)
-    Force,
+/// Prints the comments no element consumed before `end`, in place:
+/// a hole's slot before its `,` (`[a, /* comment */, b]`),
+/// or the comments before the `]` that would otherwise escape the brackets (`[, , /* comment */]`).
+pub fn write_unclaimed_comments(end: u32, f: &mut JsFormatter<'_, '_>) {
+    let comments = f.context().comments().comments_before(end);
+    // Discarded flush obligation:
+    // a riding line comment's `expand_parent` breaks the array group,
+    // so a real break already follows the `,` or comes before the `]`
+    let _line_comment_riding = write_trailing_comments(comments, f);
 }

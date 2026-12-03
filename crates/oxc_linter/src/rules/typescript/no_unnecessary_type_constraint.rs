@@ -79,6 +79,7 @@ declare_oxc_lint!(
     NoUnnecessaryTypeConstraint,
     typescript,
     suspicious,
+    recommended,
     suggestion,
     version = "0.0.6",
     short_description = "Disallow unnecessary constraints on generic types.",
@@ -152,8 +153,9 @@ fn requires_generic_declaration_disambiguation(ctx: &LintContext<'_>) -> bool {
 
 #[test]
 fn test() {
-    use crate::tester::{ExpectFixTestCase, Tester};
     use std::path::PathBuf;
+
+    use crate::tester::{ExpectFixTestCase, Tester};
 
     let pass = vec![
         "function data() {}",

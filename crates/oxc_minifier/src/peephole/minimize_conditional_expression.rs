@@ -156,18 +156,16 @@ impl<'a> PeepholeOptimizations {
             } else {
                 expr.alternate.take_in(ctx)
             };
-            return Some(Expression::new_sequence_expression(
+            return Some(Self::join_sequence(
                 expr.span,
-                [
-                    Self::join_with_left_associative_op(
-                        expr.test.span(),
-                        LogicalOperator::Or,
-                        expr.test.take_in(ctx),
-                        seq_prefix,
-                        ctx,
-                    ),
-                    last_expr,
-                ],
+                Self::join_with_left_associative_op(
+                    expr.test.span(),
+                    LogicalOperator::Or,
+                    expr.test.take_in(ctx),
+                    seq_prefix,
+                    ctx,
+                ),
+                last_expr,
                 ctx,
             ));
         }
@@ -186,18 +184,16 @@ impl<'a> PeepholeOptimizations {
                 expr.consequent.take_in(ctx)
             };
 
-            return Some(Expression::new_sequence_expression(
+            return Some(Self::join_sequence(
                 expr.span,
-                [
-                    Self::join_with_left_associative_op(
-                        expr.test.span(),
-                        LogicalOperator::And,
-                        expr.test.take_in(ctx),
-                        seq_prefix,
-                        ctx,
-                    ),
-                    last_expr,
-                ],
+                Self::join_with_left_associative_op(
+                    expr.test.span(),
+                    LogicalOperator::And,
+                    expr.test.take_in(ctx),
+                    seq_prefix,
+                    ctx,
+                ),
+                last_expr,
                 ctx,
             ));
         }
@@ -223,7 +219,7 @@ impl<'a> PeepholeOptimizations {
 
         // `a ? c : b && c` => `(a || b) && c`
         if let Expression::LogicalExpression(logical_expr) = &mut expr.alternate
-            && logical_expr.operator == LogicalOperator::And
+            && logical_expr.operator.is_and()
             && ctx.expr_eq(&logical_expr.right, &expr.consequent)
         {
             let mut new_logical = logical_expr.take_in_box(ctx);
@@ -362,7 +358,7 @@ impl<'a> PeepholeOptimizations {
                     // `(a = foo) != null ? a : b` -> `(a = foo) ?? b`
                     let maybe_same_id_expr =
                         if is_negate { &mut expr.consequent } else { &mut expr.alternate };
-                    if maybe_same_id_expr.is_specific_id(&target_id_name) {
+                    if maybe_same_id_expr.is_specific_id(target_id_name) {
                         return Some(Expression::new_logical_expression(
                             expr.span,
                             value_expr.take_in(ctx),
@@ -387,7 +383,7 @@ impl<'a> PeepholeOptimizations {
                         let expr_to_inject_optional_chaining =
                             if is_negate { &mut expr.consequent } else { &mut expr.alternate };
                         if Self::inject_optional_chaining_if_matched(
-                            &target_id_name,
+                            target_id_name,
                             value_expr,
                             expr_to_inject_optional_chaining,
                             ctx,
@@ -578,15 +574,13 @@ impl<'a> PeepholeOptimizations {
                 let result_expr = expr.consequent.take_in(ctx);
                 // "(a ? eval : eval)(x)" => "(0, eval)(x)" — the bare branch
                 // would form a direct eval call / rebind a member call's `this`.
-                if Self::should_keep_indirect_access(&result_expr, ctx) {
-                    return Some(Self::preserve_indirect_access(expr.span, result_expr, ctx));
-                }
-                return Some(result_expr);
+                return Some(Self::preserve_indirect_access_if_needed(expr.span, result_expr, ctx));
             }
 
             // "a ? b : b" => "a, b"
-            let expressions = [expr.test.take_in(ctx), expr.consequent.take_in(ctx)];
-            return Some(Expression::new_sequence_expression(expr.span, expressions, ctx));
+            let test = expr.test.take_in(ctx);
+            let consequent = expr.consequent.take_in(ctx);
+            return Some(Self::join_sequence(expr.span, test, consequent, ctx));
         }
 
         None
@@ -609,12 +603,18 @@ impl<'a> PeepholeOptimizations {
             return None;
         };
 
-        // NOTE: if the right hand side is an anonymous function, applying this compression will
-        // set the `name` property of that function.
-        // Since codes relying on the fact that function's name is undefined should be rare,
-        // we do this compression even if `keep_names` is enabled.
-
         if consequent.operator != alternate.operator || consequent.left.content_ne(&alternate.left)
+        {
+            return None;
+        }
+
+        // `f = () => {}` names the function `f`, but `f = x ? () => {} : ...` does not,
+        // because name inference does not apply through a conditional.
+        // Keep the assignments separate when that name must be preserved.
+        if matches!(consequent.left, AssignmentTarget::AssignmentTargetIdentifier(_))
+            && (consequent.operator.is_assign() || consequent.operator.is_logical())
+            && (ctx.is_expression_whose_name_needs_to_be_kept(&consequent.right)
+                || ctx.is_expression_whose_name_needs_to_be_kept(&alternate.right))
         {
             return None;
         }
@@ -689,7 +689,7 @@ impl<'a> PeepholeOptimizations {
     ///
     /// For `target_expr` = `a`, `expr` = `a.b`, this function changes `expr` to `a?.b` and returns true.
     pub fn inject_optional_chaining_if_matched(
-        target_id_name: &str,
+        target_id_name: Ident<'a>,
         expr_to_inject: &mut Expression<'a>,
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
@@ -713,7 +713,7 @@ impl<'a> PeepholeOptimizations {
 
     /// See [`Self::inject_optional_chaining_if_matched`]
     fn inject_optional_chaining_if_matched_inner(
-        target_id_name: &str,
+        target_id_name: Ident<'a>,
         expr_to_inject: &mut Expression<'a>,
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,

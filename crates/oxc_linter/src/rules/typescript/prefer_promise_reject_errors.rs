@@ -1,6 +1,7 @@
-use oxc_macros::declare_oxc_lint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use oxc_macros::declare_oxc_lint;
 
 use crate::{
     rule::{DefaultRuleConfig, Rule},
@@ -77,6 +78,7 @@ declare_oxc_lint!(
     PreferPromiseRejectErrors(tsgolint),
     typescript,
     pedantic,
+    recommended,
     config = PreferPromiseRejectErrorsConfig,
     version = "1.12.0",
     short_description = "This rule enforces passing an Error object to `Promise.reject()`.",

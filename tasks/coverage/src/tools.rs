@@ -4,7 +4,6 @@ use std::{
     borrow::Cow,
     fs,
     path::{Path, PathBuf},
-    sync::Arc,
 };
 
 use oxc::{
@@ -12,7 +11,7 @@ use oxc::{
     ast_visit::utf8_to_utf16::Utf8ToUtf16,
     diagnostics::{GraphicalReportHandler, GraphicalTheme, NamedSource, OxcDiagnostic},
     minifier::CompressOptions,
-    parser::{ParseOptions, Parser, ParserReturn, config::RuntimeParserConfig},
+    parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig},
     span::{ModuleKind, SourceType, Span},
     transformer::{JsxOptions, JsxRuntime, TransformOptions},
 };
@@ -56,14 +55,11 @@ fn run_parser(
     } else {
         let handler = GraphicalReportHandler::new().with_theme(GraphicalTheme::unicode_nocolor());
         let mut output = String::new();
-        // Create Arc once and share across all errors to avoid cloning source for each error
-        let source_arc: Arc<String> = Arc::new(source_text.into_owned());
-        // Extract path string before loop to avoid repeated conversions
+        // Create `NamedSource` once, before the loop
         let path_str = path.to_string_lossy();
+        let named_source = NamedSource::new(path_str.as_ref(), source_text.as_ref());
         for error in &errors {
-            let error = error
-                .clone()
-                .with_source_code(NamedSource::new(path_str.clone(), Arc::clone(&source_arc)));
+            let error = error.clone().with_source_code(&named_source);
             handler.render_report(&mut output, error.as_ref()).unwrap();
         }
         TestResult::ParseError(output, driver.fatal_error)
@@ -209,14 +205,11 @@ fn run_parser_typescript_unit(
     // Format errors for output
     let handler = GraphicalReportHandler::new().with_theme(GraphicalTheme::unicode_nocolor());
     let mut output = String::new();
-    // Create Arc once and share across all errors to avoid cloning source for each error
-    let source_arc: Arc<String> = Arc::new(source_text.into_owned());
-    // Extract path string before loop to avoid repeated conversions
+    // Create `NamedSource` once, before the loop
     let path_str = path.to_string_lossy();
+    let named_source = NamedSource::new(path_str.as_ref(), source_text.as_ref());
     for error in &errors {
-        let error = error
-            .clone()
-            .with_source_code(NamedSource::new(path_str.clone(), Arc::clone(&source_arc)));
+        let error = error.clone().with_source_code(&named_source);
         handler.render_report(&mut output, error.as_ref()).unwrap();
     }
     TestResult::ParseError(output, driver.fatal_error)
@@ -767,9 +760,11 @@ fn run_estree_test262_impl(
             let source_text = test_file.code.as_str();
 
             let allocator = Allocator::new();
-            let ret = Parser::new(&allocator, source_text, source_type)
-                .with_config(parser_config)
-                .parse();
+            let source = Source::from_str(source_text, source_type, &allocator);
+            let ret = source.parse_with_config(
+                ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() },
+                parser_config,
+            );
 
             if ret.fatal_error || !ret.diagnostics.is_empty() {
                 let error = ret
@@ -841,9 +836,11 @@ fn run_estree_acorn_jsx_impl(
             let source_text = test_file.code.as_str();
 
             let allocator = Allocator::new();
-            let ret = Parser::new(&allocator, source_text, source_type)
-                .with_config(parser_config)
-                .parse();
+            let source = Source::from_str(source_text, source_type, &allocator);
+            let ret = source.parse_with_config(
+                ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() },
+                parser_config,
+            );
 
             if ret.fatal_error || !ret.diagnostics.is_empty() {
                 let error = ret
@@ -977,13 +974,15 @@ fn run_estree_typescript_impl(
             for (unit, &expected_json) in test_file.units.iter().zip(snapshot_units.iter()) {
                 let source_type = unit.source_type;
                 let source_text = unit.content.as_str();
-                let parse_options = ParseOptions { preserve_parens: false, ..Default::default() };
+                let parse_options = ParseOptions {
+                    preserve_parens: false,
+                    enable_ident_hashes: false,
+                    ..Default::default()
+                };
 
                 let allocator = Allocator::new();
-                let ret = Parser::new(&allocator, source_text, source_type)
-                    .with_options(parse_options)
-                    .with_config(parser_config)
-                    .parse();
+                let source = Source::from_str(source_text, source_type, &allocator);
+                let ret = source.parse_with_config(parse_options, parser_config);
 
                 if ret.fatal_error || !ret.diagnostics.is_empty() {
                     let error = ret

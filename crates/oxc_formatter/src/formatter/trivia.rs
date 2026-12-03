@@ -127,7 +127,7 @@ pub enum FormatLeadingComments<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // NOTE: Known FORMATTER_POLICY violation ("own-line comments stay own-line"):
+        // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
         // the line break BEFORE the first comment is never reproduced,
         // so an own-line comment claimed mid-line inlines onto that line
         // ```js
@@ -140,7 +140,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         // const // c
         //   a = 1
         // ```
-        // Kept for now: Prettier byte-compat outweighs the invariant.
+        // A `-next-line` directive keeps its target, the line after the comment is unchanged.
+        // Not applicable here uniformly: a break before the comment changes semantics
+        // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
             comments: impl IntoIterator<Item = &'a Comment>,
             // The claiming node's start (see `lines_after_skipping_terminators`)
@@ -283,9 +285,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                 // has no next sibling inside the block to defer to,
                 // so the last node's trailing pass RENDERS it (own-line style, detected by its lines-before)
                 // instead of letting it escape the block.
-                if total_lines_before > 0
-                    || previous_comment.is_some_and(|comment| comment.is_line())
-                {
+                if total_lines_before > 0 || previous_comment.is_some_and(Comment::is_line) {
                     write!(
                         f,
                         [line_suffix(&format_with(|f| {
@@ -300,7 +300,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatTrailingComments<'a> {
                                     //   [>*
                                     //    * docs
                                     //   */ [> still on the same line <]
-                                    if previous_comment.copied().is_some_and(Comment::is_line) {
+                                    if previous_comment.is_some_and(Comment::is_line) {
                                         write!(f, [hard_line_break()]);
                                     } else {
                                         write!(f, [space()]);
@@ -453,20 +453,21 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatDanglingComments<'a> {
                         should_nestle_adjacent_comments(previous_comment, comment, f.source_text())
                     });
 
-                    write!(
-                        f,
-                        [
-                            (previous_comment.is_some() && !should_nestle)
-                                .then_some(hard_line_break()),
-                            format_comment_text(comment)
-                        ]
-                    );
+                    // A blank line between them is kept, as between statements
+                    let separator = (previous_comment.is_some() && !should_nestle).then(|| {
+                        if f.lines_before(comment.span) > 1 {
+                            empty_line()
+                        } else {
+                            hard_line_break()
+                        }
+                    });
+                    write!(f, [separator, format_comment_text(comment)]);
 
                     previous_comment = Some(comment);
                 }
 
                 if matches!(indent, DanglingIndentMode::Soft)
-                    && previous_comment.copied().is_some_and(Comment::is_line)
+                    && previous_comment.is_some_and(Comment::is_line)
                 {
                     write!(f, [hard_line_break()]);
                 }
@@ -557,6 +558,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatCommentText<'_> {
             write!(f, [formatted]);
         } else {
             let content = f.source_text().text_for(&comment.span);
+            // `-->` is a comment only at the start of a line, but it may be printed after code (`const --> c`).
+            // Whether it starts a line is unknown here, so always break before it.
+            // This also splits an already valid `/* c */ --> c`, see DIVERGENCES.md#html-close-comment-newline
+            if comment.kind == CommentKind::HtmlClose {
+                write!(f, hard_line_break());
+            }
             if comment.is_multiline_block() {
                 if is_alignable_comment(content) {
                     let mut lines = LineTerminatorSplitter::new(content);

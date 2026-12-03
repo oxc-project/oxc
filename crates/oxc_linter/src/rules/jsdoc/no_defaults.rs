@@ -1,9 +1,10 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -49,6 +50,7 @@ declare_oxc_lint!(
     NoDefaults,
     jsdoc,
     correctness,
+    recommended,
     pending,
     config = NoDefaultsConfig,
     version = "0.3.2",

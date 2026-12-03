@@ -1,6 +1,7 @@
-use oxc_macros::declare_oxc_lint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use oxc_macros::declare_oxc_lint;
 
 use crate::rule::{DefaultRuleConfig, Rule};
 
@@ -50,6 +51,7 @@ declare_oxc_lint!(
     PreferStringStartsEndsWith(tsgolint),
     typescript,
     style,
+    conditional_fix,
     config = PreferStringStartsEndsWithConfig,
     version = "0.0.8",
     short_description = "Prefer `startsWith` and `endsWith` over manual string boundary checks.",

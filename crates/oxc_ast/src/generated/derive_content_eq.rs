@@ -190,6 +190,7 @@ impl ContentEq for ObjectPropertyKind<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::ObjectProperty(a), Self::ObjectProperty(b)) => a.content_eq(b),
+            (Self::MethodProperty(a), Self::MethodProperty(b)) => a.content_eq(b),
             (Self::SpreadProperty(a), Self::SpreadProperty(b)) => a.content_eq(b),
             _ => false,
         }
@@ -198,12 +199,23 @@ impl ContentEq for ObjectPropertyKind<'_> {
 
 impl ContentEq for ObjectProperty<'_> {
     fn content_eq(&self, other: &Self) -> bool {
+        ContentEq::content_eq(&self.key, &other.key)
+            && ContentEq::content_eq(&self.value, &other.value)
+            && ContentEq::content_eq(&self.shorthand, &other.shorthand)
+    }
+}
+
+impl ContentEq for ObjectMethodProperty<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.kind, &other.kind)
             && ContentEq::content_eq(&self.key, &other.key)
             && ContentEq::content_eq(&self.value, &other.value)
-            && ContentEq::content_eq(&self.method, &other.method)
-            && ContentEq::content_eq(&self.shorthand, &other.shorthand)
-            && ContentEq::content_eq(&self.computed, &other.computed)
+    }
+}
+
+impl ContentEq for ObjectMethodKind {
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
     }
 }
 
@@ -211,6 +223,9 @@ impl ContentEq for PropertyKey<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::StaticIdentifier(a), Self::StaticIdentifier(b)) => a.content_eq(b),
+            (Self::StaticStringLiteral(a), Self::StaticStringLiteral(b)) => a.content_eq(b),
+            (Self::StaticNumericLiteral(a), Self::StaticNumericLiteral(b)) => a.content_eq(b),
+            (Self::StaticBigIntLiteral(a), Self::StaticBigIntLiteral(b)) => a.content_eq(b),
             (Self::PrivateIdentifier(a), Self::PrivateIdentifier(b)) => a.content_eq(b),
             (Self::BooleanLiteral(a), Self::BooleanLiteral(b)) => a.content_eq(b),
             (Self::NullLiteral(a), Self::NullLiteral(b)) => a.content_eq(b),
@@ -267,12 +282,6 @@ impl ContentEq for PropertyKey<'_> {
     }
 }
 
-impl ContentEq for PropertyKind {
-    fn content_eq(&self, other: &Self) -> bool {
-        self == other
-    }
-}
-
 impl ContentEq for TemplateLiteral<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.quasis, &other.quasis)
@@ -292,7 +301,6 @@ impl ContentEq for TemplateElement<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.value, &other.value)
             && ContentEq::content_eq(&self.tail, &other.tail)
-            && ContentEq::content_eq(&self.lone_surrogates, &other.lone_surrogates)
     }
 }
 
@@ -562,6 +570,32 @@ impl ContentEq for AssignmentTargetRest<'_> {
     }
 }
 
+impl ContentEq for ArrayAssignmentTargetElement<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => a.content_eq(b),
+            (Self::AssignmentTargetWithDefault(a), Self::AssignmentTargetWithDefault(b)) => {
+                a.content_eq(b)
+            }
+            (Self::AssignmentTargetIdentifier(a), Self::AssignmentTargetIdentifier(b)) => {
+                a.content_eq(b)
+            }
+            (Self::TSAsExpression(a), Self::TSAsExpression(b)) => a.content_eq(b),
+            (Self::TSSatisfiesExpression(a), Self::TSSatisfiesExpression(b)) => a.content_eq(b),
+            (Self::TSNonNullExpression(a), Self::TSNonNullExpression(b)) => a.content_eq(b),
+            (Self::TSTypeAssertion(a), Self::TSTypeAssertion(b)) => a.content_eq(b),
+            (Self::ComputedMemberExpression(a), Self::ComputedMemberExpression(b)) => {
+                a.content_eq(b)
+            }
+            (Self::StaticMemberExpression(a), Self::StaticMemberExpression(b)) => a.content_eq(b),
+            (Self::PrivateFieldExpression(a), Self::PrivateFieldExpression(b)) => a.content_eq(b),
+            (Self::ArrayAssignmentTarget(a), Self::ArrayAssignmentTarget(b)) => a.content_eq(b),
+            (Self::ObjectAssignmentTarget(a), Self::ObjectAssignmentTarget(b)) => a.content_eq(b),
+            _ => false,
+        }
+    }
+}
+
 impl ContentEq for AssignmentTargetMaybeDefault<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -621,7 +655,6 @@ impl ContentEq for AssignmentTargetPropertyProperty<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.name, &other.name)
             && ContentEq::content_eq(&self.binding, &other.binding)
-            && ContentEq::content_eq(&self.computed, &other.computed)
     }
 }
 
@@ -1039,7 +1072,6 @@ impl ContentEq for BindingProperty<'_> {
         ContentEq::content_eq(&self.key, &other.key)
             && ContentEq::content_eq(&self.value, &other.value)
             && ContentEq::content_eq(&self.shorthand, &other.shorthand)
-            && ContentEq::content_eq(&self.computed, &other.computed)
     }
 }
 
@@ -1047,6 +1079,19 @@ impl ContentEq for ArrayPattern<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.elements, &other.elements)
             && ContentEq::content_eq(&self.rest, &other.rest)
+    }
+}
+
+impl ContentEq for ArrayPatternElement<'_> {
+    fn content_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Elision(a), Self::Elision(b)) => a.content_eq(b),
+            (Self::BindingIdentifier(a), Self::BindingIdentifier(b)) => a.content_eq(b),
+            (Self::ObjectPattern(a), Self::ObjectPattern(b)) => a.content_eq(b),
+            (Self::ArrayPattern(a), Self::ArrayPattern(b)) => a.content_eq(b),
+            (Self::AssignmentPattern(a), Self::AssignmentPattern(b)) => a.content_eq(b),
+            _ => false,
+        }
     }
 }
 
@@ -1252,7 +1297,6 @@ impl ContentEq for MethodDefinition<'_> {
             && ContentEq::content_eq(&self.key, &other.key)
             && ContentEq::content_eq(&self.value, &other.value)
             && ContentEq::content_eq(&self.kind, &other.kind)
-            && ContentEq::content_eq(&self.computed, &other.computed)
             && ContentEq::content_eq(&self.r#static, &other.r#static)
             && ContentEq::content_eq(&self.r#override, &other.r#override)
             && ContentEq::content_eq(&self.optional, &other.optional)
@@ -1273,7 +1317,6 @@ impl ContentEq for PropertyDefinition<'_> {
             && ContentEq::content_eq(&self.key, &other.key)
             && ContentEq::content_eq(&self.type_annotation, &other.type_annotation)
             && ContentEq::content_eq(&self.value, &other.value)
-            && ContentEq::content_eq(&self.computed, &other.computed)
             && ContentEq::content_eq(&self.r#static, &other.r#static)
             && ContentEq::content_eq(&self.declare, &other.declare)
             && ContentEq::content_eq(&self.r#override, &other.r#override)
@@ -1341,7 +1384,6 @@ impl ContentEq for AccessorProperty<'_> {
             && ContentEq::content_eq(&self.key, &other.key)
             && ContentEq::content_eq(&self.type_annotation, &other.type_annotation)
             && ContentEq::content_eq(&self.value, &other.value)
-            && ContentEq::content_eq(&self.computed, &other.computed)
             && ContentEq::content_eq(&self.r#static, &other.r#static)
             && ContentEq::content_eq(&self.r#override, &other.r#override)
             && ContentEq::content_eq(&self.definite, &other.definite)
@@ -1581,7 +1623,6 @@ impl ContentEq for NumericLiteral<'_> {
 impl ContentEq for StringLiteral<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.value, &other.value)
-            && ContentEq::content_eq(&self.lone_surrogates, &other.lone_surrogates)
     }
 }
 
@@ -1607,6 +1648,12 @@ impl ContentEq for RegExp<'_> {
 impl ContentEq for RegExpPattern<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.text, &other.text)
+    }
+}
+
+impl ContentEq for RegExpFlags {
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
     }
 }
 
@@ -2246,8 +2293,7 @@ impl ContentEq for TSInterfaceBody<'_> {
 
 impl ContentEq for TSPropertySignature<'_> {
     fn content_eq(&self, other: &Self) -> bool {
-        ContentEq::content_eq(&self.computed, &other.computed)
-            && ContentEq::content_eq(&self.optional, &other.optional)
+        ContentEq::content_eq(&self.optional, &other.optional)
             && ContentEq::content_eq(&self.readonly, &other.readonly)
             && ContentEq::content_eq(&self.key, &other.key)
             && ContentEq::content_eq(&self.type_annotation, &other.type_annotation)
@@ -2299,7 +2345,6 @@ impl ContentEq for TSMethodSignatureKind {
 impl ContentEq for TSMethodSignature<'_> {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.key, &other.key)
-            && ContentEq::content_eq(&self.computed, &other.computed)
             && ContentEq::content_eq(&self.optional, &other.optional)
             && ContentEq::content_eq(&self.kind, &other.kind)
             && ContentEq::content_eq(&self.type_parameters, &other.type_parameters)
@@ -2616,9 +2661,22 @@ impl ContentEq for CommentContent {
     }
 }
 
+impl ContentEq for CommentNewlines {
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl ContentEq for CommentPlacement {
+    fn content_eq(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
 impl ContentEq for Comment {
     fn content_eq(&self, other: &Self) -> bool {
         ContentEq::content_eq(&self.attached_to, &other.attached_to)
+            && ContentEq::content_eq(&self.placement, &other.placement)
             && ContentEq::content_eq(&self.kind, &other.kind)
             && ContentEq::content_eq(&self.position, &other.position)
             && ContentEq::content_eq(&self.newlines, &other.newlines)

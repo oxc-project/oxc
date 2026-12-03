@@ -1,6 +1,7 @@
 //! # Oxc Minifier
 //!
-//! High-performance JavaScript/TypeScript minifier focused on maximum compression.
+//! High-performance JavaScript minifier focused on maximum compression.
+//! Transform TypeScript, TSX, and JSX to JavaScript before minification.
 //!
 //! ## Overview
 //!
@@ -11,9 +12,10 @@
 //!
 //! ## Features
 //!
-//! - **Maximum Compression**: Fixed-point iteration ensures all optimization opportunities are found
-//! - **Comprehensive Optimizations**: 17+ transformation passes and growing
-//! - **100% Correct**: Extensive testing with test262, Babel, and TypeScript test suites
+//! - **Compression**: Repeated passes expose further optimization opportunities
+//! - **Comprehensive Optimizations**: Constant folding, dead code removal, and syntax simplification
+//! - **Correctness Testing**: Selected test262/Babel idempotency checks and Node.js runtime tests
+//!   under the [documented assumptions](https://github.com/oxc-project/oxc/blob/main/crates/oxc_minifier/docs/ASSUMPTIONS.md)
 //! - **Fast**: Efficient algorithms and arena allocation for performance
 //!
 //! ## Example
@@ -40,7 +42,7 @@
 //! The minifier consists of:
 //! - **Compressor**: Orchestrates the optimization pipeline
 //! - **Peephole Optimizations**: Individual transformation passes
-//! - **Mangler**: Variable renaming for size reduction
+//! - **Mangler**: Variable and label renaming for size reduction
 //!
 //! See the [crate documentation](https://github.com/oxc-project/oxc/tree/main/crates/oxc_minifier) for more details.
 
@@ -156,25 +158,23 @@ impl<'a> Minifier {
             mangler.into_cache()
         });
 
-        let (stats, iterations) = compress
-            .map(|options| {
-                let semantic = SemanticBuilder::new().build(program).semantic;
-                let stats = semantic.stats();
-                let scoping = semantic.into_scoping();
-                let compressor = Compressor::new(allocator);
-                let iterations = if matches!(mode, CompressionMode::TreeShakeOnly) {
-                    let options = CompressOptions {
-                        target: options.target,
-                        treeshake: options.treeshake,
-                        ..CompressOptions::dce()
-                    };
-                    compressor.dead_code_elimination_with_scoping(program, scoping, options)
-                } else {
-                    compressor.build_with_scoping(program, scoping, options)
+        let (stats, iterations) = compress.map_or_default(|options| {
+            let semantic = SemanticBuilder::new().build(program).semantic;
+            let stats = semantic.stats();
+            let scoping = semantic.into_scoping();
+            let compressor = Compressor::new(allocator);
+            let iterations = if matches!(mode, CompressionMode::TreeShakeOnly) {
+                let options = CompressOptions {
+                    target: options.target,
+                    treeshake: options.treeshake,
+                    ..CompressOptions::dce()
                 };
-                (Some(stats), iterations)
-            })
-            .unwrap_or_default();
+                compressor.dead_code_elimination_with_scoping(program, scoping, options)
+            } else {
+                compressor.build_with_scoping(program, scoping, options)
+            };
+            (Some(stats), iterations)
+        });
         let (scoping, class_private_mappings) = mangle
             .map(|options| {
                 let mut builder =

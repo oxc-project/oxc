@@ -1,5 +1,6 @@
-use memchr::memchr2;
 // Ported from https://github.com/eslint/eslint/blob/v9.9.1/lib/rules/no-empty-character-class.js
+use memchr::memchr2;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -44,6 +45,7 @@ declare_oxc_lint!(
     NoEmptyCharacterClass,
     eslint,
     correctness,
+    recommended,
     version = "0.0.7",
     short_description = "Disallow empty character classes in regular expressions.",
 );

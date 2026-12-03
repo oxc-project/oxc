@@ -1,5 +1,9 @@
-commit: fd665901
+commit: a6c5ca39
 
 codegen_babel Summary:
-AST Parsed     : 2239/2239 (100.00%)
-Positive Passed: 2239/2239 (100.00%)
+AST Parsed     : 2370/2370 (100.00%)
+Positive Passed: 2368/2370 (99.92%)
+Minify: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-async-invalid-params/input.ts
+
+Minify: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/conditional/arrow-return-type-valid-error-recovery-false/input.ts
+

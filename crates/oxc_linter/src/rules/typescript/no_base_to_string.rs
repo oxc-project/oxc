@@ -1,6 +1,7 @@
-use oxc_macros::declare_oxc_lint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use oxc_macros::declare_oxc_lint;
 
 use crate::rule::{DefaultRuleConfig, Rule};
 
@@ -78,6 +79,7 @@ declare_oxc_lint!(
     NoBaseToString(tsgolint),
     typescript,
     correctness,
+    recommended,
     config = NoBaseToStringConfig,
     version = "1.12.0",
     short_description = "This rule requires `toString()` and `toLocaleString()` calls to only be called on objects which provide useful information when stringified.",

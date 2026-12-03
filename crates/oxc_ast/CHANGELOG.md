@@ -4,6 +4,90 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🐛 Bug Fixes
+
+- d3b83d8 ast/estree: Type `TSModuleDeclaration.body` as optional `TSModuleBlock` (#30511) (oxc-captain[bot])
+- 1aef2f4 napi/parser, linter/plugins: Deserialize statements directly onto directives in raw transfer (#30274) (Cameron)
+- ad66bdb parser: Reject decorator calls after parenthesized and non-member expressions (#30213) (Dunqing)
+
+### 📚 Documentation
+
+- 248e2d9 ast: Clarify docs for `ObjectPattern` and `ArrayPattern` (#30183) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 📚 Documentation
+
+- 983ebc7 ast: Clarify which keys `PropertyKey::static_name` supports (#29905) (camc314)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 💥 BREAKING CHANGES
+
+- d742f8b ast: [**BREAKING**] Add `LabelId` to `LabelIdentifier` (#29611) (camc314)
+
+## [0.158.0] - 2026-11-09
+
+### 📚 Documentation
+
+- ed28291 ast: Clarify which AST nodes use arena allocation (#29070) (camc314)
+
+## [0.157.0] - 2026-11-02
+
+### 🐛 Bug Fixes
+
+- ed7df7d ast/estree: Include comments in TS Program span (#28326) (camc314)
+
+## [0.155.0] - 2026-10-19
+
+### 💥 BREAKING CHANGES
+
+- c7d229b transformer: [**BREAKING**] Decode JSX entities to lone surrogates (#26712) (Dunqing)
+- e3c1b11 ast: [**BREAKING**] Preserve lone surrogates in static property names (#27095) (Dunqing)
+- a0a987c ast: [**BREAKING**] Preserve lone surrogates in static member names (#26677) (Dunqing)
+
+### 🚀 Features
+
+- 5d91db8 ast: Generate node ID setters for enums (#27500) (camc314)
+
+## [0.154.0] - 2026-10-13
+
+### 💥 BREAKING CHANGES
+
+- 7730e14 ast: [**BREAKING**] Refactor comment attachment storage (#27512) (camc314)
+- c904b61 ast: [**BREAKING**] Add comment attachment storage (#27393) (camc314)
+- b5e8eff parser: [**BREAKING**] Assign node IDs during parsing (#27411) (camc314)
+
+### 🐛 Bug Fixes
+
+- 7e6a050 semantic: Visit `TSMethodSignature` computed method keys in enclosing scope (#27357) (camc314)
+
+### ⚡ Performance
+
+- 5487247 ast: Generate derive for `CloneIn` on `Comment` (#27542) (overlookmotel)
+- 19c227d minifier: Use ident when checking specific id names (#27208) (Armano)
+
+## [0.153.0] - 2026-10-05
+
+### 🚀 Features
+
+- 07833c0 ast: Tie `debug_name` return lifetime to the underlying AST node (#27295) (sadan)
+- cc82598 minifier: Merge import and export statements against the same module (#25533) (翠)
+
 ## [0.152.0] - 2026-09-28
 
 ### 🐛 Bug Fixes

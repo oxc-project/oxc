@@ -221,6 +221,15 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_expression(&it.value);
     }
 
+    #[inline]
+    fn visit_object_method_property(&mut self, it: &ObjectMethodProperty<'a>) {
+        self.visit_property_key(&it.key);
+        {
+            let flags = ScopeFlags::Function;
+            self.visit_function(&it.value, flags);
+        }
+    }
+
     fn visit_property_key(&mut self, it: &PropertyKey<'a>) {
         match it {
             PropertyKey::TemplateLiteral(it) => self.visit_template_literal(it),
@@ -264,6 +273,9 @@ impl<'a> Visit<'a> for ChildScopeCollector {
             _ => {
                 // Remaining variants do not contain scopes:
                 // `StaticIdentifier`
+                // `StaticStringLiteral`
+                // `StaticNumericLiteral`
+                // `StaticBigIntLiteral`
                 // `PrivateIdentifier`
                 // `BooleanLiteral`
                 // `NullLiteral`
@@ -492,9 +504,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_array_assignment_target(&mut self, it: &ArrayAssignmentTarget<'a>) {
-        for el in it.elements.iter().flatten() {
-            self.visit_assignment_target_maybe_default(el);
-        }
+        self.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
             self.visit_assignment_target_rest(rest);
         }
@@ -511,6 +521,42 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_assignment_target_rest(&mut self, it: &AssignmentTargetRest<'a>) {
         self.visit_assignment_target(&it.target);
+    }
+
+    fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
+        match it {
+            ArrayAssignmentTargetElement::AssignmentTargetWithDefault(it) => {
+                self.visit_assignment_target_with_default(it)
+            }
+            ArrayAssignmentTargetElement::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ArrayAssignmentTargetElement::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(it)
+            }
+            ArrayAssignmentTargetElement::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(it)
+            }
+            ArrayAssignmentTargetElement::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ArrayAssignmentTargetElement::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(it)
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(it)
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(it)
+            }
+            ArrayAssignmentTargetElement::ArrayAssignmentTarget(it) => {
+                self.visit_array_assignment_target(it)
+            }
+            ArrayAssignmentTargetElement::ObjectAssignmentTarget(it) => {
+                self.visit_object_assignment_target(it)
+            }
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `Elision`
+                // `AssignmentTargetIdentifier`
+            }
+        }
     }
 
     fn visit_assignment_target_maybe_default(&mut self, it: &AssignmentTargetMaybeDefault<'a>) {
@@ -945,11 +991,23 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_array_pattern(&mut self, it: &ArrayPattern<'a>) {
-        for el in it.elements.iter().flatten() {
-            self.visit_binding_pattern(el);
-        }
+        self.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
             self.visit_binding_rest_element(rest);
+        }
+    }
+
+    #[inline]
+    fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
+        match it {
+            ArrayPatternElement::ObjectPattern(it) => self.visit_object_pattern(it),
+            ArrayPatternElement::ArrayPattern(it) => self.visit_array_pattern(it),
+            ArrayPatternElement::AssignmentPattern(it) => self.visit_assignment_pattern(it),
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `Elision`
+                // `BindingIdentifier`
+            }
         }
     }
 
@@ -1095,12 +1153,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_decorators(&it.decorators);
         self.visit_property_key(&it.key);
         {
-            let flags = match it.kind {
-                MethodDefinitionKind::Get => ScopeFlags::Function | ScopeFlags::GetAccessor,
-                MethodDefinitionKind::Set => ScopeFlags::Function | ScopeFlags::SetAccessor,
-                MethodDefinitionKind::Constructor => ScopeFlags::Function | ScopeFlags::Constructor,
-                MethodDefinitionKind::Method => ScopeFlags::Function,
-            };
+            let flags = it.kind.scope_flags();
             self.visit_function(&it.value, flags);
         }
     }
@@ -1917,6 +1970,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_ts_method_signature(&mut self, it: &TSMethodSignature<'a>) {
+        self.visit_property_key(&it.key);
         self.add_scope(&it.scope_id);
     }
 

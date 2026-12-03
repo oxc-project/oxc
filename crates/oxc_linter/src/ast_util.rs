@@ -4,15 +4,16 @@ use smallvec::SmallVec;
 
 use oxc_allocator::{ArenaVec, GetAddress};
 use oxc_ast::{
-    AstKind,
+    AstKind, StaticPropertyName,
     ast::{BindingIdentifier, *},
 };
 use oxc_ecmascript::{ToBoolean, WithoutGlobalReferenceInformation};
 use oxc_semantic::{AstNode, AstNodes, IsGlobalReference, NodeId, ReferenceId, Semantic, SymbolId};
 use oxc_span::{GetSpan, Span};
-use oxc_str::static_ident;
+use oxc_str::{JSStr, static_ident};
 use oxc_syntax::{
-    identifier::is_irregular_whitespace,
+    identifier::{is_identifier_part, is_irregular_whitespace, is_white_space},
+    line_terminator::is_line_terminator,
     operator::{AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator},
 };
 
@@ -21,16 +22,15 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, is_regexp_callee},
 };
 
-/// Get the declaration kind for a variable declarator from its parent declaration.
+/// Get a variable declarator's declaration kind, or `None` if its parent is not a variable declaration.
 pub fn variable_declaration_kind(
     declarator: &VariableDeclarator<'_>,
-    ctx: &LintContext<'_>,
-) -> VariableDeclarationKind {
-    let AstKind::VariableDeclaration(declaration) = ctx.nodes().parent_kind(declarator.node_id())
-    else {
-        unreachable!();
-    };
-    declaration.kind
+    nodes: &AstNodes<'_>,
+) -> Option<VariableDeclarationKind> {
+    nodes
+        .parent_kind(declarator.node_id())
+        .as_variable_declaration()
+        .map(|declaration| declaration.kind)
 }
 
 /// Test if an AST node is a boolean value that never changes. Specifically we
@@ -155,7 +155,7 @@ impl<'a> IsConstant<'a, '_> for Expression<'a> {
                 paren_expr.expression.is_constant(in_boolean_position, semantic)
             }
             Self::Identifier(ident) => {
-                ident.name == "undefined" && semantic.is_reference_to_global_variable(ident)
+                ident.is_undefined() && semantic.is_reference_to_global_variable(ident)
             }
             _ if self.is_literal() => true,
             _ => false,
@@ -284,6 +284,16 @@ pub fn iter_outer_expressions<'a, 's>(
     })
 }
 
+/// Checks whether the first outer expression calls the node as its callee.
+pub fn is_iife<'a>(node: &AstNode<'a>, semantic: &Semantic<'a>) -> bool {
+    let Some(AstKind::CallExpression(call)) =
+        iter_outer_expressions(semantic.nodes(), node.id()).next()
+    else {
+        return false;
+    };
+    call.callee.span().contains_inclusive(node.span())
+}
+
 pub fn get_declaration_of_variable<'a, 'b>(
     ident: &IdentifierReference<'a>,
     semantic: &'b Semantic<'a>,
@@ -310,9 +320,20 @@ pub fn get_symbol_id_of_variable(
 }
 
 pub fn extract_regex_flags<'a>(args: &'a ArenaVec<'a, Argument<'a>>) -> Option<RegExpFlags> {
-    if args.len() <= 1 {
+    if args.is_empty() {
         return Some(RegExpFlags::empty());
     }
+
+    if args.len() == 1 {
+        return match args[0].as_expression()?.get_inner_expression() {
+            Expression::RegExpLiteral(regexp_literal) => Some(regexp_literal.regex.flags),
+            expr if expr.is_literal() || matches!(expr, Expression::TemplateLiteral(_)) => {
+                Some(RegExpFlags::empty())
+            }
+            _ => None,
+        };
+    }
+
     let flag_arg = match &args[1] {
         Argument::StringLiteral(flag_arg) => flag_arg.value,
         Argument::TemplateLiteral(template) => template.single_quasi()?,
@@ -320,7 +341,7 @@ pub fn extract_regex_flags<'a>(args: &'a ArenaVec<'a, Argument<'a>>) -> Option<R
     };
     let mut flags = RegExpFlags::empty();
     for ch in flag_arg.chars() {
-        let flag = RegExpFlags::try_from(ch).ok()?;
+        let flag = RegExpFlags::try_from(ch.to_char()?).ok()?;
         flags |= flag;
     }
     Some(flags)
@@ -413,7 +434,7 @@ pub fn is_method_call<'a>(
         let Some(static_property_name) = member_expr.static_property_name() else {
             return false;
         };
-        if !methods.contains(&static_property_name) {
+        if !methods.iter().any(|method| *method == static_property_name) {
             return false;
         }
     }
@@ -442,18 +463,16 @@ pub fn is_new_expression<'a>(
         return false;
     };
 
-    if !names.contains(&ident.name.as_str()) {
-        return false;
-    }
-
-    true
+    names.contains(&ident.name.as_str())
 }
 
+/// Returns the method span and UTF-8 name for rules matching known method names.
 pub fn call_expr_method_callee_info<'a>(
     call_expr: &'a CallExpression<'a>,
 ) -> Option<(Span, &'a str)> {
     let member_expr = call_expr.callee.get_inner_expression().as_member_expression()?;
-    member_expr.static_property_info()
+    let (span, name) = member_expr.static_property_info()?;
+    Some((span, name.as_str()?))
 }
 
 pub fn get_new_expr_ident_name<'a>(new_expr: &'a NewExpression<'a>) -> Option<&'a str> {
@@ -645,7 +664,7 @@ fn is_array_from_family_method(callee: &Expression) -> bool {
 
     let object = member_expr.object();
 
-    match member_expr.static_property_name() {
+    match member_expr.static_property_name().and_then(JSStr::as_str) {
         Some("from") => matches!(
             object.get_inner_expression(),
             Expression::Identifier(ident) if ident.name.ends_with("Array")
@@ -716,6 +735,9 @@ pub fn is_default_this_binding<'a>(
             }
             AstKind::ObjectProperty(obj) => {
                 return obj.value.span() != current_node.span();
+            }
+            AstKind::ObjectMethodProperty(obj) => {
+                return obj.value.span != current_node.span();
             }
             AstKind::MethodDefinition(method) => {
                 return method.value.span != current_node.span();
@@ -790,6 +812,7 @@ pub fn is_default_this_binding<'a>(
                 if call_expr.callee.get_member_expr().is_some_and(|mem_expr| {
                     mem_expr
                         .static_property_name()
+                        .and_then(JSStr::as_str)
                         .is_some_and(|name| METHOD_WHICH_HAS_THIS_ARG.binary_search(&name).is_ok())
                 }) {
                     return call_expr.arguments.len() != 2
@@ -805,36 +828,26 @@ pub fn is_default_this_binding<'a>(
     }
 }
 
-pub fn get_static_property_name<'a>(parent_node: &AstNode<'a>) -> Option<Cow<'a, str>> {
-    let (key, computed) = match parent_node.kind() {
-        AstKind::PropertyDefinition(definition) => (&definition.key, definition.computed),
-        AstKind::MethodDefinition(method_definition) => {
-            (&method_definition.key, method_definition.computed)
-        }
-        AstKind::ObjectProperty(property) => (&property.key, property.computed),
+pub fn get_static_property_name<'a>(parent_node: &AstNode<'a>) -> Option<StaticPropertyName<'a>> {
+    let key = match parent_node.kind() {
+        AstKind::PropertyDefinition(definition) => &definition.key,
+        AstKind::MethodDefinition(definition) => &definition.key,
+        AstKind::ObjectProperty(property) => &property.key,
+        AstKind::ObjectMethodProperty(property) => &property.key,
         _ => return None,
     };
-
-    if key.is_identifier() && !computed {
+    if key.is_identifier() {
         return key.name();
     }
-
-    if matches!(key, PropertyKey::NullLiteral(_)) {
-        return Some("null".into());
-    }
-
     match key {
-        PropertyKey::RegExpLiteral(regex) => Some(Cow::Owned(regex.regex.to_string())),
-        PropertyKey::BigIntLiteral(bigint) => Some(Cow::Borrowed(bigint.value.as_str())),
+        PropertyKey::NullLiteral(_) => Some(StaticPropertyName::from("null")),
+        // A regex key names its canonical runtime string: `[/a/ig]` names `/a/gi`.
+        PropertyKey::RegExpLiteral(_) => key.static_name(),
+        PropertyKey::StaticBigIntLiteral(bigint) | PropertyKey::BigIntLiteral(bigint) => {
+            Some(StaticPropertyName::from(bigint.value.as_str()))
+        }
         PropertyKey::TemplateLiteral(template) => {
-            if template.expressions.is_empty()
-                && template.quasis.len() == 1
-                && let Some(cooked) = &template.quasis[0].value.cooked
-            {
-                return Some(Cow::Borrowed(cooked.as_str()));
-            }
-
-            None
+            template.single_quasi().map(StaticPropertyName::from)
         }
         _ => None,
     }
@@ -853,7 +866,7 @@ pub fn get_function_name_with_kind<'a>(node: &AstNode<'a>, parent_node: &AstNode
 
     match parent_node.kind() {
         AstKind::MethodDefinition(definition) => {
-            if !definition.computed && definition.key.is_private_identifier() {
+            if definition.key.is_private_identifier() {
                 tokens.push(Cow::Borrowed("private"));
             } else if let Some(accessibility) = definition.accessibility {
                 tokens.push(Cow::Borrowed(accessibility.as_str()));
@@ -864,7 +877,7 @@ pub fn get_function_name_with_kind<'a>(node: &AstNode<'a>, parent_node: &AstNode
             }
         }
         AstKind::PropertyDefinition(definition) => {
-            if !definition.computed && definition.key.is_private_identifier() {
+            if definition.key.is_private_identifier() {
                 tokens.push(Cow::Borrowed("private"));
             } else if let Some(accessibility) = definition.accessibility {
                 tokens.push(Cow::Borrowed(accessibility.as_str()));
@@ -898,34 +911,30 @@ pub fn get_function_name_with_kind<'a>(node: &AstNode<'a>, parent_node: &AstNode
 
     let method_name = match parent_node.kind() {
         AstKind::MethodDefinition(method_definition)
-            if !method_definition.computed && method_definition.key.is_private_identifier() =>
+            if method_definition.key.is_private_identifier() =>
         {
             method_definition.key.name()
         }
         AstKind::PropertyDefinition(definition) => {
-            if !definition.computed && definition.key.is_private_identifier() {
+            if definition.key.is_private_identifier() {
                 definition.key.name()
             } else if let Some(static_name) = get_static_property_name(parent_node) {
                 Some(static_name)
-            } else if let Some(name) = name {
-                Some(Cow::Borrowed(name.as_str()))
             } else {
-                None
+                name.map(StaticPropertyName::from)
             }
         }
         _ => {
             if let Some(static_name) = get_static_property_name(parent_node) {
                 Some(static_name)
-            } else if let Some(name) = name {
-                Some(Cow::Borrowed(name.as_str()))
             } else {
-                None
+                name.map(StaticPropertyName::from)
             }
         }
     };
 
     if let Some(method_name) = method_name {
-        tokens.push(Cow::Owned(format!("`{method_name}`")));
+        tokens.push(Cow::Owned(format!("`{}`", method_name.display())));
     }
 
     tokens.join(" ")
@@ -978,7 +987,6 @@ pub fn is_node_within_call_argument<'a>(
     call: &CallExpression<'a>,
     target_arg_index: usize,
 ) -> bool {
-    // Early exit for out-of-bounds index
     if target_arg_index >= call.arguments.len() {
         return false;
     }
@@ -987,6 +995,22 @@ pub fn is_node_within_call_argument<'a>(
     let node_span = node.span();
     let arg_span = target_arg.span();
     node_span.start >= arg_span.start && node_span.end <= arg_span.end
+}
+
+/// The start and first character of the next token after `pos`, skipping whitespace
+/// and comments.
+pub fn next_token(mut pos: u32, ctx: &LintContext) -> Option<(u32, char)> {
+    loop {
+        let rest = &ctx.source_text()[pos as usize..];
+        let (offset, c) =
+            rest.char_indices().find(|&(_, c)| !is_white_space(c) && !is_line_terminator(c))?;
+        #[expect(clippy::cast_possible_truncation)]
+        let start = pos + offset as u32;
+        match ctx.semantic().get_comment_at(start) {
+            Some(comment) => pos = comment.span.end,
+            None => return Some((start, c)),
+        }
+    }
 }
 
 /// Determines if a semicolon is needed before inserting code that starts with
@@ -1072,96 +1096,31 @@ pub fn could_be_asi_hazard(node: &AstNode, ctx: &LintContext) -> bool {
 
     // Characters that could cause ASI issues when followed by `[`, `(`, `/`, etc.
     matches!(last_char, ')' | ']' | '}' | '"' | '\'' | '`' | '+' | '-' | '/' | '.')
-        || last_char.is_alphanumeric()
-        || last_char == '_'
-        || last_char == '$'
-}
-
-#[inline]
-#[expect(clippy::cast_possible_wrap)]
-fn is_utf8_char_boundary(b: u8) -> bool {
-    (b as i8) >= -0x40
+        || is_identifier_part(last_char)
 }
 
 /// Find the last meaningful (non-whitespace, non-comment) character before `end_pos`.
-fn find_last_meaningful_char(source_text: &str, end_pos: u32, ctx: &LintContext) -> Option<char> {
-    let bytes = source_text.as_bytes();
+pub fn find_last_meaningful_char(
+    source_text: &str,
+    end_pos: u32,
+    ctx: &LintContext,
+) -> Option<char> {
     let comments = ctx.semantic().comments();
-
-    let mut comment_idx = comments.partition_point(|c| c.span.start < end_pos);
-    let mut current_comment_end: u32 = 0;
-    let mut i = end_pos;
-
-    // Handle case where end_pos is inside a comment
-    if comment_idx > 0 {
-        let prev_comment = &comments[comment_idx - 1];
-        if end_pos <= prev_comment.span.end {
-            i = prev_comment.span.start;
-            comment_idx -= 1;
-            if comment_idx > 0 {
-                current_comment_end = comments[comment_idx - 1].span.end;
+    let mut idx = comments.partition_point(|c| c.span.start < end_pos);
+    let mut text = &source_text[..end_pos as usize];
+    loop {
+        text =
+            text.trim_end_matches(|c: char| c.is_ascii_whitespace() || is_irregular_whitespace(c));
+        #[expect(clippy::cast_possible_truncation)]
+        let text_end = text.len() as u32;
+        match idx.checked_sub(1).map(|i| &comments[i]) {
+            Some(comment) if comment.span.end >= text_end => {
+                text = &source_text[..comment.span.start as usize];
+                idx -= 1;
             }
+            _ => return text.chars().next_back(),
         }
     }
-
-    while i > 0 {
-        if i <= current_comment_end && comment_idx > 0 {
-            comment_idx -= 1;
-            current_comment_end = comments[comment_idx].span.start;
-            i = current_comment_end;
-            continue;
-        }
-
-        i -= 1;
-
-        let byte = bytes[i as usize];
-
-        if byte.is_ascii_whitespace() {
-            continue;
-        }
-
-        // Check if we're entering a comment from the end
-        if comment_idx > 0 {
-            let comment = &comments[comment_idx - 1];
-            if i >= comment.span.start && i < comment.span.end {
-                i = comment.span.start;
-                comment_idx -= 1;
-                if comment_idx > 0 {
-                    current_comment_end = comments[comment_idx - 1].span.end;
-                }
-                continue;
-            }
-        }
-
-        if byte.is_ascii() {
-            return Some(byte as char);
-        }
-
-        // Multi-byte UTF-8: find the start byte (max 4 bytes per char)
-        let i_usize = i as usize;
-        let char_start = if is_utf8_char_boundary(bytes[i_usize.saturating_sub(1)]) {
-            i_usize - 1
-        } else if is_utf8_char_boundary(bytes[i_usize.saturating_sub(2)]) {
-            i_usize - 2
-        } else {
-            i_usize - 3
-        };
-
-        let c = source_text[char_start..].chars().next().unwrap();
-
-        // Skip irregular whitespace (NBSP, ZWNBSP, etc.)
-        if is_irregular_whitespace(c) {
-            #[expect(clippy::cast_possible_truncation)]
-            {
-                i = char_start as u32;
-            }
-            continue;
-        }
-
-        return Some(c);
-    }
-
-    None
 }
 
 #[test]

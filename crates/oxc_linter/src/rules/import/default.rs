@@ -49,6 +49,7 @@ declare_oxc_lint!(
     Default,
     import,
     correctness,
+    recommended,
     version = "0.0.13",
     short_description = "If a default import is requested, this rule will report if there is no default export in the imported module.",
 );
@@ -130,6 +131,7 @@ fn test() {
         // r#"import foobar from "./typescript-export-assign-default-reexport""#,
         // r#"import React from "./typescript-export-assign-default-namespace"#,
         r#"import Foo from "./vue/main.vue""#,
+        r#"import source baz from "./named-exports""#,
     ];
 
     let fail = vec![

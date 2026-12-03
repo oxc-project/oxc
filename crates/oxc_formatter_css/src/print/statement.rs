@@ -7,39 +7,39 @@ use oxc_css_parser::ast::{
 use oxc_span::Span;
 
 use oxc_formatter_core::{
-    Buffer, arena_cow_str,
-    builders::{block_indent, dedent, empty_line, hard_line_break, indent, space, text},
+    arena_cow_str,
+    builders::{
+        block_indent, dedent, hard_line_break, if_group_breaks, indent, space, text, token,
+    },
     write,
 };
 
 use crate::{
     comments::{
-        Gap, classify_gap, flush_leading_comments, flush_trailing_inside_comments,
-        is_suppression_comment, last_line_has_inline_comment, write_leading_comments,
+        Gap, breaks_after, classify_gap, flush_trailing_inside_comments, is_suppression_comment,
+        last_line_has_inline_comment, write_comments, write_statement_separator,
         write_trailing_same_line_comments,
     },
     format::to_span,
     print::{
-        CssFormatter, at_rule, format_with, has_comments_between, less, postcss_simple_vars, scss,
-        selector,
+        CssFormatter, at_rule, block_comment_end, format_with, has_comments_between, is_glued,
+        less, postcss_simple_vars, scss, selector,
         value::{self, ValueContext},
         write_maybe_lowercase,
     },
 };
 
-/// Start offset of a statement.
-pub(super) fn stmt_start(stmt: &Statement<'_>) -> u32 {
-    to_span(stmt.span()).start
-}
-
 /// End offset of a statement, extended over a trailing semicolon
 /// (oxc-css-parser's spans exclude it; postcss's `locEnd` includes it,
 /// and blank-line detection counts from after the `;`).
 pub(super) fn stmt_end(stmt: &Statement<'_>, f: &CssFormatter<'_, '_>) -> u32 {
-    end_with_semicolon(to_span(stmt.span()).end, f)
+    end_with_semicolon(stmt.span().end, f)
 }
 
 /// Extends `end` over any whitespace, comments and a final `;` in the source.
+///
+/// NOTE: `oxc-css-parser` records no `;` span, so this scans the source.
+/// Recording it in the parser would retire the scan (the comments are in the comment store too).
 /// End of an at-rule's params region: the block start, or (without a block) the span end,
 /// extended over a trailing `;` and shrunk back so the `;` itself stays outside the region.
 pub(super) fn params_region_end<'a>(
@@ -52,7 +52,7 @@ pub(super) fn params_region_end<'a>(
             let with_semi = end_with_semicolon(span_end, f);
             if with_semi > span_end { with_semi - 1 } else { span_end }
         },
-        |block| to_span(&block.span).start,
+        |block| block.span.start,
     )
 }
 
@@ -66,13 +66,8 @@ pub(super) fn end_with_semicolon(end: u32, f: &CssFormatter<'_, '_>) -> u32 {
         }
         // Skip a block comment between the statement and its `;`
         if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'*' {
-            match source[i + 2..].find("*/") {
-                Some(close) => {
-                    i = i + 2 + close + 2;
-                    continue;
-                }
-                None => break,
-            }
+            i = block_comment_end(&source, i);
+            continue;
         }
         break;
     }
@@ -84,11 +79,13 @@ pub(super) fn end_with_semicolon(end: u32, f: &CssFormatter<'_, '_>) -> u32 {
 /// Trailing same-line comments are only claimed when they end before `upper`
 /// (a block's closing `}`), so inline rules don't steal comments that belong
 /// to the parent. Pass `u32::MAX` at the stylesheet root.
+/// `style_attribute`: the statements are an HTML `style` attribute's own, sharing a line when they fit.
 ///
 /// Mirrors Prettier's `printSequence`.
 pub(super) fn write_statement_sequence_bounded<'a>(
     statements: &[Statement<'a>],
     upper: u32,
+    style_attribute: bool,
     f: &mut CssFormatter<'_, 'a>,
 ) {
     let source = f.context().source_text();
@@ -99,7 +96,7 @@ pub(super) fn write_statement_sequence_bounded<'a>(
     // Track that run so swallowed declarations keep a source-driven `;`.
     let mut swallowed = false;
     for (i, stmt) in statements.iter().enumerate() {
-        let start = stmt_start(stmt);
+        let start = stmt.span().start;
         if i > 0 {
             let prev_end = stmt_end(&statements[i - 1], f);
             // Trailing comment on the same line as the previous statement
@@ -110,31 +107,29 @@ pub(super) fn write_statement_sequence_bounded<'a>(
             let next_start =
                 f.context().comments().peek().map_or(start, |c| c.span.start.min(start));
             let gap = classify_gap(source.bytes_range(prev_end, next_start));
-            // A `;`-less css-in-js placeholder preserves the source whitespace that
-            // follows it: Prettier keeps `${a} ${b}` on one line and `${a}\n${b}` on two
-            // (postcss swallows the run as a verbatim prelude).
+            // A `;`-less css-in-js placeholder keeps whether whitespace follows it (none / space / newline):
+            // its content is unknown, so `${a}${b}` may be one token (as Prettier does).
             // Other statements always start on a new line.
             if matches!(statements[i - 1], Statement::Placeholder(_)) && gap == Gap::None {
-                write!(f, space());
-            } else {
-                write!(f, hard_line_break());
-                if gap == Gap::Blank {
-                    write!(f, empty_line());
+                if prev_end < next_start {
+                    write!(f, space());
                 }
+            } else {
+                write_statement_separator(gap, style_attribute, f);
             }
         }
 
-        let is_suppressed = f
-            .context()
-            .comments()
-            .iter_before(start)
-            .last()
-            .is_some_and(|c| is_suppression_comment(source, c));
-        flush_leading_comments(start, f);
+        let leading = f.context().comments().take_before(start);
+        let is_suppressed = leading.last().is_some_and(|&c| is_suppression_comment(source, c));
+        if let Some(last) = leading.last() {
+            write_comments(leading, style_attribute, f);
+            let gap = classify_gap(source.bytes_range(last.span.end, start));
+            write_statement_separator(gap, style_attribute, f);
+        }
         let end = stmt_end(stmt, f);
         // `stmt_end` already consumes a trailing `;`,
         // so a source `;` is present exactly when it advanced past the raw statement span.
-        let has_source_semicolon = end > to_span(stmt.span()).end;
+        let has_source_semicolon = end > stmt.span().end;
         if is_suppressed {
             write!(f, text(source.slice_range(start, end)));
         } else if swallowed && let Statement::Declaration(decl) = stmt {
@@ -143,6 +138,13 @@ pub(super) fn write_statement_sequence_bounded<'a>(
             if has_source_semicolon {
                 write!(f, ";");
             }
+        } else if style_attribute
+            && i + 1 == statements.len()
+            && let Statement::Declaration(decl) = stmt
+        {
+            // The last declaration's `;` only when the attribute breaks
+            write_declaration(decl, f);
+            write!(f, if_group_breaks(&token(";")));
         } else {
             write_statement(stmt, f);
         }
@@ -152,10 +154,14 @@ pub(super) fn write_statement_sequence_bounded<'a>(
         } else {
             swallowed || matches!(stmt, Statement::Placeholder(_))
         };
-        // Discard comments inside spans the statement printer didn't claim
-        // (e.g. inside selectors/values that are still printed verbatim),
-        // so the cursor never points before an already-printed position.
-        let _ = f.context().comments().take_before(end);
+        // A suppressed statement printed its comments verbatim; any other comment left here is LOST:
+        // a position the statement printer does not claim (verbatim paths drain their own)
+        let unclaimed = f.context().comments().take_before(end);
+        debug_assert!(
+            is_suppressed || unclaimed.is_empty(),
+            "unclaimed comment dropped: {:?}",
+            unclaimed.iter().map(|c| source.text_for(&c.span)).collect::<Vec<_>>()
+        );
     }
     if let Some(last) = statements.last() {
         write_trailing_same_line_comments(stmt_end(last, f), upper, f);
@@ -169,10 +175,10 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         Statement::UnknownQualifiedRule(rule) => write_unknown_qualified_rule(rule, f),
         Statement::Declaration(decl) => {
             write_declaration(decl, f);
-            if matches!(decl.name, InterpolableIdent::Placeholder(_)) {
+            if decl.name.has_placeholder() {
                 // A css-in-js `${foo}: ${bar}` declaration keeps the source `;`
                 // (Prettier preserves it: `${foo}: ${bar};` vs `${foo}: ${bar}`).
-                let end = to_span(decl.span()).end;
+                let end = decl.span().end;
                 if end_with_semicolon(end, f) > end {
                     write!(f, ";");
                 }
@@ -194,7 +200,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             // Preserve a trailing `;` from the source
             // (Prettier keeps `${foo};` as `${foo};` and `${foo}` as `${foo}`):
             // the `;` is consumed by the statement separator, so recover it from the source gap.
-            let end = to_span(&placeholder.span).end;
+            let end = placeholder.span.end;
             if end_with_semicolon(end, f) > end {
                 write!(f, ";");
             }
@@ -224,16 +230,11 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         Statement::UnknownSassAtRule(unknown) => {
             // Same string-params contract as the Unknown prelude in `write_at_rule`:
             // Prettier prints unknown at-rule params verbatim.
-            let source = f.context().source_text();
-            write!(f, "@");
             let name_span = to_span(unknown.name.span());
-            write_maybe_lowercase(source.text_for(&name_span), f);
-            let region_end =
-                params_region_end(unknown.block.as_ref(), to_span(&unknown.span).end, f);
-            let prelude_start = unknown
-                .prelude
-                .as_ref()
-                .map_or(region_end, |prelude| to_span(prelude.span()).start);
+            at_rule::write_at_rule_name(name_span, f);
+            let region_end = params_region_end(unknown.block.as_ref(), unknown.span.end, f);
+            let prelude_start =
+                unknown.prelude.as_ref().map_or(region_end, |prelude| prelude.span().start);
             at_rule::write_verbatim_at_rule_tail(
                 name_span.end,
                 prelude_start,
@@ -248,16 +249,16 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             for (i, sel) in keyframe_block.selectors.iter().enumerate() {
                 if i > 0 {
                     value::write_group_comma(
-                        keyframe_block.comma_spans.get(i - 1).map(|sp| to_span(sp).start),
+                        keyframe_block.comma_spans.get(i - 1).map(|sp| sp.start),
                         f,
                     );
                     write!(f, hard_line_break());
                 }
-                value::flush_value_comments(to_span(sel.span()).start, f);
+                value::flush_value_comments(sel.span().start, f);
                 selector::write_keyframe_selector(sel, f);
             }
             // Trailing comments before `{` stay on the selector line
-            value::flush_trailing_value_comments(to_span(keyframe_block.block.span()).start, f);
+            value::flush_trailing_value_comments(keyframe_block.block.span().start, f);
             write!(f, space());
             write_block(&keyframe_block.block, f);
         }
@@ -272,6 +273,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             let span = to_span(stmt.span());
             let source = f.context().source_text();
             write!(f, text(source.text_for(&span)));
+            f.context().comments().take_before(span.end);
             write!(f, ";");
         }
     }
@@ -279,13 +281,13 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
 
 /// Mirrors Prettier's `css-rule`.
 fn write_qualified_rule<'a>(rule: &QualifiedRule<'a>, f: &mut CssFormatter<'_, 'a>) {
-    let sel_span = to_span(rule.selector.span());
-    let block_start = to_span(rule.block.span()).start;
+    let sel_start = rule.selector.span().start;
+    let block_start = rule.block.span().start;
     // Comments inside the selector (both `//` and `/* */`) make Prettier print the raw selector verbatim (`selector-unknown`).
     // Reordering them would change which compound they annotate.
     // A trailing `//` comment pushes `{` to the next line.
-    if has_comments_between(sel_span.start, block_start, f) {
-        write_verbatim_prelude_rule(sel_span.start, &rule.block, false, f);
+    if has_comments_between(sel_start, block_start, f) {
+        write_verbatim_prelude_rule(sel_start, &rule.block, false, f);
         return;
     }
     selector::write_selector_list(&rule.selector, selector::SelectorListStyle::Hard, f);
@@ -301,7 +303,7 @@ fn write_qualified_rule<'a>(rule: &QualifiedRule<'a>, f: &mut CssFormatter<'_, '
 /// Prettier prints the prelude verbatim, interior whitespace and newlines included,
 /// unlike selector garbage mode's collapsing.
 fn write_unknown_qualified_rule<'a>(rule: &UnknownQualifiedRule<'a>, f: &mut CssFormatter<'_, 'a>) {
-    write_verbatim_prelude_rule(to_span(&rule.span).start, &rule.block, false, f);
+    write_verbatim_prelude_rule(rule.span.start, &rule.block, false, f);
 }
 
 /// Prelude printed verbatim from `start` to the block,
@@ -317,7 +319,7 @@ pub(super) fn write_verbatim_prelude_rule<'a>(
     f: &mut CssFormatter<'_, 'a>,
 ) {
     let source = f.context().source_text();
-    let block_start = to_span(&block.span).start;
+    let block_start = block.span.start;
     let raw = source.slice_range(start, block_start).trim_end();
     let _ = f.context().comments().take_before(block_start);
     if adjust {
@@ -334,8 +336,18 @@ pub(super) fn write_verbatim_prelude_rule<'a>(
 }
 
 /// Mirrors Prettier's `css-decl`.
-/// Used without a trailing semicolon for `@supports (...)` features (the caller skips the `;`).
+/// Writes no `;`: the caller does.
 pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter<'_, 'a>) {
+    write_declaration_until(decl, None, f);
+}
+
+/// [`write_declaration`] whose trailing comments wrap up to `tail_end` instead of its `;`
+/// (a `@supports` declaration's `)`).
+pub(super) fn write_declaration_until<'a>(
+    decl: &Declaration<'a>,
+    tail_end: Option<u32>,
+    f: &mut CssFormatter<'_, 'a>,
+) {
     let source = f.context().source_text();
     let name_span = to_span(decl.name.span());
     let prop = source.text_for(&name_span);
@@ -344,10 +356,10 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
     if let Some(prefix) = decl.name_prefix {
         write!(f, text(f.allocator().alloc_str(prefix.encode_utf8(&mut [0; 4]))));
     }
-    if let InterpolableIdent::Placeholder(placeholder) = &decl.name {
-        // A css-in-js placeholder property name (`${foo}: ...`) is a typed marker
+    if decl.name.has_placeholder() {
+        // A css-in-js placeholder property name (`${foo}: ...`, `${a}-${b}: ...`) holds typed markers
         // the host replaces with `${expr}`; never lowercase it like a real property.
-        super::write_placeholder(placeholder, f);
+        selector::write_interpolable_ident(&decl.name, f);
     } else if is_custom_property
         || f.context().in_less_detached().get()
         || f.context().in_icss_rule().get()
@@ -362,21 +374,37 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
     // Prettier prints the WHOLE `raws.between`
     // (prop → value, `:` and any comments included) trimmed but otherwise verbatim,
     // with a space before a leading `//` comment and a space before the value.
-    let colon_end = to_span(&decl.colon_span).end;
-    let between_upper =
-        if decl.value.is_empty() { colon_end } else { to_span(decl.value[0].span()).start };
+    let colon_end = decl.colon_span.end;
+    let between_upper = if decl.value.is_empty() { colon_end } else { decl.value[0].span().start };
     let between = source.slice_range(name_span.end, between_upper);
     let trimmed_between = between.trim_ascii();
     // `lastLineHasInlineComment`: the value drops to the next line,
     // one indent under the prop (`indent([hardline, dedent(value)])`).
+    // Printed as written, as Prettier does, with a `//`, a Less merge marker or a line break inside it
+    // (a comment starting a line after the `:` or alone on its line keeps it, and so does a second pass);
+    // otherwise its block comments are spaced (DIVERGENCES.md#declaration-colon-comments)
+    let verbatim_between = trimmed_between != ":"
+        && (decl.less_property_merge.is_some()
+            || trimmed_between.contains('\n')
+            || f.context()
+                .comments()
+                .iter_before(between_upper)
+                .any(|c| c.inline && c.span.start >= name_span.end));
+    // The value starts the next line after a `//`, and after a block comment ending its source line
+    // (`BlockCommentAfter::Space`)
     let between_breaks = trimmed_between != ":"
-        && trimmed_between.rsplit(['\n', '\r']).next().unwrap_or(trimmed_between).contains("//");
+        && (trimmed_between.rsplit(['\n', '\r']).next().unwrap_or(trimmed_between).contains("//")
+            || f.context()
+                .comments()
+                .iter_before(between_upper)
+                .last()
+                .is_some_and(|&c| c.span.start >= decl.colon_span.end && breaks_after(c, source)));
     // A Less merge marker (`prop+: val` / `prop+_: val`)
     // glues to the property name and its spaces drop, leaving only `:`
-    // (Prettier 3.9.5 #19517; the SPACED `+_` is ours alone, postcss-less cannot parse it).
+    // (as Prettier since #19517; the SPACED `+_` is ours alone, postcss-less cannot parse it).
     // Comments around the marker keep the verbatim path.
     let merge_marker =
-        decl.less_property_merge.as_ref().map(|merge| to_span(&merge.span)).filter(|span| {
+        decl.less_property_merge.as_ref().map(|merge| to_span(merge.span)).filter(|span| {
             source.slice_range(name_span.end, span.start).trim_ascii().is_empty()
                 && source.slice_range(span.end, between_upper).trim_ascii() == ":"
         });
@@ -385,6 +413,11 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
         write!(f, ":");
     } else if trimmed_between == ":" {
         write!(f, ":");
+    } else if !verbatim_between {
+        // Block comments around the `:` are spaced as in a media feature (`prop /* c */: /* d */ value`).
+        value::flush_trailing_value_comments(decl.colon_span.start, f);
+        write!(f, ":");
+        value::flush_trailing_value_comments(between_upper, f);
     } else {
         let _ = f.context().comments().take_before(between_upper);
         if trimmed_between.starts_with("//") {
@@ -415,18 +448,24 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
             write!(f, text(trimmed_between));
         }
     }
+    // A custom property's whitespace-only value is printed as written, `!important` glued to it
+    let mut verbatim_empty_value = false;
     if decl.value.is_empty() {
         // An empty value prints as `prop:;`, except a custom property's whitespace-only value,
         // which is its value: `--x: ;` substitutes a space where `--x:;` substitutes nothing, so it is kept verbatim.
-        // Scan up to the `;` in the source.
+        // Scan up to the `;` (or the `!important`) in the source.
         if is_custom_property {
-            let colon_end = to_span(&decl.colon_span).end;
+            let colon_end = decl.colon_span.end;
             let bytes = source.as_bytes();
             let mut i = colon_end as usize;
             while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
                 i += 1;
             }
-            if i < bytes.len() && bytes[i] == b';' && i > colon_end as usize {
+            verbatim_empty_value = match &decl.important {
+                Some(important) => i == important.span.start as usize,
+                None => i < bytes.len() && bytes[i] == b';',
+            };
+            if verbatim_empty_value && i > colon_end as usize {
                 write!(f, text(source.slice_range(colon_end, u32::try_from(i).unwrap())));
             }
         }
@@ -435,8 +474,8 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
 
         // `filter: progid:...` values are printed verbatim
         // (the parser accepts the prefix case-insensitively; postcss rejects an uppercase one).
-        let value_start = to_span(decl.value[0].span()).start;
-        let value_end = to_span(decl.value[decl.value.len() - 1].span()).end;
+        let value_start = decl.value[0].span().start;
+        let value_end = decl.value[decl.value.len() - 1].span().end;
         let value_text = source.slice_range(value_start, value_end);
         if value_text
             .as_bytes()
@@ -456,7 +495,7 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
             && decl.value.len() > 1
             // Only when oxc-css-parser split ONE string apart (no gaps between parts).
             && decl.value.windows(2).all(|w| {
-                to_span(w[0].span()).end == to_span(w[1].span()).start
+                is_glued(w[0].span(), w[1].span())
             })
         {
             // A string containing SCSS interpolation that `oxc-css-parser` tokenized apart (`"#{".5"}"`):
@@ -504,15 +543,18 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
                 no_break: prop_lower == "composes",
                 // Prettier's printer counts a multi-line between's FULL width,
                 // so the first trailing comment always wraps.
-                tail_break: trimmed_between.contains('\n'),
+                // (only where it is printed as written)
+                tail_break: verbatim_between && trimmed_between.contains('\n'),
                 ..ValueContext::default()
             };
 
             // The `;` position bounds wrapped trailing comments.
             // Only when such comments exist (keeps simple declarations on the single-component fast path).
-            let decl_end_pre = to_span(decl.span()).end;
-            let semi = end_with_semicolon(decl_end_pre, f);
-            let bound = if semi > decl_end_pre { semi - 1 } else { decl_end_pre };
+            let decl_end_pre = decl.span().end;
+            let bound = tail_end.unwrap_or_else(|| {
+                let semi = end_with_semicolon(decl_end_pre, f);
+                if semi > decl_end_pre { semi - 1 } else { decl_end_pre }
+            });
             // A single interpolated component is exempt,
             // its fill-chunk fit ignores the line tail (see `is_single_sass_interpolation`).
             let has_tail = decl.important.is_none()
@@ -546,9 +588,13 @@ pub(super) fn write_declaration<'a>(decl: &Declaration<'a>, f: &mut CssFormatter
         }
     }
     if let Some(important) = &decl.important {
-        value::write_trailing_important(important, f);
+        if verbatim_empty_value {
+            value::write_important_annotation(important, f);
+        } else {
+            value::write_trailing_important(important, f);
+        }
     }
-    write_terminator_tail_comments(to_span(decl.span()).end, f);
+    write_terminator_tail_comments(decl.span().end, f);
 }
 
 /// The run between a variable name and its `:`: normally just the colon,
@@ -655,10 +701,7 @@ fn find_colon_outside_comments(line: &str) -> Option<usize> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            match line[i + 2..].find("*/") {
-                Some(close) => i = i + 2 + close + 2,
-                None => return None,
-            }
+            i = block_comment_end(line, i);
             continue;
         }
         if bytes[i] == b':' {
@@ -682,10 +725,7 @@ fn respace_value_tokens(v: &str) -> String {
         }
         let start = i;
         if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            match v[i + 2..].find("*/") {
-                Some(close) => i = i + 2 + close + 2,
-                None => i = bytes.len(),
-            }
+            i = block_comment_end(v, i);
         } else {
             while i < bytes.len()
                 && !bytes[i].is_ascii_whitespace()
@@ -706,7 +746,7 @@ fn respace_value_tokens(v: &str) -> String {
 /// Mirrors Prettier's block printing: `{` + indented statements + `}`.
 /// An empty block prints as `{\n}`.
 pub(super) fn write_block<'a>(block: &SimpleBlock<'a>, f: &mut CssFormatter<'_, 'a>) {
-    let block_span = to_span(&block.span);
+    let block_span = block.span;
     let r_curly = block_span.end.saturating_sub(1);
 
     write!(f, "{");
@@ -718,14 +758,13 @@ pub(super) fn write_block<'a>(block: &SimpleBlock<'a>, f: &mut CssFormatter<'_, 
             write!(f, hard_line_break());
         } else {
             let body = format_with(|f: &mut CssFormatter<'_, 'a>| {
-                let last_end = comments.last().unwrap().span.end;
-                write_leading_comments(comments, last_end, f);
+                write_comments(comments, false, f);
             });
             write!(f, block_indent(&body));
         }
     } else {
         let body = format_with(|f: &mut CssFormatter<'_, 'a>| {
-            write_statement_sequence_bounded(&block.statements, r_curly, f);
+            write_statement_sequence_bounded(&block.statements, r_curly, false, f);
             let last_end = block.statements.last().map_or(block_span.start, |s| stmt_end(s, f));
             flush_trailing_inside_comments(last_end, r_curly, f);
         });

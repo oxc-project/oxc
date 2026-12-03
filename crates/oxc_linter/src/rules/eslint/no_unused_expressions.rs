@@ -1,3 +1,7 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::Value;
+
 use oxc_ast::{
     AstKind,
     ast::{ChainElement, Expression, UnaryOperator},
@@ -5,9 +9,6 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::Value;
 
 use crate::{
     AstNode,
@@ -65,6 +66,7 @@ declare_oxc_lint!(
     NoUnusedExpressions,
     eslint,
     correctness,
+    recommended,
     config = NoUnusedExpressionsConfig,
     version = "0.14.0",
     short_description = "This rule disallows unused expressions.",

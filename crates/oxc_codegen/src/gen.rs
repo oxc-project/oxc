@@ -4,6 +4,7 @@ use cow_utils::CowUtils;
 
 use oxc_ast::ast::*;
 use oxc_span::{GetSpan, Span};
+use oxc_str::JSStr;
 use oxc_syntax::{
     operator::UnaryOperator,
     precedence::{GetPrecedence, Precedence},
@@ -231,12 +232,26 @@ impl Gen for IfStatement<'_> {
 
 fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     p.print_space_before_identifier();
+    // A synthetic condition can contain source expressions, such as the props
+    // compared by React Compiler cache checks. Mapping those expressions makes
+    // coverage tools attribute the generated branches to the original source.
+    #[cfg(feature = "sourcemap")]
+    let synthetic_sourcemap = if if_stmt.span.is_empty() {
+        p.add_unmapped_source_mapping();
+        p.sourcemap_builder.take()
+    } else {
+        None
+    };
     p.add_source_mapping(if_stmt.span);
     p.print_str("if");
     p.print_soft_space();
     p.print_ascii_byte(b'(');
     p.print_expression(&if_stmt.test);
     p.print_ascii_byte(b')');
+    #[cfg(feature = "sourcemap")]
+    if let Some(builder) = synthetic_sourcemap {
+        p.sourcemap_builder = Some(builder);
+    }
 
     match &if_stmt.consequent {
         Statement::BlockStatement(block) => {
@@ -270,6 +285,9 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     if let Some(alternate) = if_stmt.alternate.as_ref() {
         p.print_semicolon_if_needed();
         p.print_space_before_identifier();
+        if if_stmt.span.is_empty() {
+            p.add_unmapped_source_mapping();
+        }
         p.print_str("else");
         match alternate {
             Statement::BlockStatement(block) => {
@@ -372,39 +390,39 @@ impl Gen for ForInStatement<'_> {
 
 /// Whether the leading token a `for...of` head would emit is `let`, which is
 /// forbidden unparenthesized (`for ((let.x) of y)`).
-fn for_of_head_starts_with_let(left: &ForStatementLeft) -> bool {
+fn for_of_head_starts_with_let(left: &ForStatementLeft, p: &Codegen) -> bool {
     match left {
-        ForStatementLeft::AssignmentTargetIdentifier(id) => id.name == "let",
-        ForStatementLeft::ComputedMemberExpression(m) => computed_object_starts_with_let(m),
-        ForStatementLeft::StaticMemberExpression(m) => expr_starts_with_let(&m.object),
-        ForStatementLeft::PrivateFieldExpression(m) => expr_starts_with_let(&m.object),
-        ForStatementLeft::TSAsExpression(e) => expr_starts_with_let(&e.expression),
-        ForStatementLeft::TSSatisfiesExpression(e) => expr_starts_with_let(&e.expression),
-        ForStatementLeft::TSNonNullExpression(e) => expr_starts_with_let(&e.expression),
+        ForStatementLeft::AssignmentTargetIdentifier(id) => {
+            p.get_identifier_reference_name(id) == "let"
+        }
+        ForStatementLeft::ComputedMemberExpression(m) => computed_object_starts_with_let(m, p),
+        ForStatementLeft::StaticMemberExpression(m) => expr_starts_with_let(&m.object, p),
+        ForStatementLeft::PrivateFieldExpression(m) => expr_starts_with_let(&m.object, p),
+        ForStatementLeft::TSNonNullExpression(e) => expr_starts_with_let(&e.expression, p),
         _ => false,
     }
 }
 
-fn expr_starts_with_let(expr: &Expression) -> bool {
+fn expr_starts_with_let(expr: &Expression, p: &Codegen) -> bool {
     match expr {
-        Expression::Identifier(id) => id.name == "let",
-        Expression::ComputedMemberExpression(m) => computed_object_starts_with_let(m),
-        Expression::StaticMemberExpression(m) => expr_starts_with_let(&m.object),
-        Expression::PrivateFieldExpression(m) => expr_starts_with_let(&m.object),
-        Expression::TSAsExpression(e) => expr_starts_with_let(&e.expression),
-        Expression::TSSatisfiesExpression(e) => expr_starts_with_let(&e.expression),
-        Expression::TSNonNullExpression(e) => expr_starts_with_let(&e.expression),
-        // Codegen drops redundant parens around a `let` object (`(let).x` -> `let.x`).
-        Expression::ParenthesizedExpression(e) => expr_starts_with_let(&e.expression),
+        Expression::Identifier(id) => p.get_identifier_reference_name(id) == "let",
+        Expression::ComputedMemberExpression(m) => computed_object_starts_with_let(m, p),
+        Expression::StaticMemberExpression(m) => expr_starts_with_let(&m.object, p),
+        Expression::PrivateFieldExpression(m) => expr_starts_with_let(&m.object, p),
+        Expression::CallExpression(e) => expr_starts_with_let(&e.callee, p),
+        Expression::TaggedTemplateExpression(e) => expr_starts_with_let(&e.tag, p),
+        Expression::TSNonNullExpression(e) => expr_starts_with_let(&e.expression, p),
+        // Codegen drops redundant parens (`(let).x` -> `let.x`).
+        Expression::ParenthesizedExpression(e) => expr_starts_with_let(&e.expression, p),
         _ => false,
     }
 }
 
-/// `let[...]` is emitted as `(let)[...]` (the computed member wraps a bare `let`
-/// object), so it no longer starts with `let`.
-fn computed_object_starts_with_let(m: &ComputedMemberExpression) -> bool {
-    !m.object.get_identifier_reference().is_some_and(|r| r.name == "let")
-        && expr_starts_with_let(&m.object)
+/// A computed member whose object is a `let` identifier (ignoring parentheses and
+/// TS wrappers) prints as `(let)[...]`, so it doesn't start with `let`.
+fn computed_object_starts_with_let(m: &ComputedMemberExpression, p: &Codegen) -> bool {
+    m.object.get_identifier_reference().is_none_or(|r| p.get_identifier_reference_name(r) != "let")
+        && expr_starts_with_let(&m.object, p)
 }
 
 impl Gen for ForOfStatement<'_> {
@@ -421,9 +439,9 @@ impl Gen for ForOfStatement<'_> {
         p.print_ascii_byte(b'(');
         // A `for...of` head may not start with the `let` token (`for ((let.x) of y)`),
         // nor be the bare identifier `async` (`for ((async) of y)`, unless `await`).
-        let wrap = for_of_head_starts_with_let(&self.left)
+        let wrap = for_of_head_starts_with_let(&self.left, p)
             || (!self.r#await
-                && matches!(&self.left, ForStatementLeft::AssignmentTargetIdentifier(id) if id.name == "async"));
+                && matches!(&self.left, ForStatementLeft::AssignmentTargetIdentifier(id) if p.get_identifier_reference_name(id) == "async"));
         p.wrap(wrap, |p| self.left.print(p, ctx));
         p.print_soft_space();
         p.print_space_before_identifier();
@@ -483,7 +501,13 @@ impl Gen for DoWhileStatement<'_> {
                 p.print_block_statement(block, ctx);
                 p.print_soft_space();
             }
-            Statement::EmptyStatement(s) => s.print(p, ctx),
+            Statement::EmptyStatement(s) => {
+                p.print_comments_at(s.span.start);
+                p.add_source_mapping(s.span);
+                p.print_semicolon();
+                p.print_soft_newline();
+                p.print_indent();
+            }
             _ => {
                 p.print_soft_newline();
                 p.indent();
@@ -1156,7 +1180,7 @@ impl Gen for TSExportAssignment<'_> {
         p.print_indent();
         p.print_comments_at(self.span.start);
         p.print_str("export = ");
-        self.expression.print_expr(p, Precedence::Lowest, ctx);
+        self.expression.print_expr(p, Precedence::Comma, ctx);
         p.print_semicolon_after_statement();
     }
 }
@@ -1171,14 +1195,19 @@ impl Gen for TSNamespaceExportDeclaration<'_> {
     }
 }
 
+/// Get a module export name for comparison.
+///
+/// Compares as a [`JSStr`], so a string name never needs conversion to UTF-8.
 fn get_module_export_name<'a>(
     module_export_name: &ModuleExportName<'a>,
     p: &Codegen<'a>,
-) -> &'a str {
+) -> JSStr<'a> {
     match module_export_name {
-        ModuleExportName::IdentifierName(ident) => ident.name.as_str(),
-        ModuleExportName::IdentifierReference(ident) => p.get_identifier_reference_name(ident),
-        ModuleExportName::StringLiteral(s) => s.value.as_str(),
+        ModuleExportName::IdentifierName(ident) => JSStr::from(ident.name),
+        ModuleExportName::IdentifierReference(ident) => {
+            JSStr::from(p.get_identifier_reference_name(ident))
+        }
+        ModuleExportName::StringLiteral(literal) => literal.value,
     }
 }
 
@@ -1418,9 +1447,10 @@ impl Gen for BindingIdentifier<'_> {
 
 impl Gen for LabelIdentifier<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
+        let name = p.get_label_name(self);
         p.print_space_before_identifier();
-        p.add_source_mapping_for_name(self.span, &self.name);
-        p.print_name(self.name.as_str());
+        p.add_source_mapping_for_name(self.span, name);
+        p.print_name(name);
     }
 }
 
@@ -1444,13 +1474,15 @@ impl GenExpr for NumericLiteral<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         p.add_source_mapping(self.span);
         let value = self.value;
-        if ctx.contains(Context::TYPESCRIPT) {
+        let typescript = ctx.contains(Context::TYPESCRIPT);
+        if typescript && (!value.is_infinite() || self.raw.is_some()) {
             p.print_str(&self.raw_str());
         } else if value.is_nan() {
             p.print_space_before_identifier();
             p.print_str("NaN");
         } else if value.is_infinite() {
-            let wrap = (p.options.minify && precedence >= Precedence::Multiply)
+            let minify_as_expression = p.options.minify && !typescript;
+            let wrap = (minify_as_expression && precedence >= Precedence::Multiply)
                 || (value.is_sign_negative() && precedence >= Precedence::Prefix);
             p.wrap(wrap, |p| {
                 if value.is_sign_negative() {
@@ -1459,10 +1491,11 @@ impl GenExpr for NumericLiteral<'_> {
                 } else {
                     p.print_space_before_identifier();
                 }
-                if p.options.minify {
+                // A local binding can shadow `Infinity`, and TypeScript literal types require a literal.
+                if minify_as_expression {
                     p.print_str("1/0");
                 } else {
-                    p.print_str("Infinity");
+                    p.print_str("1e400");
                 }
             });
         } else if value.is_sign_positive() {
@@ -1482,17 +1515,24 @@ impl GenExpr for NumericLiteral<'_> {
 
 impl GenExpr for BigIntLiteral<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, _ctx: Context) {
-        p.print_space_before_identifier();
-        p.add_source_mapping(self.span);
         let value = self.value.as_str();
-        if value.starts_with('-') && precedence >= Precedence::Prefix {
-            p.print_ascii_byte(b'(');
-            p.print_str(value);
-            p.print_str("n)");
+        if value.starts_with('-') {
+            if precedence >= Precedence::Prefix {
+                p.add_source_mapping(self.span);
+                p.print_ascii_byte(b'(');
+                p.print_str(value);
+                p.print_str("n)");
+                return;
+            }
+            // Printed as-is, starting with `-`, so it must not run into a `-` or `--` printed before it,
+            // the same as a negative `NumericLiteral`. `- -1n`, not `--1n`.
+            p.print_space_before_operator(Operator::Unary(UnaryOperator::UnaryNegation));
         } else {
-            p.print_str(value);
-            p.print_ascii_byte(b'n');
+            p.print_space_before_identifier();
         }
+        p.add_source_mapping(self.span);
+        p.print_str(value);
+        p.print_ascii_byte(b'n');
     }
 }
 
@@ -1546,8 +1586,11 @@ impl GenExpr for MemberExpression<'_> {
 
 impl GenExpr for ComputedMemberExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, _precedence: Precedence, ctx: Context) {
-        // `(let[0] = 100);` -> `(let)[0] = 100`;
-        let wrap = self.object.get_identifier_reference().is_some_and(|r| r.name == "let");
+        // `let [` at the start of a statement or `for` head begins a declaration.
+        let wrap = self
+            .object
+            .get_identifier_reference()
+            .is_some_and(|r| p.get_identifier_reference_name(r) == "let");
         p.wrap(wrap, |p| {
             self.object.print_expr(p, Precedence::Postfix, ctx.intersection(Context::FORBID_CALL));
         });
@@ -1585,6 +1628,20 @@ impl GenExpr for PrivateFieldExpression<'_> {
     }
 }
 
+/// The span of the node a callee prints first, which is the node that maps the start of a call.
+///
+/// Member expressions and calls do not map their own span; their first token comes from their
+/// object or callee.
+fn callee_start_span(callee: &Expression<'_>) -> Span {
+    match callee {
+        Expression::StaticMemberExpression(e) => callee_start_span(&e.object),
+        Expression::ComputedMemberExpression(e) => callee_start_span(&e.object),
+        Expression::PrivateFieldExpression(e) => callee_start_span(&e.object),
+        Expression::CallExpression(e) => callee_start_span(&e.callee),
+        _ => callee.span(),
+    }
+}
+
 impl GenExpr for CallExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let is_statement = p.start_of_stmt == p.code_len();
@@ -1599,6 +1656,11 @@ impl GenExpr for CallExpression<'_> {
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.span.start, AnnotationKind::Pure, false);
+            } else if callee_start_span(&self.callee).is_empty() {
+                // A callee that starts with a generated node, such as a helper reference or
+                // `Math` in `Math.pow(a, b)`, prints no mapping at the start of the call. A stack
+                // trace reports a call at its callee, so map the call's own span there instead.
+                p.add_source_mapping(self.span);
             }
             if is_export_default {
                 p.start_of_default_export = p.code_len();
@@ -1650,32 +1712,54 @@ impl Gen for SpreadElement<'_> {
 
 impl Gen for ArrayExpression<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        let is_multi_line = self.elements.len() > 2;
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'[');
-        if is_multi_line {
-            p.indent();
-        }
-        for (i, item) in self.elements.iter().enumerate() {
-            if i != 0 {
-                p.print_comma();
-            }
-            if is_multi_line {
+
+        if let Some((first, others)) = self.elements.split_first() {
+            let mut item = first;
+            if self.elements.len() > 2 {
+                // 3 or more elements, each on its own line
+                p.indent();
                 p.print_soft_newline();
                 p.print_indent();
-            } else if i != 0 {
-                p.print_soft_space();
-            }
-            item.print(p, ctx);
-            if i == self.elements.len() - 1 && matches!(item, ArrayExpressionElement::Elision(_)) {
-                p.print_comma();
+                item.print(p, ctx);
+
+                for item_ref in others {
+                    item = item_ref;
+
+                    p.print_comma();
+                    p.print_soft_newline();
+                    p.print_indent();
+
+                    item.print(p, ctx);
+                }
+
+                if matches!(item, ArrayExpressionElement::Elision(_)) {
+                    p.print_comma();
+                }
+
+                p.print_soft_newline();
+                p.dedent();
+                p.print_indent();
+            } else {
+                // 1 or 2 elements, on one line
+                item.print(p, ctx);
+
+                if let Some(item_ref) = others.first() {
+                    item = item_ref;
+
+                    p.print_comma();
+                    p.print_soft_space();
+
+                    item.print(p, ctx);
+                }
+
+                if matches!(item, ArrayExpressionElement::Elision(_)) {
+                    p.print_comma();
+                }
             }
         }
-        if is_multi_line {
-            p.print_soft_newline();
-            p.dedent();
-            p.print_indent();
-        }
+
         p.add_source_mapping_end(self.span);
         p.print_ascii_byte(b']');
     }
@@ -1734,6 +1818,7 @@ impl Gen for ObjectPropertyKind<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
             Self::ObjectProperty(prop) => prop.print(p, ctx),
+            Self::MethodProperty(prop) => prop.print(p, ctx),
             Self::SpreadProperty(elem) => elem.print(p, ctx),
         }
     }
@@ -1741,92 +1826,34 @@ impl Gen for ObjectPropertyKind<'_> {
 
 impl Gen for ObjectProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        if let Expression::FunctionExpression(func) = &self.value {
+        if matches!(self.value, Expression::FunctionExpression(_)) {
             p.add_source_mapping(self.span);
-            let is_accessor = match &self.kind {
-                PropertyKind::Init => false,
-                PropertyKind::Get => {
-                    p.print_str("get");
-                    p.print_soft_space();
-                    true
-                }
-                PropertyKind::Set => {
-                    p.print_str("set");
-                    p.print_soft_space();
-                    true
-                }
-            };
-            if self.method || is_accessor {
-                if func.r#async {
-                    p.print_space_before_identifier();
-                    p.print_str("async");
-                    p.print_soft_space();
-                }
-                if func.generator {
-                    p.print_ascii_byte(b'*');
-                }
-                if self.computed {
-                    p.print_ascii_byte(b'[');
-                }
-                self.key.print(p, ctx);
-                if self.computed {
-                    p.print_ascii_byte(b']');
-                }
-                if let Some(type_parameters) = &func.type_parameters {
-                    type_parameters.print(p, ctx);
-                }
-                p.print_ascii_byte(b'(');
-                if let Some(this_param) = &func.this_param {
-                    this_param.print(p, ctx);
-                    if !func.params.is_empty() || func.params.rest.is_some() {
-                        p.print_ascii_byte(b',');
-                        p.print_soft_space();
-                    }
-                }
-                func.params.print(p, ctx);
-                p.print_ascii_byte(b')');
-                if let Some(return_type) = &func.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
-                }
-                if let Some(body) = &func.body {
-                    p.print_soft_space();
-                    body.print(p, ctx);
-                }
-                return;
-            }
         }
 
         let mut shorthand = false;
+        let mut computed_proto_key = false;
         if let PropertyKey::StaticIdentifier(key) = &self.key {
+            let value_matches_key = matches!(
+                self.value.without_parentheses(),
+                Expression::Identifier(ident) if key.name == p.get_identifier_reference_name(ident)
+            );
             if key.name == "__proto__" {
-                shorthand = self.shorthand;
-            } else if let Expression::Identifier(ident) = self.value.without_parentheses()
-                && key.name == p.get_identifier_reference_name(ident)
-            {
-                shorthand = true;
+                shorthand = self.shorthand && value_matches_key;
+                // `__proto__: value` would set the prototype instead of defining a property.
+                computed_proto_key = self.shorthand && !value_matches_key;
+            } else {
+                shorthand = value_matches_key;
             }
-        }
-
-        let mut computed = self.computed;
-
-        // "{ -1: 0 }" must be printed as "{ [-1]: 0 }"
-        // "{ 1/0: 0 }" must be printed as "{ [1/0]: 0 }"
-        if !computed
-            && let Some(Expression::NumericLiteral(n)) = self.key.as_expression()
-            && (n.value.is_sign_negative() || n.value.is_infinite())
-        {
-            computed = true;
         }
 
         if !shorthand {
-            if computed {
+            if computed_proto_key {
                 p.print_ascii_byte(b'[');
-            }
-            self.key.print(p, ctx);
-            if computed {
+                p.add_source_mapping(self.key.span());
+                p.print_string("__proto__");
                 p.print_ascii_byte(b']');
+            } else {
+                self.key.print(p, ctx);
             }
             p.print_colon();
             p.print_soft_space();
@@ -1837,24 +1864,93 @@ impl Gen for ObjectProperty<'_> {
     }
 }
 
+impl Gen for ObjectMethodProperty<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        let func = &self.value;
+        p.add_source_mapping(self.span);
+        match self.kind {
+            ObjectMethodKind::Method => {}
+            ObjectMethodKind::Get => {
+                p.print_str("get");
+                p.print_soft_space();
+            }
+            ObjectMethodKind::Set => {
+                p.print_str("set");
+                p.print_soft_space();
+            }
+        }
+        if func.r#async {
+            p.print_space_before_identifier();
+            p.print_str("async");
+            p.print_soft_space();
+        }
+        if func.generator {
+            p.print_ascii_byte(b'*');
+        }
+        self.key.print(p, ctx);
+        if let Some(type_parameters) = &func.type_parameters {
+            type_parameters.print(p, ctx);
+        }
+        p.print_ascii_byte(b'(');
+        if let Some(this_param) = &func.this_param {
+            this_param.print(p, ctx);
+            if !func.params.is_empty() || func.params.rest.is_some() {
+                p.print_ascii_byte(b',');
+                p.print_soft_space();
+            }
+        }
+        func.params.print(p, ctx);
+        p.print_ascii_byte(b')');
+        if let Some(return_type) = &func.return_type {
+            p.print_colon();
+            p.print_soft_space();
+            return_type.print(p, ctx);
+        }
+        if let Some(body) = &func.body {
+            p.print_soft_space();
+            body.print(p, ctx);
+        }
+    }
+}
+
 impl Gen for PropertyKey<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
             Self::StaticIdentifier(ident) => ident.print(p, ctx),
             Self::PrivateIdentifier(ident) => ident.print(p, ctx),
-            Self::StringLiteral(s) => p.print_string_literal(s, /* allow_backtick */ false),
-            _ => self.to_expression().print_expr(p, Precedence::Comma, Context::empty()),
+            Self::StaticStringLiteral(s) => {
+                p.print_string_literal(s, /* allow_backtick */ false);
+            }
+            Self::StaticNumericLiteral(n) => {
+                debug_assert!(
+                    n.value.is_sign_positive() && !n.value.is_nan(),
+                    "a non-computed numeric property key must be non-negative"
+                );
+                if n.value.is_infinite() && !ctx.contains(Context::TYPESCRIPT) {
+                    p.add_source_mapping(n.span);
+                    p.print_space_before_identifier();
+                    p.print_str("1e400");
+                } else {
+                    n.print_expr(p, Precedence::Comma, ctx & Context::TYPESCRIPT);
+                }
+            }
+            Self::StaticBigIntLiteral(n) => n.print_expr(p, Precedence::Comma, Context::empty()),
+            _ => {
+                p.print_ascii_byte(b'[');
+                self.to_expression().print_expr(p, Precedence::Comma, Context::empty());
+                p.print_ascii_byte(b']');
+            }
         }
     }
 }
 
 impl GenExpr for ArrowFunctionExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let wrap = precedence >= Precedence::Assign || self.pife;
-        // Clear FORBID_IN: always for param defaults (always parenthesized), and for
-        // the concise body only when the arrow is wrapped (which resets the `for` init).
-        let params_ctx = ctx & Context::FORBID_IN.not();
-        let body_ctx = if wrap { params_ctx } else { ctx };
+        // Wrap arrows in a `for` init: JavaScriptCore rejects an `in` in their params or block
+        // body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+        let wrap = precedence >= Precedence::Assign || self.pife || ctx.forbid_in();
+        // Params and body are either wrapped or outside a `for` init, so `in` is allowed.
+        let inner_ctx = ctx & Context::FORBID_IN.not();
         p.wrap(wrap, |p| {
             // `pife` wrap: emit leading comments inside the `(`, so the
             // source position `(/* c */ arrow)` is preserved.
@@ -1885,7 +1981,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                         && !param.optional
                 };
             p.wrap(!remove_params_wrap, |p| {
-                self.params.print(p, params_ctx);
+                self.params.print(p, inner_ctx);
             });
             if let Some(return_type) = &self.return_type {
                 p.print_colon();
@@ -1897,12 +1993,12 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             p.print_soft_space();
             match &self.body {
                 ArrowFunctionBody::FunctionBody(b) => {
-                    b.print(p, body_ctx);
+                    b.print(p, inner_ctx);
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
                     p.start_of_arrow_expr = p.code_len();
-                    expression.print_expr(p, Precedence::Comma, body_ctx);
+                    expression.print_expr(p, Precedence::Comma, inner_ctx);
                 }
             }
         });
@@ -1967,18 +2063,7 @@ impl GenExpr for UnaryExpression<'_> {
                 p.prev_op = Some(self.operator.into());
                 p.prev_op_end = p.code().len();
             }
-            // Forbid `delete Infinity`, which is syntax error in strict mode.
-            let is_delete_infinity = self.operator == UnaryOperator::Delete
-                && !p.options.minify
-                && matches!(&self.argument, Expression::NumericLiteral(lit) if lit.value.is_sign_positive() && lit.value.is_infinite());
-            if is_delete_infinity {
-                p.print_str("(0,");
-                p.print_soft_space();
-            }
             self.argument.print_expr(p, Precedence::Exponentiation, ctx);
-            if is_delete_infinity{
-                p.print_ascii_byte(b')');
-            }
         });
     }
 }
@@ -2004,7 +2089,7 @@ impl GenExpr for BinaryExpression<'_> {
 
 impl GenExpr for PrivateInExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        p.wrap(precedence >= Precedence::Compare, |p| {
+        p.wrap(precedence >= Precedence::Compare || ctx.intersects(Context::FORBID_IN), |p| {
             p.add_source_mapping(self.span);
             self.left.print(p, ctx);
             p.print_str(" in ");
@@ -2137,28 +2222,44 @@ impl Gen for AssignmentTargetPattern<'_> {
     }
 }
 
+impl Gen for ArrayAssignmentTargetElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_assignment_target_maybe_default().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayAssignmentTarget<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'[');
-        for (i, item) in self.elements.iter().enumerate() {
-            if i != 0 {
+
+        if let Some((first, others)) = self.elements.split_first() {
+            let mut item = first;
+            item.print(p, ctx);
+
+            for item_ref in others {
+                item = item_ref;
+
                 p.print_comma();
                 p.print_soft_space();
-            }
-            if let Some(item) = item {
+
                 item.print(p, ctx);
             }
-            if i == self.elements.len() - 1 && (item.is_none() || self.rest.is_some()) {
+
+            if let Some(rest) = &self.rest {
+                p.print_comma();
+                p.print_soft_space();
+                rest.print(p, ctx);
+            } else if item.is_elision() {
                 p.print_comma();
             }
+        } else if let Some(rest) = &self.rest {
+            rest.print(p, ctx);
         }
-        if let Some(target) = &self.rest {
-            if !self.elements.is_empty() {
-                p.print_soft_space();
-            }
-            target.print(p, ctx);
-        }
+
         p.print_ascii_byte(b']');
     }
 }
@@ -2245,32 +2346,7 @@ impl Gen for AssignmentTargetPropertyProperty<'_> {
             false
         };
         if !omit_key {
-            match &self.name {
-                PropertyKey::StaticIdentifier(ident) => {
-                    ident.print(p, ctx);
-                }
-                PropertyKey::PrivateIdentifier(ident) => {
-                    ident.print(p, ctx);
-                }
-                PropertyKey::StringLiteral(s) => {
-                    if self.computed {
-                        p.print_ascii_byte(b'[');
-                    }
-                    p.print_string_literal(s, /* allow_backtick */ false);
-                    if self.computed {
-                        p.print_ascii_byte(b']');
-                    }
-                }
-                key => {
-                    if self.computed {
-                        p.print_ascii_byte(b'[');
-                    }
-                    key.to_expression().print_expr(p, Precedence::Comma, Context::empty());
-                    if self.computed {
-                        p.print_ascii_byte(b']');
-                    }
-                }
-            }
+            self.name.print(p, ctx);
             p.print_colon();
             p.print_soft_space();
         }
@@ -2442,8 +2518,11 @@ impl GenExpr for NewExpression<'_> {
                 type_parameters.print(p, ctx);
             }
 
-            // Omit the "()" when minifying, but only when safe to do so
-            if !p.options.minify || !self.arguments.is_empty() || precedence >= Precedence::Postfix
+            // Without `()`, `<`, `>`, `+`, or `-` after `new C<T>` reparses `<T>` as operators.
+            if !p.options.minify
+                || !self.arguments.is_empty()
+                || self.type_arguments.is_some()
+                || precedence >= Precedence::Postfix
             {
                 p.print_arguments(self.span, &self.arguments, ctx);
             }
@@ -2460,12 +2539,15 @@ impl GenExpr for TSAsExpression<'_> {
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("as");
-            if type_starts_with_non_identifier(&self.type_annotation) {
+            let wrap_type = ends_with_asserts_reference(&self.type_annotation);
+            if wrap_type || type_starts_with_non_identifier(&self.type_annotation) {
                 p.print_soft_space();
             } else {
                 p.print_hard_space();
             }
-            self.type_annotation.print(p, ctx);
+            p.wrap(wrap_type, |p| {
+                self.type_annotation.print(p, ctx);
+            });
         });
     }
 }
@@ -2479,12 +2561,15 @@ impl GenExpr for TSSatisfiesExpression<'_> {
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("satisfies");
-            if type_starts_with_non_identifier(&self.type_annotation) {
+            let wrap_type = ends_with_asserts_reference(&self.type_annotation);
+            if wrap_type || type_starts_with_non_identifier(&self.type_annotation) {
                 p.print_soft_space();
             } else {
                 p.print_hard_space();
             }
-            self.type_annotation.print(p, ctx);
+            p.wrap(wrap_type, |p| {
+                self.type_annotation.print(p, ctx);
+            });
         });
     }
 }
@@ -2501,11 +2586,12 @@ impl GenExpr for TSNonNullExpression<'_> {
 
 impl GenExpr for TSInstantiationExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        // Member access and other postfix operations need grouping around the type arguments.
-        let wrap = precedence >= Precedence::Postfix;
+        // Wrap any operand: a following `<`, `>`, `+`, `-`, call, member access, or template
+        // would stop `f<T>` from reparsing as an instantiation expression.
+        let wrap = precedence > Precedence::Conditional;
         p.wrap(wrap, |p| {
             // Wrap a lower-precedence operand so `(a ?? b)<T>` isn't emitted as `a ?? b<T>`.
-            self.expression.print_expr(p, Precedence::Prefix, ctx);
+            self.expression.print_expr(p, Precedence::Postfix, ctx);
             self.type_arguments.print(p, ctx);
         });
         if p.options.minify && !wrap {
@@ -2723,7 +2809,7 @@ impl Gen for JSXExpression<'_> {
                 p.print_comments_at(start);
                 p.print_indent();
             }
-            p.print_expression(expr);
+            expr.print_expr(p, Precedence::Comma, Context::empty());
         }
     }
 }
@@ -2742,10 +2828,25 @@ impl Gen for JSXAttributeValue<'_> {
             Self::Fragment(fragment) => fragment.print(p, ctx),
             Self::Element(el) => el.print(p, ctx),
             Self::StringLiteral(lit) => {
-                let quote = if lit.value.contains('"') { b'\'' } else { b'"' };
-                p.print_ascii_byte(quote);
-                p.print_str(&lit.value);
-                p.print_ascii_byte(quote);
+                if let Some(value) = lit.value.as_str() {
+                    let quote = if value.contains('"') { b'\'' } else { b'"' };
+                    p.print_ascii_byte(quote);
+                    // Parsed attributes retain their entity spelling. Generated values may contain
+                    // both quotes, so escape the delimiter without changing existing entities.
+                    let mut parts = value.split(char::from(quote));
+                    p.print_str(parts.next().unwrap());
+                    for part in parts {
+                        p.print_str(if quote == b'\'' { "&apos;" } else { "&quot;" });
+                        p.print_str(part);
+                    }
+                    p.print_ascii_byte(quote);
+                } else {
+                    // JSX strings have no backslash escapes. A JavaScript string expression
+                    // preserves lone surrogates without decoding any literal entity text.
+                    p.print_ascii_byte(b'{');
+                    p.print_string_literal(lit, false);
+                    p.print_ascii_byte(b'}');
+                }
             }
             Self::ExpressionContainer(expr_container) => expr_container.print(p, ctx),
         }
@@ -2842,7 +2943,7 @@ impl Gen for JSXText<'_> {
 impl Gen for JSXSpreadChild<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
         p.print_str("{...");
-        p.print_expression(&self.expression);
+        self.expression.print_expr(p, Precedence::Comma, Context::empty());
         p.print_ascii_byte(b'}');
     }
 }
@@ -2927,13 +3028,7 @@ impl Gen for MethodDefinition<'_> {
         if self.value.generator {
             p.print_ascii_byte(b'*');
         }
-        if self.computed {
-            p.print_ascii_byte(b'[');
-        }
         self.key.print(p, ctx);
-        if self.computed {
-            p.print_ascii_byte(b']');
-        }
         if self.optional {
             p.print_ascii_byte(b'?');
         }
@@ -2998,13 +3093,7 @@ impl Gen for PropertyDefinition<'_> {
             p.print_str("readonly");
             p.print_soft_space();
         }
-        if self.computed {
-            p.print_ascii_byte(b'[');
-        }
         self.key.print(p, ctx);
-        if self.computed {
-            p.print_ascii_byte(b']');
-        }
         if self.optional {
             p.print_ascii_byte(b'?');
         }
@@ -3051,18 +3140,12 @@ impl Gen for AccessorProperty<'_> {
         }
         p.print_space_before_identifier();
         p.print_str("accessor");
-        if self.computed {
-            p.print_soft_space();
-            p.print_ascii_byte(b'[');
-        } else if matches!(self.key, PropertyKey::PrivateIdentifier(_)) {
+        if self.key.is_computed() || matches!(self.key, PropertyKey::PrivateIdentifier(_)) {
             p.print_soft_space();
         } else {
             p.print_hard_space();
         }
         self.key.print(p, ctx);
-        if self.computed {
-            p.print_ascii_byte(b']');
-        }
         if self.definite {
             p.print_ascii_byte(b'!');
         }
@@ -3152,13 +3235,7 @@ impl Gen for BindingProperty<'_> {
         }
 
         if !shorthand {
-            if self.computed {
-                p.print_ascii_byte(b'[');
-            }
             self.key.print(p, ctx);
-            if self.computed {
-                p.print_ascii_byte(b']');
-            }
             p.print_colon();
             p.print_soft_space();
         }
@@ -3175,26 +3252,44 @@ impl Gen for BindingRestElement<'_> {
     }
 }
 
+impl Gen for ArrayPatternElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_binding_pattern().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'[');
-        for (index, item) in self.elements.iter().enumerate() {
-            if index != 0 {
+
+        if let Some((first, others)) = self.elements.split_first() {
+            let mut item = first;
+            item.print(p, ctx);
+
+            for item_ref in others {
+                item = item_ref;
+
                 p.print_comma();
                 p.print_soft_space();
-            }
-            if let Some(item) = item {
+
                 item.print(p, ctx);
             }
-            if index == self.elements.len() - 1 && (item.is_none() || self.rest.is_some()) {
+
+            if let Some(rest) = &self.rest {
+                p.print_comma();
+                p.print_soft_space();
+                rest.print(p, ctx);
+            } else if item.is_elision() {
                 p.print_comma();
             }
-        }
-        if let Some(rest) = &self.rest {
-            p.print_soft_space();
+        } else if let Some(rest) = &self.rest {
             rest.print(p, ctx);
         }
+
         p.print_ascii_byte(b']');
     }
 }
@@ -3211,25 +3306,12 @@ impl Gen for AssignmentPattern<'_> {
 
 impl Gen for Decorator<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        fn need_wrap(expr: &Expression) -> bool {
-            match expr {
-                // "@foo"
-                // "@foo.bar"
-                // "@foo.#bar"
-                Expression::Identifier(_)
-                | Expression::StaticMemberExpression(_)
-                | Expression::PrivateFieldExpression(_) => false,
-                Expression::CallExpression(call_expr) => need_wrap(&call_expr.callee),
-                // "@(foo + bar)"
-                // "@(() => {})"
-                // "@(foo['bar'])"
-                _ => true,
-            }
-        }
-
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'@');
-        let wrap = need_wrap(&self.expression);
+        let wrap = match &self.expression {
+            Expression::CallExpression(call) => !call.callee.is_decorator_member_expression(),
+            expr => !expr.is_decorator_member_expression(),
+        };
         p.wrap(wrap, |p| {
             self.expression.print_expr(p, Precedence::Lowest, Context::empty());
         });
@@ -3441,9 +3523,62 @@ fn type_starts_with_non_identifier(ty: &TSType) -> bool {
         TSType::TSLiteralType(lit) => {
             matches!(&lit.literal, TSLiteral::TemplateLiteral(_) | TSLiteral::StringLiteral(_))
         }
-        TSType::TSUnionType(u) => u.types.first().is_some_and(type_starts_with_non_identifier),
-        TSType::TSIntersectionType(i) => {
-            i.types.first().is_some_and(type_starts_with_non_identifier)
+        TSType::TSUnionType(u) => u.types.first().is_some_and(|first| {
+            parenthesize_check_type_of_union_type(first) || type_starts_with_non_identifier(first)
+        }),
+        TSType::TSIntersectionType(i) => i.types.first().is_some_and(|first| {
+            parenthesize_check_type_of_intersection_type(first)
+                || type_starts_with_non_identifier(first)
+        }),
+        _ => false,
+    }
+}
+
+/// Whether `ty` prints ending in a bare reference to a type named `asserts`.
+///
+/// TypeScript reads `asserts` followed by an identifier or keyword on the same line as the start
+/// of an assertion predicate (`asserts x`), so `(asserts) extends T ? A : B` must keep its
+/// parentheses wherever a keyword can follow the type. The type is followed through the nodes
+/// that print a child type last, such as `keyof asserts`, `T | asserts`, `() => asserts`,
+/// `infer U extends asserts`, and `!asserts`.
+/// A child the printer parenthesizes anyway may also count, which only adds redundant parentheses.
+fn ends_with_asserts_reference(ty: &TSType) -> bool {
+    match ty {
+        TSType::TSTypeReference(reference) => {
+            reference.type_arguments.is_none()
+                && matches!(
+                    &reference.type_name,
+                    TSTypeName::IdentifierReference(ident) if ident.name == "asserts"
+                )
+        }
+        TSType::TSUnionType(union) => union.types.last().is_some_and(ends_with_asserts_reference),
+        TSType::TSIntersectionType(intersection) => {
+            intersection.types.last().is_some_and(ends_with_asserts_reference)
+        }
+        TSType::TSTypeOperatorType(operator) => {
+            ends_with_asserts_reference(&operator.type_annotation)
+        }
+        TSType::TSFunctionType(function) => {
+            ends_with_asserts_reference(&function.return_type.type_annotation)
+        }
+        TSType::TSConstructorType(constructor) => {
+            ends_with_asserts_reference(&constructor.return_type.type_annotation)
+        }
+        TSType::TSConditionalType(conditional) => {
+            ends_with_asserts_reference(&conditional.false_type)
+        }
+        TSType::TSTypePredicate(predicate) => predicate
+            .type_annotation
+            .as_ref()
+            .is_some_and(|annotation| ends_with_asserts_reference(&annotation.type_annotation)),
+        TSType::TSInferType(infer) => {
+            infer.type_parameter.constraint.as_ref().is_some_and(ends_with_asserts_reference)
+        }
+        TSType::JSDocNullableType(nullable) => {
+            !nullable.postfix && ends_with_asserts_reference(&nullable.type_annotation)
+        }
+        TSType::JSDocNonNullableType(non_nullable) => {
+            !non_nullable.postfix && ends_with_asserts_reference(&non_nullable.type_annotation)
         }
         _ => false,
     }
@@ -3457,7 +3592,7 @@ impl Gen for TSConditionalType<'_> {
                 TSType::TSFunctionType(_)
                     | TSType::TSConstructorType(_)
                     | TSType::TSConditionalType(_)
-            ),
+            ) || ends_with_asserts_reference(&self.check_type),
             |p| {
                 self.check_type.print(p, ctx);
             },
@@ -3497,7 +3632,20 @@ impl Gen for TSConditionalType<'_> {
 impl Gen for TSInferType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("infer ");
-        self.type_parameter.print(p, ctx);
+        let type_parameter = &self.type_parameter;
+        type_parameter.name.print(p, ctx);
+        if let Some(constraint) = &type_parameter.constraint {
+            p.print_str(" extends");
+            // An `infer` constraint is parsed with conditional types disallowed, so
+            // `infer U extends (A extends B ? C : D)` must keep its parentheses.
+            let wrap = matches!(constraint, TSType::TSConditionalType(_));
+            if wrap || type_starts_with_non_identifier(constraint) {
+                p.print_soft_space();
+            } else {
+                p.print_hard_space();
+            }
+            p.wrap(wrap, |p| constraint.print(p, ctx));
+        }
     }
 }
 
@@ -3528,7 +3676,9 @@ impl Gen for TSMappedType<'_> {
         p.print_ascii_byte(b'[');
         self.key.print(p, ctx);
         p.print_str(" in ");
-        self.constraint.print(p, ctx);
+        p.wrap(self.name_type.is_some() && ends_with_asserts_reference(&self.constraint), |p| {
+            self.constraint.print(p, ctx);
+        });
         if let Some(name_type) = &self.name_type {
             p.print_str(" as ");
             name_type.print(p, ctx);
@@ -3808,26 +3958,7 @@ impl Gen for TSSignature<'_> {
                     TSMethodSignatureKind::Get => p.print_str("get "),
                     TSMethodSignatureKind::Set => p.print_str("set "),
                 }
-                if signature.computed {
-                    p.print_ascii_byte(b'[');
-                    signature.key.print(p, ctx);
-                    p.print_ascii_byte(b']');
-                } else {
-                    match &signature.key {
-                        PropertyKey::StaticIdentifier(key) => {
-                            key.print(p, ctx);
-                        }
-                        PropertyKey::PrivateIdentifier(key) => {
-                            key.print(p, ctx);
-                        }
-                        PropertyKey::StringLiteral(key) => {
-                            p.print_string_literal(key, false);
-                        }
-                        key => {
-                            key.to_expression().print_expr(p, Precedence::Comma, ctx);
-                        }
-                    }
-                }
+                signature.key.print(p, ctx);
                 if signature.optional {
                     p.print_ascii_byte(b'?');
                 }
@@ -3859,26 +3990,7 @@ impl Gen for TSPropertySignature<'_> {
         if self.readonly {
             p.print_str("readonly ");
         }
-        if self.computed {
-            p.print_ascii_byte(b'[');
-            self.key.print(p, ctx);
-            p.print_ascii_byte(b']');
-        } else {
-            match &self.key {
-                PropertyKey::StaticIdentifier(key) => {
-                    key.print(p, ctx);
-                }
-                PropertyKey::PrivateIdentifier(key) => {
-                    key.print(p, ctx);
-                }
-                PropertyKey::StringLiteral(key) => {
-                    p.print_string_literal(key, false);
-                }
-                key => {
-                    key.to_expression().print_expr(p, Precedence::Comma, ctx);
-                }
-            }
-        }
+        self.key.print(p, ctx);
         if self.optional {
             p.print_ascii_byte(b'?');
         }
@@ -4231,7 +4343,7 @@ impl Gen for TSEnumMember<'_> {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
-            init.print_expr(p, Precedence::Lowest, ctx);
+            init.print_expr(p, Precedence::Comma, ctx);
         }
     }
 }

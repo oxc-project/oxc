@@ -1,8 +1,7 @@
 use oxc_allocator::Allocator;
 use oxc_ast::AstKind;
 use oxc_ast::ast::{
-    BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration, ModuleExportName,
-    PropertyKind,
+    ArrayPatternElement, BindingIdentifier, BindingPattern, IdentifierReference, ImportDeclaration,
 };
 use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
@@ -170,13 +169,11 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
                 resolver.function_scope_ranges.push((span.start, span.end));
             }
             // For function scopes inside object methods, also record a window from
-            // the parent ObjectProperty's start, so range checks match Babel's
+            // the parent ObjectMethodProperty's start, so range checks match Babel's
             // ObjectMethod extent (which starts at the property, not the function).
             if let AstKind::Function(_) = node.kind() {
                 let parent = nodes.parent_node(node.id());
-                if let AstKind::ObjectProperty(prop) = parent.kind()
-                    && is_object_method_property(prop)
-                {
+                if let AstKind::ObjectMethodProperty(_) = parent.kind() {
                     let prop_start = parent.kind().span().start;
                     if prop_start != span.start {
                         resolver.function_scope_ranges.push((prop_start, span.end));
@@ -252,6 +249,11 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         } else {
             scoping.root_scope_id()
         }
+    }
+
+    /// Ambient bindings describe external values, not runtime local declarations.
+    pub fn is_ambient_binding(&self, symbol_id: SymbolId) -> bool {
+        self.scoping().symbol_flags(symbol_id).is_ambient()
     }
 
     /// Map the symbol's flags and declaration node to a Babel-style binding kind.
@@ -372,7 +374,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             AstKind::ImportDefaultSpecifier(_) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str(), &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
                     kind: ImportBindingKind::Default,
                     imported: None,
                 })
@@ -380,20 +382,16 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             AstKind::ImportNamespaceSpecifier(_) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str(), &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
                     kind: ImportBindingKind::Namespace,
                     imported: None,
                 })
             }
             AstKind::ImportSpecifier(spec) => {
                 let import_decl = self.find_import_declaration(decl_node.id())?;
-                let imported_name = match &spec.imported {
-                    ModuleExportName::IdentifierName(ident) => ident.name.as_str(),
-                    ModuleExportName::IdentifierReference(ident) => ident.name.as_str(),
-                    ModuleExportName::StringLiteral(lit) => lit.value.as_str(),
-                };
+                let imported_name = spec.imported.name().as_str();
                 Some(ImportBindingData {
-                    source: Str::from_str_in(import_decl.source.value.as_str(), &self.allocator),
+                    source: Str::from_str_in(import_decl.source.value.as_str()?, &self.allocator),
                     kind: ImportBindingKind::Named,
                     imported: Some(Ident::from_str_in(imported_name, &self.allocator)),
                 })
@@ -604,7 +602,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
     }
 
     /// The subtree root for capture analysis of a function scope: the function
-    /// node itself, widened to the enclosing ObjectProperty for object methods
+    /// node itself, widened to the enclosing ObjectMethodProperty for object methods
     /// and accessors (Babel's ObjectMethod node spans the whole property,
     /// including `get `/`set ` prefixes and computed keys).
     pub fn capture_root_node(&self, function_scope: ScopeId) -> NodeId {
@@ -612,9 +610,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         let node = self.nodes.get_node(node_id);
         if let AstKind::Function(_) = node.kind() {
             let parent = self.nodes.parent_node(node_id);
-            if let AstKind::ObjectProperty(prop) = parent.kind()
-                && is_object_method_property(prop)
-            {
+            if let AstKind::ObjectMethodProperty(_) = parent.kind() {
                 return parent.id();
             }
         }
@@ -636,10 +632,7 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         self.nodes.ancestor_kinds(node_id).filter_map(|kind| match kind {
             AstKind::Function(func) => func.scope_id.get(),
             AstKind::ArrowFunctionExpression(arrow) => arrow.scope_id.get(),
-            AstKind::ObjectProperty(prop) if is_object_method_property(prop) => match &prop.value {
-                oxc_ast::ast::Expression::FunctionExpression(func) => func.scope_id.get(),
-                _ => None,
-            },
+            AstKind::ObjectMethodProperty(prop) => prop.value.scope_id.get(),
             _ => None,
         })
     }
@@ -680,12 +673,6 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
         }
         descendants
     }
-}
-
-/// Whether an object property is what Babel models as an `ObjectMethod`
-/// (a method or a `get`/`set` accessor), whose node spans the whole property.
-fn is_object_method_property(prop: &oxc_ast::ast::ObjectProperty) -> bool {
-    prop.method || matches!(prop.kind, PropertyKind::Get | PropertyKind::Set)
 }
 
 /// Find the binding identifier with the given name within a declaration AST node.
@@ -732,7 +719,7 @@ fn find_identifier_in_pattern<'a>(
         BindingPattern::ArrayPattern(arr) => arr
             .elements
             .iter()
-            .flatten()
+            .filter_map(ArrayPatternElement::as_binding_pattern)
             .find_map(|element| find_identifier_in_pattern(element, name))
             .or_else(|| {
                 arr.rest.as_ref().and_then(|rest| find_identifier_in_pattern(&rest.argument, name))

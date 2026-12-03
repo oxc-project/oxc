@@ -279,6 +279,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for LabelIdentifier<'_> {
             node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             name: CloneIn::clone_in_impl(&self.name, with_semantic_ids, allocator),
+            label_id: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(
+                &self.label_id,
+                with_semantic_ids,
+            ),
         }
     }
 }
@@ -426,6 +430,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectPropertyKind<'_> {
                 with_semantic_ids,
                 allocator,
             )),
+            Self::MethodProperty(it) => ObjectPropertyKind::MethodProperty(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
             Self::SpreadProperty(it) => ObjectPropertyKind::SpreadProperty(CloneIn::clone_in_impl(
                 it,
                 with_semantic_ids,
@@ -446,13 +455,41 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectProperty<'_> {
         ObjectProperty {
             node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
+            key: CloneIn::clone_in_impl(&self.key, with_semantic_ids, allocator),
+            value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
+            shorthand: CloneIn::clone_in_impl(&self.shorthand, with_semantic_ids, allocator),
+        }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for ObjectMethodProperty<'_> {
+    type Cloned = ObjectMethodProperty<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        ObjectMethodProperty {
+            node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
+            span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             kind: CloneIn::clone_in_impl(&self.kind, with_semantic_ids, allocator),
             key: CloneIn::clone_in_impl(&self.key, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
-            method: CloneIn::clone_in_impl(&self.method, with_semantic_ids, allocator),
-            shorthand: CloneIn::clone_in_impl(&self.shorthand, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
         }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for ObjectMethodKind {
+    type Cloned = ObjectMethodKind;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
     }
 }
 
@@ -470,6 +507,15 @@ impl<'new_alloc> CloneIn<'new_alloc> for PropertyKey<'_> {
                 with_semantic_ids,
                 allocator,
             )),
+            Self::StaticStringLiteral(it) => PropertyKey::StaticStringLiteral(
+                CloneIn::clone_in_impl(it, with_semantic_ids, allocator),
+            ),
+            Self::StaticNumericLiteral(it) => PropertyKey::StaticNumericLiteral(
+                CloneIn::clone_in_impl(it, with_semantic_ids, allocator),
+            ),
+            Self::StaticBigIntLiteral(it) => PropertyKey::StaticBigIntLiteral(
+                CloneIn::clone_in_impl(it, with_semantic_ids, allocator),
+            ),
             Self::PrivateIdentifier(it) => PropertyKey::PrivateIdentifier(CloneIn::clone_in_impl(
                 it,
                 with_semantic_ids,
@@ -527,19 +573,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for PropertyKey<'_> {
     }
 }
 
-impl<'new_alloc> CloneIn<'new_alloc> for PropertyKind {
-    type Cloned = PropertyKind;
-
-    #[inline(always)]
-    fn clone_in_impl(
-        &self,
-        _with_semantic_ids: CloneInSemanticIds,
-        allocator: &'new_alloc Allocator,
-    ) -> Self::Cloned {
-        *self
-    }
-}
-
 impl<'new_alloc> CloneIn<'new_alloc> for TemplateLiteral<'_> {
     type Cloned = TemplateLiteral<'new_alloc>;
 
@@ -592,11 +625,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for TemplateElement<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
             tail: CloneIn::clone_in_impl(&self.tail, with_semantic_ids, allocator),
-            lone_surrogates: CloneIn::clone_in_impl(
-                &self.lone_surrogates,
-                with_semantic_ids,
-                allocator,
-            ),
         }
     }
 }
@@ -1111,6 +1139,41 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetRest<'_> {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for ArrayAssignmentTargetElement<'_> {
+    type Cloned = ArrayAssignmentTargetElement<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::Elision(it) => ArrayAssignmentTargetElement::Elision(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
+            Self::AssignmentTargetWithDefault(_)
+            | Self::AssignmentTargetIdentifier(_)
+            | Self::TSAsExpression(_)
+            | Self::TSSatisfiesExpression(_)
+            | Self::TSNonNullExpression(_)
+            | Self::TSTypeAssertion(_)
+            | Self::ComputedMemberExpression(_)
+            | Self::StaticMemberExpression(_)
+            | Self::PrivateFieldExpression(_)
+            | Self::ArrayAssignmentTarget(_)
+            | Self::ObjectAssignmentTarget(_) => {
+                ArrayAssignmentTargetElement::from(CloneIn::clone_in_impl(
+                    self.to_assignment_target_maybe_default(),
+                    with_semantic_ids,
+                    allocator,
+                ))
+            }
+        }
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetMaybeDefault<'_> {
     type Cloned = AssignmentTargetMaybeDefault<'new_alloc>;
 
@@ -1215,7 +1278,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetPropertyProperty<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             name: CloneIn::clone_in_impl(&self.name, with_semantic_ids, allocator),
             binding: CloneIn::clone_in_impl(&self.binding, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
         }
     }
 }
@@ -2119,7 +2181,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for BindingProperty<'_> {
             key: CloneIn::clone_in_impl(&self.key, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
             shorthand: CloneIn::clone_in_impl(&self.shorthand, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
         }
     }
 }
@@ -2137,6 +2198,32 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayPattern<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             elements: CloneIn::clone_in_impl(&self.elements, with_semantic_ids, allocator),
             rest: CloneIn::clone_in_impl(&self.rest, with_semantic_ids, allocator),
+        }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for ArrayPatternElement<'_> {
+    type Cloned = ArrayPatternElement<'new_alloc>;
+
+    fn clone_in_impl(
+        &self,
+        with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        match self {
+            Self::Elision(it) => ArrayPatternElement::Elision(CloneIn::clone_in_impl(
+                it,
+                with_semantic_ids,
+                allocator,
+            )),
+            Self::BindingIdentifier(_)
+            | Self::ObjectPattern(_)
+            | Self::ArrayPattern(_)
+            | Self::AssignmentPattern(_) => ArrayPatternElement::from(CloneIn::clone_in_impl(
+                self.to_binding_pattern(),
+                with_semantic_ids,
+                allocator,
+            )),
         }
     }
 }
@@ -2549,7 +2636,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for MethodDefinition<'_> {
             key: CloneIn::clone_in_impl(&self.key, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
             kind: CloneIn::clone_in_impl(&self.kind, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
             r#static: CloneIn::clone_in_impl(&self.r#static, with_semantic_ids, allocator),
             r#override: CloneIn::clone_in_impl(&self.r#override, with_semantic_ids, allocator),
             optional: CloneIn::clone_in_impl(&self.optional, with_semantic_ids, allocator),
@@ -2595,7 +2681,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for PropertyDefinition<'_> {
                 allocator,
             ),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
             r#static: CloneIn::clone_in_impl(&self.r#static, with_semantic_ids, allocator),
             declare: CloneIn::clone_in_impl(&self.declare, with_semantic_ids, allocator),
             r#override: CloneIn::clone_in_impl(&self.r#override, with_semantic_ids, allocator),
@@ -2747,7 +2832,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for AccessorProperty<'_> {
                 allocator,
             ),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
             r#static: CloneIn::clone_in_impl(&self.r#static, with_semantic_ids, allocator),
             r#override: CloneIn::clone_in_impl(&self.r#override, with_semantic_ids, allocator),
             definite: CloneIn::clone_in_impl(&self.definite, with_semantic_ids, allocator),
@@ -3221,7 +3305,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for NumericLiteral<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
             raw: CloneIn::clone_in_impl(&self.raw, with_semantic_ids, allocator),
-            base: CloneIn::clone_in_impl(&self.base, with_semantic_ids, allocator),
         }
     }
 }
@@ -3239,11 +3322,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for StringLiteral<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
             raw: CloneIn::clone_in_impl(&self.raw, with_semantic_ids, allocator),
-            lone_surrogates: CloneIn::clone_in_impl(
-                &self.lone_surrogates,
-                with_semantic_ids,
-                allocator,
-            ),
         }
     }
 }
@@ -3261,7 +3339,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for BigIntLiteral<'_> {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             value: CloneIn::clone_in_impl(&self.value, with_semantic_ids, allocator),
             raw: CloneIn::clone_in_impl(&self.raw, with_semantic_ids, allocator),
-            base: CloneIn::clone_in_impl(&self.base, with_semantic_ids, allocator),
         }
     }
 }
@@ -3310,6 +3387,19 @@ impl<'new_alloc> CloneIn<'new_alloc> for RegExpPattern<'_> {
             text: CloneIn::clone_in_impl(&self.text, with_semantic_ids, allocator),
             pattern: CloneIn::clone_in_impl(&self.pattern, with_semantic_ids, allocator),
         }
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for RegExpFlags {
+    type Cloned = RegExpFlags;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
     }
 }
 
@@ -4835,7 +4925,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSPropertySignature<'_> {
         TSPropertySignature {
             node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
             optional: CloneIn::clone_in_impl(&self.optional, with_semantic_ids, allocator),
             readonly: CloneIn::clone_in_impl(&self.readonly, with_semantic_ids, allocator),
             key: CloneIn::clone_in_impl(&self.key, with_semantic_ids, allocator),
@@ -4959,7 +5048,6 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSMethodSignature<'_> {
             node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             key: CloneIn::clone_in_impl(&self.key, with_semantic_ids, allocator),
-            computed: CloneIn::clone_in_impl(&self.computed, with_semantic_ids, allocator),
             optional: CloneIn::clone_in_impl(&self.optional, with_semantic_ids, allocator),
             kind: CloneIn::clone_in_impl(&self.kind, with_semantic_ids, allocator),
             type_parameters: CloneIn::clone_in_impl(
@@ -5784,6 +5872,32 @@ impl<'new_alloc> CloneIn<'new_alloc> for CommentContent {
     }
 }
 
+impl<'new_alloc> CloneIn<'new_alloc> for CommentNewlines {
+    type Cloned = CommentNewlines;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
+    }
+}
+
+impl<'new_alloc> CloneIn<'new_alloc> for CommentPlacement {
+    type Cloned = CommentPlacement;
+
+    #[inline(always)]
+    fn clone_in_impl(
+        &self,
+        _with_semantic_ids: CloneInSemanticIds,
+        allocator: &'new_alloc Allocator,
+    ) -> Self::Cloned {
+        *self
+    }
+}
+
 impl<'new_alloc> CloneIn<'new_alloc> for Comment {
     type Cloned = Comment;
 
@@ -5795,6 +5909,8 @@ impl<'new_alloc> CloneIn<'new_alloc> for Comment {
         Comment {
             span: CloneIn::clone_in_impl(&self.span, with_semantic_ids, allocator),
             attached_to: CloneIn::clone_in_impl(&self.attached_to, with_semantic_ids, allocator),
+            node_id: CloneIn::clone_in_impl(&self.node_id, with_semantic_ids, allocator),
+            placement: CloneIn::clone_in_impl(&self.placement, with_semantic_ids, allocator),
             kind: CloneIn::clone_in_impl(&self.kind, with_semantic_ids, allocator),
             position: CloneIn::clone_in_impl(&self.position, with_semantic_ids, allocator),
             newlines: CloneIn::clone_in_impl(&self.newlines, with_semantic_ids, allocator),

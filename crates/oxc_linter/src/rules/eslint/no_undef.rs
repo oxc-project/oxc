@@ -1,10 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::UnaryOperator;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -51,7 +52,7 @@ declare_oxc_lint!(
     /// ```
     NoUndef,
     eslint,
-    nursery,
+    nursery, // TODO: Add to recommended
     config = NoUndef,
     version = "0.0.8",
     short_description = "Disallow the use of undeclared variables.",

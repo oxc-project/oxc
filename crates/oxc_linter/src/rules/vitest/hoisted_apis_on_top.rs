@@ -1,10 +1,11 @@
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
+use oxc_semantic::AstNode;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    context::LintContext,
+    context::{ContextHost, LintContext},
     fixer::RuleFixer,
     rule::Rule,
     utils::{
@@ -13,10 +14,14 @@ use crate::{
     },
 };
 
-fn hoisted_apis_on_top_diagnostic(span: Span) -> OxcDiagnostic {
-    // TODO: Only mention the doMock alternative if the API in question is `vi.mock()`.
+fn hoisted_apis_on_top_diagnostic(span: Span, is_mock: bool) -> OxcDiagnostic {
+    let help = if is_mock {
+        "Move this hoisted API to the top of the file to better reflect its behavior.\nYou may alternatively replace `vi.mock()` with `vi.doMock`, which is not hoisted."
+    } else {
+        "Move this hoisted API to the top of the file to better reflect its behavior."
+    };
     OxcDiagnostic::warn("Hoisted API cannot be used in a runtime location in this file.")
-        .with_help("Move this hoisted API to the top of the file to better reflect its behavior.\nYou may alternatively replace `vi.mock()` with `vi.doMock`, which is not hoisted.")
+        .with_help(help)
         .with_label(span)
 }
 
@@ -42,23 +47,24 @@ declare_oxc_lint!(
     ///
     /// ### Examples
     ///
-    /// <!-- TODO: Add comments to these example code snippets explaining what their problems are. -->
-    ///
     /// Examples of **incorrect** code for this rule:
     /// ```js
     /// if (condition) {
+    ///   // Vitest registers the mock before the condition is evaluated.
     ///   vi.mock('some-module', () => {})
     /// }
     /// ```
     ///
     /// ```js
     /// if (condition) {
-    ///   vi.unmock('some-module', () => {})
+    ///   // Vitest removes the mock before the condition is evaluated.
+    ///   vi.unmock('some-module')
     /// }
     /// ```
     ///
     /// ```js
     /// if (condition) {
+    ///   // Vitest runs this callback before the condition is evaluated.
     ///   vi.hoisted(() => {})
     /// }
     /// ```
@@ -66,6 +72,7 @@ declare_oxc_lint!(
     /// ```js
     /// describe('suite', () => {
     ///   it('test', async () => {
+    ///     // Vitest registers the mock before this test runs, so it can affect other tests in the file.
     ///     vi.mock('some-module', () => {})
     ///
     ///     const sm = await import('some-module')
@@ -88,7 +95,7 @@ declare_oxc_lint!(
     /// ```
     ///
     /// ```js
-    /// vi.unmock('some-module', () => {})
+    /// vi.unmock('some-module')
     /// if (condition) {}
     /// ```
     ///
@@ -115,24 +122,28 @@ declare_oxc_lint!(
 );
 
 impl Rule for HoistedApisOnTop {
-    fn run_on_jest_node<'a, 'c>(
-        &self,
-        jest_node: &PossibleJestNode<'a, 'c>,
-        ctx: &'c LintContext<'a>,
-    ) {
-        Self::run(jest_node, ctx);
+    fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
+        let AstKind::CallExpression(_) = node.kind() else { return };
+        Self::run(node, ctx);
+    }
+
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        ctx.frameworks().is_test()
     }
 }
 
 impl HoistedApisOnTop {
-    fn run<'a>(possible_jest_node: &PossibleJestNode<'a, '_>, ctx: &LintContext<'a>) {
-        let node = possible_jest_node.node;
-
+    fn run<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(call_expr) = node.kind() else {
             return;
         };
 
-        let Some(vitest_fn) = parse_general_jest_fn_call(call_expr, possible_jest_node, ctx) else {
+        let Some(possible_jest_node) = PossibleJestNode::from_call_expression(node, call_expr, ctx)
+        else {
+            return;
+        };
+        let Some(vitest_fn) = parse_general_jest_fn_call(call_expr, &possible_jest_node, ctx)
+        else {
             return;
         };
 
@@ -212,17 +223,16 @@ impl HoistedApisOnTop {
             rule_fixes.with_message("Moving hoisted methods to the top of the file")
         };
 
-        let suggestion_do_mock = {
-            if member_name == "mock" {
-                let mock_member = vitest_fn.members.first().unwrap();
-                fixer.replace(mock_member.span, "doMock")
-            } else {
-                fixer.noop()
-            }
+        let is_mock = member_name == "mock";
+        let suggestion_do_mock = if is_mock {
+            let mock_member = vitest_fn.members.first().unwrap();
+            fixer.replace(mock_member.span, "doMock")
+        } else {
+            fixer.noop()
         };
 
         ctx.diagnostic_with_suggestions(
-            hoisted_apis_on_top_diagnostic(call_expr.span),
+            hoisted_apis_on_top_diagnostic(call_expr.span, is_mock),
             [suggestion_move_node, suggestion_do_mock],
         );
     }

@@ -1,13 +1,14 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
-    ast::{Argument, Expression, FunctionBody},
+    ast::{Argument, ArrowFunctionExpression, Expression, Function, FunctionBody, ReturnStatement},
 };
 use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -194,7 +195,7 @@ impl ReturnStatementFinder {
 }
 
 impl VisitJs<'_> for ReturnStatementFinder {
-    fn visit_return_statement(&mut self, it: &oxc_ast::ast::ReturnStatement<'_>) {
+    fn visit_return_statement(&mut self, it: &ReturnStatement<'_>) {
         // Empty return is allowed
         let Some(argument) = &it.argument else {
             return;
@@ -208,15 +209,11 @@ impl VisitJs<'_> for ReturnStatementFinder {
         self.return_spans.push(it.span);
     }
 
-    fn visit_function(
-        &mut self,
-        _it: &oxc_ast::ast::Function<'_>,
-        _flags: oxc_semantic::ScopeFlags,
-    ) {
+    fn visit_function(&mut self, _it: &Function<'_>, _flags: oxc_semantic::ScopeFlags) {
         // Skip visiting nested functions - they have their own scope
     }
 
-    fn visit_arrow_function_expression(&mut self, _it: &oxc_ast::ast::ArrowFunctionExpression<'_>) {
+    fn visit_arrow_function_expression(&mut self, _it: &ArrowFunctionExpression<'_>) {
         // Skip visiting nested arrow functions - they have their own scope
     }
 }

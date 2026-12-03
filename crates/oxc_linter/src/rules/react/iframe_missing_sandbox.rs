@@ -1,7 +1,7 @@
 use oxc_ast::{
     AstKind,
     ast::{
-        Argument, Expression, JSXAttributeItem, JSXAttributeValue, JSXElementName, ObjectProperty,
+        Argument, Expression, JSXAttributeItem, JSXAttributeValue, JSXElementName,
         ObjectPropertyKind, StringLiteral,
     },
 };
@@ -141,26 +141,14 @@ impl Rule for IframeMissingSandbox {
                 }
 
                 if let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1) {
-                    obj_expr
-                        .properties
-                        .iter()
-                        .find_map(|prop| {
-                            if let ObjectPropertyKind::ObjectProperty(prop) = prop
-                                && prop.key.is_specific_static_name("sandbox")
-                            {
-                                return Some(prop);
-                            }
-
-                            None
-                        })
-                        .map_or_else(
-                            || {
-                                ctx.diagnostic(missing_sandbox_prop(obj_expr.span));
-                            },
-                            |sandbox_prop| {
-                                validate_sandbox_property(sandbox_prop, ctx);
-                            },
-                        );
+                    obj_expr.find_property("sandbox").map_or_else(
+                        || {
+                            ctx.diagnostic(missing_sandbox_prop(obj_expr.span));
+                        },
+                        |sandbox_prop| {
+                            validate_sandbox_property(sandbox_prop, ctx);
+                        },
+                    );
                 } else {
                     ctx.diagnostic(missing_sandbox_prop(call_expr.span));
                 }
@@ -171,7 +159,11 @@ impl Rule for IframeMissingSandbox {
 }
 
 fn validate_sandbox_value(literal: &StringLiteral, ctx: &LintContext) {
-    let attrs = literal.value.split(' ');
+    let Some(value) = literal.value.as_str() else {
+        ctx.diagnostic(invalid_sandbox_prop(literal.span, ctx.source_range(literal.span)));
+        return;
+    };
+    let attrs = value.split(' ');
     let mut has_allow_same_origin = false;
     let mut has_allow_scripts = false;
     for trimmed_atr in attrs.into_iter().map(str::trim) {
@@ -202,8 +194,10 @@ fn is_allowed_value(value: &str) -> bool {
     ALLOWED_VALUES.contains(&&value[6..])
 }
 
-fn validate_sandbox_property(object_property: &ObjectProperty, ctx: &LintContext) {
-    if let Expression::StringLiteral(str) = object_property.value.without_parentheses() {
+fn validate_sandbox_property(object_property: &ObjectPropertyKind, ctx: &LintContext) {
+    if let ObjectPropertyKind::ObjectProperty(object_property) = object_property
+        && let Expression::StringLiteral(str) = object_property.value.without_parentheses()
+    {
         validate_sandbox_value(str, ctx);
     }
 }

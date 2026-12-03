@@ -7,6 +7,7 @@
 
 // [Syntax-Directed Operations](https://tc39.es/ecma262/#sec-syntax-directed-operations)
 mod bound_names;
+mod contains_super;
 mod is_simple_parameter_list;
 mod private_bound_identifiers;
 mod prop_name;
@@ -19,7 +20,7 @@ mod string_char_at;
 mod string_char_code_at;
 mod string_index_of;
 mod string_last_index_of;
-mod string_substring;
+mod string_search;
 mod string_to_big_int;
 mod string_to_number;
 mod to_big_int;
@@ -46,6 +47,7 @@ pub mod side_effects;
 pub use self::{
     array_join::ArrayJoin,
     bound_names::BoundNames,
+    contains_super::ContainsSuper,
     global_context::{GlobalContext, WithoutGlobalReferenceInformation},
     is_simple_parameter_list::IsSimpleParameterList,
     number_literal::with_number_literal,
@@ -55,7 +57,6 @@ pub use self::{
     string_char_code_at::StringCharCodeAt,
     string_index_of::StringIndexOf,
     string_last_index_of::StringLastIndexOf,
-    string_substring::StringSubstring,
     string_to_big_int::StringToBigInt,
     string_to_number::StringToNumber,
     to_big_int::ToBigInt,

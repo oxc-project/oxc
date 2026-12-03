@@ -6,6 +6,39 @@ use crate::{
     test_same_options, test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
+#[test]
+fn catch_var_preserves_enclosing_binding() {
+    test_same_smallest("function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);");
+    test_smallest(
+        "function f() { while (false) { try {} catch (y) { var y = 1 } } return y } use(f);",
+        "function f() { var y; return y } use(f);",
+    );
+}
+
+#[test]
+fn catch_var_shadows_named_function_expression() {
+    test_smallest(
+        "(function a() { try {} catch (a) { var a } console.log(typeof a) })();",
+        "(function() { try {} catch (a) { var a } console.log(typeof a) })();",
+    );
+}
+
+#[test]
+fn regenerated_var_links_enclosing_catch() {
+    test_smallest(
+        "function f() { try {} catch (a) { try { throw 2 } catch (a) { var a = 3 } a = 4 } return a } use(f);",
+        "function f() { try {} catch (a) { var a } return a } use(f);",
+    );
+}
+
+#[test]
+fn regenerated_var_preserves_surviving_catch_binding() {
+    test_smallest(
+        "function f() { try { throw 0 } catch (y) { while (0) { try {} catch (y) { var y } } y = 2; use(y) } return y } use(f);",
+        "function f() { try { throw 0 } catch (y) { var y = 2; use(y) } return y } use(f);",
+    );
+}
+
 // Leak regression: dropping an unused declarator must walk the whole
 // declarator, not just the init — references can also live in the binding's
 // TS type annotation (e.g. computed keys in a type literal). A leaked type
@@ -272,6 +305,42 @@ fn remove_unused_function_declaration() {
     test_same_options("function foo() { bar } foo()", &options);
     test_same_options("export function foo() {} foo()", &options);
     test_same_options("function foo() { bar } eval('foo()')", &options);
+    test_options("function foo() { eval('foo()') }", "", &options);
+    test_options("function foo(a = eval('foo()')) {}", "", &options);
+    test_options("function foo() { if (cond) eval('foo()') }", "", &options);
+    test_options(
+        "export function outer() { function foo() { eval('foo()') } }",
+        "export function outer() {}",
+        &options,
+    );
+    test_options("function a() { b() } function b() { eval('a()') }", "", &options);
+    test_options(
+        "import { dep } from 'pkg'; function foo() { eval('dep()') }",
+        "import 'pkg';",
+        &options,
+    );
+    test_same_options(
+        "function foo() { eval('1') } function bar() { eval('foo()') } bar()",
+        &options,
+    );
+    test_options(
+        "function foo() { eval('1') } if (x) { eval('foo()') }",
+        "function foo() {\n\teval('1');\n}\nx && eval('foo()');\n",
+        &options,
+    );
+    test_same_options("export { foo }; function foo() { eval('1') }", &options);
+    test_options("function f() { eval('1') } if (false) f()", "", &options);
+    test_options_source_type(
+        "function outer(c) { var foo = 1; if (c) { function foo() { function bar() { console.log(1); } eval('bar()'); } } return foo; } outer(true)();",
+        "function outer(c) { var foo = 1; if (c) { function foo() { function bar() { console.log(1); } eval('bar()'); } } return foo; } outer(!0)();",
+        SourceType::cjs(),
+        &options,
+    );
+    test_same_options("function foo() {} console.log(eval('foo()'))", &options);
+    test_same_options(
+        "function outer() { function foo() {} eval('foo()') } eval('outer()')",
+        &options,
+    );
 }
 
 #[test]
@@ -365,6 +434,10 @@ fn remove_unused_class_declaration() {
 
     // TypeError
     test_same_options("class C extends (() => {}) {}", &options);
+    // TypeError: a static member cannot redefine the constructor's `prototype`
+    test_same_options("class C { static ['prototype']() {} }", &options);
+    test_same_options("class C { static ['prototype'] = 1 }", &options);
+    test_options("class C { ['prototype']() {} }", "", &options);
 }
 
 #[test]
@@ -1076,7 +1149,7 @@ fn remove_unused_import_specifiers() {
     test_same_options("import { a } from 'a'; eval('a');", &options);
     test_same_options("import a from 'a'; eval('a');", &options);
     test_same_options("import * as a from 'a'; eval('a');", &options);
-    test_same_options("import { a } from 'a'; function f() { eval('a'); }", &options);
+    test_same_options("import { a } from 'a'; function f() { eval('a'); } f();", &options);
 }
 
 #[test]

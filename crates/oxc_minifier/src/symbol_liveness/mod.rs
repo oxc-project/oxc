@@ -29,10 +29,10 @@
 //! 3. **Implicit observability** is stable metadata for bindings whose runtime
 //!    value can be observed without a resolved reference in this AST. A symbol
 //!    here may have any number of references; the bit records that an observer
-//!    remains even if every reference disappears. The four channels are module
-//!    exports, Script-root bindings, Annex B aliases, and `using` disposal. This
-//!    metadata protects every count-based removal consumer, not only
-//!    declaration removal.
+//!    remains even if every reference disappears. The five channels are module
+//!    exports, Script-root bindings, mapped arguments, Annex B aliases, and
+//!    `using` disposal. This metadata protects every count-based removal
+//!    consumer, not only declaration removal.
 //! 4. **Analysis runs after scoping is flushed.** Every result is derived from
 //!    the settled resolved-reference lists, so AST rewrites need no parallel
 //!    collection hooks or behind-the-cursor repair log.
@@ -55,11 +55,14 @@
 //!    is monotonic. Transforms may duplicate an already-live reference, but
 //!    must not make an unreachable binding reachable; debug builds assert that
 //!    a dead function never becomes live again.
-//! 4. **Do not form a direct eval call.** Semantic flags propagate any direct
-//!    eval to the root scope, disabling the analysis for the whole program. The
-//!    analysis relies on that flag only ever clearing (dropping an eval
-//!    re-triggers analysis). An eval created after deadness was published could
-//!    reach a removed function. Debug builds assert this never happens.
+//! 4. **Do not form a direct eval call.** While any direct eval remains in the
+//!    program, cyclic function-graph deadness publication is disabled and
+//!    `live_direct_eval_scopes` tracks scopes reachable by a live direct eval so
+//!    unused function declarations outside those scopes can still be removed.
+//!    The analysis relies on the root direct-eval flag only ever clearing
+//!    (dropping an eval re-triggers analysis); an eval created after deadness
+//!    was published could reach a removed function. Debug builds assert this
+//!    never happens.
 //!
 //! A transform that needs to violate one of these invariants must first extend
 //! function registration or the pass-change analysis signal. Keeping this boundary
@@ -85,17 +88,19 @@
 //!   caused most of the wrong-code hazards, and class removal has no stable
 //!   proof (`remove_unused_class` extracts static values, and heritage
 //!   classification can change between passes).
-//! - Any direct eval propagates to the root scope and disables the analysis for
-//!   the whole program. There is no per-scope granularity.
+//! - While any direct eval remains in the program, cyclic function-graph
+//!   deadness is not published; only function declarations outside
+//!   `live_direct_eval_scopes` can be removed until all direct evals are gone.
 //! - Sloppy unhoisted Annex B block functions are always kept, even when
 //!   nothing can reach them. Removing them requires modeling the runtime
 //!   var-alias write.
 
 use oxc_allocator::{Allocator, ArenaVec, BitSet, GetAllocator};
 use oxc_ast::ast::*;
+use oxc_ast_visit::VisitJs;
 #[cfg(debug_assertions)]
-use oxc_ast_visit::{VisitJs, walk_js::walk_function};
-use oxc_ecmascript::BoundNames;
+use oxc_ast_visit::walk_js::walk_function;
+use oxc_ecmascript::{BoundNames, IsSimpleParameterList};
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
 use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
@@ -104,22 +109,28 @@ use crate::{CompressOptions, CompressOptionsUnused, TraverseCtx};
 
 /// Stable program-wide symbol facts plus the optional recursive-function graph.
 ///
-/// This is always present for ES modules because exported-binding implicit
-/// observability must protect count-based optimizations even when recursive
-/// function removal is disabled. For CommonJS and Script sources it exists
-/// whenever unused-declaration removal is enabled, and a `using` declaration
-/// creates it lazily even otherwise, because disposal observes its binding
-/// without an ordinary reference.
+/// This is always present for ES modules and Script sources because the
+/// implicit observability of exported and Script-root bindings must protect
+/// count-based optimizations even when recursive function removal is
+/// disabled. For CommonJS sources it exists whenever unused-declaration
+/// removal is enabled. Otherwise a `using` declaration or a sloppy function
+/// with a simple parameter list creates it lazily, because disposal and
+/// mapped arguments observe those bindings without an ordinary reference.
 pub struct SymbolLiveness<'a> {
     /// Bindings with a runtime observer independent of resolved references:
-    /// module exports, Script roots, Annex B aliases, and `using` disposal.
+    /// module exports, Script roots, mapped arguments, Annex B aliases, and
+    /// `using` disposal.
     implicitly_observable: BitSet<'a>,
     recursive_functions: Option<FunctionGraph<'a>>,
 }
 
 impl<'a> SymbolLiveness<'a> {
-    /// Return `None` when the configuration needs no symbol liveness: a
-    /// non-module source with unused-declaration removal disabled.
+    /// Return `None` only for a CommonJS source with unused-declaration
+    /// removal disabled. Its fresh state has nothing seeded, so Normalize
+    /// creates it when it finds a `using` binding or a parameter exposed
+    /// through mapped arguments. A Script source always has the state because
+    /// later scripts observe its root bindings regardless of the `unused`
+    /// option.
     pub fn new_if_enabled(
         source_type: SourceType,
         options: &CompressOptions,
@@ -127,7 +138,7 @@ impl<'a> SymbolLiveness<'a> {
         allocator: &'a Allocator,
     ) -> Option<Self> {
         let recursive_functions_enabled = options.unused != CompressOptionsUnused::Keep;
-        if !source_type.is_module() && !recursive_functions_enabled {
+        if !source_type.is_module() && !source_type.is_script() && !recursive_functions_enabled {
             return None;
         }
         Some(Self::new(source_type, scoping, allocator))
@@ -154,6 +165,18 @@ impl<'a> SymbolLiveness<'a> {
     #[inline]
     pub fn function_is_dead(&self, symbol_id: SymbolId) -> bool {
         self.recursive_functions.as_ref().is_some_and(|graph| graph.is_dead(symbol_id))
+    }
+
+    pub fn has_live_direct_eval(&self, s: ScopeId) -> bool {
+        let evals = self.recursive_functions.as_ref().map(|g| &g.live_direct_eval_scopes);
+        evals.is_none_or(|e| e.as_ref().is_none_or(|l| l.contains(s.index())))
+    }
+
+    /// Stop tracking a function declaration after it becomes an expression.
+    pub fn unregister_function_declaration(&mut self, scope_id: ScopeId, symbol_id: SymbolId) {
+        if let Some(graph) = self.recursive_functions.as_mut() {
+            graph.unregister(scope_id, symbol_id);
+        }
     }
 
     fn mark_implicitly_observable(&mut self, symbol_id: SymbolId) {
@@ -210,9 +233,9 @@ impl<'a> SymbolLiveness<'a> {
         graph.register(scope_id, symbol_id);
     }
 
-    fn analyze(&mut self, scoping: &Scoping) -> bool {
+    fn analyze(&mut self, program: &Program<'_>, scoping: &Scoping) -> bool {
         let Some(graph) = &mut self.recursive_functions else { return false };
-        graph.analyze(scoping, &self.implicitly_observable)
+        graph.analyze(program, scoping, &self.implicitly_observable)
     }
 
     #[cfg(debug_assertions)]
@@ -237,6 +260,8 @@ struct FunctionGraph<'a> {
     /// sites consume membership, but bits persist after AST removal so later
     /// analyses can reject resurrection. Deadness is monotonic.
     dead: BitSet<'a>,
+    live_direct_eval_scopes: Option<BitSet<'a>>,
+    allocator: &'a Allocator,
     scratch: GraphScratch<'a>,
 }
 
@@ -249,6 +274,8 @@ impl<'a> FunctionGraph<'a> {
             candidates: BitSet::new_in(symbols_len, allocator),
             function_by_scope,
             dead: BitSet::new_in(symbols_len, allocator),
+            live_direct_eval_scopes: None,
+            allocator,
             scratch: GraphScratch::new(symbols_len, allocator),
         }
     }
@@ -256,6 +283,17 @@ impl<'a> FunctionGraph<'a> {
     fn register(&mut self, scope_id: ScopeId, symbol_id: SymbolId) {
         self.function_by_scope[scope_id.index()] = Some(symbol_id);
         self.candidates.set_bit(symbol_id.index());
+    }
+
+    fn unregister(&mut self, scope_id: ScopeId, symbol_id: SymbolId) {
+        if self.function_by_scope.get(scope_id.index()).copied().flatten() != Some(symbol_id) {
+            return;
+        }
+        debug_assert!(!self.is_dead(symbol_id));
+        // The body's references now belong to the enclosing function, which held
+        // `f`'s last live reference, so nothing new becomes dead.
+        self.function_by_scope[scope_id.index()] = None;
+        self.candidates.unset_bit(symbol_id.index());
     }
 
     #[inline]
@@ -275,8 +313,15 @@ impl<'a> FunctionGraph<'a> {
 
     /// Rebuild current reachability and report whether this run published any
     /// newly dead function, requiring another peephole pass.
-    fn analyze(&mut self, scoping: &Scoping, implicitly_observable: &BitSet<'_>) -> bool {
-        if scoping.root_scope_flags().contains_direct_eval() {
+    fn analyze(
+        &mut self,
+        program: &Program<'_>,
+        scoping: &Scoping,
+        implicitly_observable: &BitSet<'_>,
+    ) -> bool {
+        self.live_direct_eval_scopes = None;
+        let has_direct_eval = scoping.root_scope_flags().contains_direct_eval();
+        if has_direct_eval {
             // The minifier may remove direct eval but must never create one,
             // so a graph that already published dead functions cannot get
             // here.
@@ -285,7 +330,6 @@ impl<'a> FunctionGraph<'a> {
             // invalidated deadness. Declarations already removed cannot be
             // restored if a transform violated the direct-eval contract.
             self.dead.clear();
-            return false;
         }
 
         self.scratch.reset();
@@ -325,7 +369,7 @@ impl<'a> FunctionGraph<'a> {
                     self.scratch.mark_live(target);
                 }
             }
-            if !has_registered_function_owner && !self.dead.contains(bit) {
+            if !has_direct_eval && !has_registered_function_owner && !self.dead.contains(bit) {
                 self.scratch.candidates_to_untrack.set_bit(bit);
             }
         }
@@ -362,6 +406,11 @@ impl<'a> FunctionGraph<'a> {
         // owned by live candidates.
         self.scratch.propagate_liveness(&self.candidates);
 
+        if has_direct_eval {
+            self.live_direct_eval_scopes = Some(self.propagate_eval(program, scoping));
+            return false;
+        }
+
         #[cfg(debug_assertions)]
         for bit in self.dead.ones() {
             assert!(
@@ -381,6 +430,72 @@ impl<'a> FunctionGraph<'a> {
             }
         }
         published_new_dead
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn propagate_eval(&mut self, program: &Program<'_>, scoping: &Scoping) -> BitSet<'a> {
+        struct Eval<'a, 'g, 's>(
+            &'g FunctionGraph<'a>,
+            &'s Scoping,
+            ArenaVec<'a, ScopeId>,
+            ArenaVec<'a, (usize, ScopeId)>,
+        );
+        impl<'a> VisitJs<'a> for Eval<'a, '_, '_> {
+            fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+                if let Some(id) = crate::traverse_context::as_direct_eval_call(it)
+                    && let Some(r) = id.reference_id.get()
+                {
+                    let s = self.1.get_reference(r).scope_id();
+                    match self.0.owner(self.1, s) {
+                        Some(o) if !self.0.scratch.live.contains(o.index()) => {
+                            self.3.push((o.index(), s));
+                        }
+                        _ => self.2.push(s),
+                    }
+                }
+                oxc_ast_visit::walk_js::walk_call_expression(self, it);
+            }
+        }
+        fn edges<V: Copy>(v: &[(usize, V)], key: usize) -> impl Iterator<Item = V> + '_ {
+            v[v.partition_point(|&(k, _)| k < key)..]
+                .iter()
+                .take_while(move |&&(k, _)| k == key)
+                .map(|&(_, val)| val)
+        }
+        let alloc = self.allocator;
+        let mut c = Eval(self, scoping, ArenaVec::new_in(&alloc), ArenaVec::new_in(&alloc));
+        c.visit_program(program);
+        let (mut pending, mut fn_evals) = (c.2, c.3);
+        let mut live_scopes = BitSet::new_in(scoping.scopes_len(), alloc);
+        let (root, mut scope_fns) = (scoping.root_scope_id(), ArenaVec::new_in(&alloc));
+        for (idx, maybe_sym) in self.function_by_scope.iter().enumerate() {
+            let Some(sym) = *maybe_sym else { continue };
+            let decl = scoping.scope_parent_id(ScopeId::from_usize(idx)).unwrap_or(root);
+            scope_fns.push((decl.index(), sym));
+            let sym_scope = scoping.symbol_scope_id(sym);
+            if sym_scope != decl {
+                scope_fns.push((sym_scope.index(), sym));
+            }
+        }
+        fn_evals.sort_unstable_by_key(|&(k, _)| k);
+        scope_fns.sort_unstable_by_key(|&(k, _)| k);
+        while !pending.is_empty() || !self.scratch.live_worklist.is_empty() {
+            while let Some(s) = pending.pop() {
+                for anc in scoping.scope_ancestors(s) {
+                    if live_scopes.contains(anc.index()) {
+                        break;
+                    }
+                    live_scopes.set_bit(anc.index());
+                    edges(&scope_fns, anc.index()).for_each(|sym| self.scratch.mark_live(sym));
+                }
+            }
+            while let Some(o) = self.scratch.live_worklist.pop() {
+                self.scratch.mark_targets_live(o);
+                pending.extend(edges(&fn_evals, o.index()));
+            }
+        }
+        live_scopes
     }
 }
 
@@ -453,19 +568,30 @@ impl<'a> GraphScratch<'a> {
     }
 }
 
-/// Normalize hook: register a function declaration as a potential graph
-/// candidate.
+/// Normalize hook: record parameters exposed through mapped arguments and
+/// register function declarations as potential graph candidates.
 pub fn register_function(function: &Function<'_>, ctx: &mut TraverseCtx<'_>) {
-    if !function.is_declaration() {
-        return;
-    }
-    if ctx.options().unused == CompressOptionsUnused::Keep {
-        return;
-    }
+    let recursive_functions_enabled = ctx.options().unused != CompressOptionsUnused::Keep;
     let source_type = ctx.source_type();
     let allocator = ctx.allocator();
     let TraverseCtx { state, scoping, .. } = ctx;
-    if let Some(liveness) = state.symbols.liveness_mut() {
+    // Sloppy functions with simple parameter lists alias their parameters
+    // through `arguments`, even when a parameter has no resolved reads.
+    // A `var` or function redeclaration must not make its writes removable.
+    // Single-use substitution runs even when unused declarations are kept, so
+    // the parameters are marked regardless of the `unused` option.
+    if !scoping.scoping().scope_flags(function.scope_id()).is_strict_mode()
+        && function.params.is_simple_parameter_list()
+    {
+        let liveness = state
+            .symbols
+            .ensure_liveness(|| SymbolLiveness::new(source_type, scoping.scoping(), allocator));
+        liveness.mark_bound_names(&*function.params);
+    }
+    if recursive_functions_enabled
+        && function.is_declaration()
+        && let Some(liveness) = state.symbols.liveness_mut()
+    {
         liveness.register_function(function, source_type, scoping.scoping(), allocator);
     }
 }
@@ -560,13 +686,6 @@ pub fn register_default_export(
 pub fn dead_references_affect_analysis(ctx: &TraverseCtx<'_>) -> bool {
     let Some(liveness) = ctx.state.symbols.liveness() else { return false };
     let Some(graph) = &liveness.recursive_functions else { return false };
-    // The analysis is disabled while the root scope contains direct eval, so
-    // removed references cannot affect it. The flag may be stale if this pass
-    // dropped the last eval (flags refresh after this check), but that drop
-    // also sets `direct_eval_dropped`, which forces the recompute anyway.
-    if ctx.scoping().root_scope_flags().contains_direct_eval() {
-        return false;
-    }
     ctx.state.pass_changes.removed_references.ones().any(|bit| {
         ctx.scoping()
             .get_reference(ReferenceId::from_usize(bit))
@@ -580,9 +699,6 @@ pub fn dead_references_affect_analysis(ctx: &TraverseCtx<'_>) -> bool {
 /// publish newly dead functions. Called only by pass completion after
 /// scoping has been flushed.
 pub fn analyze<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a>, recompute: bool) -> bool {
-    #[cfg(not(debug_assertions))]
-    let _ = program;
-
     #[cfg(debug_assertions)]
     if let Some(dead) = ctx.state.symbols.liveness().and_then(SymbolLiveness::dead_functions) {
         debug_assert_dead_function_declarations_removed(program, ctx.scoping(), dead);
@@ -593,7 +709,7 @@ pub fn analyze<'a>(program: &Program<'a>, ctx: &mut TraverseCtx<'a>, recompute: 
     }
 
     let TraverseCtx { state, scoping, .. } = ctx;
-    state.symbols.liveness_mut().is_some_and(|liveness| liveness.analyze(scoping.scoping()))
+    state.symbols.liveness_mut().is_some_and(|l| l.analyze(program, scoping.scoping()))
 }
 
 /// Debug contract for previously published graph deadness: it is consumed only

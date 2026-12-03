@@ -1,14 +1,13 @@
-use std::{
-    borrow::Cow,
-    fmt::{self, Display},
-};
+use std::fmt::{self, Display};
 
 use oxc_allocator::Box as ArenaBox;
 use oxc_span::{GetSpan, Span};
-use oxc_str::{Ident, Str};
-use oxc_syntax::{operator::UnaryOperator, scope::ScopeFlags, symbol::SymbolId};
+use oxc_str::{Ident, JSStr, format_compact_str};
+use oxc_syntax::{
+    number::ToJsString, operator::UnaryOperator, scope::ScopeFlags, symbol::SymbolId,
+};
 
-use crate::ast::*;
+use crate::{StaticPropertyName, ast::*};
 
 impl Program<'_> {
     /// Returns `true` if this program has no statements or directives.
@@ -176,7 +175,11 @@ impl<'a> Expression<'a> {
     }
 
     /// Returns `true` if this [`Expression`] is an [`IdentifierReference`] with specified `name`.
-    pub fn is_specific_id(&self, name: &str) -> bool {
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn is_specific_id<N>(&self, name: N) -> bool
+    where
+        Ident<'a>: PartialEq<N>,
+    {
         match self.get_inner_expression() {
             Expression::Identifier(ident) => ident.name == name,
             _ => false,
@@ -284,6 +287,24 @@ impl<'a> Expression<'a> {
             Expression::CallExpression(e) => Some(ChainElement::CallExpression(e)),
             Expression::TSNonNullExpression(e) => Some(ChainElement::TSNonNullExpression(e)),
             _ => None,
+        }
+    }
+
+    /// Returns `true` if this [`Expression`] is a `DecoratorMemberExpression`: an identifier
+    /// followed by any number of `.name` or `.#name` accesses, e.g. `a`, `a.b`, `a.#b.c`.
+    ///
+    /// Only that, or a single call of it (`DecoratorCallExpression`), may follow `@` without
+    /// parentheses. See <https://github.com/tc39/proposal-decorators>.
+    pub fn is_decorator_member_expression(&self) -> bool {
+        match self {
+            Expression::Identifier(_) => true,
+            Expression::StaticMemberExpression(member) => {
+                member.object.is_decorator_member_expression()
+            }
+            Expression::PrivateFieldExpression(field) => {
+                field.object.is_decorator_member_expression()
+            }
+            _ => false,
         }
     }
 
@@ -435,12 +456,40 @@ impl ArrayExpressionElement<'_> {
     }
 }
 
+impl ArrayPatternElement<'_> {
+    /// Returns `true` if this array pattern element is an [elision](Elision).
+    /// e.g. the second element in `const [a, , b] = arr;`.
+    #[inline]
+    pub fn is_elision(&self) -> bool {
+        matches!(self, Self::Elision(_))
+    }
+}
+
+impl ArrayAssignmentTargetElement<'_> {
+    /// Returns `true` if this array assignment target element is an [elision](Elision).
+    /// e.g. the second element in `[a, , b] = arr;`.
+    #[inline]
+    pub fn is_elision(&self) -> bool {
+        matches!(self, Self::Elision(_))
+    }
+}
+
 impl<'a> From<Argument<'a>> for ArrayExpressionElement<'a> {
     fn from(argument: Argument<'a>) -> Self {
         match argument {
             Argument::SpreadElement(spread) => Self::SpreadElement(spread),
             _ => Self::from(argument.into_expression()),
         }
+    }
+}
+
+impl<'a> ObjectExpression<'a> {
+    /// Finds the first property or method whose static key matches `name`.
+    /// Spread properties are skipped.
+    pub fn find_property(&self, name: &str) -> Option<&ObjectPropertyKind<'a>> {
+        self.properties
+            .iter()
+            .find(|prop| prop.key().is_some_and(|key| key.is_specific_static_name(name)))
     }
 }
 
@@ -451,36 +500,101 @@ impl<'a> ObjectPropertyKind<'a> {
         matches!(self, Self::SpreadProperty(_))
     }
 
-    /// Returns [`Some`] for non-spread [object properties](ObjectProperty).
+    /// Returns [`Some`] for [object properties](ObjectProperty).
+    ///
+    /// Returns `None` for methods and spread properties.
     #[inline]
     pub fn as_property(&self) -> Option<&ObjectProperty<'a>> {
         match self {
             Self::ObjectProperty(prop) => Some(prop),
+            Self::MethodProperty(_) | Self::SpreadProperty(_) => None,
+        }
+    }
+
+    /// Returns the key of a property or method.
+    ///
+    /// Returns `None` for spread properties.
+    #[inline]
+    pub fn key(&self) -> Option<&PropertyKey<'a>> {
+        match self {
+            Self::ObjectProperty(prop) => Some(&prop.key),
+            Self::MethodProperty(prop) => Some(&prop.key),
             Self::SpreadProperty(_) => None,
         }
     }
 }
 
 impl<'a> PropertyKey<'a> {
-    /// Returns the static name of this property, if it has one, or `None` otherwise.
+    /// Returns `true` if this property key is computed.
+    ///
+    /// ## Example
+    ///
+    /// - `[a]: 1` and `["a"]: 1` in `{ [a]: 1, ["a"]: 1 }` are computed
+    /// - `a: 1` and `"a": 1` in `{ a: 1, "a": 1 }` are not computed
+    #[inline]
+    pub fn is_computed(&self) -> bool {
+        self.is_expression()
+    }
+
+    /// Returns the name of this property key if it is a non-computed identifier or literal,
+    /// or `None` otherwise.
+    ///
+    /// Use this method where syntax matters, e.g. `{ "__proto__": a }` sets the prototype,
+    /// but `{ ["__proto__"]: a }` does not.
     ///
     /// ## Example
     ///
     /// - `a: 1` in `{ a: 1 }` would return `a`
-    /// - `#a: 1` in `class C { #a: 1 }` would return `None`
     /// - `'a': 1` in `{ 'a': 1 }` would return `a`
-    /// - `[a]: 1` in `{ [a]: 1 }` would return `None`
-    pub fn static_name(&self) -> Option<Cow<'a, str>> {
+    /// - `1: 1` in `{ 1: 1 }` would return `1`
+    /// - `['a']: 1` in `{ ['a']: 1 }` would return `None`
+    /// - `#a = 1` in `class C { #a = 1 }` would return `None`
+    pub fn literal_name(&self) -> Option<StaticPropertyName<'a>> {
         match self {
-            Self::StaticIdentifier(ident) => Some(Cow::Borrowed(ident.name.as_str())),
-            Self::StringLiteral(lit) => Some(Cow::Borrowed(lit.value.as_str())),
-            Self::RegExpLiteral(lit) => Some(Cow::Owned(lit.regex.to_string())),
-            Self::NumericLiteral(lit) => Some(Cow::Owned(lit.value.to_string())),
-            Self::BigIntLiteral(lit) => Some(Cow::Borrowed(lit.value.as_str())),
-            Self::NullLiteral(_) => Some(Cow::Borrowed("null")),
-            Self::TemplateLiteral(lit) => lit.single_quasi().map(Into::into),
+            Self::StaticIdentifier(ident) => Some(StaticPropertyName::from(ident.name)),
+            Self::StaticStringLiteral(lit) => Some(StaticPropertyName::from(lit.value)),
+            Self::StaticNumericLiteral(lit) => {
+                Some(StaticPropertyName::Owned(lit.value.to_js_compact_str()))
+            }
+            Self::StaticBigIntLiteral(lit) => Some(StaticPropertyName::from(lit.value.as_str())),
             _ => None,
         }
+    }
+
+    /// Returns the name of a key supported by [`Self::literal_name`] or a computed string,
+    /// number, bigint, regular expression, `null`, or template literal without substitutions.
+    /// Returns `None` for other keys.
+    ///
+    /// ## Example
+    ///
+    /// - `a: 1` in `{ a: 1 }` would return `a`
+    /// - `'a': 1` in `{ 'a': 1 }` would return `a`
+    /// - `['a']: 1` in `{ ['a']: 1 }` would return `a`
+    /// - `[a]: 1` in `{ [a]: 1 }` would return `None`
+    /// - `[true]` and `[-1]` in `{ [true]: 1, [-1]: 1 }` would return `None`
+    /// - `#a = 1` in `class C { #a = 1 }` would return `None`
+    pub fn static_name(&self) -> Option<StaticPropertyName<'a>> {
+        match self {
+            Self::StringLiteral(lit) => Some(StaticPropertyName::from(lit.value)),
+            Self::RegExpLiteral(lit) => {
+                Some(StaticPropertyName::Owned(format_compact_str!("{}", lit.regex)))
+            }
+            Self::NumericLiteral(lit) => {
+                Some(StaticPropertyName::Owned(lit.value.to_js_compact_str()))
+            }
+            Self::BigIntLiteral(lit) => Some(StaticPropertyName::from(lit.value.as_str())),
+            Self::NullLiteral(_) => Some(StaticPropertyName::from("null")),
+            Self::TemplateLiteral(lit) => lit.single_quasi().map(StaticPropertyName::from),
+            _ => self.literal_name(),
+        }
+    }
+
+    /// Returns `true` if the non-computed name of this property key is exactly equal to the
+    /// given name.
+    ///
+    /// See [`PropertyKey::literal_name`].
+    pub fn is_specific_literal_name(&self, name: &str) -> bool {
+        self.literal_name().is_some_and(|n| n == name)
     }
 
     /// Returns `true` if the static name of this property key is exactly equal to the given name.
@@ -521,29 +635,34 @@ impl<'a> PropertyKey<'a> {
     /// - `a: 1` in `{ a: 1 }` would return `a`
     /// - `'a': 1` in `{ 'a': 1 }` would return `a`
     /// - `[a]: 1` in `{ [a]: 1 }` would return `None`
-    pub fn name(&self) -> Option<Cow<'a, str>> {
+    pub fn name(&self) -> Option<StaticPropertyName<'a>> {
         if self.is_private_identifier() {
-            self.private_name().map(|name| Cow::Borrowed(name.as_str()))
+            self.private_name().map(StaticPropertyName::from)
         } else {
             self.static_name()
         }
     }
 
     /// Returns `true` if this property key is exactly equal to the given identifier name.
-    pub fn is_specific_id(&self, name: &str) -> bool {
+    #[expect(clippy::needless_pass_by_value)]
+    pub fn is_specific_id<N>(&self, name: N) -> bool
+    where
+        Ident<'a>: PartialEq<N>,
+    {
         match self {
             PropertyKey::StaticIdentifier(ident) => ident.name == name,
             _ => false,
         }
     }
 
-    /// Returns `true` if this property key is a string literal with the given value.
+    /// Returns `true` if this property key is a string literal with the given value,
+    /// whether or not it is computed.
     pub fn is_specific_string_literal(&self, string: &str) -> bool {
-        matches!(self, Self::StringLiteral(s) if s.value == string)
+        matches!(self, Self::StaticStringLiteral(s) | Self::StringLiteral(s) if s.value == string)
     }
 }
 
-impl PropertyKind {
+impl ObjectMethodKind {
     /// Returns `true` if this property is a getter or setter.
     ///
     /// Analogous to [`MethodDefinitionKind::is_accessor`].
@@ -565,7 +684,7 @@ impl<'a> TemplateLiteral<'a> {
     }
 
     /// Get single quasi from `template`
-    pub fn single_quasi(&self) -> Option<Str<'a>> {
+    pub fn single_quasi(&self) -> Option<JSStr<'a>> {
         if self.is_no_substitution_template() { self.quasis[0].value.cooked } else { None }
     }
 }
@@ -606,6 +725,7 @@ impl<'a> MemberExpression<'a> {
     }
 
     /// Returns the static property name of this member expression, if it has one, or `None` otherwise.
+    /// The name may contain lone surrogates.
     ///
     /// If you need the [`Span`] of the property name, use [`MemberExpression::static_property_info`] instead.
     ///
@@ -615,12 +735,10 @@ impl<'a> MemberExpression<'a> {
     /// - `a["b"]` would return `Some("b")`
     /// - `a[b]` would return `None`
     /// - `a.#b` would return `None`
-    pub fn static_property_name(&self) -> Option<&'a str> {
+    pub fn static_property_name(&self) -> Option<JSStr<'a>> {
         match self {
-            MemberExpression::ComputedMemberExpression(expr) => {
-                expr.static_property_name().map(|name| name.as_str())
-            }
-            MemberExpression::StaticMemberExpression(expr) => Some(expr.property.name.as_str()),
+            MemberExpression::ComputedMemberExpression(expr) => expr.static_property_name(),
+            MemberExpression::StaticMemberExpression(expr) => Some(expr.property.name.as_js_str()),
             MemberExpression::PrivateFieldExpression(_) => None,
         }
     }
@@ -629,21 +747,17 @@ impl<'a> MemberExpression<'a> {
     /// or `None` otherwise.
     ///
     /// If you don't need the [`Span`], use [`MemberExpression::static_property_name`] instead.
-    pub fn static_property_info(&self) -> Option<(Span, &'a str)> {
+    pub fn static_property_info(&self) -> Option<(Span, JSStr<'a>)> {
         match self {
             MemberExpression::ComputedMemberExpression(expr) => match &expr.expression {
-                Expression::StringLiteral(lit) => Some((lit.span, lit.value.as_str())),
-                Expression::TemplateLiteral(lit) => {
-                    if lit.quasis.len() == 1 {
-                        lit.quasis[0].value.cooked.map(|cooked| (lit.span, cooked.as_str()))
-                    } else {
-                        None
-                    }
+                Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
+                Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => {
+                    Some((lit.span, lit.quasis[0].value.cooked?))
                 }
                 _ => None,
             },
             MemberExpression::StaticMemberExpression(expr) => {
-                Some((expr.property.span, expr.property.name.as_str()))
+                Some((expr.property.span, expr.property.name.as_js_str()))
             }
             MemberExpression::PrivateFieldExpression(_) => None,
         }
@@ -676,11 +790,12 @@ impl<'a> MemberExpression<'a> {
 
 impl<'a> ComputedMemberExpression<'a> {
     /// Returns the static property name of this member expression, if it has one, or `None` otherwise.
-    pub fn static_property_name(&self) -> Option<Str<'a>> {
+    /// The name may contain lone surrogates.
+    pub fn static_property_name(&self) -> Option<JSStr<'a>> {
         match &self.expression {
             Expression::StringLiteral(lit) => Some(lit.value),
             Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => lit.quasis[0].value.cooked,
-            Expression::RegExpLiteral(lit) => lit.raw,
+            Expression::RegExpLiteral(lit) => lit.raw.map(JSStr::from),
             _ => None,
         }
     }
@@ -688,13 +803,13 @@ impl<'a> ComputedMemberExpression<'a> {
     /// Returns the static property name of this member expression, if it has one, along with the source code [`Span`],
     /// or `None` otherwise.
     /// If you don't need the [`Span`], use [`ComputedMemberExpression::static_property_name`] instead.
-    pub fn static_property_info(&self) -> Option<(Span, &'a str)> {
+    pub fn static_property_info(&self) -> Option<(Span, JSStr<'a>)> {
         match &self.expression {
-            Expression::StringLiteral(lit) => Some((lit.span, lit.value.as_str())),
+            Expression::StringLiteral(lit) => Some((lit.span, lit.value)),
             Expression::TemplateLiteral(lit) if lit.quasis.len() == 1 => {
-                lit.quasis[0].value.cooked.map(|cooked| (lit.span, cooked.as_str()))
+                Some((lit.span, lit.quasis[0].value.cooked?))
             }
-            Expression::RegExpLiteral(lit) => lit.raw.map(|raw| (lit.span, raw.as_str())),
+            Expression::RegExpLiteral(lit) => lit.raw.map(|raw| (lit.span, raw.into())),
             _ => None,
         }
     }
@@ -723,10 +838,9 @@ impl<'a> StaticMemberExpression<'a> {
         }
     }
 
-    /// Returns the static property name of this static member expression, if it has one, along with the source code [`Span`],
-    /// or `None` otherwise.
-    pub fn static_property_info(&self) -> (Span, &'a str) {
-        (self.property.span, self.property.name.as_str())
+    /// Returns the property name of this static member expression and its source code [`Span`].
+    pub fn static_property_info(&self) -> (Span, JSStr<'a>) {
+        (self.property.span, self.property.name.as_js_str())
     }
 }
 
@@ -756,11 +870,15 @@ impl<'a> From<ChainElement<'a>> for Expression<'a> {
 }
 
 impl CallExpression<'_> {
-    /// Returns the static name of the callee, if it has one, or `None` otherwise.
+    /// Returns the static name of the callee as UTF-8, or `None` if it is dynamic or
+    /// contains a lone surrogate.
     pub fn callee_name(&self) -> Option<&str> {
         match &self.callee {
             Expression::Identifier(ident) => Some(ident.name.as_str()),
-            expr => expr.as_member_expression().and_then(MemberExpression::static_property_name),
+            expr => expr
+                .as_member_expression()
+                .and_then(MemberExpression::static_property_name)
+                .and_then(JSStr::as_str),
         }
     }
 
@@ -899,6 +1017,7 @@ impl<'a> AssignmentTarget<'a> {
 impl<'a> SimpleAssignmentTarget<'a> {
     /// Returns the identifier name of this assignment target if the target is an identifier or
     /// a member expression, or `None` otherwise.
+    /// Member names containing lone surrogates return `None`.
     ///
     /// ## Example
     ///
@@ -908,7 +1027,9 @@ impl<'a> SimpleAssignmentTarget<'a> {
     pub fn get_identifier_name(&self) -> Option<&'a str> {
         match self {
             Self::AssignmentTargetIdentifier(ident) => Some(ident.name.as_str()),
-            match_member_expression!(Self) => self.to_member_expression().static_property_name(),
+            match_member_expression!(Self) => {
+                self.to_member_expression().static_property_name().and_then(JSStr::as_str)
+            }
             _ => None,
         }
     }
@@ -1184,7 +1305,7 @@ impl VariableDeclarationKind {
     }
 
     /// Returns `true` if declared using `await using` (such as `await using x`)
-    pub fn is_await(self) -> bool {
+    pub fn is_await_using(self) -> bool {
         self == Self::AwaitUsing
     }
 
@@ -1282,7 +1403,7 @@ impl<'a> BindingPattern<'a> {
                 pattern
                     .elements
                     .iter()
-                    .filter_map(|item| item.as_ref())
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
                     .for_each(|item| item.append_binding_identifiers(idents));
                 if let Some(rest) = &pattern.rest {
                     rest.argument.append_binding_identifiers(idents);
@@ -1322,7 +1443,7 @@ impl<'a> BindingPattern<'a> {
                 pattern
                     .elements
                     .iter()
-                    .filter_map(|item| item.as_ref())
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
                     .for_each(|item| item.append_symbol_ids(symbol_ids));
                 if let Some(rest) = &pattern.rest {
                     rest.argument.append_symbol_ids(symbol_ids);
@@ -1362,7 +1483,7 @@ impl<'a> BindingPattern<'a> {
                 pattern
                     .elements
                     .iter()
-                    .filter_map(|item| item.as_ref())
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
                     .all(|item| item.all_binding_identifiers(predicate))
                     && pattern
                         .rest
@@ -1377,6 +1498,17 @@ impl<'a> BindingPattern<'a> {
                         .is_none_or(|rest| rest.argument.all_binding_identifiers(predicate))
             }
         }
+    }
+
+    /// Returns `true` if any binding identifier in this pattern satisfies the given predicate.
+    ///
+    /// Does not allocate and short-circuits on the first `true` result.
+    /// If the pattern contains no binding identifiers, returns `false`.
+    pub fn any_binding_identifiers<F>(&self, predicate: &mut F) -> bool
+    where
+        F: FnMut(&BindingIdentifier<'a>) -> bool,
+    {
+        !self.all_binding_identifiers(&mut |ident| !predicate(ident))
     }
 
     /// Returns `true` if this binding pattern is destructuring.
@@ -1751,12 +1883,7 @@ impl<'a> ClassElement<'a> {
     /// }
     /// ```
     pub fn computed(&self) -> bool {
-        match self {
-            Self::TSIndexSignature(_) | Self::StaticBlock(_) => false,
-            Self::MethodDefinition(def) => def.computed,
-            Self::PropertyDefinition(def) => def.computed,
-            Self::AccessorProperty(def) => def.computed,
-        }
+        self.property_key().is_some_and(PropertyKey::is_computed)
     }
 
     /// Returns the [accessibility][`TSAccessibility`] of this [`ClassElement`], if any is indicated.
@@ -1794,7 +1921,7 @@ impl<'a> ClassElement<'a> {
 
     /// Try to get the statically known name of this [`ClassElement`]. Handles
     /// computed members that use literals.
-    pub fn static_name(&self) -> Option<Cow<'a, str>> {
+    pub fn static_name(&self) -> Option<StaticPropertyName<'a>> {
         match self {
             Self::TSIndexSignature(_) | Self::StaticBlock(_) => None,
             Self::MethodDefinition(def) => def.key.static_name(),
@@ -1892,7 +2019,7 @@ impl MethodDefinitionKind {
 
     /// Returns `true` if this method is a getter or a setter.
     ///
-    /// Analogous to [`PropertyKind::is_accessor`].
+    /// Analogous to [`ObjectMethodKind::is_accessor`].
     pub fn is_accessor(self) -> bool {
         matches!(self, Self::Get | Self::Set)
     }
@@ -2035,7 +2162,7 @@ impl<'a> ImportDeclarationSpecifier<'a> {
 
 impl<'a> ImportAttributeKey<'a> {
     /// Returns the string value of this import attribute key.
-    pub fn as_arena_str(&self) -> Str<'a> {
+    pub fn as_js_str(&self) -> JSStr<'a> {
         match self {
             Self::Identifier(identifier) => identifier.name.into(),
             Self::StringLiteral(literal) => literal.value,
@@ -2106,7 +2233,11 @@ impl Display for ModuleExportName<'_> {
         match self {
             Self::IdentifierName(identifier) => identifier.name.fmt(f),
             Self::IdentifierReference(identifier) => identifier.name.fmt(f),
-            Self::StringLiteral(literal) => write!(f, r#""{}""#, literal.value),
+            Self::StringLiteral(literal) => match literal.value.as_str() {
+                Some(value) => write!(f, "\"{value}\""),
+                // Only a built AST can hold a lone surrogate here; the parser rejects one.
+                None => write!(f, "{:?}", literal.value),
+            },
         }
     }
 }
@@ -2119,11 +2250,17 @@ impl<'a> ModuleExportName<'a> {
     /// - `export { foo }` => `"foo"`
     /// - `export { foo as bar }` => `"bar"`
     /// - `export { foo as "anything" }` => `"anything"`
+    ///
+    /// ## Panics
+    ///
+    /// Panics if a string name contains a lone surrogate. The parser rejects such names.
     pub fn name(&self) -> Str<'a> {
         match self {
             Self::IdentifierName(identifier) => identifier.name.into(),
             Self::IdentifierReference(identifier) => identifier.name.into(),
-            Self::StringLiteral(literal) => literal.value,
+            Self::StringLiteral(literal) => Str::from(
+                literal.value.as_str().expect("module export names are well-formed Unicode"),
+            ),
         }
     }
 

@@ -40,6 +40,7 @@ declare_oxc_lint!(
     PreferImportFromVue,
     vue,
     correctness,
+    recommended,
     fix,
     version = "1.20.0",
     short_description = "Enforce imports from `vue` instead of `@vue/*`.",
@@ -90,8 +91,9 @@ impl Rule for PreferImportFromVue {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         ("import { createApp } from 'vue'", None, None, None),

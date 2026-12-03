@@ -1,6 +1,7 @@
-use oxc_macros::declare_oxc_lint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use oxc_macros::declare_oxc_lint;
 
 use crate::rule::{DefaultRuleConfig, Rule};
 
@@ -112,7 +113,7 @@ declare_oxc_lint!(
     NoUnnecessaryCondition(tsgolint),
     typescript,
     nursery, // TODO(camc314): move to correctness
-    pending,
+    conditional_suggestion,
     config = NoUnnecessaryConditionConfig,
     version = "1.48.0",
     short_description = "Disallow conditions that are always truthy, always falsy, or always nullish based on TypeScript's type information.",

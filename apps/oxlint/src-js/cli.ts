@@ -9,7 +9,7 @@ let setupRuleConfigs: typeof import("./plugins/index.ts").setupRuleConfigs | nul
 let lintFile: typeof import("./plugins/index.ts").lintFile | null = null;
 let createWorkspace: typeof import("./workspace/index.ts").createWorkspace | null = null;
 let destroyWorkspace: typeof import("./workspace/index.ts").destroyWorkspace | null = null;
-// Lazy-loaded JS/TS config loader (experimental)
+
 let resolvedConfigLoader: import("./js_config.ts").ConfigLoader | null = null;
 
 /**
@@ -141,7 +141,7 @@ function destroyWorkspaceWrapper(workspace: string): undefined {
   destroyWorkspace(workspace);
 }
 /**
- * Load JavaScript/TypeScript config files (experimental).
+ * Load JavaScript/TypeScript config files.
  *
  * Lazy-loads the js_config module on first call.
  * Uses native Node.js TypeScript support to import config files.
@@ -176,6 +176,12 @@ if (!process.stdout.isTTY) {
   // @ts-expect-error: `_handle` is an internal API
   process.stdout._handle?.setBlocking?.(true);
 }
+// Same for stderr, aligned with the fix in `oxfmt` CLI.
+// https://github.com/oxc-project/oxc/issues/27361
+// Currently Oxlint barely writes to stderr (diagnostics go to stdout),
+// but output beyond the pipe buffer would be lost otherwise.
+// @ts-expect-error: `_handle` is an internal API
+if (!process.stderr.isTTY) process.stderr._handle?.setBlocking?.(true);
 
 // LSP uses stdout for communication, so write logs to stderr to avoid breaking the protocol.
 // Since LSP is handled on the Rust side, we have to check the flag here. (`lint()` starts the server and waits)

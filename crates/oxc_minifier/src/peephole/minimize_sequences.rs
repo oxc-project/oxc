@@ -1,6 +1,7 @@
 use oxc_allocator::ArenaVec;
-use oxc_ast::ast::{Expression, SequenceExpression};
-use oxc_span::GetSpan;
+use oxc_ast::ast::{AssignmentTarget, Expression, IdentifierReference, SequenceExpression};
+use oxc_span::Span;
+use oxc_syntax::symbol::SymbolFlags;
 
 use crate::TraverseCtx;
 
@@ -9,6 +10,7 @@ use super::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     /// Joins two expressions into a sequence, preserving evaluation order.
     pub fn join_sequence(
+        span: Span,
         a: Expression<'a>,
         b: Expression<'a>,
         ctx: &TraverseCtx<'a>,
@@ -16,9 +18,9 @@ impl<'a> PeepholeOptimizations {
         if let Expression::SequenceExpression(mut sequence_expr) = a {
             // `(a, b); c`
             sequence_expr.expressions.push(b);
+            sequence_expr.span = span;
             return Expression::SequenceExpression(sequence_expr);
         }
-        let span = a.span();
         let exprs = if let Expression::SequenceExpression(sequence_expr) = b {
             // `a; (b, c)`
             ArenaVec::from_iter_in(std::iter::once(a).chain(sequence_expr.unbox().expressions), ctx)
@@ -59,5 +61,32 @@ impl<'a> PeepholeOptimizations {
         }
 
         seq.expressions.pop()
+    }
+
+    /// Whether `read` evaluated right after `prev` yields the same value as `prev`,
+    /// so the read can be replaced by `prev`: `x = e, x` -> `x = e`.
+    ///
+    /// Named function expression self-names are skipped because sloppy writes to them are
+    /// ignored, and Script-root bindings because they can be global accessor properties.
+    pub fn reads_last_assigned_local(
+        prev: &Expression<'a>,
+        read: &IdentifierReference<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let last = match prev {
+            Expression::SequenceExpression(seq) => Self::last_expression_in_sequence(seq),
+            _ => Some(prev),
+        };
+        let scoping = ctx.scoping();
+        if let Some(Expression::AssignmentExpression(assign)) = last
+            && let AssignmentTarget::AssignmentTargetIdentifier(target) = &assign.left
+            && let Some(symbol_id) = scoping.get_reference(target.reference_id()).symbol_id()
+        {
+            return scoping.get_reference(read.reference_id()).symbol_id() == Some(symbol_id)
+                && !scoping.symbol_flags(symbol_id).contains(SymbolFlags::FunctionExpression)
+                && !(ctx.source_type().is_script()
+                    && scoping.symbol_scope_id(symbol_id) == scoping.root_scope_id());
+        }
+        false
     }
 }

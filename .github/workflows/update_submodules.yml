@@ -47,12 +47,13 @@ jobs:
     steps:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
 
-      - uses: oxc-project/setup-node@f46a72f95efdc55273fcd042d61c84e723b2892c # v1.4.1
-      - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
-        with:
-          cache-key: conformance
-          tools: just
-          components: rustfmt
+      - parallel:
+          - uses: oxc-project/setup-node@f46a72f95efdc55273fcd042d61c84e723b2892c # v1.4.1
+          - uses: oxc-project/setup-rust@3d6fb132fbe7cdcb66bf8ec193911c2945369d12 # v1.0.17
+            with:
+              cache-key: conformance
+              tools: just
+              components: rustfmt
 
       - name: Get latest SHAs for all submodules
         id: get-shas
@@ -120,15 +121,15 @@ jobs:
           fetch_sha "BABEL" "babel/babel"
           fetch_sha "NODE_COMPAT_TABLE" "compat-table/node-compat-table" "gh-pages"
 
-      - name: Get current SHAs from clone-parallel.mjs
+      - name: Get current SHAs from clone-parallel.mts
         id: current-shas
         run: |
           # Extract current SHAs from the script
-          TEST262_CURRENT=$(grep 'const TEST262_SHA' .github/scripts/clone-parallel.mjs | cut -d'"' -f2)
-          BABEL_CURRENT=$(grep 'const BABEL_SHA' .github/scripts/clone-parallel.mjs | cut -d'"' -f2)
-          TYPESCRIPT_CURRENT=$(grep 'const TYPESCRIPT_SHA' .github/scripts/clone-parallel.mjs | cut -d'"' -f2)
-          ESTREE_CONFORMANCE_CURRENT=$(grep 'const ESTREE_CONFORMANCE_SHA' .github/scripts/clone-parallel.mjs | cut -d'"' -f2)
-          NODE_COMPAT_TABLE_CURRENT=$(grep 'const NODE_COMPAT_TABLE_SHA' .github/scripts/clone-parallel.mjs | cut -d'"' -f2)
+          TEST262_CURRENT=$(grep 'const TEST262_SHA' .github/scripts/clone-parallel.mts | cut -d'"' -f2)
+          BABEL_CURRENT=$(grep 'const BABEL_SHA' .github/scripts/clone-parallel.mts | cut -d'"' -f2)
+          TYPESCRIPT_CURRENT=$(grep 'const TYPESCRIPT_SHA' .github/scripts/clone-parallel.mts | cut -d'"' -f2)
+          ESTREE_CONFORMANCE_CURRENT=$(grep 'const ESTREE_CONFORMANCE_SHA' .github/scripts/clone-parallel.mts | cut -d'"' -f2)
+          NODE_COMPAT_TABLE_CURRENT=$(grep 'const NODE_COMPAT_TABLE_SHA' .github/scripts/clone-parallel.mts | cut -d'"' -f2)
 
           echo "TEST262_CURRENT=$TEST262_CURRENT" >> $GITHUB_OUTPUT
           echo "BABEL_CURRENT=$BABEL_CURRENT" >> $GITHUB_OUTPUT
@@ -202,7 +203,7 @@ jobs:
             echo "No updates needed, all SHAs are current"
           fi
 
-      - name: Update clone-parallel.mjs with new SHAs
+      - name: Update clone-parallel.mts with new SHAs
         if: steps.check-updates.outputs.updates_needed == 'true'
         env:
           TEST262_LATEST: ${{ steps.get-shas.outputs.TEST262_LATEST }}
@@ -216,35 +217,35 @@ jobs:
           ESTREE_CONFORMANCE_CURRENT: ${{ steps.current-shas.outputs.ESTREE_CONFORMANCE_CURRENT }}
           NODE_COMPAT_TABLE_CURRENT: ${{ steps.current-shas.outputs.NODE_COMPAT_TABLE_CURRENT }}
         run: |
-          js_script=".github/scripts/clone-parallel.mjs"
+          clone_script=".github/scripts/clone-parallel.mts"
 
           # Update each SHA if it changed
           if [ "$TEST262_LATEST" != "$TEST262_CURRENT" ]; then
-            sed -i "s/const TEST262_SHA = \"$TEST262_CURRENT\";/const TEST262_SHA = \"$TEST262_LATEST\";/g" "$js_script"
+            sed -i "s/const TEST262_SHA = \"$TEST262_CURRENT\";/const TEST262_SHA = \"$TEST262_LATEST\";/g" "$clone_script"
             echo "Updated TEST262_SHA"
           fi
 
           if [ "$BABEL_LATEST" != "$BABEL_CURRENT" ]; then
-            sed -i "s/const BABEL_SHA = \"$BABEL_CURRENT\";/const BABEL_SHA = \"$BABEL_LATEST\";/g" "$js_script"
+            sed -i "s/const BABEL_SHA = \"$BABEL_CURRENT\";/const BABEL_SHA = \"$BABEL_LATEST\";/g" "$clone_script"
             echo "Updated BABEL_SHA"
           fi
 
           if [ "$TYPESCRIPT_LATEST" != "$TYPESCRIPT_CURRENT" ]; then
-            sed -i "s/const TYPESCRIPT_SHA = \"$TYPESCRIPT_CURRENT\";/const TYPESCRIPT_SHA = \"$TYPESCRIPT_LATEST\";/g" "$js_script"
+            sed -i "s/const TYPESCRIPT_SHA = \"$TYPESCRIPT_CURRENT\";/const TYPESCRIPT_SHA = \"$TYPESCRIPT_LATEST\";/g" "$clone_script"
             echo "Updated TYPESCRIPT_SHA"
           fi
 
           if [ "$ESTREE_CONFORMANCE_LATEST" != "$ESTREE_CONFORMANCE_CURRENT" ]; then
-            sed -i "s/const ESTREE_CONFORMANCE_SHA = \"$ESTREE_CONFORMANCE_CURRENT\";/const ESTREE_CONFORMANCE_SHA = \"$ESTREE_CONFORMANCE_LATEST\";/g" "$js_script"
+            sed -i "s/const ESTREE_CONFORMANCE_SHA = \"$ESTREE_CONFORMANCE_CURRENT\";/const ESTREE_CONFORMANCE_SHA = \"$ESTREE_CONFORMANCE_LATEST\";/g" "$clone_script"
             echo "Updated ESTREE_CONFORMANCE_SHA"
           fi
 
           if [ "$NODE_COMPAT_TABLE_LATEST" != "$NODE_COMPAT_TABLE_CURRENT" ]; then
-            sed -i "s/const NODE_COMPAT_TABLE_SHA = \"$NODE_COMPAT_TABLE_CURRENT\";/const NODE_COMPAT_TABLE_SHA = \"$NODE_COMPAT_TABLE_LATEST\";/g" "$js_script"
+            sed -i "s/const NODE_COMPAT_TABLE_SHA = \"$NODE_COMPAT_TABLE_CURRENT\";/const NODE_COMPAT_TABLE_SHA = \"$NODE_COMPAT_TABLE_LATEST\";/g" "$clone_script"
             echo "Updated NODE_COMPAT_TABLE_SHA"
           fi
 
-          echo "Updated clone-parallel.mjs with new SHAs"
+          echo "Updated clone-parallel.mts with new SHAs"
 
       - name: Run format
         if: steps.check-updates.outputs.updates_needed == 'true'
@@ -262,7 +263,6 @@ jobs:
           UPDATE_SNAPSHOT: 1
         run: |
           just coverage
-          just conformance-lexer
 
       # `just coverage` runs the default task, which skips the runtime suite
       # (it needs Node). Run it explicitly so `runtime.snap` is regenerated
@@ -280,6 +280,8 @@ jobs:
         with:
           client-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Create Pull Request
         if: steps.check-updates.outputs.updates_needed == 'true'

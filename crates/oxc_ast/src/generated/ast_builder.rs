@@ -16,8 +16,8 @@
 use std::cell::Cell;
 
 use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
-use oxc_str::{Ident, Str};
-use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
+use oxc_str::{Ident, JSStr, Str};
+use oxc_syntax::{label::LabelId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
 
 use crate::{
     ast::*,
@@ -130,16 +130,14 @@ impl<'a> Expression<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`Expression::BigIntLiteral`].
@@ -150,16 +148,14 @@ impl<'a> Expression<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`Expression::RegExpLiteral`].
@@ -191,37 +187,11 @@ impl<'a> Expression<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build an [`Expression::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build an [`Expression::TemplateLiteral`].
@@ -1525,7 +1495,34 @@ impl<'a> LabelIdentifier<'a> {
     #[inline]
     pub fn new(span: Span, name: impl Into<Ident<'a>>, builder: &impl GetAstBuilder<'a>) -> Self {
         let builder = builder.builder();
-        LabelIdentifier { node_id: Cell::new(builder.node_id()), span, name: name.into() }
+        LabelIdentifier {
+            node_id: Cell::new(builder.node_id()),
+            span,
+            name: name.into(),
+            label_id: Default::default(),
+        }
+    }
+
+    /// Build a [`LabelIdentifier`] with `label_id`.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`
+    /// * `label_id`: Unique identifier for the label this identifier declares or targets.
+    #[inline]
+    pub fn new_with_label_id(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        label_id: LabelId,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        let builder = builder.builder();
+        LabelIdentifier {
+            node_id: Cell::new(builder.node_id()),
+            span,
+            name: name.into(),
+            label_id: Cell::new(Some(label_id)),
+        }
     }
 }
 
@@ -1658,16 +1655,14 @@ impl<'a> ArrayExpressionElement<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`ArrayExpressionElement::BigIntLiteral`].
@@ -1678,16 +1673,14 @@ impl<'a> ArrayExpressionElement<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`ArrayExpressionElement::RegExpLiteral`].
@@ -1719,37 +1712,11 @@ impl<'a> ArrayExpressionElement<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build an [`ArrayExpressionElement::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build an [`ArrayExpressionElement::TemplateLiteral`].
@@ -2913,33 +2880,38 @@ impl<'a> ObjectPropertyKind<'a> {
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
-    /// * `kind`
     /// * `key`
     /// * `value`
-    /// * `method`
     /// * `shorthand`
-    /// * `computed`
     #[inline]
     pub fn new_object_property(
         span: Span,
-        kind: PropertyKind,
         key: PropertyKey<'a>,
         value: Expression<'a>,
-        method: bool,
         shorthand: bool,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::ObjectProperty(ObjectProperty::boxed(
-            span,
-            kind,
-            key,
-            value,
-            method,
-            shorthand,
-            computed,
-            builder.builder(),
-        ))
+        Self::ObjectProperty(ObjectProperty::boxed(span, key, value, shorthand, builder.builder()))
+    }
+
+    /// Build an [`ObjectPropertyKind::MethodProperty`].
+    ///
+    /// This node contains an [`ObjectMethodProperty`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `kind`
+    /// * `key`
+    /// * `value`
+    #[inline]
+    pub fn new_method_property(
+        span: Span,
+        kind: ObjectMethodKind,
+        key: PropertyKey<'a>,
+        value: ArenaBox<'a, Function<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::MethodProperty(ObjectMethodProperty::boxed(span, kind, key, value, builder.builder()))
     }
 
     /// Build an [`ObjectPropertyKind::SpreadProperty`].
@@ -2967,34 +2939,19 @@ impl<'a> ObjectProperty<'a> {
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
-    /// * `kind`
     /// * `key`
     /// * `value`
-    /// * `method`
     /// * `shorthand`
-    /// * `computed`
     #[inline]
     pub fn new(
         span: Span,
-        kind: PropertyKind,
         key: PropertyKey<'a>,
         value: Expression<'a>,
-        method: bool,
         shorthand: bool,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        ObjectProperty {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            kind,
-            key,
-            value,
-            method,
-            shorthand,
-            computed,
-        }
+        ObjectProperty { node_id: Cell::new(builder.node_id()), span, key, value, shorthand }
     }
 
     /// Build an [`ObjectProperty`], and store it in the memory arena.
@@ -3004,28 +2961,65 @@ impl<'a> ObjectProperty<'a> {
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
-    /// * `kind`
     /// * `key`
     /// * `value`
-    /// * `method`
     /// * `shorthand`
-    /// * `computed`
     #[inline]
     pub fn boxed(
         span: Span,
-        kind: PropertyKind,
         key: PropertyKey<'a>,
         value: Expression<'a>,
-        method: bool,
         shorthand: bool,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(
-            Self::new(span, kind, key, value, method, shorthand, computed, builder),
-            &builder.allocator(),
-        )
+        ArenaBox::new_in(Self::new(span, key, value, shorthand, builder), &builder.allocator())
+    }
+}
+
+impl<'a> ObjectMethodProperty<'a> {
+    /// Build an [`ObjectMethodProperty`].
+    ///
+    /// If you want the built node to be allocated in the memory arena,
+    /// use [`ObjectMethodProperty::boxed`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `kind`
+    /// * `key`
+    /// * `value`
+    #[inline]
+    pub fn new(
+        span: Span,
+        kind: ObjectMethodKind,
+        key: PropertyKey<'a>,
+        value: ArenaBox<'a, Function<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        let builder = builder.builder();
+        ObjectMethodProperty { node_id: Cell::new(builder.node_id()), span, kind, key, value }
+    }
+
+    /// Build an [`ObjectMethodProperty`], and store it in the memory arena.
+    ///
+    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
+    /// If you want a stack-allocated node, use [`ObjectMethodProperty::new`] instead.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `kind`
+    /// * `key`
+    /// * `value`
+    #[inline]
+    pub fn boxed(
+        span: Span,
+        kind: ObjectMethodKind,
+        key: PropertyKey<'a>,
+        value: ArenaBox<'a, Function<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> ArenaBox<'a, Self> {
+        let builder = builder.builder();
+        ArenaBox::new_in(Self::new(span, kind, key, value, builder), &builder.allocator())
     }
 }
 
@@ -3044,6 +3038,60 @@ impl<'a> PropertyKey<'a> {
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StaticIdentifier(IdentifierName::boxed(span, name, builder.builder()))
+    }
+
+    /// Build a [`PropertyKey::StaticStringLiteral`].
+    ///
+    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: Node location in source code.
+    /// * `value`: The value of the string.
+    /// * `raw`: The raw string as it appears in source code.
+    #[inline]
+    pub fn new_static_string_literal(
+        span: Span,
+        value: impl Into<JSStr<'a>>,
+        raw: Option<Str<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::StaticStringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
+    }
+
+    /// Build a [`PropertyKey::StaticNumericLiteral`].
+    ///
+    /// This node contains a [`NumericLiteral`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: Node location in source code.
+    /// * `value`: The value of the number, converted into base 10
+    /// * `raw`: The number as it appears in source code
+    #[inline]
+    pub fn new_static_numeric_literal(
+        span: Span,
+        value: f64,
+        raw: Option<Str<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::StaticNumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
+    }
+
+    /// Build a [`PropertyKey::StaticBigIntLiteral`].
+    ///
+    /// This node contains a [`BigIntLiteral`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: Node location in source code.
+    /// * `value`: Bigint value in base 10 with no underscores
+    /// * `raw`: The bigint as it appears in source code
+    #[inline]
+    pub fn new_static_big_int_literal(
+        span: Span,
+        value: impl Into<Str<'a>>,
+        raw: Option<Str<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::StaticBigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`PropertyKey::PrivateIdentifier`].
@@ -3093,16 +3141,14 @@ impl<'a> PropertyKey<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`PropertyKey::BigIntLiteral`].
@@ -3113,16 +3159,14 @@ impl<'a> PropertyKey<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`PropertyKey::RegExpLiteral`].
@@ -3154,37 +3198,11 @@ impl<'a> PropertyKey<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`PropertyKey::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`PropertyKey::TemplateLiteral`].
@@ -4385,38 +4403,7 @@ impl<'a> TemplateElement<'a> {
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        TemplateElement {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            value,
-            tail,
-            lone_surrogates: Default::default(),
-        }
-    }
-
-    /// Build a [`TemplateElement`] with `lone_surrogates`.
-    ///
-    /// ## Parameters
-    /// * `span`: The [`Span`] covering this node
-    /// * `value`
-    /// * `tail`
-    /// * `lone_surrogates`: The template element contains lone surrogates.
-    #[inline]
-    pub fn new_with_lone_surrogates(
-        span: Span,
-        value: TemplateElementValue<'a>,
-        tail: bool,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        let builder = builder.builder();
-        TemplateElement {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            value,
-            tail,
-            lone_surrogates,
-        }
+        TemplateElement { node_id: Cell::new(builder.node_id()), span, value, tail }
     }
 }
 
@@ -5035,16 +5022,14 @@ impl<'a> Argument<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`Argument::BigIntLiteral`].
@@ -5055,16 +5040,14 @@ impl<'a> Argument<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`Argument::RegExpLiteral`].
@@ -5096,37 +5079,11 @@ impl<'a> Argument<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build an [`Argument::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build an [`Argument::TemplateLiteral`].
@@ -6750,7 +6707,7 @@ impl<'a> AssignmentTarget<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -7002,7 +6959,7 @@ impl<'a> AssignmentTargetPattern<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -7051,7 +7008,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -7076,7 +7033,7 @@ impl<'a> ArrayAssignmentTarget<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
@@ -7163,6 +7120,290 @@ impl<'a> AssignmentTargetRest<'a> {
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(Self::new(span, target, builder), &builder.allocator())
+    }
+}
+
+impl<'a> ArrayAssignmentTargetElement<'a> {
+    /// Build an [`ArrayAssignmentTargetElement::Elision`].
+    ///
+    /// This node contains an [`Elision`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    #[inline]
+    pub fn new_elision(span: Span, builder: &impl GetAstBuilder<'a>) -> Self {
+        Self::Elision(Elision::boxed(span, builder.builder()))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::AssignmentTargetWithDefault`].
+    ///
+    /// This node contains an [`AssignmentTargetWithDefault`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `binding`
+    /// * `init`
+    #[inline]
+    pub fn new_assignment_target_with_default(
+        span: Span,
+        binding: AssignmentTarget<'a>,
+        init: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentTargetWithDefault(AssignmentTargetWithDefault::boxed(
+            span,
+            binding,
+            init,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::AssignmentTargetIdentifier`].
+    ///
+    /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The name of the identifier being referenced.
+    #[inline]
+    pub fn new_assignment_target_identifier(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentTargetIdentifier(IdentifierReference::boxed(span, name, builder.builder()))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::AssignmentTargetIdentifier`] with `reference_id`.
+    ///
+    /// This node contains an [`IdentifierReference`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The name of the identifier being referenced.
+    /// * `reference_id`: Reference ID
+    #[inline]
+    pub fn new_assignment_target_identifier_with_reference_id(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        reference_id: ReferenceId,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentTargetIdentifier(IdentifierReference::boxed_with_reference_id(
+            span,
+            name,
+            reference_id,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSAsExpression`].
+    ///
+    /// This node contains a [`TSAsExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`
+    /// * `type_annotation`
+    #[inline]
+    pub fn new_ts_as_expression(
+        span: Span,
+        expression: Expression<'a>,
+        type_annotation: TSType<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSAsExpression(TSAsExpression::boxed(
+            span,
+            expression,
+            type_annotation,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSSatisfiesExpression`].
+    ///
+    /// This node contains a [`TSSatisfiesExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`: The value expression being constrained.
+    /// * `type_annotation`: The type `expression` must satisfy.
+    #[inline]
+    pub fn new_ts_satisfies_expression(
+        span: Span,
+        expression: Expression<'a>,
+        type_annotation: TSType<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSSatisfiesExpression(TSSatisfiesExpression::boxed(
+            span,
+            expression,
+            type_annotation,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSNonNullExpression`].
+    ///
+    /// This node contains a [`TSNonNullExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `expression`: The expression to assert as neither `null` nor `undefined`, e.g., `x` in `x!`.
+    #[inline]
+    pub fn new_ts_non_null_expression(
+        span: Span,
+        expression: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSNonNullExpression(TSNonNullExpression::boxed(span, expression, builder.builder()))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::TSTypeAssertion`].
+    ///
+    /// This node contains a [`TSTypeAssertion`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `type_annotation`
+    /// * `expression`
+    #[inline]
+    pub fn new_ts_type_assertion(
+        span: Span,
+        type_annotation: TSType<'a>,
+        expression: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::TSTypeAssertion(TSTypeAssertion::boxed(
+            span,
+            type_annotation,
+            expression,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::ComputedMemberExpression`].
+    ///
+    /// This node contains a [`ComputedMemberExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `object`
+    /// * `expression`
+    /// * `optional`
+    #[inline]
+    pub fn new_computed_member_expression(
+        span: Span,
+        object: Expression<'a>,
+        expression: Expression<'a>,
+        optional: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ComputedMemberExpression(ComputedMemberExpression::boxed(
+            span,
+            object,
+            expression,
+            optional,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::StaticMemberExpression`].
+    ///
+    /// This node contains a [`StaticMemberExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `object`
+    /// * `property`
+    /// * `optional`
+    #[inline]
+    pub fn new_static_member_expression(
+        span: Span,
+        object: Expression<'a>,
+        property: IdentifierName<'a>,
+        optional: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::StaticMemberExpression(StaticMemberExpression::boxed(
+            span,
+            object,
+            property,
+            optional,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::PrivateFieldExpression`].
+    ///
+    /// This node contains a [`PrivateFieldExpression`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `object`
+    /// * `field`
+    /// * `optional`
+    #[inline]
+    pub fn new_private_field_expression(
+        span: Span,
+        object: Expression<'a>,
+        field: PrivateIdentifier<'a>,
+        optional: bool,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::PrivateFieldExpression(PrivateFieldExpression::boxed(
+            span,
+            object,
+            field,
+            optional,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::ArrayAssignmentTarget`].
+    ///
+    /// This node contains an [`ArrayAssignmentTarget`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `elements`
+    /// * `rest`
+    #[inline]
+    pub fn new_array_assignment_target(
+        span: Span,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
+        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ArrayAssignmentTarget(ArrayAssignmentTarget::boxed(
+            span,
+            elements,
+            rest,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayAssignmentTargetElement::ObjectAssignmentTarget`].
+    ///
+    /// This node contains an [`ObjectAssignmentTarget`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `properties`
+    /// * `rest`
+    #[inline]
+    pub fn new_object_assignment_target(
+        span: Span,
+        properties: impl IntoIn<'a, ArenaVec<'a, AssignmentTargetProperty<'a>>>,
+        rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ObjectAssignmentTarget(ObjectAssignmentTarget::boxed(
+            span,
+            properties,
+            rest,
+            builder.builder(),
+        ))
     }
 }
 
@@ -7403,7 +7644,7 @@ impl<'a> AssignmentTargetMaybeDefault<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -7513,20 +7754,17 @@ impl<'a> AssignmentTargetProperty<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `name`: The property key
     /// * `binding`: The binding part of the property
-    /// * `computed`: Property was declared with a computed key
     #[inline]
     pub fn new_assignment_target_property_property(
         span: Span,
         name: PropertyKey<'a>,
         binding: AssignmentTargetMaybeDefault<'a>,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::AssignmentTargetPropertyProperty(AssignmentTargetPropertyProperty::boxed(
             span,
             name,
             binding,
-            computed,
             builder.builder(),
         ))
     }
@@ -7589,13 +7827,11 @@ impl<'a> AssignmentTargetPropertyProperty<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `name`: The property key
     /// * `binding`: The binding part of the property
-    /// * `computed`: Property was declared with a computed key
     #[inline]
     pub fn new(
         span: Span,
         name: PropertyKey<'a>,
         binding: AssignmentTargetMaybeDefault<'a>,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
@@ -7604,7 +7840,6 @@ impl<'a> AssignmentTargetPropertyProperty<'a> {
             span,
             name,
             binding,
-            computed,
         }
     }
 
@@ -7617,17 +7852,15 @@ impl<'a> AssignmentTargetPropertyProperty<'a> {
     /// * `span`: The [`Span`] covering this node
     /// * `name`: The property key
     /// * `binding`: The binding part of the property
-    /// * `computed`: Property was declared with a computed key
     #[inline]
     pub fn boxed(
         span: Span,
         name: PropertyKey<'a>,
         binding: AssignmentTargetMaybeDefault<'a>,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, name, binding, computed, builder), &builder.allocator())
+        ArenaBox::new_in(Self::new(span, name, binding, builder), &builder.allocator())
     }
 }
 
@@ -10371,16 +10604,14 @@ impl<'a> ForStatementInit<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`ForStatementInit::BigIntLiteral`].
@@ -10391,16 +10622,14 @@ impl<'a> ForStatementInit<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`ForStatementInit::RegExpLiteral`].
@@ -10432,37 +10661,11 @@ impl<'a> ForStatementInit<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`ForStatementInit::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`ForStatementInit::TemplateLiteral`].
@@ -11900,7 +12103,7 @@ impl<'a> ForStatementLeft<'a> {
     #[inline]
     pub fn new_array_assignment_target(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayAssignmentTargetElement<'a>>>,
         rest: Option<ArenaBox<'a, AssignmentTargetRest<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12736,7 +12939,7 @@ impl<'a> BindingPattern<'a> {
     #[inline]
     pub fn new_array_pattern(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<BindingPattern<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
         rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12859,25 +13062,16 @@ impl<'a> BindingProperty<'a> {
     /// * `key`
     /// * `value`
     /// * `shorthand`
-    /// * `computed`
     #[inline]
     pub fn new(
         span: Span,
         key: PropertyKey<'a>,
         value: BindingPattern<'a>,
         shorthand: bool,
-        computed: bool,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        BindingProperty {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            key,
-            value,
-            shorthand,
-            computed,
-        }
+        BindingProperty { node_id: Cell::new(builder.node_id()), span, key, value, shorthand }
     }
 }
 
@@ -12894,7 +13088,7 @@ impl<'a> ArrayPattern<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<BindingPattern<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
         rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
@@ -12919,12 +13113,118 @@ impl<'a> ArrayPattern<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        elements: impl IntoIn<'a, ArenaVec<'a, Option<BindingPattern<'a>>>>,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
         rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(Self::new(span, elements, rest, builder), &builder.allocator())
+    }
+}
+
+impl<'a> ArrayPatternElement<'a> {
+    /// Build an [`ArrayPatternElement::Elision`].
+    ///
+    /// This node contains an [`Elision`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    #[inline]
+    pub fn new_elision(span: Span, builder: &impl GetAstBuilder<'a>) -> Self {
+        Self::Elision(Elision::boxed(span, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::BindingIdentifier`].
+    ///
+    /// This node contains a [`BindingIdentifier`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The identifier name being bound.
+    #[inline]
+    pub fn new_binding_identifier(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::BindingIdentifier(BindingIdentifier::boxed(span, name, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::BindingIdentifier`] with `symbol_id`.
+    ///
+    /// This node contains a [`BindingIdentifier`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `name`: The identifier name being bound.
+    /// * `symbol_id`: Unique identifier for this binding.
+    #[inline]
+    pub fn new_binding_identifier_with_symbol_id(
+        span: Span,
+        name: impl Into<Ident<'a>>,
+        symbol_id: SymbolId,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::BindingIdentifier(BindingIdentifier::boxed_with_symbol_id(
+            span,
+            name,
+            symbol_id,
+            builder.builder(),
+        ))
+    }
+
+    /// Build an [`ArrayPatternElement::ObjectPattern`].
+    ///
+    /// This node contains an [`ObjectPattern`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `properties`
+    /// * `rest`
+    #[inline]
+    pub fn new_object_pattern(
+        span: Span,
+        properties: impl IntoIn<'a, ArenaVec<'a, BindingProperty<'a>>>,
+        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ObjectPattern(ObjectPattern::boxed(span, properties, rest, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::ArrayPattern`].
+    ///
+    /// This node contains an [`ArrayPattern`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `elements`
+    /// * `rest`
+    #[inline]
+    pub fn new_array_pattern(
+        span: Span,
+        elements: impl IntoIn<'a, ArenaVec<'a, ArrayPatternElement<'a>>>,
+        rest: Option<ArenaBox<'a, BindingRestElement<'a>>>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::ArrayPattern(ArrayPattern::boxed(span, elements, rest, builder.builder()))
+    }
+
+    /// Build an [`ArrayPatternElement::AssignmentPattern`].
+    ///
+    /// This node contains an [`AssignmentPattern`] that will be stored in the memory arena.
+    ///
+    /// ## Parameters
+    /// * `span`: The [`Span`] covering this node
+    /// * `left`
+    /// * `right`
+    #[inline]
+    pub fn new_assignment_pattern(
+        span: Span,
+        left: BindingPattern<'a>,
+        right: Expression<'a>,
+        builder: &impl GetAstBuilder<'a>,
+    ) -> Self {
+        Self::AssignmentPattern(AssignmentPattern::boxed(span, left, right, builder.builder()))
     }
 }
 
@@ -13433,16 +13733,14 @@ impl<'a> ArrowFunctionBody<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`ArrowFunctionBody::BigIntLiteral`].
@@ -13453,16 +13751,14 @@ impl<'a> ArrowFunctionBody<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`ArrowFunctionBody::RegExpLiteral`].
@@ -13494,37 +13790,11 @@ impl<'a> ArrowFunctionBody<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build an [`ArrowFunctionBody::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build an [`ArrowFunctionBody::TemplateLiteral`].
@@ -15115,7 +15385,6 @@ impl<'a> ClassElement<'a> {
     /// * `key`
     /// * `value`
     /// * `kind`
-    /// * `computed`
     /// * `static`
     /// * `override`
     /// * `optional`
@@ -15128,7 +15397,6 @@ impl<'a> ClassElement<'a> {
         key: PropertyKey<'a>,
         value: ArenaBox<'a, Function<'a>>,
         kind: MethodDefinitionKind,
-        computed: bool,
         r#static: bool,
         r#override: bool,
         optional: bool,
@@ -15142,7 +15410,6 @@ impl<'a> ClassElement<'a> {
             key,
             value,
             kind,
-            computed,
             r#static,
             r#override,
             optional,
@@ -15162,7 +15429,6 @@ impl<'a> ClassElement<'a> {
     /// * `key`: The expression used to declare the property.
     /// * `type_annotation`: Type annotation on the property.
     /// * `value`: Initialized value in the declaration.
-    /// * `computed`: Property was declared with a computed key
     /// * `static`: Property was declared with a `static` modifier
     /// * `declare`: Property is declared with a `declare` modifier.
     /// * `override`
@@ -15178,7 +15444,6 @@ impl<'a> ClassElement<'a> {
         key: PropertyKey<'a>,
         type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
-        computed: bool,
         r#static: bool,
         declare: bool,
         r#override: bool,
@@ -15195,7 +15460,6 @@ impl<'a> ClassElement<'a> {
             key,
             type_annotation,
             value,
-            computed,
             r#static,
             declare,
             r#override,
@@ -15218,7 +15482,6 @@ impl<'a> ClassElement<'a> {
     /// * `key`: The expression used to declare the property.
     /// * `type_annotation`: Type annotation on the property.
     /// * `value`: Initialized value in the declaration, if present.
-    /// * `computed`: Property was declared with a computed key
     /// * `static`: Property was declared with a `static` modifier
     /// * `override`: Property was declared with a `override` modifier
     /// * `definite`: Property has a `!` after its key.
@@ -15231,7 +15494,6 @@ impl<'a> ClassElement<'a> {
         key: PropertyKey<'a>,
         type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
-        computed: bool,
         r#static: bool,
         r#override: bool,
         definite: bool,
@@ -15245,7 +15507,6 @@ impl<'a> ClassElement<'a> {
             key,
             type_annotation,
             value,
-            computed,
             r#static,
             r#override,
             definite,
@@ -15297,7 +15558,6 @@ impl<'a> MethodDefinition<'a> {
     /// * `key`
     /// * `value`
     /// * `kind`
-    /// * `computed`
     /// * `static`
     /// * `override`
     /// * `optional`
@@ -15310,7 +15570,6 @@ impl<'a> MethodDefinition<'a> {
         key: PropertyKey<'a>,
         value: ArenaBox<'a, Function<'a>>,
         kind: MethodDefinitionKind,
-        computed: bool,
         r#static: bool,
         r#override: bool,
         optional: bool,
@@ -15326,7 +15585,6 @@ impl<'a> MethodDefinition<'a> {
             key,
             value,
             kind,
-            computed,
             r#static,
             r#override,
             optional,
@@ -15346,7 +15604,6 @@ impl<'a> MethodDefinition<'a> {
     /// * `key`
     /// * `value`
     /// * `kind`
-    /// * `computed`
     /// * `static`
     /// * `override`
     /// * `optional`
@@ -15359,7 +15616,6 @@ impl<'a> MethodDefinition<'a> {
         key: PropertyKey<'a>,
         value: ArenaBox<'a, Function<'a>>,
         kind: MethodDefinitionKind,
-        computed: bool,
         r#static: bool,
         r#override: bool,
         optional: bool,
@@ -15375,7 +15631,6 @@ impl<'a> MethodDefinition<'a> {
                 key,
                 value,
                 kind,
-                computed,
                 r#static,
                 r#override,
                 optional,
@@ -15400,7 +15655,6 @@ impl<'a> PropertyDefinition<'a> {
     /// * `key`: The expression used to declare the property.
     /// * `type_annotation`: Type annotation on the property.
     /// * `value`: Initialized value in the declaration.
-    /// * `computed`: Property was declared with a computed key
     /// * `static`: Property was declared with a `static` modifier
     /// * `declare`: Property is declared with a `declare` modifier.
     /// * `override`
@@ -15416,7 +15670,6 @@ impl<'a> PropertyDefinition<'a> {
         key: PropertyKey<'a>,
         type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
-        computed: bool,
         r#static: bool,
         declare: bool,
         r#override: bool,
@@ -15435,7 +15688,6 @@ impl<'a> PropertyDefinition<'a> {
             key,
             type_annotation,
             value,
-            computed,
             r#static,
             declare,
             r#override,
@@ -15458,7 +15710,6 @@ impl<'a> PropertyDefinition<'a> {
     /// * `key`: The expression used to declare the property.
     /// * `type_annotation`: Type annotation on the property.
     /// * `value`: Initialized value in the declaration.
-    /// * `computed`: Property was declared with a computed key
     /// * `static`: Property was declared with a `static` modifier
     /// * `declare`: Property is declared with a `declare` modifier.
     /// * `override`
@@ -15474,7 +15725,6 @@ impl<'a> PropertyDefinition<'a> {
         key: PropertyKey<'a>,
         type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
-        computed: bool,
         r#static: bool,
         declare: bool,
         r#override: bool,
@@ -15493,7 +15743,6 @@ impl<'a> PropertyDefinition<'a> {
                 key,
                 type_annotation,
                 value,
-                computed,
                 r#static,
                 declare,
                 r#override,
@@ -15833,7 +16082,6 @@ impl<'a> AccessorProperty<'a> {
     /// * `key`: The expression used to declare the property.
     /// * `type_annotation`: Type annotation on the property.
     /// * `value`: Initialized value in the declaration, if present.
-    /// * `computed`: Property was declared with a computed key
     /// * `static`: Property was declared with a `static` modifier
     /// * `override`: Property was declared with a `override` modifier
     /// * `definite`: Property has a `!` after its key.
@@ -15846,7 +16094,6 @@ impl<'a> AccessorProperty<'a> {
         key: PropertyKey<'a>,
         type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
-        computed: bool,
         r#static: bool,
         r#override: bool,
         definite: bool,
@@ -15862,7 +16109,6 @@ impl<'a> AccessorProperty<'a> {
             key,
             type_annotation,
             value,
-            computed,
             r#static,
             r#override,
             definite,
@@ -15882,7 +16128,6 @@ impl<'a> AccessorProperty<'a> {
     /// * `key`: The expression used to declare the property.
     /// * `type_annotation`: Type annotation on the property.
     /// * `value`: Initialized value in the declaration, if present.
-    /// * `computed`: Property was declared with a computed key
     /// * `static`: Property was declared with a `static` modifier
     /// * `override`: Property was declared with a `override` modifier
     /// * `definite`: Property has a `!` after its key.
@@ -15895,7 +16140,6 @@ impl<'a> AccessorProperty<'a> {
         key: PropertyKey<'a>,
         type_annotation: Option<ArenaBox<'a, TSTypeAnnotation<'a>>>,
         value: Option<Expression<'a>>,
-        computed: bool,
         r#static: bool,
         r#override: bool,
         definite: bool,
@@ -15911,7 +16155,6 @@ impl<'a> AccessorProperty<'a> {
                 key,
                 type_annotation,
                 value,
-                computed,
                 r#static,
                 r#override,
                 definite,
@@ -16311,35 +16554,11 @@ impl<'a> ImportAttributeKey<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::new(span, value, raw, builder.builder()))
-    }
-
-    /// Build an [`ImportAttributeKey::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::new_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 }
 
@@ -16902,16 +17121,14 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`ExportDefaultDeclarationKind::BigIntLiteral`].
@@ -16922,16 +17139,14 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build an [`ExportDefaultDeclarationKind::RegExpLiteral`].
@@ -16963,37 +17178,11 @@ impl<'a> ExportDefaultDeclarationKind<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build an [`ExportDefaultDeclarationKind::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build an [`ExportDefaultDeclarationKind::TemplateLiteral`].
@@ -18139,35 +18328,11 @@ impl<'a> ModuleExportName<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::new(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`ModuleExportName::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::new_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 }
 
@@ -18290,17 +18455,15 @@ impl<'a> NumericLiteral<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        NumericLiteral { node_id: Cell::new(builder.node_id()), span, value, raw, base }
+        NumericLiteral { node_id: Cell::new(builder.node_id()), span, value, raw }
     }
 
     /// Build a [`NumericLiteral`], and store it in the memory arena.
@@ -18312,17 +18475,15 @@ impl<'a> NumericLiteral<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn boxed(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, raw, base, builder), &builder.allocator())
+        ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
     }
 }
 
@@ -18339,18 +18500,12 @@ impl<'a> StringLiteral<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        StringLiteral {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            value: value.into(),
-            raw,
-            lone_surrogates: Default::default(),
-        }
+        StringLiteral { node_id: Cell::new(builder.node_id()), span, value: value.into(), raw }
     }
 
     /// Build a [`StringLiteral`], and store it in the memory arena.
@@ -18365,65 +18520,12 @@ impl<'a> StringLiteral<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
-    }
-
-    /// Build a [`StringLiteral`] with `lone_surrogates`.
-    ///
-    /// If you want the built node to be allocated in the memory arena,
-    /// use [`StringLiteral::boxed_with_lone_surrogates`] instead.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        let builder = builder.builder();
-        StringLiteral {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            value: value.into(),
-            raw,
-            lone_surrogates,
-        }
-    }
-
-    /// Build a [`StringLiteral`] with `lone_surrogates`, and store it in the memory arena.
-    ///
-    /// Returns a [`Box`](ArenaBox) containing the newly-allocated node.
-    /// If you want a stack-allocated node, use [`StringLiteral::new_with_lone_surrogates`] instead.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn boxed_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> ArenaBox<'a, Self> {
-        let builder = builder.builder();
-        ArenaBox::new_in(
-            Self::new_with_lone_surrogates(span, value, raw, lone_surrogates, builder),
-            &builder.allocator(),
-        )
     }
 }
 
@@ -18437,23 +18539,15 @@ impl<'a> BigIntLiteral<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         let builder = builder.builder();
-        BigIntLiteral {
-            node_id: Cell::new(builder.node_id()),
-            span,
-            value: value.into(),
-            raw,
-            base,
-        }
+        BigIntLiteral { node_id: Cell::new(builder.node_id()), span, value: value.into(), raw }
     }
 
     /// Build a [`BigIntLiteral`], and store it in the memory arena.
@@ -18465,17 +18559,15 @@ impl<'a> BigIntLiteral<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn boxed(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
-        ArenaBox::new_in(Self::new(span, value, raw, base, builder), &builder.allocator())
+        ArenaBox::new_in(Self::new(span, value, raw, builder), &builder.allocator())
     }
 }
 
@@ -19093,16 +19185,14 @@ impl<'a> JSXExpression<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`JSXExpression::BigIntLiteral`].
@@ -19113,16 +19203,14 @@ impl<'a> JSXExpression<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`JSXExpression::RegExpLiteral`].
@@ -19154,37 +19242,11 @@ impl<'a> JSXExpression<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`JSXExpression::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`JSXExpression::TemplateLiteral`].
@@ -20459,37 +20521,11 @@ impl<'a> JSXAttributeValue<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`JSXAttributeValue::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`JSXAttributeValue::ExpressionContainer`].
@@ -20973,37 +21009,11 @@ impl<'a> TSEnumMemberName<'a> {
     #[inline]
     pub fn new_string(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::String(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`TSEnumMemberName::String`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::String(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`TSEnumMemberName::ComputedString`].
@@ -21017,37 +21027,11 @@ impl<'a> TSEnumMemberName<'a> {
     #[inline]
     pub fn new_computed_string(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::ComputedString(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`TSEnumMemberName::ComputedString`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_computed_string_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::ComputedString(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`TSEnumMemberName::ComputedTemplateString`].
@@ -21163,16 +21147,14 @@ impl<'a> TSLiteral<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: The value of the number, converted into base 10
     /// * `raw`: The number as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_numeric_literal(
         span: Span,
         value: f64,
         raw: Option<Str<'a>>,
-        base: NumberBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::NumericLiteral(NumericLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`TSLiteral::BigIntLiteral`].
@@ -21183,16 +21165,14 @@ impl<'a> TSLiteral<'a> {
     /// * `span`: Node location in source code.
     /// * `value`: Bigint value in base 10 with no underscores
     /// * `raw`: The bigint as it appears in source code
-    /// * `base`: The base representation used by the literal in source code
     #[inline]
     pub fn new_big_int_literal(
         span: Span,
         value: impl Into<Str<'a>>,
         raw: Option<Str<'a>>,
-        base: BigintBase,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
-        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, base, builder.builder()))
+        Self::BigIntLiteral(BigIntLiteral::boxed(span, value, raw, builder.builder()))
     }
 
     /// Build a [`TSLiteral::StringLiteral`].
@@ -21206,37 +21186,11 @@ impl<'a> TSLiteral<'a> {
     #[inline]
     pub fn new_string_literal(
         span: Span,
-        value: impl Into<Str<'a>>,
+        value: impl Into<JSStr<'a>>,
         raw: Option<Str<'a>>,
         builder: &impl GetAstBuilder<'a>,
     ) -> Self {
         Self::StringLiteral(StringLiteral::boxed(span, value, raw, builder.builder()))
-    }
-
-    /// Build a [`TSLiteral::StringLiteral`] with `lone_surrogates`.
-    ///
-    /// This node contains a [`StringLiteral`] that will be stored in the memory arena.
-    ///
-    /// ## Parameters
-    /// * `span`: Node location in source code.
-    /// * `value`: The value of the string.
-    /// * `raw`: The raw string as it appears in source code.
-    /// * `lone_surrogates`: The string value contains lone surrogates.
-    #[inline]
-    pub fn new_string_literal_with_lone_surrogates(
-        span: Span,
-        value: impl Into<Str<'a>>,
-        raw: Option<Str<'a>>,
-        lone_surrogates: bool,
-        builder: &impl GetAstBuilder<'a>,
-    ) -> Self {
-        Self::StringLiteral(StringLiteral::boxed_with_lone_surrogates(
-            span,
-            value,
-            raw,
-            lone_surrogates,
-            builder.builder(),
-        ))
     }
 
     /// Build a [`TSLiteral::TemplateLiteral`].
@@ -24474,7 +24428,6 @@ impl<'a> TSPropertySignature<'a> {
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
-    /// * `computed`
     /// * `optional`
     /// * `readonly`
     /// * `key`
@@ -24482,7 +24435,6 @@ impl<'a> TSPropertySignature<'a> {
     #[inline]
     pub fn new(
         span: Span,
-        computed: bool,
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
@@ -24493,7 +24445,6 @@ impl<'a> TSPropertySignature<'a> {
         TSPropertySignature {
             node_id: Cell::new(builder.node_id()),
             span,
-            computed,
             optional,
             readonly,
             key,
@@ -24508,7 +24459,6 @@ impl<'a> TSPropertySignature<'a> {
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
-    /// * `computed`
     /// * `optional`
     /// * `readonly`
     /// * `key`
@@ -24516,7 +24466,6 @@ impl<'a> TSPropertySignature<'a> {
     #[inline]
     pub fn boxed(
         span: Span,
-        computed: bool,
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
@@ -24525,7 +24474,7 @@ impl<'a> TSPropertySignature<'a> {
     ) -> ArenaBox<'a, Self> {
         let builder = builder.builder();
         ArenaBox::new_in(
-            Self::new(span, computed, optional, readonly, key, type_annotation, builder),
+            Self::new(span, optional, readonly, key, type_annotation, builder),
             &builder.allocator(),
         )
     }
@@ -24567,7 +24516,6 @@ impl<'a> TSSignature<'a> {
     ///
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
-    /// * `computed`
     /// * `optional`
     /// * `readonly`
     /// * `key`
@@ -24575,7 +24523,6 @@ impl<'a> TSSignature<'a> {
     #[inline]
     pub fn new_ts_property_signature(
         span: Span,
-        computed: bool,
         optional: bool,
         readonly: bool,
         key: PropertyKey<'a>,
@@ -24584,7 +24531,6 @@ impl<'a> TSSignature<'a> {
     ) -> Self {
         Self::TSPropertySignature(TSPropertySignature::boxed(
             span,
-            computed,
             optional,
             readonly,
             key,
@@ -24716,7 +24662,6 @@ impl<'a> TSSignature<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `key`
-    /// * `computed`
     /// * `optional`
     /// * `kind`
     /// * `type_parameters`
@@ -24727,7 +24672,6 @@ impl<'a> TSSignature<'a> {
     pub fn new_ts_method_signature(
         span: Span,
         key: PropertyKey<'a>,
-        computed: bool,
         optional: bool,
         kind: TSMethodSignatureKind,
         type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
@@ -24739,7 +24683,6 @@ impl<'a> TSSignature<'a> {
         Self::TSMethodSignature(TSMethodSignature::boxed(
             span,
             key,
-            computed,
             optional,
             kind,
             type_parameters,
@@ -24757,7 +24700,6 @@ impl<'a> TSSignature<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `key`
-    /// * `computed`
     /// * `optional`
     /// * `kind`
     /// * `type_parameters`
@@ -24769,7 +24711,6 @@ impl<'a> TSSignature<'a> {
     pub fn new_ts_method_signature_with_scope_id(
         span: Span,
         key: PropertyKey<'a>,
-        computed: bool,
         optional: bool,
         kind: TSMethodSignatureKind,
         type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
@@ -24782,7 +24723,6 @@ impl<'a> TSSignature<'a> {
         Self::TSMethodSignature(TSMethodSignature::boxed_with_scope_id(
             span,
             key,
-            computed,
             optional,
             kind,
             type_parameters,
@@ -24996,7 +24936,6 @@ impl<'a> TSMethodSignature<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `key`
-    /// * `computed`
     /// * `optional`
     /// * `kind`
     /// * `type_parameters`
@@ -25007,7 +24946,6 @@ impl<'a> TSMethodSignature<'a> {
     pub fn new(
         span: Span,
         key: PropertyKey<'a>,
-        computed: bool,
         optional: bool,
         kind: TSMethodSignatureKind,
         type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
@@ -25021,7 +24959,6 @@ impl<'a> TSMethodSignature<'a> {
             node_id: Cell::new(builder.node_id()),
             span,
             key,
-            computed,
             optional,
             kind,
             type_parameters,
@@ -25040,7 +24977,6 @@ impl<'a> TSMethodSignature<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `key`
-    /// * `computed`
     /// * `optional`
     /// * `kind`
     /// * `type_parameters`
@@ -25051,7 +24987,6 @@ impl<'a> TSMethodSignature<'a> {
     pub fn boxed(
         span: Span,
         key: PropertyKey<'a>,
-        computed: bool,
         optional: bool,
         kind: TSMethodSignatureKind,
         type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
@@ -25065,7 +25000,6 @@ impl<'a> TSMethodSignature<'a> {
             Self::new(
                 span,
                 key,
-                computed,
                 optional,
                 kind,
                 type_parameters,
@@ -25086,7 +25020,6 @@ impl<'a> TSMethodSignature<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `key`
-    /// * `computed`
     /// * `optional`
     /// * `kind`
     /// * `type_parameters`
@@ -25098,7 +25031,6 @@ impl<'a> TSMethodSignature<'a> {
     pub fn new_with_scope_id(
         span: Span,
         key: PropertyKey<'a>,
-        computed: bool,
         optional: bool,
         kind: TSMethodSignatureKind,
         type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
@@ -25113,7 +25045,6 @@ impl<'a> TSMethodSignature<'a> {
             node_id: Cell::new(builder.node_id()),
             span,
             key,
-            computed,
             optional,
             kind,
             type_parameters,
@@ -25132,7 +25063,6 @@ impl<'a> TSMethodSignature<'a> {
     /// ## Parameters
     /// * `span`: The [`Span`] covering this node
     /// * `key`
-    /// * `computed`
     /// * `optional`
     /// * `kind`
     /// * `type_parameters`
@@ -25144,7 +25074,6 @@ impl<'a> TSMethodSignature<'a> {
     pub fn boxed_with_scope_id(
         span: Span,
         key: PropertyKey<'a>,
-        computed: bool,
         optional: bool,
         kind: TSMethodSignatureKind,
         type_parameters: Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>,
@@ -25159,7 +25088,6 @@ impl<'a> TSMethodSignature<'a> {
             Self::new_with_scope_id(
                 span,
                 key,
-                computed,
                 optional,
                 kind,
                 type_parameters,

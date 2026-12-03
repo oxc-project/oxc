@@ -2,6 +2,7 @@
 //! [`Symbol`] are considered a usage.
 
 use itertools::Itertools;
+
 use oxc_ast::{AstKind, AstType, ast::*};
 use oxc_semantic::{AstNode, NodeId, Reference, ScopeId, SymbolFlags, SymbolId};
 use oxc_span::{GetSpan, Span};
@@ -207,10 +208,7 @@ impl<'a> Symbol<'_, 'a> {
                 | AstKind::IdentifierReference(_)
                 | AstKind::ComputedMemberExpression(_)
                 | AstKind::StaticMemberExpression(_)
-                | AstKind::PrivateFieldExpression(_)
-                | AstKind::AssignmentTargetPropertyIdentifier(_)
-                | AstKind::ArrayAssignmentTarget(_)
-                | AstKind::ObjectAssignmentTarget(_) => {}
+                | AstKind::PrivateFieldExpression(_) => {}
                 AstKind::ForInStatement(ForInStatement { body, .. })
                 | AstKind::ForOfStatement(ForOfStatement { body, .. }) => match body {
                     Statement::ReturnStatement(_) => return true,
@@ -507,7 +505,7 @@ impl<'a> Symbol<'_, 'a> {
                     }
                 // RHS usage when LHS != reference's symbol is definitely used by
                 // others
-                AstKind::AssignmentExpression(AssignmentExpression { left, .. }) => {
+                AstKind::AssignmentExpression(AssignmentExpression { left, operator, .. }) => {
                     match left {
                         AssignmentTarget::AssignmentTargetIdentifier(id) => {
                             if self.scoping().get_reference(id.reference_id()).symbol_id()
@@ -530,8 +528,18 @@ impl<'a> Symbol<'_, 'a> {
                                 //   cancel = cancel?.();  // `cancel` is used
                                 // }
                                 // ```
-                                if self.get_parent_variable_scope(Symbol::get_ref_scope(reference))
-                                    != self.get_parent_variable_scope(self.scope_id())
+                                //
+                                // The left side of a compound assignment such as `a += 1;` reads `a`
+                                // only to update `a`. If the result is discarded, this read is not a
+                                // usage in any variable scope. ESLint does the same. A logical
+                                // assignment such as `a ||= 1` keeps the variable scope check.
+                                let is_discarded_self_update = id.node_id() == reference.node_id()
+                                    && !operator.is_assign()
+                                    && !operator.is_logical()
+                                    && self.is_unused_expression(node.id());
+                                if !is_discarded_self_update
+                                    && self.get_parent_variable_scope(Symbol::get_ref_scope(reference))
+                                        != self.get_parent_variable_scope(self.scope_id())
                                 {
                                     return false;
                                 }
@@ -607,12 +615,10 @@ impl<'a> Symbol<'_, 'a> {
                 AstKind::ForInStatement(_)
                 | AstKind::ForOfStatement(_)
                 | AstKind::WhileStatement(_) => break,
-                // this is needed to handle `return () => foo++`
+                // An expression statement discards its value, so stop here. This is also
+                // true in a returned callback, such as `return () => { foo++; }`.
                 AstKind::ExpressionStatement(_) => {
                     if self.is_in_loop_body(node.id()) {
-                        return false;
-                    }
-                    if self.is_in_return_statement(node.id()) {
                         return false;
                     }
                     break;
@@ -643,6 +649,37 @@ impl<'a> Symbol<'_, 'a> {
         }
 
         !is_used_by_others
+    }
+
+    /// Returns `true` if the value of the expression at `node_id` is discarded:
+    /// the expression is an expression statement, an item of a sequence
+    /// expression that is not the last item, or the last item of a sequence
+    /// expression whose own value is discarded. This follows
+    /// `isUnusedExpression` in ESLint.
+    ///
+    /// ```ts
+    /// a += 1;          // discarded
+    /// (a += 1, 0);     // discarded
+    /// (0, a += 1);     // discarded
+    /// f(a += 1);       // used
+    /// x = (0, a += 1); // used
+    /// ```
+    fn is_unused_expression(&self, node_id: NodeId) -> bool {
+        let mut span = self.nodes().get_node(node_id).span();
+        for parent in self.nodes().ancestors(node_id) {
+            match parent.kind() {
+                AstKind::ExpressionStatement(_) => return true,
+                AstKind::ParenthesizedExpression(_) => {}
+                AstKind::SequenceExpression(seq) => {
+                    if seq.expressions.last().is_none_or(|last| last.span() != span) {
+                        return true;
+                    }
+                }
+                _ => return false,
+            }
+            span = parent.span();
+        }
+        false
     }
 
     /// Check if a [`AstNode`] is within the test or update section of a for loop.
@@ -696,23 +733,6 @@ impl<'a> Symbol<'_, 'a> {
         false
     }
 
-    /// Check if a [`AstNode`] is within a return statement or implicit return.
-    fn is_in_return_statement(&self, node_id: NodeId) -> bool {
-        for parent in self.iter_relevant_parents_of(node_id).map(AstNode::kind) {
-            match parent {
-                AstKind::ReturnStatement(_) => return true,
-                AstKind::ExpressionStatement(_) => {}
-                AstKind::Function(f) if f.is_expression() => {}
-                AstKind::ArrowFunctionExpression(f) if f.is_expression() => {
-                    return true;
-                }
-                x if x.is_statement() => return false,
-                _ => {}
-            }
-        }
-        false
-    }
-
     /// Returns `true` for read references where we are confident the read is
     /// discarded (and therefore never used). Right now, this is only covers
     /// expressions within [`SequenceExpression`]s that are not in the last position.
@@ -748,10 +768,32 @@ impl<'a> Symbol<'_, 'a> {
             return false;
         }
 
+        let mut is_call_result = false;
         for (parent, grandparent) in
             self.iter_relevant_parent_and_grandparent_kinds(reference.node_id())
         {
             let ref_span = || self.get_ref_span(reference);
+
+            if match parent {
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => true,
+                AstKind::PropertyDefinition(property) => {
+                    !property.r#static
+                        && property
+                            .value
+                            .as_ref()
+                            .is_some_and(|value| value.span().contains_inclusive(ref_span()))
+                }
+                AstKind::AccessorProperty(property) => {
+                    !property.r#static
+                        && property
+                            .value
+                            .as_ref()
+                            .is_some_and(|value| value.span().contains_inclusive(ref_span()))
+                }
+                _ => false,
+            } {
+                is_call_result = false;
+            }
 
             match (parent, grandparent) {
                 // (foo.bar = new Foo(a), f(b))
@@ -764,6 +806,7 @@ impl<'a> Symbol<'_, 'a> {
                     AstKind::CallExpression(_) | AstKind::NewExpression(_),
                 ) => {
                     if id.span == ref_span() {
+                        is_call_result = true;
                         continue;
                     }
                     break;
@@ -814,13 +857,14 @@ impl<'a> Symbol<'_, 'a> {
                     return false;
                 }
                 (parent, AstKind::SequenceExpression(seq)) => {
-                    if matches!(
-                        parent,
-                        AstKind::CallExpression(_)
-                            | AstKind::AwaitExpression(_)
-                            | AstKind::YieldExpression(_)
-                            | AstKind::ChainExpression(_)
-                    ) {
+                    if is_call_result
+                        || matches!(
+                            parent,
+                            AstKind::AwaitExpression(_)
+                                | AstKind::YieldExpression(_)
+                                | AstKind::ChainExpression(_)
+                        )
+                    {
                         continue;
                     }
 

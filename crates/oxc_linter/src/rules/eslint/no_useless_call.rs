@@ -5,8 +5,7 @@ use oxc_ast::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::ContentEq;
-use oxc_span::Span;
+use oxc_span::{ContentEq, Span};
 
 use crate::{AstNode, context::LintContext, rule::Rule};
 
@@ -140,7 +139,7 @@ fn classify_callee<'a>(callee: &'a Expression<'a>) -> Option<ClassifiedCallee<'a
         return None;
     }
 
-    let kind = CallOrApply::from_name(callee.static_property_name()?)?;
+    let kind = CallOrApply::from_name(callee.static_property_name()?.as_str()?)?;
     Some(ClassifiedCallee { kind, applied: callee.object().without_parentheses() })
 }
 

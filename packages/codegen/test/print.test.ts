@@ -19,9 +19,11 @@ import type * as ESTree from "../../../npm/oxc-types/types.d.ts";
 
 // Parse options for the cases which give source rather than an AST.
 //
-// `preserveParens: false` because this printer deliberately does not support the redundant
-// `ParenthesizedExpression` node. `experimentalRawTransfer` is how the printer is meant to be used,
-// so the ASTs are the shape it really sees.
+// `preserveParens: false`, so every paren in the output is one the printer decided on itself.
+// The printer does support `ParenthesizedExpression` nodes - hand-built ASTs below test them,
+// and the fixture and conformance suites check both `preserveParens` modes against Rust.
+//
+// `experimentalRawTransfer` is how the printer is meant to be used, so the ASTs are the shape it really sees.
 //
 // `experimentalRawTransfer` is not in the published `ParserOptions` type - it is experimental and
 // untyped. Declaring the object here rather than inline at the call site keeps TypeScript's excess
@@ -63,12 +65,28 @@ const member = (object: ESTree.Expression, property: ESTree.IdentifierName) =>
     computed: false,
     optional: false,
   });
+const computedMember = (object: ESTree.Expression, property: ESTree.Expression) =>
+  node<ESTree.ComputedMemberExpression>({
+    type: "MemberExpression",
+    object,
+    property,
+    computed: true,
+    optional: false,
+  });
 const call = (callee: ESTree.Expression, args: ESTree.Argument[] = []) =>
   node<ESTree.CallExpression>({
     type: "CallExpression",
     callee,
     arguments: args,
     optional: false,
+  });
+const newExpr = (callee: ESTree.Expression, args: ESTree.Argument[] = []) =>
+  node<ESTree.NewExpression>({ type: "NewExpression", callee, arguments: args });
+const v8 = (name: string, args: ESTree.Argument[] = []) =>
+  node<ESTree.V8IntrinsicExpression>({
+    type: "V8IntrinsicExpression",
+    name: node<ESTree.IdentifierName>({ type: "Identifier", name }),
+    arguments: args,
   });
 const unary = (operator: ESTree.UnaryOperator, argument: ESTree.Expression) =>
   node<ESTree.UnaryExpression>({ type: "UnaryExpression", operator, argument, prefix: true });
@@ -85,6 +103,18 @@ const arr = (...elements: ESTree.ArrayExpressionElement[]) =>
   node<ESTree.ArrayExpression>({ type: "ArrayExpression", elements });
 const ret = (argument: ESTree.Expression) =>
   node<ESTree.ReturnStatement>({ type: "ReturnStatement", argument });
+const paren = (expression: ESTree.Expression) =>
+  node<ESTree.ParenthesizedExpression>({ type: "ParenthesizedExpression", expression });
+// `left` is typed as any expression, because these tests put parens around it,
+// which `ForStatementLeft` does not allow
+const forOf = (left: ESTree.Expression, isAwait = false) =>
+  node<ESTree.ForOfStatement>({
+    type: "ForOfStatement",
+    await: isAwait,
+    left: left as ESTree.ForStatementLeft,
+    right: id("y"),
+    body: node<ESTree.EmptyStatement>({ type: "EmptyStatement" }),
+  });
 
 // One expression statement, which is how nearly every case below is shaped
 const e = (expression: ESTree.Expression) => program(stmt(expression));
@@ -108,7 +138,12 @@ function checkCases(cases: Case[]): void {
 // --- Tests ----------------------------------------------------------------------------------
 
 describe("single statements", () => {
-  /** Parse one source statement for public-API tests which do not print a whole program. */
+  /**
+   * Parse one source statement for public-API tests which do not print a whole program.
+   *
+   * @param filename - Filename, which decides the language
+   * @param sourceText - Source text
+   */
   function parseStatement(filename: string, sourceText: string): ESTree.Statement {
     const { program: parsed, errors } = parseSync(filename, sourceText, PARSE_OPTIONS);
     if (errors.length > 0) throw new Error(`fixture parse failed: ${errors[0].message}`);
@@ -202,15 +237,17 @@ describe("member access on numbers", () => {
     ["exponent-small", e(member(num(1e-7), id("x"))), "1e-7.x;\n"],
     ["negative-int", e(member(num(-1), id("x"))), "(-1).x;\n"],
     ["negative-decimal", e(member(num(-0.5), id("x"))), "(-.5).x;\n"],
-    ["negative-infinity", e(member(num(-Infinity), id("x"))), "(-Infinity).x;\n"],
-    ["infinity", e(member(num(Infinity), id("x"))), "Infinity.x;\n"],
+    ["negative-infinity", e(member(num(-Infinity), id("x"))), "(-1e400).x;\n"],
+    ["infinity", e(member(num(Infinity), id("x"))), "1e400.x;\n"],
     ["nan", e(member(num(NaN), id("x"))), "NaN.x;\n"],
     ["chained-int", e(member(member(num(7), id("x")), id("y"))), "7 .x.y;\n"],
     ["call-arg-int", e(call(id("f"), [member(num(3), id("x"))])), "f(3 .x);\n"],
     // The shortened forms, which all carry a `.`, an `e` or an `x` of their own and so must NOT
     // gain the space, against the long integers which stay plain digits and must
     ["int-1500", e(member(num(1500), id("x"))), "1500 .x;\n"],
-    ["int-max-safe", e(member(num(9007199254740991), id("x"))), "9007199254740991 .x;\n"],
+    ["int-max-safe", e(member(num(9007199254740991), id("x"))), "0x1fffffffffffff.x;\n"],
+    ["hex-tie", e(member(num(1048575), id("x"))), "0xfffff.x;\n"],
+    ["hex-tie-negative", e(member(num(-1048575), id("x"))), "(-0xfffff).x;\n"],
     ["hex", e(member(num(281474976710655), id("x"))), "0xffffffffffff.x;\n"],
     ["exponent-fold", e(member(num(1.2e101), id("x"))), "12e100.x;\n"],
   ]);
@@ -226,8 +263,8 @@ describe("numbers", () => {
     ["negative-decimal", e(num(-0.5)), "-.5;\n"],
     ["negative-large", e(num(-1e21)), "-1e21;\n"],
     ["negative-small", e(num(-0.000001)), "-1e-6;\n"],
-    ["infinity", e(num(Infinity)), "Infinity;\n"],
-    ["negative-infinity", e(num(-Infinity)), "-Infinity;\n"],
+    ["infinity", e(num(Infinity)), "1e400;\n"],
+    ["negative-infinity", e(num(-Infinity)), "-1e400;\n"],
     ["nan", e(num(NaN)), "NaN;\n"],
     ["exponent", e(num(1e21)), "1e21;\n"],
     ["return-negative", program(ret(num(-1))), "return -1;\n"],
@@ -236,7 +273,7 @@ describe("numbers", () => {
     [
       "array-negatives",
       e(arr(num(-1), num(-0), num(-Infinity))),
-      "[\n\t-1,\n\t-0,\n\t-Infinity\n];\n",
+      "[\n\t-1,\n\t-0,\n\t-1e400\n];\n",
     ],
   ]);
 
@@ -245,19 +282,19 @@ describe("numbers", () => {
   // integers. Every form and every "not worth it" boundary is here.
   checkCases([
     ["int-1500", e(num(1500)), "1500;\n"], // trailing zeros too few to pay for the `e`
-    // 16 digits, and hexadecimal still does not pay
-    ["int-max-safe", e(num(9007199254740991)), "9007199254740991;\n"],
+    ["int-max-safe", e(num(9007199254740991)), "0x1fffffffffffff;\n"],
+    ["hex-too-short", e(num(999999)), "999999;\n"],
+    ["hex-first-tie", e(num(1000001)), "0xf4241;\n"],
+    ["hex-tie", e(num(1048575)), "0xfffff;\n"],
+    ["hex-tie-negative", e(num(-1048575)), "-0xfffff;\n"],
+    ["hex-longer", e(num(1048576)), "1048576;\n"],
+    ["hex-exponent-tie", e(num(1000123456000)), "0xe8dc00da00;\n"],
     ["hex", e(num(281474976710655)), "0xffffffffffff;\n"],
     ["hex-negative", e(num(-281474976710655)), "-0xffffffffffff;\n"],
-    // hexadecimal is tried first and wins, though `1e12` is shorter
-    ["hex-over-exponent", e(num(1e12)), "0xe8d4a51000;\n"],
-    // The two cases above reach the hexadecimal test from plain digits. These reach it from
-    // exponent notation, where the length it is judged against is one less than the text `String`
-    // gave, because the `+` of the exponent always goes. The second is the boundary: hexadecimal is
-    // exactly as long as the exponent form, so it must lose - and would wrongly win, as
-    // `0x21e2073de72ea800000`, if that one character were not taken off.
-    ["hex-from-exponent", e(num(1.0000990573316814e21)), "0x36372999e429e40000;\n"],
-    ["hex-from-exponent-boundary", e(num(1.0000473745167254e22)), "10000473745167254e6;\n"],
+    ["exponent-over-hex", e(num(1e12)), "1e12;\n"],
+    ["exponent-over-hex-million", e(num(1e6)), "1e6;\n"],
+    ["exponent-over-hex-large", e(num(1.0000990573316814e21)), "10000990573316814e5;\n"],
+    ["exponent-over-hex-boundary", e(num(1.0000473745167254e22)), "10000473745167254e6;\n"],
     ["exponent-fold", e(num(1.2e101)), "12e100;\n"], // the point folds into the exponent
     ["max-value", e(num(1.7976931348623157e308)), "17976931348623157e292;\n"],
     ["min-value", e(num(5e-324)), "5e-324;\n"],
@@ -280,7 +317,7 @@ describe("strings", () => {
     [
       "quote and controls",
       e(str('"\\\0' + "1\n\r\u0007\u000b\f\u001b\u00a0\u2028\u2029")),
-      '("\\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
+      '("\\"\\\\\\x001\\n\\r\\x07\\v\\f\\x1B\\xA0\\u2028\\u2029");\n',
     ],
     ["paired surrogate", e(str("\ud83d\ude00")), '("😀");\n'],
     ["lone high surrogate", e(str("\ud800")), '("\\ud800");\n'],
@@ -349,9 +386,11 @@ describe("unary and update expressions", () => {
     ["typeof", e(unary("typeof", id("x"))), "typeof x;\n"],
     ["void", e(unary("void", num(0))), "void 0;\n"],
     ["delete", e(unary("delete", member(id("x"), id("y")))), "delete x.y;\n"],
-    ["delete-infinity", e(unary("delete", num(Infinity))), "delete (0, Infinity);\n"],
+    ["delete-infinity", e(unary("delete", num(Infinity))), "delete 1e400;\n"],
     ["minus-negative-literal", e(unary("-", num(-1))), "- -1;\n"],
     ["plus-negative-literal", e(unary("+", num(-1))), "+-1;\n"],
+    ["minus-negative-bigint", e(unary("-", big("-1"))), "- -1n;\n"],
+    ["plus-negative-bigint", e(unary("+", big("-1"))), "+-1n;\n"],
     ["preinc", e(update("++", id("x"))), "++x;\n"],
     ["postinc", e(update("++", id("x"), false)), "x++;\n"],
     ["predec", e(update("--", id("x"))), "--x;\n"],
@@ -399,6 +438,84 @@ describe("space before identifiers", () => {
     ["typeof-typeof", e(unary("typeof", unary("typeof", id("x")))), "typeof typeof x;\n"],
     ["void-typeof", e(unary("void", unary("typeof", id("x")))), "void typeof x;\n"],
     ["string-concat", e(bin("+", str("a"), id("b"))), '"a" + b;\n'],
+  ]);
+});
+
+// A `for of` head cannot start with `let`, or with `async of`, so such a target must be wrapped in parens.
+// - A computed member on `let` needs no more, because it prints as `(let)[...]` anyway.
+// - A member on `async` needs none, because `async.x of` and `async["x"] of` do not start with `async of`.
+// - Parens in the AST are transparent when printing, so a `ParenthesizedExpression` around the target,
+//   or around its object, changes none of this.
+//
+// `oxc-parser` never produces a `ParenthesizedExpression` in a `for of` head, even with
+// `preserveParens: true`, but Acorn's `preserveParens` does. So only a hand-built AST reaches those cases.
+describe("for-of heads starting with `async` or `let`", () => {
+  checkCases([
+    ["async", program(forOf(id("async"))), "for ((async) of y);\n"],
+    ["paren-async", program(forOf(paren(id("async")))), "for ((async) of y);\n"],
+    ["paren-paren-async", program(forOf(paren(paren(id("async"))))), "for ((async) of y);\n"],
+    // `for await (async of ...)` is allowed
+    ["await-paren-async", program(forOf(paren(id("async")), true)), "for await (async of y);\n"],
+    [
+      "paren-async-member",
+      program(forOf(member(paren(id("async")), id("x")))),
+      "for (async.x of y);\n",
+    ],
+    ["paren-let", program(forOf(paren(id("let")))), "for ((let) of y);\n"],
+    // Computed members
+    [
+      "async-computed",
+      program(forOf(computedMember(id("async"), str("x")))),
+      'for (async["x"] of y);\n',
+    ],
+    [
+      "let-computed",
+      program(forOf(computedMember(id("let"), str("x")))),
+      'for ((let)["x"] of y);\n',
+    ],
+    [
+      "paren-async-computed",
+      program(forOf(computedMember(paren(id("async")), str("x")))),
+      'for (async["x"] of y);\n',
+    ],
+    [
+      "paren-let-computed",
+      program(forOf(computedMember(paren(id("let")), str("x")))),
+      'for ((let)["x"] of y);\n',
+    ],
+    [
+      "paren-whole-async-computed",
+      program(forOf(paren(computedMember(id("async"), str("x"))))),
+      'for (async["x"] of y);\n',
+    ],
+    [
+      "paren-whole-let-computed",
+      program(forOf(paren(computedMember(id("let"), str("x"))))),
+      'for ((let)["x"] of y);\n',
+    ],
+  ]);
+});
+
+// V8 runtime calls, e.g. `%DebugPrint(x)`. The parser only produces them with its `allowV8Intrinsics` option,
+// which neither `oxc-parser`'s Node.js API nor the conformance binding exposes, so only a hand-built AST reaches
+// them. Each expected output is what `oxc_codegen` prints for the same source, parsed with `allow_v8_intrinsics`.
+describe("V8 intrinsics", () => {
+  const debugPrint = () => v8("DebugPrint", [id("x")]);
+
+  checkCases([
+    ["statement", e(debugPrint()), "%DebugPrint(x);\n"],
+    ["no-args", e(v8("DebugPrint")), "%DebugPrint();\n"],
+    ["string-arg", e(v8("DebugPrint", [str("hi")])), '%DebugPrint("hi");\n'],
+    ["nested", e(v8("DebugPrint", [v8("GetFoo"), id("x")])), "%DebugPrint(%GetFoo(), x);\n"],
+    // Parenthesized where a postfix operator follows, and under `new`
+    ["member", e(member(debugPrint(), id("y"))), "(%DebugPrint(x)).y;\n"],
+    ["computed-member", e(computedMember(debugPrint(), num(0))), "(%DebugPrint(x))[0];\n"],
+    ["callee", e(call(debugPrint())), "(%DebugPrint(x))();\n"],
+    ["new-callee", e(newExpr(debugPrint())), "new (%DebugPrint(x))();\n"],
+    // Not parenthesized as an operand or an argument
+    ["unary-operand", e(unary("!", debugPrint())), "!%DebugPrint(x);\n"],
+    ["binary-operand", e(bin("+", debugPrint(), num(1))), "%DebugPrint(x) + 1;\n"],
+    ["argument", e(call(id("f"), [debugPrint()])), "f(%DebugPrint(x));\n"],
   ]);
 });
 

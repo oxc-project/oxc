@@ -441,10 +441,8 @@ impl<'a> StyledComponents<'a> {
                 && self.is_styled(&member.object, ctx)
                 && let Some(Argument::ObjectExpression(object)) = call.arguments.first_mut()
                 && !object.properties.iter().any(|prop| {
-                    matches!(prop, ObjectPropertyKind::ObjectProperty(property)
-                        if matches!(&property.key, PropertyKey::StaticIdentifier(ident)
+                    matches!(prop.key(), Some(PropertyKey::StaticIdentifier(ident))
                         if matches!(ident.name.as_str(), "displayName" | "componentId"))
-                    )
                 })
             {
                 self.add_properties(&mut object.properties, ctx);
@@ -475,7 +473,7 @@ impl<'a> StyledComponents<'a> {
         for statement in &program.body {
             let Statement::ImportDeclaration(import) = &statement else { continue };
             let Some(specifiers) = &import.specifiers else { continue };
-            if !is_valid_styled_component_source(&import.source.value) {
+            if !import.source.value.as_str().is_some_and(is_valid_styled_component_source) {
                 continue;
             }
 
@@ -806,16 +804,7 @@ impl<'a> StyledComponents<'a> {
     ) -> ObjectPropertyKind<'a> {
         let key = PropertyKey::new_static_identifier(SPAN, key, ctx);
         let value = Expression::new_string_literal(SPAN, value, None, ctx);
-        ObjectPropertyKind::new_object_property(
-            SPAN,
-            PropertyKind::Init,
-            key,
-            value,
-            false,
-            false,
-            false,
-            ctx,
-        )
+        ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
     }
 }
 
@@ -1161,7 +1150,7 @@ mod tests {
                 SPAN,
                 TemplateElementValue {
                     raw: Str::from_str_in(input, &ast),
-                    cooked: Some(Str::from_str_in(input, &ast)),
+                    cooked: Some(Str::from_str_in(input, &ast).into()),
                 },
                 true,
                 &ast,

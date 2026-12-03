@@ -1,9 +1,10 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     config::GlobalValue,
@@ -54,6 +55,7 @@ declare_oxc_lint!(
     NoGlobalAssign,
     eslint,
     correctness,
+    recommended,
     config = NoGlobalAssignConfig,
     version = "0.0.7",
     short_description = "Disallow modifications to read-only global variables.",

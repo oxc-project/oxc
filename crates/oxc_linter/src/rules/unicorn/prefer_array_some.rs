@@ -64,6 +64,7 @@ declare_oxc_lint!(
     PreferArraySome,
     unicorn,
     pedantic,
+    recommended,
     suggestion,
     version = "0.0.18",
     short_description = "Prefer using `Array#some()` over various alternatives.",
@@ -231,7 +232,7 @@ impl Rule for PreferArraySome {
                     return;
                 };
 
-                if !matches!(static_property_name, "length") {
+                if static_property_name != "length" {
                     return;
                 }
 
@@ -372,7 +373,7 @@ fn test() {
         "if (find(fn)) {}",
         // TODO: Get these passing.
         // r#"if (foo["find"](fn)) {}"#,
-        r#"if (foo["fi" + "nd"](fn) /* find */) {}"#, // spellchecker:disable-line
+        r#"if (foo["fi" + "nd"](fn) /* find */) {}"#,
         // TODO: Get these passing.
         // "if (foo[`find`](fn)) {}",
         "if (foo[find](fn)) {}",
@@ -386,7 +387,7 @@ fn test() {
         "if (findLast(fn)) {}",
         // TODO: Get these passing.
         // r#"if (foo["findLast"](fn)) {}"#,
-        r#"if (foo["fi" + "nd"](fn) /* findLast */) {}"#, // spellchecker:disable-line
+        r#"if (foo["fi" + "nd"](fn) /* findLast */) {}"#,
         // TODO: Get these passing.
         // "if (foo[`findLast`](fn)) {}",
         "if (foo[findLast](fn)) {}",
