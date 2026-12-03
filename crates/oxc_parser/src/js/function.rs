@@ -139,9 +139,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     let comma_span = p.cur_token().span();
                     if kind != Kind::Comma {
                         let error = diagnostics::expect_closing_or_separator(
-                            Kind::RParen.to_str(),
-                            Kind::Comma.to_str(),
-                            kind.to_str(),
+                            Kind::RParen,
+                            Kind::Comma,
+                            kind,
                             comma_span,
                             opening_span,
                         );

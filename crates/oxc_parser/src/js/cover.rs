@@ -184,9 +184,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(never)]
     fn expect_cover_closing(&mut self, lparen: u32) {
         let error = diagnostics::expect_closing_or_separator(
-            Kind::RParen.to_str(),
-            Kind::Comma.to_str(),
-            self.cur_kind().to_str(),
+            Kind::RParen,
+            Kind::Comma,
+            self.cur_kind(),
             self.cur_token().span(),
             Span::sized(lparen, 1),
         );
