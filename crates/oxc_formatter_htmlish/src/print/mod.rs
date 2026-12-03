@@ -180,6 +180,9 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             ]
         ),
         NodeKind::AngularBlock(block) => write_block(t, id, block, f),
+        NodeKind::AstroFrontmatter(_) | NodeKind::AstroExpression(_) | NodeKind::AstroChunk => {
+            unreachable!("the parser reads them in Astro only")
+        }
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }
