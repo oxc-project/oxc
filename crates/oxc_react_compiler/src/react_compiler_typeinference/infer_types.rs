@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::mem::replace;
 use std::sync::Arc;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
 use oxc_diagnostics::OxcDiagnostic;
@@ -34,6 +34,7 @@ use crate::react_compiler_hir::{
     PropertyNameKind, ReactFunctionType, Terminal, Type, TypeId,
 };
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use oxc_ast::ast::BinaryOperator;
 use oxc_span::Span;
 
 // =============================================================================
@@ -143,6 +144,70 @@ fn pre_resolve_globals_recursive<'a>(
     // Recurse into child functions
     for child_id in child_func_ids {
         pre_resolve_globals_recursive(child_id, env, global_types);
+    }
+}
+
+/// Checks whether the operator coerces its operands to primitives. Mirrors the
+/// TS `isPrimitiveBinaryOp`.
+fn is_primitive_binary_op(op: &BinaryOperator) -> bool {
+    matches!(
+        op,
+        BinaryOperator::Addition
+            | BinaryOperator::Subtraction
+            | BinaryOperator::Division
+            | BinaryOperator::Remainder
+            | BinaryOperator::Multiplication
+            | BinaryOperator::Exponential
+            | BinaryOperator::BitwiseAnd
+            | BinaryOperator::BitwiseOR
+            | BinaryOperator::ShiftRight
+            | BinaryOperator::ShiftLeft
+            | BinaryOperator::BitwiseXOR
+            | BinaryOperator::GreaterThan
+            | BinaryOperator::LessThan
+            | BinaryOperator::GreaterEqualThan
+            | BinaryOperator::LessEqualThan
+    )
+}
+
+/// Collect the identifiers whose value derives from a call: the lvalues of
+/// call instructions themselves, plus every place that stores, loads, or casts
+/// such a value. Unifying these identifiers with `Primitive` matches the TS
+/// implementation without touching object-shape property slots.
+fn collect_call_result_ids(func: &HirFunction<'_>, call_result_ids: &mut FxHashSet<IdentifierId>) {
+    // Blocks are visited in evaluation order, so a single pass usually
+    // suffices; iterate to a fixpoint to stay correct on reordered joins.
+    loop {
+        let len_before = call_result_ids.len();
+        for (_block_id, block) in &func.body.blocks {
+            for &instr_id in &block.instructions {
+                let instr = &func.instructions[instr_id.index()];
+                match &instr.value {
+                    InstructionValue::CallExpression { .. }
+                    | InstructionValue::MethodCall { .. }
+                    | InstructionValue::NewExpression { .. } => {
+                        call_result_ids.insert(instr.lvalue.identifier);
+                    }
+                    InstructionValue::StoreLocal { lvalue, value, .. }
+                    | InstructionValue::StoreContext { lvalue, value, .. } => {
+                        if call_result_ids.contains(&value.identifier) {
+                            call_result_ids.insert(lvalue.place.identifier);
+                        }
+                    }
+                    InstructionValue::LoadLocal { place, .. }
+                    | InstructionValue::LoadContext { place, .. }
+                    | InstructionValue::TypeCastExpression { value: place, .. }
+                        if call_result_ids.contains(&place.identifier) =>
+                    {
+                        call_result_ids.insert(instr.lvalue.identifier);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if call_result_ids.len() == len_before {
+            break;
+        }
     }
 }
 
@@ -313,6 +378,9 @@ fn generate<'a>(
     let mut names: FxHashMap<IdentifierId, Ident<'a>> = FxHashMap::default();
     let mut return_types: Vec<Type<'a>> = Vec::new();
 
+    let mut call_result_ids: FxHashSet<IdentifierId> = FxHashSet::default();
+    collect_call_result_ids(func, &mut call_result_ids);
+
     for (_block_id, block) in &func.body.blocks {
         // Phis
         for phi in &block.phis {
@@ -338,6 +406,7 @@ fn generate<'a>(
                 &env.shapes,
                 unifier,
                 env.allocator,
+                &call_result_ids,
             )?;
         }
 
@@ -389,6 +458,9 @@ fn generate_for_function_id<'a>(
     let mut inner_names: FxHashMap<IdentifierId, Ident<'a>> = FxHashMap::default();
     let mut inner_return_types: Vec<Type<'a>> = Vec::new();
 
+    let mut call_result_ids: FxHashSet<IdentifierId> = FxHashSet::default();
+    collect_call_result_ids(&inner, &mut call_result_ids);
+
     for (_block_id, block) in &inner.body.blocks {
         for phi in &block.phis {
             let left = get_type(phi.place.identifier, identifiers);
@@ -411,6 +483,7 @@ fn generate_for_function_id<'a>(
                 shapes,
                 unifier,
                 allocator,
+                &call_result_ids,
             )?;
         }
 
@@ -444,6 +517,7 @@ fn generate_instruction_types<'a>(
     shapes: &ShapeRegistry<'a>,
     unifier: &mut Unifier<'a>,
     allocator: &'a Allocator,
+    call_result_ids: &FxHashSet<IdentifierId>,
 ) -> Result<(), OxcDiagnostic> {
     let left = get_type(instr.lvalue.identifier, identifiers);
 
@@ -488,11 +562,31 @@ fn generate_instruction_types<'a>(
             unifier.unify(left, value_type, shapes)?;
         }
 
-        InstructionValue::BinaryExpression { .. } => {
-            // Unlike the TS implementation, do not infer operand types from
-            // coercing operators. A value used in arithmetic in one branch can
-            // still be a mutable object in another branch; global unification
-            // would otherwise suppress its mutations and reuse stale caches.
+        InstructionValue::BinaryExpression {
+            operator, left: bin_left, right: bin_right, ..
+        } => {
+            if is_primitive_binary_op(operator) {
+                // Unlike the TS implementation, only operand types that derive
+                // from a call are unified with `Primitive`. Unifying any other
+                // operand (e.g. a property load `object.value`) overwrites the
+                // object shape's property slot with `Primitive`, suppressing
+                // mutation tracking and replaying stale caches
+                // (`fixtures/sprout/arithmetic-coercion-mutable-branch.js`).
+                // Call-result operands must keep the upstream unification:
+                // without it the call's result type stays unknown,
+                // `may_allocate` treats the call as allocating, and impure calls
+                // such as `Date.now()` get their own reactive scope — memoizing
+                // a value that must be recomputed on every render
+                // (oxc-project/oxc#30702).
+                if call_result_ids.contains(&bin_left.identifier) {
+                    let left_operand_type = get_type(bin_left.identifier, identifiers);
+                    unifier.unify(left_operand_type, Type::Primitive, shapes)?;
+                }
+                if call_result_ids.contains(&bin_right.identifier) {
+                    let right_operand_type = get_type(bin_right.identifier, identifiers);
+                    unifier.unify(right_operand_type, Type::Primitive, shapes)?;
+                }
+            }
             unifier.unify(left, Type::Primitive, shapes)?;
         }
 
