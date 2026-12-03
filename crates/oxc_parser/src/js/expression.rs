@@ -1003,29 +1003,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 Kind::LAngle | Kind::ShiftLeft if self.is_ts => {
                     if let Some(arguments) = self.parse_type_arguments_in_expression() {
-                        let mut instantiation = TSInstantiationExpression::new(
-                            self.end_span(lhs_start),
-                            lhs,
-                            arguments,
-                            self,
-                        );
                         if !self.has_fatal_error() {
                             if self.at(Kind::LParen) {
-                                return (
-                                    instantiation.expression,
-                                    Some(instantiation.type_arguments),
-                                );
+                                return (lhs, Some(arguments));
                             }
                             if self.cur_kind().is_template_start_of_tagged_template() {
                                 lhs = self.parse_tagged_template(
                                     lhs_start,
-                                    instantiation.expression,
+                                    lhs,
                                     *in_optional_chain,
-                                    Some(instantiation.type_arguments),
+                                    Some(arguments),
                                 );
                                 continue;
                             }
                         }
+                        let span = self.end_span(lhs_start);
                         // As in TypeScript, `a?.b<c>` ends the optional chain, so a later
                         // suffix applies to the instantiation: `a?.b<c>\n[d]` is `(a?.b)[d]`
                         // after type erasure.
@@ -1033,14 +1025,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             *in_optional_chain = false;
                             if self.ctx.has_decorator() {
                                 self.error(diagnostics::decorator_expression_not_parenthesized(
-                                    instantiation.span,
+                                    span,
                                 ));
                             }
-                            let span = instantiation.expression.span();
-                            instantiation.expression =
-                                self.map_to_chain_expression(span, instantiation.expression);
+                            let lhs_span = lhs.span();
+                            lhs = self.map_to_chain_expression(lhs_span, lhs);
                         }
-                        lhs = Expression::TSInstantiationExpression(self.alloc(instantiation));
+                        lhs =
+                            Expression::new_ts_instantiation_expression(span, lhs, arguments, self);
                     } else {
                         // `re_lex_as_typescript_l_angle` may have overwritten the original `<<`
                         // in the collected token stream with the single `<` it re-lexed.
