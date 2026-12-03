@@ -394,9 +394,27 @@ fn test_supports_es_feature() {
 
 #[test]
 fn test_has_feature_checks_all_configured_engines() {
-    use crate::ESFeature::ES2020OptionalChaining;
+    use crate::ESFeature::{
+        ES5MemberExpressionLiterals, ES5PropertyLiterals, ES5ReservedWords, ES2020OptionalChaining,
+        ES2026ExplicitResourceManagement,
+    };
 
     // Browser targets include an implicit `esnext`, which must not mask an unsupported browser.
+    assert!(
+        EngineTargets::from_target("edge120")
+            .unwrap()
+            .has_feature(ES2026ExplicitResourceManagement)
+    );
+    assert!(
+        !EngineTargets::from_target("edge134")
+            .unwrap()
+            .has_feature(ES2026ExplicitResourceManagement)
+    );
+    assert!(EngineTargets::from_target("ie8").unwrap().has_feature(ES5PropertyLiterals));
+    assert!(!EngineTargets::from_target("ie9").unwrap().has_feature(ES5PropertyLiterals));
+    assert!(EngineTargets::from_target("ie8").unwrap().has_feature(ES5MemberExpressionLiterals));
+    assert!(EngineTargets::from_target("ie8").unwrap().has_feature(ES5ReservedWords));
+
     assert!(EngineTargets::from_target("chrome90").unwrap().has_feature(ES2020OptionalChaining));
     assert!(!EngineTargets::from_target("chrome91").unwrap().has_feature(ES2020OptionalChaining));
     assert!(
@@ -412,7 +430,7 @@ fn test_has_feature_checks_all_configured_engines() {
 
 #[test]
 fn test_bitmask_matches_direct_computation() {
-    assert_eq!(crate::features().len(), ESFeature::COUNT);
+    assert_eq!(FEATURE_TARGETS.len(), ESFeature::COUNT);
     assert_eq!(
         EngineTargets::from(ESTarget::ES2020).map,
         EngineTargets::from_target("es2020").unwrap().map
@@ -429,6 +447,9 @@ fn test_bitmask_matches_direct_computation() {
         EngineTargets::from_target("chrome50").unwrap(),
         EngineTargets::from_target("chrome90").unwrap(),
         EngineTargets::from_target("chrome91").unwrap(),
+        EngineTargets::from_target("edge120").unwrap(),
+        EngineTargets::from_target("edge134").unwrap(),
+        EngineTargets::from_target("ie8").unwrap(),
         EngineTargets::from_target("es2020,chrome50").unwrap(),
         EngineTargets::from_target("es2015,chrome100").unwrap(),
         EngineTargets::from_target("es2020,edge88,firefox78,chrome87,safari14").unwrap(),

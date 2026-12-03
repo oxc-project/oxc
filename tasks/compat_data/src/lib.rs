@@ -51,12 +51,10 @@ pub fn generate() {
 
     let code = quote! {
         #![allow(clippy::enum_glob_use, clippy::match_same_arms)]
-        use std::sync::OnceLock;
 
         use browserslist::Version;
-        use rustc_hash::FxHashMap;
 
-        use super::{Engine, EngineTargets};
+        use super::Engine;
 
         #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
         #[repr(u8)]
@@ -78,18 +76,6 @@ pub fn generate() {
             use Engine::*;
             [#(#feature_targets),*]
         };
-
-        pub fn features() -> &'static FxHashMap<ESFeature, EngineTargets> {
-            static FEATURES: OnceLock<FxHashMap<ESFeature, EngineTargets>> = OnceLock::new();
-            FEATURES.get_or_init(|| {
-                FEATURE_TARGETS
-                    .iter()
-                    .map(|&(feature, targets)| {
-                        (feature, EngineTargets::new(targets.iter().copied().collect()))
-                    })
-                    .collect()
-            })
-        }
     };
 
     generate_file("crates/oxc_compat/src/es_features.rs", code);
