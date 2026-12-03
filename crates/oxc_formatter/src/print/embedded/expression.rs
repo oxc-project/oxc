@@ -22,7 +22,7 @@ use crate::{
     write,
 };
 
-use super::{shape_error, template_expressions};
+use super::{host_pipe, shape_error, template_expressions};
 
 /// The code is the one expression of `program`, parsed in `(` and `)`.
 pub(super) fn check(
@@ -42,8 +42,11 @@ pub(super) fn check(
     {
         return Err(shape_error());
     }
+    // A comment is none to the host, which reads `/* a */` as code (Angular, a regex):
+    // the comma it may print after one would change it (`f(1, /* a */)`)
     if embedded_in.template_expressions_only
-        && !template_expressions::is_template_expression(&statement.expression)
+        && (!program.comments.is_empty()
+            || !template_expressions::is_template_expression(&statement.expression))
     {
         return Err(OxcDiagnostic::error(
             "The code holds syntax the host reads otherwise or not at all; it is preserved as-is",
@@ -226,8 +229,7 @@ fn write_in_layout<'a>(
 /// The object at `span`, in an embedded expression its host ends at the first `}}` ([`ExpressionRoot::ends_at_double_brace`]),
 /// prints right before another `}`: it prints in parens.
 /// A template literal's substitution closes right after it (`${({a: 1})}`), whatever `bracketSpacing` says;
-/// without bracket spacing, an object's does too (`{a: ({b: 1})}`, `{...({a: 1})}`),
-/// and the host's right after the root ([`ExpressionRoot::ends_before_brace`]).
+/// without bracket spacing, an object's does too (`{a: ({b: 1})}`, `{...({a: 1})}`, a pipe's last argument before it: `{a: b | p: ({c: 1})}`).
 ///
 /// Prettier parens a property's value only (`apps/oxfmt/DIVERGENCES.md#js-in-vue-object-before-double-brace`).
 ///
@@ -237,30 +239,22 @@ pub fn object_prints_double_brace(
     parent: &AstNodes<'_, '_>,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
-    let Some(root) = f.context().expression_root().filter(|root| root.ends_at_double_brace) else {
+    if !f.context().expression_root().is_some_and(|root| root.ends_at_double_brace) {
         return false;
-    };
-    let bracket_spacing = f.options().bracket_spacing.value();
-    is_followed_by_right_bracket(
-        span,
-        parent,
-        bracket_spacing,
-        !bracket_spacing && root.ends_before_brace,
-        f,
-    )
+    }
+    is_followed_by_right_bracket(span, parent, f.options().bracket_spacing.value(), f)
 }
 
 /// The node at `span` prints right before a `}`: a template literal's substitution's,
-/// or an object's without `bracket_spacing`, or the host's right after the root (`root_before_brace`).
+/// or an object's without `bracket_spacing`.
 fn is_followed_by_right_bracket(
     span: Span,
     parent: &AstNodes<'_, '_>,
     bracket_spacing: bool,
-    root_before_brace: bool,
     f: &JsFormatter<'_, '_>,
 ) -> bool {
     if f.context().is_embedded_root(parent) {
-        return root_before_brace;
+        return false;
     }
     // `node` at `span` is the last of the object `parent`, whose `}` prints right after it without bracket spacing
     let ends_object = |parent: &AstNodes<'_, '_>, span: Span| {
@@ -283,18 +277,15 @@ fn is_followed_by_right_bracket(
         {
             return ends_object(spread.parent(), spread.span);
         }
+        // A pipe's last argument, which ends the pipe (its `new`)
+        AstNodes::NewExpression(new) if host_pipe::is_pipe_arguments(parent, f) => {
+            new.arguments.last().is_some_and(|last| last.span() == span)
+        }
         AstNodes::BinaryExpression(binary) => binary.right.span() == span,
         AstNodes::LogicalExpression(logical) => logical.right.span() == span,
         AstNodes::ConditionalExpression(conditional) => conditional.alternate.span() == span,
         AstNodes::UnaryExpression(_) => true,
         _ => false,
     };
-    ends_parent
-        && is_followed_by_right_bracket(
-            parent.span(),
-            parent.parent(),
-            bracket_spacing,
-            root_before_brace,
-            f,
-        )
+    ends_parent && is_followed_by_right_bracket(parent.span(), parent.parent(), bracket_spacing, f)
 }
