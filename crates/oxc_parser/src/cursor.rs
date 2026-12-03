@@ -18,6 +18,7 @@ pub struct ParserCheckpoint<'a> {
     errors_pos: usize,
     cover_parenthesized_len: usize,
     parenthesized_targets_len: usize,
+    colon_return_type_arrows_len: usize,
     dynamic_imports_len: usize,
     import_metas_len: usize,
     has_fatal_error: bool,
@@ -374,6 +375,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             errors_pos: self.errors.len(),
             cover_parenthesized_len: self.state.cover_parenthesized.len(),
             parenthesized_targets_len: self.state.parenthesized_targets.len(),
+            colon_return_type_arrows_len: self.state.colon_return_type_arrows.len(),
             dynamic_imports_len: self.module_record_builder.dynamic_imports_len(),
             import_metas_len: self.module_record_builder.import_metas_len(),
             has_fatal_error: self.fatal_error.is_some(),
@@ -388,6 +390,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             errors_pos,
             cover_parenthesized_len,
             parenthesized_targets_len,
+            colon_return_type_arrows_len,
             dynamic_imports_len,
             import_metas_len,
             has_fatal_error,
@@ -407,6 +410,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.errors.truncate(errors_pos);
         self.state.cover_parenthesized.truncate(cover_parenthesized_len);
         self.state.parenthesized_targets.truncate(parenthesized_targets_len);
+        self.state.colon_return_type_arrows.truncate(colon_return_type_arrows_len);
         self.module_record_builder
             .truncate_expression_records(dynamic_imports_len, import_metas_len);
     }

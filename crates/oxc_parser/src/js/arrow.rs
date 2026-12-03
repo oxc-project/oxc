@@ -446,8 +446,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         None
     }
 
-    /// Parse `: Type => body` after an undecided cover list, if it is not the `:` of
-    /// a conditional expression.
+    /// Try to parse `: Type => body` after an undecided cover list. The `:` may instead belong
+    /// to a conditional expression, as in `a ? (b) : c`.
     fn try_parse_cover_arrow_function_with_return_type(
         &mut self,
         cover: Cover,
@@ -504,6 +504,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.parse_arrow_function_body(cover.is_async, allow_return_type_in_arrow_function);
             if !self.at(Kind::Colon) {
                 break 'reject;
+            }
+            if return_type.as_ref().is_some_and(|t| reads_as_arrow_parameters(&t.type_annotation)) {
+                self.state.colon_return_type_arrows.push(cover.start);
             }
             let params = self.cover_elements_to_parameters(cover, params_span);
             return Some(Expression::new_arrow_function_expression(
@@ -832,36 +835,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
 
         let has_return_type = head.return_type.is_some();
+        let return_type_reads_as_parameters = head
+            .return_type
+            .as_ref()
+            .is_some_and(|t| reads_as_arrow_parameters(&t.type_annotation));
 
         let body =
             self.parse_arrow_function_expression_body(head, allow_return_type_in_arrow_function);
 
-        // Given:
-        //     x ? y => ({ y }) : z => ({ z })
-        // We try to parse the body of the first arrow function by looking at:
-        //     ({ y }) : z => ({ z })
-        // This is a valid arrow function with "z" as the return type.
-        //
-        // But, if we're in the true side of a conditional expression, this colon
-        // terminates the expression, so we cannot allow a return type if we aren't
-        // certain whether or not the preceding text was parsed as a parameter list.
-        //
-        // For example,
-        //     a() ? (b: number, c?: string): void => d() : e
-        // is determined by isParenthesizedArrowFunctionExpression to unambiguously
-        // be an arrow expression, so we allow a return type.
+        // In the consequent of a conditional expression, the `:` before a return type may
+        // instead end the consequent, as in `a ? (b) : c => c`. Keep the return type only if
+        // another `:` follows the body, as in `a ? (x): string => x : null`, which is not valid
+        // JavaScript. That `:` may still belong to an enclosing conditional expression, so
+        // `parse_ts_conditional_consequent` may parse the consequent again without this
+        // return type.
         if !allow_return_type_in_arrow_function && has_return_type {
-            // However, if the arrow function we were able to parse is followed by another colon
-            // as in:
-            //     a ? (x): string => x : null
-            // Then allow the arrow function, and treat the second colon as terminating
-            // the conditional expression. It's okay to do this because this code would
-            // be a syntax error in JavaScript (as the second colon shouldn't be there).
-
             if !self.at(Kind::Colon) {
                 self.state.not_parenthesized_arrow.insert(pos);
                 self.rewind(checkpoint);
                 return None;
+            }
+            if return_type_reads_as_parameters {
+                self.state.colon_return_type_arrows.push(pos);
             }
         }
 
@@ -936,5 +931,34 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             body,
             self,
         )
+    }
+}
+
+/// Whether return type `ty`, followed by `=>`, also reads as the parameters of arrow functions.
+///
+/// `(a): T => b` may be `(a)` followed by `: (T => b)`, and `(a): (c) => T => b` may be `(a)`
+/// followed by `: ((c) => (T => b))`, but `(a): T[] => b` has no such reading.
+fn reads_as_arrow_parameters(ty: &TSType<'_>) -> bool {
+    match ty {
+        TSType::TSTypeReference(reference) => {
+            reference.type_arguments.is_none()
+                && matches!(reference.type_name, TSTypeName::IdentifierReference(_))
+        }
+        TSType::TSAnyKeyword(_)
+        | TSType::TSBigIntKeyword(_)
+        | TSType::TSBooleanKeyword(_)
+        | TSType::TSIntrinsicKeyword(_)
+        | TSType::TSNeverKeyword(_)
+        | TSType::TSNumberKeyword(_)
+        | TSType::TSObjectKeyword(_)
+        | TSType::TSStringKeyword(_)
+        | TSType::TSSymbolKeyword(_)
+        | TSType::TSUndefinedKeyword(_)
+        | TSType::TSUnknownKeyword(_) => true,
+        TSType::TSFunctionType(function) => {
+            function.this_param.is_none()
+                && reads_as_arrow_parameters(&function.return_type.type_annotation)
+        }
+        _ => false,
     }
 }

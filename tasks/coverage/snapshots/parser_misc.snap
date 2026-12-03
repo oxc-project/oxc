@@ -6811,6 +6811,14 @@ Negative Passed: 352/352 (100.00%)
    ·     ───
    ╰────
 
+  × HTML comments are not allowed in modules
+   ╭─[misc/fail/unambiguous-conditional-retry-html-comment.ts:3:1]
+ 2 │ a ? b ? (c) : d =>
+ 3 │ <!-- c
+   · ────
+ 4 │ d : e;
+   ╰────
+
   × A 'yield' expression is only allowed in a generator body.
    ╭─[misc/fail/yield-of-outside-generator.cjs:2:3]
  1 │ function f() {

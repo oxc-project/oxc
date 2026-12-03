@@ -13,9 +13,18 @@ pub struct CoverInitializedName<'a> {
 }
 
 pub struct ParserState<'a> {
-    /// Positions of `(` tokens whose `( … ) : Type =>` continuation was rejected as an arrow
-    /// function, so that enclosing speculation does not try the same return type twice.
+    /// Start offsets of arrow function heads whose `: Type =>` continuation was rejected, so
+    /// that enclosing speculation does not try the same return type twice.
     pub not_parenthesized_arrow: FxHashSet<u32>,
+
+    /// Start offsets of the arrow functions in the consequent of a TypeScript conditional
+    /// expression that took a return type only because a `:` followed them, and whose return
+    /// type also reads as arrow function parameters.
+    ///
+    /// That `:` may belong to an enclosing conditional expression, so
+    /// `parse_ts_conditional_consequent` parses the consequent again without the rightmost
+    /// one if no `:` follows it.
+    pub colon_return_type_arrows: Vec<u32>,
 
     /// Elements of the `CoverParenthesizedExpressionAndArrowParameterList`s being parsed.
     ///
@@ -84,6 +93,7 @@ impl<'a> ParserState<'a> {
     pub fn new(allocator: &'a Allocator) -> Self {
         Self {
             not_parenthesized_arrow: FxHashSet::default(),
+            colon_return_type_arrows: Vec::new(),
             cover_elements: ArenaVec::new_in(&allocator),
             mentions_await: false,
             cover_depth: 0,
