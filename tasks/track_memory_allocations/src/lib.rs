@@ -388,9 +388,20 @@ pub fn run() -> Result<(), io::Error> {
 
         parser_entries.push((file, parser_stats));
 
-        let ((), semantic_stats) = record_stats_in(&allocator, || {
-            let _ = SemanticBuilder::new().with_enum_eval(true).build(&parsed.program);
+        let ((allocs, reallocs), mut semantic_stats) = record_stats_in(&allocator, || {
+            let semantic = SemanticBuilder::new().with_enum_eval(true).build(&parsed.program);
+            #[cfg(not(feature = "is_all_features"))]
+            let stats = semantic.semantic.scoping().allocator_allocation_stats();
+            #[cfg(feature = "is_all_features")]
+            let stats = (0, 0);
+            // Keep semantic teardown inside the heap measurement window.
+            drop(semantic);
+            stats
         });
+        semantic_stats.counters.arena.allocs =
+            semantic_stats.counters.arena.allocs.saturating_add(allocs);
+        semantic_stats.counters.arena.reallocs =
+            semantic_stats.counters.arena.reallocs.saturating_add(reallocs);
 
         semantic_entries.push((file, semantic_stats));
 

@@ -53,6 +53,8 @@ serde_json = { workspace = true }
 [features]
 default = []
 cfg = ["dep:oxc_cfg"]
+disable_track_allocations = ["oxc_allocator/disable_track_allocations"]
 jsdoc = ["dep:oxc_jsdoc"]
 linter = ["jsdoc"]
 serialize = ["oxc_span/serialize", "oxc_str/serialize", "oxc_syntax/serialize"]
+track_allocations = ["oxc_allocator/track_allocations"]
