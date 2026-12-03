@@ -169,6 +169,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// This follows [`oxc_compat::EngineTargets::has_feature`] semantics. Side-effect analysis uses
     /// the stricter [`oxc_compat::EngineTargets::supports_es_feature`] capability query instead.
+    #[inline]
     pub fn supports_feature(&self, feature: ESFeature) -> bool {
         !self.options().target.has_feature(feature)
     }
