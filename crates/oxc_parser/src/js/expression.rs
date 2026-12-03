@@ -1468,7 +1468,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.parse_primary_expression_rest(lhs_start, primary, pure_comments)
         };
 
-        if kind_to_precedence(self.cur_kind()).is_none() {
+        let next_kind = self.cur_kind();
+        let Some(next_precedence) = kind_to_precedence(next_kind) else {
+            return lhs;
+        };
+        if next_precedence <= lhs_precedence && !matches!(next_kind, Kind::Star2 | Kind::RAngle) {
             return lhs;
         }
         self.parse_binary_expression_rest(lhs_start, lhs, lhs_parenthesized, lhs_precedence)
