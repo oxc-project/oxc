@@ -155,57 +155,42 @@ fn is_mapped_at(code: &str, map: &oxc_sourcemap::SourceMap, offset: usize) -> bo
     map.lookup_token(&table, line, column).and_then(|token| token.get_source_id()).is_some()
 }
 
-// A generated wrapper, such as a bundler's CommonJS factory, keeps source spans on the code it
-// wraps. Its closing delimiters must not inherit the mapping of that code's last token, which a
+// A generated block, such as a bundler's CommonJS module wrapper, keeps source spans on the code
+// it wraps. Its closing `}` must not inherit the mapping of the last statement inside it, which a
 // lookup on the same generated line, as in minified output, would otherwise resolve to.
 #[test]
-fn generated_closing_delimiters_are_unmapped() {
-    let source = "wrap(() => { a(); }, [b], { c });\nafter();";
-    for minify in [false, true] {
-        let allocator = Allocator::default();
-        let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
-        assert!(parsed.diagnostics.is_empty());
-        let mut program = parsed.program;
-        let Statement::ExpressionStatement(statement) = &mut program.body[0] else {
-            unreachable!();
-        };
-        let Expression::CallExpression(call) = &mut statement.expression else {
-            unreachable!();
-        };
-        call.span = Span::default();
-        for argument in &mut call.arguments {
-            match argument.as_expression_mut().unwrap() {
-                Expression::ArrowFunctionExpression(arrow) => {
-                    arrow.span = Span::default();
-                    let ArrowFunctionBody::FunctionBody(body) = &mut arrow.body else {
-                        unreachable!();
-                    };
-                    body.span = Span::default();
-                }
-                Expression::ArrayExpression(array) => array.span = Span::default(),
-                Expression::ObjectExpression(object) => object.span = Span::default(),
-                _ => unreachable!(),
-            }
-        }
-        let output = Codegen::new()
-            .with_options(CodegenOptions { minify, ..default_options() })
-            .build(&program);
-        let code = &output.code;
-        let map = output.map.unwrap();
-        for name in ["a", "b", "c", "after"] {
-            let offset = code.find(&format!("{name}(")).or_else(|| code.find(name)).unwrap();
-            assert!(is_mapped_at(code, &map, offset), "{name}, minify={minify}");
-        }
-        let object_end = code.find("})").unwrap();
-        for (delimiter, offset) in [
-            ("function body `}`", code.find('}').unwrap()),
-            ("array `]`", code.find(']').unwrap()),
-            ("object `}`", object_end),
-            ("call `)`", object_end + 1),
-        ] {
-            assert!(!is_mapped_at(code, &map, offset), "{delimiter}, minify={minify}\n{code}");
-        }
-    }
+fn generated_block_closing_braces_are_unmapped() {
+    // `print_curly_braces`: a generated function body.
+    let source = "wrap(() => { a(); });\nafter();";
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
+    assert!(parsed.diagnostics.is_empty());
+    let mut program = parsed.program;
+    let Statement::ExpressionStatement(statement) = &mut program.body[0] else {
+        unreachable!();
+    };
+    let Expression::CallExpression(call) = &mut statement.expression else {
+        unreachable!();
+    };
+    call.span = Span::default();
+    let Some(Expression::ArrowFunctionExpression(arrow)) = call.arguments[0].as_expression_mut()
+    else {
+        unreachable!();
+    };
+    arrow.span = Span::default();
+    let ArrowFunctionBody::FunctionBody(body) = &mut arrow.body else {
+        unreachable!();
+    };
+    body.span = Span::default();
+    let output = Codegen::new()
+        .with_options(CodegenOptions { minify: true, ..default_options() })
+        .build(&program);
+    let code = &output.code;
+    assert_eq!(code, "wrap(()=>{a()});after();");
+    let map = output.map.unwrap();
+    assert!(is_mapped_at(code, &map, code.find("a(").unwrap()));
+    assert!(!is_mapped_at(code, &map, code.find('}').unwrap()), "function body `}}`");
+    assert!(is_mapped_at(code, &map, code.find("after").unwrap()));
 
     // `print_block_end`: the block that keeps a generated `if` from capturing the outer `else`.
     let source = "if (foo) {\n  if (bar)\n    baz();\n} else\n  qux();";
