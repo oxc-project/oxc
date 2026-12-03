@@ -32,10 +32,11 @@ document.all && console.log("exists but falsy");
 
 ### No `with` Statement
 
-Code does not use `with` statements which create ambiguous scope.
+Code does not use `with` statements which create ambiguous scope. The compressor relies on this
+assumption; the mangler does not, and keeps the names of bindings visible from a `with` body.
 
 ```
-// The minifier assumes this never happens:
+// The compressor assumes this never happens:
 with (obj) {
   x = 1; // Is this obj.x or a global x?
 }
