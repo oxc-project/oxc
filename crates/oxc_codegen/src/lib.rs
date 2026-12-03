@@ -1181,9 +1181,13 @@ impl<'a> Codegen<'a> {
 
     #[cfg(feature = "sourcemap")]
     fn add_source_mapping_end(&mut self, span: Span) {
-        if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
-            && !span.is_empty()
-        {
+        if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut() {
+            // A generated node's closing delimiter would otherwise inherit the mapping of the
+            // last source token inside it, such as the last statement of a bundler's wrapper.
+            if span.is_empty() {
+                sourcemap_builder.add_unmapped_source_mapping(self.code.as_bytes());
+                return;
+            }
             // Map the last source character in the span, not its exclusive end.
             // Skip the mapping if the emitted closing delimiter has no corresponding source byte.
             let end = span.end - 1;
