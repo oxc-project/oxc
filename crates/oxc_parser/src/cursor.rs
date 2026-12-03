@@ -212,9 +212,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.eat(Kind::Semicolon) || self.can_insert_semicolon() {
             /* no op */
         } else {
-            // ASI failure is a syntax error (cold). Build the diagnostic out of line so the
-            // ~232-byte `OxcDiagnostic` buffer does not inflate `asi`'s stack frame on the
-            // common (valid) path.
+            // ASI failure is a syntax error (cold). Build the `ParserDiagnostic` out of line so
+            // its return buffer does not inflate `asi`'s stack frame on the common (valid) path.
             cold_branch(|| {
                 let span = Span::empty(self.prev_token_end);
                 let error = diagnostics::auto_semicolon_insertion(span);
