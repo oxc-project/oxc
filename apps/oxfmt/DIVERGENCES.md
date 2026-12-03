@@ -755,7 +755,7 @@ Prettier does it for a property's value only.
 
 ## js-in-angular-root-chain-not-indented
 
-- Why: uniform-rule (same construct, same output: Vue's `{{ }}` and Angular's `[x]`, as Prettier prints them)
+- Why: uniform-rule (same construct, same output: Vue's `{{ }}`, Angular's `[x]` and a lone expression of `*x`, as Prettier prints them)
 - Pin: `conformance/fixtures/js-in-angular/root-chain-not-indented.component.html`
 - Conformance:
   - `externals/prettier/angular/angular/attributes.component.html`
@@ -764,11 +764,13 @@ Prettier does it for a property's value only.
   - `externals/prettier/angular/expression/logical-expressions.html`
   - `externals/ng-zorro-antd/components/transfer/transfer-list.component.ts`
   - `externals/bitwarden-web/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.html`
+  - `externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html`
 
 ```html
 <!-- input -->
 <p>{{ firstCondition && secondCondition && thirdCondition && fourthCondition && fifthConditionThatIsLong }}</p>
 <p [title]="firstCondition && secondCondition && thirdCondition && fourthCondition && fifthConditionThatIsLong"></p>
+<p *ngIf="firstCondition && secondCondition && thirdCondition && fourthCondition && fifthConditionThatIsLong; else other"></p>
 
 <!-- ours -->
 <p>
@@ -787,6 +789,16 @@ Prettier does it for a property's value only.
     thirdCondition &&
     fourthCondition &&
     fifthConditionThatIsLong
+  "
+></p>
+<p
+  *ngIf="
+    firstCondition &&
+    secondCondition &&
+    thirdCondition &&
+    fourthCondition &&
+    fifthConditionThatIsLong;
+    else other
   "
 ></p>
 
@@ -809,20 +821,51 @@ Prettier does it for a property's value only.
     fifthConditionThatIsLong
   "
 ></p>
+<p
+  *ngIf="
+    firstCondition &&
+      secondCondition &&
+      thirdCondition &&
+      fourthCondition &&
+      fifthConditionThatIsLong;
+    else other
+  "
+></p>
 ```
 
-A binary chain at the root of a `{{ }}` or an action (`(click)`) does not indent its operands after the first,
-as Prettier prints it at the root of Vue's `{{ }}` and `@click`, and of a binding (`[title]`):
+A binary chain at the root of a `{{ }}`, an action (`(click)`) or an expression of `*x` before more of it (`; else x`) does not indent its operands after the first,
+as Prettier prints it at the root of Vue's `{{ }}` and `@click`, of a binding (`[title]`) and of a lone expression of `*x`:
 the host's delimiters already indent them (as for Vue's `|`: DIVERGENCES.md#js-in-vue-bitwise-or).
-Prettier indents it in Angular's `{{ }}` and actions only (an action's in the parens it adds: DIVERGENCES.md#js-in-angular-action-without-parens).
+Prettier indents it in Angular's `{{ }}` and actions only (an action's in the parens it adds: DIVERGENCES.md#js-in-angular-action-without-parens),
+and in `*x` when more follows the expression.
+
+## js-in-angular-assigned-pipe-in-parens
+
+- Why: semantics
+- Pin: `conformance/fixtures/js-in-angular/assigned-pipe-in-parens.component.html`
+
+```html
+<!-- input -->
+<p [x]="items[0] = (value | normalize)"></p>
+<p [x]="items[0] = items[1] = (value | normalize)"></p>
+
+<!-- ours -->
+<p [x]="items[0] = (value | normalize)"></p>
+<p [x]="items[0] = items[1] = (value | normalize)"></p>
+
+<!-- prettier -->
+<p [x]="(items[0] = value | normalize)"></p>
+<p [x]="(items[0] = items[1] = value | normalize)"></p>
+```
+
+A pipe that is an assignment's value prints in parens, as written:
+Angular's pipe binds looser than its assignment, so without them it reads as the assignment piped (`(items[0] = value) | normalize`, `@angular/compiler` 22.2.5),
+which assigns the value before the pipe.
 
 ## js-in-angular-pipe-operand-as-root
 
 - Why: uniform-rule (same construct, same output: the chain without the pipe)
 - Pin: `conformance/fixtures/js-in-angular/pipe-operand-as-root.component.html`
-- Conformance:
-  - `externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html`
-  - `externals/bitwarden-web/billing/organizations/organization-plans.component.html`
 
 ```html
 <!-- input -->
@@ -905,50 +948,11 @@ Prettier indents it when a pipe follows, in a `{{ }}` and a binding (`[title]`) 
 An action's statement prints as the expression it is, as Prettier prints a Vue handler's and a binding's value.
 Prettier wraps one without a side effect (neither an assignment nor a call) in parens, which Angular reads alike, to make a possible mistake visible (`foo == $event`).
 
-## js-in-angular-nested-pipe-as-name
+## js-in-angular-unsplit-pipe-as-written
 
 - Why: cost
-- Pin: `conformance/fixtures/js-in-angular/nested-pipe.component.html`
-- Conformance:
-  - `externals/prettier/angular/angular/attributes.component.html`
-  - `externals/prettier/angular/angular/interpolation.component.html`
-
-```html
-<!-- input -->
-<p [x]="f(x, {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | pppp})"></p>
-
-<!-- ours -->
-<p
-  [x]="
-    f(x, {
-      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-        | pppp,
-    })
-  "
-></p>
-
-<!-- prettier -->
-<p
-  [x]="
-    f(x, {
-      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
-        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | pppp,
-    })
-  "
-></p>
-```
-
-A pipe below the root (`(x$ | async).level`, `f(a | p)`, `{k: a | p}`) formats, a name of its own standing for it while JS lays the code out:
-where JS decides the layout by a node's kind, it decides for a name, which it does not break after a property's `:` nor before a `.` (`).level`),
-where Prettier breaks a pipe there.
-Doubled parens around one at the root keep one (`((a | p)) | q`).
-Matching would need JS to read Angular's pipe (`NGPipeExpression` in Prettier's estree).
-
-## js-in-angular-nested-pipe-as-written
-
-- Why: cost
-- Pin: `conformance/fixtures/js-in-angular/nested-pipe-as-written.component.html`
-- Drop when: the parser reads these pipes as nested ones (`AngularCode::nested`)
+- Pin: `conformance/fixtures/js-in-angular/unsplit-pipe-as-written.component.html`
+- Drop when: the parser splits these pipes from the code (`AngularCode::nested`)
 
 ```html
 <!-- input -->
@@ -967,7 +971,7 @@ Matching would need JS to read Angular's pipe (`NGPipeExpression` in Prettier's 
 <p>{{ `${(a | p)}` }}</p>
 ```
 
-A pipe in a conditional's alternate (at the root too) or in a template literal's `${}` prints as written, as the parser does not split it from the code (the other nested ones format: DIVERGENCES.md#js-in-angular-nested-pipe-as-name):
+A pipe in a conditional's alternate (at the root too) or in a template literal's `${}` prints as written, as the parser does not split it from the code:
 TS reads its `|` as a bitwise or, which Angular does not read.
 None was found in about 1400 real templates.
 Matching would need the parser to read the alternate's pipe (after the conditional's last `:`) and a template literal's `${}`, which its lexer skips.
@@ -994,7 +998,8 @@ Matching would need the parser to read the alternate's pipe (after the condition
 ```
 
 Code naming a JS reserved word prints as written: Angular reads it as a name (its keywords are only 14), and the code is formatted as TS, which does not parse it.
-Matching would need the names replaced before the TS parse, as a nested pipe is (DIVERGENCES.md#js-in-angular-nested-pipe-as-name):
+A pipe's name formats (`a | default: b`): the code holds it as a string (`JsEmbeddedIn::pipes`).
+Matching would need the names replaced before the TS parse:
 the parser would have to know JS's reserved words to find them, for code real templates rarely hold (a `delete(…)` mostly).
 
 ## js-in-angular-for-let-formatted

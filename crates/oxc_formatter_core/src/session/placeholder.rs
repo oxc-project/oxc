@@ -1,5 +1,5 @@
 //! Placeholders: a host's stand-ins for parts of its own in the code it dispatches,
-//! found in the child's IR and substituted there (css-in-js's `${}`, html-in-js's, Angular's nested pipes).
+//! found in the child's IR and substituted there (css-in-js's `${}`, html-in-js's).
 
 use std::fmt;
 

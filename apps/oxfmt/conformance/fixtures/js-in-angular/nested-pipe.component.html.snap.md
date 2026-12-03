@@ -17,6 +17,10 @@
 <p>{{ "x" | i18n: (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | someVeryLongPipeName: argumentNumberOne : argumentNumberTwo) }}</p>
 <p [x]="c ? (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | someVeryLongPipeName: argumentNumberOne : argumentNumberTwo) : d"></p>
 <p [x]="f(c ? (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | someVeryLongPipeName: argumentNumberOne : argumentNumberTwo) : d)"></p>
+<p>{{ "costPerMember" | i18n: (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb + 1 | currency: "$") }}</p>
+<p>{{ (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa + bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb + 1 | currency: "$") }}</p>
+<p>{{ x | p: (foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) | q) }}</p>
+<p>{{ f(foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) | q) }}</p>
 
 `````
 
@@ -28,8 +32,8 @@
 <p
   [x]="
     f(x, {
-      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-        | pppp,
+      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
+        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | pppp,
     })
   "
 ></p>
@@ -85,8 +89,10 @@
 ></p>
 <p
   [x]="
-    (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-      | someVeryLongPipeName: argumentNumberOne : argumentNumberTwo)[0]
+    (
+      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      | someVeryLongPipeName: argumentNumberOne : argumentNumberTwo
+    )[0]
   "
 ></p>
 <p>
@@ -115,5 +121,41 @@
     )
   "
 ></p>
+<p>
+  {{
+    "costPerMember"
+      | i18n
+        : (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb +
+            1
+            | currency: "$")
+  }}
+</p>
+<p>
+  {{
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa +
+    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb +
+    1 | currency: "$"
+  }}
+</p>
+<p>
+  {{
+    x
+      | p
+        : (foo(
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          )
+            | q)
+  }}
+</p>
+<p>
+  {{
+    f(
+      foo(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb)
+        | q
+    )
+  }}
+</p>
 
 `````
