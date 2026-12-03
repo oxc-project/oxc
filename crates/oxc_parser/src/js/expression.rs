@@ -1482,22 +1482,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         primary: Expression<'a>,
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
-        let mut lhs = if matches!(
-            self.cur_kind(),
+        let has_lhs_rest = match self.cur_kind() {
             Kind::Dot
-                | Kind::LBrack
-                | Kind::LParen
-                | Kind::QuestionDot
-                | Kind::NoSubstitutionTemplate
-                | Kind::TemplateHead
-                | Kind::Bang
-                | Kind::LAngle
-                | Kind::ShiftLeft
-        ) {
-            self.parse_lhs_expression_rest(start, primary)
-        } else {
-            primary
+            | Kind::LBrack
+            | Kind::LParen
+            | Kind::QuestionDot
+            | Kind::NoSubstitutionTemplate
+            | Kind::TemplateHead => true,
+            Kind::Bang | Kind::LAngle | Kind::ShiftLeft => self.is_ts,
+            _ => false,
         };
+        let mut lhs =
+            if has_lhs_rest { self.parse_lhs_expression_rest(start, primary) } else { primary };
         if let Some(comments) = pure_comments {
             self.apply_pure_comments_to_call(comments, &mut lhs);
         }
