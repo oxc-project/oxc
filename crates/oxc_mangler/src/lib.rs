@@ -444,6 +444,16 @@ impl<'t> Mangler<'t> {
                 "too many class elements"
             );
 
+            // Direct eval can read the private names of every enclosing class, so keep the names
+            // of a class tree that contains one. `DirectEval` propagates to ancestor scopes, so
+            // checking the outermost class covers the class itself, its nested classes, and
+            // classes nested in it, which must not shadow the kept names.
+            let outermost_class_id = classes.ancestors(class_id).last().unwrap_or(class_id);
+            if Self::class_contains_direct_eval(semantic, outermost_class_id) {
+                class_private_mappings.push(FxHashMap::default());
+                continue;
+            }
+
             let private_member_count =
                 class_elements.iter().filter(|element| element.is_private).count();
             let mut mappings =
@@ -468,6 +478,12 @@ impl<'t> Mangler<'t> {
             class_private_mappings.push(mappings);
         }
         class_private_mappings
+    }
+
+    fn class_contains_direct_eval(semantic: &Semantic<'_>, class_id: ClassId) -> bool {
+        let node_id = semantic.classes().get_node_id(class_id);
+        let AstKind::Class(class) = semantic.nodes().kind(node_id) else { return false };
+        semantic.scoping().scope_flags(class.scope_id()).contains_direct_eval()
     }
 }
 

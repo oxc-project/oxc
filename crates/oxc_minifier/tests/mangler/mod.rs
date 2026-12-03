@@ -240,6 +240,34 @@ fn private_member_mangling() {
 }
 
 #[test]
+fn private_member_mangling_direct_eval() {
+    let options = MangleOptions::default();
+    // Direct eval can read private names of every enclosing class.
+    test(
+        "class Outer { #secret = 1; read() { return eval('this.#secret'); } }",
+        "class Outer { #secret = 1; read() { return eval('this.#secret'); } }",
+        &options,
+    );
+    test(
+        "class Outer { #a; m() { return class Inner { #b; f() { return eval('this.#a'); } }; } }",
+        "class Outer { #a; m() { return class Inner { #b; f() { return eval('this.#a'); } }; } }",
+        &options,
+    );
+    // A class nested in one that keeps its names keeps them too, so it cannot shadow them.
+    test(
+        "class Outer { #e; m() { eval(''); return class { #x; f() { return this.#e; } }; } }",
+        "class Outer { #e; m() { eval(''); return class { #x; f() { return this.#e; } }; } }",
+        &options,
+    );
+    // Sibling classes and indirect eval are unaffected.
+    test(
+        "class A { #a; m() { eval(''); } } class B { #b; m() { (0, eval)('this.#b'); } }",
+        "class A { #a; m() { eval(''); } } class B { #e; m() { (0, eval)('this.#b'); } }",
+        &options,
+    );
+}
+
+#[test]
 fn private_member_mangling_debug() {
     test(
         "class C { #field = 1; get() { return this.#field; } }",
