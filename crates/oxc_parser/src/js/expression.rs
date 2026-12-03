@@ -1659,10 +1659,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs: Expression<'a>,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
+        debug_assert!(self.at(Kind::Question));
         let question_span = self.token.span();
-        if !self.eat(Kind::Question) {
-            return lhs;
-        }
+        self.advance(Kind::Question);
         self.parse_conditional_expression_after_question(
             lhs_start,
             lhs,
