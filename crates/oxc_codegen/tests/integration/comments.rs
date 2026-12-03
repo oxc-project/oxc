@@ -736,6 +736,21 @@ pub mod legal {
         assert_eq!(ret.legal_comments[0].content_span().source_text(code), " @license ");
         assert_eq!(ret.legal_comments[1].content_span().source_text(code), " @preserve ");
     }
+
+    #[test]
+    fn legal_jsdoc_comment_moved_once() {
+        let code = "/** @preserve */\nfoo;\n";
+        for legal in [LegalComment::External, LegalComment::Linked(String::from("test.js"))] {
+            let options = CodegenOptions {
+                comments: CommentOptions { legal, ..CommentOptions::default() },
+                ..CodegenOptions::default()
+            };
+            let ret = codegen_options(code, &options);
+            assert!(!ret.code.contains("@preserve"), "{}", ret.code);
+            assert_eq!(ret.legal_comments.len(), 1);
+            assert_eq!(ret.legal_comments[0].content_span().source_text(code), "* @preserve ");
+        }
+    }
 }
 
 pub mod pure {
