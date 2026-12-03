@@ -686,6 +686,7 @@ vue/no-deprecated-events-api                            |  62606
 vue/no-deprecated-vue-config-keycodes                   |  76337
 vue/no-dupe-keys                                        |  76731
 vue/no-import-compiler-macros                           |    103
+vue/no-ref-as-operand                                   |      7
 vue/no-required-prop-with-default                       |  62608
 vue/no-shared-component-data                            |  32374
 vue/no-side-effects-in-computed-properties              |  94090
