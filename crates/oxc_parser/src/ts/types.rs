@@ -640,29 +640,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn is_start_of_mapped_type(&mut self) -> bool {
-        // The opening brace is shared with type literals. Ordinary named members cannot
-        // begin a mapped type, so only speculate for the remaining forms.
-        if self.cur_kind() != Kind::Readonly && self.cur_kind().is_identifier_name() {
-            return false;
+        match self.cur_kind() {
+            Kind::Plus | Kind::Minus => self.lexer.peek_token().kind() == Kind::Readonly,
+            Kind::Readonly => self.lookahead(|parser| {
+                parser.bump_any();
+                if !parser.eat(Kind::LBrack) || !parser.cur_kind().is_binding_identifier() {
+                    return false;
+                }
+                parser.bump_any();
+                parser.at(Kind::In)
+            }),
+            Kind::LBrack => self.lookahead(|parser| {
+                parser.bump_any();
+                if !parser.cur_kind().is_binding_identifier() {
+                    return false;
+                }
+                parser.bump_any();
+                parser.at(Kind::In)
+            }),
+            _ => false,
         }
-        self.lookahead(Self::is_start_of_mapped_type_worker)
-    }
-
-    fn is_start_of_mapped_type_worker(&mut self) -> bool {
-        let kind = self.cur_kind();
-        if kind == Kind::Plus || kind == Kind::Minus {
-            self.bump_any();
-            return self.at(Kind::Readonly);
-        }
-
-        self.bump(Kind::Readonly);
-
-        if !self.eat(Kind::LBrack) && self.cur_kind().is_identifier_name() {
-            return false;
-        }
-
-        self.bump_any();
-        self.at(Kind::In)
     }
 
     fn is_start_of_parenthesized_or_function_type(&mut self) -> bool {
