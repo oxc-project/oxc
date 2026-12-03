@@ -126,11 +126,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let checkpoint = self.checkpoint();
                 self.bump_any();
 
-                // `( ...`
-                if matches!(self.cur_kind(), Kind::RParen | Kind::Dot3) {
-                    self.rewind(checkpoint);
-                    return true;
-                }
                 if self.skip_parameter_start() {
                     // ( xxx :
                     // ( xxx ,
