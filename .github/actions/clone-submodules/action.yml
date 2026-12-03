@@ -46,7 +46,7 @@ runs:
         ESTREE_CONFORMANCE: ${{ inputs.estree-conformance }}
         NODE_COMPAT_TABLE: ${{ inputs.node-compat-table }}
       run: |
-        node "${GITHUB_WORKSPACE}/.github/scripts/clone-parallel.mjs" \
+        node "${GITHUB_WORKSPACE}/.github/scripts/clone-parallel.mts" \
           "${TEST_262}" \
           "${BABEL}" \
           "${TYPESCRIPT}" \

@@ -481,7 +481,7 @@ fn closure_compiler_tests() {
     // Try the string RegExp ops.
     test("''.match('a')", true);
     test("''.match(/(a)/)", true);
-    test("''.replace('a')", true);
+    test("''.replace('a')", false); // a string search value runs no RegExp code
     test("''.search('a')", true);
     test("''.split('a')", true);
 
@@ -1289,6 +1289,16 @@ fn test_call_expressions() {
     test("Uint8Array.of()", false);
     test("Uint8ClampedArray.of()", false);
 
+    // `String.prototype` methods folded at build time, on a string literal.
+    test("'a'.replaceAll('a', 1)", false);
+    test("'a'.replace(/a/, 'b')", true); // `Symbol.replace` and `lastIndex`
+    test("'a'.replace('a', () => {})", true); // replacer function
+    test("'a'.replace({ toString() {} }, 'b')", true); // `ToString` calls user code
+    test("'a'.slice(1n)", true); // `ToNumber(1n)` throws
+    test("'a'.replace(foo, 'b')", true); // unknown argument type
+    test("`${a}`.replace('a', 'b')", true); // not a string literal receiver
+    test("'a'.at(0)", true); // not folded
+
     // may have side effects if shadowed
     test_with_global_variables("Date()", &[], true);
     test_with_global_variables("Object.create()", &[], true);
@@ -1385,6 +1395,10 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(-1)", true);
     test("String.fromCodePoint(1.5)", true);
     test("String.fromCodePoint(0x110000)", true);
+    test("String.fromCodePoint('3.14')", true);
+    test("String.fromCodePoint(+'3.14')", true);
+    test("String.fromCodePoint(undefined)", true);
+    test("String.fromCodePoint(-Infinity)", true);
     test("String.fromCodePoint(65)", false);
     test("String.fromCodePoint(0, 0x10FFFF)", false);
     test("String.fromCodePoint(0, -1)", true);

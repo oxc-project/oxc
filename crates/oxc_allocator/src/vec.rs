@@ -87,6 +87,16 @@ impl<T> BufferedVecBacking for Vec<'_, T> {
     fn extend(&mut self, iter: impl IntoIterator<Item = T>) {
         self.0.extend(iter);
     }
+
+    #[inline]
+    fn truncate(&mut self, len: usize) {
+        self.0.truncate(len);
+    }
+
+    #[inline]
+    fn pop(&mut self) -> Option<T> {
+        self.0.pop()
+    }
 }
 
 impl<'alloc, T> Vec<'alloc, T> {

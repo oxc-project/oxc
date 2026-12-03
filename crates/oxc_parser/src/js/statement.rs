@@ -37,7 +37,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         in_ts_namespace_body: bool,
     ) -> (ArenaVec<'a, Directive<'a>>, ArenaVec<'a, Statement<'a>>) {
         let mut directives = ArenaVec::new_in(self);
-        let mut statement_index = 0;
 
         let is_top_level = self.ctx.has_top_level();
         let stmt_ctx =
@@ -46,23 +45,27 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut reported_ambient_statement = false;
 
         // In unambiguous mode, top-level `await` parses as an identifier until ESM
-        // syntax commits to the Module goal.
-        let track_await_reparse = is_top_level && self.source_type.is_unambiguous();
+        // syntax commits to the Module goal. See `top_level_await.rs`.
+        let mut track_await_reparse = is_top_level && self.source_type.is_unambiguous();
 
         let mut expecting_directives = true;
-        let statements = self.collect_list(|p| {
+        let mut statements = self.collect_list(|p| {
             while !p.has_fatal_error() && (is_top_level || !p.at(Kind::RCurly)) {
                 // Commit once module syntax is detected (`export` commits eagerly in
                 // `parse_export_declaration`; `has_module_syntax()` excludes TS's
                 // script-compatible `import x = ns.foo`). Until committed, checkpoint each
-                // statement so an `await` identifier in it can be reparsed.
-                let checkpoint = if track_await_reparse && !p.ctx.has_await() {
+                // statement so the statements with an `await` identifier can be parsed again.
+                let checkpoint = if track_await_reparse {
                     if p.module_record_builder.has_module_syntax() {
+                        track_await_reparse = false;
                         p.ctx = p.ctx.and_await(true);
+                        if !p.state.statement_checkpoints.is_empty() {
+                            return None;
+                        }
                         None
                     } else {
                         p.state.encountered_await_identifier = false;
-                        Some(p.checkpoint())
+                        Some(p.statement_checkpoint())
                     }
                 } else {
                     None
@@ -96,14 +99,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     p.parse_statement_list_item(stmt_ctx)
                 };
 
-                // Don't reparse a module declaration: `export` already committed to the
-                // Module goal while parsing, so reparsing would record the export twice.
-                // e.g. `@foo export default class C { x = await + 1 }`
-                if let Some(checkpoint) = checkpoint
-                    && p.state.encountered_await_identifier
-                    && !stmt.is_module_declaration()
-                {
-                    p.state.potential_await_reparse.push((statement_index, checkpoint));
+                // Record every statement from the first with an `await` identifier on
+                let mut check_ambient_statement = is_ambient_block;
+                if let Some(mut checkpoint) = checkpoint {
+                    checkpoint.has_await_identifier = p.state.encountered_await_identifier;
+                    if checkpoint.has_await_identifier || !p.state.statement_checkpoints.is_empty()
+                    {
+                        p.state.statement_checkpoints.push(checkpoint);
+                        // Checked by `finish_top_level_statements`, as it may be parsed again
+                        check_ambient_statement = false;
+                    }
                 }
 
                 expecting_directives = false;
@@ -112,19 +117,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 if in_ts_namespace_body {
                     p.check_namespace_body_statement(&stmt);
                 }
-                if is_ambient_block
-                    && !reported_ambient_statement
-                    && !stmt.is_declaration()
-                    && !stmt.is_module_declaration()
-                {
-                    p.error(diagnostics::statement_in_ambient_context(stmt.span()));
-                    reported_ambient_statement = true;
+                if check_ambient_statement {
+                    p.check_ambient_statement(&stmt, &mut reported_ambient_statement);
                 }
-                statement_index += 1;
                 return Some(stmt);
             }
             None
         });
+
+        if is_top_level && !self.state.statement_checkpoints.is_empty() {
+            self.finish_top_level_statements(&mut statements, &mut reported_ambient_statement);
+        }
 
         (directives, statements)
     }
@@ -138,6 +141,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Statement<'a> {
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
+        let parenthesized_targets_len = self.state.parenthesized_targets.len();
 
         let mut stmt = match self.cur_kind() {
             Kind::LCurly => self.parse_block_statement(),
@@ -200,6 +204,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             _ => self.parse_expression_or_labeled_statement(),
         };
+        self.state.parenthesized_targets.truncate(parenthesized_targets_len);
 
         if let Some(comments) = no_side_effects_comments {
             self.apply_no_side_effects_comments_to_statement(comments, &mut stmt);
@@ -267,14 +272,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(super) fn parse_expression_or_labeled_statement(&mut self) -> Statement<'a> {
         let start = self.cur_start();
         let expr = self.parse_expr();
-        if let Expression::Identifier(ident) = &expr {
-            // Section 14.13 Labelled Statement
-            // Avoids lookahead for a labeled statement, which is on a hot path
-            if self.eat(Kind::Colon) {
-                let label = LabelIdentifier::new(ident.span, ident.name, self);
-                let body = self.parse_statement_list_item(StatementContext::Label);
-                return Statement::new_labeled_statement(self.end_span(start), label, body, self);
-            }
+        // Section 14.13 Labelled Statement
+        // Avoids lookahead for a labeled statement, which is on a hot path
+        // Without `preserve_parens`, the identifier from `(x)` starts after the `(`.
+        if let Expression::Identifier(ident) = &expr
+            && ident.span.start == start
+            && self.eat(Kind::Colon)
+        {
+            let label = LabelIdentifier::new(ident.span, ident.name, self);
+            let body = self.parse_statement_list_item(StatementContext::Label);
+            return Statement::new_labeled_statement(self.end_span(start), label, body, self);
         }
         self.parse_expression_statement(start, expr)
     }
@@ -456,8 +463,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 let kind = token.kind();
                 // `for (using of` is only a using declaration if followed by `=`, `;`, or `:`
-                // to distinguish from `for (using of collection)` which is a for-of loop
-                if kind == Kind::Of {
+                // to distinguish from `for (using of collection)` which is a for-of loop.
+                // An escaped `of` cannot be the delimiter, so it is parsed as the binding.
+                if kind == Kind::Of && !token.escaped() {
                     p.bump_any(); // bump `of`
                     return matches!(p.cur_kind(), Kind::Eq | Kind::Semicolon | Kind::Colon);
                 }
@@ -479,8 +487,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // `async` is allowed as `for (async of ...)` if `async` is escaped
         let is_async = self.at(Kind::Async) && !self.cur_token().escaped();
         let expr_start = self.cur_start();
+        let init_parenthesized = self.at(Kind::LParen);
 
         let init_expression = self.context_remove(Context::In, ParserImpl::parse_expr);
+
+        // Without `preserve_parens`, `([x])` parses to a bare array, which
+        // `AssignmentTarget::cover` would accept as a pattern in `for (([x]) of xs)`.
+        if init_parenthesized
+            && matches!(
+                init_expression,
+                Expression::ArrayExpression(_) | Expression::ObjectExpression(_)
+            )
+            && matches!(self.cur_kind(), Kind::In | Kind::Of)
+        {
+            return self.fatal_error(diagnostics::invalid_assignment(self.end_span(expr_start)));
+        }
 
         match self.cur_kind() {
             Kind::In => {

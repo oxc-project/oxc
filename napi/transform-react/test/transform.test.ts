@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { transform, transformSync } from "../index";
@@ -14,6 +15,70 @@ export function Component(props: Props) {
   return <button onClick={() => setCount(count + 1)}>{props.text}: {count}</button>;
 }
 `;
+
+describe("compilation outcomes", () => {
+  const mixed = readFileSync(
+    new URL("./fixtures/compilation-outcomes/input.tsx", import.meta.url),
+    "utf8",
+  );
+
+  it("reports opt-in outcomes in source order with original UTF-16 spans", () => {
+    const baseline = transformSync("mixed.tsx", mixed, {
+      reactCompiler: { compilationMode: "all" },
+    });
+    const reported = transformSync("mixed.tsx", mixed, {
+      reactCompiler: { compilationMode: "all", reportCompilationOutcomes: true },
+    });
+
+    expect(baseline.compilationOutcomes).toBeUndefined();
+    expect(reported.fatal).toBe(false);
+    expect(reported.code).toBe(baseline.code);
+    expect(reported.errors).toEqual(baseline.errors);
+    expect(reported.compilationOutcomes?.map(({ kind }) => kind)).toEqual([
+      "compiled",
+      "skipped",
+      "optedOut",
+      "bailout",
+      "compiled",
+    ]);
+    expect(reported.compilationOutcomes?.[0]).toMatchObject({
+      start: mixed.indexOf("function ZeroSlots"),
+      memoSlots: 0,
+    });
+    expect(reported.compilationOutcomes?.[1]?.reason).toContain("using");
+    expect(reported.compilationOutcomes?.[2]?.reason).toBe("use no memo");
+  });
+
+  it("reports read-only analysis and keeps unsupported-syntax reasons in lint mode", () => {
+    const result = transformSync("mixed.tsx", mixed, {
+      reactCompiler: {
+        compilationMode: "all",
+        outputMode: "lint",
+        reportCompilationOutcomes: true,
+      },
+    });
+    expect(result.compilationOutcomes?.[0]?.kind).toBe("analyzed");
+    expect(result.compilationOutcomes?.[1]?.kind).toBe("skipped");
+    expect(result.code).not.toContain("_c(");
+  });
+
+  it("reports that a fatal bailout discarded earlier compiler output", () => {
+    const result = transformSync("mixed.tsx", mixed, {
+      reactCompiler: {
+        compilationMode: "all",
+        panicThreshold: "all_errors",
+        reportCompilationOutcomes: true,
+      },
+    });
+    expect(result.fatal).toBe(true);
+    expect(result.code).toBe("");
+    expect(result.compilationOutcomes?.[0]).toMatchObject({
+      kind: "skipped",
+      reason: "File compilation aborted",
+    });
+    expect(result.compilationOutcomes?.at(-1)?.kind).toBe("bailout");
+  });
+});
 
 describe("transformSync", () => {
   it("runs React Compiler before TypeScript and JSX transforms", () => {
@@ -133,6 +198,7 @@ export function Component({ value }: { value: string }) {
     expect(result.code).toBe("");
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].message).toContain(`Invalid React Compiler \`${option}\` option`);
+    expect(result.errors[0].codeframe).toBeNull();
   });
 
   it("marks parse errors as fatal", () => {
@@ -482,6 +548,10 @@ export function Component({ value }: { value: string }) {
     expect(result.code).not.toContain(": number");
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].message).toBe("React rule suppression prevents optimization");
+    expect(result.errors[0].code).toMatchObject({
+      scope: "react-compiler",
+      name: expect.any(String),
+    });
   });
 
   it.each(["critical_errors", "all_errors"] as const)(

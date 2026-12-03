@@ -2,9 +2,9 @@ use oxc_ecmascript::side_effects::PropertyReadSideEffects;
 use oxc_span::SourceType;
 
 use crate::{
-    CompressOptions, CompressOptionsUnused, TreeShakeOptions, default_options, test, test_options,
-    test_options_source_type, test_same, test_same_options, test_same_options_source_type,
-    test_same_smallest, test_smallest,
+    CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, TreeShakeOptions,
+    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
+    test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
 #[test]
@@ -24,6 +24,16 @@ fn test_remove_unused_expression() {
     test("x", "x");
     test("void 0", "");
     test("void x", "x");
+}
+
+#[test]
+fn preserve_throwing_from_code_point_calls() {
+    test_same("String.fromCodePoint('3.14')");
+    test("String.fromCodePoint(undefined)", "String.fromCodePoint(void 0)");
+    test_same("String.fromCodePoint(65, '0x110000')");
+    test_same("String.fromCodePoint('abc')");
+    test("String.fromCodePoint('65', '-0', null)", "");
+    test("String.fromCharCode('3.14', undefined)", "");
 }
 
 #[test]
@@ -718,6 +728,43 @@ fn no_side_effects() {
     check("/* @__NO_SIDE_EFFECTS__ */ export const f = () => {}");
 }
 
+/// The `/* @__NO_SIDE_EFFECTS__ */` annotation applies to the function value
+/// declared at the annotated binding. Reassigning the binding invalidates the
+/// annotation, so calls must not be treated as pure afterwards.
+/// <https://github.com/oxc-project/oxc/issues/29972>
+#[test]
+fn no_side_effects_reassigned() {
+    // `function` declaration (function bindings are mutable, like `var`)
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {} f = () => console.log('x'); f()",
+        "/* @__NO_SIDE_EFFECTS__ */ function f(){}f=()=>console.log('x'),f()",
+    );
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {} f = () => {}; f()",
+        "/* @__NO_SIDE_EFFECTS__ */ function f(){}f=()=>{},f()",
+    );
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ function f() {} f = () => {}; new f()",
+        "/* @__NO_SIDE_EFFECTS__ */ function f(){}f=()=>{},new f()",
+    );
+    // `var` initialized with an annotated arrow function
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ var f = () => {}; f = () => console.log('x'); f()",
+        "/* @__NO_SIDE_EFFECTS__ */ var f=()=>{};f=()=>console.log('x'),f()",
+    );
+    // `let` initialized with an annotated function expression
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ let f = function() {}; f = () => console.log('x'); new f()",
+        "/* @__NO_SIDE_EFFECTS__ */ let f=function(){};f=()=>console.log('x'),new f()",
+    );
+    // Reassignment after the call: the conservative guard keeps the earlier
+    // call too, since the annotation no longer proves the binding's value.
+    test(
+        "/* @__NO_SIDE_EFFECTS__ */ var f = () => {}; f(); f = () => console.log('x')",
+        "/* @__NO_SIDE_EFFECTS__ */ var f=()=>{};f(),f=()=>console.log('x')",
+    );
+}
+
 #[test]
 fn treeshake_options_annotations_false() {
     let options = CompressOptions {
@@ -837,6 +884,65 @@ fn remove_unused_assignment_expression() {
         "function foo() { bar() } foo()",
         source_type,
         &options,
+    );
+}
+
+#[test]
+fn remove_unused_assignment_keep_names() {
+    let keep_names = CompressOptions {
+        keep_names: CompressOptionsKeepNames::all_true(),
+        ..CompressOptions::smallest()
+    };
+    let function_only = CompressOptions {
+        keep_names: CompressOptionsKeepNames::function_only(),
+        ..CompressOptions::smallest()
+    };
+
+    // The assignment names the function or class, so it stays when its value is used.
+    test_same_options("function foo() { let f; return (f = () => {}).name } foo();", &keep_names);
+    test_same_options(
+        "function foo() { let f; return (f = function () {}).name } foo();",
+        &keep_names,
+    );
+    test_same_options("function foo() { let f; return (f = class {}).name } foo();", &keep_names);
+    test_same_options("function foo() { let f; return bar(f = () => {}) } foo();", &keep_names);
+    test_same_options("function foo() { let f; return g = f = () => {} } foo();", &keep_names);
+    // The class reads its name while it is evaluated, even though the value is unused.
+    test_same_options(
+        "function foo() { let f; f = class { static { bar(this.name) } } } foo();",
+        &keep_names,
+    );
+    // The value is unused, so the assignment is still removed.
+    test_options(
+        "function foo() { let f; f = () => {}, bar() } foo();",
+        "function foo() { bar() } foo();",
+        &keep_names,
+    );
+    test_options(
+        "function foo() { let f; f = class {}, bar() } foo();",
+        "function foo() { bar() } foo();",
+        &keep_names,
+    );
+    // The binding is read, so the assignment is not removed at all.
+    test_options(
+        "function foo() { let f; f = () => {}, bar(f) } foo();",
+        "function foo() { let f = () => {}; bar(f) } foo();",
+        &keep_names,
+    );
+    // Only the kinds that `keepNames` asks for.
+    test_same_options(
+        "function foo() { let f; return (f = () => {}).name } foo();",
+        &function_only,
+    );
+    test_options(
+        "function foo() { let f; return (f = class {}).name } foo();",
+        "function foo() { return (class {}).name } foo();",
+        &function_only,
+    );
+    // Names are not guaranteed without `keepNames`.
+    test_smallest(
+        "function foo() { let f; return (f = () => {}).name } foo();",
+        "function foo() { return (() => {}).name } foo();",
     );
 }
 

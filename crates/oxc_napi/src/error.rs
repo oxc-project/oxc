@@ -1,8 +1,6 @@
-use std::sync::Arc;
-
 use napi_derive::napi;
 
-use oxc_diagnostics::{LabeledSpan, NamedSource, OxcDiagnostic};
+use oxc_diagnostics::{LabeledSpan, NamedSource, OxcDiagnostic, SourceCode};
 
 #[napi(object, use_nullable = true)]
 pub struct OxcError {
@@ -11,6 +9,7 @@ pub struct OxcError {
     pub labels: Vec<ErrorLabel>,
     pub help_message: Option<String>,
     pub codeframe: Option<String>,
+    pub code: Option<OxcErrorCode>,
 }
 
 impl OxcError {
@@ -21,6 +20,7 @@ impl OxcError {
             labels: vec![],
             help_message: None,
             codeframe: None,
+            code: None,
         }
     }
 
@@ -33,16 +33,16 @@ impl OxcError {
         if diagnostics.is_empty() {
             return vec![];
         }
-        let source = Arc::new(NamedSource::new(filename, source_text.to_string()));
+        let source = NamedSource::new(filename, source_text);
         diagnostics.into_iter().map(|e| Self::from_diagnostic(&source, e)).collect()
     }
 
-    pub fn from_diagnostic(
-        named_source: &Arc<NamedSource<String>>,
+    pub fn from_diagnostic<S: SourceCode + ?Sized>(
+        named_source: &S,
         diagnostic: OxcDiagnostic,
     ) -> Self {
         let mut error = Self::from(&diagnostic);
-        error.codeframe = Some(diagnostic.render_with_source_code(Arc::clone(named_source)));
+        error.codeframe = Some(diagnostic.render_with_source_code(named_source));
         error
     }
 }
@@ -56,8 +56,18 @@ impl From<&OxcDiagnostic> for OxcError {
             labels,
             help_message: diagnostic.help.as_ref().map(ToString::to_string),
             codeframe: None,
+            code: diagnostic.code.is_some().then(|| OxcErrorCode {
+                scope: diagnostic.code.scope.as_deref().map(str::to_owned),
+                name: diagnostic.code.number.as_deref().map(str::to_owned),
+            }),
         }
     }
+}
+
+#[napi(object, use_nullable = true)]
+pub struct OxcErrorCode {
+    pub scope: Option<String>,
+    pub name: Option<String>,
 }
 
 #[napi(object, use_nullable = true)]

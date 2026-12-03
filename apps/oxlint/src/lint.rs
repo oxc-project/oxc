@@ -37,7 +37,7 @@ pub struct CliRunner {
     options: LintCommand,
     cwd: PathBuf,
     external_linter: Option<ExternalLinter>,
-    /// Callback for loading JavaScript/TypeScript config files (experimental).
+    /// Callback for loading JavaScript/TypeScript config files.
     /// This is only available when running via Node.js with NAPI.
     #[cfg(feature = "napi")]
     js_config_loader: Option<JsConfigLoaderCb>,
@@ -311,7 +311,7 @@ impl CliRunner {
                                 }
                                 ConfigLoadError::JsConfigFileFoundButJsRuntimeNotAvailable => {
                                     "Error: JavaScript/TypeScript config files found but JS runtime not available.\n\
-                                     This is an experimental feature that requires running oxlint via Node.js.\n\
+                                     JavaScript/TypeScript config files require running Oxlint via Node.js.\n\
                                      Please use JSON config files (.oxlintrc.json or .oxlintrc.jsonc) instead, or run oxlint via the npm package.\n".to_string()
                                 }
                                 ConfigLoadError::Diagnostic(error) => {
@@ -2021,6 +2021,17 @@ mod test {
         Tester::new()
             .with_cwd("fixtures/cli/import_plugin_multi_group".into())
             .test_and_snapshot(args);
+    }
+
+    #[test]
+    fn test_no_cycle_script_sections() {
+        // Each `<script>` of `card.svelte` is its own module record, and imports of the file resolve
+        // to its last section. The module script is in a cycle through `registry.ts` only because
+        // the walks match the file by path. `registry.ts` itself is not reported: its import lands
+        // on the instance script, which never leads back to it.
+        Tester::new()
+            .with_cwd("fixtures/cli/no_cycle_script_sections".into())
+            .test_and_snapshot(&[]);
     }
 
     #[test]

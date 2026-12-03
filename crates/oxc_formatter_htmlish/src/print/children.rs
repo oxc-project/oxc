@@ -138,7 +138,7 @@ pub fn write_children<'a>(
                 write_between(between(t, prev, child), force_next_empty_line(t, prev), f);
             }
             // Its own group, or the parent's breaks put `{{ }}`'s expression on its own line
-            // (`apps/oxfmt/DIVERGENCES.md#js-in-vue-interpolation-in-broken-parent`)
+            // (`apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent`)
             if t.is_interpolation(child) {
                 write!(f, group(&format_with(|f| write_child(t, child, f))));
             } else {
@@ -192,27 +192,28 @@ pub fn write_children<'a>(
             write_between(prev_between, prev_blank, f);
         }
         let group_id = f.state().group_id("htmlChild");
-        write!(
-            f,
-            group(&format_with(|f| {
-                match leading {
-                    Some(Leading::Between(between)) => write!(f, between),
-                    Some(Leading::IfPrevFlat(prev_id)) => write!(
-                        f,
-                        if_group_fits_on_line(&soft_line_break()).with_group_id(Some(prev_id))
-                    ),
-                    None => {}
-                }
-                write!(
-                    f,
-                    group(&format_with(|f| {
-                        write_child(t, child, f);
-                        write!(f, trailing);
-                    }))
-                    .with_group_id(Some(group_id))
-                );
-            }))
-        );
+        let content = format_with(|f| {
+            write_child(t, child, f);
+            write!(f, trailing);
+        });
+        let child_group = group(&content).with_group_id(Some(group_id));
+        match leading {
+            // Nothing leads: an outer group would only wrap the child's
+            None => write!(f, child_group),
+            Some(leading) => write!(
+                f,
+                group(&format_with(|f| {
+                    match leading {
+                        Leading::Between(between) => write!(f, between),
+                        Leading::IfPrevFlat(prev_id) => write!(
+                            f,
+                            if_group_fits_on_line(&soft_line_break()).with_group_id(Some(prev_id))
+                        ),
+                    }
+                    write!(f, child_group);
+                }))
+            ),
+        }
         prev_group_id = Some(group_id);
         if next_breaks && node.next.is_some_and(|next| t[next].text_like) {
             write_between(next_between, next_blank, f);
@@ -237,8 +238,11 @@ enum Leading {
     IfPrevFlat(GroupId),
 }
 
+/// A blank line before the next sibling, from where the node's content ends (`<p>⏎  a⏎<div>` has none).
 fn force_next_empty_line(t: &Tree<'_>, id: NodeId) -> bool {
-    t[id].next.is_some_and(|next| t.line_breaks(t.source_end(id), t[next].span.start) >= 2)
+    t[id]
+        .next
+        .is_some_and(|next| t.line_breaks(super::end_with_content(t, id), t[next].span.start) >= 2)
 }
 
 fn prefer_hard_line_as_leading(t: &Tree<'_>, id: NodeId) -> bool {

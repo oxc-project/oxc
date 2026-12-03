@@ -505,6 +505,15 @@ fn compute_minimal_text_edit<'a>(
         suffix_byte += 1;
     }
 
+    // The suffix is compared byte by byte, so it can stop inside a multi-byte char
+    // whose trailing bytes match the char on the other side (e.g. `é` C3 A9 vs `©` C2 A9).
+    // Shrink it until both cut points are char boundaries.
+    while !source_text.is_char_boundary(src_len - suffix_byte)
+        || !formatted_text.is_char_boundary(fmt_len - suffix_byte)
+    {
+        suffix_byte -= 1;
+    }
+
     let start = prefix_byte as u32;
     let end = (src_len - suffix_byte) as u32;
     let replacement_start = prefix_byte;
@@ -604,6 +613,33 @@ mod tests {
         let (start, end, replacement) = compute_minimal_text_edit(src, formatted);
         // Replace 😀 with 😃
         assert_eq!((start, end, replacement), (1, 5, "😃"));
+    }
+
+    #[test]
+    fn test_unicode_shared_trailing_bytes() {
+        // 😀 (F0 9F 98 80) and 🙀 (F0 9F 99 80) share their last byte
+        let src = "a😀b";
+        let formatted = "a🙀b";
+        let (start, end, replacement) = compute_minimal_text_edit(src, formatted);
+        assert_eq!((start, end, replacement), (1, 5, "🙀"));
+
+        // é (C3 A9) and © (C2 A9) share their last byte
+        let (start, end, replacement) = compute_minimal_text_edit("é", "©");
+        assert_eq!((start, end, replacement), (0, 2, "©"));
+    }
+
+    #[test]
+    fn test_unicode_reordered_keys() {
+        // `sortPackageJson` (on by default) moves `name` before `description`
+        let src = "{\n  \"description\": \"café\",\n  \"name\": \"acme©\"\n}\n";
+        let formatted = "{\n  \"name\": \"acme©\",\n  \"description\": \"café\"\n}\n";
+        let (start, end, replacement) = compute_minimal_text_edit(src, formatted);
+
+        let mut applied = src.to_string();
+        applied.replace_range(start as usize..end as usize, replacement);
+        assert_eq!(applied, formatted);
+        offset_to_position(src, start);
+        offset_to_position(src, end);
     }
 
     #[test]
