@@ -1,4 +1,4 @@
-//! [`ValidSource`] - source text which has been validated, and so can be parsed.
+//! [`ValidSource`] - a [`Source`] which has been validated, and so can be parsed.
 
 use std::{ptr::NonNull, slice, str};
 
@@ -12,24 +12,16 @@ use crate::{
 
 use super::Source;
 
-/// Source text which has been validated, and so can be parsed.
+/// A [`Source`] which has been validated, and so can be parsed.
 ///
 /// Its source text is:
 ///
 /// - Valid UTF-8.
+/// - Followed by [`Source::PADDING`] zero bytes.
 /// - No longer than [`MAX_LEN`].
 ///
-/// There are 2 ways to create a `ValidSource`, both of which perform the validation:
-///
-/// - [`ValidSource::new`] creates one from a [`Source`].
-///   Its source text is followed by [`Source::PADDING`] zero bytes.
-/// - [`ValidSource::from_str`] creates one from a `&str`, without copying it.
-///   Its source text is *not* followed by padding.
-///
-/// So the parser and lexer must not rely on the padding. They must not read past the end
-/// of the source text.
-///
-/// `ParserImpl::new` takes a `ValidSource`, so a `ParserImpl` cannot be created for source text
+/// The only way to create a `ValidSource` is [`ValidSource::new`], which performs the validation.
+/// `ParserImpl::new` takes a `ValidSource`, so a `ParserImpl` cannot be created for a source
 /// which has not been validated.
 ///
 /// The length limit is required for soundness. If source text was longer than `MAX_LEN`,
@@ -38,15 +30,13 @@ use super::Source;
 //
 // # Invariants
 //
-// 1. `ptr` points to a region of memory `len` bytes long.
+// 1. `ptr` points to a region of memory `len + Source::PADDING` bytes long.
 // 2. `ptr` is valid for reading all of that region, for the whole of `'a`.
 // 3. The first `len` bytes of the region are valid UTF-8.
 // 4. Nothing writes to those `len` bytes during `'a`.
-// 5. If this `ValidSource` was created from a `Source`:
-//    The `Source::PADDING` bytes after them are zero. Nothing writes to them while
+// 5. The `Source::PADDING` bytes after them are zero. Nothing writes to them while
 //    this `ValidSource`, or anything created from it which can read the padding
 //    (a `Lexer`, and its `SourcePosition`s), exists.
-//    A `ValidSource` created from a `&str` has no padding.
 // 6. `len <= MAX_LEN`.
 //
 // (5) is weaker than (4) because the padding of a section of a `Source` is only borrowed
@@ -58,8 +48,7 @@ pub struct ValidSource<'a> {
     len: usize,
     /// Source type to parse source as.
     source_type: SourceType,
-    /// Allocator to allocate the AST in.
-    /// If this `ValidSource` was created from a `Source`, source text is stored in it too.
+    /// Allocator which source text is stored in.
     allocator: &'a Allocator,
 }
 
@@ -90,29 +79,6 @@ impl<'a> ValidSource<'a> {
         Ok(Self { ptr, len, source_type, allocator })
     }
 
-    /// Create a [`ValidSource`] from a `&str`, without copying it.
-    ///
-    /// The source text is not followed by padding.
-    ///
-    /// # Errors
-    ///
-    /// Returns the [`ParserDiagnostic`] to report, if source text is longer than [`MAX_LEN`].
-    #[inline]
-    pub fn from_str(
-        source_text: &'a str,
-        source_type: SourceType,
-        allocator: &'a Allocator,
-    ) -> Result<Self, ParserDiagnostic<'a>> {
-        if source_text.len() > MAX_LEN {
-            return Err(diagnostics::overlong_source());
-        }
-
-        // `source_text` is a `&'a str`, so its bytes are valid UTF-8, are valid for reads for `'a`,
-        // and nothing writes to them during `'a`
-        let ptr = NonNull::from(source_text).cast::<u8>();
-        Ok(Self { ptr, len: source_text.len(), source_type, allocator })
-    }
-
     /// Get source text.
     #[inline]
     pub fn source_text(&self) -> &'a str {
@@ -126,8 +92,8 @@ impl<'a> ValidSource<'a> {
     /// Get pointer to start of source text.
     ///
     /// The pointer is valid for reading the source text for the whole of `'a`.
-    /// It is not valid for reading past the end of the source text.
-    /// A `ValidSource` created from a `&str` has no padding.
+    /// It's valid for reading the [`Source::PADDING`] bytes which follow the source text
+    /// only until the parse this `ValidSource` was created for ends.
     #[inline]
     pub fn as_ptr(&self) -> *const u8 {
         self.ptr.as_ptr().cast_const()
@@ -145,7 +111,7 @@ impl<'a> ValidSource<'a> {
         self.source_type
     }
 
-    /// Get [`Allocator`] to allocate the AST in.
+    /// Get [`Allocator`] which source text is stored in.
     #[inline]
     pub fn allocator(&self) -> &'a Allocator {
         self.allocator
