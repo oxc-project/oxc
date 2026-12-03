@@ -626,8 +626,6 @@ impl<C: Config> ParserImpl<'_, C> {
         self.eat_if_next(|next| {
             let next_kind = next.kind();
             match cur_kind {
-                Kind::Const => next_kind == Kind::Enum,
-                Kind::Static => Self::can_follow_modifier(next_kind),
                 Kind::Get | Kind::Set => Self::can_follow_get_or_set_keyword(next_kind),
                 // Other modifiers cannot cross a line.
                 _ => !next.is_on_new_line() && Self::can_follow_modifier(next_kind),
