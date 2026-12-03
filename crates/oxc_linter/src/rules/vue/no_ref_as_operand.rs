@@ -1,19 +1,22 @@
+use std::rc::Rc;
+
 use oxc_ast::{
     AstKind,
-    ast::{AssignmentOperator, BindingPattern, CallExpression, Expression},
+    ast::{
+        Argument, AssignmentOperator, AssignmentTarget, AssignmentTargetMaybeDefault,
+        AssignmentTargetProperty, BindingPattern, CallExpression, Expression, FormalParameters,
+        IdentifierReference, ImportDeclarationSpecifier, MemberExpression, NewExpression,
+        ObjectAssignmentTarget, ObjectExpression, ObjectPattern, ObjectPropertyKind, PropertyKey,
+        Statement, VariableDeclarationKind,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::SymbolId;
+use oxc_semantic::{NodeId, Reference, SymbolId};
 use oxc_span::{GetSpan, Span};
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::{
-    AstNode,
-    ast_util::get_symbol_id_of_variable,
-    context::{ContextHost, LintContext},
-    module_record::ImportImportName,
-    rule::Rule,
-};
+use crate::{AstNode, context::LintContext, frameworks::FrameworkOptions, rule::Rule};
 
 fn require_dot_value(span: Span, method: &str) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!(
@@ -66,410 +69,1358 @@ declare_oxc_lint!(
     short_description = "Disallow use of a value wrapped by `ref()` (Composition API) as an operand.",
 );
 
-// Mirrors upstream `iterateDefineRefs` in `lib/utils/ref-object-references.js`.
-// `triggerRef` is a side-effectful function whose return value is NOT a ref, so it is excluded.
-const REF_FACTORIES: &[&str] = &["ref", "shallowRef", "customRef", "toRef", "toRefs", "computed"];
+const REF_FACTORIES: [&str; 7] =
+    ["ref", "computed", "toRef", "customRef", "shallowRef", "useTemplateRef", "toRefs"];
+
+const COMPOSITION_API_MODULES: [&str; 4] =
+    ["vue", "@vue/composition-api", "@nuxtjs/composition-api", "#imports"];
+
+const GLOBAL_OBJECT_NAMES: [&str; 4] = ["global", "globalThis", "self", "window"];
 
 impl Rule for NoRefAsOperand {
-    fn should_run(&self, ctx: &ContextHost) -> bool {
-        ctx.file_extension().is_some_and(|ext| ext == "vue")
-    }
-
-    fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        let AstKind::IdentifierReference(ident) = node.kind() else { return };
-        let Some(symbol_id) = get_symbol_id_of_variable(ident, ctx) else { return };
-        let Some(method) = ref_factory_method_for_ident(symbol_id, ctx, ident.span) else { return };
-
-        let parent = ctx.nodes().parent_node(node.id());
-        if !is_operand_position(parent, node, ctx) && !is_emit_call_argument(parent, node, ctx) {
+    fn run_once(&self, ctx: &LintContext) {
+        let define_calls = ReferenceTracker::collect(ctx);
+        if define_calls.is_empty()
+            && !ctx.scoping().root_unresolved_references().contains_key("defineModel")
+        {
             return;
         }
 
-        ctx.diagnostic_with_fix(require_dot_value(ident.span, method), |fixer| {
-            fixer.insert_text_after(&ident.span, ".value")
-        });
-    }
-}
-
-/// Returns the factory method name (e.g. "ref") if the declaration of the given identifier
-/// reference resolves to a `ref()`-like value.
-///
-/// Handles:
-/// - `const x = ref(0)` (direct factory call init)
-/// - `const [model, mod] = defineModel()` (first element of the macro tuple is the ref)
-/// - `const y = x` where `x` is itself a ref (defineChain propagation, recursive)
-fn ref_factory_method_for_ident(
-    symbol_id: SymbolId,
-    ctx: &LintContext<'_>,
-    query_span: Span,
-) -> Option<&'static str> {
-    // The top-level entry mirrors upstream `isRefInit`: only the variable's own `init`
-    // (or its chain through other ref identifiers) decides whether the reference is
-    // reportable. Later assignments (e.g. `let foo = undefined; foo = ref(5); foo++`)
-    // do NOT make the reference reportable on their own.
-    ref_factory_method_for_ident_with_seen(symbol_id, ctx, query_span, false, &mut Vec::new())
-}
-
-fn ref_factory_method_for_ident_with_seen(
-    symbol_id: SymbolId,
-    ctx: &LintContext<'_>,
-    query_span: Span,
-    via_chain: bool,
-    seen: &mut Vec<SymbolId>,
-) -> Option<&'static str> {
-    if seen.contains(&symbol_id) {
-        return None;
-    }
-    seen.push(symbol_id);
-
-    let scoping = ctx.scoping();
-    let decl_node = ctx.nodes().get_node(scoping.symbol_declaration(symbol_id));
-    let AstKind::VariableDeclarator(decl) = decl_node.kind() else { return None };
-
-    let id_pattern_kind = match &decl.id {
-        BindingPattern::BindingIdentifier(_) => IdPattern::Ident,
-        BindingPattern::ArrayPattern(arr) => {
-            let first_is_target =
-                arr.elements.first().and_then(|el| el.as_ref()).is_some_and(|e| {
-                    e.get_binding_identifier().is_some_and(|id| id.symbol_id() == symbol_id)
-                });
-            if first_is_target { IdPattern::ArrayFirst } else { return None }
+        let mut extractor = RefObjectExtractor::new(ctx, &define_calls);
+        for &(call_id, method) in &define_calls {
+            extractor.process_define_ref(call_id, method);
         }
-        BindingPattern::ObjectPattern(obj) => {
-            // `const { foo } = toRefs(state)` — each destructured key binds a ref. We must
-            // confirm `symbol_id` is one of the bound names (any property is fine).
-            let is_member = obj.properties.iter().any(|prop| {
-                prop.value.get_binding_identifier().is_some_and(|id| id.symbol_id() == symbol_id)
+        for call_id in define_model_calls(ctx) {
+            extractor.process_define_model(call_id);
+        }
+
+        let mut reports: Vec<(Span, &'static str)> = extractor
+            .references
+            .iter()
+            .filter(|(_, data)| is_ref_init(data, ctx))
+            .filter_map(|(&node_id, data)| {
+                let AstKind::IdentifierReference(ident) = ctx.nodes().kind(node_id) else {
+                    return None;
+                };
+                is_reported_position(ident, node_id, data, ctx).then_some((ident.span, data.method))
+            })
+            .collect();
+        reports.sort_unstable_by_key(|(span, _)| span.start);
+
+        for (span, method) in reports {
+            ctx.diagnostic_with_fix(require_dot_value(span, method), |fixer| {
+                fixer.insert_text_after(&span, ".value")
             });
-            if is_member { IdPattern::ObjectProperty } else { return None }
         }
-        BindingPattern::AssignmentPattern(_) => return None,
-    };
+    }
+}
 
-    // Direct factory call init.
-    if let Some(init) = decl.init.as_ref() {
-        let inner = init.get_inner_expression();
-        if let Some(method) = factory_method_from_expr(inner, ctx) {
-            if matches!(id_pattern_kind, IdPattern::ObjectProperty) {
-                // ObjectPattern only makes sense for `toRefs(...)`; the destructured value of
-                // any other factory call (e.g. `const { value } = ref(0)`) is a raw value, not a ref.
-                return if method == "toRefs" { Some("toRefs") } else { None };
+/// Port of `ReferenceTracker` from `@eslint-community/eslint-utils`, specialised to the
+/// trace map upstream `iterateDefineRefs` passes: it yields every call of a ref factory,
+/// following namespace imports, aliases and destructuring of the factory itself.
+struct ReferenceTracker<'a, 'c> {
+    ctx: &'c LintContext<'a>,
+    variable_stack: Vec<SymbolId>,
+    found: Vec<(NodeId, &'static str)>,
+}
+
+#[derive(Clone, Copy)]
+enum TraceLevel {
+    /// A module namespace or a global object: property names are factory names.
+    Module,
+    /// The factory function itself: calling it defines a ref.
+    Factory(&'static str),
+}
+
+impl<'a, 'c> ReferenceTracker<'a, 'c> {
+    fn collect(ctx: &'c LintContext<'a>) -> Vec<(NodeId, &'static str)> {
+        let mut tracker = Self { ctx, variable_stack: vec![], found: vec![] };
+
+        for statement in &ctx.nodes().program().body {
+            let Statement::ImportDeclaration(decl) = statement else { continue };
+            if !COMPOSITION_API_MODULES.contains(&decl.source.value.as_str()) {
+                continue;
             }
-            return Some(method);
-        }
-
-        // defineChain via init: `const y = x` where x is itself a ref. Only valid for plain
-        // identifier patterns. Skip the `undefined` literal — `let foo = undefined` is NOT
-        // a chain step (upstream `isRefInit` excludes it).
-        if matches!(id_pattern_kind, IdPattern::Ident)
-            && let Expression::Identifier(ref_ident) = inner
-            && ref_ident.name != "undefined"
-            && let Some(src_symbol) = get_symbol_id_of_variable(ref_ident, ctx)
-            && let Some(method) =
-                ref_factory_method_for_ident_with_seen(src_symbol, ctx, query_span, true, seen)
-        {
-            return Some(method);
-        }
-    }
-
-    if !matches!(id_pattern_kind, IdPattern::Ident) {
-        return None;
-    }
-
-    // Later-assignment chain step. Upstream's `isRefInit` requires the variable's own
-    // `init` to be in `defineChain` — so a variable like `let foo = undefined` is NEVER
-    // reportable from its own usages, but it CAN propagate the ref to a downstream chain
-    // step (e.g. `let bar = foo` where `bar = 4` should be reported).
-    if !via_chain {
-        return None;
-    }
-
-    for reference in scoping.get_resolved_references(symbol_id) {
-        let ref_node = ctx.nodes().get_node(reference.node_id());
-        let ref_span = ref_node.span();
-        if ref_span.end > query_span.start {
-            continue;
-        }
-        let parent = ctx.nodes().parent_node(ref_node.id());
-        let AstKind::AssignmentExpression(a) = parent.kind() else { continue };
-        if !matches!(a.operator, AssignmentOperator::Assign) {
-            continue;
-        }
-        if a.left.span() != ref_span {
-            continue;
-        }
-        let right_inner = a.right.get_inner_expression();
-        if let Some(method) = factory_method_from_expr(right_inner, ctx) {
-            return Some(method);
-        }
-        if let Expression::Identifier(src_ident) = right_inner
-            && let Some(src_symbol) = get_symbol_id_of_variable(src_ident, ctx)
-            && let Some(method) =
-                ref_factory_method_for_ident_with_seen(src_symbol, ctx, ref_span, true, seen)
-        {
-            return Some(method);
-        }
-    }
-    None
-}
-
-enum IdPattern {
-    /// `const x = ref(0)` — plain identifier on the left.
-    Ident,
-    /// `const [model, mod] = defineModel()` — the symbol is the first element of an array pattern.
-    ArrayFirst,
-    /// `const { foo, bar } = toRefs(state)` — the symbol is one of the destructured keys.
-    ObjectProperty,
-}
-
-fn factory_method_from_expr<'a>(
-    expr: &Expression<'a>,
-    ctx: &LintContext<'a>,
-) -> Option<&'static str> {
-    let Expression::CallExpression(call) = expr else { return None };
-    if let Some(method) = is_vue_ref_factory_call(call, ctx) {
-        return Some(method);
-    }
-    // `defineModel()` is a `<script setup>` compiler macro. Upstream `iterateDefineModels`
-    // only treats the auto-import / globalScope.through identifier as the macro: a local
-    // `function defineModel() {}` shadows it and is NOT a factory.
-    if let Expression::Identifier(ident) = call.callee.get_inner_expression()
-        && ident.name == "defineModel"
-        && get_symbol_id_of_variable(ident, ctx).is_none()
-    {
-        return Some("defineModel");
-    }
-    None
-}
-
-fn is_vue_ref_factory_call(
-    call: &CallExpression<'_>,
-    ctx: &LintContext<'_>,
-) -> Option<&'static str> {
-    let Expression::Identifier(ident) = call.callee.get_inner_expression() else { return None };
-    let factory_name = REF_FACTORIES.iter().copied().find(|&f| f == ident.name)?;
-    let scoping = ctx.scoping();
-    let resolved = get_symbol_id_of_variable(ident, ctx);
-    match resolved {
-        // Unresolved (global) — upstream `globalScope.through` matches by name only.
-        None => Some(factory_name),
-        // Resolved — accept only if the binding originates from a Vue-ish import.
-        Some(symbol_id) => ctx.module_record().import_entries.iter().find_map(|entry| {
-            if !matches!(entry.module_request.name(), "vue" | "@vue/composition-api" | "#imports") {
-                return None;
+            let Some(specifiers) = &decl.specifiers else { continue };
+            for specifier in specifiers {
+                match specifier {
+                    ImportDeclarationSpecifier::ImportSpecifier(spec) => {
+                        if let Some(name) = factory_name(&spec.imported.name()) {
+                            tracker.iterate_variable_references(
+                                spec.local.symbol_id(),
+                                TraceLevel::Factory(name),
+                            );
+                        }
+                    }
+                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(spec) => {
+                        tracker.iterate_variable_references(
+                            spec.local.symbol_id(),
+                            TraceLevel::Module,
+                        );
+                    }
+                    ImportDeclarationSpecifier::ImportDefaultSpecifier(_) => {}
+                }
             }
-            let ImportImportName::Name(name_span) = &entry.import_name else { return None };
-            (name_span.name() == factory_name
-                && scoping.get_root_binding(entry.local_name.name().into()) == Some(symbol_id))
-            .then_some(factory_name)
-        }),
-    }
-}
+        }
 
-fn is_operand_position(parent: &AstNode<'_>, node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    let ident_span = node.span();
-    match parent.kind() {
-        AstKind::IfStatement(s) => s.test.span() == ident_span,
-        AstKind::SwitchStatement(s) => s.discriminant.span() == ident_span,
-        AstKind::UnaryExpression(_)
-        | AstKind::UpdateExpression(_)
-        | AstKind::BinaryExpression(_) => true,
-        AstKind::AssignmentExpression(a) => {
-            // For plain `=`, only the left side is an operand: writing through the wrapper
-            // (`model = 4` → `model.value = 4`). The right side hands the ref object on
-            // (`foo = count`), which is what the user intended.
-            // For compound assignments (`+=`, `-=`, ...), both sides ARE operands.
-            if matches!(a.operator, AssignmentOperator::Assign) {
-                a.left.span() == ident_span
+        // Like upstream, an unimported factory is only tracked when it is a configured global.
+        for name in REF_FACTORIES {
+            if ctx.is_global_defined(name) {
+                tracker.iterate_global_references(name, TraceLevel::Factory(name));
+            }
+        }
+        for name in GLOBAL_OBJECT_NAMES {
+            if ctx.is_global_defined(name) {
+                tracker.iterate_global_references(name, TraceLevel::Module);
+            }
+        }
+
+        tracker.found
+    }
+
+    fn iterate_global_references(&mut self, name: &str, level: TraceLevel) {
+        let scoping = self.ctx.scoping();
+        let Some(reference_ids) = scoping.root_unresolved_references().get(name) else {
+            return;
+        };
+        // Upstream skips globals that are written to (`isModifiedGlobal`).
+        if reference_ids.iter().any(|&id| scoping.get_reference(id).is_write()) {
+            return;
+        }
+        for &reference_id in reference_ids {
+            let reference = scoping.get_reference(reference_id);
+            if reference.is_read() {
+                self.iterate_property_references(reference.node_id(), level);
+            }
+        }
+    }
+
+    fn iterate_variable_references(&mut self, symbol_id: SymbolId, level: TraceLevel) {
+        if self.variable_stack.contains(&symbol_id) {
+            return;
+        }
+        self.variable_stack.push(symbol_id);
+        let ctx = self.ctx;
+        for node_id in ctx
+            .scoping()
+            .get_resolved_references(symbol_id)
+            .filter(|reference| reference.is_read())
+            .map(Reference::node_id)
+        {
+            self.iterate_property_references(node_id, level);
+        }
+        self.variable_stack.pop();
+    }
+
+    fn iterate_property_references(&mut self, node_id: NodeId, level: TraceLevel) {
+        let nodes = self.ctx.nodes();
+        let mut current = node_id;
+        let parent = loop {
+            let parent = nodes.parent_node(current);
+            if is_pass_through(parent, nodes.get_node(current).span()) {
+                current = parent.id();
             } else {
-                true
+                break parent;
             }
-        }
-        AstKind::LogicalExpression(l) => {
-            // Report only when on the left (`refValue || other`) — and only for `const` refs
-            // because `let`/`var` could be reassigned. Mutability is judged from the declaring
-            // `VariableDeclaration` kind via the symbol.
-            if l.left.span() != ident_span {
-                return false;
+        };
+        let span = nodes.get_node(current).span();
+
+        match parent.kind() {
+            AstKind::StaticMemberExpression(member) if member.object.span() == span => {
+                if matches!(level, TraceLevel::Module)
+                    && let Some(name) = factory_name(&member.property.name)
+                {
+                    self.iterate_property_references(parent.id(), TraceLevel::Factory(name));
+                }
             }
-            is_declared_const(node, ctx)
-        }
-        AstKind::ConditionalExpression(c) => c.test.span() == ident_span,
-        AstKind::TemplateLiteral(_) => {
-            // Skip tagged template literals: the tag's first arg is the raw quasi array,
-            // not the interpolated value.
-            !matches!(
-                ctx.nodes().parent_node(parent.id()).kind(),
-                AstKind::TaggedTemplateExpression(_)
-            )
-        }
-        AstKind::StaticMemberExpression(m) => {
-            // `refValue.x` is a mistake, but `refValue.value` / `refValue.effect`
-            // (WritableComputedRef) are how the ref is meant to be accessed.
-            m.object.span() == ident_span && !matches!(m.property.name.as_str(), "value" | "effect")
-        }
-        AstKind::ComputedMemberExpression(m) => {
-            // Upstream resolves the key via `getStaticPropertyName`. Only string-literal
-            // keys are recognised; dynamic keys (e.g. `foo[bar] = 123`) can't be resolved
-            // statically and are NOT reported.
-            if m.object.span() != ident_span {
-                return false;
+            AstKind::ComputedMemberExpression(member) if member.object.span() == span => {
+                if matches!(level, TraceLevel::Module)
+                    && let Some(key) = constant_property_name(&member.expression)
+                    && let Some(name) = factory_name(&key)
+                {
+                    self.iterate_property_references(parent.id(), TraceLevel::Factory(name));
+                }
             }
-            let Expression::StringLiteral(lit) = &m.expression else {
-                return false;
-            };
-            !matches!(lit.value.as_str(), "value" | "effect")
+            AstKind::CallExpression(call) if call.callee.span() == span => {
+                if let TraceLevel::Factory(name) = level {
+                    self.found.push((parent.id(), name));
+                }
+            }
+            AstKind::AssignmentExpression(assign) if assign.right.span() == span => {
+                self.iterate_target_references(&assign.left, level);
+                self.iterate_property_references(parent.id(), level);
+            }
+            AstKind::AssignmentPattern(pattern) if pattern.right.span() == span => {
+                self.iterate_binding_references(&pattern.left, level);
+            }
+            AstKind::FormalParameter(param)
+                if param.initializer.as_ref().is_some_and(|init| init.span() == span) =>
+            {
+                self.iterate_binding_references(&param.pattern, level);
+            }
+            AstKind::AssignmentTargetWithDefault(target) if target.init.span() == span => {
+                self.iterate_target_references(&target.binding, level);
+            }
+            AstKind::AssignmentTargetPropertyIdentifier(prop)
+                if prop.init.as_ref().is_some_and(|init| init.span() == span) =>
+            {
+                self.iterate_identifier_target(&prop.binding, level);
+            }
+            AstKind::VariableDeclarator(decl)
+                if decl.init.as_ref().is_some_and(|init| init.span() == span) =>
+            {
+                self.iterate_binding_references(&decl.id, level);
+            }
+            _ => {}
+        }
+    }
+
+    fn iterate_binding_references(&mut self, pattern: &BindingPattern<'a>, level: TraceLevel) {
+        match pattern {
+            BindingPattern::BindingIdentifier(ident) => {
+                self.iterate_variable_references(ident.symbol_id(), level);
+            }
+            BindingPattern::ObjectPattern(object) => {
+                let TraceLevel::Module = level else { return };
+                for prop in &object.properties {
+                    if let Some(key) = prop.key.static_name()
+                        && let Some(name) = factory_name(&key)
+                    {
+                        self.iterate_binding_references(&prop.value, TraceLevel::Factory(name));
+                    }
+                }
+            }
+            BindingPattern::AssignmentPattern(pattern) => {
+                self.iterate_binding_references(&pattern.left, level);
+            }
+            BindingPattern::ArrayPattern(_) => {}
+        }
+    }
+
+    fn iterate_target_references(&mut self, target: &AssignmentTarget<'a>, level: TraceLevel) {
+        match target {
+            AssignmentTarget::AssignmentTargetIdentifier(ident) => {
+                self.iterate_identifier_target(ident, level);
+            }
+            AssignmentTarget::ObjectAssignmentTarget(object) => {
+                let TraceLevel::Module = level else { return };
+                for prop in &object.properties {
+                    match prop {
+                        AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(prop) => {
+                            if let Some(name) = factory_name(&prop.binding.name) {
+                                self.iterate_identifier_target(
+                                    &prop.binding,
+                                    TraceLevel::Factory(name),
+                                );
+                            }
+                        }
+                        AssignmentTargetProperty::AssignmentTargetPropertyProperty(prop) => {
+                            if let Some(key) = prop.name.static_name()
+                                && let Some(name) = factory_name(&key)
+                            {
+                                self.iterate_maybe_default_references(
+                                    &prop.binding,
+                                    TraceLevel::Factory(name),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn iterate_maybe_default_references(
+        &mut self,
+        target: &AssignmentTargetMaybeDefault<'a>,
+        level: TraceLevel,
+    ) {
+        if let AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(target) = target {
+            self.iterate_target_references(&target.binding, level);
+        } else if let Some(target) = target.as_assignment_target() {
+            self.iterate_target_references(target, level);
+        }
+    }
+
+    fn iterate_identifier_target(&mut self, ident: &IdentifierReference<'a>, level: TraceLevel) {
+        if let Some(symbol_id) = self.ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+        {
+            self.iterate_variable_references(symbol_id, level);
+        }
+    }
+}
+
+/// Mirrors `isPassThrough` of `ReferenceTracker`: the value of `child` flows unchanged
+/// into `parent`. Parentheses are transparent because ESTree does not represent them.
+fn is_pass_through(parent: &AstNode<'_>, child: Span) -> bool {
+    match parent.kind() {
+        AstKind::ParenthesizedExpression(_)
+        | AstKind::LogicalExpression(_)
+        | AstKind::ChainExpression(_)
+        | AstKind::TSAsExpression(_)
+        | AstKind::TSSatisfiesExpression(_)
+        | AstKind::TSTypeAssertion(_)
+        | AstKind::TSNonNullExpression(_)
+        | AstKind::TSInstantiationExpression(_) => true,
+        AstKind::ConditionalExpression(cond) => {
+            cond.consequent.span() == child || cond.alternate.span() == child
+        }
+        AstKind::SequenceExpression(seq) => {
+            seq.expressions.last().is_some_and(|expr| expr.span() == child)
         }
         _ => false,
     }
 }
 
-/// Whether `node` is an `Identifier` argument passed to an emit-like call:
-/// `defineEmits()`'s returned binding, `setup(_, { emit })`'s `emit`, or
-/// `setup(_, ctx)`'s `ctx.emit(...)`. The first arg slot is the event name —
-/// only subsequent slots count as payload.
-fn is_emit_call_argument(parent: &AstNode<'_>, node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    // The identifier may be wrapped in one or more `ParenthesizedExpression`s before
-    // reaching the call-argument slot. Walk past them to find the enclosing CallExpression.
-    let mut current = parent;
-    while matches!(current.kind(), AstKind::ParenthesizedExpression(_)) {
-        current = ctx.nodes().parent_node(current.id());
-    }
-    let AstKind::CallExpression(call) = current.kind() else { return false };
-    let ident_span = node.span();
-    let idx = call.arguments.iter().position(|arg| {
-        let expr =
-            arg.as_expression().map_or_else(|| arg.span(), |e| e.get_inner_expression().span());
-        expr == ident_span
-    });
-    let Some(idx) = idx else { return false };
-    // The 0th argument is the event name; payload starts at index 1.
-    if idx == 0 {
-        return false;
-    }
-    is_emit_callee(&call.callee, ctx)
+fn factory_name(name: &str) -> Option<&'static str> {
+    REF_FACTORIES.iter().copied().find(|factory| *factory == name)
 }
 
-/// Returns `true` when the callee is one of:
-/// - `emit` identifier where `emit` resolves to `setup(_, { emit })` binding
-///   or `const emit = defineEmits(...)`
-/// - `ctx.emit` member expression where `ctx` is `setup`'s second positional arg
-fn is_emit_callee(callee: &Expression<'_>, ctx: &LintContext<'_>) -> bool {
-    let inner = callee.get_inner_expression();
-    if let Expression::Identifier(ident) = inner {
-        let Some(symbol_id) = get_symbol_id_of_variable(ident, ctx) else { return false };
-        return is_emit_binding(symbol_id, ctx);
+fn define_model_calls(ctx: &LintContext<'_>) -> Vec<NodeId> {
+    let scoping = ctx.scoping();
+    let Some(reference_ids) = scoping.root_unresolved_references().get("defineModel") else {
+        return vec![];
+    };
+    reference_ids
+        .iter()
+        .filter_map(|&reference_id| {
+            let node_id = scoping.get_reference(reference_id).node_id();
+            let span = ctx.nodes().get_node(node_id).span();
+            let parent = parent_skip_parens(ctx, node_id);
+            let AstKind::CallExpression(call) = parent.kind() else { return None };
+            (call.callee.without_parentheses().span() == span).then_some(parent.id())
+        })
+        .collect()
+}
+
+/// Where a ref object ends up being bound: the left side of a declaration or assignment.
+#[derive(Clone, Copy)]
+enum Pattern<'a> {
+    Binding(&'a BindingPattern<'a>),
+    Target(&'a AssignmentTarget<'a>),
+    TargetMaybeDefault(&'a AssignmentTargetMaybeDefault<'a>),
+    TargetIdentifier(&'a IdentifierReference<'a>),
+}
+
+impl<'a> Pattern<'a> {
+    /// Strip default values (`x = 1`), like upstream's handling of `AssignmentPattern`.
+    fn without_default(self) -> Self {
+        match self {
+            Self::Binding(BindingPattern::AssignmentPattern(pattern)) => {
+                Self::Binding(&pattern.left).without_default()
+            }
+            Self::TargetMaybeDefault(
+                AssignmentTargetMaybeDefault::AssignmentTargetWithDefault(target),
+            ) => Self::Target(&target.binding),
+            Self::TargetMaybeDefault(target) => {
+                target.as_assignment_target().map_or(self, Self::Target)
+            }
+            _ => self,
+        }
     }
-    if let Expression::StaticMemberExpression(m) = inner
-        && m.property.name == "emit"
-        && let Expression::Identifier(obj) = m.object.get_inner_expression()
+
+    fn span(self) -> Span {
+        match self {
+            Self::Binding(pattern) => pattern.span(),
+            Self::Target(target) => target.span(),
+            Self::TargetMaybeDefault(target) => target.span(),
+            Self::TargetIdentifier(ident) => ident.span,
+        }
+    }
+
+    /// The bound identifier and its symbol, if this pattern is a plain identifier.
+    fn identifier(self, ctx: &LintContext<'a>) -> Option<(Span, Option<SymbolId>)> {
+        match self.without_default() {
+            Self::Binding(BindingPattern::BindingIdentifier(ident)) => {
+                Some((ident.span, Some(ident.symbol_id())))
+            }
+            Self::Target(AssignmentTarget::AssignmentTargetIdentifier(ident)) => {
+                Some((ident.span, resolve_symbol(ident, ctx)))
+            }
+            Self::TargetIdentifier(ident) => Some((ident.span, resolve_symbol(ident, ctx))),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct DefineContext {
+    method: &'static str,
+    /// The nodes the ref object flowed through, newest first, ending with the factory call.
+    chain: Vec<Span>,
+}
+
+impl DefineContext {
+    fn with_step(&self, span: Span) -> Self {
+        let mut chain = Vec::with_capacity(self.chain.len() + 1);
+        chain.push(span);
+        chain.extend_from_slice(&self.chain);
+        Self { method: self.method, chain }
+    }
+}
+
+struct RefData {
+    method: &'static str,
+    chain: Vec<Span>,
+    /// The `VariableDeclarator` of the referenced variable, when it has exactly one.
+    declarator: Option<NodeId>,
+}
+
+/// What property-reference analysis knows about how a value is used. Port of upstream
+/// `lib/utils/property-references.js`, limited to the parts `toRefs()` handling needs.
+enum PropertyReferences<'a> {
+    Any,
+    Never,
+    Member { node: NodeId, name: String },
+    Object(Vec<(String, Vec<Pattern<'a>>)>),
+    Name { name: String, to_ref_call: NodeId },
+    ToRefs(Rc<PropertyReferences<'a>>),
+    Merge(Vec<Rc<PropertyReferences<'a>>>),
+}
+
+enum Nest<'a> {
+    Expression(NodeId),
+    Pattern(Pattern<'a>),
+}
+
+fn merge_property_references(
+    mut references: Vec<Rc<PropertyReferences<'_>>>,
+) -> Rc<PropertyReferences<'_>> {
+    match references.len() {
+        0 => Rc::new(PropertyReferences::Never),
+        1 => references.pop().unwrap(),
+        _ => Rc::new(PropertyReferences::Merge(references)),
+    }
+}
+
+/// Port of upstream `RefObjectReferenceExtractor`: maps every identifier reference that
+/// holds a ref object to the factory call it came from.
+struct RefObjectExtractor<'a, 'c> {
+    ctx: &'c LintContext<'a>,
+    references: FxHashMap<NodeId, RefData>,
+    processed_ids: FxHashSet<Span>,
+    to_ref_calls: FxHashSet<NodeId>,
+    to_refs_calls: FxHashSet<NodeId>,
+    expression_cache: FxHashMap<NodeId, Rc<PropertyReferences<'a>>>,
+    pattern_cache: FxHashMap<Span, Rc<PropertyReferences<'a>>>,
+    function_cache: FxHashMap<(Span, usize), Rc<PropertyReferences<'a>>>,
+}
+
+impl<'a, 'c> RefObjectExtractor<'a, 'c> {
+    fn new(ctx: &'c LintContext<'a>, define_calls: &[(NodeId, &'static str)]) -> Self {
+        let calls_of = |method: &str| {
+            define_calls.iter().filter(|(_, name)| *name == method).map(|(id, _)| *id).collect()
+        };
+        Self {
+            ctx,
+            references: FxHashMap::default(),
+            processed_ids: FxHashSet::default(),
+            to_ref_calls: calls_of("toRef"),
+            to_refs_calls: calls_of("toRefs"),
+            expression_cache: FxHashMap::default(),
+            pattern_cache: FxHashMap::default(),
+            function_cache: FxHashMap::default(),
+        }
+    }
+
+    /// The pattern a value is bound to when `node_id` is a declaration initializer or the
+    /// right side of a plain assignment.
+    fn binding_target(&self, node_id: NodeId) -> Option<Pattern<'a>> {
+        let span = self.ctx.nodes().get_node(node_id).span();
+        match parent_skip_parens(self.ctx, node_id).kind() {
+            AstKind::VariableDeclarator(decl)
+                if decl
+                    .init
+                    .as_ref()
+                    .is_some_and(|init| init.without_parentheses().span() == span) =>
+            {
+                Some(Pattern::Binding(&decl.id))
+            }
+            AstKind::AssignmentExpression(assign)
+                if assign.operator == AssignmentOperator::Assign
+                    && assign.right.without_parentheses().span() == span =>
+            {
+                Some(Pattern::Target(&assign.left))
+            }
+            _ => None,
+        }
+    }
+
+    fn process_define_ref(&mut self, call_id: NodeId, method: &'static str) {
+        let Some(pattern) = self.binding_target(call_id) else { return };
+        let span = self.ctx.nodes().get_node(call_id).span();
+        let define = DefineContext { method, chain: vec![span] };
+
+        if method != "toRefs" {
+            self.process_pattern(pattern, &define);
+            return;
+        }
+        let property_references = self.extract_from_pattern(pattern);
+        for name in all_properties(&property_references) {
+            for nest in self.nest_nodes(&property_references, &name) {
+                match nest {
+                    Nest::Expression(node_id) => {
+                        self.process_expression(node_id, &define);
+                    }
+                    Nest::Pattern(pattern) => self.process_pattern(pattern, &define),
+                }
+            }
+        }
+    }
+
+    fn process_define_model(&mut self, call_id: NodeId) {
+        let Some(mut pattern) = self.binding_target(call_id) else { return };
+        let span = self.ctx.nodes().get_node(call_id).span();
+        match pattern {
+            Pattern::Binding(BindingPattern::ArrayPattern(array)) => {
+                if let Some(Some(first)) = array.elements.first() {
+                    pattern = Pattern::Binding(first);
+                }
+            }
+            Pattern::Target(AssignmentTarget::ArrayAssignmentTarget(array)) => {
+                if let Some(Some(first)) = array.elements.first() {
+                    pattern = Pattern::TargetMaybeDefault(first);
+                }
+            }
+            _ => {}
+        }
+        self.process_pattern(pattern, &DefineContext { method: "defineModel", chain: vec![span] });
+    }
+
+    /// Follows `const foo = <node>` / `foo = <node>`. Returns whether it did.
+    fn process_expression(&mut self, node_id: NodeId, define: &DefineContext) -> bool {
+        let Some(pattern) = self.binding_target(node_id) else { return false };
+        let span = self.ctx.nodes().get_node(node_id).span();
+        self.process_pattern(pattern, &define.with_step(span));
+        true
+    }
+
+    fn process_pattern(&mut self, pattern: Pattern<'a>, define: &DefineContext) {
+        let Some((span, symbol_id)) = pattern.identifier(self.ctx) else { return };
+        if !self.processed_ids.insert(span) {
+            return;
+        }
+        let Some(symbol_id) = symbol_id else { return };
+
+        let declarator = single_variable_declarator(symbol_id, self.ctx);
+        let references: Vec<(NodeId, bool)> = self
+            .ctx
+            .scoping()
+            .get_resolved_references(symbol_id)
+            .map(|reference| (reference.node_id(), reference.is_read()))
+            .collect();
+        for (node_id, is_read) in references {
+            if is_read && self.process_expression(node_id, define) {
+                continue;
+            }
+            self.references.insert(
+                node_id,
+                RefData { method: define.method, chain: define.chain.clone(), declarator },
+            );
+        }
+    }
+
+    fn extract_from_expression(&mut self, node_id: NodeId) -> Rc<PropertyReferences<'a>> {
+        if let Some(cached) = self.expression_cache.get(&node_id) {
+            return Rc::clone(cached);
+        }
+        self.expression_cache.insert(node_id, Rc::new(PropertyReferences::Any));
+        let result = self.extract_from_expression_without_cache(node_id);
+        self.expression_cache.insert(node_id, Rc::clone(&result));
+        result
+    }
+
+    fn extract_from_expression_without_cache(
+        &mut self,
+        node_id: NodeId,
+    ) -> Rc<PropertyReferences<'a>> {
+        let ctx = self.ctx;
+        let span = ctx.nodes().get_node(node_id).span();
+        let parent = parent_skip_parens(ctx, node_id);
+        match parent.kind() {
+            AstKind::AssignmentExpression(assign) => {
+                if assign.operator == AssignmentOperator::Assign
+                    && assign.right.without_parentheses().span() == span
+                {
+                    return self.extract_from_pattern(Pattern::Target(&assign.left));
+                }
+            }
+            AstKind::VariableDeclarator(decl) => {
+                if decl.init.as_ref().is_some_and(|init| init.without_parentheses().span() == span)
+                {
+                    return self.extract_from_pattern(Pattern::Binding(&decl.id));
+                }
+            }
+            AstKind::StaticMemberExpression(member) => {
+                if member.object.without_parentheses().span() == span {
+                    return self
+                        .member_property_references(parent, Some(member.property.name.as_str()));
+                }
+            }
+            AstKind::ComputedMemberExpression(member) => {
+                if member.object.without_parentheses().span() == span {
+                    let name = literal_property_name(&member.expression);
+                    return self.member_property_references(parent, name.as_deref());
+                }
+            }
+            AstKind::PrivateFieldExpression(member) => {
+                if member.object.without_parentheses().span() == span {
+                    return Rc::new(PropertyReferences::Any);
+                }
+            }
+            AstKind::CallExpression(call) => {
+                let index = call.arguments.iter().position(|arg| {
+                    arg.as_expression()
+                        .is_some_and(|expr| expr.without_parentheses().span() == span)
+                });
+                if let Some(index) = index {
+                    return self.extract_from_call(call, parent.id(), index);
+                }
+            }
+            AstKind::ChainExpression(_) => return self.extract_from_expression(parent.id()),
+            AstKind::ObjectProperty(_) | AstKind::ArrayExpression(_) => {
+                if is_maybe_externally_used(parent, ctx) {
+                    return Rc::new(PropertyReferences::Any);
+                }
+            }
+            AstKind::ExpressionStatement(_) if is_arrow_expression_body(parent, ctx) => {
+                return Rc::new(PropertyReferences::Any);
+            }
+            AstKind::ReturnStatement(_) => return Rc::new(PropertyReferences::Any),
+            _ => {}
+        }
+        Rc::new(PropertyReferences::Never)
+    }
+
+    fn member_property_references(
+        &self,
+        member: &AstNode<'a>,
+        name: Option<&str>,
+    ) -> Rc<PropertyReferences<'a>> {
+        let Some(name) = name else { return Rc::new(PropertyReferences::Any) };
+        if name == "$props" {
+            let grand = parent_skip_parens(self.ctx, member.id());
+            let property = match grand.kind() {
+                AstKind::StaticMemberExpression(outer)
+                    if outer.object.without_parentheses().span() == member.span() =>
+                {
+                    Some(Some(outer.property.name.to_string()))
+                }
+                AstKind::ComputedMemberExpression(outer)
+                    if outer.object.without_parentheses().span() == member.span() =>
+                {
+                    Some(literal_property_name(&outer.expression))
+                }
+                _ => None,
+            };
+            if let Some(property) = property {
+                return match property {
+                    Some(name) => Rc::new(PropertyReferences::Member { node: grand.id(), name }),
+                    None => Rc::new(PropertyReferences::Any),
+                };
+            }
+        }
+        Rc::new(PropertyReferences::Member { node: member.id(), name: name.to_string() })
+    }
+
+    fn extract_from_pattern(&mut self, pattern: Pattern<'a>) -> Rc<PropertyReferences<'a>> {
+        let key = pattern.span();
+        if let Some(cached) = self.pattern_cache.get(&key) {
+            return Rc::clone(cached);
+        }
+        self.pattern_cache.insert(key, Rc::new(PropertyReferences::Any));
+        let result = match pattern.without_default() {
+            Pattern::Binding(BindingPattern::ObjectPattern(object)) => {
+                Rc::new(object_pattern_references(object))
+            }
+            Pattern::Target(AssignmentTarget::ObjectAssignmentTarget(object)) => {
+                Rc::new(object_target_references(object))
+            }
+            pattern => match pattern.identifier(self.ctx) {
+                Some((_, Some(symbol_id))) => self.extract_from_identifier(symbol_id),
+                _ => Rc::new(PropertyReferences::Never),
+            },
+        };
+        self.pattern_cache.insert(key, Rc::clone(&result));
+        result
+    }
+
+    fn extract_from_identifier(&mut self, symbol_id: SymbolId) -> Rc<PropertyReferences<'a>> {
+        let ctx = self.ctx;
+        let references = ctx
+            .scoping()
+            .get_resolved_references(symbol_id)
+            .map(|reference| self.extract_from_expression(reference.node_id()))
+            .collect();
+        merge_property_references(references)
+    }
+
+    fn extract_from_call(
+        &mut self,
+        call: &CallExpression<'a>,
+        call_id: NodeId,
+        index: usize,
+    ) -> Rc<PropertyReferences<'a>> {
+        let Expression::Identifier(callee) = call.callee.without_parentheses() else {
+            return Rc::new(PropertyReferences::Never);
+        };
+        if let Some((function_span, params)) = find_function(callee, self.ctx) {
+            return self.extract_from_function_param(function_span, params, index);
+        }
+        if index == 0 {
+            if self.to_ref_calls.contains(&call_id) {
+                return Rc::new(to_ref_property_references(call, call_id));
+            }
+            if self.to_refs_calls.contains(&call_id) {
+                return Rc::new(PropertyReferences::ToRefs(self.extract_from_expression(call_id)));
+            }
+        }
+        Rc::new(PropertyReferences::Never)
+    }
+
+    fn extract_from_function_param(
+        &mut self,
+        function_span: Span,
+        params: &'a FormalParameters<'a>,
+        index: usize,
+    ) -> Rc<PropertyReferences<'a>> {
+        let key = (function_span, index);
+        if let Some(cached) = self.function_cache.get(&key) {
+            return Rc::clone(cached);
+        }
+        self.function_cache.insert(key, Rc::new(PropertyReferences::Never));
+        let result = match params.items.get(index) {
+            Some(param) => self.extract_from_pattern(Pattern::Binding(&param.pattern)),
+            None => Rc::new(PropertyReferences::Never),
+        };
+        self.function_cache.insert(key, Rc::clone(&result));
+        result
+    }
+
+    fn get_nest(
+        &mut self,
+        references: &PropertyReferences<'a>,
+        name: &str,
+    ) -> Rc<PropertyReferences<'a>> {
+        match references {
+            PropertyReferences::Any => Rc::new(PropertyReferences::Any),
+            PropertyReferences::Never => Rc::new(PropertyReferences::Never),
+            PropertyReferences::Member { node, name: member_name } => {
+                if member_name == name {
+                    self.extract_from_expression(*node)
+                } else {
+                    Rc::new(PropertyReferences::Never)
+                }
+            }
+            PropertyReferences::Object(properties) => {
+                let Some((_, values)) = properties.iter().find(|(key, _)| key == name) else {
+                    return Rc::new(PropertyReferences::Never);
+                };
+                let nests = values.iter().map(|value| self.get_nest_from_pattern(*value)).collect();
+                merge_property_references(nests)
+            }
+            PropertyReferences::Name { name: ref_name, to_ref_call } => {
+                if ref_name == name {
+                    let value = self.extract_from_expression(*to_ref_call);
+                    self.get_nest(&value, "value")
+                } else {
+                    Rc::new(PropertyReferences::Never)
+                }
+            }
+            PropertyReferences::ToRefs(base) => {
+                let nest = self.get_nest(base, name);
+                self.get_nest(&nest, "value")
+            }
+            PropertyReferences::Merge(references) => {
+                let nests = references
+                    .iter()
+                    .filter(|reference| has_property(reference, name))
+                    .map(|reference| self.get_nest(reference, name))
+                    .collect();
+                merge_property_references(nests)
+            }
+        }
+    }
+
+    fn get_nest_from_pattern(&mut self, pattern: Pattern<'a>) -> Rc<PropertyReferences<'a>> {
+        match pattern.without_default() {
+            Pattern::Binding(BindingPattern::ObjectPattern(object)) => {
+                Rc::new(object_pattern_references(object))
+            }
+            Pattern::Target(AssignmentTarget::ObjectAssignmentTarget(object)) => {
+                Rc::new(object_target_references(object))
+            }
+            pattern => match pattern.identifier(self.ctx) {
+                Some((_, Some(symbol_id))) => self.extract_from_identifier(symbol_id),
+                Some((_, None)) => Rc::new(PropertyReferences::Never),
+                None => Rc::new(PropertyReferences::Any),
+            },
+        }
+    }
+
+    fn nest_nodes(&mut self, references: &PropertyReferences<'a>, name: &str) -> Vec<Nest<'a>> {
+        match references {
+            PropertyReferences::Member { node, name: member_name } if member_name == name => {
+                vec![Nest::Expression(*node)]
+            }
+            PropertyReferences::Object(properties) => properties
+                .iter()
+                .filter(|(key, _)| key == name)
+                .flat_map(|(_, values)| values.iter())
+                .map(|value| Nest::Pattern(value.without_default()))
+                .collect(),
+            PropertyReferences::ToRefs(base) => {
+                let nest = self.get_nest(base, name);
+                self.nest_nodes(&nest, "value")
+            }
+            PropertyReferences::Merge(references) => {
+                let mut nests = vec![];
+                for reference in references {
+                    if has_property(reference, name) {
+                        nests.extend(self.nest_nodes(reference, name));
+                    }
+                }
+                nests
+            }
+            _ => vec![],
+        }
+    }
+}
+
+fn has_property(references: &PropertyReferences<'_>, name: &str) -> bool {
+    match references {
+        PropertyReferences::Any => true,
+        PropertyReferences::Never => false,
+        PropertyReferences::Member { name: member_name, .. }
+        | PropertyReferences::Name { name: member_name, .. } => member_name == name,
+        PropertyReferences::Object(properties) => properties.iter().any(|(key, _)| key == name),
+        PropertyReferences::ToRefs(base) => has_property(base, name),
+        PropertyReferences::Merge(references) => {
+            references.iter().any(|reference| has_property(reference, name))
+        }
+    }
+}
+
+fn all_properties(references: &PropertyReferences<'_>) -> Vec<String> {
+    match references {
+        PropertyReferences::Any | PropertyReferences::Never => vec![],
+        PropertyReferences::Member { name, .. } | PropertyReferences::Name { name, .. } => {
+            vec![name.clone()]
+        }
+        PropertyReferences::Object(properties) => {
+            properties.iter().map(|(key, _)| key.clone()).collect()
+        }
+        PropertyReferences::ToRefs(base) => all_properties(base),
+        PropertyReferences::Merge(references) => {
+            let mut names: Vec<String> = vec![];
+            for name in references.iter().flat_map(|reference| all_properties(reference)) {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            names
+        }
+    }
+}
+
+fn object_pattern_references<'a>(object: &'a ObjectPattern<'a>) -> PropertyReferences<'a> {
+    let mut properties: Vec<(String, Vec<Pattern<'a>>)> = vec![];
+    for prop in &object.properties {
+        let Some(name) = property_key_name(&prop.key, prop.computed) else {
+            return PropertyReferences::Any;
+        };
+        push_property(&mut properties, name, Pattern::Binding(&prop.value));
+    }
+    if object.rest.is_some() {
+        return PropertyReferences::Any;
+    }
+    PropertyReferences::Object(properties)
+}
+
+fn object_target_references<'a>(object: &'a ObjectAssignmentTarget<'a>) -> PropertyReferences<'a> {
+    let mut properties: Vec<(String, Vec<Pattern<'a>>)> = vec![];
+    for prop in &object.properties {
+        match prop {
+            AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(prop) => {
+                push_property(
+                    &mut properties,
+                    prop.binding.name.to_string(),
+                    Pattern::TargetIdentifier(&prop.binding),
+                );
+            }
+            AssignmentTargetProperty::AssignmentTargetPropertyProperty(prop) => {
+                let Some(name) = property_key_name(&prop.name, prop.computed) else {
+                    return PropertyReferences::Any;
+                };
+                push_property(&mut properties, name, Pattern::TargetMaybeDefault(&prop.binding));
+            }
+        }
+    }
+    if object.rest.is_some() {
+        return PropertyReferences::Any;
+    }
+    PropertyReferences::Object(properties)
+}
+
+fn push_property<'a>(
+    properties: &mut Vec<(String, Vec<Pattern<'a>>)>,
+    name: String,
+    value: Pattern<'a>,
+) {
+    if let Some((_, values)) = properties.iter_mut().find(|(key, _)| *key == name) {
+        values.push(value);
+    } else {
+        properties.push((name, vec![value]));
+    }
+}
+
+fn to_ref_property_references<'a>(
+    call: &CallExpression<'a>,
+    call_id: NodeId,
+) -> PropertyReferences<'a> {
+    let name = call.arguments.get(1).and_then(Argument::as_expression).and_then(|expr| match expr
+        .without_parentheses()
     {
-        let Some(symbol_id) = get_symbol_id_of_variable(obj, ctx) else { return false };
-        return is_setup_context_binding(symbol_id, ctx);
+        expr @ (Expression::StringLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::TemplateLiteral(_)) => literal_property_name(expr),
+        _ => None,
+    });
+    match name {
+        Some(name) => PropertyReferences::Name { name, to_ref_call: call_id },
+        None => PropertyReferences::Any,
     }
-    false
 }
 
-/// True if `symbol_id` is bound to `defineEmits(...)` or destructured as
-/// `setup(_, { emit })`'s `emit` property.
-fn is_emit_binding(symbol_id: SymbolId, ctx: &LintContext<'_>) -> bool {
-    let scoping = ctx.scoping();
-    let decl_node = ctx.nodes().get_node(scoping.symbol_declaration(symbol_id));
-
-    // Case A: `const emits = defineEmits(...)` — declaration is `VariableDeclarator`.
-    if let AstKind::VariableDeclarator(decl) = decl_node.kind() {
-        return matches!(&decl.id, BindingPattern::BindingIdentifier(_))
-            && decl.init.as_ref().is_some_and(|init| {
-                let Expression::CallExpression(call) = init.get_inner_expression() else {
-                    return false;
-                };
-                let Expression::Identifier(callee_ident) = call.callee.get_inner_expression()
-                else {
-                    return false;
-                };
-                callee_ident.name == "defineEmits"
-            });
+/// Mirrors upstream `isMaybeExternallyUsed` for an object property or array element.
+fn is_maybe_externally_used(target: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
+    match target.kind() {
+        AstKind::ReturnStatement(_) => true,
+        AstKind::ArrayExpression(_) => {
+            is_maybe_externally_used(parent_skip_parens(ctx, target.id()), ctx)
+        }
+        AstKind::ObjectProperty(_) => {
+            let object = ctx.nodes().parent_node(target.id());
+            is_maybe_externally_used(parent_skip_parens(ctx, object.id()), ctx)
+        }
+        _ => false,
     }
-
-    // Case B: `setup(_, { emit })` — destructured parameter binding inside the setup
-    // function's ObjectPattern. The destructured property MUST literally be named `emit`
-    // (upstream uses `findAssignmentProperty(contextParam, 'emit')`), so `setup(_, { foo })`
-    // does NOT bind `emit`.
-    if scoping.symbol_name(symbol_id) != "emit" {
-        return false;
-    }
-    is_setup_destructured_emit(decl_node, ctx)
 }
 
-/// True if `start` is inside a `setup(props, { emit })` function — the second parameter
-/// is an `ObjectPattern` and the caller has already confirmed the destructured property
-/// name is `emit`.
-fn is_setup_destructured_emit<'a>(start: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
-    let Some(func) = walk_to_setup_function(start, ctx) else { return false };
-    func.params.items.get(1).is_some_and(|p| matches!(&p.pattern, BindingPattern::ObjectPattern(_)))
+/// Whether `statement` is the synthetic statement holding an arrow function's expression body.
+fn is_arrow_expression_body(statement: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
+    let body = ctx.nodes().parent_node(statement.id());
+    let AstKind::FunctionBody(_) = body.kind() else { return false };
+    matches!(ctx.nodes().parent_kind(body.id()), AstKind::ArrowFunctionExpression(arrow) if arrow.expression)
 }
 
-/// True if `symbol_id` is the second positional parameter (`ctx`) of a Vue
-/// `setup(props, ctx)` function — making `ctx.emit(...)` an emit call.
-fn is_setup_context_binding(symbol_id: SymbolId, ctx: &LintContext<'_>) -> bool {
-    let scoping = ctx.scoping();
-    let decl_node = ctx.nodes().get_node(scoping.symbol_declaration(symbol_id));
-    let Some(func) = walk_to_setup_function(decl_node, ctx) else { return false };
-    func.params.items.get(1).is_some_and(|p| {
+fn find_function<'a>(
+    callee: &IdentifierReference<'a>,
+    ctx: &LintContext<'a>,
+) -> Option<(Span, &'a FormalParameters<'a>)> {
+    let symbol_id = ctx.scoping().get_reference(callee.reference_id()).symbol_id()?;
+    if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
+        return None;
+    }
+    let decl = ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id));
+    match decl.kind() {
+        AstKind::Function(function) if function.is_declaration() => {
+            Some((function.span, &function.params))
+        }
+        AstKind::VariableDeclarator(declarator) => {
+            let AstKind::VariableDeclaration(declaration) = ctx.nodes().parent_kind(decl.id())
+            else {
+                return None;
+            };
+            if declaration.kind != VariableDeclarationKind::Const
+                || !matches!(declarator.id, BindingPattern::BindingIdentifier(_))
+            {
+                return None;
+            }
+            match declarator.init.as_ref()?.without_parentheses() {
+                Expression::FunctionExpression(function) => Some((function.span, &function.params)),
+                Expression::ArrowFunctionExpression(arrow) => Some((arrow.span, &arrow.params)),
+                Expression::Identifier(ident) => find_function(ident, ctx),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn single_variable_declarator(symbol_id: SymbolId, ctx: &LintContext<'_>) -> Option<NodeId> {
+    if !ctx.scoping().symbol_redeclarations(symbol_id).is_empty() {
+        return None;
+    }
+    let decl = ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id));
+    matches!(decl.kind(), AstKind::VariableDeclarator(_)).then_some(decl.id())
+}
+
+/// Upstream `isRefInit`: only report a variable whose own initializer is a step of the
+/// chain from the factory call, so a later `foo = ref()` does not make `foo` reportable.
+fn is_ref_init(data: &RefData, ctx: &LintContext<'_>) -> bool {
+    let Some(declarator) = data.declarator else { return false };
+    let AstKind::VariableDeclarator(decl) = ctx.nodes().kind(declarator) else { return false };
+    decl.init.as_ref().is_some_and(|init| data.chain.contains(&init.without_parentheses().span()))
+}
+
+fn is_declared_const(data: &RefData, ctx: &LintContext<'_>) -> bool {
+    data.declarator.is_some_and(|declarator| {
         matches!(
-            &p.pattern,
-            BindingPattern::BindingIdentifier(id)
-                if id.symbol_id() == symbol_id
+            ctx.nodes().parent_kind(declarator),
+            AstKind::VariableDeclaration(decl) if decl.kind == VariableDeclarationKind::Const
         )
     })
 }
 
-/// Walk up at most 8 nodes from `start` looking for the enclosing `Function` node
-/// that is the `setup` property of a Vue component options object (`{ setup() {...} }`
-/// shorthand or `{ setup: function() {...} }`).
-fn walk_to_setup_function<'a>(
-    start: &AstNode<'a>,
-    ctx: &LintContext<'a>,
-) -> Option<&'a oxc_ast::ast::Function<'a>> {
-    let nodes = ctx.nodes();
-    let mut current = start;
-    for _ in 0..8 {
-        if let AstKind::Function(func) = current.kind() {
-            let parent = nodes.parent_node(current.id());
-            if let AstKind::ObjectProperty(prop) = parent.kind()
-                && prop.key.is_specific_static_name("setup")
-            {
-                return Some(func);
-            }
-            return None;
+fn is_reported_position(
+    ident: &IdentifierReference<'_>,
+    node_id: NodeId,
+    data: &RefData,
+    ctx: &LintContext<'_>,
+) -> bool {
+    let span = ident.span;
+    let is_ident = |expr: &Expression<'_>| expr.without_parentheses().span() == span;
+    let parent = parent_skip_parens(ctx, node_id);
+    match parent.kind() {
+        AstKind::IfStatement(stmt) => is_ident(&stmt.test),
+        AstKind::SwitchStatement(stmt) => is_ident(&stmt.discriminant),
+        AstKind::UnaryExpression(_)
+        | AstKind::UpdateExpression(_)
+        | AstKind::BinaryExpression(_) => true,
+        AstKind::AssignmentExpression(assign) => {
+            assign.operator != AssignmentOperator::Assign || assign.left.span() == span
         }
-        let parent_id = current.id();
-        let next = nodes.parent_node(parent_id);
-        if next.id() == parent_id {
-            return None;
+        AstKind::LogicalExpression(logical) => {
+            is_ident(&logical.left) && is_declared_const(data, ctx)
         }
-        current = next;
+        AstKind::ConditionalExpression(cond) => is_ident(&cond.test),
+        AstKind::TemplateLiteral(_) => {
+            !matches!(ctx.nodes().parent_kind(parent.id()), AstKind::TaggedTemplateExpression(_))
+        }
+        AstKind::StaticMemberExpression(member) => {
+            is_ident(&member.object) && !matches!(member.property.name.as_str(), "value" | "effect")
+        }
+        AstKind::ComputedMemberExpression(member) => {
+            is_ident(&member.object)
+                && literal_property_name(&member.expression)
+                    .is_some_and(|name| name != "value" && name != "effect")
+        }
+        AstKind::CallExpression(call) => is_emit_payload(span, call, parent.id(), ctx),
+        _ => false,
     }
-    None
 }
 
-fn is_declared_const(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
-    let AstKind::IdentifierReference(ident) = node.kind() else { return false };
-    let Some(symbol_id) = get_symbol_id_of_variable(ident, ctx) else { return false };
-    let decl_node = ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id));
-    let AstKind::VariableDeclarator(_) = decl_node.kind() else { return false };
-    let parent = ctx.nodes().parent_node(decl_node.id());
-    matches!(
-        parent.kind(),
-        AstKind::VariableDeclaration(v) if matches!(v.kind, oxc_ast::ast::VariableDeclarationKind::Const)
-    )
+/// Whether `span` is an identifier argument of an `emit('event', ...)` call made through
+/// `defineEmits()` or the context argument of a Vue component's `setup()`.
+fn is_emit_payload(
+    span: Span,
+    call: &CallExpression<'_>,
+    call_id: NodeId,
+    ctx: &LintContext<'_>,
+) -> bool {
+    let is_argument = call.arguments.iter().any(|arg| {
+        matches!(arg.as_expression().map(Expression::without_parentheses), Some(Expression::Identifier(ident)) if ident.span == span)
+    });
+    if !is_argument {
+        return false;
+    }
+    let first = call.arguments.first().and_then(Argument::as_expression);
+    if !first.is_some_and(|first| is_string_literal(first.without_parentheses())) {
+        return false;
+    }
+
+    let callee = call.callee.without_parentheses();
+    if let Expression::Identifier(callee) = callee
+        && resolve_symbol(callee, ctx)
+            .is_some_and(|symbol_id| is_define_emits_binding(symbol_id, ctx))
+    {
+        return true;
+    }
+
+    let Some(vue_object) = innermost_vue_object(call_id, ctx) else { return false };
+    setup_contexts(vue_object).any(|context| match context {
+        SetupContext::Emit(emit) => {
+            matches!(callee, Expression::Identifier(ident) if resolve_symbol(ident, ctx) == Some(emit))
+        }
+        SetupContext::Context(context) => callee.as_member_expression().is_some_and(|member| {
+            member_static_name(member).as_deref() == Some("emit")
+                && matches!(member.object().without_parentheses(), Expression::Identifier(ident) if resolve_symbol(ident, ctx) == Some(context))
+        }),
+    })
+}
+
+/// Upstream `getStaticPropertyName` for a member expression.
+fn member_static_name(member: &MemberExpression<'_>) -> Option<String> {
+    match member {
+        MemberExpression::StaticMemberExpression(member) => Some(member.property.name.to_string()),
+        MemberExpression::ComputedMemberExpression(member) => {
+            literal_property_name(&member.expression)
+        }
+        MemberExpression::PrivateFieldExpression(_) => None,
+    }
+}
+
+enum SetupContext {
+    /// `setup(props, { emit })`: the binding of `emit`.
+    Emit(SymbolId),
+    /// `setup(props, ctx)`: the binding of `ctx`.
+    Context(SymbolId),
+}
+
+fn setup_contexts<'a>(object: &'a ObjectExpression<'a>) -> impl Iterator<Item = SetupContext> + 'a {
+    object.properties.iter().filter_map(|prop| {
+        let ObjectPropertyKind::ObjectProperty(prop) = prop else { return None };
+        if property_key_name(&prop.key, prop.computed).as_deref() != Some("setup") {
+            return None;
+        }
+        let params = match prop.value.without_parentheses() {
+            Expression::FunctionExpression(function) => &function.params,
+            Expression::ArrowFunctionExpression(arrow) => &arrow.params,
+            _ => return None,
+        };
+        match &params.items.get(1)?.pattern {
+            BindingPattern::BindingIdentifier(ident) => {
+                Some(SetupContext::Context(ident.symbol_id()))
+            }
+            BindingPattern::ObjectPattern(object) => {
+                let emit = object.properties.iter().find(|prop| {
+                    property_key_name(&prop.key, prop.computed).as_deref() == Some("emit")
+                })?;
+                let BindingPattern::BindingIdentifier(ident) = &emit.value else { return None };
+                Some(SetupContext::Emit(ident.symbol_id()))
+            }
+            _ => None,
+        }
+    })
+}
+
+fn is_define_emits_binding(symbol_id: SymbolId, ctx: &LintContext<'_>) -> bool {
+    let decl = ctx.nodes().get_node(ctx.scoping().symbol_declaration(symbol_id));
+    let AstKind::VariableDeclarator(decl) = decl.kind() else { return false };
+    matches!(decl.id, BindingPattern::BindingIdentifier(_))
+        && decl.init.as_ref().is_some_and(|init| {
+            matches!(init.without_parentheses(), Expression::CallExpression(call)
+                if matches!(call.callee.without_parentheses(), Expression::Identifier(callee) if callee.name == "defineEmits"))
+        })
+}
+
+/// The Vue options object whose traversal upstream `defineVueVisitor` would be inside
+/// when visiting `node_id`.
+fn innermost_vue_object<'a>(
+    node_id: NodeId,
+    ctx: &LintContext<'a>,
+) -> Option<&'a ObjectExpression<'a>> {
+    ctx.nodes().ancestors(node_id).find_map(|ancestor| match ancestor.kind() {
+        AstKind::ObjectExpression(object) if is_vue_object(ancestor, object, ctx) => Some(object),
+        _ => None,
+    })
+}
+
+/// Port of upstream `getVueObjectType` (any non-null result).
+fn is_vue_object(node: &AstNode<'_>, object: &ObjectExpression<'_>, ctx: &LintContext<'_>) -> bool {
+    let mut parent = ctx.nodes().parent_node(node.id());
+    while matches!(parent.kind(), AstKind::ParenthesizedExpression(_) | AstKind::TSAsExpression(_))
+    {
+        parent = ctx.nodes().parent_node(parent.id());
+    }
+    let is_object = |expr: Option<&Expression<'_>>| {
+        expr.is_some_and(|expr| skip_ts_as(expr).span() == object.span)
+    };
+    let matched = match parent.kind() {
+        AstKind::ExportDefaultDeclaration(export) => {
+            is_vue_file(ctx)
+                && is_object(export.declaration.as_expression())
+                && ctx.frameworks_options() != FrameworkOptions::VueSetup
+        }
+        AstKind::CallExpression(call) => {
+            is_vue_component_definition(call, ctx)
+                && is_object(call.arguments.last().and_then(Argument::as_expression))
+        }
+        AstKind::NewExpression(new_expr) => {
+            is_vue_instance(new_expr)
+                && is_object(new_expr.arguments.first().and_then(Argument::as_expression))
+        }
+        _ => false,
+    };
+    matched || has_component_comment(object.span, ctx)
+}
+
+fn is_vue_file(ctx: &LintContext<'_>) -> bool {
+    ctx.file_extension().is_some_and(|ext| ext == "vue" || ext == "jsx" || ext == "tsx")
+}
+
+fn skip_ts_as<'b, 'a>(expr: &'b Expression<'a>) -> &'b Expression<'a> {
+    let mut expr = expr.without_parentheses();
+    while let Expression::TSAsExpression(as_expr) = expr {
+        expr = as_expr.expression.without_parentheses();
+    }
+    expr
+}
+
+fn is_object_argument(arguments: &[Argument<'_>]) -> bool {
+    arguments
+        .last()
+        .and_then(Argument::as_expression)
+        .is_some_and(|expr| matches!(skip_ts_as(expr), Expression::ObjectExpression(_)))
+}
+
+/// Port of upstream `getVueComponentDefinitionType` (any non-null result).
+fn is_vue_component_definition(call: &CallExpression<'_>, ctx: &LintContext<'_>) -> bool {
+    let callee = call.callee.without_parentheses();
+    if let Some(member) = callee.as_member_expression() {
+        let Expression::Identifier(object) = skip_ts_as(member.object()) else { return false };
+        let Some(name) = member_static_name(member) else { return false };
+        let allowed = if object.name == "Vue" {
+            matches!(name.as_str(), "component" | "mixin" | "extend")
+        } else {
+            matches!(name.as_str(), "component" | "mixin")
+        };
+        return allowed && is_object_argument(&call.arguments);
+    }
+    let Expression::Identifier(callee) = callee else { return false };
+    match callee.name.as_str() {
+        "defineNuxtComponent" => is_object_argument(&call.arguments),
+        "component" | "createApp" | "defineComponent" => {
+            is_global_or_imported_from_vue(callee, ctx) && is_object_argument(&call.arguments)
+        }
+        _ => false,
+    }
+}
+
+fn is_vue_instance(new_expr: &NewExpression<'_>) -> bool {
+    matches!(new_expr.callee.without_parentheses(), Expression::Identifier(callee) if callee.name == "Vue")
+        && new_expr
+            .arguments
+            .first()
+            .and_then(Argument::as_expression)
+            .is_some_and(|expr| matches!(skip_ts_as(expr), Expression::ObjectExpression(_)))
+}
+
+/// Port of upstream `isGlobalOrImportedFromVue`.
+fn is_global_or_imported_from_vue(callee: &IdentifierReference<'_>, ctx: &LintContext<'_>) -> bool {
+    const VUE_LIKE_PACKAGES: [&str; 3] = ["vue", "@vue/composition-api", "@nuxtjs/composition-api"];
+    let Some(symbol_id) = resolve_symbol(callee, ctx) else { return true };
+    let scoping = ctx.scoping();
+    if !scoping.symbol_redeclarations(symbol_id).is_empty() {
+        return true;
+    }
+    let decl = ctx.nodes().get_node(scoping.symbol_declaration(symbol_id));
+    match decl.kind() {
+        AstKind::ImportSpecifier(spec) => {
+            let AstKind::ImportDeclaration(import) = ctx.nodes().parent_kind(decl.id()) else {
+                return true;
+            };
+            let source = import.source.value.as_str();
+            VUE_LIKE_PACKAGES.contains(&source)
+                || (source == "#imports" && spec.imported.name() == callee.name)
+        }
+        AstKind::VariableDeclarator(declarator) => {
+            if let BindingPattern::ObjectPattern(_) = declarator.id
+                && let Some(Expression::CallExpression(init)) =
+                    declarator.init.as_ref().map(Expression::without_parentheses)
+                && let Expression::Identifier(require) = &init.callee
+                && require.name == "require"
+            {
+                let source = init
+                    .arguments
+                    .first()
+                    .and_then(Argument::as_expression)
+                    .filter(|expr| is_string_literal(expr))
+                    .and_then(literal_property_name);
+                return source.is_some_and(|source| {
+                    VUE_LIKE_PACKAGES.contains(&source.as_str()) || source == "#imports"
+                });
+            }
+            true
+        }
+        AstKind::Function(function) => !function.is_declaration(),
+        AstKind::Class(_) | AstKind::CatchParameter(_) => false,
+        _ => true,
+    }
+}
+
+/// Upstream marks an object as a component with a `@vue/component` comment on the line
+/// right above it.
+fn has_component_comment(object_span: Span, ctx: &LintContext<'_>) -> bool {
+    let source = ctx.source_text();
+    let object_line = line_number(source, object_span.start);
+    ctx.comments().iter().any(|comment| {
+        comment.content_span().source_text(source).contains("@vue/component")
+            && line_number(source, comment.span.end) + 1 == object_line
+    })
+}
+
+fn line_number(source: &str, offset: u32) -> usize {
+    let text = &source[..(offset as usize).min(source.len())];
+    let bytes = text.as_bytes();
+    bytes
+        .iter()
+        .enumerate()
+        .filter(|&(i, &b)| b == b'\n' || (b == b'\r' && bytes.get(i + 1) != Some(&b'\n')))
+        .count()
+        + text.matches(['\u{2028}', '\u{2029}']).count()
+}
+
+fn resolve_symbol(ident: &IdentifierReference<'_>, ctx: &LintContext<'_>) -> Option<SymbolId> {
+    ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+}
+
+fn parent_skip_parens<'a, 'c>(ctx: &'c LintContext<'a>, node_id: NodeId) -> &'c AstNode<'a> {
+    let mut parent = ctx.nodes().parent_node(node_id);
+    while matches!(parent.kind(), AstKind::ParenthesizedExpression(_)) {
+        parent = ctx.nodes().parent_node(parent.id());
+    }
+    parent
+}
+
+/// Upstream `isStringLiteral`: a string literal or a template literal without expressions.
+fn is_string_literal(expr: &Expression<'_>) -> bool {
+    match expr {
+        Expression::StringLiteral(_) => true,
+        Expression::TemplateLiteral(lit) => lit.expressions.is_empty(),
+        _ => false,
+    }
+}
+
+/// Upstream `getStringLiteralValue` for a computed key (`obj[key]`).
+fn literal_property_name(expr: &Expression<'_>) -> Option<String> {
+    match expr.without_parentheses() {
+        Expression::StringLiteral(lit) => Some(lit.value.to_string()),
+        Expression::NumericLiteral(lit) => Some(lit.value.to_string()),
+        Expression::BooleanLiteral(lit) => Some(lit.value.to_string()),
+        Expression::BigIntLiteral(lit) => Some(lit.value.to_string()),
+        Expression::RegExpLiteral(lit) => Some(lit.regex.to_string()),
+        Expression::TemplateLiteral(lit) => lit.single_quasi().map(|quasi| quasi.to_string()),
+        _ => None,
+    }
+}
+
+/// `ReferenceTracker`'s `getStringIfConstant` for the literal keys it can resolve.
+fn constant_property_name(expr: &Expression<'_>) -> Option<String> {
+    match expr.without_parentheses() {
+        Expression::NullLiteral(_) => Some("null".to_string()),
+        expr => literal_property_name(expr),
+    }
+}
+
+/// Upstream `getStaticPropertyName` for an object property key.
+fn property_key_name(key: &PropertyKey<'_>, computed: bool) -> Option<String> {
+    match key {
+        PropertyKey::StaticIdentifier(ident) if !computed => Some(ident.name.to_string()),
+        PropertyKey::StaticIdentifier(_) | PropertyKey::PrivateIdentifier(_) => None,
+        key => key.as_expression().and_then(literal_property_name),
+    }
 }
 
 #[test]
 fn test() {
     use std::path::PathBuf;
 
-    use crate::tester::Tester;
+    use crate::tester::{ExpectFixTestCase, Tester};
 
     let pass = vec![
         (
@@ -996,6 +1947,169 @@ fn test() {
             None,
             Some(PathBuf::from("test.vue")),
         ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const source = ref(1)
+const other = ref(2)
+let current = source
+current + 1
+current = other
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r#"<script lang="ts">
+import { ref } from 'vue'
+const count = ref(1)
+const alias = count as typeof count
+const direct = ref(1)!
+alias + direct
+</script>
+"#,
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let count = ref(1)
+count + 1
+count = ref(2)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const source = ref(1)
+let current = source
+current = source
+current + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+import { defineComponent } from 'other'
+defineComponent({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit('ready', count)
+  },
+})
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { toRefs } from 'vue'
+const [first] = toRefs(list)
+first + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { toRefs } from 'vue'
+const { count, ...rest } = toRefs(obj)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export function useCounter() {
+  const count = ref<number>(0)
+  count.value++
+  return count
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("useCounter.ts")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export default {
+  setup(props, ctx) {
+    const count = ref(1)
+    ctx.emit('change', count)
+  },
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("component.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+import { createApp } from 'other'
+createApp({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit('ready', count)
+  },
+})
+",
+            None,
+            None,
+            Some(PathBuf::from("createAppOther.js")),
+        ),
+        (
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup(_, { emit }) {
+    const count = ref(1)
+    const inner = defineComponent({ setup() { emit('ready', count) } })
+    return inner
+  },
+})
+",
+            None,
+            None,
+            Some(PathBuf::from("nestedVueObject.js")),
+        ),
+        (
+            r"const { ref } = require('vue')
+const count = ref(1)
+count + 1
+",
+            None,
+            None,
+            Some(PathBuf::from("requireFactory.js")),
+        ),
+        (
+            r"<script>
+let count = ref(0)
+count++
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
     ];
 
     let fail = vec![
@@ -1384,7 +2498,7 @@ fn test() {
                   </script>
 ",
             None,
-            None,
+            Some(serde_json::json!({ "globals": { "ref": "readonly" } })),
             Some(PathBuf::from("test.vue")),
         ),
         // === user-reported regressions (TDD failing tests, to be made pass by fixing the rule) ===
@@ -1434,6 +2548,387 @@ fn test() {
             None,
             None,
             Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r#"<script lang="ts">
+import { ref } from 'vue'
+const make = ref as typeof ref
+const count = make(1)
+count + 1
+</script>
+"#,
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let current = ref(1)
+const original = current
+current = ref(2)
+current + 1
+original + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const count = ref(1)
+count[0]
+count[`fixed`]
+count[true]
+count[null]
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let make
+make = ref
+const count = make(1)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const make = (other, ref)
+const count = make(1)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref as make, useTemplateRef } from 'vue'
+const count = make(1)
+const node = useTemplateRef('node')
+count + node
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import * as Vue from 'vue'
+const make = Vue['ref']
+const { shallowRef: shallow } = Vue
+const a = Vue.ref(1)
+const b = make(1)
+const c = shallow(1)
+a + b + c
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { computed } from '@nuxtjs/composition-api'
+const count = computed(fn)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const make = condition ? ref : fallback
+const count = make(1)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const count = (ref(1))
+if (((count))) {}
+(count) + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let make = ref
+make = unrelated
+const count = make(1)
+count + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+export default defineNuxtComponent({
+  setup: (props, { emit: signal }) => {
+    const count = ref(1)
+    signal('ready', count)
+  },
+})
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+export default defineComponent({
+  setup(props, ctx) {
+    const count = ref(1)
+    ctx['emit'](`update`, count)
+    ctx.emit(name, count)
+  },
+})
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { toRefs } from 'vue'
+const record = toRefs(obj)
+const x = record.x
+x + 1
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export function useCounter() {
+  const count = ref(0)
+  if (count) {}
+  return count + 1
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("useCounter.js")),
+        ),
+        (
+            r"import { ref, type Ref } from 'vue'
+export function useCounter(): Ref<number> {
+  const count = ref<number>(0)
+  count++
+  return count
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("useCounter.ts")),
+        ),
+        (
+            r"import * as Vue from 'vue'
+let make
+;({ ref: make } = Vue)
+const count = make(1)
+count + 1
+",
+            None,
+            None,
+            Some(PathBuf::from("assignmentTargetFactory.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export default {
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("componentJsx.jsx")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export default {
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("componentTsx.tsx")),
+        ),
+        (
+            r"import { ref, createApp } from 'vue'
+createApp({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit('ready', count)
+  },
+})
+",
+            None,
+            None,
+            Some(PathBuf::from("createAppVue.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+function f(make = ref) {
+  const count = make(1)
+  return count + 1
+}
+",
+            None,
+            None,
+            Some(PathBuf::from("defaultParamFactory.js")),
+        ),
+        (
+            r"let model
+;[model] = defineModel()
+model + 1
+const [direct] = defineModel()
+direct + 1
+",
+            None,
+            None,
+            Some(PathBuf::from("defineModelAssign.js")),
+        ),
+        (
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit(`ready-${1}`, count)
+    emit('ready', (count))
+  },
+})
+",
+            None,
+            None,
+            Some(PathBuf::from("emitNonLiteral.js")),
+        ),
+        (
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup: function (props, ctx = {}) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+})
+",
+            None,
+            None,
+            Some(PathBuf::from("setupDefaultContext.js")),
+        ),
+        (
+            r"<script setup>
+import { ref } from 'vue'
+const emit = defineEmits(['ready'])
+const count = ref(1)
+emit('ready', count)
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script setup>
+import { useTemplateRef } from 'vue'
+const input = useTemplateRef('input')
+if (input) {}
+</script>
+",
+            None,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"import { toRefs } from 'vue'
+const useX = (r) => {
+  const x = r.x
+  return x + 1
+}
+const state = toRefs(obj)
+useX(state)
+",
+            None,
+            None,
+            Some(PathBuf::from("toRefsArrowParam.js")),
+        ),
+        (
+            r"import { toRefs } from 'vue'
+function useX(r) {
+  const x = r.x
+  return x + 1
+}
+const state = toRefs(obj)
+useX(state)
+",
+            None,
+            None,
+            Some(PathBuf::from("toRefsFunctionParam.js")),
+        ),
+        (
+            r"import { toRefs } from 'vue'
+const state = toRefs(obj)
+const nested = toRefs(state)
+const y = nested.a
+const z = y.value
+z + 1
+y + 1
+",
+            None,
+            None,
+            Some(PathBuf::from("toRefsNested.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+Vue.extend({
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+})
+",
+            None,
+            None,
+            Some(PathBuf::from("vueExtend.js")),
         ),
     ];
 
@@ -2107,6 +3602,592 @@ fn test() {
             Some(PathBuf::from("test.vue")),
         ),
         (
+            r#"<script lang="ts">
+import { ref } from 'vue'
+const make = ref as typeof ref
+const count = make(1)
+count + 1
+</script>
+"#,
+            r#"<script lang="ts">
+import { ref } from 'vue'
+const make = ref as typeof ref
+const count = make(1)
+count.value + 1
+</script>
+"#,
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let current = ref(1)
+const original = current
+current = ref(2)
+current + 1
+original + 1
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+let current = ref(1)
+const original = current
+current = ref(2)
+current + 1
+original.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const count = ref(1)
+count[0]
+count[`fixed`]
+count[true]
+count[null]
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+const count = ref(1)
+count.value[0]
+count.value[`fixed`]
+count.value[true]
+count[null]
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let make
+make = ref
+const count = make(1)
+count + 1
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+let make
+make = ref
+const count = make(1)
+count.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const make = (other, ref)
+const count = make(1)
+count + 1
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+const make = (other, ref)
+const count = make(1)
+count.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref as make, useTemplateRef } from 'vue'
+const count = make(1)
+const node = useTemplateRef('node')
+count + node
+</script>
+",
+            r"<script>
+import { ref as make, useTemplateRef } from 'vue'
+const count = make(1)
+const node = useTemplateRef('node')
+count.value + node.value
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import * as Vue from 'vue'
+const make = Vue['ref']
+const { shallowRef: shallow } = Vue
+const a = Vue.ref(1)
+const b = make(1)
+const c = shallow(1)
+a + b + c
+</script>
+",
+            r"<script>
+import * as Vue from 'vue'
+const make = Vue['ref']
+const { shallowRef: shallow } = Vue
+const a = Vue.ref(1)
+const b = make(1)
+const c = shallow(1)
+a.value + b.value + c.value
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { computed } from '@nuxtjs/composition-api'
+const count = computed(fn)
+count + 1
+</script>
+",
+            r"<script>
+import { computed } from '@nuxtjs/composition-api'
+const count = computed(fn)
+count.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const make = condition ? ref : fallback
+const count = make(1)
+count + 1
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+const make = condition ? ref : fallback
+const count = make(1)
+count.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+const count = (ref(1))
+if (((count))) {}
+(count) + 1
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+const count = (ref(1))
+if (((count.value))) {}
+(count.value) + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+let make = ref
+make = unrelated
+const count = make(1)
+count + 1
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+let make = ref
+make = unrelated
+const count = make(1)
+count.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+export default defineNuxtComponent({
+  setup: (props, { emit: signal }) => {
+    const count = ref(1)
+    signal('ready', count)
+  },
+})
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+export default defineNuxtComponent({
+  setup: (props, { emit: signal }) => {
+    const count = ref(1)
+    signal('ready', count.value)
+  },
+})
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { ref } from 'vue'
+export default defineComponent({
+  setup(props, ctx) {
+    const count = ref(1)
+    ctx['emit'](`update`, count)
+    ctx.emit(name, count)
+  },
+})
+</script>
+",
+            r"<script>
+import { ref } from 'vue'
+export default defineComponent({
+  setup(props, ctx) {
+    const count = ref(1)
+    ctx['emit'](`update`, count.value)
+    ctx.emit(name, count)
+  },
+})
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script>
+import { toRefs } from 'vue'
+const record = toRefs(obj)
+const x = record.x
+x + 1
+</script>
+",
+            r"<script>
+import { toRefs } from 'vue'
+const record = toRefs(obj)
+const x = record.x
+x.value + 1
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export function useCounter() {
+  const count = ref(0)
+  if (count) {}
+  return count + 1
+}
+",
+            r"import { ref } from 'vue'
+export function useCounter() {
+  const count = ref(0)
+  if (count.value) {}
+  return count.value + 1
+}
+",
+            None,
+            Some(PathBuf::from("useCounter.js")),
+        ),
+        (
+            r"import { ref, type Ref } from 'vue'
+export function useCounter(): Ref<number> {
+  const count = ref<number>(0)
+  count++
+  return count
+}
+",
+            r"import { ref, type Ref } from 'vue'
+export function useCounter(): Ref<number> {
+  const count = ref<number>(0)
+  count.value++
+  return count
+}
+",
+            None,
+            Some(PathBuf::from("useCounter.ts")),
+        ),
+        (
+            r"import * as Vue from 'vue'
+let make
+;({ ref: make } = Vue)
+const count = make(1)
+count + 1
+",
+            r"import * as Vue from 'vue'
+let make
+;({ ref: make } = Vue)
+const count = make(1)
+count.value + 1
+",
+            None,
+            Some(PathBuf::from("assignmentTargetFactory.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export default {
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+}
+",
+            r"import { ref } from 'vue'
+export default {
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count.value)
+  },
+}
+",
+            None,
+            Some(PathBuf::from("componentJsx.jsx")),
+        ),
+        (
+            r"import { ref } from 'vue'
+export default {
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+}
+",
+            r"import { ref } from 'vue'
+export default {
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count.value)
+  },
+}
+",
+            None,
+            Some(PathBuf::from("componentTsx.tsx")),
+        ),
+        (
+            r"import { ref, createApp } from 'vue'
+createApp({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit('ready', count)
+  },
+})
+",
+            r"import { ref, createApp } from 'vue'
+createApp({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit('ready', count.value)
+  },
+})
+",
+            None,
+            Some(PathBuf::from("createAppVue.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+function f(make = ref) {
+  const count = make(1)
+  return count + 1
+}
+",
+            r"import { ref } from 'vue'
+function f(make = ref) {
+  const count = make(1)
+  return count.value + 1
+}
+",
+            None,
+            Some(PathBuf::from("defaultParamFactory.js")),
+        ),
+        (
+            r"let model
+;[model] = defineModel()
+model + 1
+const [direct] = defineModel()
+direct + 1
+",
+            r"let model
+;[model] = defineModel()
+model + 1
+const [direct] = defineModel()
+direct.value + 1
+",
+            None,
+            Some(PathBuf::from("defineModelAssign.js")),
+        ),
+        (
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit(`ready-${1}`, count)
+    emit('ready', (count))
+  },
+})
+",
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup(_, { emit }) {
+    const count = ref(1)
+    emit(`ready-${1}`, count)
+    emit('ready', (count.value))
+  },
+})
+",
+            None,
+            Some(PathBuf::from("emitNonLiteral.js")),
+        ),
+        (
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup: function (props, ctx = {}) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+})
+",
+            r"import { ref, defineComponent } from 'vue'
+defineComponent({
+  setup: function (props, ctx = {}) {
+    const count = ref(1)
+    ctx.emit('ready', count.value)
+  },
+})
+",
+            None,
+            Some(PathBuf::from("setupDefaultContext.js")),
+        ),
+        (
+            r"<script setup>
+import { ref } from 'vue'
+const emit = defineEmits(['ready'])
+const count = ref(1)
+emit('ready', count)
+</script>
+",
+            r"<script setup>
+import { ref } from 'vue'
+const emit = defineEmits(['ready'])
+const count = ref(1)
+emit('ready', count.value)
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"<script setup>
+import { useTemplateRef } from 'vue'
+const input = useTemplateRef('input')
+if (input) {}
+</script>
+",
+            r"<script setup>
+import { useTemplateRef } from 'vue'
+const input = useTemplateRef('input')
+if (input.value) {}
+</script>
+",
+            None,
+            Some(PathBuf::from("test.vue")),
+        ),
+        (
+            r"import { toRefs } from 'vue'
+const useX = (r) => {
+  const x = r.x
+  return x + 1
+}
+const state = toRefs(obj)
+useX(state)
+",
+            r"import { toRefs } from 'vue'
+const useX = (r) => {
+  const x = r.x
+  return x.value + 1
+}
+const state = toRefs(obj)
+useX(state)
+",
+            None,
+            Some(PathBuf::from("toRefsArrowParam.js")),
+        ),
+        (
+            r"import { toRefs } from 'vue'
+function useX(r) {
+  const x = r.x
+  return x + 1
+}
+const state = toRefs(obj)
+useX(state)
+",
+            r"import { toRefs } from 'vue'
+function useX(r) {
+  const x = r.x
+  return x.value + 1
+}
+const state = toRefs(obj)
+useX(state)
+",
+            None,
+            Some(PathBuf::from("toRefsFunctionParam.js")),
+        ),
+        (
+            r"import { toRefs } from 'vue'
+const state = toRefs(obj)
+const nested = toRefs(state)
+const y = nested.a
+const z = y.value
+z + 1
+y + 1
+",
+            r"import { toRefs } from 'vue'
+const state = toRefs(obj)
+const nested = toRefs(state)
+const y = nested.a
+const z = y.value
+z.value + 1
+y.value + 1
+",
+            None,
+            Some(PathBuf::from("toRefsNested.js")),
+        ),
+        (
+            r"import { ref } from 'vue'
+Vue.extend({
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count)
+  },
+})
+",
+            r"import { ref } from 'vue'
+Vue.extend({
+  setup(_, ctx) {
+    const count = ref(1)
+    ctx.emit('ready', count.value)
+  },
+})
+",
+            None,
+            Some(PathBuf::from("vueExtend.js")),
+        ),
+    ];
+
+    let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(Into::into).collect();
+    fix.push(
+        (
             "
 <script>
                   let count = ref(0)
@@ -2127,8 +4208,10 @@ fn test() {
 ",
             None,
             Some(PathBuf::from("test.vue")),
-        ),
-    ];
+            Some(serde_json::json!({ "globals": { "ref": "readonly" } })),
+        )
+            .into(),
+    );
 
     Tester::new(NoRefAsOperand::NAME, NoRefAsOperand::PLUGIN, pass, fail)
         .expect_fix(fix)
