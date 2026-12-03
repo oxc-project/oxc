@@ -134,10 +134,11 @@ fn minify_impl(
 
     let allocator = Allocator::default();
 
-    let source_type = if options.module == Some(true) {
-        SourceType::mjs()
-    } else {
-        SourceType::from_path(filename).unwrap_or_default()
+    let source_type = SourceType::from_path(filename).unwrap_or_default();
+    let source_type = match options.module {
+        Some(true) => source_type.with_module(true),
+        Some(false) => source_type.with_script(true),
+        None => source_type,
     };
 
     let parser_ret = Parser::new(&allocator, source_text, source_type).parse();
