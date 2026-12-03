@@ -246,7 +246,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_private_identifier(&mut self) -> PrivateIdentifier<'a> {
         let span = self.cur_token().span();
         let name = self.ident(self.cur_string());
-        self.bump_any();
+        self.advance(Kind::PrivateIdentifier);
         PrivateIdentifier::new(span, name, self)
     }
 
@@ -566,7 +566,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             JSStr::from(&raw[1..raw.len() - 1])
         };
-        self.bump_any();
+        self.advance(Kind::Str);
         StringLiteral::new(span, value, Some(Str::from(raw)), self)
     }
 
@@ -729,7 +729,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Some(raw.into())
         };
 
-        self.bump_any();
+        self.advance(cur_kind);
 
         let mut span = self.end_span(start);
         span.start += 1;

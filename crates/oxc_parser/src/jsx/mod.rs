@@ -649,7 +649,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let span = self.cur_token().span();
         // `JSXText` has no escapes, so its value is its source text.
         let raw = Str::from(self.cur_src());
-        self.bump_any();
+        self.advance(Kind::JSXText);
         JSXText::boxed(span, raw, Some(raw), self)
     }
 

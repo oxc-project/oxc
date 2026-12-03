@@ -220,7 +220,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         p.set_fatal_error(error);
                         return None;
                     }
-                    p.bump_any();
+                    p.advance(Kind::Comma);
                     let kind = p.cur_kind();
                     if kind == close {
                         if rest.is_some() && !p.ctx.has_ambient() {

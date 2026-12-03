@@ -155,7 +155,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     break 'list None;
                 }
                 let comma = self.cur_start();
-                self.bump_any(); // `,`
+                self.advance(Kind::Comma);
                 if self.at(Kind::RParen) {
                     trailing_comma = Some(comma);
                     break 'list None;
@@ -169,9 +169,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             CoverList::Parameters(self.parse_cover_parameters(lparen, base, parameter))
         } else {
             let end = self.prev_token_end;
-            if self.at(Kind::RParen) {
-                self.bump_any();
-            } else {
+            if !self.eat(Kind::RParen) {
                 self.expect_cover_closing(lparen);
             }
             CoverList::Undecided { trailing_comma, end }
@@ -214,7 +212,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let element = match self.cur_kind() {
             Kind::Comma | Kind::RParen => CoverElement::Identifier { span, name },
             Kind::Eq => {
-                self.bump_any(); // `=`
+                self.advance(Kind::Eq);
                 let initializer = self.parse_assignment_expression_or_higher();
                 let end = self.prev_token_end;
                 CoverElement::IdentifierWithInitializer { span, name, end, initializer }
@@ -239,7 +237,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Kind::Question if self.is_ts => {
                 let question_span = self.cur_token().span();
-                self.bump_any(); // `?`
+                self.advance(Kind::Question);
                 // `(a?: T)`, `(a?, b)`, `(a?)`, `(a? = b)`. A conditional expression cannot
                 // continue with any of these tokens.
                 if matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq) {
@@ -396,7 +394,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Eq => {
                 // `({ a } = b)`. The literal is only refined once it is known whether this is
                 // a parameter or an assignment, instead of to an assignment target first.
-                self.bump_any(); // `=`
+                self.advance(Kind::Eq);
                 let initializer = self.parse_assignment_expression_or_higher();
                 let end = self.prev_token_end;
                 let element = CoverElement::LiteralWithInitializer { literal, end, initializer };
@@ -410,7 +408,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Kind::Question if self.is_ts => {
                 let question_span = self.cur_token().span();
-                self.bump_any(); // `?`
+                self.advance(Kind::Question);
                 if matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq) {
                     // `({ a }?: T) => …`
                     let pattern = self.cover_literal_to_binding_pattern(literal);
