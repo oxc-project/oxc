@@ -1991,13 +1991,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.is_start_of_left_hand_side_expression() {
             return true;
         }
-        match self.cur_kind() {
-            kind if kind.is_unary_operator() => true,
-            kind if kind.is_update_operator() => true,
-            Kind::LAngle | Kind::Await | Kind::Yield | Kind::Private | Kind::At => true,
-            _ if self.is_binary_operator() => true,
-            kind => kind.is_identifier_reference(self.ctx.has_yield(), self.ctx.has_await()),
-        }
+        let kind = self.cur_kind();
+        kind.is_unary_operator()
+            || kind.is_update_operator()
+            || matches!(
+                kind,
+                Kind::LAngle | Kind::Await | Kind::Yield | Kind::PrivateIdentifier | Kind::At
+            )
     }
 
     fn is_start_of_left_hand_side_expression(&mut self) -> bool {
