@@ -24,6 +24,12 @@ impl<'a> ParserAstBuilder<'a> {
 impl<'a> AstBuild<'a> for ParserAstBuilder<'a> {
     #[inline]
     fn node_id(&self) -> NodeId {
+        #[cold]
+        #[inline(never)]
+        fn too_many_ast_nodes() -> ! {
+            panic!("Too many AST nodes");
+        }
+
         let id = self.next_node_id.get();
         if id == u32::MAX {
             too_many_ast_nodes();
@@ -32,12 +38,6 @@ impl<'a> AstBuild<'a> for ParserAstBuilder<'a> {
         // SAFETY: `id != u32::MAX` was checked above.
         unsafe { NodeId::from_raw_unchecked(id) }
     }
-}
-
-#[cold]
-#[inline(never)]
-fn too_many_ast_nodes() -> ! {
-    panic!("Too many AST nodes");
 }
 
 impl<'a> GetAstBuilder<'a> for ParserAstBuilder<'a> {
