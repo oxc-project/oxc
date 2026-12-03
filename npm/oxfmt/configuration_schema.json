@@ -160,6 +160,15 @@
       "type": "boolean",
       "markdownDescription": "Use single quotes instead of double quotes.\n\nFor JSX, you can set the `jsxSingleQuote` option.\n\n- Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro\n- Default: `false`\n- Overrides `.editorconfig.quote_type`"
     },
+    "sortAttributes": {
+      "description": "Sort the attributes of Angular templates.\n\nUses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).\nOption names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).\n\nPass `true` or an object to enable, `false` to disable.\n\nA start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.\n\n- Languages: Angular\n- Default: Disabled",
+      "allOf": [
+        {
+          "$ref": "#/definitions/SortAttributesUserConfig"
+        }
+      ],
+      "markdownDescription": "Sort the attributes of Angular templates.\n\nUses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).\nOption names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).\n\nPass `true` or an object to enable, `false` to disable.\n\nA start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.\n\n- Languages: Angular\n- Default: Disabled"
+    },
     "sortImports": {
       "description": "Sort import statements.\n\nUses a similar algorithm to [eslint-plugin-perfectionist/sort-imports](https://perfectionist.dev/rules/sort-imports).\n\nPass `true` or an object to enable, `false` to disable.\n\n- Languages: JS, JSX, TS, TSX\n- Default: Disabled",
       "allOf": [
@@ -489,6 +498,15 @@
           "description": "Use single quotes instead of double quotes.\n\nFor JSX, you can set the `jsxSingleQuote` option.\n\n- Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro\n- Default: `false`\n- Overrides `.editorconfig.quote_type`",
           "type": "boolean",
           "markdownDescription": "Use single quotes instead of double quotes.\n\nFor JSX, you can set the `jsxSingleQuote` option.\n\n- Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro\n- Default: `false`\n- Overrides `.editorconfig.quote_type`"
+        },
+        "sortAttributes": {
+          "description": "Sort the attributes of Angular templates.\n\nUses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).\nOption names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).\n\nPass `true` or an object to enable, `false` to disable.\n\nA start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.\n\n- Languages: Angular\n- Default: Disabled",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SortAttributesUserConfig"
+            }
+          ],
+          "markdownDescription": "Sort the attributes of Angular templates.\n\nUses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).\nOption names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).\n\nPass `true` or an object to enable, `false` to disable.\n\nA start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.\n\n- Languages: Angular\n- Default: Disabled"
         },
         "sortImports": {
           "description": "Sort import statements.\n\nUses a similar algorithm to [eslint-plugin-perfectionist/sort-imports](https://perfectionist.dev/rules/sort-imports).\n\nPass `true` or an object to enable, `false` to disable.\n\n- Languages: JS, JSX, TS, TSX\n- Default: Disabled",
@@ -826,6 +844,43 @@
         "as-needed",
         "consistent",
         "preserve"
+      ]
+    },
+    "SortAttributesConfig": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "description": "Groups to organize attributes into, matched from top to bottom: the first one an attribute's name matches wins.\n\nEach group is a regular expression, or one of these presets:\n\n- `$DEFAULT`: the attributes no other group matches; last when not listed\n- `$ANGULAR`: `$CLASS`, `$ID`, `$ANGULAR_ELEMENT_REF`, `$ANGULAR_STRUCTURAL_DIRECTIVE`, `$ANGULAR_ANIMATION`,\n`$ANGULAR_ANIMATION_INPUT`, `$ANGULAR_TWO_WAY_BINDING`, `$ANGULAR_INPUT`, `$ANGULAR_OUTPUT`\n- `$ANGULAR_ELEMENT_REF` (`#ref`), `$ANGULAR_STRUCTURAL_DIRECTIVE` (`*ngIf`), `$ANGULAR_ANIMATION` (`@trigger`),\n`$ANGULAR_ANIMATION_INPUT` (`[@trigger]`), `$ANGULAR_TWO_WAY_BINDING` (`[(ngModel)]`),\n`$ANGULAR_INPUT` (`[input]`), `$ANGULAR_OUTPUT` (`(output)`)\n- `$CODE_GUIDE`: the order of [Code Guide](https://codeguide.co/#attribute-order)\n- `$HTML`, `$VUE`, `$CLASS`, `$ID`, `$NAME`, `$DATA`, `$SRC`, `$FOR`, `$TYPE`, `$HREF`, `$VALUE`, `$TITLE`,\n`$ALT`, `$ROLE`, `$ARIA`, `$VUE_ATTRIBUTE`\n\n- Default: `[\"$ANGULAR\"]`\n- Example: `[\"$ANGULAR\", \"$DEFAULT\", \"^aria-\"]`",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Groups to organize attributes into, matched from top to bottom: the first one an attribute's name matches wins.\n\nEach group is a regular expression, or one of these presets:\n\n- `$DEFAULT`: the attributes no other group matches; last when not listed\n- `$ANGULAR`: `$CLASS`, `$ID`, `$ANGULAR_ELEMENT_REF`, `$ANGULAR_STRUCTURAL_DIRECTIVE`, `$ANGULAR_ANIMATION`,\n`$ANGULAR_ANIMATION_INPUT`, `$ANGULAR_TWO_WAY_BINDING`, `$ANGULAR_INPUT`, `$ANGULAR_OUTPUT`\n- `$ANGULAR_ELEMENT_REF` (`#ref`), `$ANGULAR_STRUCTURAL_DIRECTIVE` (`*ngIf`), `$ANGULAR_ANIMATION` (`@trigger`),\n`$ANGULAR_ANIMATION_INPUT` (`[@trigger]`), `$ANGULAR_TWO_WAY_BINDING` (`[(ngModel)]`),\n`$ANGULAR_INPUT` (`[input]`), `$ANGULAR_OUTPUT` (`(output)`)\n- `$CODE_GUIDE`: the order of [Code Guide](https://codeguide.co/#attribute-order)\n- `$HTML`, `$VUE`, `$CLASS`, `$ID`, `$NAME`, `$DATA`, `$SRC`, `$FOR`, `$TYPE`, `$HREF`, `$VALUE`, `$TITLE`,\n`$ALT`, `$ROLE`, `$ARIA`, `$VUE_ATTRIBUTE`\n\n- Default: `[\"$ANGULAR\"]`\n- Example: `[\"$ANGULAR\", \"$DEFAULT\", \"^aria-\"]`"
+        },
+        "ignoreCase": {
+          "description": "Ignore case when matching groups.\n\n- Default: `true`",
+          "type": "boolean",
+          "markdownDescription": "Ignore case when matching groups.\n\n- Default: `true`"
+        },
+        "order": {
+          "description": "Sort the attributes within each group by name. When unset, they keep their order as written.\n\n- Default: Unset",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SortOrderConfig"
+            }
+          ],
+          "markdownDescription": "Sort the attributes within each group by name. When unset, they keep their order as written.\n\n- Default: Unset"
+        }
+      }
+    },
+    "SortAttributesUserConfig": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/SortAttributesConfig"
+        }
       ]
     },
     "SortGroupItemConfig": {

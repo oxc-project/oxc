@@ -1,0 +1,18 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<div id="id" other="other" class="style"></div>
+
+==================== Output ====================
+----------------------------------------
+{ printWidth: 80, sortAttributes: true }
+----------------------------------------
+<div id="id" other="other" class="style"></div>
+
+-----------------------------------------
+{ printWidth: 100, sortAttributes: true }
+-----------------------------------------
+<div id="id" other="other" class="style"></div>
+
+===================== End =====================

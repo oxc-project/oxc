@@ -3,6 +3,8 @@ use oxc_formatter_core::{
 };
 use oxc_htmlish_parser::Dialect;
 
+use crate::tree::SortAttributesOptions;
+
 /// HTML-based template language variant.
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
 pub enum HtmlishVariant {
@@ -48,6 +50,9 @@ pub struct HtmlishFormatOptions {
     /// Sort Tailwind CSS classes (by the session's sorter, as prettier-plugin-tailwindcss does):
     /// those of `class`, and of the attributes listed here; `None` leaves them as they are.
     pub sort_tailwindcss: Option<Vec<String>>,
+    /// Sort the attributes of Angular templates (as prettier-plugin-organize-attributes does);
+    /// `None` leaves them as written.
+    pub sort_attributes: Option<SortAttributesOptions>,
 }
 
 /// Which whitespace between elements is significant.

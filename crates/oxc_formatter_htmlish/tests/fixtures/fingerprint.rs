@@ -4,6 +4,7 @@
 //! attribute values with their quote entities read back (a class list as its names, `srcset` as its URLs, `allow` as its directives),
 //! and text as its words (whitespace runs may be re-flowed), except where whitespace is content:
 //! `pre` as written, a `script` / `style` body as its lines (re-indented, blank ones at its ends dropped).
+//! With `sortAttributes`, a start tag's attributes are compared as a set: their order is what sorting changes.
 
 use std::{borrow::Cow, fmt::Write as _};
 
@@ -12,9 +13,16 @@ use cow_utils::CowUtils;
 use oxc_htmlish_parser::ast::{Interpolation, Namespace, NodeId, NodeKind, Root};
 
 /// `fold_names`: a `.html` file or a Vue file read as HTML, where known names print lowercase (DIVERGENCES.md#tag-name-case).
-pub fn fingerprint(source: &str, root: &Root<'_>, fold_names: bool) -> String {
+/// `any_attribute_order`: attributes may be reordered (`sortAttributes`).
+pub fn fingerprint(
+    source: &str,
+    root: &Root<'_>,
+    fold_names: bool,
+    any_attribute_order: bool,
+) -> String {
     let mut out = String::new();
-    walk(source, root, NodeId::DOCUMENT, Text::Words, fold_names, &mut out);
+    let flags = Flags { fold_names, any_attribute_order };
+    walk(source, root, NodeId::DOCUMENT, Text::Words, flags, &mut out);
     out
 }
 
@@ -26,23 +34,29 @@ enum Text {
     AsWritten,
 }
 
-fn walk(
-    source: &str,
-    root: &Root<'_>,
-    parent: NodeId,
-    text: Text,
+#[derive(Clone, Copy)]
+struct Flags {
     fold_names: bool,
-    out: &mut String,
-) {
+    any_attribute_order: bool,
+}
+
+fn walk(source: &str, root: &Root<'_>, parent: NodeId, text: Text, flags: Flags, out: &mut String) {
+    let fold_names = flags.fold_names;
     for (id, node) in root.children(parent) {
         match &node.kind {
             NodeKind::Element(el) => {
                 let name = fold(el.name.slice(source), fold_names);
                 write!(out, "<{name}").unwrap();
+                let mut attributes = Vec::with_capacity(el.attributes.len());
                 for attribute in &el.attributes {
+                    let mut out = String::new();
+                    let out = &mut out;
                     let attribute_name = attribute.name.slice(source);
                     write!(out, " {}", fold(attribute_name, fold_names)).unwrap();
-                    let Some(value) = attribute.value else { continue };
+                    let Some(value) = attribute.value else {
+                        attributes.push(std::mem::take(out));
+                        continue;
+                    };
                     let value = value.span.slice(source).cow_replace("&quot;", "\"");
                     let value = value.cow_replace("&apos;", "'");
                     let is = |name: &str| attribute_name.eq_ignore_ascii_case(name);
@@ -68,7 +82,12 @@ fn walk(
                     } else {
                         write!(out, "{value:?}").unwrap();
                     }
+                    attributes.push(std::mem::take(out));
                 }
+                if flags.any_attribute_order {
+                    attributes.sort();
+                }
+                out.push_str(&attributes.concat());
                 out.push('>');
                 // The formatter's `pre_like` and `script_like`, restated rather than shared
                 // so that the check stays independent of the code under test.
@@ -81,7 +100,7 @@ fn walk(
                 } else {
                     text
                 };
-                walk(source, root, id, text, fold_names, out);
+                walk(source, root, id, text, flags, out);
                 if el.end_tag.is_some() {
                     write!(out, "</{name}>").unwrap();
                 }
@@ -105,7 +124,7 @@ fn walk(
             NodeKind::ConditionalComment(comment) => {
                 write!(out, "[cc {}]", words(comment.condition.slice(source))).unwrap();
                 if comment.parsed {
-                    walk(source, root, id, text, fold_names, out);
+                    walk(source, root, id, text, flags, out);
                 } else {
                     write!(out, "{:?}", comment.content.slice(source)).unwrap();
                 }
@@ -121,7 +140,7 @@ fn walk(
                     write!(out, " ({:?})", parameter.span.slice(source)).unwrap();
                 }
                 out.push('{');
-                walk(source, root, id, text, fold_names, out);
+                walk(source, root, id, text, flags, out);
                 out.push_str(if block.close.is_some() { "}]" } else { "]" });
             }
             // Its head is formatted, its value prints as written with no dispatcher

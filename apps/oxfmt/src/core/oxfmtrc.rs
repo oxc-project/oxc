@@ -289,6 +289,20 @@ pub struct FormatConfig {
     #[serde(alias = "experimentalTailwindcss")]
     pub sort_tailwindcss: Option<SortTailwindcssUserConfig>,
 
+    /// Sort the attributes of Angular templates.
+    ///
+    /// Uses the same algorithm as [prettier-plugin-organize-attributes](https://github.com/NiklasPor/prettier-plugin-organize-attributes).
+    /// Option names omit the `attribute` prefix used in the original plugin (e.g. `groups` instead of `attributeGroups`).
+    ///
+    /// Pass `true` or an object to enable, `false` to disable.
+    ///
+    /// A start tag holding a comment, or under `<!-- prettier-ignore-attribute -->`, keeps its attributes as written.
+    ///
+    /// - Languages: Angular
+    /// - Default: Disabled
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_attributes: Option<SortAttributesUserConfig>,
+
     /// Enable JSDoc comment formatting.
     ///
     /// Normalizes JSDoc comments: tag aliases are canonicalized, descriptions are capitalized,
@@ -780,6 +794,58 @@ pub struct SortPackageJsonConfig {
     /// - Default: `false`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_scripts: Option<bool>,
+}
+
+// ---
+
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum SortAttributesUserConfig {
+    Bool(bool),
+    Object(SortAttributesConfig),
+}
+
+impl SortAttributesUserConfig {
+    pub fn into_config(self) -> Option<SortAttributesConfig> {
+        match self {
+            Self::Bool(true) => Some(SortAttributesConfig::default()),
+            Self::Bool(false) => None,
+            Self::Object(config) => Some(config),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SortAttributesConfig {
+    /// Groups to organize attributes into, matched from top to bottom: the first one an attribute's name matches wins.
+    ///
+    /// Each group is a regular expression, or one of these presets:
+    ///
+    /// - `$DEFAULT`: the attributes no other group matches; last when not listed
+    /// - `$ANGULAR`: `$CLASS`, `$ID`, `$ANGULAR_ELEMENT_REF`, `$ANGULAR_STRUCTURAL_DIRECTIVE`, `$ANGULAR_ANIMATION`,
+    ///   `$ANGULAR_ANIMATION_INPUT`, `$ANGULAR_TWO_WAY_BINDING`, `$ANGULAR_INPUT`, `$ANGULAR_OUTPUT`
+    /// - `$ANGULAR_ELEMENT_REF` (`#ref`), `$ANGULAR_STRUCTURAL_DIRECTIVE` (`*ngIf`), `$ANGULAR_ANIMATION` (`@trigger`),
+    ///   `$ANGULAR_ANIMATION_INPUT` (`[@trigger]`), `$ANGULAR_TWO_WAY_BINDING` (`[(ngModel)]`),
+    ///   `$ANGULAR_INPUT` (`[input]`), `$ANGULAR_OUTPUT` (`(output)`)
+    /// - `$CODE_GUIDE`: the order of [Code Guide](https://codeguide.co/#attribute-order)
+    /// - `$HTML`, `$VUE`, `$CLASS`, `$ID`, `$NAME`, `$DATA`, `$SRC`, `$FOR`, `$TYPE`, `$HREF`, `$VALUE`, `$TITLE`,
+    ///   `$ALT`, `$ROLE`, `$ARIA`, `$VUE_ATTRIBUTE`
+    ///
+    /// - Default: `["$ANGULAR"]`
+    /// - Example: `["$ANGULAR", "$DEFAULT", "^aria-"]`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<String>>,
+    /// Sort the attributes within each group by name. When unset, they keep their order as written.
+    ///
+    /// - Default: Unset
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<SortOrderConfig>,
+    /// Ignore case when matching groups.
+    ///
+    /// - Default: `true`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_case: Option<bool>,
 }
 
 // ---

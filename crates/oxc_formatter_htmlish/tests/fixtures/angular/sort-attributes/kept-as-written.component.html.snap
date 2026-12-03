@@ -1,0 +1,61 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<div [b]="b" // why b first
+  [a]="a"></div>
+<div [b]="b" /* why b first */ [a]="a"></div>
+<!-- prettier-ignore-attribute -->
+<div (click)="go()" class="c" [a]="a"></div>
+<div class="only"></div>
+
+==================== Output ====================
+----------------------------------------
+{ printWidth: 80, sortAttributes: true }
+----------------------------------------
+<div
+  [b]="b" // why b first
+  [a]="a"
+></div>
+<div [b]="b" /* why b first */ [a]="a"></div>
+<!-- prettier-ignore-attribute -->
+<div (click)="go()" class="c" [a]="a"></div>
+<div class="only"></div>
+
+-----------------------------------------
+{ printWidth: 100, sortAttributes: true }
+-----------------------------------------
+<div
+  [b]="b" // why b first
+  [a]="a"
+></div>
+<div [b]="b" /* why b first */ [a]="a"></div>
+<!-- prettier-ignore-attribute -->
+<div (click)="go()" class="c" [a]="a"></div>
+<div class="only"></div>
+
+---------------------------------------------------
+{ printWidth: 80, sortAttributes: {"order":"asc"} }
+---------------------------------------------------
+<div
+  [b]="b" // why b first
+  [a]="a"
+></div>
+<div [b]="b" /* why b first */ [a]="a"></div>
+<!-- prettier-ignore-attribute -->
+<div (click)="go()" class="c" [a]="a"></div>
+<div class="only"></div>
+
+----------------------------------------------------
+{ printWidth: 100, sortAttributes: {"order":"asc"} }
+----------------------------------------------------
+<div
+  [b]="b" // why b first
+  [a]="a"
+></div>
+<div [b]="b" /* why b first */ [a]="a"></div>
+<!-- prettier-ignore-attribute -->
+<div (click)="go()" class="c" [a]="a"></div>
+<div class="only"></div>
+
+===================== End =====================

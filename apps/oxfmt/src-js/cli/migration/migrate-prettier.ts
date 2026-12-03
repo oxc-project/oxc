@@ -326,7 +326,7 @@ const PARSER_TO_LANGUAGE = new Map<unknown, Language>([
 ]);
 
 // Plugin options: only enable when the corresponding Prettier plugin is used.
-// Empty object means "enabled with defaults"; Tailwind, Svelte and Astro are disabled by default.
+// Empty object means "enabled with defaults"; Tailwind, attribute sorting, Svelte and Astro are disabled by default.
 // In overrides, namespaces are deep-merged with top-level, so only set ones are needed.
 function migratePluginOptions(
   options: Record<string, unknown>,
@@ -371,8 +371,20 @@ const ASTRO_OPTION_MAPPING: Record<string, string> = {
   compressHTML: "astroCompressHTML",
 };
 
+const ORGANIZE_ATTRIBUTES_OPTION_MAPPING: Record<string, string> = {
+  groups: "attributeGroups",
+  order: "attributeSort",
+  ignoreCase: "attributeIgnoreCase",
+};
+
 const NAMESPACED_PLUGINS = [
   ["prettier-plugin-tailwindcss", "sortTailwindcss", TAILWIND_OPTION_MAPPING, filterTailwindRegex],
+  [
+    "prettier-plugin-organize-attributes",
+    "sortAttributes",
+    ORGANIZE_ATTRIBUTES_OPTION_MAPPING,
+    normalizeAttributeSort,
+  ],
   ["prettier-plugin-svelte", "svelte", SVELTE_OPTION_MAPPING, undefined],
   ["prettier-plugin-astro", "astro", ASTRO_OPTION_MAPPING, normalizeAstroCompressHTML],
 ] as const;
@@ -424,4 +436,11 @@ function filterTailwindRegex(prettierKey: string, value: unknown): unknown {
 function normalizeAstroCompressHTML(prettierKey: string, value: unknown): unknown {
   if (prettierKey !== "astroCompressHTML" || typeof value !== "boolean") return value;
   return value ? "html" : "none";
+}
+
+// `attributeSort` is `"ASC"` / `"DESC"` / `"NONE"`; Oxfmt takes `"asc"` / `"desc"`, and leaves `order` unset for `"NONE"`.
+function normalizeAttributeSort(prettierKey: string, value: unknown): unknown {
+  if (prettierKey !== "attributeSort" || typeof value !== "string") return value;
+  const order = value.toLowerCase();
+  return order === "asc" || order === "desc" ? order : undefined;
 }

@@ -1,0 +1,122 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<div (output)="output()" [input]="input" *ngIf="ngIf" class="style" [(ngModel)]="binding" id="id" other="other" [@inputAnimation]="value" @simpleAnimation #ref></div>
+<input zeta="z" (keyup.enter)="submit()" alpha="a" [value]="value" (blur)="touched()" [disabled]="disabled" Beta="b" />
+<my-cmp [b]="b" [a]="a" (z)="z()" (a)="a()"><span title="t" class="c" aria-label="l"></span></my-cmp>
+
+==================== Output ====================
+----------------------------------------
+{ printWidth: 80, sortAttributes: true }
+----------------------------------------
+<div
+  class="style"
+  id="id"
+  #ref
+  *ngIf="ngIf"
+  @simpleAnimation
+  [@inputAnimation]="value"
+  [(ngModel)]="binding"
+  [input]="input"
+  (output)="output()"
+  other="other"
+></div>
+<input
+  [value]="value"
+  [disabled]="disabled"
+  (keyup.enter)="submit()"
+  (blur)="touched()"
+  zeta="z"
+  alpha="a"
+  Beta="b"
+/>
+<my-cmp [b]="b" [a]="a" (z)="z()" (a)="a()"
+  ><span class="c" title="t" aria-label="l"></span
+></my-cmp>
+
+-----------------------------------------
+{ printWidth: 100, sortAttributes: true }
+-----------------------------------------
+<div
+  class="style"
+  id="id"
+  #ref
+  *ngIf="ngIf"
+  @simpleAnimation
+  [@inputAnimation]="value"
+  [(ngModel)]="binding"
+  [input]="input"
+  (output)="output()"
+  other="other"
+></div>
+<input
+  [value]="value"
+  [disabled]="disabled"
+  (keyup.enter)="submit()"
+  (blur)="touched()"
+  zeta="z"
+  alpha="a"
+  Beta="b"
+/>
+<my-cmp [b]="b" [a]="a" (z)="z()" (a)="a()"
+  ><span class="c" title="t" aria-label="l"></span
+></my-cmp>
+
+---------------------------------------------------
+{ printWidth: 80, sortAttributes: {"order":"asc"} }
+---------------------------------------------------
+<div
+  class="style"
+  id="id"
+  #ref
+  *ngIf="ngIf"
+  @simpleAnimation
+  [@inputAnimation]="value"
+  [(ngModel)]="binding"
+  [input]="input"
+  (output)="output()"
+  other="other"
+></div>
+<input
+  [disabled]="disabled"
+  [value]="value"
+  (blur)="touched()"
+  (keyup.enter)="submit()"
+  alpha="a"
+  Beta="b"
+  zeta="z"
+/>
+<my-cmp [a]="a" [b]="b" (a)="a()" (z)="z()"
+  ><span class="c" aria-label="l" title="t"></span
+></my-cmp>
+
+----------------------------------------------------
+{ printWidth: 100, sortAttributes: {"order":"asc"} }
+----------------------------------------------------
+<div
+  class="style"
+  id="id"
+  #ref
+  *ngIf="ngIf"
+  @simpleAnimation
+  [@inputAnimation]="value"
+  [(ngModel)]="binding"
+  [input]="input"
+  (output)="output()"
+  other="other"
+></div>
+<input
+  [disabled]="disabled"
+  [value]="value"
+  (blur)="touched()"
+  (keyup.enter)="submit()"
+  alpha="a"
+  Beta="b"
+  zeta="z"
+/>
+<my-cmp [a]="a" [b]="b" (a)="a()" (z)="z()"
+  ><span class="c" aria-label="l" title="t"></span
+></my-cmp>
+
+===================== End =====================

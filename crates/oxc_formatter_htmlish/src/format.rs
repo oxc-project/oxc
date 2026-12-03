@@ -217,6 +217,8 @@ fn build_context<'a>(
         options.variant,
         standalone,
         options.sort_tailwindcss.as_deref(),
+        options.sort_attributes.as_ref(),
+        embedded_in,
     ));
     HtmlishFormatContext::new(options, tree, embedded_in)
 }

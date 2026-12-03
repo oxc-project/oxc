@@ -1,0 +1,5 @@
+[
+  { "sortAttributes": { "groups": ["$ANGULAR_OUTPUT", "$ANGULAR_TWO_WAY_BINDING", "$ANGULAR_INPUT", "$ANGULAR_STRUCTURAL_DIRECTIVE"] } },
+  { "sortAttributes": { "groups": ["$CODE_GUIDE", "$DEFAULT", "^\\(", "^\\["], "order": "desc" } },
+  { "sortAttributes": { "groups": ["^group-a$", "^group-b$", "^group-A$", "^group-B$"], "ignoreCase": false } }
+]
