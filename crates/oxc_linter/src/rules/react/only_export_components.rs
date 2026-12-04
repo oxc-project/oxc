@@ -737,6 +737,7 @@ impl OnlyExportComponents {
             Expression::ChainExpression(_) => "ChainExpression",
             Expression::ConditionalExpression(_) => "ConditionalExpression",
             Expression::LogicalExpression(_) => "LogicalExpression",
+            Expression::NewExpression(_) => "NewExpression",
             Expression::ObjectExpression(_) => "ObjectExpression",
             Expression::ThisExpression(_) => "ThisExpression",
             Expression::UpdateExpression(_) => "UpdateExpression",
@@ -804,6 +805,7 @@ const NOT_REACT_COMPONENT_EXPRESSION: phf::Set<&'static str> = phf::phf_set![
     "ConditionalExpression",
     "Literal",
     "LogicalExpression",
+    "NewExpression",
     "ObjectExpression",
     "TemplateLiteral",
     "ThisExpression",
@@ -1177,6 +1179,11 @@ export function Button(props: PropsWithChildren): ReactNode {
         ("export const ACCEPT = 'x';\nexport const useThing = (): unknown => null;", None),
         (
             "const ACCEPT = 'x';\nconst useThing = (): unknown => null;\n\nexport { ACCEPT, useThing };",
+            None,
+        ),
+        (
+            "export const MESH_TERMS = new Set(['a', 'b']);
+            export const formatTitle = (title: string) => title.trim();",
             None,
         ),
     ];
