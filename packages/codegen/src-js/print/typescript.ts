@@ -1158,7 +1158,7 @@ export function printTSModuleDeclaration(
     }
   }
 
-  if (kind === "module" && node.attributes !== undefined) {
+  if (kind === "module" && node.attributes != null) {
     write(state, " with ", CAT_OTHER);
     printTSModuleAttributes(node.attributes, state);
   }
@@ -1174,6 +1174,15 @@ export function printTSModuleDeclaration(
   printModuleBlock(body, state);
 }
 
+/**
+ * Print the `{ ... }` attributes block of an ambient module declaration.
+ *
+ * ESTree exposes only the entries, so braces anchor to the first and last attribute to match
+ * native codegen source maps.
+ *
+ * @param attributes - Import attributes
+ * @param state - Printer state
+ */
 function printTSModuleAttributes(attributes: ESTree.ImportAttribute[], state: State): void {
   const { length } = attributes;
   if (length === 0) {
@@ -1185,9 +1194,9 @@ function printTSModuleAttributes(attributes: ESTree.ImportAttribute[], state: St
   const last = attributes[length - 1];
   writeWithMap(state, "{\n", CAT_OTHER, first.start, first.end, first);
   state.indentLevel++;
-  for (const attribute of attributes) {
+  for (let i = 0; i < length; i++) {
     printIndent(state);
-    const { key, value } = attribute;
+    const { key, value } = attributes[i];
     if (key.type === "Identifier") {
       writeIdent(state, key.name);
     } else {
