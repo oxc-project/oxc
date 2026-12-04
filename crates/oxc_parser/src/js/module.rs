@@ -816,7 +816,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // Used as an identifier (`export default async;`); nothing consumed, so fall through.
         }
 
-        let kind = self.cur_kind();
         // export default class C {}
         if kind == Kind::Class {
             return ExportDefaultDeclarationKind::ClassDeclaration(self.parse_class_declaration(
