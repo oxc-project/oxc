@@ -859,58 +859,46 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSThisParameter::boxed(self.end_span(start), this_span, type_annotation, self)
     }
 
+    /// Check if the parser is at the start of a TypeScript declaration.
     pub(crate) fn at_start_of_ts_declaration(&mut self) -> bool {
-        // Fast path: the single-keyword declaration forms are decided by `cur_kind` plus at most one
-        // peeked token, so resolve them here instead of paying for the full `lookahead` (checkpoint +
-        // speculative sub-parse + rewind). Each arm mirrors the matching arm of
-        // `at_start_of_ts_declaration_worker` exactly.
-        match self.cur_kind() {
-            // `var x`  `let x`  `const x`  `function f`  `class C`  `enum E`
-            Kind::Var | Kind::Let | Kind::Const | Kind::Function | Kind::Class | Kind::Enum => true,
-            // `interface I`  `type T = …`  (keyword + binding ident on the same line)
-            Kind::Interface | Kind::Type => {
-                let next = self.lexer.peek_token();
-                next.kind().is_binding_identifier() && !next.is_on_new_line()
+        let mut kind = self.cur_kind();
+        match kind {
+            Kind::Var | Kind::Let | Kind::Const | Kind::Function | Kind::Class | Kind::Enum => {
+                return true;
             }
-            // `module M`  `module "m"`  `namespace N`  (keyword + binding ident or string)
-            Kind::Module | Kind::Namespace => {
-                let next = self.lexer.peek_token();
-                !next.is_on_new_line()
-                    && (next.kind().is_binding_identifier() || next.kind() == Kind::Str)
-            }
-            // `global { … }`  `global export …`  (`global` + `{` / `export` / ident)
-            Kind::Global => {
-                matches!(self.lexer.peek_token().kind(), Kind::Ident | Kind::LCurly | Kind::Export)
-            }
-            // `import x`  `import "m"`  `import *`  `import {`  (`import` + string / `*` / `{` / ident)
-            Kind::Import => {
-                let next = self.lexer.peek_token().kind();
-                matches!(next, Kind::Str | Kind::Star | Kind::LCurly) || next.is_identifier()
-            }
-            // Multi-token modifier chains (`declare const x`, `abstract class C`, `export type T`,
-            // `async function f`, `static …`) and `export = …` / `export default …` need real
-            // lookahead, as do non-declaration tokens.
-            _ => self.lookahead(Self::at_start_of_ts_declaration_worker),
+            Kind::Interface
+            | Kind::Type
+            | Kind::Module
+            | Kind::Namespace
+            | Kind::Abstract
+            | Kind::Accessor
+            | Kind::Async
+            | Kind::Declare
+            | Kind::Private
+            | Kind::Protected
+            | Kind::Public
+            | Kind::Readonly
+            | Kind::Global
+            | Kind::Import
+            | Kind::Export
+            | Kind::Static => {}
+            _ => return false,
         }
-    }
 
-    /// Check if the parser is at a start of a ts declaration
-    fn at_start_of_ts_declaration_worker(&mut self) -> bool {
-        loop {
-            match self.cur_kind() {
+        let checkpoint = self.lexer.checkpoint();
+        let result = loop {
+            match kind {
                 Kind::Var | Kind::Let | Kind::Const | Kind::Function | Kind::Class | Kind::Enum => {
-                    return true;
+                    break true;
                 }
                 Kind::Interface | Kind::Type => {
-                    self.bump_any();
-                    return self.cur_kind().is_binding_identifier()
-                        && !self.cur_token().is_on_new_line();
+                    let next = self.lexer.next_token();
+                    break next.kind().is_binding_identifier() && !next.is_on_new_line();
                 }
                 Kind::Module | Kind::Namespace => {
-                    self.bump_any();
-                    return !self.cur_token().is_on_new_line()
-                        && (self.cur_kind().is_binding_identifier()
-                            || self.cur_kind() == Kind::Str);
+                    let next = self.lexer.next_token();
+                    break !next.is_on_new_line()
+                        && (next.kind().is_binding_identifier() || next.kind() == Kind::Str);
                 }
                 Kind::Abstract
                 | Kind::Accessor
@@ -920,42 +908,46 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 | Kind::Protected
                 | Kind::Public
                 | Kind::Readonly => {
-                    self.bump_any();
-                    if self.cur_token().is_on_new_line() {
-                        return false;
+                    let next = self.lexer.next_token();
+                    if next.is_on_new_line() {
+                        break false;
                     }
+                    kind = next.kind();
                 }
                 Kind::Global => {
-                    self.bump_any();
-                    return matches!(self.cur_kind(), Kind::Ident | Kind::LCurly | Kind::Export);
+                    break matches!(
+                        self.lexer.next_token().kind(),
+                        Kind::Ident | Kind::LCurly | Kind::Export
+                    );
                 }
                 Kind::Import => {
-                    self.bump_any();
-                    let kind = self.cur_kind();
-                    return matches!(kind, Kind::Str | Kind::Star | Kind::LCurly)
-                        || kind.is_identifier();
+                    let next = self.lexer.next_token().kind();
+                    break matches!(next, Kind::Str | Kind::Star | Kind::LCurly)
+                        || next.is_identifier();
                 }
                 Kind::Export => {
-                    self.bump_any();
-                    self.bump(Kind::Type); // optional `type` after `export`
+                    let mut next = self.lexer.next_token().kind();
+                    if next == Kind::Type {
+                        next = self.lexer.next_token().kind();
+                    }
                     // This allows constructs like
                     // `export *`, `export default`, `export {}`, `export = {}` along with all
                     // export [declaration]
                     if matches!(
-                        self.cur_kind(),
+                        next,
                         Kind::Eq | Kind::Star | Kind::Default | Kind::LCurly | Kind::At | Kind::As
                     ) {
-                        return true;
+                        break true;
                     }
-                    // falls through to check next token
+                    kind = next;
                 }
                 Kind::Static => {
-                    self.bump_any();
+                    kind = self.lexer.next_token().kind();
                 }
-                _ => {
-                    return false;
-                }
+                _ => break false,
             }
-        }
+        };
+        self.lexer.rewind(checkpoint);
+        result
     }
 }
