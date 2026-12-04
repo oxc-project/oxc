@@ -1538,7 +1538,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         );
 
         // Allow optional trailing comma: `{ with: { type: "json" }, }`
-        let _ = self.eat(Kind::Comma);
+        self.bump(Kind::Comma);
 
         self.expect(Kind::RCurly);
         ObjectExpression::boxed(self.end_span(start), [with_property], self)
