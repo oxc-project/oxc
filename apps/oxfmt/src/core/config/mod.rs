@@ -575,6 +575,29 @@ mod tests_slow_path_validation {
         assert!(err.contains("tabWidth"), "expected tabWidth validation error, got: {err}");
     }
 
+    /// An override's `embeddedLanguageTags` entries merge with the base map per tag,
+    /// so turning off one tag keeps the base's custom tags.
+    #[test]
+    fn override_merges_embedded_language_tags() {
+        use crate::core::oxfmtrc::{EmbeddedLanguageConfig, EmbeddedLanguageTagConfig};
+
+        let resolver = resolver_from_json(serde_json::json!({
+            "embeddedLanguageTags": { "sql": false, "xml": "html" },
+            "overrides": [
+                { "files": ["*.ts"], "options": { "embeddedLanguageTags": { "html": false } } }
+            ]
+        }));
+        let (config, _) = resolver.resolve_options(Path::new("src/a.ts")).unwrap();
+        let tags = config.embedded_language_tags.as_ref().unwrap();
+
+        assert!(matches!(tags.get("sql"), Some(EmbeddedLanguageTagConfig::Disabled(false))));
+        assert!(matches!(
+            tags.get("xml"),
+            Some(EmbeddedLanguageTagConfig::Language(EmbeddedLanguageConfig::Html))
+        ));
+        assert!(matches!(tags.get("html"), Some(EmbeddedLanguageTagConfig::Disabled(false))));
+    }
+
     /// Smoke test: when no overrides match, `resolve()` returns successfully from the fast path
     /// (shared pre-validated snapshot + gate artifacts, no re-validation anywhere downstream).
     #[test]

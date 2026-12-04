@@ -33,6 +33,8 @@ export type Language =
   | "mdx";
 export type AstroUserConfig = boolean | AstroConfig;
 export type AstroCompressHtmlConfig = "jsx" | "html" | "none";
+export type EmbeddedLanguageConfig = "css" | "graphql" | "html" | "markdown";
+export type EmbeddedLanguageTagConfig = boolean | EmbeddedLanguageConfig;
 export type EmbeddedLanguageFormattingConfig = "auto" | "off";
 export type EndOfLineConfig = "lf" | "crlf" | "cr";
 export type OperatorPositionConfig = "start" | "end";
@@ -139,6 +141,28 @@ export interface Oxfmtrc {
    * - Default: `"auto"`
    */
   embeddedLanguageFormatting?: EmbeddedLanguageFormattingConfig;
+  /**
+   * Override which embedded language a tagged template's tag selects.
+   *
+   * Keys are tag names as written in the template, using their base identifier
+   * (`styled` also covers `styled.div`): `css`, `styled`, `html`, ...
+   * Values are a supported embedded language, or `false` to keep the template as written.
+   *
+   * Tags not listed keep the built-in mapping:
+   * `css`/`styled` → CSS, `gql`/`graphql` → GraphQL, `html` → HTML,
+   * `md`/`markdown` → Markdown.
+   * A template formatted as Markdown must not contain `${}` substitutions (as in Prettier).
+   *
+   * Unlike `embeddedLanguageFormatting: "off"`, this affects only the listed tags.
+   * In `overrides`, entries are merged with the base config, so an override can turn off one tag:
+   * `{ "html": false }`.
+   *
+   * - Languages: JS, JSX, TS, TSX
+   * - Default: `{}`
+   */
+  embeddedLanguageTags?: {
+    [k: string]: EmbeddedLanguageTagConfig;
+  };
   /**
    * Which end of line characters to apply.
    *
@@ -538,6 +562,28 @@ export interface FormatConfig {
    * - Default: `"auto"`
    */
   embeddedLanguageFormatting?: EmbeddedLanguageFormattingConfig;
+  /**
+   * Override which embedded language a tagged template's tag selects.
+   *
+   * Keys are tag names as written in the template, using their base identifier
+   * (`styled` also covers `styled.div`): `css`, `styled`, `html`, ...
+   * Values are a supported embedded language, or `false` to keep the template as written.
+   *
+   * Tags not listed keep the built-in mapping:
+   * `css`/`styled` → CSS, `gql`/`graphql` → GraphQL, `html` → HTML,
+   * `md`/`markdown` → Markdown.
+   * A template formatted as Markdown must not contain `${}` substitutions (as in Prettier).
+   *
+   * Unlike `embeddedLanguageFormatting: "off"`, this affects only the listed tags.
+   * In `overrides`, entries are merged with the base config, so an override can turn off one tag:
+   * `{ "html": false }`.
+   *
+   * - Languages: JS, JSX, TS, TSX
+   * - Default: `{}`
+   */
+  embeddedLanguageTags?: {
+    [k: string]: EmbeddedLanguageTagConfig;
+  };
   /**
    * Which end of line characters to apply.
    *

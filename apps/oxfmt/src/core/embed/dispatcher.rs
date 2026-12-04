@@ -675,4 +675,48 @@ mod tests {
             );
         }
     }
+
+    /// The resolved config reaches the JS formatter, so a tag turned off there prints as written.
+    #[test]
+    fn embedded_language_tags_reach_the_format_step() {
+        fn format_js_with_config(source_text: &str, config: serde_json::Value) -> String {
+            let config: FormatConfig = serde_json::from_value(config).unwrap();
+            let validated =
+                Arc::new(crate::core::options::validate(&config).expect("test config is valid"));
+            let dispatch_config =
+                Arc::new(ResolvedDispatchConfig::new(Arc::new(config), validated));
+            let allocator = Allocator::default();
+            let session = FormatSession::with_services(
+                &allocator,
+                InputKind::PhysicalFile,
+                SessionServices {
+                    dispatcher: Some(build_dispatcher(Arc::clone(&dispatch_config), None)),
+                    ..SessionServices::default()
+                },
+            );
+            let source_type =
+                oxc_span::SourceType::from_path(std::path::Path::new("test.ts")).unwrap();
+            let source = oxc_parser::Source::from_str(source_text, source_type, &allocator);
+            let (formatted, _) =
+                oxc_formatter::format_with_session(&session, source, dispatch_config.js_options())
+                    .expect("test source must parse");
+            formatted.print().unwrap().into_code()
+        }
+
+        let source = "export const sitemap = (urls: string) =>\n\
+  html`<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">${urls}</urlset>`;";
+        let template = "html`<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">${urls}</urlset>`";
+
+        let disabled = format_js_with_config(
+            source,
+            serde_json::json!({ "embeddedLanguageTags": { "html": false } }),
+        );
+        assert!(
+            disabled.contains(template),
+            "disabled prints the template as written:\n{disabled}"
+        );
+
+        let default = format_js_with_config(source, serde_json::json!({}));
+        assert!(!default.contains(template), "default formats the template as HTML:\n{default}");
+    }
 }

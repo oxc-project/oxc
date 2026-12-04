@@ -3,6 +3,7 @@ use std::{fmt, str::FromStr, sync::Arc};
 use oxc_formatter_core::{
     CoreFormatOptions, Format, IndentStyle, IndentWidth, LineEnding, LineWidth,
 };
+use rustc_hash::FxHashMap;
 
 use crate::{
     formatter::{
@@ -12,6 +13,21 @@ use crate::{
     ir_transform::options::SortImportsOptions,
     write,
 };
+
+/// The embedded language a tagged template is formatted as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmbeddedLanguage {
+    Css,
+    Graphql,
+    Html,
+    Markdown,
+}
+
+/// Tag name → embedded language overrides for tagged templates.
+///
+/// A tag mapped to `None` keeps its templates as written;
+/// tags absent from the map use the built-in mapping.
+pub type EmbeddedLanguageTags = FxHashMap<String, Option<EmbeddedLanguage>>;
 
 #[derive(Debug, Default, Clone)]
 pub struct JsFormatOptions {
@@ -47,6 +63,9 @@ pub struct JsFormatOptions {
     /// Whether HTML whitespace sensitivity is set to "ignore".
     /// When true, HTML-in-JS templates always use hard line breaks for wrapping.
     pub html_whitespace_sensitivity_ignore: bool,
+    /// Per-tag overrides for the embedded language of a tagged template, keyed by tag name.
+    /// Tags not listed use the built-in mapping; a tag mapped to `None` is kept as written.
+    pub embedded_language_tags: EmbeddedLanguageTags,
 
     /// Controls the position of operators in binary expressions.
     ///

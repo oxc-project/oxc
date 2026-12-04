@@ -9,29 +9,35 @@ use oxc_formatter_core::{FormatElement, map_text_in_ir};
 use oxc_span::GetSpan;
 
 use crate::{
+    EmbeddedLanguage, JsFormatOptions,
     ast_nodes::{AstNode, AstNodes},
     formatter::prelude::*,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum EmbedLanguage {
-    Css,
-    Graphql,
-    Html,
-    Markdown,
-}
-
-fn tagged_template_language(tagged: &TaggedTemplateExpression<'_>) -> Option<EmbedLanguage> {
-    match get_tag_name(&tagged.tag)? {
-        "css" | "styled" => Some(EmbedLanguage::Css),
-        "gql" | "graphql" => Some(EmbedLanguage::Graphql),
-        "html" => Some(EmbedLanguage::Html),
-        // Markdown never supports `${}` (Prettier doesn't either)
-        "md" | "markdown" if tagged.quasi.is_no_substitution_template() => {
-            Some(EmbedLanguage::Markdown)
-        }
-        _ => None,
+/// The embedded language of a tagged template: the tag map first, the built-in mapping otherwise.
+///
+/// A tag mapped to `None` stops embedded formatting for that tag.
+fn tagged_template_language(
+    tagged: &TaggedTemplateExpression<'_>,
+    options: &JsFormatOptions,
+) -> Option<EmbeddedLanguage> {
+    let tag = get_tag_name(&tagged.tag)?;
+    let language = if let Some(language) = options.embedded_language_tags.get(tag) {
+        *language
+    } else {
+        Some(match tag {
+            "css" | "styled" => EmbeddedLanguage::Css,
+            "gql" | "graphql" => EmbeddedLanguage::Graphql,
+            "html" => EmbeddedLanguage::Html,
+            "md" | "markdown" => EmbeddedLanguage::Markdown,
+            _ => return None,
+        })
+    }?;
+    // Markdown never supports `${}` (Prettier doesn't either)
+    if language == EmbeddedLanguage::Markdown && !tagged.quasi.is_no_substitution_template() {
+        return None;
     }
+    Some(language)
 }
 
 fn is_graphql_callee(callee: &Expression<'_>) -> bool {
@@ -42,7 +48,7 @@ fn is_graphql_callee(callee: &Expression<'_>) -> bool {
 fn template_comment_language(
     template: &TemplateLiteral<'_>,
     f: &JsFormatter<'_, '_>,
-) -> Option<EmbedLanguage> {
+) -> Option<EmbeddedLanguage> {
     let start = template.span.start;
     let comment = f.comments().all_comments_before(start).last()?;
     let source_text = f.source_text();
@@ -53,8 +59,8 @@ fn template_comment_language(
         return None;
     }
     match source_text.text_for(&comment.content_span()) {
-        " HTML " => Some(EmbedLanguage::Html),
-        " GraphQL " => Some(EmbedLanguage::Graphql),
+        " HTML " => Some(EmbeddedLanguage::Html),
+        " GraphQL " => Some(EmbeddedLanguage::Graphql),
         _ => None,
     }
 }
@@ -88,11 +94,12 @@ pub(super) fn try_format_embedded_template<'a>(
     if !f.session().has_dispatcher() {
         return false;
     }
-    match tagged_template_language(tagged) {
-        Some(EmbedLanguage::Css) => css::format_css_doc(&tagged.quasi(), f),
-        Some(EmbedLanguage::Graphql) => graphql::format_graphql_doc(&tagged.quasi(), f),
-        Some(EmbedLanguage::Html) => html::format_html_doc(&tagged.quasi(), f, false),
-        Some(EmbedLanguage::Markdown) => markdown::try_embed_markdown(tagged, f),
+    let language = tagged_template_language(tagged, f.options());
+    match language {
+        Some(EmbeddedLanguage::Css) => css::format_css_doc(&tagged.quasi(), f),
+        Some(EmbeddedLanguage::Graphql) => graphql::format_graphql_doc(&tagged.quasi(), f),
+        Some(EmbeddedLanguage::Html) => html::format_html_doc(&tagged.quasi(), f, false),
+        Some(EmbeddedLanguage::Markdown) => markdown::try_embed_markdown(tagged, f),
         None => false,
     }
 }
@@ -131,7 +138,7 @@ pub fn embed_hug(
 
     let (language, template) = match expr {
         Expression::TaggedTemplateExpression(tagged) => {
-            let language = tagged_template_language(tagged)?;
+            let language = tagged_template_language(tagged, f.options())?;
             // A line comment between the tag and the quasi already breaks the line: ``html // c\n`...` ``
             if f.source_text()
                 .contains_newline_between(tagged.tag.span().end, tagged.quasi.span.start)
@@ -142,7 +149,7 @@ pub fn embed_hug(
         }
         Expression::TemplateLiteral(template) => {
             let language = if call.is_some_and(|call| is_graphql_callee(&call.callee)) {
-                EmbedLanguage::Graphql
+                EmbeddedLanguage::Graphql
             } else {
                 template_comment_language(template, f)?
             };
@@ -151,7 +158,7 @@ pub fn embed_hug(
         _ => return None,
     };
 
-    if language != EmbedLanguage::Html || f.options().html_whitespace_sensitivity_ignore {
+    if language != EmbeddedLanguage::Html || f.options().html_whitespace_sensitivity_ignore {
         return Some(true);
     }
     let has_leading_ws = template
@@ -191,8 +198,8 @@ fn try_format_comment_embedded<'a>(
     f: &mut JsFormatter<'_, 'a>,
 ) -> bool {
     match template_comment_language(template, f) {
-        Some(EmbedLanguage::Html) => html::format_html_doc(template, f, false),
-        Some(EmbedLanguage::Graphql) => graphql::format_graphql_doc(template, f),
+        Some(EmbeddedLanguage::Html) => html::format_html_doc(template, f, false),
+        Some(EmbeddedLanguage::Graphql) => graphql::format_graphql_doc(template, f),
         _ => false,
     }
 }
@@ -421,4 +428,96 @@ fn escape_backticks_raw<'a>(s: &'a str, allocator: &'a Allocator) -> Option<&'a 
     }
     result.push_str(&s[run_start..]);
     Some(result.into_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        path::Path,
+        sync::{Arc, Mutex},
+    };
+
+    use oxc_allocator::Allocator;
+    use oxc_formatter_core::{
+        DispatchResponse, FormatDispatcher, FormatSession, InputKind, SessionServices,
+    };
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    use crate::{EmbeddedLanguage, EmbeddedLanguageTags, JsFormatOptions, format_with_session};
+
+    /// Formats `source` with a dispatcher that records every requested language and keeps the embedded
+    /// text as written, so the test observes the tag → language routing, not each child formatter's output.
+    fn requested_languages(source_text: &str, options: JsFormatOptions) -> Vec<String> {
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let recorder = Arc::clone(&requests);
+        let dispatcher: FormatDispatcher = Arc::new(move |_session, request| {
+            recorder.lock().unwrap().push(request.language.to_string());
+            Ok(DispatchResponse::PreserveOriginal)
+        });
+
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices { dispatcher: Some(dispatcher), ..SessionServices::default() },
+        );
+        let source_type = SourceType::from_path(Path::new("test.ts")).unwrap();
+        let source = Source::from_str(source_text, source_type, &allocator);
+        let (_formatted, _) =
+            format_with_session(&session, source, options).expect("test source must parse");
+        requests.lock().unwrap().clone()
+    }
+
+    fn options_with_tags(tags: &[(&str, Option<EmbeddedLanguage>)]) -> JsFormatOptions {
+        JsFormatOptions {
+            embedded_language_tags: tags
+                .iter()
+                .map(|(tag, language)| (tag.to_string(), *language))
+                .collect::<EmbeddedLanguageTags>(),
+            ..JsFormatOptions::default()
+        }
+    }
+
+    const SOURCE: &str = "const a = css`a{color:red}`;\n\
+const b = styled.div`color: red`;\n\
+const c = html`<p>x</p>`;\n\
+const d = gql`{ a }`;\n\
+const e = md`# Hi`;\n\
+const f = md`# ${a}`;\n";
+
+    #[test]
+    fn builtin_tags_keep_their_embedded_language() {
+        assert_eq!(
+            requested_languages(SOURCE, JsFormatOptions::default()),
+            ["css", "css", "html", "graphql", "markdown"]
+        );
+    }
+
+    #[test]
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "test sources are JS template literals, not format strings"
+    )]
+    fn tag_map_overrides_one_builtin_and_opts_in_custom_tags() {
+        let options = options_with_tags(&[
+            ("html", None),
+            ("md", None),
+            ("myCss", Some(EmbeddedLanguage::Css)),
+            ("query", Some(EmbeddedLanguage::Graphql)),
+        ]);
+        let source = "const a = css`a{color:red}`;\n\
+const b = html`<p>x</p>`;\n\
+const c = md`# Hi`;\n\
+const d = myCss`a{color:red}`;\n\
+const e = query`{ a }`;\n";
+        assert_eq!(requested_languages(source, options), ["css", "css", "graphql"]);
+    }
+
+    #[test]
+    fn markdown_tag_map_still_rejects_substitutions() {
+        let options = options_with_tags(&[("doc", Some(EmbeddedLanguage::Markdown))]);
+        let source = "const a = doc`# Hi`;\nconst b = doc`# ${a}`;\n";
+        assert_eq!(requested_languages(source, options), ["markdown"]);
+    }
 }

@@ -2,17 +2,18 @@
 use oxc_formatter::SortTailwindcssOptions;
 use oxc_formatter::{
     ArrowParentheses, AttributePosition, BracketSameLine, BracketSpacing, CommentLineStrategy,
-    CustomGroupDefinition, Expand, GroupEntry, ImportModifier, ImportSelector, JsFormatOptions,
-    JsdocOptions, LineWrappingStyle, OperatorPosition, QuoteProperties, QuoteStyle, Semicolons,
-    SortImportsOptions, SortOrder, TrailingCommas,
+    CustomGroupDefinition, EmbeddedLanguage, Expand, GroupEntry, ImportModifier, ImportSelector,
+    JsFormatOptions, JsdocOptions, LineWrappingStyle, OperatorPosition, QuoteProperties,
+    QuoteStyle, Semicolons, SortImportsOptions, SortOrder, TrailingCommas,
 };
 use oxc_formatter_core::{CoreFormatOptions, FormatOptions};
 
 use super::super::oxfmtrc::{
-    ArrowParensConfig, CommentLineStrategyConfig, FormatConfig, HtmlWhitespaceSensitivityConfig,
-    ImportModifierConfig, ImportSelectorConfig, JsdocUserConfig, LineWrappingStyleConfig,
-    ObjectWrapConfig, OperatorPositionConfig, QuotePropsConfig, SortGroupItemConfig,
-    SortImportsUserConfig, SortOrderConfig, TrailingCommaConfig,
+    ArrowParensConfig, CommentLineStrategyConfig, EmbeddedLanguageConfig,
+    EmbeddedLanguageTagConfig, FormatConfig, HtmlWhitespaceSensitivityConfig, ImportModifierConfig,
+    ImportSelectorConfig, JsdocUserConfig, LineWrappingStyleConfig, ObjectWrapConfig,
+    OperatorPositionConfig, QuotePropsConfig, SortGroupItemConfig, SortImportsUserConfig,
+    SortOrderConfig, TrailingCommaConfig,
 };
 
 /// Convert `FormatConfig` into `JsFormatOptions` for `oxc_formatter`.
@@ -115,6 +116,26 @@ pub fn to_oxc_formatter(
     }
 
     // Below are our own extensions
+
+    format_options.embedded_language_tags = config
+        .embedded_language_tags
+        .iter()
+        .flatten()
+        .filter_map(|(tag, value)| {
+            let language = match value {
+                EmbeddedLanguageTagConfig::Disabled(false) => None,
+                EmbeddedLanguageTagConfig::Language(language) => Some(match language {
+                    EmbeddedLanguageConfig::Css => EmbeddedLanguage::Css,
+                    EmbeddedLanguageConfig::Graphql => EmbeddedLanguage::Graphql,
+                    EmbeddedLanguageConfig::Html => EmbeddedLanguage::Html,
+                    EmbeddedLanguageConfig::Markdown => EmbeddedLanguage::Markdown,
+                }),
+                // Rejected by `validate()`; a no-op is the only meaningful fallback here.
+                EmbeddedLanguageTagConfig::Disabled(true) => return None,
+            };
+            Some((tag.clone(), language))
+        })
+        .collect();
 
     format_options.sort_imports = sort_imports;
     format_options.jsdoc = to_jsdoc(config);
@@ -318,7 +339,7 @@ pub(super) fn to_jsdoc(config: &FormatConfig) -> Option<JsdocOptions> {
 
 #[cfg(test)]
 mod tests {
-    use oxc_formatter::{Expand, GroupEntry, GroupName};
+    use oxc_formatter::{EmbeddedLanguage, Expand, GroupEntry, GroupName};
 
     use super::super::validate::validate;
     use super::*;
@@ -349,6 +370,42 @@ mod tests {
                 });
             assert_eq!(to_import_modifier(config), *modifier);
         }
+    }
+
+    #[test]
+    fn embedded_language_tags_map_to_formatter_options() {
+        let config: FormatConfig = serde_json::from_value(serde_json::json!({
+            "embeddedLanguageTags": {
+                "html": false,
+                "xml": "html",
+                "sql": "graphql",
+                "md": "markdown"
+            }
+        }))
+        .unwrap();
+        let format_options = build(&config).unwrap();
+        let tags = &format_options.embedded_language_tags;
+        assert!(tags["html"].is_none(), "`false` must turn the tag off");
+        assert_eq!(tags["xml"], Some(EmbeddedLanguage::Html));
+        assert_eq!(tags["sql"], Some(EmbeddedLanguage::Graphql));
+        assert_eq!(tags["md"], Some(EmbeddedLanguage::Markdown));
+    }
+
+    #[test]
+    fn embedded_language_tags_reject_invalid_values() {
+        // `true` deserializes as a bool but is not a valid tag value: the validation gate rejects it.
+        let config: FormatConfig =
+            serde_json::from_value(serde_json::json!({ "embeddedLanguageTags": { "html": true } }))
+                .unwrap();
+        let err = build(&config).unwrap_err();
+        assert!(err.contains("embeddedLanguageTags"), "unexpected error: {err}");
+
+        // A name outside the supported languages is rejected at deserialize time.
+        let err = serde_json::from_value::<FormatConfig>(
+            serde_json::json!({ "embeddedLanguageTags": { "html": "xml" } }),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("EmbeddedLanguageTagConfig"), "unexpected error: {err}");
     }
 
     #[test]
