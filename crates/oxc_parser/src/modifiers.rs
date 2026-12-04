@@ -519,14 +519,6 @@ impl<C: Config> ParserImpl<'_, C> {
         if is_modifier { Some(Modifier::new(start, modifier_kind)) } else { None }
     }
 
-    fn modifier(&mut self, kind: Kind, start: u32) -> Modifier {
-        let modifier_kind = ModifierKind::try_from(kind).unwrap_or_else(|()| {
-            self.set_unexpected();
-            ModifierKind::Abstract // Dummy value
-        });
-        Modifier::new(start, modifier_kind)
-    }
-
     #[inline]
     pub(crate) fn parse_modifiers(
         &mut self,
@@ -570,53 +562,46 @@ impl<C: Config> ParserImpl<'_, C> {
             return None;
         }
 
+        let modifier_kind = ModifierKind::try_from(self.cur_kind()).ok()?;
         let start = self.cur_start();
-        let kind = self.cur_kind();
 
-        if kind == Kind::Const {
-            if !permit_const_as_modifier {
-                return None;
-            }
+        let is_modifier = match modifier_kind {
+            ModifierKind::Const => {
+                if !permit_const_as_modifier {
+                    return None;
+                }
 
-            // We need to ensure that any subsequent modifiers appear on the same line
-            // so that when 'const' is a standalone declaration, we don't issue
-            // an error.
-            if !self.eat_if_next(|next| {
-                !next.is_on_new_line() && Self::can_follow_modifier(next.kind())
-            }) {
-                return None;
-            }
-        } else if kind == Kind::Static {
-            // ClassStaticBlock : `static { ClassStaticBlockBody }`   e.g. `static { x = 1; }`
-            // member named `static`                                  e.g. `static() {}`, `static = 1`, `static;`
-            // repeated `static`                                      e.g. `static static x`
-            // JS auto-accessor named `static`, ended by ASI          e.g. `accessor static\n x`
-            // In TypeScript it stays a misplaced modifier, as in tsc.
-            let after_js_accessor =
-                !self.is_ts && seen_modifier_kinds.contains(ModifierKind::Accessor);
-            if seen_modifier_kinds.contains(ModifierKind::Static)
-                || !self.eat_if_next(|next| {
-                    let next_kind = next.kind();
-                    !((stop_on_start_of_class_static_block && next_kind == Kind::LCurly)
-                        || (after_js_accessor && next.is_on_new_line()))
-                        && Self::can_follow_modifier(next_kind)
+                // We need to ensure that any subsequent modifiers appear on the same line
+                // so that when 'const' is a standalone declaration, we don't issue
+                // an error.
+                self.eat_if_next(|next| {
+                    !next.is_on_new_line() && Self::can_follow_modifier(next.kind())
                 })
-            {
-                return None;
             }
-        } else if !self.parse_any_contextual_modifier() {
-            // next token is not a modifier
-            return None;
-        }
-        Some(self.modifier(kind, start))
+            ModifierKind::Static => {
+                // ClassStaticBlock : `static { ClassStaticBlockBody }`   e.g. `static { x = 1; }`
+                // member named `static`                                  e.g. `static() {}`, `static = 1`, `static;`
+                // repeated `static`                                      e.g. `static static x`
+                // JS auto-accessor named `static`, ended by ASI          e.g. `accessor static\n x`
+                // In TypeScript it stays a misplaced modifier, as in tsc.
+                let after_js_accessor =
+                    !self.is_ts && seen_modifier_kinds.contains(ModifierKind::Accessor);
+                !seen_modifier_kinds.contains(ModifierKind::Static)
+                    && self.eat_if_next(|next| {
+                        let next_kind = next.kind();
+                        !((stop_on_start_of_class_static_block && next_kind == Kind::LCurly)
+                            || (after_js_accessor && next.is_on_new_line()))
+                            && Self::can_follow_modifier(next_kind)
+                    })
+            }
+            _ => self.eat_if_next_can_follow_modifier(),
+        };
+
+        if is_modifier { Some(Modifier::new(start, modifier_kind)) } else { None }
     }
 
     pub(crate) fn parse_contextual_modifier(&mut self, kind: Kind) -> bool {
         self.at(kind) && !self.cur_token().escaped() && self.eat_if_next_can_follow_modifier()
-    }
-
-    fn parse_any_contextual_modifier(&mut self) -> bool {
-        self.cur_kind().is_modifier_kind() && self.eat_if_next_can_follow_modifier()
     }
 
     /// Consume the current keyword if the token after it shows that the keyword is a modifier
