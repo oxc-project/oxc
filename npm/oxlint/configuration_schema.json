@@ -13969,7 +13969,7 @@
       "type": "object",
       "properties": {
         "ignore": {
-          "description": "Tags which exempt a block from this rule. By default TypeScript directives\nand license tags are ignored.",
+          "description": "Tags which exempt a block from this rule. By default TypeScript directives,\nlicense tags, and bundler/Vite annotations are ignored.",
           "default": [
             "ts-check",
             "ts-expect-error",
@@ -13979,13 +13979,16 @@
             "license-end",
             "licstart",
             "licend",
-            "source"
+            "source",
+            "__PURE__",
+            "__NO_SIDE_EFFECTS__",
+            "vite-ignore"
           ],
           "type": "array",
           "items": {
             "type": "string"
           },
-          "markdownDescription": "Tags which exempt a block from this rule. By default TypeScript directives\nand license tags are ignored."
+          "markdownDescription": "Tags which exempt a block from this rule. By default TypeScript directives,\nlicense tags, and bundler/Vite annotations are ignored."
         },
         "preventAllMultiAsteriskBlocks": {
           "description": "Also report comments with three or more opening asterisks that contain no tags.",

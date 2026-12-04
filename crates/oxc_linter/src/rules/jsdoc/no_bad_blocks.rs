@@ -1,15 +1,20 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::Value;
+
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
-use schemars::JsonSchema;
-use serde::Deserialize;
-use serde_json::Value;
 
 use crate::{
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
 };
+
+fn no_bad_blocks_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("Expected JSDoc-like comment to begin with two asterisks.").with_label(span)
+}
 
 #[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
 pub struct NoBadBlocks(Box<NoBadBlocksConfig>);
@@ -17,8 +22,8 @@ pub struct NoBadBlocks(Box<NoBadBlocksConfig>);
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 struct NoBadBlocksConfig {
-    /// Tags which exempt a block from this rule. By default TypeScript directives
-    /// and license tags are ignored.
+    /// Tags which exempt a block from this rule. By default TypeScript directives,
+    /// license tags, and bundler/Vite annotations are ignored.
     ignore: Vec<String>,
     /// Also report comments with three or more opening asterisks that contain no tags.
     prevent_all_multi_asterisk_blocks: bool,
@@ -37,6 +42,9 @@ impl Default for NoBadBlocksConfig {
                 "licstart",
                 "licend",
                 "source",
+                "__PURE__",
+                "__NO_SIDE_EFFECTS__",
+                "vite-ignore",
             ]
             .into_iter()
             .map(String::from)
@@ -111,10 +119,9 @@ impl Rule for NoBadBlocks {
             }
 
             let opener = Span::sized(comment.span.start, u32::try_from(opener_len).unwrap());
-            let diagnostic =
-                OxcDiagnostic::warn("Expected JSDoc-like comment to begin with two asterisks.")
-                    .with_label(opener);
-            ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.replace(opener, "/**"));
+            ctx.diagnostic_with_fix(no_bad_blocks_diagnostic(opener), |fixer| {
+                fixer.replace(opener, "/**")
+            });
         }
     }
 }
@@ -130,7 +137,7 @@ fn has_documentation_tag(body: &str, ignore: &[String]) -> bool {
 
     let mut has_tag = false;
     let mut fenced = false;
-    for (index, line) in body.lines().enumerate() {
+    for (index, line) in body.split(is_line_terminator).enumerate() {
         let mut line = line.trim_start_matches(is_js_whitespace);
         if index != 0
             && let Some(rest) = line.strip_prefix('*')
@@ -235,6 +242,31 @@ fn test() {
         ("/* @ts-expect-error */", None, None),
         ("/* @ts-ignore */", None, None),
         ("/* @ts-nocheck */", None, None),
+        (
+            "
+          async function load (url) {
+            return import(/* @vite-ignore */ url);
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            "
+          export const store = /* @__PURE__ */ createStore();
+          export const otherStore = /*@__PURE__*/ createStore();
+      ",
+            None,
+            None,
+        ),
+        (
+            "
+          /* @__NO_SIDE_EFFECTS__ */
+          export function make () {}
+      ",
+            None,
+            None,
+        ),
         ("/* */", None, None),
         ("/** */", None, None),
         ("/* @custom */", Some(json!([{ "ignore": ["custom"] }])), None),
