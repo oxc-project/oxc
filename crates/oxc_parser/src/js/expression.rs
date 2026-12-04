@@ -294,8 +294,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let kind = self.cur_kind();
         match kind {
-            // Fast path: `Ident` is already classified as a valid identifier reference.
-            Kind::Ident => self.parse_plain_identifier_expression(),
             Kind::Function => self.parse_function_expression(self.cur_start(), false),
             Kind::Async => {
                 let start = self.cur_start();
