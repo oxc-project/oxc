@@ -272,7 +272,7 @@ impl CompilerInterface for Compiler {
 
     fn codegen_options(&self) -> Option<oxc::codegen::CodegenOptions> {
         Some(oxc::codegen::CodegenOptions {
-            source_map_scopes: self.sourcemap.scopes,
+            scopes: self.sourcemap.scopes,
             ..oxc::codegen::CodegenOptions::default()
         })
     }

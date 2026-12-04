@@ -89,7 +89,7 @@ pub struct SourcemapBuilder<'a> {
     /// Most calls to this method access positions in increasing order (e.g., when mapping source tokens linearly),
     /// so we can avoid unnecessary binary searches by advancing linearly from this cached index.
     last_line_lookup: u32,
-    /// Scope information, collected if [`crate::CodegenOptions::source_map_scopes`] is set.
+    /// Scope information, collected if [`crate::CodegenOptions::scopes`] is set.
     scopes: Option<ScopeCollector<'a>>,
 }
 

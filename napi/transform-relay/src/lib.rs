@@ -171,7 +171,7 @@ fn transform_impl(
     let codegen_return = Codegen::new()
         .with_options(CodegenOptions {
             source_map_path: sourcemap.enabled.then(|| Path::new(filename).to_path_buf()),
-            source_map_scopes: sourcemap.scopes,
+            scopes: sourcemap.scopes,
             ..CodegenOptions::default()
         })
         .build(&program);

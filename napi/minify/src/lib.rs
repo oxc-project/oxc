@@ -175,7 +175,7 @@ fn minify_impl(
     let sourcemap = oxc_napi::Sourcemap::resolve(options.sourcemap.as_ref());
     if sourcemap.enabled {
         codegen_options.source_map_path = Some(PathBuf::from(&filename));
-        codegen_options.source_map_scopes = sourcemap.scopes;
+        codegen_options.scopes = sourcemap.scopes;
     }
 
     let ret = Codegen::new()

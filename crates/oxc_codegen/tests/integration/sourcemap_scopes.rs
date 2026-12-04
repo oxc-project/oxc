@@ -1,5 +1,5 @@
 //! `scopes` and `ranges` of the ECMA-426 Scopes proposal, from
-//! [`CodegenOptions::source_map_scopes`].
+//! [`CodegenOptions::scopes`].
 
 use std::{fmt::Write, path::PathBuf};
 
@@ -15,7 +15,7 @@ use oxc_span::SourceType;
 fn options(minify: bool) -> CodegenOptions {
     CodegenOptions {
         source_map_path: Some(PathBuf::from("input.js")),
-        source_map_scopes: true,
+        scopes: true,
         ..if minify { CodegenOptions::minify() } else { CodegenOptions::default() }
     }
 }
