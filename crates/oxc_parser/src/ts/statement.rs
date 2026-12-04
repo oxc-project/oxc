@@ -23,6 +23,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
+        r#const: bool,
     ) -> Declaration<'a> {
         self.bump_any(); // bump `enum`
         let id = self.parse_ts_type_binding_identifier("Enum");
@@ -38,7 +39,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             span,
             id,
             body,
-            modifiers.contains_const(),
+            r#const,
             modifiers.contains_declare(),
             self,
         )
@@ -665,8 +666,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.report_decorators_not_valid_here(decorators);
         match kind {
             Kind::Var | Kind::Let | Kind::Const => {
-                let kind = self.get_variable_declaration_kind();
+                let decl_kind = self.get_variable_declaration_kind();
                 self.bump_any();
+                if kind == Kind::Const && self.is_ts && self.at(Kind::Enum) {
+                    return self.parse_ts_enum_declaration(start, modifiers, true);
+                }
                 self.verify_modifiers(
                     modifiers,
                     ModifierKinds::new([ModifierKind::Declare]),
@@ -675,7 +679,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 );
                 let decl = self.parse_variable_declaration(
                     start,
-                    kind,
+                    decl_kind,
                     VariableDeclarationParent::Statement,
                     modifiers.contains_declare(),
                 );
@@ -735,7 +739,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Declaration::TSGlobalDeclaration(decl)
             }
             Kind::Type if self.is_ts => self.parse_ts_type_alias_declaration(start, modifiers),
-            Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers),
+            Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers, false),
             Kind::Interface if self.is_ts => {
                 self.bump_any();
                 Declaration::TSInterfaceDeclaration(
