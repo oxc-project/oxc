@@ -84,6 +84,12 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
         return Between::Nothing;
     }
 
+    // A line break between glued siblings goes in a borrowed marker (`</b\n>x`), and an ICU expression lends none:
+    // printed as written, it stays glued to them. After a doctype, which lends none either, a line break is free
+    if n.glued_before() && (t.is_icu(prev) || (t.is_icu(next) && !n.borrows.prev_closing_end)) {
+        return Between::Nothing;
+    }
+
     // <div>{{ x }}<!-- comment --></div>
     //             ~
     if matches!(t.kind(next), NodeKind::Comment(_)) && n.glued_before() {

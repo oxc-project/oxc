@@ -195,10 +195,12 @@ impl Builder<'_> {
                 self.children(id);
             }
             let facts = &self.tree[id];
-            let ends_in_text_like = facts.last_child.map_or_else(
-                || facts.text_like || self.tree.is_interpolation(id),
-                |last| self.tree[last].ends_in_text_like,
-            );
+            // An ICU expression ends in its `}` as written, whatever its last case holds
+            let ends_in_text_like = self.tree.is_icu(id)
+                || facts.last_child.map_or_else(
+                    || facts.text_like || self.tree.is_interpolation(id),
+                    |last| self.tree[last].ends_in_text_like,
+                );
             let ends_in_pre = self.tree.is_unclosed(id)
                 && (facts.pre_like
                     || facts.last_child.is_some_and(|last| self.tree[last].ends_in_pre));
@@ -225,11 +227,13 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
+        // An ICU expression is no tag either: printed as written, it has no markers to lend
         Borrows {
             parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
                     && !t.is_block(prev)
+                    && !t.is_icu(prev)
                     && !t[prev].text_like
             }) && item.glued_before(),
             last_child_closing_end: item.last_child.is_some_and(|last| {
@@ -241,7 +245,7 @@ impl Builder<'_> {
                 && !in_block,
             next_opening_start: item
                 .next
-                .is_some_and(|next| !t[next].text_like && !t.is_block(next))
+                .is_some_and(|next| !t[next].text_like && !t.is_block(next) && !t.is_icu(next))
                 && item.text_like
                 && item.glued_after(),
         }

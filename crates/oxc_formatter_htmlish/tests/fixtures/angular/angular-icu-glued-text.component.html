@@ -1,0 +1,12 @@
+{n, plural, other {x}}.
+<div>{n, plural, other {x}}.</div>
+a{n, plural, other {x}}b
+{n, plural, other {x}}y
+{n, plural, other {x}}<b>b</b>
+<p>abc{n, plural, other {x}}</p>
+<span>short{n, plural, other {x}}tail words words words words words words words words words here
+</span>
+<div class="very long attribute value that breaks the start tag over lines">{n, plural, other {x}}</div>
+<div>Some long leading words here that fill up the line and more{count, plural, =0 {none} other {many}} after.</div>
+<div>{count, plural, =0 {none} other {many}}<b>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</b></div>
+<span>words words words words words words words words words words words{n, plural, other {<b></b>}}</span>
