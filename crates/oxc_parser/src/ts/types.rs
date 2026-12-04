@@ -634,22 +634,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn is_start_of_mapped_type(&mut self) -> bool {
         match self.cur_kind() {
             Kind::Plus | Kind::Minus => self.lexer.peek_token().kind() == Kind::Readonly,
-            Kind::Readonly => self.lookahead(|parser| {
-                parser.bump_any();
-                if !parser.eat(Kind::LBrack) || !parser.cur_kind().is_binding_identifier() {
-                    return false;
-                }
-                parser.bump_any();
-                parser.at(Kind::In)
-            }),
-            Kind::LBrack => self.lookahead(|parser| {
-                parser.bump_any();
-                if !parser.cur_kind().is_binding_identifier() {
-                    return false;
-                }
-                parser.bump_any();
-                parser.at(Kind::In)
-            }),
+            Kind::Readonly => {
+                let checkpoint = self.lexer.checkpoint();
+                let is_mapped = self.lexer.next_token().kind() == Kind::LBrack
+                    && self.lexer.next_token().kind().is_binding_identifier()
+                    && self.lexer.next_token().kind() == Kind::In;
+                self.lexer.rewind(checkpoint);
+                is_mapped
+            }
+            Kind::LBrack => {
+                let checkpoint = self.lexer.checkpoint();
+                let is_mapped = self.lexer.next_token().kind().is_binding_identifier()
+                    && self.lexer.next_token().kind() == Kind::In;
+                self.lexer.rewind(checkpoint);
+                is_mapped
+            }
             _ => false,
         }
     }
@@ -1313,7 +1312,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 };
             }
         } else if self.cur_kind().is_identifier_name()
-            && self.lookahead(Self::is_next_token_colon_or_question_colon)
+            && self.is_next_token_colon_or_question_colon()
         {
             let ident = self.parse_known_identifier_name();
             let optional = self.eat(Kind::Question);
@@ -1400,9 +1399,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn is_next_token_colon_or_question_colon(&mut self) -> bool {
-        self.bump_any();
-        self.bump(Kind::Question);
-        self.at(Kind::Colon)
+        let checkpoint = self.lexer.checkpoint();
+        let next = self.lexer.next_token().kind();
+        let is_colon = next == Kind::Colon
+            || (next == Kind::Question && self.lexer.next_token().kind() == Kind::Colon);
+        self.lexer.rewind(checkpoint);
+        is_colon
     }
 
     fn convert_type_to_tuple_element(&self, ty: TSType<'a>) -> TSTupleElement<'a> {
