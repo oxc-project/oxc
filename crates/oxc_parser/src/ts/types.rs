@@ -7,7 +7,7 @@ use oxc_syntax::operator::UnaryOperator;
 
 use crate::{
     Context, ParserConfig as Config, ParserImpl, diagnostics,
-    lexer::Kind,
+    lexer::{Kind, Token},
     modifiers::{ModifierKind, ModifierKinds, Modifiers},
 };
 
@@ -561,6 +561,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.parse_type_reference();
         }
         self.bump_any();
+        self.parse_keyword_type_after_token(token)
+    }
+
+    #[inline]
+    fn parse_keyword_type_after_token(&mut self, token: Token) -> TSType<'a> {
         let span = token.span();
         // A keyword and a qualified name both consume the first token, so decide
         // between them afterwards instead of lexing the following token twice.
@@ -1376,6 +1381,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             let ty = p.parse_type_reference_with_name(start, name);
             p.parse_postfix_type_rest(start, ty)
         });
+        self.parse_ts_type_after_postfix(start, ty)
+    }
+
+    #[inline]
+    fn parse_ts_type_after_postfix(&mut self, start: u32, ty: TSType<'a>) -> TSType<'a> {
         let ty = if self.at(Kind::Amp) {
             self.parse_union_type_or_intersection_type_rest(
                 start,
@@ -1636,18 +1646,69 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_type_or_type_predicate(&mut self) -> TSType<'a> {
         let start = self.cur_start();
-        let type_predicate_variable = if self.at(Kind::Ident) {
-            // A plain identifier begins either a predicate parameter or a type reference.
-            // Consume their shared prefix once instead of lexing the next token twice.
-            let ident = self.parse_known_identifier_name();
-            if !self.at(Kind::Is) || self.cur_token().is_on_new_line() {
-                return self.parse_ts_type_from_identifier(&ident);
+        let token = self.cur_token();
+        let type_predicate_variable = match token.kind() {
+            Kind::Ident => {
+                // A plain identifier begins either a predicate parameter or a type reference.
+                // Consume their shared prefix once instead of lexing the next token twice.
+                let ident = self.parse_known_identifier_name();
+                if !self.at(Kind::Is) || self.cur_token().is_on_new_line() {
+                    return self.parse_ts_type_from_identifier(&ident);
+                }
+                let parameter_name = TSTypePredicateName::Identifier(self.alloc(ident));
+                self.bump_any(); // bump `is`
+                Some(parameter_name)
             }
-            let parameter_name = TSTypePredicateName::Identifier(self.alloc(ident));
-            self.bump_any(); // bump `is`
-            Some(parameter_name)
-        } else {
-            self.parse_type_predicate_prefix()
+            Kind::Void
+            | Kind::String
+            | Kind::Number
+            | Kind::Boolean
+            | Kind::Any
+            | Kind::Unknown
+            | Kind::Never
+            | Kind::Undefined
+            | Kind::Null
+            | Kind::Object
+            | Kind::Symbol
+            | Kind::BigInt
+            | Kind::This
+            | Kind::True
+            | Kind::False
+                if !token.escaped() =>
+            {
+                self.bump_any();
+                let span = token.span();
+                if self.at(Kind::Is) && !self.cur_token().is_on_new_line() {
+                    let parameter_name = if token.kind() == Kind::This {
+                        TSTypePredicateName::This(TSThisType::boxed(span, self))
+                    } else {
+                        let name = self.ident(self.token_source(&token));
+                        let ident = IdentifierName::new(span, name, self);
+                        TSTypePredicateName::Identifier(self.alloc(ident))
+                    };
+                    self.bump_any(); // bump `is`
+                    Some(parameter_name)
+                } else {
+                    let ty = match token.kind() {
+                        Kind::Void => TSType::new_ts_void_keyword(span, self),
+                        Kind::Null => TSType::new_ts_null_keyword(span, self),
+                        Kind::This => TSType::TSThisType(TSThisType::boxed(span, self)),
+                        Kind::True | Kind::False => {
+                            let literal =
+                                BooleanLiteral::boxed(span, token.kind() == Kind::True, self);
+                            TSType::new_ts_literal_type(
+                                span,
+                                TSLiteral::BooleanLiteral(literal),
+                                self,
+                            )
+                        }
+                        _ => self.parse_keyword_type_after_token(token),
+                    };
+                    let ty = self.parse_postfix_type_rest(start, ty);
+                    return self.parse_ts_type_after_postfix(start, ty);
+                }
+            }
+            _ => self.parse_type_predicate_prefix(),
         };
 
         let ty = self.parse_ts_type();
