@@ -223,15 +223,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_class_body(&mut self) -> ArenaBox<'a, ClassBody<'a>> {
         let start = self.cur_start();
-        let class_elements = self.parse_normal_list_breakable(Kind::LCurly, Kind::RCurly, |p| {
-            // Skip empty class element `;`
-            if p.eat(Kind::Semicolon) {
-                while p.eat(Kind::Semicolon) {}
-                if p.at(Kind::RCurly) {
-                    return None;
+        let class_elements = self.context_remove(Context::Decorator, |p| {
+            p.parse_normal_list_breakable(Kind::LCurly, Kind::RCurly, |p| {
+                // Skip empty class element `;`
+                if p.eat(Kind::Semicolon) {
+                    while p.eat(Kind::Semicolon) {}
+                    if p.at(Kind::RCurly) {
+                        return None;
+                    }
                 }
-            }
-            Some(Self::parse_class_element(p))
+                Some(Self::parse_class_element(p))
+            })
         });
         ClassBody::boxed(self.end_span(start), class_elements, self)
     }
@@ -290,10 +292,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         );
 
         // static { block }
-        if self.at(Kind::Static) && self.lexer.peek_token().kind() == Kind::LCurly {
-            for decorator in decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+        if self.at(Kind::Static) && self.eat_if_next(|next| next.kind() == Kind::LCurly) {
+            self.report_decorators_not_valid_here(decorators);
             self.verify_modifiers(
                 &modifiers,
                 ModifierKinds::none(),
@@ -352,9 +352,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // Index signatures exist only in TypeScript. As in tsc, `[async x` starts one there, so an
         // `async x => x` computed key is an error in TypeScript.
         if self.is_ts && self.is_index_signature() {
-            for decorator in decorators {
-                self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-            }
+            self.report_decorators_not_valid_here(decorators);
 
             // No modifiers except `static` and `readonly` are valid here
             self.verify_modifiers(
@@ -429,7 +427,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `ClassStaticBlockStatementList` :
     ///    `StatementList`[~Yield, +Await, ~Return]
     fn parse_class_static_block(&mut self, start: u32) -> ClassElement<'a> {
-        self.bump_any(); // bump `static`
         let block = self.context(
             Context::In | Context::Await | Context::NewTarget,
             Context::Yield | Context::Return,
@@ -447,7 +444,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
-        let type_annotation = if self.is_ts { self.parse_ts_type_annotation() } else { None };
+        let type_annotation = self.parse_ts_type_annotation();
         let value = self.eat(Kind::Eq).then(|| {
             self.context(
                 Context::In | Context::NewTarget,
@@ -765,7 +762,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
         decorators: ArenaVec<'a, Decorator<'a>>,
     ) -> ClassElement<'a> {
-        let type_annotation = if self.is_ts { self.parse_ts_type_annotation() } else { None };
+        let type_annotation = self.parse_ts_type_annotation();
         // Initializer[+In, ?Yield, ?Await]opt
         // `new.target` is allowed in a class field initializer, and `await` in it is not
         // top-level `await`.
@@ -782,7 +779,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if cur_token.kind() == Kind::Semicolon {
             self.bump_any();
         } else if !self.can_insert_semicolon() {
-            let error = diagnostics::expect_token(";", cur_token.kind().to_str(), cur_token.span());
+            let error =
+                diagnostics::expect_token(Kind::Semicolon, cur_token.kind(), cur_token.span());
             return self.fatal_error(error);
         }
 

@@ -276,7 +276,7 @@ pub fn build_dispatcher(
     dispatch_config: Arc<ResolvedDispatchConfig>,
     fallback: Option<PrettierDocFallback>,
 ) -> FormatDispatcher {
-    Arc::new(move |session: &FormatSession<'_>, request: DispatchRequest<'_>| {
+    into_dispatcher(move |session, request| {
         let text = request.text;
         match route_embedded(request.language) {
             Route::Native(language) => {
@@ -314,7 +314,10 @@ pub fn build_dispatcher(
                             .is_some()
                         {
                             // A JS template literal's CSS (`css`/`styled` tags, a `<style jsx>` body)
-                            (CssVariant::Scss, Some(CssEmbeddedIn::CssInJsTemplate))
+                            (
+                                CssVariant::Scss,
+                                Some(CssEmbeddedIn::CssInJsTemplate(CssInJsTemplate::PLACEHOLDER)),
+                            )
                         } else if request.parent_context_as::<CssInHtmlStyleAttribute>().is_some() {
                             // An HTML `style` attribute's declarations
                             (variant, Some(CssEmbeddedIn::HtmlStyleAttribute))
@@ -366,7 +369,7 @@ pub fn build_dispatcher(
                                 // A JS template literal's HTML (`html` tag, Angular's `@Component` template), its `${}` placeholders
                                 Some(HtmlishEmbeddedIn {
                                     indent_multiple_roots: c.indent_multiple_roots,
-                                    placeholder: Some(c.placeholder),
+                                    placeholder: Some(HtmlInJsTemplate::PLACEHOLDER),
                                 })
                             } else if let Some(&c) = html_part {
                                 // A `<script type="text/html">` body in one: its parent's placeholders, its own layout
@@ -411,8 +414,26 @@ pub fn build_dispatcher(
     })
 }
 
+/// Create a [`FormatDispatcher`] from a closure.
+///
+/// Passing the closure to this function gives it the signature which `FormatDispatcher` requires,
+/// where the request's text has the same lifetime as the session's arena.
+/// Rust does not infer that from type annotations on the closure's parameters.
+fn into_dispatcher<F>(dispatch: F) -> FormatDispatcher
+where
+    F: for<'a, 'r> Fn(
+            &FormatSession<'a>,
+            DispatchRequest<'a, 'r>,
+        ) -> Result<DispatchResponse<'a>, String>
+        + Send
+        + Sync
+        + 'static,
+{
+    Arc::new(dispatch)
+}
+
 /// What the JS a request carries is ([`JsRoot`]) and what it is embedded in ([`JsEmbeddedIn`]), from the parent's marker.
-fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
+fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     // An attribute's statements, on their own lines when they break
     let in_attribute = |semicolons| JsRoot::Program { semicolons, layout: ProgramLayout::Indented };
     let expression = |layout| ExpressionRoot {

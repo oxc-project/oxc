@@ -1699,9 +1699,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-htmlish-parser"
-version = "0.0.12"
+version = "0.0.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52aeb5d8f106dcba234b8ff2acc08241c6ffaf13c34c8b752916a0b133ee3ee4"
+checksum = "1e42853a884e3d457f26d9f98e0d6b91d45873671ff05e29cf2cfda4c0a4cf03"
 dependencies = [
  "memchr",
  "oxc_allocator",
@@ -2429,12 +2429,10 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
- "oxc_allocator",
  "oxc_codegen",
  "oxc_compat",
  "oxc_minifier",
  "oxc_napi",
- "oxc_parser",
  "oxc_sourcemap",
  "oxc_span",
  "oxc_str",
@@ -2468,9 +2466,12 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
+ "oxc_data_structures",
  "oxc_diagnostics",
+ "oxc_parser",
  "oxc_span",
  "oxc_syntax",
 ]
@@ -2497,6 +2498,7 @@ dependencies = [
  "pico-args",
  "rustc-hash",
  "seq-macro",
+ "simdutf8",
 ]
 
 [[package]]
@@ -2967,6 +2969,7 @@ dependencies = [
  "oxc_formatter_yaml",
  "oxc_language_server",
  "oxc_napi",
+ "oxc_parser",
  "oxc_span",
  "phf",
  "rayon",

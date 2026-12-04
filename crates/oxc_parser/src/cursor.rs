@@ -94,6 +94,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // * `end >= start`.
             // * `start` and `end` are both on UTF-8 char boundaries.
             // * `self.source_text` is same text that `Token`s are generated from.
+            // * `self.source_text` is no longer than `MAX_LEN` (checked in `ValidSource::new`),
+            //   so offsets in `Token`s have not wrapped around.
             //
             // TODO: I (@overlookmotel) don't think we should really be doing this.
             // We don't have static guarantees of these properties.
@@ -210,9 +212,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.eat(Kind::Semicolon) || self.can_insert_semicolon() {
             /* no op */
         } else {
-            // ASI failure is a syntax error (cold). Build the diagnostic out of line so the
-            // ~232-byte `OxcDiagnostic` buffer does not inflate `asi`'s stack frame on the
-            // common (valid) path.
+            // ASI failure is a syntax error (cold). Build the `ParserDiagnostic` out of line so
+            // its return buffer does not inflate `asi`'s stack frame on the common (valid) path.
             cold_branch(|| {
                 let span = Span::empty(self.prev_token_end);
                 let error = diagnostics::auto_semicolon_insertion(span);
@@ -232,8 +233,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(never)]
     fn handle_expect_failure(&mut self, expected_kind: Kind) {
         let range = self.cur_token().span();
-        let error =
-            diagnostics::expect_token(expected_kind.to_str(), self.cur_kind().to_str(), range);
+        let error = diagnostics::expect_token(expected_kind, self.cur_kind(), range);
         self.set_fatal_error(error);
     }
 
@@ -259,12 +259,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn expect_closing(&mut self, kind: Kind, opening_span: Span) {
         if !self.at(kind) {
             let range = self.cur_token().span();
-            let error = diagnostics::expect_closing(
-                kind.to_str(),
-                self.cur_kind().to_str(),
-                range,
-                opening_span,
-            );
+            let error = diagnostics::expect_closing(kind, self.cur_kind(), range, opening_span);
             self.set_fatal_error(error);
         }
         self.advance(kind);
@@ -274,14 +269,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn expect_conditional_alternative(&mut self, question_span: Span) {
         if !self.at(Kind::Colon) {
             let range = self.cur_token().span();
-            let error = diagnostics::expect_conditional_alternative(
-                self.cur_kind().to_str(),
-                range,
-                question_span,
-            );
+            let error =
+                diagnostics::expect_conditional_alternative(self.cur_kind(), range, question_span);
             self.set_fatal_error(error);
         }
-        self.bump_any(); // bump `:`
+        self.advance(Kind::Colon);
     }
 
     /// Expect the next next token to be a `JsxChild`, i.e. `<` or `{` or `JSXText`

@@ -546,10 +546,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         is_async: bool,
     ) -> Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        let has_await = self.ctx.has_await();
-        self.ctx = self.ctx.union_await_if(is_async);
+        let ctx = self.ctx;
+        self.ctx = ctx.union_await_if(is_async);
         let return_type = self.parse_ts_return_type_annotation();
-        self.ctx = self.ctx.and_await(has_await);
+        self.ctx = ctx;
         return_type
     }
 
@@ -762,8 +762,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let r#async = self.eat(Kind::Async);
 
-        let has_await = self.ctx.has_await();
-        self.ctx = self.ctx.union_await_if(r#async);
+        let ctx = self.ctx;
+        self.ctx = ctx.union_await_if(r#async);
 
         let (type_parameters, has_trailing_comma) =
             self.parse_ts_type_parameters_with_trailing_comma();
@@ -789,7 +789,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         let return_type = if self.is_ts { self.parse_ts_return_type_annotation() } else { None };
 
-        self.ctx = self.ctx.and_await(has_await);
+        self.ctx = ctx;
 
         ArrowFunctionHead { type_parameters, params, return_type, r#async, start }
     }
@@ -886,9 +886,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         r#async: bool,
         allow_return_type_in_arrow_function: bool,
     ) -> ArrowFunctionBody<'a> {
-        let has_await = self.ctx.has_await();
-        let has_yield = self.ctx.has_yield();
-        self.ctx = self.ctx.and_await(r#async).and_yield(false);
+        let ctx = self.ctx;
+        self.ctx = ctx.and_await(r#async).and_yield(false);
 
         let body = if self.at(Kind::LCurly) {
             ArrowFunctionBody::FunctionBody(
@@ -901,7 +900,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ArrowFunctionBody::from(expr)
         };
 
-        self.ctx = self.ctx.and_await(has_await).and_yield(has_yield);
+        self.ctx = ctx;
         body
     }
 
