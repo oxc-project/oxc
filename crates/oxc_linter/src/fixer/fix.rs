@@ -9,6 +9,8 @@ use bitflags::bitflags;
 
 use oxc_span::{GetSpan, SPAN, Span};
 
+use crate::config::RuleFixMode;
+
 bitflags! {
     /// Flags describing an automatic code fix.
     ///
@@ -389,6 +391,29 @@ impl PossibleFixes {
             PossibleFixes::Single(fix) => fix.span,
             PossibleFixes::Multiple(fixes) => {
                 fixes.iter().map(|fix| fix.span).reduce(Span::merge).unwrap_or(SPAN)
+            }
+        }
+    }
+
+    /// Reclassifies each fix with a rule's `fix` setting, and drops fixes whose new kind
+    /// is not in `allowed`.
+    pub(crate) fn with_rule_fix_mode(self, mode: Option<RuleFixMode>, allowed: FixKind) -> Self {
+        if mode.is_none() {
+            return self;
+        }
+        let admit = |fix: &mut Fix| {
+            RuleFixMode::admit(mode, fix.kind, allowed).map(|kind| fix.kind = kind).is_some()
+        };
+        match self {
+            PossibleFixes::None => PossibleFixes::None,
+            PossibleFixes::Single(mut fix) => PossibleFixes::from(admit(&mut fix).then_some(fix)),
+            PossibleFixes::Multiple(mut fixes) => {
+                fixes.retain_mut(admit);
+                if fixes.len() > 1 {
+                    PossibleFixes::Multiple(fixes)
+                } else {
+                    PossibleFixes::from(fixes.pop())
+                }
             }
         }
     }

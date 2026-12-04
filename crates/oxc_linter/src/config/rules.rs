@@ -24,7 +24,7 @@ use oxc_diagnostics::{Error, OxcDiagnostic};
 #[cfg(feature = "ruledocs")]
 use crate::utils::should_skip_config_schema;
 use crate::{
-    AllowWarnDeny, ExternalPluginStore, LintPlugins,
+    AllowWarnDeny, ExternalPluginStore, FixKind, LintPlugins,
     external_plugin_store::{ExternalOptionsId, ExternalRuleId, ExternalRuleLookupError},
     rules::{RULES, RuleEnum},
     utils::is_eslint_rule_adapted_to_typescript,
@@ -80,11 +80,41 @@ pub(super) type RuleSet = FxHashMap<RuleEnum, RuleConfig>;
 pub struct RuleConfig {
     pub severity: AllowWarnDeny,
     pub options: Option<Arc<[serde_json::Value]>>,
+    pub fix: Option<RuleFixMode>,
 }
 
 impl RuleConfig {
     pub fn new(severity: AllowWarnDeny) -> Self {
-        Self { severity, options: None }
+        Self { severity, options: None, fix: None }
+    }
+}
+
+/// How a rule's fixes and suggestions are classified.
+///
+/// - `"none"`: report the diagnostic, but emit no fix or suggestion.
+/// - `"safe"`: drop the dangerous flag, so a dangerous fix is applied with `--fix`
+///   and a dangerous suggestion with `--fix-suggestions`.
+/// - `"dangerous"`: add the dangerous flag, so fixes and suggestions are applied only
+///   with `--fix-dangerously`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleFixMode {
+    None,
+    Safe,
+    Dangerous,
+}
+
+impl RuleFixMode {
+    /// Reclassifies a fix of `kind` with a rule's `fix` setting. Returns the new kind, or
+    /// [`None`] if the fix must be dropped or is not in `allowed`.
+    pub fn admit(mode: Option<Self>, kind: FixKind, allowed: FixKind) -> Option<FixKind> {
+        let kind = match mode {
+            None => return allowed.can_apply(kind).then_some(kind),
+            Some(Self::None) => return None,
+            Some(Self::Safe) => kind.difference(FixKind::Dangerous),
+            Some(Self::Dangerous) => kind.union(FixKind::Dangerous),
+        };
+        (kind.intersects(FixKind::SafeFixOrSuggestion) && allowed.can_apply(kind)).then_some(kind)
     }
 }
 
@@ -114,6 +144,7 @@ impl OxlintRules {
             rule_name: rule.name().to_string(),
             severity: config.severity,
             config: config.options.as_deref().unwrap_or_default().iter().cloned().collect(),
+            fix: config.fix,
         });
         let external_rules = external_rules.iter().map(|(rule_id, options_id, severity)| {
             let (plugin_name, rule_name) =
@@ -127,6 +158,7 @@ impl OxlintRules {
                     .iter()
                     .cloned()
                     .collect(),
+                fix: None,
             }
         });
         let mut rules: Vec<_> = builtin_rules.chain(external_rules).collect();
@@ -158,6 +190,8 @@ pub struct ESLintRule {
     /// JSON configuration for the rule, if any.
     /// `SmallVec` with inline capacity 1, because most rules have only one options object.
     pub config: SmallVec<[serde_json::Value; 1]>,
+    /// How the rule's fixes are classified, if set.
+    pub fix: Option<RuleFixMode>,
 }
 
 impl OxlintRules {
@@ -224,6 +258,7 @@ impl OxlintRules {
                                         severity,
                                         options: (!rule_config.config.is_empty())
                                             .then(|| Arc::from(rule_config.config.as_slice())),
+                                        fix: rule_config.fix,
                                     },
                                 ));
                             }
@@ -251,6 +286,14 @@ impl OxlintRules {
                     // Plugin name is not a built-in plugin. If external plugins are enabled,
                     // try to resolve it as an external JS plugin; otherwise ignore it.
                     if external_plugin_store.is_enabled() {
+                        if rule_config.fix.is_some() {
+                            errors.push(OverrideRulesError::RuleConfiguration {
+                                rule_name: rule_config.full_name().into_owned(),
+                                message: "`fix` is not supported for JS plugin rules yet."
+                                    .to_string(),
+                            });
+                            continue;
+                        }
                         match external_plugin_store.lookup_rule_id(plugin_name, rule_name) {
                             Ok(external_rule_id) => {
                                 let options_id = external_plugin_store
@@ -304,6 +347,27 @@ fn transform_rule_and_plugin_name<'a>(
     (rule_name, plugin_name)
 }
 
+/// Object form of a rule configuration.
+///
+/// ```json
+/// { "severity": "error", "options": [{ "allow": ["warn"] }], "fix": "none" }
+/// ```
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RuleConfigObject {
+    /// Severity of the rule.
+    severity: AllowWarnDeny,
+    /// Options passed to the rule, same as the elements after the severity in the
+    /// array form.
+    #[serde(default, skip_serializing_if = "SmallVec::is_empty")]
+    #[schemars(with = "Vec<serde_json::Value>")]
+    options: SmallVec<[serde_json::Value; 1]>,
+    /// How the rule's fixes and suggestions are classified. If omitted, the rule
+    /// decides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fix: Option<RuleFixMode>,
+}
+
 impl JsonSchema for OxlintRules {
     fn schema_name() -> String {
         "OxlintRules".to_owned()
@@ -320,6 +384,23 @@ impl JsonSchema for OxlintRules {
         enum DummyRule {
             Toggle(AllowWarnDeny),
             ToggleAndConfig(ToggleAndConfig),
+            Object(RuleConfigObject),
+        }
+
+        /// Object form of a rule configuration, for a rule without options.
+        ///
+        /// ```json
+        /// { "severity": "error", "fix": "none" }
+        /// ```
+        #[expect(unused)]
+        #[derive(Debug, Clone, JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        struct RuleNoConfigObject {
+            /// Severity of the rule.
+            severity: AllowWarnDeny,
+            /// How the rule's fixes and suggestions are classified. If omitted, the rule
+            /// decides.
+            fix: Option<RuleFixMode>,
         }
 
         #[expect(unused)]
@@ -328,6 +409,7 @@ impl JsonSchema for OxlintRules {
         enum RuleNoConfig {
             Toggle(AllowWarnDeny),
             ToggleOnly(ToggleOnly),
+            Object(RuleNoConfigObject),
         }
 
         #[derive(Debug, Clone)]
@@ -454,6 +536,7 @@ impl JsonSchema for OxlintRules {
                                 any_of: Some(vec![
                                     r#gen.subschema_for::<RuleNoConfig>(),
                                     config_schema,
+                                    r#gen.subschema_for::<RuleConfigObject>(),
                                 ]),
                                 ..Default::default()
                             })),
@@ -642,6 +725,14 @@ struct RuleValueSer<'a>(&'a ESLintRule);
 impl Serialize for RuleValueSer<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let rule = self.0;
+        if rule.fix.is_some() {
+            let object = RuleConfigObject {
+                severity: rule.severity,
+                options: rule.config.clone(),
+                fix: rule.fix,
+            };
+            return object.serialize(serializer);
+        }
         if rule.config.is_empty() {
             // Serialize a rule with no options as a single severity string.
             return serializer.serialize_str(rule.severity.as_str());
@@ -672,7 +763,9 @@ impl<'de> Deserialize<'de> for OxlintRules {
             type Value = OxlintRules;
 
             fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-                formatter.write_str("Record<string, SeverityConf | [SeverityConf, ...any[]]>")
+                formatter.write_str(
+                    "Record<string, SeverityConf | [SeverityConf, ...any[]] | { severity: SeverityConf, options?: any[], fix?: FixMode }>",
+                )
             }
 
             fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
@@ -682,8 +775,9 @@ impl<'de> Deserialize<'de> for OxlintRules {
                 let mut rules = vec![];
                 while let Some((key, value)) = map.next_entry::<String, serde_json::Value>()? {
                     let (plugin_name, rule_name) = parse_rule_key(&key);
-                    let (severity, config) = parse_rule_value(value).map_err(de::Error::custom)?;
-                    rules.push(ESLintRule { plugin_name, rule_name, severity, config });
+                    let RuleConfigObject { severity, options: config, fix } =
+                        parse_rule_value(value).map_err(de::Error::custom)?;
+                    rules.push(ESLintRule { plugin_name, rule_name, severity, config, fix });
                 }
 
                 Ok(OxlintRules { rules })
@@ -743,13 +837,11 @@ pub(super) fn unalias_plugin_name(plugin_name: &str, rule_name: &str) -> (String
     (plugin_name, rule_name.to_string())
 }
 
-fn parse_rule_value(
-    value: serde_json::Value,
-) -> Result<(AllowWarnDeny, SmallVec<[serde_json::Value; 1]>), Error> {
+fn parse_rule_value(value: serde_json::Value) -> Result<RuleConfigObject, Error> {
     match value {
         serde_json::Value::String(_) | serde_json::Value::Number(_) => {
             let severity = AllowWarnDeny::try_from(&value)?;
-            Ok((severity, SmallVec::new()))
+            Ok(RuleConfigObject { severity, options: SmallVec::new(), fix: None })
         }
 
         serde_json::Value::Array(mut v) => {
@@ -762,7 +854,7 @@ fn parse_rule_value(
             };
 
             let severity = AllowWarnDeny::try_from(&*severity)?;
-            let config = match config {
+            let options = match config {
                 // e.g. ["warn"], [0]
                 [] => SmallVec::new(),
                 // e.g. ["error", { type: "whatever" }]
@@ -776,12 +868,16 @@ fn parse_rule_value(
                 }
             };
 
-            Ok((severity, config))
+            Ok(RuleConfigObject { severity, options, fix: None })
         }
+
+        serde_json::Value::Object(_) => RuleConfigObject::deserialize(&value).map_err(|err| {
+            failed_to_parse_rule_value(&value.to_string(), &err.to_string()).into()
+        }),
 
         _ => Err(failed_to_parse_rule_value(
             &value.to_string(),
-            "Type should be `SeverityConf | [SeverityConf, ...any[]]`",
+            "Type should be `SeverityConf | [SeverityConf, ...any[]] | { severity: SeverityConf, options?: any[], fix?: FixMode }`",
         )
         .into()),
     }
@@ -819,7 +915,7 @@ mod test {
         rules::{RULES, RuleEnum},
     };
 
-    use super::{OxlintRules, RuleConfig, RuleSet};
+    use super::{OxlintRules, RuleConfig, RuleFixMode, RuleSet};
 
     #[test]
     fn test_serialize_rule_options_round_trip() {
@@ -1323,6 +1419,107 @@ mod test {
         assert!(
             builtin_rules.iter().any(|(r, _)| r.name() == "forbid-dom-props"),
             "forbid-dom-props should be in the rule set"
+        );
+    }
+
+    #[test]
+    fn test_parse_rule_object_form_errors() {
+        for (value, expected) in [
+            (json!({ "fix": "none" }), "missing field `severity`"),
+            (json!({ "severity": "warn", "fix": "always" }), "unknown variant `always`"),
+            (json!({ "severity": "warn", "options": {} }), "invalid type: map"),
+            (json!({ "severity": "warn", "autofix": false }), "unknown field `autofix`"),
+        ] {
+            let err = OxlintRules::deserialize(&json!({ "no-console": value })).unwrap_err();
+            assert!(err.to_string().contains(expected), "{value}: {err}");
+        }
+    }
+
+    #[test]
+    fn test_serialize_rule_object_form_round_trip() {
+        let rules: OxlintRules = serde_json::from_value(json!({
+            "no-console": { "severity": "warn", "options": [{ "allow": ["warn"] }], "fix": "none" },
+            "no-debugger": { "severity": 2, "fix": "safe" },
+            "eqeqeq": { "severity": "error", "options": ["always"] },
+            "no-eq-null": { "severity": "off" },
+        }))
+        .unwrap();
+        let serialized = serde_json::to_value(&rules).unwrap();
+        assert_eq!(
+            serialized,
+            json!({
+                "no-console": { "severity": "warn", "options": [{ "allow": ["warn"] }], "fix": "none" },
+                "no-debugger": { "severity": "deny", "fix": "safe" },
+                "eqeqeq": ["deny", "always"],
+                "no-eq-null": "allow",
+            })
+        );
+        assert_eq!(serde_json::from_value::<OxlintRules>(serialized).unwrap(), rules);
+    }
+
+    #[test]
+    fn test_override_rules_keeps_fix_mode() {
+        let rules = OxlintRules::deserialize(&json!({
+            "no-console": { "severity": "warn", "options": [{ "allow": ["warn"] }], "fix": "none" },
+        }))
+        .unwrap();
+        let mut builtin_rules = RuleSet::default();
+        let mut external_rules = FxHashMap::default();
+        let mut store = ExternalPluginStore::default();
+        rules.override_rules(&mut builtin_rules, &mut external_rules, &RULES, &mut store).unwrap();
+
+        let (_, config) = builtin_rules.iter().find(|(r, _)| r.name() == "no-console").unwrap();
+        assert_eq!(config.severity, AllowWarnDeny::Warn);
+        assert_eq!(config.fix, Some(RuleFixMode::None));
+        assert_eq!(config.options.as_deref(), Some(&[json!({ "allow": ["warn"] })][..]));
+    }
+
+    #[test]
+    fn test_override_rules_rejects_fix_mode_for_external_rules() {
+        let mut store = ExternalPluginStore::new(true);
+        store.register_plugin(
+            PathBuf::from("path/to/custom-plugin"),
+            "custom".to_string(),
+            0,
+            vec!["my-rule".to_string()],
+        );
+        let rules = OxlintRules::deserialize(&json!({
+            "custom/my-rule": { "severity": "warn", "fix": "none" }
+        }))
+        .unwrap();
+        let mut builtin_rules = RuleSet::default();
+        let mut external_rules = FxHashMap::default();
+        let errors = rules
+            .override_rules(&mut builtin_rules, &mut external_rules, &RULES, &mut store)
+            .unwrap_err();
+        assert!(matches!(
+            &errors[..],
+            [super::OverrideRulesError::RuleConfiguration { rule_name, message }]
+            if rule_name == "custom/my-rule" && message.contains("JS plugin rules")
+        ));
+        assert!(external_rules.is_empty());
+    }
+
+    #[test]
+    fn test_rule_fix_mode_admit() {
+        use crate::FixKind;
+        for (mode, kind, expected) in [
+            (None, FixKind::DangerousFix, Some(FixKind::DangerousFix)),
+            (Some(RuleFixMode::None), FixKind::SafeFix, None),
+            (Some(RuleFixMode::None), FixKind::DangerousSuggestion, None),
+            (Some(RuleFixMode::Safe), FixKind::DangerousFix, Some(FixKind::SafeFix)),
+            (Some(RuleFixMode::Safe), FixKind::DangerousSuggestion, Some(FixKind::Suggestion)),
+            (Some(RuleFixMode::Safe), FixKind::Suggestion, Some(FixKind::Suggestion)),
+            (Some(RuleFixMode::Dangerous), FixKind::SafeFix, Some(FixKind::DangerousFix)),
+            (Some(RuleFixMode::Dangerous), FixKind::Suggestion, Some(FixKind::DangerousSuggestion)),
+            (Some(RuleFixMode::Dangerous), FixKind::DangerousFix, Some(FixKind::DangerousFix)),
+            (Some(RuleFixMode::Dangerous), FixKind::None, None),
+        ] {
+            assert_eq!(RuleFixMode::admit(mode, kind, FixKind::All), expected, "{mode:?} {kind:?}");
+        }
+        assert_eq!(
+            RuleFixMode::admit(Some(RuleFixMode::Dangerous), FixKind::SafeFix, FixKind::SafeFix),
+            None
         );
     }
 }

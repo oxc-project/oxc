@@ -1532,6 +1532,13 @@ mod test {
 
     #[test]
     #[cfg(not(target_endian = "big"))]
+    fn test_tsgo_lint_rule_fix_config() {
+        let tester = Tester::new("fixtures/lsp/tsgolint/rule_fix_config", json!({}));
+        tester.test_and_snapshot_single_file("test.ts");
+    }
+
+    #[test]
+    #[cfg(not(target_endian = "big"))]
     fn test_config_file_type_aware_disabled_when_lsp_set() {
         let tester =
             Tester::new("fixtures/lsp/tsgolint/type_aware_config", json!({ "typeAware": false }));
@@ -1627,6 +1634,12 @@ mod test {
             }),
         );
         tester.test_and_snapshot_single_file("test.ts");
+    }
+
+    #[test]
+    fn test_rule_fix_config() {
+        let tester = Tester::new("fixtures/lsp/rule_fix_config", json!({}));
+        tester.test_and_snapshot_single_file("test.js");
     }
 
     #[test]

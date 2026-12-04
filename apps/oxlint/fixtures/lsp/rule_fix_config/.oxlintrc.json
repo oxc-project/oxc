@@ -1,0 +1,6 @@
+{
+  "rules": {
+    "no-debugger": { "severity": "warn", "fix": "none" },
+    "no-eq-null": { "severity": "warn", "fix": "safe" }
+  }
+}

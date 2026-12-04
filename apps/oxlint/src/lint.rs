@@ -1307,6 +1307,28 @@ mod test {
     }
 
     #[test]
+    fn test_rule_fix_config() {
+        let tester = Tester::new().with_cwd("fixtures/cli/rule_fix_config".into());
+        let pow = "Math.pow(a, b);\n";
+        // `"fix": "none"` keeps the diagnostic but drops the fix.
+        tester.test_fix_with_args("none.js", pow, pow, &["--fix-dangerously"]);
+        // An override entry without `fix` replaces the whole rule entry.
+        tester.test_fix("override.js", pow, "a ** b;\n");
+        // `"fix": "safe"` applies a dangerous fix with `--fix`.
+        tester.test_fix("promote.js", "if (x == null) {}\n", "if (x === null) {}\n");
+        // `"fix": "dangerous"` applies a safe fix only with `--fix-dangerously`.
+        let dangerous = &["-c", ".oxlintrc-dangerous.json"];
+        tester.test_fix_with_args("dangerous.js", pow, pow, dangerous);
+        tester.test_fix_with_args(
+            "dangerous.js",
+            pow,
+            "a ** b;\n",
+            &["-c", ".oxlintrc-dangerous.json", "--fix-dangerously"],
+        );
+        tester.test_and_snapshot_multiple(&[&["--fix", "none.js"], &["--print-config"]]);
+    }
+
+    #[test]
     fn test_fix_unused_disable_directives_inline() {
         Tester::new().with_cwd("fixtures/cli/fix_argument".into()).test_fix_with_args(
             "unused_disable_directives_inline.vue",
@@ -2541,6 +2563,23 @@ const redundant = str;
 export { redundant };
 ",
             &["--type-aware", "-D", "no-unnecessary-type-assertion"],
+        );
+    }
+
+    #[test]
+    #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
+    fn test_tsgolint_rule_fix_config() {
+        let tester = Tester::new().with_cwd("fixtures/cli/tsgolint_rule_fix_config".into());
+        let source = "const str: string = 'hello';\nexport const redundant = str as string;\n";
+        let fixed = "const str: string = 'hello';\nexport const redundant = str;\n";
+        tester.test_fix_with_args("fix.ts", source, source, &["--type-aware", "--fix-dangerously"]);
+        let dangerous = &["--type-aware", "-c", ".oxlintrc-dangerous.json"];
+        tester.test_fix_with_args("fix.ts", source, source, dangerous);
+        tester.test_fix_with_args(
+            "fix.ts",
+            source,
+            fixed,
+            &["--type-aware", "-c", ".oxlintrc-dangerous.json", "--fix-dangerously"],
         );
     }
 

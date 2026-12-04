@@ -1,0 +1,98 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: --fix none.js
+working directory: fixtures/cli/rule_fix_config
+----------
+
+  ! eslint(prefer-exponentiation-operator): Prefer `**` over `Math.pow`.
+   ,-[none.js:1:1]
+ 1 | Math.pow(a, b);
+   : ^^^^^^^^^^^^^^
+   `----
+  help: Replace `Math.pow(a, b)` with `a ** b`.
+
+Found 1 warning and 0 errors.
+Finished in <variable>ms on 1 file with 2 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------
+
+########## 
+arguments: --print-config
+working directory: fixtures/cli/rule_fix_config
+----------
+{
+  "plugins": [
+    "unicorn",
+    "typescript",
+    "oxc"
+  ],
+  "categories": {
+    "correctness": "allow"
+  },
+  "rules": {
+    "no-eq-null": {
+      "severity": "warn",
+      "fix": "safe"
+    },
+    "prefer-exponentiation-operator": {
+      "severity": "warn",
+      "fix": "none"
+    }
+  },
+  "settings": {
+    "jsx-a11y": {
+      "polymorphicPropName": null,
+      "components": {},
+      "attributes": {}
+    },
+    "next": {
+      "rootDir": []
+    },
+    "react": {
+      "formComponents": [],
+      "linkComponents": [],
+      "version": null,
+      "componentWrapperFunctions": []
+    },
+    "jsdoc": {
+      "ignorePrivate": false,
+      "ignoreInternal": false,
+      "ignoreReplacesDocs": true,
+      "overrideReplacesDocs": true,
+      "augmentsExtendsReplacesDocs": false,
+      "implementsReplacesDocs": false,
+      "exemptDestructuredRootsFromChecks": false,
+      "tagNamePreference": {}
+    },
+    "vitest": {
+      "typecheck": false
+    },
+    "jest": {
+      "version": null
+    }
+  },
+  "env": {
+    "builtin": true
+  },
+  "globals": {},
+  "overrides": [
+    {
+      "files": [
+        "**/override.js"
+      ],
+      "env": null,
+      "globals": null,
+      "plugins": null,
+      "rules": {
+        "prefer-exponentiation-operator": "warn"
+      }
+    }
+  ],
+  "ignorePatterns": []
+}
+----------
+CLI result: PrintConfigResult
+----------

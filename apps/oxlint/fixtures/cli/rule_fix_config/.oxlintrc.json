@@ -1,0 +1,13 @@
+{
+  "categories": { "correctness": "off" },
+  "rules": {
+    "prefer-exponentiation-operator": { "severity": "warn", "fix": "none" },
+    "no-eq-null": { "severity": "warn", "fix": "safe" }
+  },
+  "overrides": [
+    {
+      "files": ["override.js"],
+      "rules": { "prefer-exponentiation-operator": "warn" }
+    }
+  ]
+}

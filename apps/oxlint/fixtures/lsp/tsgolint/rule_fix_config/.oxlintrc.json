@@ -1,0 +1,9 @@
+{
+  "options": {
+    "typeAware": true
+  },
+  "categories": { "correctness": "off" },
+  "rules": {
+    "typescript/no-unnecessary-type-assertion": { "severity": "error", "fix": "none" }
+  }
+}

@@ -15,7 +15,7 @@ use oxc_span::Span;
 use crate::rule::RuleFixMeta;
 use crate::{
     FrameworkFlags, ModuleRecord, OxlintEnv, OxlintGlobals, OxlintSettings, WEBSITE_BASE_RULES_URL,
-    config::GlobalValue,
+    config::{GlobalValue, RuleFixMode},
     disable_directives::DisableDirectives,
     fixer::{Fix, FixKind, Message, PossibleFixes, RuleFix, RuleFixer},
     frameworks::FrameworkOptions,
@@ -60,6 +60,8 @@ pub struct LintContext<'a> {
     /// }
     /// ```
     severity: Severity,
+    /// User override for how this rule's fixes are classified, from the rule's `fix` setting.
+    fix_mode: Option<RuleFixMode>,
 }
 
 impl<'a> Deref for LintContext<'a> {
@@ -461,11 +463,9 @@ impl<'a> LintContext<'a> {
                     rule_fix.kind()
                 );
 
-                if self.parent.fix.can_apply(rule_fix.kind()) && !rule_fix.is_empty() {
-                    Some(rule_fix.into_fix(self.source_text()))
-                } else {
-                    None
-                }
+                let kind = RuleFixMode::admit(self.fix_mode, rule_fix.kind(), self.parent.fix)
+                    .filter(|_| !rule_fix.is_empty())?;
+                Some(rule_fix.into_fix(self.source_text()).with_kind(kind))
             })
             .collect();
 
@@ -516,8 +516,10 @@ impl<'a> LintContext<'a> {
             _ => diagnostic,
         };
 
-        if self.parent.fix.can_apply(rule_fix.kind()) && !rule_fix.is_empty() {
-            let fix = rule_fix.into_fix(self.source_text());
+        if let Some(kind) = RuleFixMode::admit(self.fix_mode, rule_fix.kind(), self.parent.fix)
+            && !rule_fix.is_empty()
+        {
+            let fix = rule_fix.into_fix(self.source_text()).with_kind(kind);
             #[cfg(debug_assertions)]
             {
                 if fix.span.size() > 1 {
