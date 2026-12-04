@@ -7,8 +7,7 @@ use std::{mem, num::NonZeroU32};
 
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
-use oxc_span::{FileExtension, Span};
-use oxc_str::Ident;
+use oxc_span::FileExtension;
 use oxc_syntax::precedence::Precedence;
 
 use super::{
@@ -17,7 +16,8 @@ use super::{
     operator::kind_to_precedence,
 };
 use crate::{
-    Context, ParserConfig as Config, ParserImpl, cursor::ParserCheckpoint, diagnostics, lexer::Kind,
+    Context, ParserConfig as Config, ParserImpl, diagnostics,
+    lexer::{Kind, Token},
 };
 
 struct ArrowFunctionHead<'a> {
@@ -260,92 +260,108 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `AsyncArrowFunction`[In, Yield, Await] :
     ///     async [no `LineTerminator` here] `AsyncArrowBindingIdentifier`[?Yield] [no `LineTerminator` here] => `AsyncConciseBody`[?In]
     ///     `CoverCallExpressionAndAsyncArrowHead`[?Yield, ?Await] [no `LineTerminator` here] => `AsyncConciseBody`[?In]
+    /// `AsyncFunctionExpression` :
+    ///     async [no `LineTerminator` here] function `*`? `BindingIdentifier`? ( `FormalParameters` ) { `AsyncFunctionBody` }
     ///
-    /// Returns the expression, and whether it is an arrow function. If it is not, it is the
-    /// call `async(…)`. Returns `None` with the cursor at `async` if `async` is an identifier.
-    pub(super) fn try_parse_async_arrow_function_or_call(
+    /// Parses an expression starting with `async`: an async arrow function, an async function
+    /// expression, the call `async(…)`, or `async` as an identifier.
+    ///
+    /// Returns the expression, and whether it is an arrow function.
+    pub(super) fn parse_async_expression(
         &mut self,
         allow_return_type_in_arrow_function: bool,
-    ) -> Option<(Expression<'a>, bool)> {
+    ) -> (Expression<'a>, bool) {
         debug_assert!(self.at(Kind::Async));
-        if self.fatal_error.is_some() {
-            return None;
-        }
-        let start = self.cur_start();
-        let checkpoint = self.checkpoint();
-        // An escaped `async` is only an error in an arrow function.
-        let is_escaped = self.cur_token().escaped();
-        let (async_span, async_name) = self.parse_identifier_kind(Kind::Ident);
+        debug_assert!(self.fatal_error.is_none());
+        let async_token = self.cur_token();
+        let async_span = async_token.span();
+        let start = async_span.start;
+        // An escaped `async` is only an error when used as the `async` keyword.
+        let is_escaped = async_token.escaped();
+        self.advance(Kind::Ident);
 
         let token = self.cur_token();
         if !token.is_on_new_line() {
-            let kind = token.kind();
-            if kind == Kind::LParen {
-                return self.parse_async_call_or_arrow_function(
-                    checkpoint,
-                    async_span,
-                    async_name,
-                    is_escaped,
-                    allow_return_type_in_arrow_function,
-                );
-            }
-            if kind == Kind::Ident {
-                // `async a => …`
-                let ident = self.parse_plain_binding_identifier();
-                if self.at(Kind::Arrow) {
+            match token.kind() {
+                Kind::LParen => {
+                    return self.parse_async_call_or_arrow_function(
+                        async_token,
+                        allow_return_type_in_arrow_function,
+                    );
+                }
+                Kind::Ident => {
+                    // `async a => …`
+                    let checkpoint = self.checkpoint();
+                    let ident = self.parse_plain_binding_identifier();
+                    if self.at(Kind::Arrow) {
+                        if is_escaped {
+                            self.error(diagnostics::escaped_keyword(async_span));
+                        }
+                        let arrow = self.parse_simple_arrow_function_expression(
+                            start,
+                            ident,
+                            /* async */ true,
+                            allow_return_type_in_arrow_function,
+                        );
+                        return (arrow, true);
+                    }
+                    self.rewind(checkpoint);
+                }
+                Kind::Function => {
                     if is_escaped {
                         self.error(diagnostics::escaped_keyword(async_span));
                     }
-                    let arrow = self.parse_simple_arrow_function_expression(
-                        start,
-                        ident,
-                        /* async */ true,
-                        allow_return_type_in_arrow_function,
-                    );
-                    return Some((arrow, true));
+                    return (self.parse_function_expression(start, true), false);
                 }
-            } else if kind == Kind::LAngle && self.is_ts {
-                // `async <T>(x) => ...`.
-                // `is_ts` check above because in JS/JSX, `async <` is a comparison
-                // (`f(async < b, c)`).
-                self.rewind(checkpoint);
-                return self
-                    .try_parse_generic_arrow_function_expression(
+                Kind::LAngle if self.is_ts => {
+                    // `async <T>(x) => ...`.
+                    // `is_ts` check above because in JS/JSX, `async <` is a comparison
+                    // (`f(async < b, c)`).
+                    if let Some(arrow) = self.try_parse_generic_arrow_function_expression(
                         allow_return_type_in_arrow_function,
-                    )
-                    .map(|arrow| (arrow, true));
-            } else if kind.is_binding_identifier() {
-                // `async yield => …`
-                self.bump_any();
-                if self.at(Kind::Arrow) {
+                        Some(async_token),
+                    ) {
+                        return (arrow, true);
+                    }
+                }
+                kind if kind.is_binding_identifier() => {
+                    // `async yield => …`
+                    let checkpoint = self.checkpoint();
+                    self.bump_any();
+                    if self.at(Kind::Arrow) {
+                        self.rewind(checkpoint);
+                        if is_escaped {
+                            self.error(diagnostics::escaped_keyword(async_span));
+                        }
+                        let arrow = self.parse_async_simple_arrow_function_expression(
+                            start,
+                            allow_return_type_in_arrow_function,
+                        );
+                        return (arrow, true);
+                    }
                     self.rewind(checkpoint);
-                    let arrow = self.parse_async_simple_arrow_function_expression(
-                        allow_return_type_in_arrow_function,
-                    );
-                    return Some((arrow, true));
                 }
+                _ => {}
             }
         }
-        self.rewind(checkpoint);
-        None
+        (Expression::new_identifier(async_span, self.ident("async"), self), false)
     }
 
     /// `CoverCallExpressionAndAsyncArrowHead`[Yield, Await] :
     ///     `MemberExpression`[?Yield, ?Await] `Arguments`[?Yield, ?Await]
     ///
-    /// The cursor is at `(`, and `checkpoint` is at `async`.
+    /// The cursor is at `(`, and `async_token` is the already-consumed `async` token.
     fn parse_async_call_or_arrow_function(
         &mut self,
-        checkpoint: ParserCheckpoint<'a>,
-        async_span: Span,
-        async_name: Ident<'a>,
-        is_escaped: bool,
+        async_token: Token,
         allow_return_type_in_arrow_function: bool,
-    ) -> Option<(Expression<'a>, bool)> {
+    ) -> (Expression<'a>, bool) {
+        let async_span = async_token.span();
         let start = async_span.start;
         // `await` is reserved in the parameters of an async arrow function, but not in the
         // arguments of a call outside of async code: the list may have to be parsed again.
         let may_parse_again = !self.ctx.has_await();
+        let checkpoint = may_parse_again.then(|| self.checkpoint());
         let had_module_syntax = self.module_record_builder.has_module_syntax();
         let deferred_script_errors_len = self.deferred_script_errors.len();
         let lparen = self.cur_start();
@@ -364,7 +380,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mentions_await = self.state.mentions_await;
         self.state.mentions_await |= outer_mentions_await;
 
-        if may_parse_again
+        if let Some(checkpoint) = checkpoint
             && mentions_await
             && (matches!(list, CoverList::Parameters(_))
                 || self.fatal_error.is_some()
@@ -380,16 +396,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.module_record_builder.unset_module_syntax();
             }
             self.rewind(checkpoint);
-            return self
-                .parse_possible_parenthesized_arrow_function_expression(
-                    allow_return_type_in_arrow_function,
-                )
-                .map(|arrow| (arrow, true));
+            if let Some(arrow) = self.parse_possible_parenthesized_arrow_function_expression(
+                allow_return_type_in_arrow_function,
+                Some(async_token),
+            ) {
+                return (arrow, true);
+            }
+            return (Expression::new_identifier(async_span, self.ident("async"), self), false);
         }
 
         match list {
             CoverList::Parameters(params) => {
-                if is_escaped {
+                if async_token.escaped() {
                     self.error(diagnostics::escaped_keyword(async_span));
                 }
                 let arrow = self.parse_cover_parameters_arrow_function(
@@ -397,24 +415,24 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     params,
                     allow_return_type_in_arrow_function,
                 );
-                return Some((arrow, true));
+                return (arrow, true);
             }
             CoverList::Undecided { trailing_comma, .. } => cover.trailing_comma = trailing_comma,
         }
 
         if self.fatal_error.is_some() {
-            return Some((self.abandon_cover(cover), false));
+            return (self.abandon_cover(cover), false);
         }
         if let Some(arrow) =
             self.try_parse_cover_arrow_function(cover, allow_return_type_in_arrow_function)
         {
-            if is_escaped {
+            if async_token.escaped() {
                 self.error(diagnostics::escaped_keyword(async_span));
             }
-            return Some((arrow, true));
+            return (arrow, true);
         }
-        let callee = Expression::new_identifier(async_span, async_name, self);
-        Some((self.cover_elements_to_call_expression(cover, callee), false))
+        let callee = Expression::new_identifier(async_span, self.ident("async"), self);
+        (self.cover_elements_to_call_expression(cover, callee), false)
     }
 
     /// Parse the rest of an arrow function after an undecided cover list, if `=>` or
@@ -582,15 +600,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_async_simple_arrow_function_expression(
         &mut self,
+        start: u32,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
-        let start = self.cur_start();
-        self.bump_any(); // bump `async`
         // Lookahead established a single binding identifier followed by `=>`.
         // Build the binding directly instead of allocating a temporary identifier reference.
-        let ident = if self.at(Kind::Ident) {
-            self.parse_plain_binding_identifier()
-        } else if self.cur_kind().is_identifier() {
+        let ident = if self.cur_kind().is_identifier() {
             self.parse_known_binding_identifier()
         } else {
             let expr = self.parse_binary_expression_or_higher(Precedence::Comma);
@@ -613,7 +628,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Parse an arrow function with type parameters, if `<` starts one: `<T>(a: T) => a`.
     ///
-    /// The cursor is at `<`, or at an `async` that is followed by `<` on the same line.
+    /// The cursor is at `<`. When `async_token` is `Some`, it is the already-consumed `async`.
     ///
     /// In JS/JSX this always returns `None`, as type parameters are a TS-only thing.
     /// This function is only called in a JS file for a `<` at the start of an expression,
@@ -622,34 +637,40 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(super) fn try_parse_generic_arrow_function_expression(
         &mut self,
         allow_return_type_in_arrow_function: bool,
+        async_token: Option<Token>,
     ) -> Option<Expression<'a>> {
-        let kind = self.lookahead(|p| {
-            let is_async = p.eat(Kind::Async);
-            p.is_generic_arrow_function_expression(is_async)
-        });
+        let is_async = async_token.is_some();
+        let kind = self.lookahead(|p| p.is_generic_arrow_function_expression(is_async));
         // Most `<` do not start type parameters. Decide that here, without a call.
         if kind == Tristate::False {
             return None;
         }
-        self.parse_generic_arrow_function_expression(kind, allow_return_type_in_arrow_function)
+        self.parse_generic_arrow_function_expression(
+            kind,
+            allow_return_type_in_arrow_function,
+            async_token,
+        )
     }
 
     /// Parse an arrow function with type parameters, given whether the tokens at the cursor
     /// start one.
     ///
-    /// The cursor is at `<`, or at an `async` that is followed by `<` on the same line.
+    /// The cursor is at `<`. When `async_token` is `Some`, it is the already-consumed `async`.
     pub(crate) fn parse_generic_arrow_function_expression(
         &mut self,
         kind: Tristate,
         allow_return_type_in_arrow_function: bool,
+        async_token: Option<Token>,
     ) -> Option<Expression<'a>> {
         match kind {
             Tristate::False => None,
             Tristate::True => Some(self.parse_parenthesized_arrow_function_expression(
                 allow_return_type_in_arrow_function,
+                async_token,
             )),
             Tristate::Maybe => self.parse_possible_parenthesized_arrow_function_expression(
                 allow_return_type_in_arrow_function,
+                async_token,
             ),
         }
     }
@@ -758,9 +779,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn parse_parenthesized_arrow_function_head(&mut self) -> ArrowFunctionHead<'a> {
-        let start = self.cur_start();
-        let r#async = self.eat(Kind::Async);
+    fn parse_parenthesized_arrow_function_head(
+        &mut self,
+        async_token: Option<Token>,
+    ) -> ArrowFunctionHead<'a> {
+        let (start, r#async) = if let Some(token) = async_token {
+            if token.escaped() {
+                self.error(diagnostics::escaped_keyword(token.span()));
+            }
+            (token.start(), true)
+        } else {
+            (self.cur_start(), false)
+        };
 
         let ctx = self.ctx;
         self.ctx = ctx.union_await_if(r#async);
@@ -800,8 +830,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_parenthesized_arrow_function_expression(
         &mut self,
         allow_return_type_in_arrow_function: bool,
+        async_token: Option<Token>,
     ) -> Expression<'a> {
-        let head = self.parse_parenthesized_arrow_function_head();
+        let head = self.parse_parenthesized_arrow_function_head(async_token);
         self.expect_arrow();
         self.parse_arrow_function_expression_body(head, allow_return_type_in_arrow_function)
     }
@@ -809,15 +840,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_possible_parenthesized_arrow_function_expression(
         &mut self,
         allow_return_type_in_arrow_function: bool,
+        async_token: Option<Token>,
     ) -> Option<Expression<'a>> {
-        let pos = self.cur_token().start();
+        let pos = async_token.map_or_else(|| self.cur_start(), |token| token.start());
         if self.state.not_parenthesized_arrow.contains(&pos) {
             return None;
         }
 
         let checkpoint = self.checkpoint();
 
-        let head = self.parse_parenthesized_arrow_function_head();
+        let head = self.parse_parenthesized_arrow_function_head(async_token);
         // Rejected heads are rewound, so do not construct an error for the missing arrow.
         if !self.at(Kind::Arrow) {
             self.state.not_parenthesized_arrow.insert(pos);

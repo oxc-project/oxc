@@ -129,9 +129,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         allow_return_type_in_arrow_function: bool,
     ) -> (Expression<'a>, bool) {
         self.rewind(checkpoint);
-        match self
-            .parse_generic_arrow_function_expression(arrow, allow_return_type_in_arrow_function)
-        {
+        match self.parse_generic_arrow_function_expression(
+            arrow,
+            allow_return_type_in_arrow_function,
+            None,
+        ) {
             Some(arrow) => (arrow, true),
             None => (self.parse_jsx_expression(), false),
         }
