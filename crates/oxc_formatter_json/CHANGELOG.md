@@ -4,6 +4,20 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### ⚡ Performance
+
+- 8e5bdc5 formatter_json: Remove unnecessary `mem::replace` (#30269) (overlookmotel)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+
 ## [0.80.0] - 2026-11-23
 
 No significant changes.

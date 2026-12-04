@@ -4,6 +4,22 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 🚀 Features
+
+- 847c6a4 simd: Add SIMD128-only vector methods (#30535) (Shanon Jackson)
+- 706ad34 simd: Implement Vec128 and Vec256 for Simd128 (#30534) (Shanon Jackson)
+- 663d7fe simd: Add Simd128 CPU feature set for wasm32 (#30532) (Shanon Jackson)
+- e0a7554 simd: Add `opaque` method to `Vec128` and `Vec256` (#30108) (overlookmotel)
+- 2ecf652 simd: Add `Vec128::gt_u8` and `lt_u8` methods for Neon (#30107) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- bac2031 simd: Make `opaque` a no-op under Miri (#30447) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 No significant changes.

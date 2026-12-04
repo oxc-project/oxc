@@ -222,9 +222,16 @@ export interface ManglePropertiesOptions {
 }
 
 /**
- * Minify asynchronously.
+ * Minify, asynchronously on a separate thread.
  *
- * Note: This function can be slower than `minifySync` due to the overhead of spawning a thread.
+ * Note: This function can be slower than `minifySync`,
+ * due to the overhead of running on another thread.
+ *
+ * @param filename - Name of the file being minified.
+ * @param sourceText - Source code
+ * @param options - Minification options. See {@link MinifyOptions}.
+ * @returns A `Promise` that resolves to an object containing the minified code, source map,
+ *   and any errors that occurred.
  */
 export declare function minify(filename: string, sourceText: string, options?: MinifyOptions | undefined | null): Promise<MinifyResult>
 
@@ -259,7 +266,14 @@ export interface MinifyResult {
   mangleCache?: Record<string, string | false>
 }
 
-/** Minify synchronously. */
+/**
+ * Minify, synchronously on current thread.
+ *
+ * @param filename - Name of the file being minified.
+ * @param sourceText - Source code
+ * @param options - Minification options. See {@link MinifyOptions}.
+ * @returns An object containing the minified code, source map, and any errors that occurred.
+ */
 export declare function minifySync(filename: string, sourceText: string, options?: MinifyOptions | undefined | null): MinifyResult
 
 export interface TreeShakeOptions {
@@ -333,6 +347,12 @@ export interface OxcError {
   labels: Array<ErrorLabel>
   helpMessage: string | null
   codeframe: string | null
+  code: OxcErrorCode | null
+}
+
+export interface OxcErrorCode {
+  scope: string | null
+  name: string | null
 }
 
 export declare const enum Severity {
@@ -363,7 +383,12 @@ export interface JSONSourceMap {
   sourcesContent?: Array<string | null>
   /** A list of symbol names used by the "mappings" entry. */
   names: Array<string>
-  /** An optional field containing the debugId for this sourcemap. */
+  /**
+   * An optional field containing the debugId for this sourcemap
+   * ([Debug ID proposal](https://github.com/tc39/ecma426/blob/main/proposals/debug-id.md)).
+   *
+   * The proposal requires a UUID, but decoding keeps any value.
+   */
   debugId?: string
   /**
    * Identifies third-party sources (such as framework code or bundler-generated code), allowing developers to avoid code that they don't want to see or step through, without having to configure this beforehand.
@@ -372,6 +397,20 @@ export interface JSONSourceMap {
    * JSON input falls back to the deprecated `x_google_ignoreList` when `ignoreList` is missing or null.
    */
   ignoreList?: Array<number>
+  /**
+   * Encoded original scopes, one entry per source with `None` for sources without scope
+   * information. See [`SourceMap::decode_scope_info`].
+   *
+   * JSON input that is not a list (such as the single-string encoding of earlier drafts of
+   * the proposal) is ignored.
+   */
+  scopes?: Array<string | null>
+  /**
+   * Encoded generated ranges, as a list of segments. See [`SourceMap::decode_scope_info`].
+   *
+   * JSON input that is not a list is ignored.
+   */
+  ranges?: Array<string>
 }
 
 export interface SourceMap {
@@ -383,4 +422,8 @@ export interface SourceMap {
   sourcesContent?: Array<string>
   version: number
   ignoreList?: Array<number>
+  /** Encoded original scopes, one entry per source (ECMA-426 Scopes proposal). */
+  scopes?: Array<string | null>
+  /** Encoded generated ranges, one entry per segment (ECMA-426 Scopes proposal). */
+  ranges?: Array<string>
 }

@@ -69,6 +69,9 @@ pub(super) struct PrivateProp<'a> {
     // For accessor methods, they have two bindings,
     // one for getter and another for setter.
     pub binding2: Option<BoundIdentifier<'a>>,
+    /// Span of the class element declaring the private name, which the storage declaration
+    /// (`var _prop = new WeakMap()`) maps to.
+    pub span: Span,
 }
 
 impl<'a> PrivateProp<'a> {
@@ -77,8 +80,9 @@ impl<'a> PrivateProp<'a> {
         is_static: bool,
         method_kind: Option<MethodDefinitionKind>,
         is_accessor: bool,
+        span: Span,
     ) -> Self {
-        Self { binding, is_static, method_kind, is_accessor, binding2: None }
+        Self { binding, is_static, method_kind, is_accessor, binding2: None, span }
     }
 
     pub fn is_method(&self) -> bool {

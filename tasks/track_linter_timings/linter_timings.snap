@@ -60,7 +60,7 @@ eslint/no-else-return                                   |  13190
 eslint/no-empty                                         |  15230
 eslint/no-empty-character-class                         |    209
 eslint/no-empty-function                                |  15202
-eslint/no-empty-pattern                                 |    655
+eslint/no-empty-pattern                                 |    680
 eslint/no-empty-static-block                            |      2
 eslint/no-eq-null                                       |  20604
 eslint/no-eval                                          |  73005
@@ -247,8 +247,10 @@ jsdoc/check-property-names                              |      7
 jsdoc/check-tag-names                                   |      7
 jsdoc/empty-tags                                        |      7
 jsdoc/implements-on-classes                             |  16812
+jsdoc/no-bad-blocks                                     |      7
 jsdoc/no-blank-blocks                                   |      7
 jsdoc/no-defaults                                       |  16812
+jsdoc/require-asterisk-prefix                           |      7
 jsdoc/require-hyphen-before-param-description           |      7
 jsdoc/require-param                                     |  16812
 jsdoc/require-param-description                         |  16812

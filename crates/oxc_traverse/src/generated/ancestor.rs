@@ -2074,17 +2074,18 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_parent_of_assignment_target_maybe_default(self) -> bool {
-        matches!(
-            self,
-            Self::ArrayAssignmentTargetElements(_)
-                | Self::AssignmentTargetPropertyPropertyBinding(_)
-        )
+    pub fn is_parent_of_array_assignment_target_element(self) -> bool {
+        matches!(self, Self::ArrayAssignmentTargetElements(_))
     }
 
     #[inline]
     pub fn is_parent_of_assignment_target_property(self) -> bool {
         matches!(self, Self::ObjectAssignmentTargetProperties(_))
+    }
+
+    #[inline]
+    pub fn is_parent_of_assignment_target_maybe_default(self) -> bool {
+        matches!(self, Self::AssignmentTargetPropertyPropertyBinding(_))
     }
 
     #[inline]
@@ -2100,7 +2101,6 @@ impl<'a, 't> Ancestor<'a, 't> {
                 | Self::CatchParameterPattern(_)
                 | Self::AssignmentPatternLeft(_)
                 | Self::BindingPropertyValue(_)
-                | Self::ArrayPatternElements(_)
                 | Self::BindingRestElementArgument(_)
                 | Self::FormalParameterPattern(_)
         )
@@ -2114,6 +2114,11 @@ impl<'a, 't> Ancestor<'a, 't> {
     #[inline]
     pub fn is_parent_of_for_statement_left(self) -> bool {
         matches!(self, Self::ForInStatementLeft(_) | Self::ForOfStatementLeft(_))
+    }
+
+    #[inline]
+    pub fn is_parent_of_array_pattern_element(self) -> bool {
+        matches!(self, Self::ArrayPatternElements(_))
     }
 
     #[inline]
@@ -4610,10 +4615,10 @@ impl<'a, 't> ArrayAssignmentTargetWithoutRest<'a, 't> {
     }
 
     #[inline]
-    pub fn elements(self) -> &'t ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>> {
+    pub fn elements(self) -> &'t ArenaVec<'a, ArrayAssignmentTargetElement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARRAY_ASSIGNMENT_TARGET_ELEMENTS)
-                as *const ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>)
+                as *const ArenaVec<'a, ArrayAssignmentTargetElement<'a>>)
         }
     }
 }
@@ -7385,10 +7390,10 @@ impl<'a, 't> ArrayPatternWithoutRest<'a, 't> {
     }
 
     #[inline]
-    pub fn elements(self) -> &'t ArenaVec<'a, Option<BindingPattern<'a>>> {
+    pub fn elements(self) -> &'t ArenaVec<'a, ArrayPatternElement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARRAY_PATTERN_ELEMENTS)
-                as *const ArenaVec<'a, Option<BindingPattern<'a>>>)
+                as *const ArenaVec<'a, ArrayPatternElement<'a>>)
         }
     }
 }

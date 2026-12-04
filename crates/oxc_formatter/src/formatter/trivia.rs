@@ -79,7 +79,7 @@
 //! 3. Preserves comment relationships and spacing
 //! 4. Advances cursor for processed comments
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_formatter_core::{LINE_TERMINATORS, SourceText, arena_cow_str, normalize_newlines};
+use oxc_formatter_core::{LINE_TERMINATORS, SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
@@ -127,7 +127,7 @@ pub enum FormatLeadingComments<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // NOTE: Known FORMATTER_POLICY violation ("own-line comments stay own-line"):
+        // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
         // the line break BEFORE the first comment is never reproduced,
         // so an own-line comment claimed mid-line inlines onto that line
         // ```js
@@ -140,7 +140,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         // const // c
         //   a = 1
         // ```
-        // Kept for now: Prettier byte-compat outweighs the invariant.
+        // A `-next-line` directive keeps its target, the line after the comment is unchanged.
+        // Not applicable here uniformly: a break before the comment changes semantics
+        // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
             comments: impl IntoIterator<Item = &'a Comment>,
             // The claiming node's start (see `lines_after_skipping_terminators`)
@@ -581,8 +583,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatCommentText<'_> {
                         }
                     }
                 } else {
-                    let normalized = normalize_newlines(content, LINE_TERMINATORS);
-                    write!(f, [text(arena_cow_str(&normalized, f))]);
+                    let normalized =
+                        normalize_newlines_in(content, LINE_TERMINATORS, f.allocator());
+                    write!(f, [text(normalized)]);
                 }
             } else {
                 write!(f, [text(content.trim_end())]);

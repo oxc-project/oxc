@@ -19,23 +19,6 @@ mod format;
 mod options;
 mod print;
 
-use oxc_formatter_core::Placeholder;
-
-/// css-in-js `${}` interpolation marker.
-///
-/// The parent (JS) formatter substitutes each interpolation with a
-/// backtick-delimited `` `oxfmt_css_N` `` marker before dispatching to [`format_to_ir`].
-/// Backtick is invalid SCSS (the css-in-js variant),
-/// so the marker is unmistakably out-of-band, not a real `@var`/`$var` or at-rule.
-/// (Like Prettier, which uses `@prettier-placeholder-N-id`)
-/// `oxc-css-parser` tokenizes it via the fork's `template_placeholder` option,
-/// consuming the leading backtick as the sigil (so `format.rs` passes the affix without it).
-///
-/// The marker is this crate's input protocol, the producer's copy in `oxc_formatter`'s `embed/css.rs`
-/// (which doesn't depend on this crate): a drift fails every css-in-js snapshot, the marker no token then.
-pub(crate) const TEMPLATE_PLACEHOLDER: Placeholder<'static> =
-    Placeholder { prefix: "`oxfmt_css_", suffix: "`" };
-
 pub use crate::{
     comments::CssComment,
     context::CssFormatContext,

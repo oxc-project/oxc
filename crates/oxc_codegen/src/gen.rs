@@ -232,12 +232,26 @@ impl Gen for IfStatement<'_> {
 
 fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     p.print_space_before_identifier();
+    // A synthetic condition can contain source expressions, such as the props
+    // compared by React Compiler cache checks. Mapping those expressions makes
+    // coverage tools attribute the generated branches to the original source.
+    #[cfg(feature = "sourcemap")]
+    let synthetic_sourcemap = if if_stmt.span.is_empty() {
+        p.add_unmapped_source_mapping();
+        p.sourcemap_builder.take()
+    } else {
+        None
+    };
     p.add_source_mapping(if_stmt.span);
     p.print_str("if");
     p.print_soft_space();
     p.print_ascii_byte(b'(');
     p.print_expression(&if_stmt.test);
     p.print_ascii_byte(b')');
+    #[cfg(feature = "sourcemap")]
+    if let Some(builder) = synthetic_sourcemap {
+        p.sourcemap_builder = Some(builder);
+    }
 
     match &if_stmt.consequent {
         Statement::BlockStatement(block) => {
@@ -271,6 +285,9 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     if let Some(alternate) = if_stmt.alternate.as_ref() {
         p.print_semicolon_if_needed();
         p.print_space_before_identifier();
+        if if_stmt.span.is_empty() {
+            p.add_unmapped_source_mapping();
+        }
         p.print_str("else");
         match alternate {
             Statement::BlockStatement(block) => {
@@ -1929,11 +1946,11 @@ impl Gen for PropertyKey<'_> {
 
 impl GenExpr for ArrowFunctionExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let wrap = precedence >= Precedence::Assign || self.pife;
-        // Clear FORBID_IN: always for param defaults (always parenthesized), and for
-        // the concise body only when the arrow is wrapped (which resets the `for` init).
-        let params_ctx = ctx & Context::FORBID_IN.not();
-        let body_ctx = if wrap { params_ctx } else { ctx };
+        // Wrap arrows in a `for` init: JavaScriptCore rejects an `in` in their params or block
+        // body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+        let wrap = precedence >= Precedence::Assign || self.pife || ctx.forbid_in();
+        // Params and body are either wrapped or outside a `for` init, so `in` is allowed.
+        let inner_ctx = ctx & Context::FORBID_IN.not();
         p.wrap(wrap, |p| {
             // `pife` wrap: emit leading comments inside the `(`, so the
             // source position `(/* c */ arrow)` is preserved.
@@ -1964,7 +1981,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                         && !param.optional
                 };
             p.wrap(!remove_params_wrap, |p| {
-                self.params.print(p, params_ctx);
+                self.params.print(p, inner_ctx);
             });
             if let Some(return_type) = &self.return_type {
                 p.print_colon();
@@ -1976,12 +1993,12 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             p.print_soft_space();
             match &self.body {
                 ArrowFunctionBody::FunctionBody(b) => {
-                    b.print(p, body_ctx);
+                    b.print(p, inner_ctx);
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
                     p.start_of_arrow_expr = p.code_len();
-                    expression.print_expr(p, Precedence::Comma, body_ctx);
+                    expression.print_expr(p, Precedence::Comma, inner_ctx);
                 }
             }
         });
@@ -2205,6 +2222,15 @@ impl Gen for AssignmentTargetPattern<'_> {
     }
 }
 
+impl Gen for ArrayAssignmentTargetElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_assignment_target_maybe_default().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayAssignmentTarget<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
@@ -2212,9 +2238,7 @@ impl Gen for ArrayAssignmentTarget<'_> {
 
         if let Some((first, others)) = self.elements.split_first() {
             let mut item = first;
-            if let Some(item) = item {
-                item.print(p, ctx);
-            }
+            item.print(p, ctx);
 
             for item_ref in others {
                 item = item_ref;
@@ -2222,16 +2246,14 @@ impl Gen for ArrayAssignmentTarget<'_> {
                 p.print_comma();
                 p.print_soft_space();
 
-                if let Some(item) = item {
-                    item.print(p, ctx);
-                }
+                item.print(p, ctx);
             }
 
             if let Some(rest) = &self.rest {
                 p.print_comma();
                 p.print_soft_space();
                 rest.print(p, ctx);
-            } else if item.is_none() {
+            } else if item.is_elision() {
                 p.print_comma();
             }
         } else if let Some(rest) = &self.rest {
@@ -3230,6 +3252,15 @@ impl Gen for BindingRestElement<'_> {
     }
 }
 
+impl Gen for ArrayPatternElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_binding_pattern().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
@@ -3237,9 +3268,7 @@ impl Gen for ArrayPattern<'_> {
 
         if let Some((first, others)) = self.elements.split_first() {
             let mut item = first;
-            if let Some(item) = item {
-                item.print(p, ctx);
-            }
+            item.print(p, ctx);
 
             for item_ref in others {
                 item = item_ref;
@@ -3247,16 +3276,14 @@ impl Gen for ArrayPattern<'_> {
                 p.print_comma();
                 p.print_soft_space();
 
-                if let Some(item) = item {
-                    item.print(p, ctx);
-                }
+                item.print(p, ctx);
             }
 
             if let Some(rest) = &self.rest {
                 p.print_comma();
                 p.print_soft_space();
                 rest.print(p, ctx);
-            } else if item.is_none() {
+            } else if item.is_elision() {
                 p.print_comma();
             }
         } else if let Some(rest) = &self.rest {
