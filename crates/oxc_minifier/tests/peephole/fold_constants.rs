@@ -1444,7 +1444,7 @@ fn test_long_mixed_string_addition_chain_does_not_blow_up_arena() {
 
     for dce_only in [true, false] {
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, &source, SourceType::mjs()).parse();
+        let ret = Source::from_str(&source, SourceType::mjs(), &allocator).parse();
         let mut program = ret.program;
         if dce_only {
             Compressor::new(&allocator).dead_code_elimination(&mut program, default_options());
