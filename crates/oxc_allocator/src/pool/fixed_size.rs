@@ -3,9 +3,41 @@ use std::{
     ptr::NonNull,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
 };
+
+/// Process-wide counter for IDs of fixed-size allocators.
+///
+/// Allocator IDs must be unique across the *whole process*, not just within a single
+/// [`FixedSizeAllocatorPool`]. The JS plugins code in oxlint identifies buffers by this ID,
+/// and multiple pools can exist in the same process (the language server creates one
+/// `LintRunner` per workspace folder, each with its own pool). If IDs were numbered
+/// per-pool, IDs would collide across pools, causing JS plugin rules to run against the AST
+/// of a file from a different workspace folder.
+static NEXT_BUFFER_ID: AtomicU32 = AtomicU32::new(0);
+
+/// Get the ID for the next fixed-size allocator.
+fn next_buffer_id() -> u32 {
+    loop {
+        let id = NEXT_BUFFER_ID.load(Ordering::Relaxed);
+        // It's impossible to create more than `u32::MAX` allocators in a process, as `u32::MAX`
+        // x 4 GiB allocations would consume almost the entirety of a 64-bit address space.
+        // No platform has such a large address space. Typically they use 48 bit address space,
+        // or 53 bit at most. But we panic rather than wrap around, in case there's a mistake
+        // somewhere which allows the counter to overflow.
+        #[expect(clippy::manual_assert)]
+        if id == u32::MAX {
+            panic!("fixed-size allocator ID overflow");
+        }
+        if NEXT_BUFFER_ID
+            .compare_exchange_weak(id, id + 1, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            return id;
+        }
+    }
+}
 
 #[cfg(target_os = "windows")]
 use std::sync::Condvar;
@@ -104,12 +136,8 @@ impl FixedSizeAllocatorPool {
         let mut allocators = Stack::with_capacity(thread_count);
 
         // Create `thread_count` allocators
-        for i in 0..thread_count {
-            // It's impossible to create more than `u32::MAX` allocators, as `u32::MAX` x 4 GiB allocations would
-            // consume almost the entirety of a 64-bit address space. No platform has such a large address space.
-            // Typically they use 48 bit address space, or 53 bit at most.
-            #[expect(clippy::cast_possible_truncation)]
-            let allocator = FixedSizeAllocator::try_new(i as u32).unwrap();
+        for _ in 0..thread_count {
+            let allocator = FixedSizeAllocator::try_new().unwrap();
             allocators.push(allocator);
         }
 
@@ -153,12 +181,8 @@ impl FixedSizeAllocatorPool {
         let mut allocators = Stack::with_capacity(capacity);
 
         // Get as many allocators as possible, up to `capacity`
-        for i in 0..capacity {
-            // It's impossible to create more than `u32::MAX` allocators, as `u32::MAX` x 4 GiB allocations would
-            // consume almost the entirety of a 64-bit address space. No platform has such a large address space.
-            // Typically they use 48 bit address space, or 53 bit at most.
-            #[expect(clippy::cast_possible_truncation)]
-            let allocator = FixedSizeAllocator::try_new(i as u32);
+        for _ in 0..capacity {
+            let allocator = FixedSizeAllocator::try_new();
             let Ok(allocator) = allocator else { break };
             allocators.push(allocator);
         }
@@ -362,8 +386,11 @@ struct FixedSizeAllocator {
 impl FixedSizeAllocator {
     /// Try to create a new [`FixedSizeAllocator`].
     ///
+    /// The allocator's ID is stamped from a process-wide counter (see [`next_buffer_id`]),
+    /// so IDs are unique across all pools in the process.
+    ///
     /// Returns `Err` if memory allocation fails.
-    fn try_new(id: u32) -> Result<Self, ()> {
+    fn try_new() -> Result<Self, ()> {
         // Only support little-endian systems. `Allocator::from_raw_parts` includes this same assertion.
         // This module is only compiled on 64-bit little-endian systems, so it should be impossible for
         // this panic to occur. But we want to make absolutely sure that if there's a mistake elsewhere,
@@ -378,6 +405,7 @@ impl FixedSizeAllocator {
         // Wrap `Allocator` in `ManuallyDrop` so that we can control whether it's dropped in `FixedSizeAllocator`'s
         // `Drop` impl, depending on whether the buffer is currently shared with JS.
         let allocator = Allocator::new_fixed_size().ok_or(())?;
+        let id = next_buffer_id();
         let allocator = ManuallyDrop::new(allocator);
 
         // Pointer to the start of the chunk. `data_end_ptr` is the start of the `ChunkFooter`,
@@ -521,5 +549,37 @@ impl Allocator {
         // We never create `&mut` references to `FixedSizeAllocatorMetadata`,
         // and it's not part of the buffer sent to JS, so no danger of aliasing violations.
         unsafe { self.data_end_ptr().sub(FIXED_METADATA_SIZE).cast::<FixedSizeAllocatorMetadata>() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rustc_hash::FxHashSet;
+
+    use super::FixedSizeAllocatorPool;
+
+    /// IDs of fixed-size allocators must be unique process-wide.
+    ///
+    /// The JS plugins code in oxlint identifies buffers by this ID, and multiple pools can exist
+    /// in one process (the language server creates one pool per LSP workspace folder). If IDs were
+    /// numbered per-pool, IDs would collide across pools, causing JS plugin rules to run against
+    /// the AST of a file from a different workspace folder.
+    /// See <https://github.com/oxc-project/oxc/issues/30522>.
+    #[test]
+    fn ids_are_unique_across_pools() {
+        let pool_a = FixedSizeAllocatorPool::new(2);
+        let pool_b = FixedSizeAllocatorPool::new(2);
+
+        // Hold all allocators from both pools at once, so their IDs can be inspected.
+        // On non-Windows platforms the pool is not growable, so we must not drop any of them early.
+        let allocators = [pool_a.get(), pool_a.get(), pool_b.get(), pool_b.get()];
+
+        let mut ids = FxHashSet::default();
+        for allocator in &allocators {
+            // SAFETY: This `Allocator` was created by a `FixedSizeAllocatorPool`.
+            let id = unsafe { allocator.fixed_size_metadata_ptr().as_ref().id };
+            assert!(ids.insert(id), "duplicate allocator ID {id}");
+        }
+        assert_eq!(ids.len(), 4);
     }
 }
