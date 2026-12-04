@@ -233,7 +233,11 @@ impl Builder<'_> {
                     && !t[prev].text_like
             }) && item.glued_before(),
             last_child_closing_end: item.last_child.is_some_and(|last| {
-                t[last].glued_after() && !t[last].ends_in_text_like && !t.is_block(last)
+                // A text-like node owns no tag markers, even if its last descendant does.
+                t[last].glued_after()
+                    && !t[last].text_like
+                    && !t[last].ends_in_text_like
+                    && !t.is_block(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
                 && item.glued_after()
@@ -284,7 +288,12 @@ impl Builder<'_> {
         }
         let text_like = matches!(
             node.kind,
-            NodeKind::Text(_) | NodeKind::Comment(_) | NodeKind::Cdata | NodeKind::EndTag(_)
+            NodeKind::Text(_)
+                | NodeKind::Comment(_)
+                | NodeKind::Cdata
+                | NodeKind::EndTag(_)
+                | NodeKind::AngularIcu(_)
+                | NodeKind::AngularIcuCase(_)
         );
         let display = self.display(id);
         let facts = self.facts(id);
