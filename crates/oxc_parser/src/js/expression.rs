@@ -2229,6 +2229,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.error(error);
     }
 
+    pub(crate) fn report_decorators_not_valid_here(
+        &mut self,
+        decorators: ArenaVec<'a, Decorator<'a>>,
+    ) {
+        for decorator in decorators {
+            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
+        }
+    }
+
     fn is_yield_expression(&mut self) -> bool {
         if self.at(Kind::Yield) {
             if self.ctx.has_yield() {
