@@ -25,7 +25,7 @@ use crate::{
 /// Errors are logged via `tracing::debug!` for observability with `OXC_LOG=debug`.
 ///
 /// `napi_source` holds the source text, which was copied from the JS string directly
-/// into its arena. The code is formatted in that arena.
+/// into its arena. The code is parsed in place, and formatted in that arena.
 #[instrument(
     level = "debug",
     name = "oxfmt::text_to_doc",
@@ -75,22 +75,18 @@ pub fn run(
     let services = embed::services::for_root(&external_services, &dispatch_config);
 
     let source = napi_source.source(source_type);
-    let allocator = source.allocator();
-    // `source` was created from a JS string, so it's valid UTF-8, and `into_str` cannot fail
-    let source_text = source.into_str().unwrap();
-
     let session = FormatSession::with_services(
-        allocator,
+        source.allocator(),
         // A Svelte/Astro `<script>` (or Astro frontmatter) block is a complete document the host passes as embedded input,
         // never the owner of file envelopes (BOM / front matter).
         InputKind::VirtualDocument,
         services,
     );
     let formatted = match tokio::task::block_in_place(|| {
-        oxc_formatter::format_with_session(&session, source_text, source_type, format_options)
+        oxc_formatter::format_with_session(&session, source, format_options)
     }) {
-        Ok(formatted) => formatted,
-        Err(err) => {
+        Ok((formatted, _)) => formatted,
+        Err((err, _)) => {
             debug!("`oxc_formatter::format()` failed for {source_type:?}: {err:?}");
             return None;
         }
