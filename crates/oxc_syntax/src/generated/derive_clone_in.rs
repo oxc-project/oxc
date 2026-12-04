@@ -30,7 +30,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentOperator {
 
 impl CloneInSize for AssignmentOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -50,7 +50,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for BinaryOperator {
 
 impl CloneInSize for BinaryOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -70,7 +70,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LogicalOperator {
 
 impl CloneInSize for LogicalOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -90,7 +90,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnaryOperator {
 
 impl CloneInSize for UnaryOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -110,7 +110,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for UpdateOperator {
 
 impl CloneInSize for UpdateOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }

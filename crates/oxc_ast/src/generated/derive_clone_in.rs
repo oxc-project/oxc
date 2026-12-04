@@ -45,15 +45,15 @@ impl<'new_alloc> CloneIn<'new_alloc> for Program<'_> {
 }
 
 impl CloneInSize for Program<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.source_type, options)
-            + CloneInSize::clone_in_size_impl(&self.source_text, options)
-            + CloneInSize::clone_in_size_impl(&self.comments, options)
-            + CloneInSize::clone_in_size_impl(&self.hashbang, options)
-            + CloneInSize::clone_in_size_impl(&self.directives, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.source_type, options)
+            + CloneInSize::clone_in_size(&self.source_text, options)
+            + CloneInSize::clone_in_size(&self.comments, options)
+            + CloneInSize::clone_in_size(&self.hashbang, options)
+            + CloneInSize::clone_in_size(&self.directives, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -199,53 +199,53 @@ impl<'new_alloc> CloneIn<'new_alloc> for Expression<'_> {
 }
 
 impl CloneInSize for Expression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::BooleanLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NullLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NumericLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::BigIntLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::RegExpLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StringLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TemplateLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Super(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ArrayExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ArrowFunctionExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::AssignmentExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::AwaitExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::BinaryExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::CallExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ChainExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ClassExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ConditionalExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::FunctionExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ImportExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::LogicalExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NewExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ObjectExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ParenthesizedExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::SequenceExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TaggedTemplateExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ThisExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::UnaryExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::UpdateExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::YieldExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::PrivateInExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ImportMeta(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NewTarget(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::JSXElement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::JSXFragment(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSAsExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSSatisfiesExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeAssertion(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNonNullExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSInstantiationExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::V8IntrinsicExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::BooleanLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::NullLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::NumericLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::BigIntLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::RegExpLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::StringLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::TemplateLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::Super(it) => CloneInSize::clone_in_size(it, options),
+            Self::ArrayExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ArrowFunctionExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::AssignmentExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::AwaitExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::BinaryExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::CallExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ChainExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ClassExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ConditionalExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::FunctionExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ImportExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::LogicalExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::NewExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ObjectExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ParenthesizedExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::SequenceExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TaggedTemplateExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ThisExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::UnaryExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::UpdateExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::YieldExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::PrivateInExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ImportMeta(it) => CloneInSize::clone_in_size(it, options),
+            Self::NewTarget(it) => CloneInSize::clone_in_size(it, options),
+            Self::JSXElement(it) => CloneInSize::clone_in_size(it, options),
+            Self::JSXFragment(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSAsExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSSatisfiesExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeAssertion(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNonNullExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSInstantiationExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::V8IntrinsicExpression(it) => CloneInSize::clone_in_size(it, options),
             Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_member_expression(), options)
+                CloneInSize::clone_in_size(self.to_member_expression(), options)
             }
         }
     }
@@ -268,10 +268,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for IdentifierName<'_> {
 }
 
 impl CloneInSize for IdentifierName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -296,10 +296,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for IdentifierReference<'_> {
 }
 
 impl CloneInSize for IdentifierReference<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -324,10 +324,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for BindingIdentifier<'_> {
 }
 
 impl CloneInSize for BindingIdentifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -352,10 +352,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for LabelIdentifier<'_> {
 }
 
 impl CloneInSize for LabelIdentifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -375,9 +375,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ThisExpression {
 }
 
 impl CloneInSize for ThisExpression {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -398,10 +398,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayExpression<'_> {
 }
 
 impl CloneInSize for ArrayExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.elements, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.elements, options)
     }
 }
 
@@ -471,10 +471,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayExpressionElement<'_> {
 }
 
 impl CloneInSize for ArrayExpressionElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::SpreadElement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Elision(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::SpreadElement(it) => CloneInSize::clone_in_size(it, options),
+            Self::Elision(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -519,7 +519,7 @@ impl CloneInSize for ArrayExpressionElement<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -541,9 +541,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for Elision {
 }
 
 impl CloneInSize for Elision {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -564,10 +564,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectExpression<'_> {
 }
 
 impl CloneInSize for ObjectExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.properties, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.properties, options)
     }
 }
 
@@ -594,11 +594,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectPropertyKind<'_> {
 }
 
 impl CloneInSize for ObjectPropertyKind<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::ObjectProperty(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::MethodProperty(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::SpreadProperty(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::ObjectProperty(it) => CloneInSize::clone_in_size(it, options),
+            Self::MethodProperty(it) => CloneInSize::clone_in_size(it, options),
+            Self::SpreadProperty(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -622,12 +622,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectProperty<'_> {
 }
 
 impl CloneInSize for ObjectProperty<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.shorthand, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.shorthand, options)
     }
 }
 
@@ -650,12 +650,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectMethodProperty<'_> {
 }
 
 impl CloneInSize for ObjectMethodProperty<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.value, options)
     }
 }
 
@@ -674,7 +674,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectMethodKind {
 
 impl CloneInSize for ObjectMethodKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -754,13 +754,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for PropertyKey<'_> {
 }
 
 impl CloneInSize for PropertyKey<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::StaticIdentifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StaticStringLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StaticNumericLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StaticBigIntLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::PrivateIdentifier(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::StaticIdentifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::StaticStringLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::StaticNumericLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::StaticBigIntLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::PrivateIdentifier(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -805,7 +805,7 @@ impl CloneInSize for PropertyKey<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -829,11 +829,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TemplateLiteral<'_> {
 }
 
 impl CloneInSize for TemplateLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.quasis, options)
-            + CloneInSize::clone_in_size_impl(&self.expressions, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.quasis, options)
+            + CloneInSize::clone_in_size(&self.expressions, options)
     }
 }
 
@@ -856,12 +856,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TaggedTemplateExpression<'_> {
 }
 
 impl CloneInSize for TaggedTemplateExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.tag, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
-            + CloneInSize::clone_in_size_impl(&self.quasi, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.tag, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
+            + CloneInSize::clone_in_size(&self.quasi, options)
     }
 }
 
@@ -883,11 +883,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TemplateElement<'_> {
 }
 
 impl CloneInSize for TemplateElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.tail, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.tail, options)
     }
 }
 
@@ -907,9 +907,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TemplateElementValue<'_> {
 }
 
 impl CloneInSize for TemplateElementValue<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.raw, options)
-            + CloneInSize::clone_in_size_impl(&self.cooked, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.raw, options)
+            + CloneInSize::clone_in_size(&self.cooked, options)
     }
 }
 
@@ -936,11 +936,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for MemberExpression<'_> {
 }
 
 impl CloneInSize for MemberExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::ComputedMemberExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StaticMemberExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::PrivateFieldExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::ComputedMemberExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::StaticMemberExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::PrivateFieldExpression(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -964,12 +964,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ComputedMemberExpression<'_> {
 }
 
 impl CloneInSize for ComputedMemberExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.object, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.object, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
     }
 }
 
@@ -992,12 +992,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for StaticMemberExpression<'_> {
 }
 
 impl CloneInSize for StaticMemberExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.object, options)
-            + CloneInSize::clone_in_size_impl(&self.property, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.object, options)
+            + CloneInSize::clone_in_size(&self.property, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
     }
 }
 
@@ -1020,12 +1020,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for PrivateFieldExpression<'_> {
 }
 
 impl CloneInSize for PrivateFieldExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.object, options)
-            + CloneInSize::clone_in_size_impl(&self.field, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.object, options)
+            + CloneInSize::clone_in_size(&self.field, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
     }
 }
 
@@ -1050,14 +1050,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for CallExpression<'_> {
 }
 
 impl CloneInSize for CallExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.callee, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
-            + CloneInSize::clone_in_size_impl(&self.arguments, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.pure, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.callee, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
+            + CloneInSize::clone_in_size(&self.arguments, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.pure, options)
     }
 }
 
@@ -1081,13 +1081,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for NewExpression<'_> {
 }
 
 impl CloneInSize for NewExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.callee, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
-            + CloneInSize::clone_in_size_impl(&self.arguments, options)
-            + CloneInSize::clone_in_size_impl(&self.pure, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.callee, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
+            + CloneInSize::clone_in_size(&self.arguments, options)
+            + CloneInSize::clone_in_size(&self.pure, options)
     }
 }
 
@@ -1107,9 +1107,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportMeta {
 }
 
 impl CloneInSize for ImportMeta {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -1129,9 +1129,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for NewTarget {
 }
 
 impl CloneInSize for NewTarget {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -1152,10 +1152,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for SpreadElement<'_> {
 }
 
 impl CloneInSize for SpreadElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -1222,9 +1222,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for Argument<'_> {
 }
 
 impl CloneInSize for Argument<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::SpreadElement(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::SpreadElement(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -1269,7 +1269,7 @@ impl CloneInSize for Argument<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -1294,12 +1294,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for UpdateExpression<'_> {
 }
 
 impl CloneInSize for UpdateExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.operator, options)
-            + CloneInSize::clone_in_size_impl(&self.prefix, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.operator, options)
+            + CloneInSize::clone_in_size(&self.prefix, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -1321,11 +1321,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for UnaryExpression<'_> {
 }
 
 impl CloneInSize for UnaryExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.operator, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.operator, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -1348,12 +1348,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for BinaryExpression<'_> {
 }
 
 impl CloneInSize for BinaryExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.operator, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.operator, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -1375,11 +1375,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for PrivateInExpression<'_> {
 }
 
 impl CloneInSize for PrivateInExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -1402,12 +1402,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for LogicalExpression<'_> {
 }
 
 impl CloneInSize for LogicalExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.operator, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.operator, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -1430,12 +1430,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ConditionalExpression<'_> {
 }
 
 impl CloneInSize for ConditionalExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.test, options)
-            + CloneInSize::clone_in_size_impl(&self.consequent, options)
-            + CloneInSize::clone_in_size_impl(&self.alternate, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.test, options)
+            + CloneInSize::clone_in_size(&self.consequent, options)
+            + CloneInSize::clone_in_size(&self.alternate, options)
     }
 }
 
@@ -1458,12 +1458,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentExpression<'_> {
 }
 
 impl CloneInSize for AssignmentExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.operator, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.operator, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -1500,7 +1500,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTarget<'_> {
 }
 
 impl CloneInSize for AssignmentTarget<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
             Self::AssignmentTargetIdentifier(_)
             | Self::TSAsExpression(_)
@@ -1510,10 +1510,10 @@ impl CloneInSize for AssignmentTarget<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_simple_assignment_target(), options)
+                CloneInSize::clone_in_size(self.to_simple_assignment_target(), options)
             }
             Self::ArrayAssignmentTarget(_) | Self::ObjectAssignmentTarget(_) => {
-                CloneInSize::clone_in_size_impl(self.to_assignment_target_pattern(), options)
+                CloneInSize::clone_in_size(self.to_assignment_target_pattern(), options)
             }
         }
     }
@@ -1555,17 +1555,17 @@ impl<'new_alloc> CloneIn<'new_alloc> for SimpleAssignmentTarget<'_> {
 }
 
 impl CloneInSize for SimpleAssignmentTarget<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::AssignmentTargetIdentifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSAsExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSSatisfiesExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNonNullExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeAssertion(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::AssignmentTargetIdentifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSAsExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSSatisfiesExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNonNullExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeAssertion(it) => CloneInSize::clone_in_size(it, options),
             Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_member_expression(), options)
+                CloneInSize::clone_in_size(self.to_member_expression(), options)
             }
         }
     }
@@ -1591,10 +1591,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetPattern<'_> {
 }
 
 impl CloneInSize for AssignmentTargetPattern<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::ArrayAssignmentTarget(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ObjectAssignmentTarget(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::ArrayAssignmentTarget(it) => CloneInSize::clone_in_size(it, options),
+            Self::ObjectAssignmentTarget(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -1617,11 +1617,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayAssignmentTarget<'_> {
 }
 
 impl CloneInSize for ArrayAssignmentTarget<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.elements, options)
-            + CloneInSize::clone_in_size_impl(&self.rest, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.elements, options)
+            + CloneInSize::clone_in_size(&self.rest, options)
     }
 }
 
@@ -1643,11 +1643,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectAssignmentTarget<'_> {
 }
 
 impl CloneInSize for ObjectAssignmentTarget<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.properties, options)
-            + CloneInSize::clone_in_size_impl(&self.rest, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.properties, options)
+            + CloneInSize::clone_in_size(&self.rest, options)
     }
 }
 
@@ -1668,10 +1668,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetRest<'_> {
 }
 
 impl CloneInSize for AssignmentTargetRest<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.target, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.target, options)
     }
 }
 
@@ -1709,9 +1709,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayAssignmentTargetElement<'_> {
 }
 
 impl CloneInSize for ArrayAssignmentTargetElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Elision(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Elision(it) => CloneInSize::clone_in_size(it, options),
             Self::AssignmentTargetWithDefault(_)
             | Self::AssignmentTargetIdentifier(_)
             | Self::TSAsExpression(_)
@@ -1723,7 +1723,7 @@ impl CloneInSize for ArrayAssignmentTargetElement<'_> {
             | Self::PrivateFieldExpression(_)
             | Self::ArrayAssignmentTarget(_)
             | Self::ObjectAssignmentTarget(_) => {
-                CloneInSize::clone_in_size_impl(self.to_assignment_target_maybe_default(), options)
+                CloneInSize::clone_in_size(self.to_assignment_target_maybe_default(), options)
             }
         }
     }
@@ -1760,9 +1760,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetMaybeDefault<'_> {
 }
 
 impl CloneInSize for AssignmentTargetMaybeDefault<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::AssignmentTargetWithDefault(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::AssignmentTargetWithDefault(it) => CloneInSize::clone_in_size(it, options),
             Self::AssignmentTargetIdentifier(_)
             | Self::TSAsExpression(_)
             | Self::TSSatisfiesExpression(_)
@@ -1773,7 +1773,7 @@ impl CloneInSize for AssignmentTargetMaybeDefault<'_> {
             | Self::PrivateFieldExpression(_)
             | Self::ArrayAssignmentTarget(_)
             | Self::ObjectAssignmentTarget(_) => {
-                CloneInSize::clone_in_size_impl(self.to_assignment_target(), options)
+                CloneInSize::clone_in_size(self.to_assignment_target(), options)
             }
         }
     }
@@ -1797,11 +1797,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetWithDefault<'_> {
 }
 
 impl CloneInSize for AssignmentTargetWithDefault<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.binding, options)
-            + CloneInSize::clone_in_size_impl(&self.init, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.binding, options)
+            + CloneInSize::clone_in_size(&self.init, options)
     }
 }
 
@@ -1829,14 +1829,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetProperty<'_> {
 }
 
 impl CloneInSize for AssignmentTargetProperty<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::AssignmentTargetPropertyIdentifier(it) => {
-                CloneInSize::clone_in_size_impl(it, options)
-            }
-            Self::AssignmentTargetPropertyProperty(it) => {
-                CloneInSize::clone_in_size_impl(it, options)
-            }
+            Self::AssignmentTargetPropertyIdentifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::AssignmentTargetPropertyProperty(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -1859,11 +1855,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetPropertyIdentifier<'_> 
 }
 
 impl CloneInSize for AssignmentTargetPropertyIdentifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.binding, options)
-            + CloneInSize::clone_in_size_impl(&self.init, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.binding, options)
+            + CloneInSize::clone_in_size(&self.init, options)
     }
 }
 
@@ -1885,11 +1881,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentTargetPropertyProperty<'_> {
 }
 
 impl CloneInSize for AssignmentTargetPropertyProperty<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
-            + CloneInSize::clone_in_size_impl(&self.binding, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
+            + CloneInSize::clone_in_size(&self.binding, options)
     }
 }
 
@@ -1910,10 +1906,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for SequenceExpression<'_> {
 }
 
 impl CloneInSize for SequenceExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expressions, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expressions, options)
     }
 }
 
@@ -1933,9 +1929,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for Super {
 }
 
 impl CloneInSize for Super {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -1956,10 +1952,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for AwaitExpression<'_> {
 }
 
 impl CloneInSize for AwaitExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -1980,10 +1976,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ChainExpression<'_> {
 }
 
 impl CloneInSize for ChainExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -2014,14 +2010,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for ChainElement<'_> {
 }
 
 impl CloneInSize for ChainElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::CallExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNonNullExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::CallExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNonNullExpression(it) => CloneInSize::clone_in_size(it, options),
             Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_member_expression(), options)
+                CloneInSize::clone_in_size(self.to_member_expression(), options)
             }
         }
     }
@@ -2044,10 +2040,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ParenthesizedExpression<'_> {
 }
 
 impl CloneInSize for ParenthesizedExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -2143,26 +2139,26 @@ impl<'new_alloc> CloneIn<'new_alloc> for Statement<'_> {
 }
 
 impl CloneInSize for Statement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::BlockStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::BreakStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ContinueStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::DebuggerStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::DoWhileStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::EmptyStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExpressionStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ForInStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ForOfStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ForStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::IfStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::LabeledStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ReturnStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::SwitchStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ThrowStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TryStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::WhileStatement(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::WithStatement(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::BlockStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::BreakStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ContinueStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::DebuggerStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::DoWhileStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::EmptyStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExpressionStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ForInStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ForOfStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ForStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::IfStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::LabeledStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ReturnStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::SwitchStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::ThrowStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::TryStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::WhileStatement(it) => CloneInSize::clone_in_size(it, options),
+            Self::WithStatement(it) => CloneInSize::clone_in_size(it, options),
             Self::VariableDeclaration(_)
             | Self::FunctionDeclaration(_)
             | Self::ClassDeclaration(_)
@@ -2173,7 +2169,7 @@ impl CloneInSize for Statement<'_> {
             | Self::TSNamespaceDeclaration(_)
             | Self::TSGlobalDeclaration(_)
             | Self::TSImportEqualsDeclaration(_) => {
-                CloneInSize::clone_in_size_impl(self.to_declaration(), options)
+                CloneInSize::clone_in_size(self.to_declaration(), options)
             }
             Self::ImportDeclaration(_)
             | Self::ExportAllDeclaration(_)
@@ -2183,7 +2179,7 @@ impl CloneInSize for Statement<'_> {
             | Self::ExportFromDeclaration(_)
             | Self::TSExportAssignment(_)
             | Self::TSNamespaceExportDeclaration(_) => {
-                CloneInSize::clone_in_size_impl(self.to_module_declaration(), options)
+                CloneInSize::clone_in_size(self.to_module_declaration(), options)
             }
         }
     }
@@ -2207,11 +2203,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for Directive<'_> {
 }
 
 impl CloneInSize for Directive<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.directive, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.directive, options)
     }
 }
 
@@ -2232,10 +2228,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for Hashbang<'_> {
 }
 
 impl CloneInSize for Hashbang<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
     }
 }
 
@@ -2260,10 +2256,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for BlockStatement<'_> {
 }
 
 impl CloneInSize for BlockStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -2311,18 +2307,18 @@ impl<'new_alloc> CloneIn<'new_alloc> for Declaration<'_> {
 }
 
 impl CloneInSize for Declaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::VariableDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::FunctionDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ClassDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeAliasDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSInterfaceDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSEnumDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSExternalModuleDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNamespaceDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSGlobalDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSImportEqualsDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::VariableDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::FunctionDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ClassDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeAliasDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSInterfaceDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSEnumDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSExternalModuleDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNamespaceDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSGlobalDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSImportEqualsDeclaration(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -2346,12 +2342,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for VariableDeclaration<'_> {
 }
 
 impl CloneInSize for VariableDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.declarations, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.declarations, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -2370,7 +2366,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for VariableDeclarationKind {
 
 impl CloneInSize for VariableDeclarationKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -2395,13 +2391,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for VariableDeclarator<'_> {
 }
 
 impl CloneInSize for VariableDeclarator<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.init, options)
-            + CloneInSize::clone_in_size_impl(&self.definite, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.init, options)
+            + CloneInSize::clone_in_size(&self.definite, options)
     }
 }
 
@@ -2421,9 +2417,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for EmptyStatement {
 }
 
 impl CloneInSize for EmptyStatement {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -2444,10 +2440,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExpressionStatement<'_> {
 }
 
 impl CloneInSize for ExpressionStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -2470,12 +2466,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for IfStatement<'_> {
 }
 
 impl CloneInSize for IfStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.test, options)
-            + CloneInSize::clone_in_size_impl(&self.consequent, options)
-            + CloneInSize::clone_in_size_impl(&self.alternate, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.test, options)
+            + CloneInSize::clone_in_size(&self.consequent, options)
+            + CloneInSize::clone_in_size(&self.alternate, options)
     }
 }
 
@@ -2497,11 +2493,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for DoWhileStatement<'_> {
 }
 
 impl CloneInSize for DoWhileStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.test, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.test, options)
     }
 }
 
@@ -2523,11 +2519,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for WhileStatement<'_> {
 }
 
 impl CloneInSize for WhileStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.test, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.test, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -2555,13 +2551,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for ForStatement<'_> {
 }
 
 impl CloneInSize for ForStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.init, options)
-            + CloneInSize::clone_in_size_impl(&self.test, options)
-            + CloneInSize::clone_in_size_impl(&self.update, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.init, options)
+            + CloneInSize::clone_in_size(&self.test, options)
+            + CloneInSize::clone_in_size(&self.update, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -2630,9 +2626,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ForStatementInit<'_> {
 }
 
 impl CloneInSize for ForStatementInit<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::VariableDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::VariableDeclaration(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -2677,7 +2673,7 @@ impl CloneInSize for ForStatementInit<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -2706,12 +2702,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ForInStatement<'_> {
 }
 
 impl CloneInSize for ForInStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -2746,9 +2742,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ForStatementLeft<'_> {
 }
 
 impl CloneInSize for ForStatementLeft<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::VariableDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::VariableDeclaration(it) => CloneInSize::clone_in_size(it, options),
             Self::AssignmentTargetIdentifier(_)
             | Self::TSAsExpression(_)
             | Self::TSSatisfiesExpression(_)
@@ -2759,7 +2755,7 @@ impl CloneInSize for ForStatementLeft<'_> {
             | Self::PrivateFieldExpression(_)
             | Self::ArrayAssignmentTarget(_)
             | Self::ObjectAssignmentTarget(_) => {
-                CloneInSize::clone_in_size_impl(self.to_assignment_target(), options)
+                CloneInSize::clone_in_size(self.to_assignment_target(), options)
             }
         }
     }
@@ -2789,13 +2785,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for ForOfStatement<'_> {
 }
 
 impl CloneInSize for ForOfStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#await, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#await, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -2816,10 +2812,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ContinueStatement<'_> {
 }
 
 impl CloneInSize for ContinueStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.label, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.label, options)
     }
 }
 
@@ -2840,10 +2836,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for BreakStatement<'_> {
 }
 
 impl CloneInSize for BreakStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.label, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.label, options)
     }
 }
 
@@ -2864,10 +2860,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ReturnStatement<'_> {
 }
 
 impl CloneInSize for ReturnStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -2893,11 +2889,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for WithStatement<'_> {
 }
 
 impl CloneInSize for WithStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.object, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.object, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -2923,11 +2919,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for SwitchStatement<'_> {
 }
 
 impl CloneInSize for SwitchStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.discriminant, options)
-            + CloneInSize::clone_in_size_impl(&self.cases, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.discriminant, options)
+            + CloneInSize::clone_in_size(&self.cases, options)
     }
 }
 
@@ -2949,11 +2945,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for SwitchCase<'_> {
 }
 
 impl CloneInSize for SwitchCase<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.test, options)
-            + CloneInSize::clone_in_size_impl(&self.consequent, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.test, options)
+            + CloneInSize::clone_in_size(&self.consequent, options)
     }
 }
 
@@ -2975,11 +2971,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for LabeledStatement<'_> {
 }
 
 impl CloneInSize for LabeledStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.label, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.label, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -3000,10 +2996,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ThrowStatement<'_> {
 }
 
 impl CloneInSize for ThrowStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -3026,12 +3022,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TryStatement<'_> {
 }
 
 impl CloneInSize for TryStatement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.block, options)
-            + CloneInSize::clone_in_size_impl(&self.handler, options)
-            + CloneInSize::clone_in_size_impl(&self.finalizer, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.block, options)
+            + CloneInSize::clone_in_size(&self.handler, options)
+            + CloneInSize::clone_in_size(&self.finalizer, options)
     }
 }
 
@@ -3057,11 +3053,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for CatchClause<'_> {
 }
 
 impl CloneInSize for CatchClause<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.param, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.param, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -3083,11 +3079,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for CatchParameter<'_> {
 }
 
 impl CloneInSize for CatchParameter<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.pattern, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.pattern, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -3107,9 +3103,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for DebuggerStatement {
 }
 
 impl CloneInSize for DebuggerStatement {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -3139,12 +3135,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for BindingPattern<'_> {
 }
 
 impl CloneInSize for BindingPattern<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::BindingIdentifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ObjectPattern(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ArrayPattern(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::AssignmentPattern(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::BindingIdentifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::ObjectPattern(it) => CloneInSize::clone_in_size(it, options),
+            Self::ArrayPattern(it) => CloneInSize::clone_in_size(it, options),
+            Self::AssignmentPattern(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -3167,11 +3163,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for AssignmentPattern<'_> {
 }
 
 impl CloneInSize for AssignmentPattern<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -3193,11 +3189,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ObjectPattern<'_> {
 }
 
 impl CloneInSize for ObjectPattern<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.properties, options)
-            + CloneInSize::clone_in_size_impl(&self.rest, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.properties, options)
+            + CloneInSize::clone_in_size(&self.rest, options)
     }
 }
 
@@ -3220,12 +3216,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for BindingProperty<'_> {
 }
 
 impl CloneInSize for BindingProperty<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.shorthand, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.shorthand, options)
     }
 }
 
@@ -3247,11 +3243,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayPattern<'_> {
 }
 
 impl CloneInSize for ArrayPattern<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.elements, options)
-            + CloneInSize::clone_in_size_impl(&self.rest, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.elements, options)
+            + CloneInSize::clone_in_size(&self.rest, options)
     }
 }
 
@@ -3280,14 +3276,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrayPatternElement<'_> {
 }
 
 impl CloneInSize for ArrayPatternElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Elision(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Elision(it) => CloneInSize::clone_in_size(it, options),
             Self::BindingIdentifier(_)
             | Self::ObjectPattern(_)
             | Self::ArrayPattern(_)
             | Self::AssignmentPattern(_) => {
-                CloneInSize::clone_in_size_impl(self.to_binding_pattern(), options)
+                CloneInSize::clone_in_size(self.to_binding_pattern(), options)
             }
         }
     }
@@ -3310,10 +3306,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for BindingRestElement<'_> {
 }
 
 impl CloneInSize for BindingRestElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -3349,21 +3345,21 @@ impl<'new_alloc> CloneIn<'new_alloc> for Function<'_> {
 }
 
 impl CloneInSize for Function<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#type, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.generator, options)
-            + CloneInSize::clone_in_size_impl(&self.r#async, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.this_param, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.pure, options)
-            + CloneInSize::clone_in_size_impl(&self.pife, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#type, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.generator, options)
+            + CloneInSize::clone_in_size(&self.r#async, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.this_param, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.pure, options)
+            + CloneInSize::clone_in_size(&self.pife, options)
     }
 }
 
@@ -3382,7 +3378,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for FunctionType {
 
 impl CloneInSize for FunctionType {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -3406,12 +3402,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for FormalParameters<'_> {
 }
 
 impl CloneInSize for FormalParameters<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.items, options)
-            + CloneInSize::clone_in_size_impl(&self.rest, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.items, options)
+            + CloneInSize::clone_in_size(&self.rest, options)
     }
 }
 
@@ -3439,17 +3435,17 @@ impl<'new_alloc> CloneIn<'new_alloc> for FormalParameter<'_> {
 }
 
 impl CloneInSize for FormalParameter<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.decorators, options)
-            + CloneInSize::clone_in_size_impl(&self.pattern, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.initializer, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.accessibility, options)
-            + CloneInSize::clone_in_size_impl(&self.readonly, options)
-            + CloneInSize::clone_in_size_impl(&self.r#override, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.decorators, options)
+            + CloneInSize::clone_in_size(&self.pattern, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.initializer, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.accessibility, options)
+            + CloneInSize::clone_in_size(&self.readonly, options)
+            + CloneInSize::clone_in_size(&self.r#override, options)
     }
 }
 
@@ -3468,7 +3464,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for FormalParameterKind {
 
 impl CloneInSize for FormalParameterKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -3492,12 +3488,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for FormalParameterRest<'_> {
 }
 
 impl CloneInSize for FormalParameterRest<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.decorators, options)
-            + CloneInSize::clone_in_size_impl(&self.rest, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.decorators, options)
+            + CloneInSize::clone_in_size(&self.rest, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -3519,11 +3515,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for FunctionBody<'_> {
 }
 
 impl CloneInSize for FunctionBody<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.directives, options)
-            + CloneInSize::clone_in_size_impl(&self.statements, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.directives, options)
+            + CloneInSize::clone_in_size(&self.statements, options)
     }
 }
 
@@ -3592,9 +3588,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrowFunctionBody<'_> {
 }
 
 impl CloneInSize for ArrowFunctionBody<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::FunctionBody(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::FunctionBody(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -3639,7 +3635,7 @@ impl CloneInSize for ArrowFunctionBody<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -3672,16 +3668,16 @@ impl<'new_alloc> CloneIn<'new_alloc> for ArrowFunctionExpression<'_> {
 }
 
 impl CloneInSize for ArrowFunctionExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#async, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.pure, options)
-            + CloneInSize::clone_in_size_impl(&self.pife, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#async, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.pure, options)
+            + CloneInSize::clone_in_size(&self.pife, options)
     }
 }
 
@@ -3703,11 +3699,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for YieldExpression<'_> {
 }
 
 impl CloneInSize for YieldExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.delegate, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.delegate, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -3740,18 +3736,18 @@ impl<'new_alloc> CloneIn<'new_alloc> for Class<'_> {
 }
 
 impl CloneInSize for Class<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#type, options)
-            + CloneInSize::clone_in_size_impl(&self.decorators, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.heritage, options)
-            + CloneInSize::clone_in_size_impl(&self.implements, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.r#abstract, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#type, options)
+            + CloneInSize::clone_in_size(&self.decorators, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.heritage, options)
+            + CloneInSize::clone_in_size(&self.implements, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.r#abstract, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -3771,9 +3767,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassHeritage<'_> {
 }
 
 impl CloneInSize for ClassHeritage<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -3792,7 +3788,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassType {
 
 impl CloneInSize for ClassType {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -3814,10 +3810,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassBody<'_> {
 }
 
 impl CloneInSize for ClassBody<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -3850,13 +3846,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for ClassElement<'_> {
 }
 
 impl CloneInSize for ClassElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::StaticBlock(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::MethodDefinition(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::PropertyDefinition(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::AccessorProperty(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSIndexSignature(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::StaticBlock(it) => CloneInSize::clone_in_size(it, options),
+            Self::MethodDefinition(it) => CloneInSize::clone_in_size(it, options),
+            Self::PropertyDefinition(it) => CloneInSize::clone_in_size(it, options),
+            Self::AccessorProperty(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSIndexSignature(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -3886,18 +3882,18 @@ impl<'new_alloc> CloneIn<'new_alloc> for MethodDefinition<'_> {
 }
 
 impl CloneInSize for MethodDefinition<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#type, options)
-            + CloneInSize::clone_in_size_impl(&self.decorators, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.r#static, options)
-            + CloneInSize::clone_in_size_impl(&self.r#override, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.accessibility, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#type, options)
+            + CloneInSize::clone_in_size(&self.decorators, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.r#static, options)
+            + CloneInSize::clone_in_size(&self.r#override, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.accessibility, options)
     }
 }
 
@@ -3916,7 +3912,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for MethodDefinitionType {
 
 impl CloneInSize for MethodDefinitionType {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -3949,21 +3945,21 @@ impl<'new_alloc> CloneIn<'new_alloc> for PropertyDefinition<'_> {
 }
 
 impl CloneInSize for PropertyDefinition<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#type, options)
-            + CloneInSize::clone_in_size_impl(&self.decorators, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.r#static, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
-            + CloneInSize::clone_in_size_impl(&self.r#override, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.definite, options)
-            + CloneInSize::clone_in_size_impl(&self.readonly, options)
-            + CloneInSize::clone_in_size_impl(&self.accessibility, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#type, options)
+            + CloneInSize::clone_in_size(&self.decorators, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.r#static, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
+            + CloneInSize::clone_in_size(&self.r#override, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.definite, options)
+            + CloneInSize::clone_in_size(&self.readonly, options)
+            + CloneInSize::clone_in_size(&self.accessibility, options)
     }
 }
 
@@ -3982,7 +3978,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for PropertyDefinitionType {
 
 impl CloneInSize for PropertyDefinitionType {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -4002,7 +3998,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for MethodDefinitionKind {
 
 impl CloneInSize for MethodDefinitionKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -4024,10 +4020,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for PrivateIdentifier<'_> {
 }
 
 impl CloneInSize for PrivateIdentifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -4052,10 +4048,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for StaticBlock<'_> {
 }
 
 impl CloneInSize for StaticBlock<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -4099,16 +4095,16 @@ impl<'new_alloc> CloneIn<'new_alloc> for ModuleDeclaration<'_> {
 }
 
 impl CloneInSize for ModuleDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::ImportDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExportAllDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExportDefaultDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExportDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExportNamedDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExportFromDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSExportAssignment(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNamespaceExportDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::ImportDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExportAllDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExportDefaultDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExportDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExportNamedDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExportFromDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSExportAssignment(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNamespaceExportDeclaration(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -4128,7 +4124,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for AccessorPropertyType {
 
 impl CloneInSize for AccessorPropertyType {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -4158,18 +4154,18 @@ impl<'new_alloc> CloneIn<'new_alloc> for AccessorProperty<'_> {
 }
 
 impl CloneInSize for AccessorProperty<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#type, options)
-            + CloneInSize::clone_in_size_impl(&self.decorators, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.r#static, options)
-            + CloneInSize::clone_in_size_impl(&self.r#override, options)
-            + CloneInSize::clone_in_size_impl(&self.definite, options)
-            + CloneInSize::clone_in_size_impl(&self.accessibility, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#type, options)
+            + CloneInSize::clone_in_size(&self.decorators, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.r#static, options)
+            + CloneInSize::clone_in_size(&self.r#override, options)
+            + CloneInSize::clone_in_size(&self.definite, options)
+            + CloneInSize::clone_in_size(&self.accessibility, options)
     }
 }
 
@@ -4192,12 +4188,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportExpression<'_> {
 }
 
 impl CloneInSize for ImportExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.source, options)
-            + CloneInSize::clone_in_size_impl(&self.options, options)
-            + CloneInSize::clone_in_size_impl(&self.phase, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.source, options)
+            + CloneInSize::clone_in_size(&self.options, options)
+            + CloneInSize::clone_in_size(&self.phase, options)
     }
 }
 
@@ -4222,14 +4218,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportDeclaration<'_> {
 }
 
 impl CloneInSize for ImportDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.specifiers, options)
-            + CloneInSize::clone_in_size_impl(&self.source, options)
-            + CloneInSize::clone_in_size_impl(&self.phase, options)
-            + CloneInSize::clone_in_size_impl(&self.with_clause, options)
-            + CloneInSize::clone_in_size_impl(&self.import_kind, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.specifiers, options)
+            + CloneInSize::clone_in_size(&self.source, options)
+            + CloneInSize::clone_in_size(&self.phase, options)
+            + CloneInSize::clone_in_size(&self.with_clause, options)
+            + CloneInSize::clone_in_size(&self.import_kind, options)
     }
 }
 
@@ -4248,7 +4244,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportPhase {
 
 impl CloneInSize for ImportPhase {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -4278,11 +4274,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportDeclarationSpecifier<'_> {
 }
 
 impl CloneInSize for ImportDeclarationSpecifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::ImportSpecifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ImportDefaultSpecifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ImportNamespaceSpecifier(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::ImportSpecifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::ImportDefaultSpecifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::ImportNamespaceSpecifier(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -4306,12 +4302,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportSpecifier<'_> {
 }
 
 impl CloneInSize for ImportSpecifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.imported, options)
-            + CloneInSize::clone_in_size_impl(&self.local, options)
-            + CloneInSize::clone_in_size_impl(&self.import_kind, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.imported, options)
+            + CloneInSize::clone_in_size(&self.local, options)
+            + CloneInSize::clone_in_size(&self.import_kind, options)
     }
 }
 
@@ -4332,10 +4328,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportDefaultSpecifier<'_> {
 }
 
 impl CloneInSize for ImportDefaultSpecifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.local, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.local, options)
     }
 }
 
@@ -4356,10 +4352,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportNamespaceSpecifier<'_> {
 }
 
 impl CloneInSize for ImportNamespaceSpecifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.local, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.local, options)
     }
 }
 
@@ -4381,11 +4377,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for WithClause<'_> {
 }
 
 impl CloneInSize for WithClause<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.keyword, options)
-            + CloneInSize::clone_in_size_impl(&self.with_entries, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.keyword, options)
+            + CloneInSize::clone_in_size(&self.with_entries, options)
     }
 }
 
@@ -4404,7 +4400,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for WithClauseKeyword {
 
 impl CloneInSize for WithClauseKeyword {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -4427,11 +4423,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportAttribute<'_> {
 }
 
 impl CloneInSize for ImportAttribute<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.value, options)
     }
 }
 
@@ -4455,10 +4451,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportAttributeKey<'_> {
 }
 
 impl CloneInSize for ImportAttributeKey<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StringLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::StringLiteral(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -4480,10 +4476,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportDeclaration<'_> {
 }
 
 impl CloneInSize for ExportDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.declaration, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.declaration, options)
     }
 }
 
@@ -4505,11 +4501,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportNamedDeclaration<'_> {
 }
 
 impl CloneInSize for ExportNamedDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.specifiers, options)
-            + CloneInSize::clone_in_size_impl(&self.export_kind, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.specifiers, options)
+            + CloneInSize::clone_in_size(&self.export_kind, options)
     }
 }
 
@@ -4533,13 +4529,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportFromDeclaration<'_> {
 }
 
 impl CloneInSize for ExportFromDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.specifiers, options)
-            + CloneInSize::clone_in_size_impl(&self.source, options)
-            + CloneInSize::clone_in_size_impl(&self.export_kind, options)
-            + CloneInSize::clone_in_size_impl(&self.with_clause, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.specifiers, options)
+            + CloneInSize::clone_in_size(&self.source, options)
+            + CloneInSize::clone_in_size(&self.export_kind, options)
+            + CloneInSize::clone_in_size(&self.with_clause, options)
     }
 }
 
@@ -4560,10 +4556,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportDefaultDeclaration<'_> {
 }
 
 impl CloneInSize for ExportDefaultDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.declaration, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.declaration, options)
     }
 }
 
@@ -4587,13 +4583,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportAllDeclaration<'_> {
 }
 
 impl CloneInSize for ExportAllDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.exported, options)
-            + CloneInSize::clone_in_size_impl(&self.source, options)
-            + CloneInSize::clone_in_size_impl(&self.with_clause, options)
-            + CloneInSize::clone_in_size_impl(&self.export_kind, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.exported, options)
+            + CloneInSize::clone_in_size(&self.source, options)
+            + CloneInSize::clone_in_size(&self.with_clause, options)
+            + CloneInSize::clone_in_size(&self.export_kind, options)
     }
 }
 
@@ -4616,12 +4612,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportSpecifier<'_> {
 }
 
 impl CloneInSize for ExportSpecifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.local, options)
-            + CloneInSize::clone_in_size_impl(&self.exported, options)
-            + CloneInSize::clone_in_size_impl(&self.export_kind, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.local, options)
+            + CloneInSize::clone_in_size(&self.exported, options)
+            + CloneInSize::clone_in_size(&self.export_kind, options)
     }
 }
 
@@ -4696,11 +4692,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ExportDefaultDeclarationKind<'_> {
 }
 
 impl CloneInSize for ExportDefaultDeclarationKind<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::FunctionDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ClassDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSInterfaceDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::FunctionDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::ClassDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSInterfaceDeclaration(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -4745,7 +4741,7 @@ impl CloneInSize for ExportDefaultDeclarationKind<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -4774,11 +4770,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for ModuleExportName<'_> {
 }
 
 impl CloneInSize for ModuleExportName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::IdentifierName(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::IdentifierReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StringLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::IdentifierName(it) => CloneInSize::clone_in_size(it, options),
+            Self::IdentifierReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::StringLiteral(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -4801,11 +4797,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for V8IntrinsicExpression<'_> {
 }
 
 impl CloneInSize for V8IntrinsicExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
-            + CloneInSize::clone_in_size_impl(&self.arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
+            + CloneInSize::clone_in_size(&self.arguments, options)
     }
 }
 
@@ -4826,10 +4822,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for BooleanLiteral {
 }
 
 impl CloneInSize for BooleanLiteral {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
     }
 }
 
@@ -4849,9 +4845,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for NullLiteral {
 }
 
 impl CloneInSize for NullLiteral {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -4873,11 +4869,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for NumericLiteral<'_> {
 }
 
 impl CloneInSize for NumericLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.raw, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.raw, options)
     }
 }
 
@@ -4899,11 +4895,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for StringLiteral<'_> {
 }
 
 impl CloneInSize for StringLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.raw, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.raw, options)
     }
 }
 
@@ -4925,11 +4921,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for BigIntLiteral<'_> {
 }
 
 impl CloneInSize for BigIntLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.raw, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.raw, options)
     }
 }
 
@@ -4951,11 +4947,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for RegExpLiteral<'_> {
 }
 
 impl CloneInSize for RegExpLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.regex, options)
-            + CloneInSize::clone_in_size_impl(&self.raw, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.regex, options)
+            + CloneInSize::clone_in_size(&self.raw, options)
     }
 }
 
@@ -4975,9 +4971,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for RegExp<'_> {
 }
 
 impl CloneInSize for RegExp<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.pattern, options)
-            + CloneInSize::clone_in_size_impl(&self.flags, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.pattern, options)
+            + CloneInSize::clone_in_size(&self.flags, options)
     }
 }
 
@@ -4997,9 +4993,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for RegExpPattern<'_> {
 }
 
 impl CloneInSize for RegExpPattern<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.text, options)
-            + CloneInSize::clone_in_size_impl(&self.pattern, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.text, options)
+            + CloneInSize::clone_in_size(&self.pattern, options)
     }
 }
 
@@ -5018,7 +5014,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for RegExpFlags {
 
 impl CloneInSize for RegExpFlags {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -5042,12 +5038,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXElement<'_> {
 }
 
 impl CloneInSize for JSXElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.opening_element, options)
-            + CloneInSize::clone_in_size_impl(&self.children, options)
-            + CloneInSize::clone_in_size_impl(&self.closing_element, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.opening_element, options)
+            + CloneInSize::clone_in_size(&self.children, options)
+            + CloneInSize::clone_in_size(&self.closing_element, options)
     }
 }
 
@@ -5070,12 +5066,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXOpeningElement<'_> {
 }
 
 impl CloneInSize for JSXOpeningElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
-            + CloneInSize::clone_in_size_impl(&self.attributes, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
+            + CloneInSize::clone_in_size(&self.attributes, options)
     }
 }
 
@@ -5096,10 +5092,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXClosingElement<'_> {
 }
 
 impl CloneInSize for JSXClosingElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -5122,12 +5118,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXFragment<'_> {
 }
 
 impl CloneInSize for JSXFragment<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.opening_fragment, options)
-            + CloneInSize::clone_in_size_impl(&self.children, options)
-            + CloneInSize::clone_in_size_impl(&self.closing_fragment, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.opening_fragment, options)
+            + CloneInSize::clone_in_size(&self.children, options)
+            + CloneInSize::clone_in_size(&self.closing_fragment, options)
     }
 }
 
@@ -5147,9 +5143,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXOpeningFragment {
 }
 
 impl CloneInSize for JSXOpeningFragment {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -5169,9 +5165,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXClosingFragment {
 }
 
 impl CloneInSize for JSXClosingFragment {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -5204,13 +5200,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXElementName<'_> {
 }
 
 impl CloneInSize for JSXElementName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::IdentifierReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NamespacedName(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::MemberExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ThisExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::IdentifierReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::NamespacedName(it) => CloneInSize::clone_in_size(it, options),
+            Self::MemberExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ThisExpression(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5233,11 +5229,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXNamespacedName<'_> {
 }
 
 impl CloneInSize for JSXNamespacedName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.namespace, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.namespace, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -5259,11 +5255,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXMemberExpression<'_> {
 }
 
 impl CloneInSize for JSXMemberExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.object, options)
-            + CloneInSize::clone_in_size_impl(&self.property, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.object, options)
+            + CloneInSize::clone_in_size(&self.property, options)
     }
 }
 
@@ -5290,11 +5286,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXMemberExpressionObject<'_> {
 }
 
 impl CloneInSize for JSXMemberExpressionObject<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::IdentifierReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::MemberExpression(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ThisExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::IdentifierReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::MemberExpression(it) => CloneInSize::clone_in_size(it, options),
+            Self::ThisExpression(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5316,10 +5312,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXExpressionContainer<'_> {
 }
 
 impl CloneInSize for JSXExpressionContainer<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -5388,9 +5384,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXExpression<'_> {
 }
 
 impl CloneInSize for JSXExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::EmptyExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::EmptyExpression(it) => CloneInSize::clone_in_size(it, options),
             Self::BooleanLiteral(_)
             | Self::NullLiteral(_)
             | Self::NumericLiteral(_)
@@ -5435,7 +5431,7 @@ impl CloneInSize for JSXExpression<'_> {
             | Self::ComputedMemberExpression(_)
             | Self::StaticMemberExpression(_)
             | Self::PrivateFieldExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_expression(), options)
+                CloneInSize::clone_in_size(self.to_expression(), options)
             }
         }
     }
@@ -5457,9 +5453,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXEmptyExpression {
 }
 
 impl CloneInSize for JSXEmptyExpression {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -5483,10 +5479,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXAttributeItem<'_> {
 }
 
 impl CloneInSize for JSXAttributeItem<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Attribute(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::SpreadAttribute(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Attribute(it) => CloneInSize::clone_in_size(it, options),
+            Self::SpreadAttribute(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5509,11 +5505,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXAttribute<'_> {
 }
 
 impl CloneInSize for JSXAttribute<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
+            + CloneInSize::clone_in_size(&self.value, options)
     }
 }
 
@@ -5534,10 +5530,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXSpreadAttribute<'_> {
 }
 
 impl CloneInSize for JSXSpreadAttribute<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.argument, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.argument, options)
     }
 }
 
@@ -5561,10 +5557,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXAttributeName<'_> {
 }
 
 impl CloneInSize for JSXAttributeName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NamespacedName(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::NamespacedName(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5595,12 +5591,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXAttributeValue<'_> {
 }
 
 impl CloneInSize for JSXAttributeValue<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::StringLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExpressionContainer(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Element(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Fragment(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::StringLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExpressionContainer(it) => CloneInSize::clone_in_size(it, options),
+            Self::Element(it) => CloneInSize::clone_in_size(it, options),
+            Self::Fragment(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5622,10 +5618,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXIdentifier<'_> {
 }
 
 impl CloneInSize for JSXIdentifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
     }
 }
 
@@ -5652,13 +5648,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXChild<'_> {
 }
 
 impl CloneInSize for JSXChild<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Text(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Element(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Fragment(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ExpressionContainer(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::Spread(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Text(it) => CloneInSize::clone_in_size(it, options),
+            Self::Element(it) => CloneInSize::clone_in_size(it, options),
+            Self::Fragment(it) => CloneInSize::clone_in_size(it, options),
+            Self::ExpressionContainer(it) => CloneInSize::clone_in_size(it, options),
+            Self::Spread(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5680,10 +5676,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXSpreadChild<'_> {
 }
 
 impl CloneInSize for JSXSpreadChild<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -5705,11 +5701,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSXText<'_> {
 }
 
 impl CloneInSize for JSXText<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.value, options)
-            + CloneInSize::clone_in_size_impl(&self.raw, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.value, options)
+            + CloneInSize::clone_in_size(&self.raw, options)
     }
 }
 
@@ -5731,11 +5727,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSThisParameter<'_> {
 }
 
 impl CloneInSize for TSThisParameter<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.this_span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.this_span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -5759,13 +5755,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSEnumDeclaration<'_> {
 }
 
 impl CloneInSize for TSEnumDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.r#const, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.r#const, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -5790,10 +5786,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSEnumBody<'_> {
 }
 
 impl CloneInSize for TSEnumBody<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.members, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.members, options)
     }
 }
 
@@ -5815,11 +5811,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSEnumMember<'_> {
 }
 
 impl CloneInSize for TSEnumMember<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.initializer, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.initializer, options)
     }
 }
 
@@ -5849,12 +5845,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSEnumMemberName<'_> {
 }
 
 impl CloneInSize for TSEnumMemberName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::String(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ComputedString(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ComputedTemplateString(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::String(it) => CloneInSize::clone_in_size(it, options),
+            Self::ComputedString(it) => CloneInSize::clone_in_size(it, options),
+            Self::ComputedTemplateString(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -5876,10 +5872,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeAnnotation<'_> {
 }
 
 impl CloneInSize for TSTypeAnnotation<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -5900,10 +5896,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSLiteralType<'_> {
 }
 
 impl CloneInSize for TSLiteralType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.literal, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.literal, options)
     }
 }
 
@@ -5939,14 +5935,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSLiteral<'_> {
 }
 
 impl CloneInSize for TSLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::BooleanLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::NumericLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::BigIntLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::StringLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TemplateLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::UnaryExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::BooleanLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::NumericLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::BigIntLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::StringLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::TemplateLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::UnaryExpression(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -6076,45 +6072,45 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSType<'_> {
 }
 
 impl CloneInSize for TSType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::TSAnyKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSBigIntKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSBooleanKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSIntrinsicKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNeverKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNullKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNumberKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSObjectKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSStringKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSSymbolKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSUndefinedKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSUnknownKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSVoidKeyword(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSArrayType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSConditionalType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSConstructorType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSFunctionType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSImportType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSIndexedAccessType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSInferType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSIntersectionType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSLiteralType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSMappedType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSNamedTupleMember(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTemplateLiteralType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSThisType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTupleType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeLiteral(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeOperatorType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypePredicate(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeQuery(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSTypeReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSUnionType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSParenthesizedType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::JSDocNullableType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::JSDocNonNullableType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::JSDocUnknownType(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::TSAnyKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSBigIntKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSBooleanKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSIntrinsicKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNeverKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNullKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNumberKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSObjectKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSStringKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSSymbolKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSUndefinedKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSUnknownKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSVoidKeyword(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSArrayType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSConditionalType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSConstructorType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSFunctionType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSImportType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSIndexedAccessType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSInferType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSIntersectionType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSLiteralType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSMappedType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSNamedTupleMember(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTemplateLiteralType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSThisType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTupleType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeLiteral(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeOperatorType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypePredicate(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeQuery(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSTypeReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSUnionType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSParenthesizedType(it) => CloneInSize::clone_in_size(it, options),
+            Self::JSDocNullableType(it) => CloneInSize::clone_in_size(it, options),
+            Self::JSDocNonNullableType(it) => CloneInSize::clone_in_size(it, options),
+            Self::JSDocUnknownType(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -6143,13 +6139,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSConditionalType<'_> {
 }
 
 impl CloneInSize for TSConditionalType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.check_type, options)
-            + CloneInSize::clone_in_size_impl(&self.extends_type, options)
-            + CloneInSize::clone_in_size_impl(&self.true_type, options)
-            + CloneInSize::clone_in_size_impl(&self.false_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.check_type, options)
+            + CloneInSize::clone_in_size(&self.extends_type, options)
+            + CloneInSize::clone_in_size(&self.true_type, options)
+            + CloneInSize::clone_in_size(&self.false_type, options)
     }
 }
 
@@ -6170,10 +6166,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSUnionType<'_> {
 }
 
 impl CloneInSize for TSUnionType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.types, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.types, options)
     }
 }
 
@@ -6194,10 +6190,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSIntersectionType<'_> {
 }
 
 impl CloneInSize for TSIntersectionType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.types, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.types, options)
     }
 }
 
@@ -6218,10 +6214,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSParenthesizedType<'_> {
 }
 
 impl CloneInSize for TSParenthesizedType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -6243,11 +6239,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeOperator<'_> {
 }
 
 impl CloneInSize for TSTypeOperator<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.operator, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.operator, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -6266,7 +6262,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeOperatorOperator {
 
 impl CloneInSize for TSTypeOperatorOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -6288,10 +6284,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSArrayType<'_> {
 }
 
 impl CloneInSize for TSArrayType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.element_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.element_type, options)
     }
 }
 
@@ -6313,11 +6309,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSIndexedAccessType<'_> {
 }
 
 impl CloneInSize for TSIndexedAccessType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.object_type, options)
-            + CloneInSize::clone_in_size_impl(&self.index_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.object_type, options)
+            + CloneInSize::clone_in_size(&self.index_type, options)
     }
 }
 
@@ -6338,10 +6334,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTupleType<'_> {
 }
 
 impl CloneInSize for TSTupleType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.element_types, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.element_types, options)
     }
 }
 
@@ -6364,12 +6360,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNamedTupleMember<'_> {
 }
 
 impl CloneInSize for TSNamedTupleMember<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.label, options)
-            + CloneInSize::clone_in_size_impl(&self.element_type, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.label, options)
+            + CloneInSize::clone_in_size(&self.element_type, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
     }
 }
 
@@ -6390,10 +6386,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSOptionalType<'_> {
 }
 
 impl CloneInSize for TSOptionalType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -6414,10 +6410,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSRestType<'_> {
 }
 
 impl CloneInSize for TSRestType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -6480,10 +6476,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTupleElement<'_> {
 }
 
 impl CloneInSize for TSTupleElement<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::TSOptionalType(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSRestType(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::TSOptionalType(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSRestType(it) => CloneInSize::clone_in_size(it, options),
             Self::TSAnyKeyword(_)
             | Self::TSBigIntKeyword(_)
             | Self::TSBooleanKeyword(_)
@@ -6520,9 +6516,7 @@ impl CloneInSize for TSTupleElement<'_> {
             | Self::TSParenthesizedType(_)
             | Self::JSDocNullableType(_)
             | Self::JSDocNonNullableType(_)
-            | Self::JSDocUnknownType(_) => {
-                CloneInSize::clone_in_size_impl(self.to_ts_type(), options)
-            }
+            | Self::JSDocUnknownType(_) => CloneInSize::clone_in_size(self.to_ts_type(), options),
         }
     }
 }
@@ -6543,9 +6537,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSAnyKeyword {
 }
 
 impl CloneInSize for TSAnyKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6565,9 +6559,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSStringKeyword {
 }
 
 impl CloneInSize for TSStringKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6587,9 +6581,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSBooleanKeyword {
 }
 
 impl CloneInSize for TSBooleanKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6609,9 +6603,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNumberKeyword {
 }
 
 impl CloneInSize for TSNumberKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6631,9 +6625,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNeverKeyword {
 }
 
 impl CloneInSize for TSNeverKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6653,9 +6647,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSIntrinsicKeyword {
 }
 
 impl CloneInSize for TSIntrinsicKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6675,9 +6669,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSUnknownKeyword {
 }
 
 impl CloneInSize for TSUnknownKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6697,9 +6691,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNullKeyword {
 }
 
 impl CloneInSize for TSNullKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6719,9 +6713,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSUndefinedKeyword {
 }
 
 impl CloneInSize for TSUndefinedKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6741,9 +6735,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSVoidKeyword {
 }
 
 impl CloneInSize for TSVoidKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6763,9 +6757,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSSymbolKeyword {
 }
 
 impl CloneInSize for TSSymbolKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6785,9 +6779,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSThisType {
 }
 
 impl CloneInSize for TSThisType {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6807,9 +6801,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSObjectKeyword {
 }
 
 impl CloneInSize for TSObjectKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6829,9 +6823,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSBigIntKeyword {
 }
 
 impl CloneInSize for TSBigIntKeyword {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -6853,11 +6847,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeReference<'_> {
 }
 
 impl CloneInSize for TSTypeReference<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_name, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_name, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -6884,11 +6878,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeName<'_> {
 }
 
 impl CloneInSize for TSTypeName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::IdentifierReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::QualifiedName(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::ThisExpression(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::IdentifierReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::QualifiedName(it) => CloneInSize::clone_in_size(it, options),
+            Self::ThisExpression(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -6911,11 +6905,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSQualifiedName<'_> {
 }
 
 impl CloneInSize for TSQualifiedName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -6936,10 +6930,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeParameterInstantiation<'_> {
 }
 
 impl CloneInSize for TSTypeParameterInstantiation<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.params, options)
     }
 }
 
@@ -6965,15 +6959,15 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeParameter<'_> {
 }
 
 impl CloneInSize for TSTypeParameter<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
-            + CloneInSize::clone_in_size_impl(&self.constraint, options)
-            + CloneInSize::clone_in_size_impl(&self.default, options)
-            + CloneInSize::clone_in_size_impl(&self.r#in, options)
-            + CloneInSize::clone_in_size_impl(&self.out, options)
-            + CloneInSize::clone_in_size_impl(&self.r#const, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
+            + CloneInSize::clone_in_size(&self.constraint, options)
+            + CloneInSize::clone_in_size(&self.default, options)
+            + CloneInSize::clone_in_size(&self.r#in, options)
+            + CloneInSize::clone_in_size(&self.out, options)
+            + CloneInSize::clone_in_size(&self.r#const, options)
     }
 }
 
@@ -6994,10 +6988,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeParameterDeclaration<'_> {
 }
 
 impl CloneInSize for TSTypeParameterDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.params, options)
     }
 }
 
@@ -7025,13 +7019,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeAliasDeclaration<'_> {
 }
 
 impl CloneInSize for TSTypeAliasDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -7050,7 +7044,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSAccessibility {
 
 impl CloneInSize for TSAccessibility {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -7073,11 +7067,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSClassImplements<'_> {
 }
 
 impl CloneInSize for TSClassImplements<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -7106,14 +7100,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSInterfaceDeclaration<'_> {
 }
 
 impl CloneInSize for TSInterfaceDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.extends, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.extends, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -7134,10 +7128,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSInterfaceBody<'_> {
 }
 
 impl CloneInSize for TSInterfaceBody<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -7161,13 +7155,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSPropertySignature<'_> {
 }
 
 impl CloneInSize for TSPropertySignature<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.readonly, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.readonly, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -7202,15 +7196,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSSignature<'_> {
 }
 
 impl CloneInSize for TSSignature<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::TSIndexSignature(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSPropertySignature(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSCallSignatureDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSConstructSignatureDeclaration(it) => {
-                CloneInSize::clone_in_size_impl(it, options)
-            }
-            Self::TSMethodSignature(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::TSIndexSignature(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSPropertySignature(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSCallSignatureDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSConstructSignatureDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSMethodSignature(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -7235,13 +7227,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSIndexSignature<'_> {
 }
 
 impl CloneInSize for TSIndexSignature<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.parameter, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.readonly, options)
-            + CloneInSize::clone_in_size_impl(&self.r#static, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.parameter, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.readonly, options)
+            + CloneInSize::clone_in_size(&self.r#static, options)
     }
 }
 
@@ -7269,13 +7261,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSCallSignatureDeclaration<'_> {
 }
 
 impl CloneInSize for TSCallSignatureDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.this_param, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.this_param, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
     }
 }
 
@@ -7294,7 +7286,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSMethodSignatureKind {
 
 impl CloneInSize for TSMethodSignatureKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -7326,16 +7318,16 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSMethodSignature<'_> {
 }
 
 impl CloneInSize for TSMethodSignature<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.this_param, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.this_param, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
     }
 }
 
@@ -7362,12 +7354,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSConstructSignatureDeclaration<'_> {
 }
 
 impl CloneInSize for TSConstructSignatureDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
     }
 }
 
@@ -7389,11 +7381,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSIndexSignatureName<'_> {
 }
 
 impl CloneInSize for TSIndexSignatureName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.name, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.name, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -7415,11 +7407,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSInterfaceHeritage<'_> {
 }
 
 impl CloneInSize for TSInterfaceHeritage<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_name, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_name, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -7442,12 +7434,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypePredicate<'_> {
 }
 
 impl CloneInSize for TSTypePredicate<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.parameter_name, options)
-            + CloneInSize::clone_in_size_impl(&self.asserts, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.parameter_name, options)
+            + CloneInSize::clone_in_size(&self.asserts, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -7471,10 +7463,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypePredicateName<'_> {
 }
 
 impl CloneInSize for TSTypePredicateName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::This(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::This(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -7502,12 +7494,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSExternalModuleDeclaration<'_> {
 }
 
 impl CloneInSize for TSExternalModuleDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -7535,13 +7527,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNamespaceDeclaration<'_> {
 }
 
 impl CloneInSize for TSNamespaceDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -7560,7 +7552,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNamespaceDeclarationKind {
 
 impl CloneInSize for TSNamespaceDeclarationKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -7585,10 +7577,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNamespaceDeclarationBody<'_> {
 }
 
 impl CloneInSize for TSNamespaceDeclarationBody<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::TSNamespaceDeclaration(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::TSModuleBlock(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::TSNamespaceDeclaration(it) => CloneInSize::clone_in_size(it, options),
+            Self::TSModuleBlock(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -7616,12 +7608,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSGlobalDeclaration<'_> {
 }
 
 impl CloneInSize for TSGlobalDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.global_span, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
-            + CloneInSize::clone_in_size_impl(&self.declare, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.global_span, options)
+            + CloneInSize::clone_in_size(&self.body, options)
+            + CloneInSize::clone_in_size(&self.declare, options)
     }
 }
 
@@ -7643,11 +7635,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSModuleBlock<'_> {
 }
 
 impl CloneInSize for TSModuleBlock<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.directives, options)
-            + CloneInSize::clone_in_size_impl(&self.body, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.directives, options)
+            + CloneInSize::clone_in_size(&self.body, options)
     }
 }
 
@@ -7668,10 +7660,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeLiteral<'_> {
 }
 
 impl CloneInSize for TSTypeLiteral<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.members, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.members, options)
     }
 }
 
@@ -7692,10 +7684,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSInferType<'_> {
 }
 
 impl CloneInSize for TSInferType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameter, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_parameter, options)
     }
 }
 
@@ -7717,11 +7709,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQuery<'_> {
 }
 
 impl CloneInSize for TSTypeQuery<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expr_name, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expr_name, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -7749,11 +7741,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeQueryExprName<'_> {
 }
 
 impl CloneInSize for TSTypeQueryExprName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::TSImportType(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::TSImportType(it) => CloneInSize::clone_in_size(it, options),
             Self::IdentifierReference(_) | Self::QualifiedName(_) | Self::ThisExpression(_) => {
-                CloneInSize::clone_in_size_impl(self.to_ts_type_name(), options)
+                CloneInSize::clone_in_size(self.to_ts_type_name(), options)
             }
         }
     }
@@ -7779,13 +7771,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSImportType<'_> {
 }
 
 impl CloneInSize for TSImportType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.source, options)
-            + CloneInSize::clone_in_size_impl(&self.options, options)
-            + CloneInSize::clone_in_size_impl(&self.qualifier, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.source, options)
+            + CloneInSize::clone_in_size(&self.options, options)
+            + CloneInSize::clone_in_size(&self.qualifier, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -7809,10 +7801,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSImportTypeQualifier<'_> {
 }
 
 impl CloneInSize for TSImportTypeQualifier<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::Identifier(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::QualifiedName(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::Identifier(it) => CloneInSize::clone_in_size(it, options),
+            Self::QualifiedName(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -7835,11 +7827,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSImportTypeQualifiedName<'_> {
 }
 
 impl CloneInSize for TSImportTypeQualifiedName<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.left, options)
-            + CloneInSize::clone_in_size_impl(&self.right, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.left, options)
+            + CloneInSize::clone_in_size(&self.right, options)
     }
 }
 
@@ -7867,13 +7859,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSFunctionType<'_> {
 }
 
 impl CloneInSize for TSFunctionType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.this_param, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.this_param, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
     }
 }
 
@@ -7901,13 +7893,13 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSConstructorType<'_> {
 }
 
 impl CloneInSize for TSConstructorType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.r#abstract, options)
-            + CloneInSize::clone_in_size_impl(&self.type_parameters, options)
-            + CloneInSize::clone_in_size_impl(&self.params, options)
-            + CloneInSize::clone_in_size_impl(&self.return_type, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.r#abstract, options)
+            + CloneInSize::clone_in_size(&self.type_parameters, options)
+            + CloneInSize::clone_in_size(&self.params, options)
+            + CloneInSize::clone_in_size(&self.return_type, options)
     }
 }
 
@@ -7937,15 +7929,15 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSMappedType<'_> {
 }
 
 impl CloneInSize for TSMappedType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.key, options)
-            + CloneInSize::clone_in_size_impl(&self.constraint, options)
-            + CloneInSize::clone_in_size_impl(&self.name_type, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.optional, options)
-            + CloneInSize::clone_in_size_impl(&self.readonly, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.key, options)
+            + CloneInSize::clone_in_size(&self.constraint, options)
+            + CloneInSize::clone_in_size(&self.name_type, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.optional, options)
+            + CloneInSize::clone_in_size(&self.readonly, options)
     }
 }
 
@@ -7964,7 +7956,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSMappedTypeModifierOperator {
 
 impl CloneInSize for TSMappedTypeModifierOperator {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -7987,11 +7979,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTemplateLiteralType<'_> {
 }
 
 impl CloneInSize for TSTemplateLiteralType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.quasis, options)
-            + CloneInSize::clone_in_size_impl(&self.types, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.quasis, options)
+            + CloneInSize::clone_in_size(&self.types, options)
     }
 }
 
@@ -8013,11 +8005,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSAsExpression<'_> {
 }
 
 impl CloneInSize for TSAsExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -8039,11 +8031,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSSatisfiesExpression<'_> {
 }
 
 impl CloneInSize for TSSatisfiesExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
     }
 }
 
@@ -8065,11 +8057,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSTypeAssertion<'_> {
 }
 
 impl CloneInSize for TSTypeAssertion<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -8092,12 +8084,12 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSImportEqualsDeclaration<'_> {
 }
 
 impl CloneInSize for TSImportEqualsDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
-            + CloneInSize::clone_in_size_impl(&self.module_reference, options)
-            + CloneInSize::clone_in_size_impl(&self.import_kind, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.module_reference, options)
+            + CloneInSize::clone_in_size(&self.import_kind, options)
     }
 }
 
@@ -8124,11 +8116,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSModuleReference<'_> {
 }
 
 impl CloneInSize for TSModuleReference<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         match self {
-            Self::ExternalModuleReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::IdentifierReference(it) => CloneInSize::clone_in_size_impl(it, options),
-            Self::QualifiedName(it) => CloneInSize::clone_in_size_impl(it, options),
+            Self::ExternalModuleReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::IdentifierReference(it) => CloneInSize::clone_in_size(it, options),
+            Self::QualifiedName(it) => CloneInSize::clone_in_size(it, options),
         }
     }
 }
@@ -8150,10 +8142,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSExternalModuleReference<'_> {
 }
 
 impl CloneInSize for TSExternalModuleReference<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -8174,10 +8166,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNonNullExpression<'_> {
 }
 
 impl CloneInSize for TSNonNullExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -8198,10 +8190,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for Decorator<'_> {
 }
 
 impl CloneInSize for Decorator<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -8222,10 +8214,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSExportAssignment<'_> {
 }
 
 impl CloneInSize for TSExportAssignment<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
     }
 }
 
@@ -8246,10 +8238,10 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSNamespaceExportDeclaration<'_> {
 }
 
 impl CloneInSize for TSNamespaceExportDeclaration<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.id, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.id, options)
     }
 }
 
@@ -8271,11 +8263,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSInstantiationExpression<'_> {
 }
 
 impl CloneInSize for TSInstantiationExpression<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.expression, options)
-            + CloneInSize::clone_in_size_impl(&self.type_arguments, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.expression, options)
+            + CloneInSize::clone_in_size(&self.type_arguments, options)
     }
 }
 
@@ -8294,7 +8286,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ImportOrExportKind {
 
 impl CloneInSize for ImportOrExportKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -8317,11 +8309,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSDocNullableType<'_> {
 }
 
 impl CloneInSize for JSDocNullableType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.postfix, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.postfix, options)
     }
 }
 
@@ -8343,11 +8335,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSDocNonNullableType<'_> {
 }
 
 impl CloneInSize for JSDocNonNullableType<'_> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.type_annotation, options)
-            + CloneInSize::clone_in_size_impl(&self.postfix, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.type_annotation, options)
+            + CloneInSize::clone_in_size(&self.postfix, options)
     }
 }
 
@@ -8367,9 +8359,9 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSDocUnknownType {
 }
 
 impl CloneInSize for JSDocUnknownType {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.span, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.span, options)
     }
 }
 
@@ -8388,7 +8380,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CommentKind {
 
 impl CloneInSize for CommentKind {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -8408,7 +8400,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CommentPosition {
 
 impl CloneInSize for CommentPosition {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -8428,7 +8420,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CommentContent {
 
 impl CloneInSize for CommentContent {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -8448,7 +8440,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CommentNewlines {
 
 impl CloneInSize for CommentNewlines {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -8468,7 +8460,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for CommentPlacement {
 
 impl CloneInSize for CommentPlacement {
     #[inline(always)]
-    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -8495,14 +8487,14 @@ impl<'new_alloc> CloneIn<'new_alloc> for Comment {
 }
 
 impl CloneInSize for Comment {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size_impl(&self.span, options)
-            + CloneInSize::clone_in_size_impl(&self.attached_to, options)
-            + CloneInSize::clone_in_size_impl(&self.node_id, options)
-            + CloneInSize::clone_in_size_impl(&self.placement, options)
-            + CloneInSize::clone_in_size_impl(&self.kind, options)
-            + CloneInSize::clone_in_size_impl(&self.position, options)
-            + CloneInSize::clone_in_size_impl(&self.newlines, options)
-            + CloneInSize::clone_in_size_impl(&self.content, options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size(&self.span, options)
+            + CloneInSize::clone_in_size(&self.attached_to, options)
+            + CloneInSize::clone_in_size(&self.node_id, options)
+            + CloneInSize::clone_in_size(&self.placement, options)
+            + CloneInSize::clone_in_size(&self.kind, options)
+            + CloneInSize::clone_in_size(&self.position, options)
+            + CloneInSize::clone_in_size(&self.newlines, options)
+            + CloneInSize::clone_in_size(&self.content, options)
     }
 }

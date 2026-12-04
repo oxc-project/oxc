@@ -3,56 +3,131 @@ use oxc_codegen::Codegen;
 use oxc_parser::Parser;
 use oxc_span::SourceType;
 
+const CASES: [(&str, &str); 4] = [
+    ("a.js", ""),
+    ("a.js", "const a = 'b', c = \"\\u0041\"; label: for (const x of y) { break label; }"),
+    ("a.js", "let s = `t${a}u\\n`; /re[gex]/gu.test(s); class K { #p = 1; static { this.#p; } }"),
+    (
+        "a.tsx",
+        "import type { T } from './t'; export default function F<U>(p: T & U) { return <div id=\"x\">{p as any}</div>; }",
+    ),
+];
+
+/// How strings inside the source text are cloned.
+#[derive(Clone, Copy, Debug)]
+enum Mode {
+    /// Each string is copied.
+    CopyEach,
+    /// The source text is copied into the new arena first, and strings are slices of that copy.
+    CopySourceOnce,
+    /// Strings are slices of text the caller keeps, with the same contents as the source text.
+    ShareCallerText,
+}
+
 /// A clone into an allocator created with `with_exact_capacity` of its `CloneInSize` fits without
 /// growing, doesn't borrow from the allocator the AST was parsed into, and prints the same code.
-/// With `copy_source`, strings inside the source text are slices of one copy of it.
 #[test]
 fn clone_in_exact_size() {
-    let cases = [
-        ("a.js", ""),
-        ("a.js", "const a = 'b', c = \"\\u0041\"; label: for (const x of y) { break label; }"),
-        (
-            "a.js",
-            "let s = `t${a}u\\n`; /re[gex]/gu.test(s); class K { #p = 1; static { this.#p; } }",
-        ),
-        (
-            "a.tsx",
-            "import type { T } from './t'; export default function F<U>(p: T & U) { return <div id=\"x\">{p as any}</div>; }",
-        ),
-    ];
-    for (name, source) in cases {
+    for (name, source) in CASES {
         let source_type = SourceType::from_path(name).unwrap();
+        // The caller's own text, which the parser copied into its arena
+        let caller_text = source.to_string();
 
-        let [size_without_copy_source, size_with_copy_source] = [false, true].map(|copy_source| {
+        let sizes = [Mode::CopyEach, Mode::CopySourceOnce, Mode::ShareCallerText].map(|mode| {
             let allocator = Allocator::default();
-            let program = Parser::new(&allocator, source, source_type).parse().program;
+            let program = Parser::new(&allocator, &caller_text, source_type).parse().program;
             let expected = Codegen::new().build(&program).code;
+            let from = program.source_text;
 
             let options = CloneInOptions::new(CloneInSemanticIds::With);
-            let options =
-                if copy_source { options.copy_source(program.source_text) } else { options };
-            let size = program.clone_in_size(&options);
+            let size = match mode {
+                Mode::CopyEach => program.clone_in_size(&options),
+                Mode::CopySourceOnce => {
+                    program.clone_in_size(&options.share_source(from, from))
+                        + from.clone_in_size(&options)
+                }
+                Mode::ShareCallerText => {
+                    program.clone_in_size(&options.share_source(from, &caller_text))
+                }
+            };
             let new_allocator = Allocator::with_exact_capacity(size);
             let capacity = new_allocator.capacity();
 
-            let cloned = program.clone_in_with_options(&options, &new_allocator);
+            let cloned = match mode {
+                Mode::CopyEach => program.clone_in_with_options(&options, &new_allocator),
+                Mode::CopySourceOnce => {
+                    let copy = new_allocator.alloc_str(from);
+                    let cloned = program
+                        .clone_in_with_options(&options.share_source(from, copy), &new_allocator);
+                    assert!(std::ptr::eq(cloned.source_text, copy), "{source:?}");
+                    cloned
+                }
+                Mode::ShareCallerText => {
+                    let options = options.share_source(from, &caller_text);
+                    let cloned = program.clone_in_with_options(&options, &new_allocator);
+                    assert!(std::ptr::eq(cloned.source_text, caller_text.as_str()), "{source:?}");
+                    cloned
+                }
+            };
             drop(allocator);
 
-            assert_eq!(new_allocator.capacity(), capacity, "{source:?}: the allocator grew");
-            assert!(new_allocator.used_bytes() <= size, "{source:?}: used more than the size");
-            assert_eq!(Codegen::new().build(&cloned).code, expected, "{source:?}");
+            assert_eq!(
+                new_allocator.capacity(),
+                capacity,
+                "{source:?} {mode:?}: the allocator grew"
+            );
+            assert!(
+                new_allocator.used_bytes() <= size,
+                "{source:?} {mode:?}: used more than the size"
+            );
+            assert_eq!(Codegen::new().build(&cloned).code, expected, "{source:?} {mode:?}");
+
+            if matches!(mode, Mode::ShareCallerText) {
+                // A clone of the clone, sharing the same text
+                let options = options.share_source(&caller_text, &caller_text);
+                assert_eq!(cloned.clone_in_size(&options), size, "{source:?}");
+                let allocator2 = Allocator::with_exact_capacity(size);
+                let cloned2 = cloned.clone_in_with_options(&options, &allocator2);
+                assert_eq!(Codegen::new().build(&cloned2).code, expected, "{source:?}");
+            }
             size
         });
 
-        // Without `copy_source`, `Program::source_text` is copied, and so is every string inside it.
-        // With it, only the source text is copied.
+        // Copying the source text once costs exactly its size more than sharing the caller's text.
+        // Copying each string costs more than that, unless there are no strings.
+        let [copy_each, copy_source_once, share_caller_text] = sizes;
+        assert_eq!(copy_source_once, share_caller_text + source.len().next_multiple_of(8));
         if source.is_empty() {
-            assert_eq!(size_with_copy_source, size_without_copy_source);
+            assert_eq!(copy_each, copy_source_once);
         } else {
             assert!(
-                size_with_copy_source < size_without_copy_source,
-                "{source:?}: strings inside the source text were copied"
+                copy_each > copy_source_once,
+                "{source:?}: strings inside the source were copied"
             );
         }
+    }
+}
+
+/// Part of an AST can be cloned with the same options, e.g. the statements of a program.
+#[test]
+fn clone_in_exact_size_statements() {
+    for (name, source) in CASES {
+        let allocator = Allocator::default();
+        let source_type = SourceType::from_path(name).unwrap();
+        let program = Parser::new(&allocator, source, source_type).parse().program;
+        let from = program.source_text;
+
+        let options = CloneInOptions::new(CloneInSemanticIds::Without);
+        let size = program.body.clone_in_size(&options.share_source(from, from))
+            + from.clone_in_size(&options);
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
+        let copy = new_allocator.alloc_str(from);
+        let body =
+            program.body.clone_in_with_options(&options.share_source(from, copy), &new_allocator);
+
+        assert_eq!(body.len(), program.body.len(), "{source:?}");
+        assert_eq!(new_allocator.capacity(), capacity, "{source:?}: the allocator grew");
+        assert!(new_allocator.used_bytes() <= size, "{source:?}: used more than the size");
     }
 }

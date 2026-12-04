@@ -24,29 +24,31 @@ pub enum CloneInSemanticIds {
     Without = u32::MAX,
 }
 
-/// Options to pass to [`CloneIn::clone_in_impl`] and [`CloneInSize::clone_in_size_impl`].
+/// Options to pass to [`CloneIn::clone_in_impl`] and [`CloneInSize::clone_in_size`].
+///
+/// [`new`] gives options which copy every string, so the clone is independent of the original.
+/// [`share_source`] clones strings which lie inside a source text as slices of another text with
+/// the same contents, instead of copying each of them.
+///
+/// [`new`]: Self::new
+/// [`share_source`]: Self::share_source
 #[derive(Clone, Copy)]
 pub struct CloneInOptions<'a> {
     /// How to clone semantic IDs.
     pub semantic_ids: CloneInSemanticIds,
-    /// Source text which strings lying inside it are cloned as slices of. See [`copy_source`].
+    /// Source text which strings inside it are cloned as slices of. See [`share_source`].
     ///
-    /// [`copy_source`]: Self::copy_source
+    /// [`share_source`]: Self::share_source
     source: Option<CloneInSource<'a>>,
 }
 
-/// Source text which a clone shares. See [`CloneInOptions::copy_source`].
+/// Where strings inside a source text are cloned to. See [`CloneInOptions::share_source`].
 #[derive(Clone, Copy)]
 struct CloneInSource<'a> {
     /// Address of the start of the source text which strings being cloned lie inside.
     from_addr: usize,
-    /// Text with the same contents as that source text.
-    /// A string being cloned which lies inside the source text is cloned as the slice of `to`
-    /// at the same offset.
-    ///
-    /// In options passed to [`CloneIn::clone_in_with_options`] and [`CloneInSize::clone_in_size`],
-    /// this is the source text itself. [`CloneIn::clone_in_with_options`] copies it into the new
-    /// arena and clones with options where this is that copy.
+    /// Text with the same contents as that source text. A string being cloned which lies inside
+    /// the source text is cloned as the slice of `to` at the same offset.
     to: &'a str,
 }
 
@@ -57,26 +59,54 @@ impl<'a> CloneInOptions<'a> {
         Self { semantic_ids, source: None }
     }
 
-    /// Copy `source` into the new arena once, and clone every string which lies inside `source`
-    /// as a slice of that copy, instead of copying each string separately.
+    /// Clone every string which lies inside `from` as the slice of `to` at the same offset,
+    /// instead of copying it. Strings which don't lie inside `from` are still copied.
     ///
-    /// Pass the source text which strings of the value being cloned are slices of.
-    /// For an AST, that is `Program::source_text`: the parser copies the source text into its
-    /// arena, and keeps most strings as slices of that copy. The clone does not borrow from the
-    /// original arena, so that can be dropped while the clone is still in use.
+    /// `to` has the same contents as `from`, and the clone borrows it. For an AST, `from` is
+    /// `Program::source_text`: the parser copies the source text into its arena, and keeps most
+    /// strings as slices of that copy. `to` can be:
     ///
-    /// [`CloneIn::clone_in_with_options`] makes the copy, and [`CloneInSize::clone_in_size`] counts it.
-    /// [`CloneIn::clone_in_impl`] and [`CloneInSize::clone_in_size_impl`] don't. With these options,
-    /// `clone_in_impl` clones strings inside `source` as slices of `source` itself.
+    /// * `from` itself, for a clone in the arena `from` is in.
+    /// * Text the caller keeps for as long as the clone, e.g. the text the source was parsed from.
+    /// * A copy of `from` in the arena the clone goes into. The clone is then independent of
+    ///   the original arena, which can be dropped. Make the copy first, and count its size:
+    ///
+    /// ```
+    /// use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, CloneInSize, Vec};
+    ///
+    /// let source = String::from("let foo = bar;");
+    /// let allocator = Allocator::default();
+    /// let allocator = &allocator;
+    /// let original = Vec::from_iter_in([&source[4..7], &source[10..13]], &allocator);
+    ///
+    /// let options = CloneInOptions::new(CloneInSemanticIds::Without);
+    /// // `to` doesn't change the size, so `source` can stand in for the copy, which doesn't exist yet
+    /// let size = original.clone_in_size(&options.share_source(&source, &source))
+    ///     + source.as_str().clone_in_size(&options);
+    /// let new_allocator = Allocator::with_exact_capacity(size);
+    /// let copy = new_allocator.alloc_str(&source);
+    /// let cloned = original.clone_in_with_options(&options.share_source(&source, copy), &new_allocator);
+    /// drop(source);
+    ///
+    /// assert_eq!(cloned.as_slice(), &["foo", "bar"]);
+    /// assert_eq!(cloned[0].as_ptr(), copy[4..].as_ptr());
+    /// assert!(new_allocator.used_bytes() <= size);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if `to` doesn't have the same contents as `from`.
     #[inline]
     #[must_use]
-    pub fn copy_source(self, source: &'a str) -> Self {
-        let source = CloneInSource { from_addr: source.as_ptr().addr(), to: source };
+    pub fn share_source(self, from: &str, to: &'a str) -> Self {
+        // A clone of a string must have the same contents. `Ident` relies on it for its hash.
+        assert!(from == to, "`to` must have the same contents as `from`");
+        let source = CloneInSource { from_addr: from.as_ptr().addr(), to };
         Self { semantic_ids: self.semantic_ids, source: Some(source) }
     }
 
-    /// The clone of `s`, as a slice of the source text the clone shares, if `s` lies inside
-    /// the source text.
+    /// The clone of `s`, as a slice of the text `share_source` was given as `to`, if `s` lies
+    /// inside the source text.
     #[inline]
     pub fn shared_str(&self, s: &str) -> Option<&'a str> {
         let source = self.source?;
@@ -86,32 +116,13 @@ impl<'a> CloneInOptions<'a> {
         source.to.get(offset..offset.checked_add(s.len())?)
     }
 
-    /// The clone of `bytes`, as a slice of the source text the clone shares, if `bytes` lies inside
-    /// the source text.
+    /// The clone of `bytes`, as a slice of the text `share_source` was given as `to`, if `bytes`
+    /// lies inside the source text.
     #[inline]
     pub fn shared_bytes(&self, bytes: &[u8]) -> Option<&'a [u8]> {
         let source = self.source?;
         let offset = bytes.as_ptr().addr().checked_sub(source.from_addr)?;
         source.to.as_bytes().get(offset..offset.checked_add(bytes.len())?)
-    }
-
-    /// Size of the copy of the source text which [`CloneIn::clone_in_with_options`] makes.
-    #[inline]
-    fn source_copy_size(&self) -> usize {
-        self.source.map_or(0, |source| clone_in_alloc_size(Layout::for_value(source.to.as_bytes())))
-    }
-
-    /// Options for cloning into `allocator`, with the source text copied into it.
-    #[inline]
-    fn copy_source_into<'new_alloc>(
-        &self,
-        allocator: &'new_alloc Allocator,
-    ) -> CloneInOptions<'new_alloc> {
-        let source = self.source.map(|source| CloneInSource {
-            from_addr: source.from_addr,
-            to: allocator.alloc_str(source.to),
-        });
-        CloneInOptions { semantic_ids: self.semantic_ids, source }
     }
 }
 
@@ -167,16 +178,15 @@ pub trait CloneIn<'new_alloc>: Sized {
     }
 
     /// Clone `self` into `allocator` with the given `options`.
-    ///
-    /// With [`CloneInOptions::copy_source`], first copies the source text into `allocator`.
-    /// The clone doesn't borrow from `options`.
-    #[inline]
+    // `#[inline(always)]` because it just delegates to `clone_in_impl`.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
     fn clone_in_with_options(
         &self,
-        options: &CloneInOptions<'_>,
+        options: &CloneInOptions<'new_alloc>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
-        self.clone_in_impl(&options.copy_source_into(allocator), allocator)
+        self.clone_in_impl(options, allocator)
     }
 
     /// Clone `self` into `allocator`, threading the options as a runtime value rather than as
@@ -199,7 +209,7 @@ pub trait CloneIn<'new_alloc>: Sized {
     ) -> Self::Cloned;
 }
 
-/// Size of the arena space which cloning a value with [`CloneIn`] uses.
+/// Size of the arena space which [`CloneIn::clone_in_impl`] uses to clone a value with the same options.
 ///
 /// Every allocation counts as its size rounded up to 8 bytes, plus the extra alignment it can need
 /// above 8. That is never less than the space the allocations take, in whatever order they are made,
@@ -208,20 +218,8 @@ pub trait CloneIn<'new_alloc>: Sized {
 ///
 /// It is implemented by the `CloneIn` derive, and by hand for types with a hand-written `CloneIn`.
 pub trait CloneInSize {
-    /// Size of the arena space which [`CloneIn::clone_in_with_options`] uses to clone `self`
-    /// with `options`. This includes the copy of the source text [`CloneInOptions::copy_source`] makes.
-    #[inline]
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
-        options.source_copy_size() + self.clone_in_size_impl(options)
-    }
-
-    /// Size of the arena space which [`CloneIn::clone_in_impl`] uses to clone `self` with `options`.
-    ///
-    /// This is the method that implementors provide. It mirrors `clone_in_impl`, so implementations
-    /// call it, not [`clone_in_size`], for the values `clone_in_impl` clones.
-    ///
-    /// [`clone_in_size`]: CloneInSize::clone_in_size
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize;
+    /// Size of the arena space which cloning `self` with `options` uses.
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize;
 }
 
 /// Upper bound of the arena space one allocation of `layout` uses. See [`CloneInSize`].
@@ -248,8 +246,8 @@ where
 
 impl<T: CloneInSize> CloneInSize for Option<T> {
     #[inline]
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        self.as_ref().map_or(0, |it| it.clone_in_size_impl(options))
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        self.as_ref().map_or(0, |it| it.clone_in_size(options))
     }
 }
 
@@ -271,8 +269,8 @@ where
 
 impl<T: CloneInSize> CloneInSize for Box<'_, T> {
     #[inline]
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        clone_in_alloc_size(Layout::new::<T>()) + self.as_ref().clone_in_size_impl(options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        clone_in_alloc_size(Layout::new::<T>()) + self.as_ref().clone_in_size(options)
     }
 }
 
@@ -296,7 +294,7 @@ where
 }
 
 impl<T: CloneInSize> CloneInSize for Box<'_, [T]> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         clone_slice_in_size(self.as_ref(), options)
     }
 }
@@ -334,7 +332,7 @@ where
 }
 
 impl<T: CloneInSize> CloneInSize for Vec<'_, T> {
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         // Matches the empty `Vec` short-circuit in `CloneIn`, which makes no allocation.
         if self.is_empty() { 0 } else { clone_slice_in_size(self.as_slice(), options) }
     }
@@ -344,7 +342,7 @@ impl<T: CloneInSize> CloneInSize for Vec<'_, T> {
 #[inline]
 fn clone_slice_in_size<T: CloneInSize>(slice: &[T], options: &CloneInOptions<'_>) -> usize {
     clone_in_alloc_size(Layout::for_value(slice))
-        + slice.iter().map(|item| item.clone_in_size_impl(options)).sum::<usize>()
+        + slice.iter().map(|item| item.clone_in_size(options)).sum::<usize>()
 }
 
 /// Allocate space for a clone of `slice` in `allocator`'s arena, clone each item of `slice` into
@@ -480,8 +478,8 @@ where
 
 impl<T: Copy + CloneInSize> CloneInSize for Cell<T> {
     #[inline]
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
-        self.get().clone_in_size_impl(options)
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        self.get().clone_in_size(options)
     }
 }
 
@@ -499,7 +497,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for &str {
 
 impl CloneInSize for &str {
     #[inline]
-    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
         if options.shared_str(self).is_some() {
             0
         } else {
@@ -521,7 +519,7 @@ macro_rules! impl_clone_in {
 
             impl CloneInSize for $t {
                 #[inline(always)]
-                fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
+                fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
                     0
                 }
             }
@@ -635,8 +633,34 @@ mod test {
         assert_eq!(cloned2_as_vec, &[(&"x", &"xx"), (&"y", &"yy"), (&"z", &"zz")]);
     }
 
+    /// Size of a `Vec` of `n` `&str`s, plus each string, rounded up to 8 bytes as `CloneInSize` counts them.
+    fn vec_of_strs_size(n: usize, strs: &[&str]) -> usize {
+        n * size_of::<&str>() + strs.iter().map(|s| s.len().next_multiple_of(8)).sum::<usize>()
+    }
+
     #[test]
-    fn clone_in_copy_source() {
+    fn clone_in_with_options_copies_every_string() {
+        let source = String::from("let foo = bar;");
+        let allocator = Allocator::default();
+        let original = Vec::from_iter_in([&source[4..7], &source[10..]], &&allocator);
+
+        let options = CloneInOptions::new(CloneInSemanticIds::Without);
+        let size = original.clone_in_size(&options);
+        assert_eq!(size, vec_of_strs_size(2, &["foo", "bar;"]));
+
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
+        let cloned = original.clone_in_with_options(&options, &new_allocator);
+        drop(allocator);
+        drop(source);
+
+        assert_eq!(cloned.as_slice(), &["foo", "bar;"]);
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
+        assert!(new_allocator.used_bytes() <= size);
+    }
+
+    #[test]
+    fn clone_in_share_source_with_copy_in_new_arena() {
         let source = String::from("let foo = bar;");
         let other = String::from("baz");
         let allocator = Allocator::default();
@@ -645,28 +669,111 @@ mod test {
             &&allocator,
         );
 
-        let options = CloneInOptions::new(CloneInSemanticIds::Without).copy_source(&source);
-        let size = original.clone_in_size(&options);
-        // The `Vec`'s items, one copy of `source`, and a copy of `other`, each rounded up to 8 bytes
-        assert_eq!(size, 4 * size_of::<&str>() + 16 + 8);
+        let options = CloneInOptions::new(CloneInSemanticIds::Without);
+        let size = original.clone_in_size(&options.share_source(&source, &source))
+            + source.as_str().clone_in_size(&options);
+        // The `Vec`'s items, one copy of `source`, and a copy of `other`
+        assert_eq!(size, vec_of_strs_size(4, &["baz", &source]));
 
         let new_allocator = Allocator::with_exact_capacity(size);
         let capacity = new_allocator.capacity();
-        let cloned = original.clone_in_with_options(&options, &new_allocator);
+        let copy = new_allocator.alloc_str(&source);
+        let cloned =
+            original.clone_in_with_options(&options.share_source(&source, copy), &new_allocator);
         // The clone doesn't borrow from `source`, `other` or `allocator`
         drop(allocator);
         drop(source);
         drop(other);
 
         assert_eq!(cloned.as_slice(), &["foo", "baz", "bar;", "let foo = bar;"]);
-        assert_eq!(new_allocator.capacity(), capacity);
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
         assert!(new_allocator.used_bytes() <= size);
-
-        // Strings inside `source` are slices of one copy of it, at the same offsets
-        let copy = cloned[3];
+        // Strings inside `source` are slices of the copy, at the same offsets
         assert_eq!(cloned[0].as_ptr(), copy[4..].as_ptr());
         assert_eq!(cloned[2].as_ptr(), copy[10..].as_ptr());
+        assert_eq!(cloned[3].as_ptr(), copy.as_ptr());
         // A string outside `source` is copied on its own
         assert!(!copy.as_bytes().as_ptr_range().contains(&cloned[1].as_ptr()));
+    }
+
+    #[test]
+    fn clone_in_share_source_with_text_kept_by_caller() {
+        // `from` is the parser's copy in the old arena, `to` the text the caller keeps
+        let to = String::from("let foo = bar;");
+        let allocator = Allocator::default();
+        let from = allocator.alloc_str(&to);
+        let original = Vec::from_iter_in([&from[4..7], &from[10..]], &&allocator);
+
+        let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(from, &to);
+        let size = original.clone_in_size(&options);
+        // No strings are copied
+        assert_eq!(size, vec_of_strs_size(2, &[]));
+
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
+        let cloned = original.clone_in_with_options(&options, &new_allocator);
+        drop(allocator);
+
+        assert_eq!(cloned.as_slice(), &["foo", "bar;"]);
+        assert_eq!(cloned[0].as_ptr(), to[4..].as_ptr());
+        assert_eq!(cloned[1].as_ptr(), to[10..].as_ptr());
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
+        assert!(new_allocator.used_bytes() <= size);
+
+        // A clone of the clone, sharing the same text, still copies no strings
+        let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(&to, &to);
+        let size = cloned.clone_in_size(&options);
+        assert_eq!(size, vec_of_strs_size(2, &[]));
+        let allocator2 = Allocator::with_exact_capacity(size);
+        let cloned2 = cloned.clone_in_with_options(&options, &allocator2);
+        assert_eq!(cloned2[0].as_ptr(), to[4..].as_ptr());
+        assert_eq!(cloned2[1].as_ptr(), to[10..].as_ptr());
+    }
+
+    #[test]
+    fn clone_in_share_source_in_same_arena() {
+        let allocator = Allocator::default();
+        let source = allocator.alloc_str("let foo = bar;");
+        let original = Vec::from_iter_in([&source[4..7], &source[10..]], &&allocator);
+
+        let used = allocator.used_bytes();
+        let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(source, source);
+        let cloned = original.clone_in_with_options(&options, &allocator);
+
+        // The strings are the same slices, and only the `Vec` was allocated
+        assert_eq!(cloned[0].as_ptr(), original[0].as_ptr());
+        assert_eq!(cloned[1].as_ptr(), original[1].as_ptr());
+        assert_eq!(allocator.used_bytes() - used, 2 * size_of::<&str>());
+    }
+
+    #[test]
+    fn clone_in_share_source_copies_strings_not_inside_it() {
+        let text = String::from("let foo = bar;");
+        let allocator = Allocator::default();
+        // Inside `from`, crossing its end, and after it
+        let original = Vec::from_iter_in([&text[4..7], &text[6..10], &text[10..]], &&allocator);
+
+        let from = &text[..8];
+        let to = String::from(from);
+        let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(from, &to);
+        let size = original.clone_in_size(&options);
+        assert_eq!(size, vec_of_strs_size(3, &["o = ", "bar;"]));
+
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let capacity = new_allocator.capacity();
+        let cloned = original.clone_in_with_options(&options, &new_allocator);
+        assert_eq!(cloned.as_slice(), &["foo", "o = ", "bar;"]);
+        assert_eq!(cloned[0].as_ptr(), to[4..].as_ptr());
+        for s in &cloned[1..] {
+            assert!(!to.as_bytes().as_ptr_range().contains(&s.as_ptr()));
+        }
+        assert_eq!(new_allocator.capacity(), capacity, "the allocator grew");
+        assert!(new_allocator.used_bytes() <= size);
+    }
+
+    #[test]
+    #[should_panic(expected = "`to` must have the same contents as `from`")]
+    fn share_source_requires_same_contents() {
+        let _ = CloneInOptions::new(CloneInSemanticIds::Without).share_source("foo", "bar");
     }
 }
