@@ -22,7 +22,7 @@ use oxc_span::SourceType;
 use crate::core::{
     ConfigScopes, ExternalServices, FormatPlan, FormatResult, JsConfigLoaderCb, Language,
     ResolveOutcome, SourceFormatter, build_global_ignore_matchers, config_discovery, is_ignored,
-    resolve_ignore_paths, utils,
+    resolve_ignore_paths,
 };
 use crate::lsp::create_fake_file_path;
 use crate::lsp::options::FormatOptions as LSPFormatOptions;
@@ -242,7 +242,6 @@ impl Tool for ServerFormatter {
             } else {
                 // Read the file directly into the arena
                 Source::read_from_file_with_source_type(&path, SourceType::default(), &allocator)
-                    .and_then(utils::ensure_source_is_utf8)
                     .map_err(|e| format!("Failed to read file: {e}"))?
             };
 
