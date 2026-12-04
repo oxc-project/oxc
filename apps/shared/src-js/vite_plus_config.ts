@@ -1,24 +1,34 @@
 import { isObject } from "./utils.ts";
 
-// Cache the in-flight `Promise` rather than the resolved module,
-// so concurrent callers share one `import("vite-plus")` invocation
-// instead of each kicking off their own before the first `await` completes.
-// (e.g. oxlint's `Promise.allSettled` over multiple paths)
-let vitePlusCache: Promise<typeof import("vite-plus")> | null = null;
+type StaticConfigReader = (
+  path: string,
+  fieldName: "lint" | "fmt",
+) => { value: unknown } | undefined;
+
+async function loadStaticConfigReader(): Promise<StaticConfigReader | undefined> {
+  // Older Vite+ peers do not export this optional entry. Resolve it separately
+  // so errors inside an installed reader still reach the caller.
+  let url: string;
+  try {
+    url = import.meta.resolve("vite-plus/static-config");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ERR_PACKAGE_PATH_NOT_EXPORTED") return;
+    throw error;
+  }
+  const { readStaticConfigField } = await import(url);
+  return readStaticConfigField;
+}
+
+// Share in-flight imports across concurrent callers, but read the file again
+// on every request so editor reloads observe changes.
+let staticReader: Promise<StaticConfigReader | undefined> | undefined;
+let vitePlusCache: Promise<typeof import("vite-plus")> | undefined;
 
 /**
- * Resolve a Vite+ config via `vite-plus` and extract the given field.
+ * Read a Vite+ tool field from the exact config file selected by discovery.
+ * Dynamic configs use Vite's resolver so plugin hooks see a config-relative root
+ * even when the LSP's cwd is another folder of a multi-root workspace.
  *
- * `vite-plus` is loaded lazily and memoized for the process.
- * Consumers declare it as an optional peer dependency;
- * tsdown leaves the specifier external, so the user-installed copy is used at runtime.
- *
- * `resolveConfigFromFile` resolves an unset or relative `root` from the config file's directory,
- * so plugins see the same `root` regardless of `process.cwd()`.
- * (e.g. The LSP's cwd can be another folder of a multi-root workspace.)
- *
- * @param path - Absolute path to the Vite config file
- * @param fieldName - Field name to extract from the resolved config (e.g. `"fmt"`, `"lint"`)
  * @returns The field as an object, or `null` when the field is missing (signals "skip")
  * @throws When the field exists but is not a plain object
  */
@@ -26,18 +36,30 @@ export async function loadViteConfigField(
   path: string,
   fieldName: "lint" | "fmt",
 ): Promise<object | null> {
-  vitePlusCache ??= import("vite-plus");
-  const { resolveConfigFromFile } = await vitePlusCache;
+  staticReader ??= loadStaticConfigReader();
+  return readViteConfigField(path, fieldName, await staticReader);
+}
 
-  const config = (await resolveConfigFromFile(path)) as unknown as Record<string, unknown>;
+export async function readViteConfigField(
+  path: string,
+  fieldName: "lint" | "fmt",
+  readStaticConfigField: StaticConfigReader | undefined,
+): Promise<object | null> {
+  const result = readStaticConfigField?.(path, fieldName);
+  let fieldValue: unknown;
+  if (result !== undefined) {
+    if (result.value === undefined) return null;
+    fieldValue = result.value;
+  } else {
+    vitePlusCache ??= import("vite-plus");
+    const { resolveConfigFromFile } = await vitePlusCache;
+    const config = (await resolveConfigFromFile(path)) as unknown as Record<string, unknown>;
+    if (!(fieldName in config)) return null;
+    fieldValue = config[fieldName];
+  }
 
-  // Signal "skip" when the field is missing
-  if (!(fieldName in config)) return null;
-
-  const fieldValue = config[fieldName];
   if (!isObject(fieldValue)) {
     throw new Error(`The \`${fieldName}\` field in the default export must be an object.`);
   }
-
-  return fieldValue as object;
+  return fieldValue;
 }
