@@ -58,6 +58,18 @@ fn test() {
         ("it(\"should pass\", myTest); function myTest() { expect(true).toBeDefined() }", None),
         (
             "
+                const myArrow = (n) => {
+                    expect(n).toBeGreaterThan(0);
+                };
+
+                test.for([1, 2])(\"should pass\", myArrow);
+                test.each([1, 2])(\"should pass\", myArrow);
+                test(\"should pass\", myArrow);
+            ",
+            None,
+        ),
+        (
+            "
                 test('should pass', () => {
                     expect(true).toBeDefined();
                     foo(true).toBe(true);
@@ -292,6 +304,8 @@ fn test() {
         ),
         ("it(\"should fail\", () => {});", None),
         ("it(\"should fail\", myTest); function myTest() {}", None),
+        ("const myArrow = () => {}; test(\"should fail\", myArrow);", None),
+        ("const myFn = function () {}; test(\"should fail\", myFn);", None),
         ("test(\"should fail\", () => {});", None),
         (
             "afterEach(() => {});",
