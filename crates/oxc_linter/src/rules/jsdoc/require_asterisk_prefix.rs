@@ -291,7 +291,6 @@ fn js_whitespace(ch: char) -> bool {
     is_white_space(ch) || is_line_terminator(ch)
 }
 
-/// Upstream anchors the diagnostic at the opening delimiter's column on the offending line.
 fn byte_offset_at_column(line: &str, column: usize) -> u32 {
     let mut at = 0;
     for (index, ch) in line.char_indices() {
