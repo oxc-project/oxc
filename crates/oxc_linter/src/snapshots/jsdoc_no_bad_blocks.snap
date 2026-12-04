@@ -108,11 +108,3 @@ source: crates/oxc_linter/src/tester.rs
    · ────
    ╰────
   help: Replace `/***` with `/**`.
-
-  ⚠ jsdoc(no-bad-blocks): Cannot add "name" to `require` with the tag's `name` set to `false`
-   ╭─[no_bad_blocks.tsx:1:1]
- 1 │ 
-   · ▲
- 2 │           function quux() {
- 3 │ 
-   ╰────

@@ -81,7 +81,7 @@ declare_oxc_lint!(
     NoBadBlocks,
     jsdoc,
     style,
-    conditional_fix,
+    fix,
     config = NoBadBlocksConfig,
     version = "next",
     short_description = "Require JSDoc-like comments to begin with two asterisks.",
@@ -93,10 +93,6 @@ impl Rule for NoBadBlocks {
     }
 
     fn run_once(&self, ctx: &LintContext) {
-        if let Some(message) = structured_tag_error(ctx) {
-            ctx.diagnostic(OxcDiagnostic::warn(message).with_label(Span::empty(0)));
-            return;
-        }
         for comment in ctx.semantic().comments() {
             if !comment.is_block() {
                 continue;
@@ -160,26 +156,6 @@ fn has_documentation_tag(body: &str, ignore: &[String]) -> bool {
     has_tag
 }
 
-fn structured_tag_error(ctx: &LintContext) -> Option<String> {
-    let tags = ctx.settings().json.as_ref()?.get("jsdoc")?.get("structuredTags")?.as_object()?;
-    for tag in tags.values() {
-        let Some(required) = tag.get("required").and_then(Value::as_array) else { continue };
-        for (requirement, field) in [
-            ("name", "name"),
-            ("type", "type"),
-            ("typeOrNameRequired", "name"),
-            ("typeOrNameRequired", "type"),
-        ] {
-            if tag[field] == false && required.iter().any(|value| value == requirement) {
-                return Some(format!(
-                    "Cannot add \"{requirement}\" to `require` with the tag's `{field}` set to `false`"
-                ));
-            }
-        }
-    }
-    None
-}
-
 #[test]
 fn test() {
     use crate::tester::Tester;
@@ -193,7 +169,6 @@ fn test() {
            */
       ",
             None,
-            None,
         ),
         (
             "
@@ -205,7 +180,6 @@ fn test() {
            }
       ",
             None,
-            None,
         ),
         (
             "
@@ -213,7 +187,6 @@ fn test() {
 
       }
       ",
-            None,
             None,
         ),
         (
@@ -225,7 +198,6 @@ fn test() {
            }
       ",
             None,
-            None,
         ),
         (
             "
@@ -236,19 +208,17 @@ fn test() {
            }
       ",
             None,
-            None,
         ),
-        ("/* @ts-check */", None, None),
-        ("/* @ts-expect-error */", None, None),
-        ("/* @ts-ignore */", None, None),
-        ("/* @ts-nocheck */", None, None),
+        ("/* @ts-check */", None),
+        ("/* @ts-expect-error */", None),
+        ("/* @ts-ignore */", None),
+        ("/* @ts-nocheck */", None),
         (
             "
           async function load (url) {
             return import(/* @vite-ignore */ url);
           }
       ",
-            None,
             None,
         ),
         (
@@ -257,7 +227,6 @@ fn test() {
           export const otherStore = /*@__PURE__*/ createStore();
       ",
             None,
-            None,
         ),
         (
             "
@@ -265,11 +234,10 @@ fn test() {
           export function make () {}
       ",
             None,
-            None,
         ),
-        ("/* */", None, None),
-        ("/** */", None, None),
-        ("/* @custom */", Some(json!([{ "ignore": ["custom"] }])), None),
+        ("/* */", None),
+        ("/** */", None),
+        ("/* @custom */", Some(json!([{ "ignore": ["custom"] }]))),
         (
             "
           /***
@@ -282,19 +250,17 @@ fn test() {
           }
       ",
             None,
-            None,
         ),
-        ("/***/", None, None),
-        ("/* eslint-disable @stylistic/max-len  */", None, None),
-        ("/* See @param in prose. */", None, None),
-        ("/* @scope/package */", None, None),
+        ("/***/", None),
+        ("/* eslint-disable @stylistic/max-len  */", None),
+        ("/* See @param in prose. */", None),
+        ("/* @scope/package */", None),
         (
             "/*
  * ```js
  * @decorator
  * ```
  */",
-            None,
             None,
         ),
         (
@@ -303,15 +269,10 @@ fn test() {
  * @license MIT
  */",
             None,
-            None,
         ),
-        ("// @param value", None, None),
-        ("/* \u{85}@param value */", None, None),
-        (
-            "/** @param alreadyValid */",
-            Some(json!([{ "preventAllMultiAsteriskBlocks": true }])),
-            None,
-        ),
+        ("// @param value", None),
+        ("/* \u{85}@param value */", None),
+        ("/** @param alreadyValid */", Some(json!([{ "preventAllMultiAsteriskBlocks": true }]))),
     ];
     let fix = vec![
         (
@@ -463,19 +424,7 @@ fn test() {
         ("const x = 1; /* @param value */", "const x = 1; /** @param value */", None),
         ("/***/", "/**/", Some(json!([{ "preventAllMultiAsteriskBlocks": true }]))),
     ];
-    let mut fail =
-        fix.iter().map(|(input, _, options)| (*input, options.clone(), None)).collect::<Vec<_>>();
-    fail.push((
-        "
-          function quux() {
-
-          }
-      ",
-        None,
-        Some(json!({ "settings": { "jsdoc": { "structuredTags": {
-            "see": { "name": false, "required": ["name"] }
-        } } } })),
-    ));
+    let fail = fix.iter().map(|(input, _, options)| (*input, options.clone())).collect::<Vec<_>>();
     Tester::new(NoBadBlocks::NAME, NoBadBlocks::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();
