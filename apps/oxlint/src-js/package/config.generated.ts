@@ -110,6 +110,12 @@ export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unk
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
 export type AsteriskPrefixStyle = "always" | "never" | "any";
+export type HyphenTags =
+  | {
+      [k: string]: AlwaysNever | undefined;
+    }
+  | HyphenTagKeyword;
+export type HyphenTagKeyword = "any";
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -1038,6 +1044,8 @@ export interface DummyRuleMap {
   "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig];
   "jsdoc/require-asterisk-prefix"?:
     RuleNoConfig | [AllowWarnDeny, AsteriskPrefixStyle] | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions];
+  "jsdoc/require-hyphen-before-param-description"?:
+    RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, HyphenTagOptions];
   "jsdoc/require-param"?: RuleNoConfig | [AllowWarnDeny, RequireParamConfig];
   "jsdoc/require-param-description"?: RuleNoConfig | [AllowWarnDeny, RequireParamDescriptionConfig];
   "jsdoc/require-param-name"?: RuleNoConfig;
@@ -1893,6 +1901,8 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, NoDefaultsConfig]
     | [AllowWarnDeny, AsteriskPrefixStyle]
     | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions]
+    | [AllowWarnDeny, AlwaysNever]
+    | [AllowWarnDeny, AlwaysNever, HyphenTagOptions]
     | [AllowWarnDeny, RequireParamConfig]
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
@@ -3001,6 +3011,12 @@ export interface AsteriskPrefixTags {
    * Forbid an asterisk on the lines of these tags.
    */
   never?: string[];
+}
+export interface HyphenTagOptions {
+  /**
+   * Map tag names to `"always"` or `"never"`. Use `"*"` as a fallback for other tags.
+   */
+  tags?: HyphenTags;
 }
 export interface RequireParamConfig {
   /**
