@@ -17,7 +17,11 @@ const Component = isForgetEnabled_Fixtures() ? function Component() {
 	}
 	useEffect(_temp, t0);
 	return null;
-} : function Component() {
+} : 
+// The outlined effect callback is inserted immediately after the gated
+// declaration (upstream inserts it before gating rewrites the statement),
+// not appended at the end of the program.
+function Component() {
 	useEffect(() => {
 		console.log("mounted");
 	}, []);

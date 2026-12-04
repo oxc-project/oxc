@@ -37,10 +37,12 @@ export const FIXTURE_ENTRYPOINT = {
 			input: { a: { b: 2 } },
 			max: 8
 		},
+		(
+		// preserve nullthrows
 		{
 			input: null,
 			max: 8
-		},
+		}),
 		{
 			input: {},
 			max: 8

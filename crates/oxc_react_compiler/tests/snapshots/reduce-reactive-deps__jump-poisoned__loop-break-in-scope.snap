@@ -38,10 +38,12 @@ export const FIXTURE_ENTRYPOINT = {
 			obj: { a: 2 },
 			objIsNull: false
 		},
+		(
+		// check we preserve nullthrows
 		{
 			obj: { a: undefined },
 			objIsNull: false
-		},
+		}),
 		{
 			obj: undefined,
 			objIsNull: false
