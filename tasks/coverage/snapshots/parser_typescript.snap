@@ -2,7 +2,7 @@ commit: 6327ae16
 
 parser_typescript Summary:
 AST Parsed     : 10034/10049 (99.85%)
-Positive Passed: 10022/10049 (99.73%)
+Positive Passed: 10030/10049 (99.81%)
 Negative Passed: 1727/2834 (60.94%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
@@ -2228,26 +2228,6 @@ Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/checkOr
  10 │                 return 1;
     ╰────
 
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultImportPrivateClass.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitDefaultImportPrivateClass.ts:5:1]
- 4 │ }
- 5 │ export = Route;
-   · ───────────────
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitExportAssignmentWithTypeExports.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitExportAssignmentWithTypeExports.ts:8:1]
- 7 │ }
- 8 │ export = Route;
-   · ───────────────
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declarationEmitPatternAmbientModuleImportAttributes.ts
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -2267,37 +2247,6 @@ Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/declara
     ·                    ──
  17 │ 
     ╰────
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging1.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging1.ts:5:1]
- 4 │ }
- 5 │ export = { a: 1, b: "hello" };
-   · ──────────────────────────────
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging2.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging2.ts:9:1]
- 8 │ }
- 9 │ export = mod;
-   · ─────────────
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging8.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/exportAssignmentMerging8.ts:3:1]
- 2 │ class Foo {}
- 3 │ export = Foo;
-   · ─────────────
- 4 │ export { SomeTypeAlias };
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importAttributeDuplicatePatternMergedResolution.ts
 
@@ -2359,28 +2308,6 @@ Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importA
  2 │     export interface Style {
    ╰────
   help: Try inserting a semicolon here
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/importDeclWithExportModifierAndExportAssignmentInAmbientContext.ts:7:5]
- 6 │     export import a = x.c;
- 7 │     export = x;
-   ·     ───────────
- 8 │ }
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/incompatibleExports2.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/incompatibleExports2.ts:4:5]
- 3 │     interface y { a: Date }
- 4 │     export = y;
-   ·     ───────────
- 5 │ }
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/indexSignatureMissingType.ts
 
@@ -2483,16 +2410,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/usi
  2 │ var [...[a, b]] = [0, 1];
    ╰────
   help: Wrap this code in a block or use a module
-
-Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/externalModules/verbatimModuleSyntaxRestrictionsCJS.ts
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/externalModules/verbatimModuleSyntaxRestrictionsCJS.ts:2:1]
- 1 │ export interface I {}
- 2 │ export = { x: 1 };
-   · ──────────────────
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
 
   × TS(1090): 'public' modifier cannot appear on a parameter.
@@ -9221,15 +9138,6 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  7 │ ╰─▶     })()]
  8 │     }
    ╰────
-
-  × TS(2309): An export assignment cannot be used in a module with other exported elements
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/incompatibleExports1.ts:4:5]
- 3 │     interface y { a: Date }
- 4 │     export = y;
-   ·     ───────────
- 5 │ }
-   ╰────
-  help: If you want to use `export =`, remove other `export`s and put all of them to the right hand value of `export =`. If you want to use `export`s, remove `export =` statement.
 
   × TS(2309): An export assignment cannot be used in a module with other exported elements
     ╭─[typescript/tsc/testdata/tests/cases/compiler/incompatibleExports1.ts:16:5]
