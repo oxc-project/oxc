@@ -481,23 +481,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_ts_module_declaration_attribute(&mut self) -> ImportAttribute<'a> {
         let start = self.cur_start();
-        let modifier_span = self.cur_token().span();
         if self.parse_contextual_modifier(Kind::Readonly) {
-            self.error(diagnostics::import_attribute_cannot_be_readonly(modifier_span));
+            self.error(diagnostics::import_attribute_cannot_be_readonly(self.end_span(start)));
         }
         let key = match self.cur_kind() {
-            Kind::Str => ImportAttributeKey::StringLiteral(self.parse_literal_string()),
+            Kind::Str => {
+                let literal = self.parse_known_literal_string();
+                if literal.value == "resolution-mode" {
+                    self.error(diagnostics::invalid_ts_import_attribute_key(literal.span));
+                }
+                ImportAttributeKey::StringLiteral(literal)
+            }
             kind if kind.is_identifier_name() => {
                 ImportAttributeKey::Identifier(self.parse_identifier_name())
             }
             _ => return self.unexpected(),
         };
-        if key.as_js_str() == "resolution-mode" {
-            self.error(diagnostics::invalid_ts_import_attribute_key(key.span()));
-        }
         self.expect(Kind::Colon);
         let value = match self.cur_kind() {
-            Kind::Str => self.parse_literal_string(),
+            Kind::Str => self.parse_known_literal_string(),
             Kind::NoSubstitutionTemplate | Kind::TemplateHead => {
                 let span = self.parse_template_literal(false).span;
                 self.error(diagnostics::ts_import_attribute_value_must_be_string_literal(span));
