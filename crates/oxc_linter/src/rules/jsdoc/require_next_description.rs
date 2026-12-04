@@ -51,7 +51,6 @@ declare_oxc_lint!(
 impl Rule for RequireNextDescription {
     fn run_once(&self, ctx: &LintContext) {
         let settings = &ctx.settings().jsdoc;
-        // A JSDoc block can also follow code on the same line.
         for comment in ctx.semantic().comments() {
             if !matches!(comment.content, CommentContent::Jsdoc | CommentContent::JsdocLegal) {
                 continue;
@@ -70,9 +69,9 @@ impl Rule for RequireNextDescription {
                 continue;
             }
 
-            // The upstream rule matches one block at a time and requires a separate tag token.
             if jsdoc.tags().iter().any(|tag| {
                 tag.kind.parsed() == "next"
+                    // oxc_jsdoc splits `@next{type}`, whereas comment-parser requires whitespace after `@next`.
                     && !ctx.source_range(tag.comment().span).starts_with('{')
                     && tag.parsed_type_comment_preserving_lines().trim().is_empty()
             }) {
