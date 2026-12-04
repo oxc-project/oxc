@@ -5,6 +5,11 @@ use oxc_span::Span;
 use oxc_syntax::line_terminator::{LS, LS_LAST_2_BYTES, LS_OR_PS_FIRST_BYTE, PS, PS_LAST_2_BYTES};
 use rustc_hash::FxHashMap;
 
+use crate::{
+    scope_kind::{BindingTarget, ScopeKind},
+    sourcemap_scopes::{Names, ScopeCollector},
+};
+
 /// Number of lines to check with linear search when translating byte position to line index
 const LINE_SEARCH_LINEAR_ITERATIONS: usize = 16;
 
@@ -84,6 +89,8 @@ pub struct SourcemapBuilder<'a> {
     /// Most calls to this method access positions in increasing order (e.g., when mapping source tokens linearly),
     /// so we can avoid unnecessary binary searches by advancing linearly from this cached index.
     last_line_lookup: u32,
+    /// Scope information, collected if [`crate::CodegenOptions::source_map_scopes`] is set.
+    scopes: Option<ScopeCollector<'a>>,
 }
 
 impl<'a> SourcemapBuilder<'a> {
@@ -104,13 +111,18 @@ impl<'a> SourcemapBuilder<'a> {
             generated_line: 0,
             generated_column: 0,
             last_line_lookup: 0,
+            scopes: None,
         }
     }
 
-    pub fn into_sourcemap(self) -> oxc_sourcemap::SourceMap<'a> {
-        oxc_sourcemap::SourceMap::from_parts(oxc_sourcemap::SourceMapParts {
+    pub fn into_sourcemap(mut self) -> oxc_sourcemap::SourceMap<'a> {
+        let scopes = self.scopes.take();
+        let mut names =
+            Names::new(std::mem::take(&mut self.names), std::mem::take(&mut self.names_map));
+        let scope_info = scopes.and_then(|scopes| scopes.finish(&self, &mut names));
+        let mut sourcemap = oxc_sourcemap::SourceMap::from_parts(oxc_sourcemap::SourceMapParts {
             file: None,
-            names: self.names.into_iter().map(Cow::Borrowed).collect(),
+            names: names.list,
             source_root: None,
             sources: vec![Some(Cow::Owned(self.source_name))],
             source_contents: vec![Some(Cow::Borrowed(self.original_source))],
@@ -120,7 +132,98 @@ impl<'a> SourcemapBuilder<'a> {
             debug_id: None,
             scopes: None,
             ranges: None,
-        })
+        });
+        if let Some(scope_info) = scope_info {
+            let result = sourcemap.set_scope_info(&scope_info);
+            debug_assert!(result.is_ok(), "invalid scope information: {result:?}");
+        }
+        sourcemap
+    }
+
+    /// Collect scope information.
+    #[must_use]
+    pub fn with_scopes(mut self) -> Self {
+        self.scopes = Some(ScopeCollector::default());
+        self
+    }
+
+    /// Enter a scope-creating node whose output starts at the end of `output`.
+    ///
+    /// `span` is the node's span in the original source, and `name` the span of its name.
+    pub fn enter_scope(&mut self, output: &[u8], kind: ScopeKind, span: Span, name: Option<Span>) {
+        if self.scopes.is_none() {
+            return;
+        }
+        let start = self.generated_position(output);
+        if let Some(scopes) = self.scopes.as_mut() {
+            scopes.enter(kind, span, name, start);
+        }
+    }
+
+    /// Exit the innermost scope-creating node, whose output ends at the end of `output`.
+    pub fn exit_scope(&mut self, output: &[u8]) {
+        if self.scopes.is_none() {
+            return;
+        }
+        let end = self.generated_position(output);
+        if let Some(scopes) = self.scopes.as_mut() {
+            scopes.exit(end);
+        }
+    }
+
+    /// Record a variable declared by the binding identifier at `span`, printed as `name`.
+    pub fn declare_binding(&mut self, target: BindingTarget, span: Span, name: &str) {
+        if span.is_empty() {
+            return;
+        }
+        let Some(original) = self.original_name(span, name) else { return };
+        if let Some(scopes) = self.scopes.as_mut() {
+            scopes.declare(target, original, name);
+        }
+    }
+
+    pub(crate) fn original_source(&self) -> &'a str {
+        self.original_source
+    }
+
+    /// The original source text of a non-empty `span`.
+    pub(crate) fn original_text(&self, span: Span) -> Option<&'a str> {
+        if span.is_empty() {
+            return None;
+        }
+        self.original_source.get(span.start as usize..span.end as usize)
+    }
+
+    /// The original line and UTF-16 column of byte offset `position`.
+    ///
+    /// Same as [`Self::search_original_line_and_column`], which is not called here so that it
+    /// stays inlined into the hot [`Self::add_source_mapping`].
+    pub(crate) fn original_position(&self, position: u32) -> oxc_sourcemap::Position {
+        #[expect(clippy::cast_possible_truncation)]
+        let position = position.min(self.original_source.len() as u32);
+        let tables = &self.line_offset_tables;
+        let line_index = tables
+            .lines
+            .partition_point(|line| line.byte_offset_to_start_of_line <= position)
+            .saturating_sub(1);
+        let line = &tables.lines[line_index];
+        let mut column = position - line.byte_offset_to_start_of_line;
+        if let Some(column_offsets_id) = line.column_offsets_id {
+            let column_offsets = &tables.column_offsets[column_offsets_id];
+            if column >= column_offsets.byte_offset_to_first {
+                column = tables.columns[column_offsets.start as usize
+                    + (column - column_offsets.byte_offset_to_first) as usize];
+            }
+        }
+        #[expect(clippy::cast_possible_truncation)]
+        oxc_sourcemap::Position::new(line_index as u32, column)
+    }
+
+    /// The generated line and UTF-16 column of the end of `output`.
+    #[inline(never)]
+    fn generated_position(&mut self, output: &[u8]) -> oxc_sourcemap::Position {
+        self.update_generated_line_and_column(output);
+        oxc_sourcemap::Position::new(self.generated_line, self.generated_column)
     }
 
     pub fn add_source_mapping_for_name(&mut self, output: &[u8], span: Span, name: &str) {

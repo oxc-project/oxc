@@ -46,6 +46,19 @@ pub struct CodegenOptions {
     /// Default is `None` - no sourcemap is produced.
     pub source_map_path: Option<PathBuf>,
 
+    /// Add scope information to the sourcemap: the `scopes` and `ranges` fields of the
+    /// ECMA-426 [Scopes proposal](https://github.com/tc39/ecma426/blob/main/proposals/scopes.md).
+    ///
+    /// They describe the functions and block scopes of the original source, their names and
+    /// variables, and which ranges of the generated code they correspond to, with the name each
+    /// variable is printed as. Debuggers use them to show original function names in stack traces
+    /// and original variable names, also after mangling.
+    ///
+    /// Only used if [`Self::source_map_path`] is set.
+    ///
+    /// Default is `false`.
+    pub source_map_scopes: bool,
+
     /// Indentation character.
     ///
     /// Default is [`IndentChar::Tab`].
@@ -70,6 +83,7 @@ impl Default for CodegenOptions {
             ascii_only: false,
             comments: CommentOptions::default(),
             source_map_path: None,
+            source_map_scopes: false,
             indent_char: IndentChar::default(),
             indent_width: DEFAULT_INDENT_WIDTH,
             initial_indent: 0,
@@ -86,6 +100,7 @@ impl CodegenOptions {
             ascii_only: false,
             comments: CommentOptions::disabled(),
             source_map_path: None,
+            source_map_scopes: false,
             indent_char: IndentChar::default(),
             indent_width: DEFAULT_INDENT_WIDTH,
             initial_indent: 0,
