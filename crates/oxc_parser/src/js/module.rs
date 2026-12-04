@@ -432,8 +432,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
     ) -> ArenaBox<'a, TSNamespaceExportDeclaration<'a>> {
-        debug_assert!(self.at(Kind::As));
-        self.advance(Kind::As);
         self.expect(Kind::Namespace);
         let id = self.parse_identifier_name();
         self.asi();
@@ -529,7 +527,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     self.parse_ts_export_assignment_declaration(start),
                 )
             }
-            Kind::As if self.is_ts && self.lexer.peek_token().kind() == Kind::Namespace => {
+            Kind::As if self.is_ts && self.eat_if_next(|next| next.kind() == Kind::Namespace) => {
                 // `export as namespace ...`
                 self.report_decorators_not_valid_here(&decorators);
                 ModuleDeclaration::TSNamespaceExportDeclaration(
@@ -550,26 +548,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.parse_export_named_specifiers(start, ImportOrExportKind::Value)
             }
             Kind::Type if self.is_ts => {
-                let next_kind = self.lexer.peek_token().kind();
-
-                match next_kind {
-                    // `export type { ...`
-                    Kind::LCurly => {
-                        self.report_decorators_not_valid_here(&decorators);
-                        self.bump_any(); // bump `type`
+                if self.eat_if_next(|next| matches!(next.kind(), Kind::LCurly | Kind::Star)) {
+                    self.report_decorators_not_valid_here(&decorators);
+                    if self.at(Kind::LCurly) {
+                        // `export type { ...`
                         self.parse_export_named_specifiers(start, ImportOrExportKind::Type)
-                    }
-                    // `export type * as ...`
-                    Kind::Star => {
-                        self.report_decorators_not_valid_here(&decorators);
-                        self.bump_any(); // bump `type`
+                    } else {
+                        // `export type * as ...`
                         ModuleDeclaration::ExportAllDeclaration(
                             self.parse_export_all_declaration(start, ImportOrExportKind::Type),
                         )
                     }
-                    _ => ModuleDeclaration::ExportDeclaration(
+                } else {
+                    ModuleDeclaration::ExportDeclaration(
                         self.parse_exported_declaration(start, decorators),
-                    ),
+                    )
                 }
             }
             _ => {
@@ -783,37 +776,32 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 return ExportDefaultDeclarationKind::TSInterfaceDeclaration(decl);
             }
         }
-        if matches!(kind, Kind::Abstract | Kind::Async) {
-            let modifier_start = self.cur_start();
-            let next = self.lexer.peek_token();
-            if !next.is_on_new_line() {
-                // export default abstract class C {}
-                if self.is_ts && kind == Kind::Abstract && next.kind() == Kind::Class {
-                    self.bump_any();
-                    let modifiers = Modifiers::new_single(ModifierKind::Abstract, modifier_start);
-                    return ExportDefaultDeclarationKind::ClassDeclaration(
-                        self.parse_class_declaration(decl_start, &modifiers, decorators),
-                    );
-                }
+        if kind == Kind::Async {
+            if self.eat_if_next(|next| !next.is_on_new_line() && next.kind() == Kind::Function) {
                 // export default async function f() {}
-                if kind == Kind::Async && next.kind() == Kind::Function {
-                    self.bump_any();
-                    for decorator in &decorators {
-                        self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-                    }
-                    let mut func = self.parse_function_impl(
-                        function_start,
-                        /* r#async */ true,
-                        FunctionKind::DefaultExport,
-                    );
-                    if let Some(comments) = no_side_effects_comments {
-                        func.pure = true;
-                        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
-                    }
-                    return ExportDefaultDeclarationKind::FunctionDeclaration(func);
+                for decorator in &decorators {
+                    self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
                 }
+                let mut func = self.parse_function_impl(
+                    function_start,
+                    /* r#async */ true,
+                    FunctionKind::DefaultExport,
+                );
+                if let Some(comments) = no_side_effects_comments {
+                    func.pure = true;
+                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                }
+                return ExportDefaultDeclarationKind::FunctionDeclaration(func);
             }
-            // Used as an identifier (`export default async;`); nothing consumed, so fall through.
+        } else if self.is_ts && kind == Kind::Abstract {
+            let modifier_start = self.cur_start();
+            if self.eat_if_next(|next| !next.is_on_new_line() && next.kind() == Kind::Class) {
+                // export default abstract class C {}
+                let modifiers = Modifiers::new_single(ModifierKind::Abstract, modifier_start);
+                return ExportDefaultDeclarationKind::ClassDeclaration(
+                    self.parse_class_declaration(decl_start, &modifiers, decorators),
+                );
+            }
         }
 
         // export default class C {}

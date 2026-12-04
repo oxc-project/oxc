@@ -950,9 +950,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Parse statements that start with `async`.
     fn parse_async_statement(&mut self, start: u32, stmt_ctx: StatementContext) -> Statement<'a> {
-        let token = self.lexer.peek_token();
-        if token.kind() == Kind::Function && !token.is_on_new_line() {
-            self.bump_any(); // bump `async`
+        if self.eat_if_next(|next| next.kind() == Kind::Function && !next.is_on_new_line()) {
             return self.parse_function_declaration(start, /* async */ true, stmt_ctx);
         }
         if self.is_ts && self.at_start_of_ts_declaration() {

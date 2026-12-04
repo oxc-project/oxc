@@ -297,15 +297,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // Fast path: `Ident` is already classified as a valid identifier reference.
             Kind::Ident => self.parse_plain_identifier_expression(),
             Kind::Function => self.parse_function_expression(self.cur_start(), false),
-            Kind::Async
-                if {
-                    let token = self.lexer.peek_token();
-                    token.kind() == Kind::Function && !token.is_on_new_line()
-                } =>
-            {
+            Kind::Async => {
                 let start = self.cur_start();
-                self.bump_any();
-                self.parse_function_expression(start, true)
+                if self.eat_if_next(|next| next.kind() == Kind::Function && !next.is_on_new_line())
+                {
+                    self.parse_function_expression(start, true)
+                } else {
+                    self.parse_identifier_expression()
+                }
             }
             // ArrayLiteral
             Kind::LBrack => self.parse_array_expression(),
