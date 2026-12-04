@@ -1,17 +1,35 @@
-use indexmap::IndexMap;
+use rustc_hash::FxHashMap;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::ast::CommentContent;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{JSDoc, JSDocTag};
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     context::LintContext,
     rule::{Rule, TupleRuleConfig},
     utils::{AlwaysNever, should_ignore_as_internal, should_ignore_as_private},
 };
+
+fn missing_hyphen_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("There must be a hyphen before @{tag_name} description."))
+        .with_label(span)
+}
+
+fn unexpected_hyphen_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("There must be no hyphen before @{tag_name} description."))
+        .with_label(span)
+}
+
+fn unexpected_hyphen_newline_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!(
+        "There must be no hyphen followed by newline after the @{tag_name} name."
+    ))
+    .with_label(span)
+}
 
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct RequireHyphenBeforeParamDescription(Box<RequireHyphenBeforeParamDescriptionConfig>);
@@ -32,7 +50,7 @@ struct HyphenTagOptions {
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(untagged)]
 enum HyphenTags {
-    Overrides(IndexMap<String, AlwaysNever>),
+    Overrides(FxHashMap<String, AlwaysNever>),
     Legacy(HyphenTagKeyword),
 }
 
@@ -70,7 +88,7 @@ declare_oxc_lint!(
     RequireHyphenBeforeParamDescription,
     jsdoc,
     style,
-    conditional_fix,
+    fix,
     config = RequireHyphenBeforeParamDescriptionConfig,
     version = "next",
     short_description = "Require or disallow a hyphen before JSDoc parameter descriptions.",
@@ -105,66 +123,26 @@ impl Rule for RequireHyphenBeforeParamDescription {
             {
                 continue;
             }
-            let mut issues = Vec::new();
-            for (index, tag) in jsdoc.tags().iter().enumerate() {
+            for tag in jsdoc.tags() {
                 let name = tag.kind.parsed();
-                let (order, wildcard, mode) = if name == param {
-                    (0, false, &self.0.0)
+                let mode = if name == param {
+                    &self.0.0
                 } else if let Some(tags) = overrides
                     && settings.preferred_tag_name(name) == name
-                    && let Some((order, key, mode)) = tags
-                        .get_full(name)
+                    && let Some(mode) = tags
+                        .get(name)
                         .or_else(|| {
-                            tags.iter().enumerate().find_map(|(order, (key, mode))| {
-                                (settings.preferred_tag_name(key) == name)
-                                    .then_some((order, key, mode))
+                            tags.iter().find_map(|(key, mode)| {
+                                (settings.preferred_tag_name(key) == name).then_some(mode)
                             })
                         })
-                        .or_else(|| tags.get_full("*"))
+                        .or_else(|| tags.get("*"))
                 {
-                    (order + 1, key == "*", mode)
+                    mode
                 } else {
                     continue;
                 };
-                if let Some(reason) =
-                    settings.blocked_tag_message(name, || format!("Unexpected tag `@{name}`"))
-                {
-                    if !jsdoc.tags()[..index].iter().any(|other| other.kind.parsed() == name) {
-                        ctx.diagnostic(
-                            OxcDiagnostic::warn(reason.into_owned()).with_label(tag.kind.span),
-                        );
-                    }
-                    continue;
-                }
-                if let Some(issue) = check_hyphen(tag, mode, ctx) {
-                    // The wildcard visits each tag name in the order it first appears.
-                    let group = if wildcard {
-                        jsdoc.tags()[..index]
-                            .iter()
-                            .position(|tag| tag.kind.parsed() == name)
-                            .unwrap_or(index)
-                    } else {
-                        0
-                    };
-                    issues.push(((order, group, index), issue));
-                }
-            }
-            let Some(&(first, _)) = issues.first() else { continue };
-            // ESLint applies the first report in source order. Its block replacement includes
-            // edits visited up to that report: parameters first, followed by configured tags.
-            // Overlap later edits with that pass while keeping each diagnostic individually fixable.
-            let mut issues = issues.into_iter();
-            while let Some((_, issue)) = issues.next() {
-                let remaining = issues.as_slice();
-                let deferred = remaining
-                    .iter()
-                    .position(|(order, _)| *order <= first)
-                    .unwrap_or(remaining.len());
-                let through = remaining[..deferred].last().map(|(_, issue)| issue.edit.start);
-                issue.report(ctx, through);
-                for (_, issue) in issues.by_ref().take(deferred) {
-                    issue.report(ctx, None);
-                }
+                check_hyphen(tag, mode, ctx);
             }
         }
     }
@@ -184,15 +162,35 @@ fn first_content(mut text: &str) -> &str {
 fn template_name_len(line: &str) -> usize {
     // A comma and subsequent whitespace separate names within one @template tag.
     // A bracketed name can include a default type containing spaces and square brackets.
-    let start = if line.starts_with('[') { line.rfind(']').unwrap_or(0) } else { 0 };
+    let mut brackets = 0u32;
     let mut previous = ' ';
-    for (offset, ch) in line[start..].char_indices() {
-        if ch.is_whitespace() && previous != ',' && !previous.is_whitespace() {
-            return start + offset;
+    for (offset, ch) in line.char_indices() {
+        match ch {
+            '[' => brackets += 1,
+            ']' => brackets = brackets.saturating_sub(1),
+            c if brackets == 0
+                && c.is_whitespace()
+                && previous != ','
+                && !previous.is_whitespace() =>
+            {
+                return offset;
+            }
+            _ => {}
         }
         previous = ch;
     }
     line.len()
+}
+
+fn has_inline_link(line: &str) -> bool {
+    let mut rest = line;
+    while let Some(index) = rest.find("{@link") {
+        rest = &rest[index + "{@link".len()..];
+        if rest.find('}').is_some_and(|end| end > 0) {
+            return true;
+        }
+    }
+    false
 }
 
 fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bool)> {
@@ -230,11 +228,7 @@ fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bo
                 | "version"
                 | "variation"
         )
-        || (name == "see"
-            && body
-                .lines()
-                .next()
-                .is_some_and(|line| lazy_regex::regex_is_match!(r"\{@link.+?\}", line)));
+        || (name == "see" && body.lines().next().is_some_and(has_inline_link));
 
     let body_span = Span::new(tag.span.end - u32::try_from(content.len()).unwrap(), tag.span.end);
     let trimmed_tag = JSDocTag::new(tag.kind, content, body_span);
@@ -256,13 +250,13 @@ fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bo
     } else {
         // Whitespace is part of the name inside optional parameters and property paths
         // such as `[value = default]` and `options["property name"]`.
-        let mut brackets = 0i32;
+        let mut brackets = 0u32;
         first_line
             .char_indices()
             .find_map(|(index, ch)| {
                 match ch {
                     '[' => brackets += 1,
-                    ']' => brackets -= 1,
+                    ']' => brackets = brackets.saturating_sub(1),
                     c if brackets == 0 && c.is_whitespace() => return Some(index),
                     _ => {}
                 }
@@ -273,33 +267,11 @@ fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bo
     Some((&name_and_description[name_len..], name_len > 0))
 }
 
-struct HyphenIssue {
-    diagnostic: OxcDiagnostic,
-    edit: Span,
-}
-
-impl HyphenIssue {
-    fn report(self, ctx: &LintContext, through: Option<u32>) {
-        ctx.diagnostic_with_fix(self.diagnostic, |fixer| {
-            let mut fix = if self.edit.is_empty() {
-                fixer.insert_text_before_range(self.edit, "- ")
-            } else {
-                fixer.delete_range(self.edit)
-            };
-            if let Some(end) = through {
-                // Extend the fix range without modifying the intervening text.
-                fix.push(fixer.delete_range(Span::empty(end)));
-            }
-            fix
-        });
-    }
-}
-
-fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) -> Option<HyphenIssue> {
-    let (after_name, has_name) = description(tag, ctx)?;
+fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) {
+    let Some((after_name, has_name)) = description(tag, ctx) else { return };
     let text = first_content(after_name);
     if text.is_empty() {
-        return None;
+        return;
     }
     let before = &after_name[..after_name.len() - text.len()];
     let start = tag.span.end - u32::try_from(text.len()).unwrap();
@@ -307,11 +279,12 @@ fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) -> Option
     // A hyphen at the end of the tag is allowed. The special case is a bare hyphen
     // immediately followed by a newline within the description.
     let hyphen_newline = text
-        .strip_prefix("-\n")
+        .strip_prefix('-')
+        .and_then(|rest| rest.strip_prefix('\n').or_else(|| rest.strip_prefix("\r\n")))
         .is_some_and(|rest| rest.contains('\n') || !first_content(&text[1..]).is_empty());
     if let Some(rest) = text.strip_prefix('-') {
         if *mode == AlwaysNever::Always && !hyphen_newline {
-            return None;
+            return;
         }
         let end = rest.find(['\n', '\r']).unwrap_or(rest.len());
         let spaces = end - rest[..end].trim_start().len();
@@ -320,25 +293,22 @@ fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) -> Option
         } else {
             start
         };
-        let message = if *mode == AlwaysNever::Always {
-            format!("There must be no hyphen followed by newline after the @{name} name.")
+        let diagnostic = if *mode == AlwaysNever::Always {
+            unexpected_hyphen_newline_diagnostic(name, Span::sized(start, 1))
         } else {
-            format!("There must be no hyphen before @{name} description.")
+            unexpected_hyphen_diagnostic(name, Span::sized(start, 1))
         };
         let edit = Span::new(remove_start, start + 1 + u32::try_from(spaces).unwrap());
-        let diagnostic = OxcDiagnostic::warn(message).with_label(Span::sized(start, 1));
-        Some(HyphenIssue { diagnostic, edit })
+        ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete_range(edit));
     } else if *mode == AlwaysNever::Always && !(has_name && before.contains('\n')) {
         let word_len = text.find(char::is_whitespace).unwrap_or(text.len());
         let label = Span::sized(start, u32::try_from(word_len).unwrap());
-        let diagnostic =
-            OxcDiagnostic::warn(format!("There must be a hyphen before @{name} description."))
-                .with_label(label);
-        Some(HyphenIssue { diagnostic, edit: Span::empty(start) })
-    } else {
-        None
+        ctx.diagnostic_with_fix(missing_hyphen_diagnostic(name, label), |fixer| {
+            fixer.insert_text_before_range(Span::empty(start), "- ")
+        });
     }
 }
+
 #[test]
 fn test() {
     use serde_json::json;
@@ -381,14 +351,6 @@ fn test() {
          * - `"option2"`: Description of option 2.
          */
       "#;
-    let disabled_param_tag = "
-          /**
-           * @param foo
-           */
-          function quux (foo) {
-
-          }
-      ";
 
     let pass = vec![
         ("/** @returns Returns a result. */", Some(json!(["always", {"tags": "any"}]))),
@@ -396,6 +358,8 @@ fn test() {
         ("/****\n * @param name A decorative comment.\n */", None),
         ("/** @arg name An unconfigured alias. */", None),
         ("/**\n * @param name -\n */", None),
+        ("/**\r\n * @param name -\r\n */", None),
+        ("/**\r\n * @param name\r\n * Description.\r\n */", None),
         (param_with_hyphen, Some(json!(["always"]))),
         (
             "
@@ -491,19 +455,9 @@ fn test() {
         ),
     ];
 
-    // The rule-level upstream assertions check the result of a single fix pass.
     let two_tags = "
           /**
            * @param foo Foo.
-           * @returns {SomeType} - A description.
-           */
-          function quux () {
-
-          }
-      ";
-    let param_fixed = "
-          /**
-           * @param foo - Foo.
            * @returns {SomeType} - A description.
            */
           function quux () {
@@ -667,12 +621,6 @@ fn test() {
             None,
         ),
         (
-            disabled_param_tag,
-            disabled_param_tag,
-            None,
-            Some(json!({"settings":{"jsdoc":{"tagNamePreference":{"param":false}}}})),
-        ),
-        (
             property_without_hyphen,
             property_with_hyphen,
             Some(json!(["always", {"tags": {"property": "always"}}])),
@@ -698,8 +646,7 @@ fn test() {
             Some(json!(["never", {"tags": {"property": "never"}}])),
             None,
         ),
-        (two_tags, param_fixed, Some(json!(["always", {"tags": {"returns": "never"}}])), None),
-        (param_fixed, both_fixed, Some(json!(["always", {"tags": {"returns": "never"}}])), None),
+        (two_tags, both_fixed, Some(json!(["always", {"tags": {"returns": "never"}}])), None),
         (
             "/**\n * @returns - R\n * @param a A\n * @param b B\n */",
             "/**\n * @returns R\n * @param a - A\n * @param b - B\n */",
@@ -714,7 +661,7 @@ fn test() {
         ),
         (
             "/**\n * @param a A\n * @param b B\n */\n/** @param c C */",
-            "/**\n * @param a - A\n * @param b B\n */\n/** @param c - C */",
+            "/**\n * @param a - A\n * @param b - B\n */\n/** @param c - C */",
             None,
             None,
         ),
@@ -821,6 +768,19 @@ fn test() {
             None,
             None,
         ),
+        (
+            "/**\r\n * @param foo -\r\n * Description.\r\n */",
+            "/**\r\n * @param foo\r\n * Description.\r\n */",
+            None,
+            None,
+        ),
+        (
+            "/** @template [T=string] Description with [brackets]. */",
+            "/** @template [T=string] - Description with [brackets]. */",
+            Some(json!(["always", {"tags": {"template": "always"}}])),
+            None,
+        ),
+        ("/** @param foo] Description. */", "/** @param foo] - Description. */", None, None),
     ];
     let pass = pass.into_iter().map(|(source, options)| (source, options, None)).collect();
     let fail = fix

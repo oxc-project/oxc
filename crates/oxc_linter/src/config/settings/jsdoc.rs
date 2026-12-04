@@ -97,14 +97,13 @@ impl Default for JSDocPluginSettings {
 }
 
 impl JSDocPluginSettings {
-    /// Return the configured message for a blocked tag, or the rule's default message.
-    pub fn blocked_tag_message(
-        &self,
-        tag_name: &str,
-        default: impl FnOnce() -> String,
-    ) -> Option<Cow<'_, str>> {
+    /// Only for `check-tag-names` rule
+    /// Return `Some(reason)` if blocked
+    pub fn check_blocked_tag_name(&self, tag_name: &str) -> Option<Cow<'_, str>> {
         match self.tag_name_preference.get(tag_name) {
-            Some(TagNamePreference::FalseOnly(_)) => Some(Cow::Owned(default())),
+            Some(TagNamePreference::FalseOnly(_)) => {
+                Some(Cow::Owned(format!("Unexpected tag `@{tag_name}`.")))
+            }
             Some(TagNamePreference::ObjectWithMessage { message }) => Some(Cow::Borrowed(message)),
             _ => None,
         }
@@ -289,10 +288,9 @@ mod test {
     }
 
     #[test]
-    fn blocked_tag_message() {
-        let default_message = || "Blocked tag".to_owned();
+    fn check_blocked_tag_name() {
         let settings = JSDocPluginSettings::deserialize(&serde_json::json!({})).unwrap();
-        assert_eq!(settings.blocked_tag_message("foo", default_message), None);
+        assert_eq!(settings.check_blocked_tag_name("foo"), None);
 
         let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
             "tagNamePreference": {
@@ -303,14 +301,11 @@ mod test {
         }))
         .unwrap();
         assert_eq!(
-            settings.blocked_tag_message("foo", default_message),
-            Some(Cow::Borrowed("Blocked tag"))
+            settings.check_blocked_tag_name("foo"),
+            Some(Cow::Borrowed("Unexpected tag `@foo`."))
         );
-        assert_eq!(
-            settings.blocked_tag_message("bar", default_message),
-            Some(Cow::Borrowed("do not use bar"))
-        );
-        assert_eq!(settings.blocked_tag_message("baz", default_message), None);
+        assert_eq!(settings.check_blocked_tag_name("bar"), Some(Cow::Borrowed("do not use bar")));
+        assert_eq!(settings.check_blocked_tag_name("baz"), None);
     }
 
     #[test]
@@ -334,5 +329,25 @@ mod test {
             settings.check_preferred_tag_name("qux"),
             Some("Replace tag `@qux` with `@quux`.".into())
         );
+    }
+
+    #[test]
+    fn preferred_tag_name() {
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({})).unwrap();
+        assert_eq!(settings.preferred_tag_name("return"), "returns");
+        assert_eq!(settings.preferred_tag_name("returns"), "returns");
+        assert_eq!(settings.preferred_tag_name("prop"), "property");
+
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
+            "tagNamePreference": {
+                "property": "prop",
+                "returns": { "message": "use return", "replacement": "return" }
+            }
+        }))
+        .unwrap();
+        assert_eq!(settings.preferred_tag_name("property"), "prop");
+        assert_eq!(settings.preferred_tag_name("prop"), "prop");
+        assert_eq!(settings.preferred_tag_name("returns"), "return");
+        assert_eq!(settings.preferred_tag_name("return"), "return");
     }
 }

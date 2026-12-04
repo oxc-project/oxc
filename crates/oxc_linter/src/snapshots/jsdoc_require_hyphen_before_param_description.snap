@@ -130,14 +130,6 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Insert `- `
 
-  ⚠ jsdoc(require-hyphen-before-param-description): Unexpected tag `@param`
-   ╭─[require_hyphen_before_param_description.tsx:3:14]
- 2 │           /**
- 3 │            * @param foo
-   ·              ──────
- 4 │            */
-   ╰────
-
   ⚠ jsdoc(require-hyphen-before-param-description): There must be a hyphen before @property description.
    ╭─[require_hyphen_before_param_description.tsx:4:28]
  3 │            * @typedef {SomeType} ATypeDefName
@@ -177,15 +169,6 @@ source: crates/oxc_linter/src/tester.rs
   ⚠ jsdoc(require-hyphen-before-param-description): There must be no hyphen before @returns description.
    ╭─[require_hyphen_before_param_description.tsx:4:34]
  3 │            * @param foo Foo.
- 4 │            * @returns {SomeType} - A description.
-   ·                                  ─
- 5 │            */
-   ╰────
-  help: Delete this code.
-
-  ⚠ jsdoc(require-hyphen-before-param-description): There must be no hyphen before @returns description.
-   ╭─[require_hyphen_before_param_description.tsx:4:34]
- 3 │            * @param foo - Foo.
  4 │            * @returns {SomeType} - A description.
    ·                                  ─
  5 │            */
@@ -307,3 +290,26 @@ source: crates/oxc_linter/src/tester.rs
  4 │          * The possible values for `foo` are as follows.
    ╰────
   help: Delete this code.
+
+  ⚠ jsdoc(require-hyphen-before-param-description): There must be no hyphen followed by newline after the @param name.
+   ╭─[require_hyphen_before_param_description.tsx:2:15]
+ 1 │ /**
+ 2 │  * @param foo -
+   ·               ─
+ 3 │  * Description.
+   ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(require-hyphen-before-param-description): There must be a hyphen before @template description.
+   ╭─[require_hyphen_before_param_description.tsx:1:26]
+ 1 │ /** @template [T=string] Description with [brackets]. */
+   ·                          ───────────
+   ╰────
+  help: Insert `- `
+
+  ⚠ jsdoc(require-hyphen-before-param-description): There must be a hyphen before @param description.
+   ╭─[require_hyphen_before_param_description.tsx:1:17]
+ 1 │ /** @param foo] Description. */
+   ·                 ────────────
+   ╰────
+  help: Insert `- `
