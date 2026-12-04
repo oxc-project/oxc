@@ -472,16 +472,18 @@ fn get_formatter_options_list() -> [JsFormatOptions; 3] {
 fn run_formatter(code: &str, source_type: SourceType) -> TestResult {
     for options in get_formatter_options_list() {
         let allocator = Allocator::default();
-        let text1 = match oxc_formatter::format(&allocator, code, source_type, options.clone()) {
-            Ok(formatted) => formatted.print().unwrap().into_code(),
+        let source1 = Source::from_str(code, source_type, &allocator);
+        let text1 = match oxc_formatter::format(source1, options.clone()) {
+            Ok((formatted, _)) => formatted.print().unwrap().into_code(),
             Err(_) => return TestResult::Passed, // Skip if parse error
         };
 
         // Re-format the output: a parse error on the second pass is a real formatter bug.
         let allocator2 = Allocator::default();
-        let text2 = match oxc_formatter::format(&allocator2, &text1, source_type, options) {
-            Ok(formatted) => formatted.print().unwrap().into_code(),
-            Err(err) => return TestResult::ParseError(err.to_string(), false),
+        let source2 = Source::from_str(&text1, source_type, &allocator2);
+        let text2 = match oxc_formatter::format(source2, options) {
+            Ok((formatted, _)) => formatted.print().unwrap().into_code(),
+            Err((err, _)) => return TestResult::ParseError(err.to_string(), false),
         };
 
         if text1 != text2 {
