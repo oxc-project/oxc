@@ -1211,7 +1211,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
 
             if question_dot {
-                if self.is_ts {
+                if self.is_ts && matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
                     if let Some(args) = self.parse_type_arguments_in_expression() {
                         type_arguments = Some(args);
                     } else {
