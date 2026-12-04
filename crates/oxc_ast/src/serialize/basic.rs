@@ -12,9 +12,10 @@ impl<T> ESTree for Null<T> {
     }
 }
 
-/// Serialized as `null`. Field only present in TS-ESTree AST.
+/// Serialized as `null` in JSON, but `undefined` in raw transfer (matching TS-ESTree's
+/// convention for missing TS-extension fields). Field only present in TS-ESTree AST.
 #[ast_meta]
-#[estree(ts_type = "null", raw_deser = "null", raw_deser_inline)]
+#[estree(ts_type = "null", raw_deser = "LINTER ? undefined : null", raw_deser_inline)]
 #[ts]
 pub struct TsNull<T>(pub T);
 
@@ -24,18 +25,37 @@ impl<T> ESTree for TsNull<T> {
     }
 }
 
-/// Serialized as `null`, but typed as `TSTypeAnnotation | null`. Field only present in TS-ESTree AST.
+/// Serialized as `null` in JSON, but `undefined` in raw transfer (matching TS-ESTree's
+/// convention for missing TS-extension fields). Typed as `TSTypeAnnotation | null`.
+/// Field only present in TS-ESTree AST.
 ///
 /// Used for binding-pattern nodes (e.g. `BindingIdentifier`, `ObjectPattern`) whose `typeAnnotation`
-/// is `null` when the node is serialized standalone, but is populated with a real `TSTypeAnnotation`
+/// is missing when the node is serialized standalone, but is populated with a real `TSTypeAnnotation`
 /// by the parent converter (`BindingPatternKindAndTsFields`) when the binding is annotated, as in
 /// `const x: string = ""`.
 #[ast_meta]
-#[estree(ts_type = "TSTypeAnnotation | null", raw_deser = "null", raw_deser_inline)]
+#[estree(
+    ts_type = "TSTypeAnnotation | null",
+    raw_deser = "LINTER ? undefined : null",
+    raw_deser_inline
+)]
 #[ts]
 pub struct TsTypeAnnotationOrNull<T>(pub T);
 
 impl<T> ESTree for TsTypeAnnotationOrNull<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        Null(()).serialize(serializer);
+    }
+}
+
+/// Serialized as `null` in JSON, but `undefined` in raw transfer (matching TS-ESTree's
+/// convention for missing TS-extension fields). Field only present in TS-ESTree AST.
+#[ast_meta]
+#[estree(ts_type = "null", raw_deser = "LINTER ? undefined : null", raw_deser_inline)]
+#[ts]
+pub struct TsUndefined<T>(pub T);
+
+impl<T> ESTree for TsUndefined<T> {
     fn serialize<S: Serializer>(&self, serializer: S) {
         Null(()).serialize(serializer);
     }

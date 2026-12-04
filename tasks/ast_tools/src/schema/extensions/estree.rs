@@ -89,6 +89,10 @@ pub struct ESTreeStructField {
     pub is_js: bool,
     /// `true` if field is only included in TS-ESTree AST (not JS ESTree AST).
     pub is_ts: bool,
+    /// `true` if field is `Option` and, when raw transfer deserializes it as `None`,
+    /// it should be `undefined` instead of `null`, matching TS-ESTree's convention for
+    /// TS-extension fields (e.g. `typeArguments`, `typeParameters`, `returnType`).
+    pub undefined_when_none: bool,
 }
 
 /// Configuration for ESTree generator on an enum variant.

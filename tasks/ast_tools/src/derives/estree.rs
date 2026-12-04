@@ -150,6 +150,9 @@ fn parse_estree_attr(location: AttrLocation, part: AttrPart) -> Result<()> {
             AttrPart::Tag("no_flatten") => struct_def.fields[field_index].estree.no_flatten = true,
             AttrPart::Tag("json_safe") => struct_def.fields[field_index].estree.json_safe = true,
             AttrPart::Tag("from_span") => struct_def.fields[field_index].estree.from_span = true,
+            AttrPart::Tag("undefined_when_none") => {
+                struct_def.fields[field_index].estree.undefined_when_none = true;
+            }
             AttrPart::String("rename", value) => {
                 struct_def.fields[field_index].estree.rename = Some(value);
             }

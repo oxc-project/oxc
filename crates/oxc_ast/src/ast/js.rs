@@ -489,6 +489,7 @@ pub struct TaggedTemplateExpression<'a> {
     pub span: Span,
     pub tag: Expression<'a>,
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub quasi: TemplateLiteral<'a>,
 }
@@ -617,6 +618,7 @@ pub struct CallExpression<'a> {
     pub span: Span,
     pub callee: Expression<'a>,
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     pub optional: bool, // for optional chaining
@@ -647,6 +649,7 @@ pub struct NewExpression<'a> {
     pub span: Span,
     pub callee: Expression<'a>,
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_arguments: Option<Box<'a, TSTypeParameterInstantiation<'a>>>,
     pub arguments: Vec<'a, Argument<'a>>,
     #[builder(default)]
@@ -1870,6 +1873,7 @@ pub struct Function<'a> {
     #[ts]
     pub declare: bool,
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// Declaring `this` in a Function <https://www.typescriptlang.org/docs/handbook/2/functions.html#declaring-this-in-a-function>
     ///
@@ -1897,6 +1901,7 @@ pub struct Function<'a> {
     pub params: Box<'a, FormalParameters<'a>>,
     /// The TypeScript return type annotation.
     #[ts]
+    #[estree(undefined_when_none)]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// The function body.
     ///
@@ -1910,6 +1915,7 @@ pub struct Function<'a> {
     ///     return a;
     /// }
     /// ```
+    #[estree(undefined_when_none)]
     pub body: Option<Box<'a, FunctionBody<'a>>>,
     pub scope_id: Cell<Option<ScopeId>>,
     /// `true` if the function is marked with a `/*#__NO_SIDE_EFFECTS__*/` comment
@@ -2099,9 +2105,11 @@ pub struct ArrowFunctionExpression<'a> {
     pub span: Span,
     pub r#async: bool,
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     pub params: Box<'a, FormalParameters<'a>>,
     #[ts]
+    #[estree(undefined_when_none)]
     pub return_type: Option<Box<'a, TSTypeAnnotation<'a>>>,
     // ESTree: https://github.com/estree/estree/blob/master/es2015.md#arrowfunctionexpression
     #[estree(ts_type = "FunctionBody | Expression")]
@@ -2174,6 +2182,7 @@ pub struct Class<'a> {
     pub id: Option<BindingIdentifier<'a>>,
     #[scope(enter_before)]
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_parameters: Option<Box<'a, TSTypeParameterDeclaration<'a>>>,
     /// The class heritage.
     ///
@@ -2336,6 +2345,7 @@ pub struct MethodDefinition<'a> {
     #[ts]
     pub optional: bool,
     #[ts]
+    #[estree(undefined_when_none)]
     pub accessibility: Option<TSAccessibility>,
 }
 
@@ -2375,6 +2385,7 @@ pub struct PropertyDefinition<'a> {
     ///
     /// Will only ever be [`Some`] for TypeScript files.
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration.
     ///
@@ -2433,6 +2444,7 @@ pub struct PropertyDefinition<'a> {
     /// }
     /// ```
     #[ts]
+    #[estree(undefined_when_none)]
     pub accessibility: Option<TSAccessibility>,
 }
 
@@ -2591,6 +2603,7 @@ pub struct AccessorProperty<'a> {
     ///
     /// Will only ever be [`Some`] for TypeScript files.
     #[ts]
+    #[estree(undefined_when_none)]
     pub type_annotation: Option<Box<'a, TSTypeAnnotation<'a>>>,
     /// Initialized value in the declaration, if present.
     pub value: Option<Expression<'a>>,
@@ -2617,6 +2630,7 @@ pub struct AccessorProperty<'a> {
     /// }
     /// ```
     #[ts]
+    #[estree(undefined_when_none)]
     pub accessibility: Option<TSAccessibility>,
 }
 

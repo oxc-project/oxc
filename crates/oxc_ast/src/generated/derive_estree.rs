@@ -2934,7 +2934,7 @@ impl ESTree for TSPropertySignature<'_> {
         state.serialize_field("readonly", &self.readonly);
         state.serialize_field("key", &self.key);
         state.serialize_field("typeAnnotation", &self.type_annotation);
-        state.serialize_field("accessibility", &crate::serialize::basic::Null(self));
+        state.serialize_ts_field("accessibility", &crate::serialize::basic::TsUndefined(self));
         state.serialize_field("static", &crate::serialize::basic::False(self));
         state.serialize_span(self.span);
         state.end();
@@ -2962,7 +2962,7 @@ impl ESTree for TSIndexSignature<'_> {
         state.serialize_field("typeAnnotation", &self.type_annotation);
         state.serialize_field("readonly", &self.readonly);
         state.serialize_field("static", &self.r#static);
-        state.serialize_field("accessibility", &crate::serialize::basic::Null(self));
+        state.serialize_ts_field("accessibility", &crate::serialize::basic::TsUndefined(self));
         state.serialize_span(self.span);
         state.end();
     }
@@ -3004,7 +3004,7 @@ impl ESTree for TSMethodSignature<'_> {
         state.serialize_field("typeParameters", &self.type_parameters);
         state.serialize_field("params", &crate::serialize::ts::TSMethodSignatureParams(self));
         state.serialize_field("returnType", &self.return_type);
-        state.serialize_field("accessibility", &crate::serialize::basic::Null(self));
+        state.serialize_ts_field("accessibility", &crate::serialize::basic::TsUndefined(self));
         state.serialize_field("readonly", &crate::serialize::basic::False(self));
         state.serialize_field("static", &crate::serialize::basic::False(self));
         state.serialize_span(self.span);

@@ -32,9 +32,10 @@ impl ESTree for TSEnumMemberComputed<'_, '_> {
 
 /// Serializer for `directive` field of `ExpressionStatement`.
 ///
-/// This field is always `null`, and only appears in the TS-ESTree AST, not JS ESTree.
+/// This field is always `null` in JSON, but `undefined` in raw transfer (matching TS-ESTree,
+/// where `directive` is only set for directive prologues). Only appears in the TS-ESTree AST.
 #[ast_meta]
-#[estree(ts_type = "string | null", raw_deser = "null", raw_deser_inline)]
+#[estree(ts_type = "string | null", raw_deser = "LINTER ? undefined : null", raw_deser_inline)]
 #[ts]
 pub struct ExpressionStatementDirective<'a, 'b>(
     #[expect(dead_code)] pub &'b ExpressionStatement<'a>,
@@ -58,7 +59,7 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
     const node = parent = {
         type: 'TSModuleDeclaration',
         id: null,
-        ...(body !== null && { body }),
+        ...(body != null && { body }),
         kind: 'module',
         declare,
         global: false,
@@ -69,7 +70,7 @@ impl ESTree for ExpressionStatementDirective<'_, '_> {
     };
 
     node.id = DESER[StringLiteral](POS_OFFSET.id);
-    if (body !== null) {
+    if (body != null) {
         if (PARENT) body.parent = node;
     }
 
@@ -271,7 +272,7 @@ impl ESTree for TSModuleDeclarationIdParts<'_, '_> {
             name: 'global',
             ...(IS_TS && {
                 optional: false,
-                typeAnnotation: null,
+                typeAnnotation: LINTER ? undefined : null,
             }),
             start: keywordStart = DESER[i32](POS_OFFSET.global_span.start),
             end: keywordEnd = DESER[i32](POS_OFFSET.global_span.end),
@@ -302,7 +303,7 @@ impl ESTree for TSGlobalDeclarationId<'_, '_> {
     ts_type = "TSMappedTypeModifierOperator | false",
     raw_deser = "
         let optional = DESER[Option<TSMappedTypeModifierOperator>](POS_OFFSET.optional);
-        if (optional === null) optional = false;
+        if (optional == null) optional = false;
         optional
     "
 )]
@@ -505,7 +506,7 @@ impl ESTree for TSIndexSignatureParameters<'_, '_> {
     raw_deser = "
         const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
         const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-        if (thisParam !== null) params.unshift(thisParam);
+        if (thisParam != null) params.unshift(thisParam);
         params
     "
 )]
@@ -527,7 +528,7 @@ impl ESTree for TSCallSignatureDeclarationParams<'_, '_> {
     raw_deser = "
         const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
         const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-        if (thisParam !== null) params.unshift(thisParam);
+        if (thisParam != null) params.unshift(thisParam);
         params
     "
 )]
@@ -549,7 +550,7 @@ impl ESTree for TSMethodSignatureParams<'_, '_> {
     raw_deser = "
         const params = DESER[Box<FormalParameters>](POS_OFFSET.params);
         const thisParam = DESER[Option<Box<TSThisParameter>>](POS_OFFSET.this_param);
-        if (thisParam !== null) params.unshift(thisParam);
+        if (thisParam != null) params.unshift(thisParam);
         params
     "
 )]

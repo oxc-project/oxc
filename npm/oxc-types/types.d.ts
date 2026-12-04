@@ -672,7 +672,7 @@ export interface Function extends Span {
   typeParameters?: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType?: TSTypeAnnotation | null;
-  body: FunctionBody | null;
+  body?: FunctionBody | null;
   expression: false;
   parent?: Node;
 }
@@ -1125,7 +1125,7 @@ export interface TSEnumBody extends Span {
 export interface TSEnumMember extends Span {
   type: "TSEnumMember";
   id: TSEnumMemberName;
-  initializer: Expression | null;
+  initializer?: Expression | null;
   computed: boolean;
   parent?: Node;
 }
@@ -1341,7 +1341,7 @@ export interface TSBigIntKeyword extends Span {
 export interface TSTypeReference extends Span {
   type: "TSTypeReference";
   typeName: TSTypeName;
-  typeArguments: TSTypeParameterInstantiation | null;
+  typeArguments?: TSTypeParameterInstantiation | null;
   parent?: Node;
 }
 
@@ -1363,8 +1363,8 @@ export interface TSTypeParameterInstantiation extends Span {
 export interface TSTypeParameter extends Span {
   type: "TSTypeParameter";
   name: BindingIdentifier;
-  constraint: TSType | null;
-  default: TSType | null;
+  constraint?: TSType | null;
+  default?: TSType | null;
   in: boolean;
   out: boolean;
   const: boolean;
@@ -1380,7 +1380,7 @@ export interface TSTypeParameterDeclaration extends Span {
 export interface TSTypeAliasDeclaration extends Span {
   type: "TSTypeAliasDeclaration";
   id: BindingIdentifier;
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   typeAnnotation: TSType;
   declare: boolean;
   parent?: Node;
@@ -1391,14 +1391,14 @@ export type TSAccessibility = "private" | "protected" | "public";
 export interface TSClassImplements extends Span {
   type: "TSClassImplements";
   expression: IdentifierReference | ThisExpression | MemberExpression;
-  typeArguments: TSTypeParameterInstantiation | null;
+  typeArguments?: TSTypeParameterInstantiation | null;
   parent?: Node;
 }
 
 export interface TSInterfaceDeclaration extends Span {
   type: "TSInterfaceDeclaration";
   id: BindingIdentifier;
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   extends: Array<TSInterfaceHeritage>;
   body: TSInterfaceBody;
   declare: boolean;
@@ -1417,8 +1417,8 @@ export interface TSPropertySignature extends Span {
   optional: boolean;
   readonly: boolean;
   key: PropertyKey;
-  typeAnnotation: TSTypeAnnotation | null;
-  accessibility: null;
+  typeAnnotation?: TSTypeAnnotation | null;
+  accessibility?: null;
   static: false;
   parent?: Node;
 }
@@ -1436,15 +1436,15 @@ export interface TSIndexSignature extends Span {
   typeAnnotation: TSTypeAnnotation;
   readonly: boolean;
   static: boolean;
-  accessibility: null;
+  accessibility?: null;
   parent?: Node;
 }
 
 export interface TSCallSignatureDeclaration extends Span {
   type: "TSCallSignatureDeclaration";
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
-  returnType: TSTypeAnnotation | null;
+  returnType?: TSTypeAnnotation | null;
   parent?: Node;
 }
 
@@ -1456,10 +1456,10 @@ export interface TSMethodSignature extends Span {
   computed: boolean;
   optional: boolean;
   kind: TSMethodSignatureKind;
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
-  returnType: TSTypeAnnotation | null;
-  accessibility: null;
+  returnType?: TSTypeAnnotation | null;
+  accessibility?: null;
   readonly: false;
   static: false;
   parent?: Node;
@@ -1467,9 +1467,9 @@ export interface TSMethodSignature extends Span {
 
 export interface TSConstructSignatureDeclaration extends Span {
   type: "TSConstructSignatureDeclaration";
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
-  returnType: TSTypeAnnotation | null;
+  returnType?: TSTypeAnnotation | null;
   parent?: Node;
 }
 
@@ -1485,7 +1485,7 @@ export interface TSIndexSignatureName extends Span {
 export interface TSInterfaceHeritage extends Span {
   type: "TSInterfaceHeritage";
   expression: Expression;
-  typeArguments: TSTypeParameterInstantiation | null;
+  typeArguments?: TSTypeParameterInstantiation | null;
   parent?: Node;
 }
 
@@ -1542,7 +1542,7 @@ export interface TSInferType extends Span {
 export interface TSTypeQuery extends Span {
   type: "TSTypeQuery";
   exprName: TSTypeQueryExprName;
-  typeArguments: TSTypeParameterInstantiation | null;
+  typeArguments?: TSTypeParameterInstantiation | null;
   parent?: Node;
 }
 
@@ -1568,7 +1568,7 @@ export interface TSImportTypeQualifiedName extends Span {
 
 export interface TSFunctionType extends Span {
   type: "TSFunctionType";
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType: TSTypeAnnotation;
   parent?: Node;
@@ -1577,7 +1577,7 @@ export interface TSFunctionType extends Span {
 export interface TSConstructorType extends Span {
   type: "TSConstructorType";
   abstract: boolean;
-  typeParameters: TSTypeParameterDeclaration | null;
+  typeParameters?: TSTypeParameterDeclaration | null;
   params: ParamPattern[];
   returnType: TSTypeAnnotation;
   parent?: Node;
