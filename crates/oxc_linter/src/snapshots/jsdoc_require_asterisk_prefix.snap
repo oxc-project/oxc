@@ -9,7 +9,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -18,7 +18,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:5:1]
@@ -27,7 +27,7 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  6 │          */
    ╰────
-  help: Insert `         *`
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:5:9]
@@ -36,7 +36,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  6 │          */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -45,7 +45,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          *
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -54,7 +54,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -63,7 +63,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -72,7 +72,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -81,7 +81,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:3:9]
@@ -90,7 +90,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  4 │          */function quux (foo) {
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
    ╭─[require_asterisk_prefix.tsx:4:9]
@@ -99,7 +99,7 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  5 │          */
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
    ╭─[require_asterisk_prefix.tsx:3:9]
@@ -108,7 +108,43 @@ source: crates/oxc_linter/src/tester.rs
    ·         ▲
  4 │          */function quux (foo) {
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:5:9]
+ 4 │          * @example
+ 5 │            if (a) {
+   ·         ▲
+ 6 │              add(1, 2);
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │          * Options:
+ 4 │            - first
+   ·         ▲
+ 5 │              - nested
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:4:9]
+ 3 │          * @param {{
+ 4 │              a: string
+   ·         ▲
+ 5 │            }} foo The foo.
+   ╰────
+  help: Add asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
+   ╭─[require_asterisk_prefix.tsx:3:9]
+ 2 │         /**
+ 3 │          * Adds.
+   ·         ▲
+ 4 │          * @example
+   ╰────
+  help: Remove asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:2:1]
@@ -117,7 +153,7 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  3 │  */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:2:14]
@@ -126,7 +162,7 @@ source: crates/oxc_linter/src/tester.rs
    ·              ▲
  3 │  */
    ╰────
-  help: Insert `* `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:2:1]
@@ -134,7 +170,7 @@ source: crates/oxc_linter/src/tester.rs
  2 │ @param */
    · ▲
    ╰────
-  help: Insert ` * `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:2:1]
@@ -143,7 +179,7 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  3 │ second
    ╰────
-  help: Insert ` * `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:3:1]
@@ -152,7 +188,7 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  4 │  */
    ╰────
-  help: Insert ` * `
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:3:1]
@@ -161,16 +197,16 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  4 │  * }} foo
    ╰────
-  help: Insert `*`
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
-   ╭─[require_asterisk_prefix.tsx:3:1]
- 2 │  @param {{
- 3 │  *    x: number,
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │  * @param {{
    · ▲
- 4 │  }} foo
+ 3 │  *    x: number,
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
    ╭─[require_asterisk_prefix.tsx:4:1]
@@ -179,7 +215,7 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  5 │  * }} foo
    ╰────
-  help: Insert ` *`
+  help: Add asterisk prefix
 
   ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have no prefix.
    ╭─[require_asterisk_prefix.tsx:2:1]
@@ -188,4 +224,13 @@ source: crates/oxc_linter/src/tester.rs
    · ▲
  3 │  }} options
    ╰────
-  help: Delete this code.
+  help: Remove asterisk prefix
+
+  ⚠ jsdoc(require-asterisk-prefix): Expected JSDoc line to have the prefix.
+   ╭─[require_asterisk_prefix.tsx:2:1]
+ 1 │ /**
+ 2 │  Desc
+   · ▲
+ 3 │  * @param {number} a
+   ╰────
+  help: Update JSDoc asterisk prefixes

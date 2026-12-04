@@ -1,17 +1,26 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::ast::CommentContent;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{JSDoc, JSDocTag};
+use oxc_semantic::JSDoc;
 use oxc_span::Span;
 use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     context::LintContext,
     rule::{Rule, TupleRuleConfig},
     utils::{should_ignore_as_internal, should_ignore_as_private},
 };
+
+fn expected_prefix_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("Expected JSDoc line to have the prefix.").with_label(span)
+}
+
+fn unexpected_prefix_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("Expected JSDoc line to have no prefix.").with_label(span)
+}
 
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct RequireAsteriskPrefix(Box<RequireAsteriskPrefixConfig>);
@@ -91,6 +100,7 @@ impl Rule for RequireAsteriskPrefix {
     }
 
     fn run_once(&self, ctx: &LintContext) {
+        let settings = &ctx.settings().jsdoc;
         for comment in ctx.semantic().comments() {
             if !matches!(comment.content, CommentContent::Jsdoc | CommentContent::JsdocLegal) {
                 continue;
@@ -100,34 +110,39 @@ impl Rule for RequireAsteriskPrefix {
             if !body.contains('\n') || !body.starts_with(js_whitespace) {
                 continue;
             }
-            let jsdoc = JSDoc::new(body, span);
-            let settings = &ctx.settings().jsdoc;
-            if !should_ignore_as_internal(&jsdoc, settings)
-                && !should_ignore_as_private(&jsdoc, settings)
-            {
-                self.check_block(&jsdoc, ctx);
+            if settings.ignore_internal || settings.ignore_private {
+                let jsdoc = JSDoc::new(body, span);
+                if should_ignore_as_internal(&jsdoc, settings)
+                    || should_ignore_as_private(&jsdoc, settings)
+                {
+                    continue;
+                }
             }
+            self.check_block(body, span, ctx);
         }
     }
 }
 
-fn js_whitespace(ch: char) -> bool {
-    is_white_space(ch) || is_line_terminator(ch)
+enum LineEdit<'a> {
+    Remove(Span),
+    Add { span: Span, has_content: bool, extra_indent: &'a str },
 }
 
 impl RequireAsteriskPrefix {
-    fn check_block(&self, jsdoc: &JSDoc, ctx: &LintContext) {
-        let body = ctx.source_range(jsdoc.span);
-        let mut line_start = jsdoc.span.start;
+    fn check_block<'a>(&self, body: &'a str, span: Span, ctx: &LintContext<'a>) {
+        let mut line_start = span.start;
         let mut tag_name = "*description";
-        let mut tag_start = None;
         let mut fenced = false;
         let mut lines = body.split('\n').peekable();
+
+        let mut opener_indent: Option<(usize, u8)> = None;
+        let mut first_problem: Option<(Span, bool)> = None;
+        let mut edits: Vec<LineEdit<'a>> = Vec::new();
 
         while let Some(line) = lines.next() {
             let start = line_start;
             line_start += u32::try_from(line.len()).unwrap() + 1;
-            let opening = start == jsdoc.span.start;
+            let opening = start == span.start;
             let line = line.trim_end_matches('\r');
             let trimmed = line.trim_start_matches(js_whitespace);
             let content = if opening {
@@ -142,7 +157,6 @@ impl RequireAsteriskPrefix {
                 .filter(|name| !name.is_empty() && !name.contains('/'));
             if let Some(name) = tag {
                 tag_name = name;
-                tag_start = Some(start + u32::try_from(line.len() - content.len()).unwrap());
             }
             if content.matches("```").count() % 2 == 1 {
                 fenced = !fenced;
@@ -156,63 +170,104 @@ impl RequireAsteriskPrefix {
                 continue;
             }
 
-            let prefix = &ctx.source_text()[..(jsdoc.span.start - 3) as usize];
-            let before_opener = prefix.rsplit(is_line_terminator).next().unwrap_or_default();
-            let column = before_opener.encode_utf16().count();
-            let label = Span::empty(start + byte_offset_at_column(line, column));
+            let (column, indent_byte) = *opener_indent.get_or_insert_with(|| {
+                let prefix = &ctx.source_text()[..(span.start - 3) as usize];
+                let before_opener = prefix.rsplit(is_line_terminator).next().unwrap_or_default();
+                let indent_byte = if before_opener.starts_with('\t') { b'\t' } else { b' ' };
+                (before_opener.encode_utf16().count(), indent_byte)
+            });
+
+            if first_problem.is_none() {
+                let label = Span::empty(start + byte_offset_at_column(line, column));
+                first_problem = Some((label, has_prefix));
+            }
+
             let indentation = line.len() - trimmed.len();
-            let edit = start + u32::try_from(indentation).unwrap();
-            let line_end = start + u32::try_from(line.len()).unwrap();
-            let continuation = tag_start
-                .filter(|&pos| pos < start)
-                .and_then(|pos| jsdoc.tags().iter().find(|tag| tag.kind.span.start == pos));
-            let type_range =
-                continuation.and_then(|tag| continued_type(tag, Span::new(start, line_end), ctx));
             if has_prefix {
-                let diagnostic =
-                    OxcDiagnostic::warn("Expected JSDoc line to have no prefix.").with_label(label);
-                let mut width = trimmed.len() - content.len();
-                // Preserve relative indentation inside a multiline type.
-                if let Some((ty, _)) = type_range
-                    && ty.end > start
-                {
-                    let first_line = ctx.source_text()[..ty.start as usize]
-                        .rsplit('\n')
-                        .next()
-                        .unwrap_or_default()
-                        .trim_start_matches(js_whitespace);
-                    let rest =
-                        first_line.strip_prefix("/**").or_else(|| first_line.strip_prefix('*'));
-                    let spacing = rest
-                        .map_or(0, |text| text.chars().take_while(|&ch| js_whitespace(ch)).count());
-                    width = 1 + byte_offset_at_column(&trimmed[1..width], spacing) as usize;
-                }
-                let span = Span::sized(edit, u32::try_from(width).unwrap());
-                ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete_range(span));
-            } else {
-                let diagnostic = OxcDiagnostic::warn("Expected JSDoc line to have the prefix.")
-                    .with_label(label);
-                let add_space = match type_range {
-                    Some((_, end)) => {
-                        end < line_end
-                            && !ctx.source_range(Span::new(end, line_end)).trim().is_empty()
-                    }
-                    None => !content.is_empty(),
+                let edit_start = start + u32::try_from(indentation).unwrap();
+                let delete_len = match trimmed[1..].chars().next() {
+                    Some(ch) if js_whitespace(ch) => 1 + ch.len_utf8(),
+                    _ => 1,
                 };
-                let prefix = if add_space || content.starts_with('/') { "* " } else { "*" };
-                ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                    let replacement = if indentation == 0 {
-                        let indent = if before_opener.starts_with('\t') { "\t" } else { " " };
-                        format!("{} {prefix}", indent.repeat(column))
-                    } else {
-                        prefix.to_owned()
-                    };
-                    fixer.insert_text_before_range(Span::empty(edit), replacement)
+                edits.push(LineEdit::Remove(Span::sized(
+                    edit_start,
+                    u32::try_from(delete_len).unwrap(),
+                )));
+            } else {
+                let line_indent = &line[..indentation];
+                let extra_indent = line_indent
+                    .as_bytes()
+                    .get(..column)
+                    .filter(|prefix| prefix.iter().all(|&byte| byte == indent_byte))
+                    .and_then(|_| {
+                        let rest = &line_indent[column..];
+                        let offset = byte_offset_at_column(rest, 3) as usize;
+                        (offset < rest.len()).then_some(&rest[offset..])
+                    })
+                    .unwrap_or_default();
+                edits.push(LineEdit::Add {
+                    span: Span::sized(start, u32::try_from(indentation).unwrap()),
+                    has_content: !content.is_empty(),
+                    extra_indent,
                 });
             }
-            // The upstream rule reports the first offending line of each block.
-            break;
         }
+
+        let Some((label, first_has_prefix)) = first_problem else {
+            return;
+        };
+        let (column, indent_byte) = opener_indent.unwrap();
+        let diagnostic = if first_has_prefix {
+            unexpected_prefix_diagnostic(label)
+        } else {
+            expected_prefix_diagnostic(label)
+        };
+
+        ctx.diagnostic_with_fix(diagnostic, |fixer| {
+            let fixer = fixer.for_multifix();
+            let mut composite = fixer.new_fix_with_capacity(edits.len());
+            let mut indent_prefix: Option<String> = None;
+            let mut has_add = false;
+            let mut has_remove = false;
+
+            for edit in edits {
+                match edit {
+                    LineEdit::Remove(delete_span) => {
+                        has_remove = true;
+                        composite.push(fixer.delete_range(delete_span));
+                    }
+                    LineEdit::Add { span: replace_span, has_content, extra_indent } => {
+                        has_add = true;
+                        let base = indent_prefix.get_or_insert_with(|| {
+                            let mut buf = String::with_capacity(column + 2);
+                            for _ in 0..column {
+                                buf.push(char::from(indent_byte));
+                            }
+                            buf.push_str(" *");
+                            buf
+                        });
+                        let replacement = if has_content {
+                            let mut buf =
+                                String::with_capacity(base.len() + 1 + extra_indent.len());
+                            buf.push_str(base);
+                            buf.push(' ');
+                            buf.push_str(extra_indent);
+                            buf
+                        } else {
+                            base.clone()
+                        };
+                        composite.push(fixer.replace(replace_span, replacement));
+                    }
+                }
+            }
+
+            let message = match (has_add, has_remove) {
+                (true, false) => "Add asterisk prefix",
+                (false, true) => "Remove asterisk prefix",
+                _ => "Update JSDoc asterisk prefixes",
+            };
+            composite.with_message(message)
+        });
     }
 }
 
@@ -232,6 +287,10 @@ impl RequireAsteriskPrefixConfig {
     }
 }
 
+fn js_whitespace(ch: char) -> bool {
+    is_white_space(ch) || is_line_terminator(ch)
+}
+
 /// Upstream anchors the diagnostic at the opening delimiter's column on the offending line.
 fn byte_offset_at_column(line: &str, column: usize) -> u32 {
     let mut at = 0;
@@ -242,55 +301,6 @@ fn byte_offset_at_column(line: &str, column: usize) -> u32 {
         }
     }
     u32::try_from(line.len()).unwrap()
-}
-
-/// A continued type or parameter name is not part of the description; the fixer
-/// adds a separator only when the line actually contains description text.
-fn continued_type(tag: &JSDocTag, line: Span, ctx: &LintContext) -> Option<(Span, u32)> {
-    if matches!(
-        tag.kind.parsed(),
-        "default"
-            | "defaultvalue"
-            | "description"
-            | "example"
-            | "file"
-            | "fileoverview"
-            | "license"
-            | "overview"
-            | "see"
-            | "summary"
-    ) {
-        return None;
-    }
-    let raw = ctx.source_range(tag.comment().span);
-    let horizontal_space = |ch| js_whitespace(ch) && ch != '\n';
-    let mut body = raw.trim_start_matches(horizontal_space);
-    while let Some(next) = body.strip_prefix('\n') {
-        body = next.trim_start_matches(horizontal_space);
-        body = body.strip_prefix('*').unwrap_or(body).trim_start_matches(horizontal_space);
-    }
-    let span = Span::new(tag.span.end - u32::try_from(body.len()).unwrap(), tag.span.end);
-    let tag = JSDocTag::new(tag.kind, body, span);
-    let (ty, name, _) = tag.type_name_comment();
-    let ty = ty?;
-    let end = if matches!(
-        tag.kind.parsed(),
-        "access"
-            | "author"
-            | "exception"
-            | "kind"
-            | "return"
-            | "returns"
-            | "since"
-            | "throws"
-            | "version"
-            | "variation"
-    ) {
-        ty.span.end
-    } else {
-        name.map_or(ty.span.end, |name| name.span.end)
-    };
-    (ty.span.start < line.end && end > line.start).then_some((ty.span, end))
 }
 
 #[test]
@@ -442,16 +452,7 @@ fn test() {
         ),
         (
             description_with_prefix,
-            "
-
-        /**
-         Desc
-         *
-         */
-        function quux (foo) {
-          // with spaces
-        }
-      ",
+            "\n\n        /**\n         Desc\n         \n         */\n        function quux (foo) {\n          // with spaces\n        }\n      ",
             Some(json!(["never"])),
         ),
         (
@@ -478,7 +479,7 @@ fn test() {
             inline_closing_no_prefix,
             "
         /**
-          * @param {Number} foo
+         * @param {Number} foo
          */function quux (foo) {
           // with spaces
         }
@@ -497,14 +498,100 @@ fn test() {
             inline_closing_no_prefix,
             Some(json!(["never"])),
         ),
-        ("/**\r\n\ttext\r\n */", "/**\r\n\t* text\r\n */", None),
+        (
+            "
+        /**
+         * Adds.
+         * @example
+           if (a) {
+             add(1, 2);
+           }
+         */
+        function add (a, b) {}
+      ",
+            "
+        /**
+         * Adds.
+         * @example
+         * if (a) {
+         *   add(1, 2);
+         * }
+         */
+        function add (a, b) {}
+      ",
+            None,
+        ),
+        (
+            "
+        /**
+         * Options:
+           - first
+             - nested
+         * @returns {void}
+         */
+        function quux () {}
+      ",
+            "
+        /**
+         * Options:
+         * - first
+         *   - nested
+         * @returns {void}
+         */
+        function quux () {}
+      ",
+            None,
+        ),
+        (
+            "
+        /**
+         * @param {{
+             a: string
+           }} foo The foo.
+         */
+        function quux (foo) {}
+      ",
+            "
+        /**
+         * @param {{
+         *   a: string
+         * }} foo The foo.
+         */
+        function quux (foo) {}
+      ",
+            None,
+        ),
+        (
+            "
+        /**
+         * Adds.
+         * @example
+         * if (a) {
+         *   add(1, 2);
+         * }
+         */
+        function add (a, b) {}
+      ",
+            "
+        /**
+         Adds.
+         @example
+         if (a) {
+           add(1, 2);
+         }
+         */
+        function add (a, b) {}
+      ",
+            Some(json!(["never"])),
+        ),
+        ("/**\r\n\ttext\r\n */", "/**\r\n * text\r\n */", None),
         (
             "const x = 1; /**\n @param name Description.\n */",
-            "const x = 1; /**\n * @param name Description.\n */",
+            "const x = 1; /**\n              * @param name Description.\n */",
             None,
         ),
         ("/**\n@param */", "/**\n * @param */", None),
-        ("/**\nfirst\nsecond\n */", "/**\n * first\nsecond\n */", None),
+        ("/**\nfirst\nsecond\n */", "/**\n * first\n * second\n */", None),
         (
             "/**\n * @param {{\n}} name Description\n */",
             "/**\n * @param {{\n * }} name Description\n */",
@@ -512,23 +599,28 @@ fn test() {
         ),
         (
             "/**\n * @param {{\n     x: string,\n * }} foo\n */",
-            "/**\n * @param {{\n     *x: string,\n * }} foo\n */",
+            "/**\n * @param {{\n *   x: string,\n * }} foo\n */",
             None,
         ),
         (
-            "/**\n @param {{\n *    x: number,\n }} foo\n */",
-            "/**\n @param {{\n     x: number,\n }} foo\n */",
+            "/**\n * @param {{\n *    x: number,\n * }} foo\n */",
+            "/**\n @param {{\n    x: number,\n }} foo\n */",
             Some(json!(["never"])),
         ),
         (
             "/**\n * @param\n * {{\nbar: Baz\n * }} foo\n */",
-            "/**\n * @param\n * {{\n *bar: Baz\n * }} foo\n */",
+            "/**\n * @param\n * {{\n * bar: Baz\n * }} foo\n */",
             None,
         ),
         (
             "/** @param {{\n *\u{3000}x: number,\n }} options\n */",
             "/** @param {{\n x: number,\n }} options\n */",
             Some(json!(["never"])),
+        ),
+        (
+            "/**\n Desc\n * @param {number} a\n */",
+            "/**\n * Desc\n @param {number} a\n */",
+            Some(json!(["always", { "tags": { "never": ["param"] } }])),
         ),
     ];
     let fail = fix.iter().map(|(source, _, options)| (*source, options.clone())).collect();
