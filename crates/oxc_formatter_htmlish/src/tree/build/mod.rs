@@ -227,12 +227,13 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
-        // An ICU expression is no tag either: printed as written, it has no markers to lend
         Borrows {
             parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
                     && !t.is_block(prev)
+                    // An ICU expression lends no `}`: a line break before it would be in the ICU, printed as written.
+                    // Its `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
                     && !t.is_icu(prev)
                     && !t[prev].text_like
             }) && item.glued_before(),
@@ -245,7 +246,7 @@ impl Builder<'_> {
                 && !in_block,
             next_opening_start: item
                 .next
-                .is_some_and(|next| !t[next].text_like && !t.is_block(next) && !t.is_icu(next))
+                .is_some_and(|next| !t[next].text_like && !t.is_block(next))
                 && item.text_like
                 && item.glued_after(),
         }

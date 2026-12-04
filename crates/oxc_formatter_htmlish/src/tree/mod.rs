@@ -198,8 +198,8 @@ impl<'a> Tree<'a> {
         self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
     }
 
-    /// An Angular ICU expression: printed as written, its braces are no tag markers
-    /// (DIVERGENCES.md#angular-i18n-content-as-written), so no neighbor borrows one.
+    /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
+    /// nothing breaks in it, and it lends only its `{` (to text glued before it).
     pub fn is_icu(&self, id: NodeId) -> bool {
         matches!(self.kind(id), NodeKind::AngularIcu(_))
     }
