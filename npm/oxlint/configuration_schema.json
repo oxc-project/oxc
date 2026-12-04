@@ -18087,7 +18087,7 @@
         },
         "checkNaN": {
           "description": "If set to `true`, checks for usage of `NaN` as a global variable.",
-          "default": true,
+          "default": false,
           "type": "boolean",
           "markdownDescription": "If set to `true`, checks for usage of `NaN` as a global variable."
         }
