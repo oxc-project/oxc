@@ -548,21 +548,30 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.parse_export_named_specifiers(start, ImportOrExportKind::Value)
             }
             Kind::Type if self.is_ts => {
-                if self.eat_if_next(|next| matches!(next.kind(), Kind::LCurly | Kind::Star)) {
-                    self.report_decorators_not_valid_here(decorators);
-                    if self.at(Kind::LCurly) {
+                self.report_decorators_not_valid_here(decorators);
+                let decl_start = self.cur_start();
+                self.bump_any();
+                match self.cur_kind() {
+                    Kind::LCurly => {
                         // `export type { ...`
                         self.parse_export_named_specifiers(start, ImportOrExportKind::Type)
-                    } else {
+                    }
+                    Kind::Star => {
                         // `export type * as ...`
                         ModuleDeclaration::ExportAllDeclaration(
                             self.parse_export_all_declaration(start, ImportOrExportKind::Type),
                         )
                     }
-                } else {
-                    ModuleDeclaration::ExportDeclaration(
-                        self.parse_exported_declaration(start, decorators),
-                    )
+                    _ => {
+                        let decl =
+                            self.parse_ts_type_alias_declaration(decl_start, &Modifiers::empty());
+                        let export_decl =
+                            ExportDeclaration::boxed(self.end_span(start), decl, self);
+                        if self.ctx.has_top_level() {
+                            self.module_record_builder.visit_export_declaration(&export_decl);
+                        }
+                        ModuleDeclaration::ExportDeclaration(export_decl)
+                    }
                 }
             }
             _ => {

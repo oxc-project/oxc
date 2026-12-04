@@ -134,8 +134,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> Declaration<'a> {
-        self.expect(Kind::Type);
-
         let id = self.parse_ts_type_binding_identifier("Type alias");
         let params = self.parse_ts_type_parameters_with_variance();
         // A `const` modifier is only valid on a type parameter of a function, method, or class
@@ -738,7 +736,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let decl = self.parse_ts_global_declaration(start, modifiers);
                 Declaration::TSGlobalDeclaration(decl)
             }
-            Kind::Type if self.is_ts => self.parse_ts_type_alias_declaration(start, modifiers),
+            Kind::Type if self.is_ts => {
+                self.bump_any();
+                self.parse_ts_type_alias_declaration(start, modifiers)
+            }
             Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers, false),
             Kind::Interface if self.is_ts => {
                 self.bump_any();
