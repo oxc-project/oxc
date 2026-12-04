@@ -65,6 +65,7 @@ fn format_native_fence(
         let session = FormatSession::with_services(
             &allocator,
             InputKind::Fragment,
+            // Not under `off`: the string embedder is installed only where embedded languages format
             SessionServices {
                 dispatcher: Some(Arc::clone(fence_dispatcher)),
                 tailwind_sorter: sort_tailwind.cloned(),

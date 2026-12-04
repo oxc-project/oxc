@@ -35,6 +35,17 @@ but Angular's own (laid out around the pieces of JS in `src/print/angular.rs`).
 A `<script>` body's output gets one HTML fact back, which no source body holds: a `</script` it prints, which would end the element, is `<\/script` (`escape_script_end`),
 the same in a JS string or template and in JSON (an html-in-js template re-cooked from `<\/script>` prints one).
 
+`embeddedLanguageFormatting: off` keeps an embedded language as written, what the dialect's oracle leaves as written there;
+the dialect's own syntax formats, a part of it another formatter lays out included (DIVERGENCES.md#class-srcset-embedded-off):
+
+| Dialect | Embedded, as written under `off`                                           |
+| ------- | -------------------------------------------------------------------------- |
+| HTML    | `<script>` / `<style>` bodies, `style` / `on*` values, a front matter body |
+| Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
+| Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
+
+A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
+
 #### What Vue reads
 
 The output compiles as the input does, a template that does not compile included: to the same values and side effects.
