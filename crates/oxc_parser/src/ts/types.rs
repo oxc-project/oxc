@@ -254,8 +254,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             },
         );
 
-        let name = self.parse_binding_identifier();
-        self.check_reserved_type_name(&name, "Type parameter");
+        let name = self.parse_ts_type_binding_identifier("Type parameter");
         let constraint = self.parse_ts_type_constraint();
         let default = self.parse_ts_default_type();
 
@@ -357,8 +356,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_type_parameter_of_infer_type(&mut self) -> ArenaBox<'a, TSTypeParameter<'a>> {
         let start = self.cur_start();
-        let name = self.parse_binding_identifier();
-        self.check_reserved_type_name(&name, "Type parameter");
+        let name = self.parse_ts_type_binding_identifier("Type parameter");
         let constraint = self.parse_constraint_of_infer_type();
         let span = self.end_span(start);
 

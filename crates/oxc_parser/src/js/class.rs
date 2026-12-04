@@ -77,21 +77,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             start = d.span.start;
         }
 
-        let id = if self.cur_kind().is_binding_identifier()
-            && !(self.at(Kind::Implements)
+        let cur_kind = self.cur_kind();
+        let id = if cur_kind == Kind::Ident {
+            Some(self.parse_plain_binding_identifier())
+        } else if cur_kind.is_binding_identifier()
+            && !(cur_kind == Kind::Implements
                 && self.lexer.peek_token().kind().is_identifier_or_keyword())
         {
-            Some(self.parse_known_binding_identifier())
+            let id = self.parse_known_binding_identifier();
+            // A class name may not be a reserved type name, but only in TypeScript
+            // (`class string {}` is valid JavaScript).
+            if self.is_ts {
+                self.check_reserved_type_name(cur_kind, id.span, "Class");
+            }
+            Some(id)
         } else {
             None
         };
-        // A class name may not be a reserved type name, but only in TypeScript
-        // (`class string {}` is valid JavaScript).
-        if self.is_ts
-            && let Some(id) = &id
-        {
-            self.check_reserved_type_name(id, "Class");
-        }
 
         let type_parameters =
             if self.is_ts { self.parse_ts_type_parameters_with_variance() } else { None };
