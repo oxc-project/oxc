@@ -377,32 +377,37 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn is_index_signature(&mut self) -> bool {
-        self.at(Kind::LBrack) && self.lookahead(Self::is_unambiguously_index_signature)
+        if !self.at(Kind::LBrack) {
+            return false;
+        }
+        let checkpoint = self.lexer.checkpoint();
+        let is_index = self.is_unambiguously_index_signature();
+        self.lexer.rewind(checkpoint);
+        is_index
     }
 
     fn is_unambiguously_index_signature(&mut self) -> bool {
-        self.bump_any();
-        if self.at(Kind::Dot3) {
+        let mut kind = self.lexer.next_token().kind();
+        if kind == Kind::Dot3 {
             return true;
         }
-        if self.cur_kind().is_modifier_kind() {
-            self.bump_any();
-            if self.cur_kind().is_binding_identifier() {
+        if kind.is_modifier_kind() {
+            kind = self.lexer.next_token().kind();
+            if kind.is_binding_identifier() {
                 return true;
             }
-        } else if !self.cur_kind().is_binding_identifier() {
+        } else if !kind.is_binding_identifier() {
             return false;
         } else {
-            self.bump_any();
+            kind = self.lexer.next_token().kind();
         }
-        if matches!(self.cur_kind(), Kind::Colon | Kind::Comma) {
+        if matches!(kind, Kind::Colon | Kind::Comma) {
             return true;
         }
-        if self.cur_kind() != Kind::Question {
+        if kind != Kind::Question {
             return false;
         }
-        self.bump_any();
-        matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RBrack)
+        matches!(self.lexer.next_token().kind(), Kind::Colon | Kind::Comma | Kind::RBrack)
     }
 
     /* ----------------------- Namespace & Module ----------------------- */
