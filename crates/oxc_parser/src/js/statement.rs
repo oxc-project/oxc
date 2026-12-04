@@ -183,12 +183,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Const => self.parse_const_statement(stmt_ctx),
             Kind::Using if self.is_using_declaration() => self.parse_using_statement(stmt_ctx),
             Kind::Await if self.is_using_statement() => self.parse_using_statement(stmt_ctx),
-            Kind::Interface
-            | Kind::Type
-            | Kind::Module
+            Kind::Interface if self.is_ts => self.parse_ts_interface_statement(stmt_ctx),
+            Kind::Type if self.is_ts => self.parse_ts_type_alias_statement(stmt_ctx),
+            Kind::Enum if self.is_ts => self.parse_ts_enum_statement(stmt_ctx),
+            Kind::Module
             | Kind::Namespace
             | Kind::Declare
-            | Kind::Enum
             | Kind::Private
             | Kind::Protected
             | Kind::Public
@@ -268,7 +268,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    pub(super) fn parse_expression_or_labeled_statement(&mut self) -> Statement<'a> {
+    pub(crate) fn parse_expression_or_labeled_statement(&mut self) -> Statement<'a> {
         let start = self.cur_start();
         let expr = self.parse_expr();
         // Section 14.13 Labelled Statement
@@ -924,7 +924,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         self.bump_any();
         if self.is_ts && self.at(Kind::Enum) {
-            Statement::from(self.parse_ts_enum_declaration(start, &Modifiers::empty(), true))
+            Statement::TSEnumDeclaration(self.parse_ts_enum_declaration(
+                start,
+                &Modifiers::empty(),
+                true,
+            ))
         } else {
             self.parse_variable_statement(start, VariableDeclarationKind::Const, stmt_ctx)
         }
