@@ -1,0 +1,21 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>x{n, plural, other {<b></b>}}</p>
+<p>x{n, plural, other {y}}</p>
+
+==================== Output ====================
+-------------------------------------------------------
+{ htmlWhitespaceSensitivity: "strict", printWidth: 80 }
+-------------------------------------------------------
+<p>x{n, plural, other {<b></b>}}</p>
+<p>x{n, plural, other {y}}</p>
+
+--------------------------------------------------------
+{ htmlWhitespaceSensitivity: "strict", printWidth: 100 }
+--------------------------------------------------------
+<p>x{n, plural, other {<b></b>}}</p>
+<p>x{n, plural, other {y}}</p>
+
+===================== End =====================

@@ -227,13 +227,18 @@ impl Builder<'_> {
         let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
         Borrows {
             parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
+            // An ICU expression is no tag either: printed as written, it has no markers to borrow
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
                     && !t.is_block(prev)
+                    && !t.is_icu(prev)
                     && !t[prev].text_like
             }) && item.glued_before(),
             last_child_closing_end: item.last_child.is_some_and(|last| {
-                t[last].glued_after() && !t[last].ends_in_text_like && !t.is_block(last)
+                t[last].glued_after()
+                    && !t[last].ends_in_text_like
+                    && !t.is_block(last)
+                    && !t.is_icu(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
                 && item.glued_after()
@@ -241,7 +246,7 @@ impl Builder<'_> {
                 && !in_block,
             next_opening_start: item
                 .next
-                .is_some_and(|next| !t[next].text_like && !t.is_block(next))
+                .is_some_and(|next| !t[next].text_like && !t.is_block(next) && !t.is_icu(next))
                 && item.text_like
                 && item.glued_after(),
         }
