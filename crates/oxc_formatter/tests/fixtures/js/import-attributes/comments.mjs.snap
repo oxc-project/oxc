@@ -1,0 +1,45 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+import a from "./a.json" with /* same line */ { type: "json" };
+import b from "./b.json" with // end of line
+{ type: "json" };
+import c from "./c.json" with /* before empty braces */ {};
+import d from "./d.json" with
+// own line
+{ type: "json" };
+import e from "./e.json" with { /* inside braces */ type: "json" };
+export * from "./f.json" with /* same line */ { type: "json" };
+export { g } from "./g.json" with /* same line */ { type: "json" };
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+import a from "./a.json" /* same line */ with { type: "json" };
+import b from "./b.json" with { type: "json" }; // end of line
+import c from "./c.json" /* before empty braces */ with {};
+import d from "./d.json" with {
+  // own line
+  type: "json",
+};
+import e from "./e.json" with { /* inside braces */ type: "json" };
+export * from "./f.json" /* same line */ with { type: "json" };
+export { g } from "./g.json" /* same line */ with { type: "json" };
+
+-------------------
+{ printWidth: 100 }
+-------------------
+import a from "./a.json" /* same line */ with { type: "json" };
+import b from "./b.json" with { type: "json" }; // end of line
+import c from "./c.json" /* before empty braces */ with {};
+import d from "./d.json" with {
+  // own line
+  type: "json",
+};
+import e from "./e.json" with { /* inside braces */ type: "json" };
+export * from "./f.json" /* same line */ with { type: "json" };
+export { g } from "./g.json" /* same line */ with { type: "json" };
+
+===================== End =====================

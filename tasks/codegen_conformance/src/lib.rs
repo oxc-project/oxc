@@ -200,7 +200,7 @@ fn normalize_with_clause(
         inner.keyword = WithClauseKeyword::With;
 
         if let Some(first) = inner.with_entries.first() {
-            // ESTree exposes the entries but not the `WithClause` wrapper or its `{` span.
+            // ESTree exposes the entries but not the `WithClause` wrapper or its keyword's position.
             // Use the first location both representations can carry as the clause's mapping anchor.
             inner.span.start = first.span.start;
         } else {

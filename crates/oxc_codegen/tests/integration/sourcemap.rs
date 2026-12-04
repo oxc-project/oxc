@@ -494,6 +494,14 @@ fn object_close_brace_lands_at_close_brace() {
     assert!(has_mapping(&tokens, pos(0, src_brace), pos(0, src_brace)));
 }
 
+#[test]
+fn with_clause_keyword_maps_to_source_keyword() {
+    let source = "import a from 'm' with { type: 'json' };";
+    let keyword = u32::try_from(source.find("with").unwrap()).unwrap();
+    let tokens = sourcemap_tokens(source, SourceType::mjs());
+    assert!(has_mapping(&tokens, pos(0, keyword), pos(0, keyword)));
+}
+
 // When a callee/object ends in `)` or `]` it has no trailing identifier for V8
 // to anchor a stack frame on, so the chain punctuation (`(`/`.`) right after it
 // must be mapped — otherwise the column resolves one too far left (off-by-one

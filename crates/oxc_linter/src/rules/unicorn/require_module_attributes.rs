@@ -12,7 +12,7 @@ use crate::{
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::Rule,
-    utils::is_empty_object_expression,
+    utils::{is_empty_object_expression, with_clause_braces_span},
 };
 
 fn require_module_attributes_diagnostic(span: Span, import_type: &str) -> OxcDiagnostic {
@@ -164,7 +164,10 @@ fn check_with_clause(
         && with_clause.with_entries.is_empty()
     {
         ctx.diagnostic_with_suggestion(
-            require_module_attributes_diagnostic(with_clause.span, import_type),
+            require_module_attributes_diagnostic(
+                with_clause_braces_span(ctx, with_clause),
+                import_type,
+            ),
             |fixer| fixer.delete_range(Span::new(source_span.end, with_clause.span.end)),
         );
     }
@@ -219,6 +222,7 @@ fn test() {
         r#"export * from "foo" with {}"#,
         r#"export * from "foo"with{}"#,
         r#"export * from "foo"/* comment 1 */with/* comment 2 */{/* comment 3 */}/* comment 4 */"#,
+        r#"import foo from "foo" with /* { */ {}"#,
         r#"import("foo", {})"#,
         r#"import("foo", (( {} )))"#,
         r#"import("foo", {},)"#,
