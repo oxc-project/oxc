@@ -1,6 +1,6 @@
 use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSemanticIds, CloneInSize};
 use oxc_codegen::Codegen;
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 const CASES: [(&str, &str); 4] = [
@@ -35,7 +35,7 @@ fn clone_in_exact_size() {
 
         let sizes = [Mode::CopyEach, Mode::CopySourceOnce, Mode::ShareCallerText].map(|mode| {
             let allocator = Allocator::default();
-            let program = Parser::new(&allocator, &caller_text, source_type).parse().program;
+            let program = Source::from_str(&caller_text, source_type, &allocator).parse().program;
             let expected = Codegen::new().build(&program).code;
             let from = program.source_text;
 
@@ -114,7 +114,7 @@ fn clone_in_exact_size_statements() {
     for (name, source) in CASES {
         let allocator = Allocator::default();
         let source_type = SourceType::from_path(name).unwrap();
-        let program = Parser::new(&allocator, source, source_type).parse().program;
+        let program = Source::from_str(source, source_type, &allocator).parse().program;
         let from = program.source_text;
 
         let options = CloneInOptions::new(CloneInSemanticIds::Without);
