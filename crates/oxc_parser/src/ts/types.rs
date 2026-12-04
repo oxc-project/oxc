@@ -419,7 +419,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     // If next token is start of a type we have a conditional type
                     if self.lookahead(|p| {
                         p.bump_any();
-                        p.is_start_of_type(false)
+                        p.is_start_of_type()
                     }) {
                         return ty;
                     }
@@ -433,7 +433,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 Kind::LBrack => {
                     self.bump_any();
-                    if self.is_start_of_type(/* in_start_of_parameter */ false) {
+                    if self.is_start_of_type() {
                         let index_type = self.parse_ts_type();
                         self.expect(Kind::RBrack);
                         ty = TSType::new_ts_indexed_access_type(
@@ -585,7 +585,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn is_start_of_type(&mut self, in_start_of_parameter: bool) -> bool {
+    fn is_start_of_type(&mut self) -> bool {
         match self.cur_kind() {
             kind if kind.is_number() => true,
             Kind::Any
@@ -623,13 +623,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::NoSubstitutionTemplate
             | Kind::TemplateHead
             | Kind::Await
-            | Kind::Yield => true,
-            Kind::Function => !in_start_of_parameter,
-            Kind::Minus => !in_start_of_parameter && self.lexer.peek_token().kind().is_number(),
-            Kind::LParen => {
-                !in_start_of_parameter
-                    && self.lookahead(Self::is_start_of_parenthesized_or_function_type)
-            }
+            | Kind::Yield
+            | Kind::Function => true,
+            Kind::Minus => self.lexer.peek_token().kind().is_number(),
+            Kind::LParen => self.lookahead(Self::is_start_of_parenthesized_or_function_type),
             kind => kind.is_identifier(),
         }
     }
@@ -659,18 +656,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn is_start_of_parenthesized_or_function_type(&mut self) -> bool {
         self.bump_any();
-        self.at(Kind::RParen)
-            || self.is_start_of_parameter(/* is_js_doc_parameter */ false)
-            || self.is_start_of_type(false)
-    }
-
-    fn is_start_of_parameter(&mut self, is_js_doc_parameter: bool) -> bool {
         let kind = self.cur_kind();
-        kind == Kind::Dot3
+        kind == Kind::RParen
             || kind.is_binding_identifier_or_private_identifier_or_pattern()
             || kind.is_modifier_kind()
             || kind == Kind::At
-            || self.is_start_of_type(!is_js_doc_parameter)
+            || self.is_start_of_type()
     }
 
     fn parse_mapped_type(&mut self, start: u32) -> TSType<'a> {
