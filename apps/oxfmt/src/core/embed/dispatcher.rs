@@ -289,6 +289,7 @@ pub fn build_dispatcher(
                             options,
                             root,
                             embedded_in,
+                            request.preformatted,
                         )
                     }
                     NativeLanguage::Graphql => oxc_formatter_graphql::format_to_ir(
@@ -503,6 +504,8 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             template_expressions_only: true,
             // Its pipes, which the template's printer writes as JS reads them
             pipes: true,
+            markup: None,
+            markup_children: None,
         };
         return (JsRoot::Expression(root), embedded_in);
     }
@@ -543,9 +546,10 @@ mod tests {
     use std::sync::Arc;
 
     use oxc_allocator::Allocator;
+    use oxc_formatter::{JsEmbeddedIn, JsRoot, ProgramLayout, ProgramSemicolons, SourceType};
     use oxc_formatter_core::{
-        CoreFormatOptions, DispatchRequest, DispatchResponse, FormatSession, InputKind,
-        SessionServices,
+        CoreFormatOptions, DispatchRequest, DispatchResponse, Document, FormatElement,
+        FormatSession, InputKind, Placeholder, PrinterOptions, SessionServices,
     };
     use oxc_formatter_htmlish::JsInVueTemplate;
 
@@ -621,6 +625,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                preformatted: &[],
                 host_language: false,
             });
             assert!(
@@ -650,6 +655,7 @@ mod tests {
                 input_kind: InputKind::Fragment,
                 // Inlined: a top-level sequence does not format
                 parent_context: Some(&JsInVueTemplate::Interpolation),
+                preformatted: &[],
                 host_language: false,
             })
         };
@@ -659,6 +665,41 @@ mod tests {
         };
         let labels = &err.labels;
         assert!(!labels.is_empty() && labels.iter().all(|l| l.span().end <= 3), "{labels:?}");
+    }
+
+    /// JS writes the markup its host formatted first at the host's marker in its code (Astro's `{a && <b>x</b>}`),
+    /// and fails a part naming markup it was not given. Any host's marker: this one is the test's.
+    #[test]
+    fn js_writes_preformatted_markup_at_its_holes() {
+        let allocator = Allocator::default();
+        let session = FormatSession::new(&allocator, InputKind::Fragment);
+        let markup: &[FormatElement<'_>] = &[FormatElement::token("<b>x</b>")];
+        let embedded_in = JsEmbeddedIn {
+            markup: Some(Placeholder { prefix: "oxfmt_js_", suffix: "_" }),
+            ..JsEmbeddedIn::default()
+        };
+        let format = |text: &str| {
+            let root = JsRoot::Program {
+                semicolons: ProgramSemicolons::AsOptions,
+                layout: ProgramLayout::Bare,
+            };
+            let options = dispatch_config().js_fragment_options();
+            let ir = oxc_formatter::format_to_ir(
+                &session,
+                text,
+                SourceType::tsx(),
+                options,
+                root,
+                embedded_in,
+                &[markup],
+            )
+            .ok()?;
+            let printed =
+                Document::new(ir.ir, Vec::new()).print(text.len(), PrinterOptions::default());
+            Some(printed.unwrap().into_code())
+        };
+        assert_eq!(format("a&&<oxfmt_js_0_ />").as_deref(), Some("a && <b>x</b>;"));
+        assert_eq!(format("a&&<oxfmt_js_1_ />"), None);
     }
 
     /// Pure-build criterion: the native registry dispatches YAML with no fallback installed.
@@ -679,6 +720,7 @@ mod tests {
             text: "a:   1",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            preformatted: &[],
             host_language: false,
         });
         assert!(matches!(response, Ok(DispatchResponse::Formatted(_))));
@@ -704,6 +746,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                preformatted: &[],
                 host_language: false,
             });
             assert!(

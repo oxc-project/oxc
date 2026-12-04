@@ -7,7 +7,10 @@ use crate::{
     best_fitting, format_args,
     formatter::{prelude::*, trivia::FormatTrailingComments},
     parentheses::NeedsParentheses,
-    print::jsx::{FormatChildrenResult, FormatOpeningElement},
+    print::{
+        host_markup,
+        jsx::{FormatChildrenResult, FormatOpeningElement},
+    },
     utils::{
         jsx::{WrapState, is_meaningful_jsx_text},
         suppressed::FormatSuppressedNode,
@@ -117,6 +120,22 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
         let format_tag = format_with(|f| {
             if is_suppressed {
                 return FormatSuppressedNode(self.span()).fmt(f);
+            }
+            if let Self::Element(element) = self
+                && host_markup::write_hole(element, f)
+            {
+                return;
+            }
+            // A host's markup children: laid out as an element's, with no tags
+            if let Self::Element(element) = self
+                && host_markup::is_children(element, f)
+            {
+                let children = self.children();
+                FormatJsxChildList::default()
+                    .with_options(JsxChildListLayout::Multiline)
+                    .fmt_children(&children, f)
+                    .fmt_unindented(f);
+                return;
             }
 
             let format_opening = format_with(|f| self.fmt_opening(f));

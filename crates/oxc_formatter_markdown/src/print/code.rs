@@ -120,6 +120,7 @@ fn format_embedded<'a>(
             parent_context: Some(&XxxInMarkdownCodeBlock {
                 in_js_template: f.context().in_js_template(),
             }),
+            preformatted: &[],
             host_language: false,
         },
     )?;

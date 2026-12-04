@@ -16,7 +16,9 @@ mod utils;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
-use oxc_formatter_core::{EmbeddedError, EmbeddedIr, FormatSession, Formatted, InputKind};
+use oxc_formatter_core::{
+    EmbeddedError, EmbeddedIr, FormatElement, FormatSession, Formatted, InputKind,
+};
 use oxc_parser::{ParseOptions, ParserReturn};
 
 // Internal only AST-wrapping IR primitives.
@@ -103,13 +105,15 @@ pub fn format_with_session<'a>(
 /// `source_text` is the part of the host's document as written; it is wrapped here to parse as `root` says.
 /// An expression's may end in the host's own text ([`ExpressionRoot::host_suffix`]), split off first and printed after the root.
 /// `embedded_in` is what the host does with the code, for the rules that keep what it reads of it.
+/// `preformatted` is the IR of the host's markup the code holds as JSX elements its marker names ([`JsEmbeddedIn::markup`]:
+/// Astro's `{a && <b>…</b>}` as `{a && <oxfmt_js_0_ />}`), formatted first; empty for a host with none (see `print/embedded/host_markup.rs`).
 ///
 /// # Errors
 /// [`EmbeddedError::Syntax`]: the first parse error.
 /// [`EmbeddedError::Unformattable`]: the code is not the one `root` names,
 /// a comment would not print (`v-slot="/* c */"` has no params to attach it to), the host's text is not one line at its end or a line comment ends the code before it,
 /// or, for a host that inlines the code ([`JsEmbeddedIn::inlines_code`]), it ends in a line comment without a line break after it
-/// or is a top-level sequence in no parens.
+/// or is a top-level sequence in no parens, or a hole names no `preformatted` or `preformatted` comes with no [`JsEmbeddedIn::markup`].
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
     source_text: &str,
@@ -117,6 +121,7 @@ pub fn format_to_ir<'a>(
     mut options: JsFormatOptions,
     root: JsRoot,
     embedded_in: JsEmbeddedIn,
+    preformatted: &[&'a [FormatElement<'a>]],
 ) -> Result<EmbeddedIr<'a>, EmbeddedError> {
     let allocator = session.allocator();
 
@@ -170,6 +175,13 @@ pub fn format_to_ir<'a>(
         JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
     js_context.set_in_html_attribute(embedded_in.in_html_attribute);
     js_context.set_reads_pipes(embedded_in.pipes);
+    js_context.set_markup_children(embedded_in.markup_children);
+    match (embedded_in.markup, preformatted) {
+        (_, []) => {}
+        (Some(hole), ir) => js_context.set_markup((hole, allocator.alloc_slice_copy(ir))),
+        // The holes would print as written, the markup lost
+        (None, _) => return Err(OxcDiagnostic::error("Markup with no marker for its holes").into()),
+    }
 
     let node = AstNode::new(program, AstNodes::Dummy());
     let content =
@@ -183,6 +195,9 @@ pub fn format_to_ir<'a>(
     // Losing a comment is worse than leaving the code as written
     if !js_context.comments().unprinted_comments().is_empty() {
         return Err(OxcDiagnostic::error("Some comments in the code were not printed").into());
+    }
+    if js_context.missing_markup() {
+        return Err(OxcDiagnostic::error("A markup hole named no markup").into());
     }
     Ok(EmbeddedIr { ir })
 }

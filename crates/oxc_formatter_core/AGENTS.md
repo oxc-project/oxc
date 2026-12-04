@@ -130,6 +130,8 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - The affixes are the host's, one definition: the pair's context type holds them (`CssInJsTemplate::PLACEHOLDER`, `HtmlInJsTemplate::PLACEHOLDER`),
     and the dispatcher hands them to the child with the request; a child whose parser fixes part of the form asserts it (css-in-js's backticks, oxc-css-parser's)
   - A marker of one form is a `Placeholder` const; one composed per dispatch passes its prefix and a test for a whole one instead (html-in-js's, its dispatch depth in it)
+  - A child whose layout must see a part's content (JS deciding while it builds its IR) gets the part's IR as `DispatchRequest::preformatted` instead,
+    and writes it at the host's marker itself: the write-in sibling of `FormatElement::EmbedPlaceholder`, which the host substitutes after
   - A child that reads a parent's learns it from the dispatch context (html-in-js's, which an HTML part passes on to an HTML body in it as its own marker);
     a host that finds its own coming back through another child needs none (JS knows html-in-js's in a `<script>`, `is_html_placeholder`)
 - A host's IR written inside a child's is the host's, not the child's: it resolves against the host's roots (`builders::host_frame`, `builders::host_part`)

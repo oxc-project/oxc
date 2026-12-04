@@ -296,6 +296,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, JSXAtt
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
+        if crate::print::host_markup::write_attribute_hole(self, f) {
+            return;
+        }
         write!(f, self.name());
 
         if let Some(value) = &self.value() {

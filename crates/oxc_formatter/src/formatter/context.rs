@@ -1,5 +1,5 @@
 use oxc_ast::Comment;
-use oxc_formatter_core::{FormatElement, SourceText};
+use oxc_formatter_core::{FormatElement, Placeholder, SourceText};
 use oxc_span::{GetSpan, SourceType, Span};
 use rustc_hash::FxHashMap;
 
@@ -98,12 +98,15 @@ pub struct JsFormatContext<'ast> {
     /// - `None` hides the context below it, inside a nested non-Tailwind call
     tailwind_context_stack: Vec<Option<TailwindContextEntry>>,
 
-    embedding: Embedding,
+    embedding: Embedding<'ast>,
 }
+
+/// The host's marker for its markup in the code, and the markup's IR ([`crate::format_to_ir`]'s `preformatted`).
+pub type HostMarkup<'ast> = (Placeholder<'static>, &'ast [&'ast [FormatElement<'ast>]]);
 
 /// What an embedded part's host reads of it ([`crate::format_to_ir`]); a file sets none of it.
 #[derive(Default)]
-struct Embedding {
+struct Embedding<'ast> {
     /// How its top-level statements end.
     top_level_semicolons: TopLevelSemicolons,
     /// The end of the top-level statement whose `;` [`TopLevelSemicolons::Separated`] writes, until a statement ending there prints it
@@ -115,6 +118,12 @@ struct Embedding {
     expression_root: Option<ExpressionRoot>,
     /// See [`JsFormatContext::reads_pipes`].
     pipes: bool,
+    /// See [`JsFormatContext::markup`].
+    markup: Option<HostMarkup<'ast>>,
+    /// See [`JsFormatContext::missing_markup`].
+    missing_markup: bool,
+    /// See [`crate::JsEmbeddedIn::markup_children`].
+    markup_children: Option<&'static str>,
 }
 
 /// How an embedded program's top-level statements end.
@@ -300,6 +309,35 @@ impl<'ast> JsFormatContext<'ast> {
     #[inline]
     pub(crate) fn reads_pipes(&self) -> bool {
         self.embedding.pipes
+    }
+
+    pub(crate) fn set_markup(&mut self, markup: HostMarkup<'ast>) {
+        self.embedding.markup = Some(markup);
+    }
+
+    /// The host's markup the code holds as JSX elements its marker names, formatted first
+    /// ([`crate::JsEmbeddedIn::markup`], [`crate::format_to_ir`]'s `preformatted`). A file has none.
+    #[inline]
+    pub(crate) fn markup(&self) -> Option<HostMarkup<'ast>> {
+        self.embedding.markup
+    }
+
+    pub(crate) fn set_markup_children(&mut self, name: Option<&'static str>) {
+        self.embedding.markup_children = name;
+    }
+
+    /// See [`crate::JsEmbeddedIn::markup_children`].
+    pub(crate) fn markup_children(&self) -> Option<&'static str> {
+        self.embedding.markup_children
+    }
+
+    pub(crate) fn set_missing_markup(&mut self) {
+        self.embedding.missing_markup = true;
+    }
+
+    /// A markup hole named no markup and printed as written, the host's markup lost: the part must not print.
+    pub(crate) fn missing_markup(&self) -> bool {
+        self.embedding.missing_markup
     }
 
     pub(crate) fn set_expression_root(&mut self, root: ExpressionRoot) {

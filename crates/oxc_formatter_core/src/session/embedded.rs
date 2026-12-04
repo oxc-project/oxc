@@ -7,7 +7,7 @@
 //! every further embedded call goes through a [`FormatDispatcher`] that the orchestrator assembles,
 //! mapping a language name to a formatter implementation (or a fallback).
 //!
-//! Core only carries the shared plumbing (arena, group-id space, Tailwind class scope, recursion handle);
+//! Core only carries the shared plumbing (arena, group-id space, Tailwind class scope, recursion handle, IR a parent formatted first);
 //! anything truly language-pair specific crosses as a `dyn Any` passthrough.
 //! Core knows nothing about any concrete language.
 
@@ -42,6 +42,11 @@ pub struct DispatchRequest<'a, 'r> {
     /// downcast by the implementation (`None` for most pairs; e.g. JS's `CssInJsTemplate`).
     /// Only parent→child: a child formats what the parent asks for, it reports nothing back.
     pub parent_context: Option<&'r dyn Any>,
+    /// IR the parent formatted first, for the child to write at the parent's markers in `text` while it builds its own,
+    /// so the child's layout decisions see the real content: the `i`th at the `i`th marker, of a form the pair defines.
+    /// The sibling of [`FormatElement::EmbedPlaceholder`], which the parent substitutes after instead;
+    /// empty for a pair that does not need it.
+    pub preformatted: &'r [&'a [FormatElement<'a>]],
     /// The part is in the host's own language, not one embedded in it (Astro's frontmatter and `{}`, whose code is JS):
     /// it formats under `embeddedLanguageFormatting: off`.
     pub host_language: bool,
@@ -135,6 +140,7 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
             text,
             input_kind: InputKind::Fragment,
             parent_context,
+            preformatted: &[],
             host_language: false,
         },
     )

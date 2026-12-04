@@ -169,4 +169,11 @@ pub struct JsEmbeddedIn {
     /// (`~`, which the host's code never holds, tells it from a `|` the code holds as written):
     /// it prints as the host writes it, the left side in no parens of its precedence (`a && b | p`), see `print/embedded/host_pipe.rs`.
     pub pipes: bool,
+    /// The host's markup in the code (Astro's `{a && <b>…</b>}`), each a JSX element of no attributes named by this marker,
+    /// `{prefix}{i}{suffix}`, where the `i`th of [`crate::format_to_ir`]'s `preformatted` is written (`print/embedded/host_markup.rs`).
+    /// The name is one JSX reads as an HTML element's: it starts lowercase, as every `oxfmt_` placeholder does.
+    pub markup: Option<Placeholder<'static>>,
+    /// The name of an element that is the host's markup children (Astro's template, an expression's roots):
+    /// laid out as an element's children, it prints no tags of its own.
+    pub markup_children: Option<&'static str>,
 }
