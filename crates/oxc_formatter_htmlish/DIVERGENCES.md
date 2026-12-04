@@ -243,6 +243,51 @@ Prettier's srcset parser treats a zero density as absent and drops it.
 Only embedded languages stay as written: `<script>` / `<style>` bodies, `style` / `on*` attributes and a front matter body.
 Prettier prints `class` and `srcset` in its embed step, which `off` skips together with the embedded languages.
 
+## verbatim-embedded-body
+
+- Why: semantics (a body's lines are its code's: indenting them changes a multi-line string's value)
+- Pin: `tests/fixtures/html/verbatim-embedded-body.html`
+- Conformance:
+  - `externals/prettier/html/js/something-else.html`
+  - `externals/prettier/html/multiparser/unknown/unknown-lang.html`
+  - `externals/prettier/html/script/script.html`
+  - `externals/prettier/html/svg/embeded/svg.html`
+  - `externals/prettier/html/svg/embeded/svg.svg`
+  - `externals/prettier/html/whitespace/snippet: *` (`U+2005` should indent like `U+005F`, its body indented with a U+2005)
+  - `externals/prettier/misc/embedded-language-formatting/in-html/test.html`
+  - `externals/prettier/vue/multiparser/unknown/unknown.vue`
+  - `externals/prettier/vue/vue/interpolations.vue`
+
+```html
+<!-- input (a body that does not format: `embeddedLanguageFormatting: off`, an unknown type, a parse failure) -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+</div>
+
+<!-- ours -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+</div>
+
+<!-- prettier -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+    b`
+  </script>
+</div>
+```
+
+A `<script>` / `<style>` body that does not format prints as written with its element, its lines and the whitespace at its edges included:
+the formatter cannot tell a line inside a string or a template literal from one between statements.
+Prettier dedents the body and indents it as the element's children, which writes spaces into the value of `` `a⏎b` ``.
+
 ## script-display-none
 
 - Why: semantics (whitespace added on both sides of a `script` renders between its inline neighbors)
