@@ -178,8 +178,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
                     if p.at(Kind::Dot3) {
                         let rest_element = p.parse_rest_element_for_formal_parameter();
-                        let type_annotation =
-                            if p.is_ts { p.parse_ts_type_annotation() } else { None };
+                        let type_annotation = p.parse_ts_type_annotation();
 
                         let are_decorators_allowed = matches!(
                             func_kind,
