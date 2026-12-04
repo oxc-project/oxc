@@ -227,7 +227,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     && let Expression::ArrowFunctionExpression(function) = &mut arrow
                 {
                     function.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
                 CoverElement::Expression(arrow)
             }
@@ -774,14 +774,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 arrow_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     arrow_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             Expression::FunctionExpression(func_expr) => {
                 func_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     func_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             _ => {}
