@@ -143,6 +143,13 @@ impl PreferAt {
         computed: &ComputedMemberExpression<'a>,
         ctx: &LintContext<'a>,
     ) {
+        // DOM collections (`children`, `querySelectorAll()`, …) have no
+        // `.at()` method; rewriting their index access would throw a
+        // `TypeError` at runtime, so they are not reported.
+        if is_dom_collection_receiver(&computed.object) {
+            return;
+        }
+
         // Check if this is accessing [0] on various expression types
         if computed.expression.get_inner_expression().is_number_0()
             && Self::check_slice_with_zero_index(computed, ctx)
@@ -301,12 +308,23 @@ impl PreferAt {
         if let Some((object, negative_value)) = extract_length_minus_pattern(arg)
             && is_same_expression(static_member.object.get_inner_expression(), object, ctx)
         {
-            ctx.diagnostic_with_fix(prefer_at_diagnostic(call_expr.span, "charAt()"), |fixer| {
-                create_at_fix(&fixer, static_member.object.span(), call_expr.span, negative_value)
-            });
+            // `String#charAt()` returns `''` for an out-of-bounds index while
+            // `String#at()` returns `undefined`, so this rewrite can change the
+            // program's behavior and is only offered as a suggestion.
+            ctx.diagnostic_with_suggestion(
+                prefer_at_diagnostic(call_expr.span, "charAt()"),
+                |fixer| {
+                    create_at_fix(
+                        &fixer,
+                        static_member.object.span(),
+                        call_expr.span,
+                        negative_value,
+                    )
+                },
+            );
         } else if check_all_index_access {
             if let Some(index) = get_positive_index(arg) {
-                ctx.diagnostic_with_fix(
+                ctx.diagnostic_with_suggestion(
                     prefer_at_diagnostic(call_expr.span, "charAt()"),
                     |fixer| {
                         create_at_fix(&fixer, static_member.object.span(), call_expr.span, index)
@@ -372,6 +390,11 @@ impl PreferAt {
         first_arg: &Expression<'a>,
         ctx: &LintContext<'a>,
     ) {
+        // `NodeList`/`HTMLCollection` have no `.at()` method.
+        if is_dom_collection_receiver(&slice_static.object) {
+            return;
+        }
+
         if let Some(value) = get_negative_integer(first_arg, Some(5))
             && value == -1
         {
@@ -398,6 +421,11 @@ impl PreferAt {
         let Some(first_negative) = get_negative_integer(first_arg, None) else { return };
         let Some(second_arg) = slice_call.arguments[1].as_expression() else { return };
         if second_arg.get_inner_expression().is_number_0() {
+            return;
+        }
+
+        // `NodeList`/`HTMLCollection` have no `.at()` method.
+        if is_dom_collection_receiver(&slice_static.object) {
             return;
         }
 
@@ -462,6 +490,11 @@ impl PreferAt {
             return false;
         }
 
+        // `NodeList`/`HTMLCollection` have no `.at()` method.
+        if is_dom_collection_receiver(&static_member.object) {
+            return false;
+        }
+
         if call_expr.arguments.iter().any(Argument::is_spread) {
             return false;
         }
@@ -498,6 +531,46 @@ impl PreferAt {
 }
 
 // Helper functions
+
+/// Whether `expr` is a DOM collection such as `NodeList` or `HTMLCollection`.
+/// These have no `.at()` method, so `prefer-at` must not rewrite them.
+///
+/// Mirrors the syntactic part of `isDomCollectionReceiver` from
+/// eslint-plugin-unicorn's `prefer-at` rule: a `.children`/`.childNodes`
+/// member access, or a `querySelectorAll()`/`getElementsBy*()` call. (The
+/// upstream type-based checks require type information Oxlint does not have.)
+fn is_dom_collection_receiver(expr: &Expression<'_>) -> bool {
+    const DOM_COLLECTION_PROPERTIES: &[&str] = &["childNodes", "children"];
+    const DOM_COLLECTION_METHODS: &[&str] = &[
+        "getElementsByClassName",
+        "getElementsByName",
+        "getElementsByTagName",
+        "getElementsByTagNameNS",
+        "querySelectorAll",
+    ];
+
+    let is_member = |name: &str| DOM_COLLECTION_PROPERTIES.contains(&name);
+    let is_call = |call: &CallExpression<'_>| {
+        call.callee.get_member_expr().is_some_and(|member| {
+            matches!(member, MemberExpression::StaticMemberExpression(m)
+                if DOM_COLLECTION_METHODS.contains(&m.property.name.as_str()))
+        })
+    };
+
+    match expr.get_inner_expression() {
+        Expression::StaticMemberExpression(member) => is_member(member.property.name.as_str()),
+        Expression::CallExpression(call) => is_call(call),
+        // `el?.children` / `document?.querySelectorAll(…)`
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::StaticMemberExpression(member) => {
+                is_member(member.property.name.as_str())
+            }
+            ChainElement::CallExpression(call) => is_call(call),
+            _ => false,
+        },
+        _ => false,
+    }
+}
 
 fn is_arguments_object(expr: &Expression) -> bool {
     expr.get_identifier_reference().is_some_and(|ident| ident.name == "arguments")
@@ -770,6 +843,13 @@ fn check_lodash_last<'a>(
             && call_expr.arguments.len() == 1
             && let Some(arg) = call_expr.arguments[0].as_expression()
         {
+            // DOM collections have no `.at()` method, so they are not reported.
+            // (`arguments` is not guaranteed to have `.at()` either, so it
+            // keeps its no-op fix below.)
+            if is_dom_collection_receiver(arg) {
+                return;
+            }
+
             ctx.diagnostic_with_fix(
                 prefer_at_diagnostic(call_expr.span, &format!("{name}.last()")),
                 |fixer| {
@@ -914,6 +994,20 @@ fn test() {
         ("([array.slice(-1)[0]] = values)", None),
         ("([array.slice(-1)[0] = value] = [])", None),
         ("({a: array.slice(-1)[0] = value} = {})", None),
+        // DOM collections (`HTMLCollection`, `NodeList`) have no `.at()`
+        // method, so their index access is not reported at all.
+        ("el.children[el.children.length - 1]", None),
+        ("el?.children[el?.children.length - 1]", None),
+        ("node.childNodes[node.childNodes.length - 1]", None),
+        ("el.children.slice(-1)[0]", None),
+        ("el.children.slice(-1).pop()", None),
+        ("el.children.slice(-9, -8)[0]", None),
+        ("_.last(el.children)", None),
+        ("document.querySelectorAll('.foo')[document.querySelectorAll('.foo').length - 1]", None),
+        (
+            "document.getElementsByClassName('foo')[0]",
+            Some(serde_json::json!([{ "checkAllIndexAccess": true }])),
+        ),
     ];
 
     let fail = vec![
@@ -1194,4 +1288,39 @@ fn test() {
     ];
 
     Tester::new(PreferAt::NAME, PreferAt::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();
+}
+
+#[test]
+fn test_fix_kind() {
+    use crate::fixer::FixKind;
+    use crate::tester::TestCase;
+    use crate::tester::Tester;
+
+    let check_all_index_access = Some(serde_json::json!([{ "checkAllIndexAccess": true }]));
+
+    // `String#charAt()` returns an empty string for an out-of-bounds index
+    // while `String#at()` returns `undefined`, so the rewrite may change the
+    // program's behavior: it is a suggestion, never a safe fix.
+    let fix = vec![
+        (
+            "const last = string.charAt(string.length - 1);",
+            "const last = string.at(-1);",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const last = string.charAt(string.length - 1);",
+            "const last = string.charAt(string.length - 1);",
+            None,
+            FixKind::Fix,
+        ),
+        ("string.charAt(9);", "string.at(9);", check_all_index_access.clone(), FixKind::Suggestion),
+        ("string.charAt(9);", "string.charAt(9);", check_all_index_access, FixKind::Fix),
+        // Index access on arrays is still a safe fix.
+        ("const last = array[array.length - 1];", "const last = array.at(-1);", None, FixKind::Fix),
+    ];
+
+    Tester::new(PreferAt::NAME, PreferAt::PLUGIN, Vec::<TestCase>::new(), Vec::<TestCase>::new())
+        .expect_fix(fix)
+        .test();
 }

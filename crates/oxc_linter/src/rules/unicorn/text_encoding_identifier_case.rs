@@ -1,7 +1,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use oxc_ast::{AstKind, ast::JSXAttributeName};
+use oxc_ast::{
+    AstKind,
+    ast::{Argument, Expression, JSXAttributeName, MemberExpression},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::NodeId;
@@ -77,7 +80,7 @@ declare_oxc_lint!(
     unicorn,
     style,
     recommended,
-    fix,
+    conditional_fix_suggestion,
     config = TextEncodingIdentifierCase,
     version = "0.0.15",
     short_description = "Enforce consistent case for text encoding identifiers.",
@@ -103,12 +106,65 @@ impl Rule for TextEncodingIdentifierCase {
         if let Some(replacement) = get_replacement(s, with_dash)
             && replacement != s
         {
-            ctx.diagnostic_with_fix(
-                text_encoding_identifier_case_diagnostic(span, replacement, s),
-                |fixer| fixer.replace(Span::new(span.start + 1, span.end - 1), replacement),
-            );
+            let diagnostic = text_encoding_identifier_case_diagnostic(span, replacement, s);
+            // Node's `fs.{readFile,readFileSync}()` accepts encoding labels
+            // case-insensitively (per the WHATWG encoding match algorithm), so
+            // rewriting their encoding argument is safe. Everywhere else —
+            // e.g. `document.characterSet === "UTF-8"`, whose left-hand side
+            // returns the dashed form `"UTF-8"` — the rewrite can change what
+            // the code does, so it is only offered as a suggestion.
+            if is_fs_read_file_encoding(node, ctx) {
+                ctx.diagnostic_with_fix(diagnostic, |fixer| {
+                    fixer.replace(Span::new(span.start + 1, span.end - 1), replacement)
+                });
+            } else {
+                ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
+                    fixer.replace(Span::new(span.start + 1, span.end - 1), replacement)
+                });
+            }
         }
     }
+}
+
+/// Returns `true` if `node` is the encoding (second) argument of a
+/// `fs.readFile()` / `fs.readFileSync()` call. Mirrors
+/// `isFsReadFileEncoding` from eslint-plugin-unicorn's
+/// `text-encoding-identifier-case` rule.
+fn is_fs_read_file_encoding(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
+    let parent = ctx.nodes().parent_node(node.id());
+    let AstKind::CallExpression(call_expr) = parent.kind() else {
+        return false;
+    };
+
+    if call_expr.optional {
+        return false;
+    }
+
+    let Some(MemberExpression::StaticMemberExpression(member)) = call_expr.callee.get_member_expr()
+    else {
+        return false;
+    };
+
+    if member.optional || !matches!(member.property.name.as_str(), "readFile" | "readFileSync") {
+        return false;
+    }
+
+    // A spread first argument shifts the encoding argument's position, so the
+    // literal can no longer be assumed to be the encoding argument.
+    if call_expr.arguments.first().is_none_or(Argument::is_spread) {
+        return false;
+    }
+
+    let AstKind::StringLiteral(string) = node.kind() else {
+        return false;
+    };
+
+    call_expr.arguments.get(1).is_some_and(|argument| {
+        !argument.is_spread()
+            && argument.as_expression().is_some_and(|expr| {
+                matches!(expr, Expression::StringLiteral(literal) if literal.span == string.span)
+            })
+    })
 }
 
 fn get_replacement(encoding: &str, with_dash: bool) -> Option<&'static str> {
@@ -177,6 +233,7 @@ fn is_jsx_element_with_charset_attr(
 fn test() {
     use serde_json::json;
 
+    use crate::fixer::FixKind;
     use crate::tester::Tester;
 
     let with_dash = Some(json!([{ "withDash": true }]));
@@ -279,69 +336,197 @@ fn test() {
 
     let fix = vec![
         // Default (no dash)
-        (r#""UTF-8""#, r#""utf8""#, None),
-        (r#""utf-8""#, r#""utf8""#, None),
-        (r"'utf-8'", r"'utf8'", None),
-        (r#""Utf8""#, r#""utf8""#, None),
-        (r#""ASCII""#, r#""ascii""#, None),
-        (r#"fs.readFile?.(file, "UTF-8")"#, r#"fs.readFile?.(file, "utf8")"#, None),
-        (r#"fs?.readFile(file, "UTF-8")"#, r#"fs?.readFile(file, "utf8")"#, None),
-        (r#"readFile(file, "UTF-8")"#, r#"readFile(file, "utf8")"#, None),
-        (r#"fs.readFile(...file, "UTF-8")"#, r#"fs.readFile(...file, "utf8")"#, None),
-        (r#"new fs.readFile(file, "UTF-8")"#, r#"new fs.readFile(file, "utf8")"#, None),
+        (r#""UTF-8""#, r#""utf8""#, None, FixKind::Suggestion),
+        (r#""utf-8""#, r#""utf8""#, None, FixKind::Suggestion),
+        (r"'utf-8'", r"'utf8'", None, FixKind::Suggestion),
+        (r#""Utf8""#, r#""utf8""#, None, FixKind::Suggestion),
+        (r#""ASCII""#, r#""ascii""#, None, FixKind::Suggestion),
+        // `document.characterSet` returns the dashed form `"UTF-8"`, so the
+        // rewrite would change the comparison's result: suggestion only.
+        (
+            r#"document.characterSet === "UTF-8";"#,
+            r#"document.characterSet === "utf8";"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"document.characterSet === "UTF-8";"#,
+            r#"document.characterSet === "UTF-8";"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#"fs.readFile?.(file, "UTF-8")"#,
+            r#"fs.readFile?.(file, "utf8")"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"fs?.readFile(file, "UTF-8")"#,
+            r#"fs?.readFile(file, "utf8")"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (r#"readFile(file, "UTF-8")"#, r#"readFile(file, "utf8")"#, None, FixKind::Suggestion),
+        (
+            r#"fs.readFile(...file, "UTF-8")"#,
+            r#"fs.readFile(...file, "utf8")"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"new fs.readFile(file, "UTF-8")"#,
+            r#"new fs.readFile(file, "utf8")"#,
+            None,
+            FixKind::Suggestion,
+        ),
         (
             r#"fs.readFile(file, {encoding: "UTF-8"})"#,
             r#"fs.readFile(file, {encoding: "utf8"})"#,
             None,
+            FixKind::Suggestion,
         ),
-        (r#"fs.readFile("UTF-8")"#, r#"fs.readFile("utf8")"#, None),
-        (r#"fs.readFile(file, "UTF-8", () => {})"#, r#"fs.readFile(file, "utf8", () => {})"#, None),
-        (r#"fs.readFileSync(file, "UTF-8")"#, r#"fs.readFileSync(file, "utf8")"#, None),
-        (r#"fs[readFile](file, "UTF-8")"#, r#"fs[readFile](file, "utf8")"#, None),
-        (r#"fs["readFile"](file, "UTF-8")"#, r#"fs["readFile"](file, "utf8")"#, None),
+        (r#"fs.readFile("UTF-8")"#, r#"fs.readFile("utf8")"#, None, FixKind::Suggestion),
+        (
+            r#"fs.readFile(file, "UTF-8", () => {})"#,
+            r#"fs.readFile(file, "utf8", () => {})"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#"fs.readFileSync(file, "UTF-8")"#,
+            r#"fs.readFileSync(file, "utf8")"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#"fs[readFile](file, "UTF-8")"#,
+            r#"fs[readFile](file, "utf8")"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"fs["readFile"](file, "UTF-8")"#,
+            r#"fs["readFile"](file, "utf8")"#,
+            None,
+            FixKind::Suggestion,
+        ),
         (
             r#"import fs from 'fs'; await fs.readFile(file, "UTF-8",)"#,
             r#"import fs from 'fs'; await fs.readFile(file, "utf8",)"#,
             None,
+            FixKind::Fix,
         ),
-        (r#"fs.promises.readFile(file, "UTF-8",)"#, r#"fs.promises.readFile(file, "utf8",)"#, None),
-        (r#"whatever.readFile(file, "UTF-8",)"#, r#"whatever.readFile(file, "utf8",)"#, None),
+        (
+            r#"fs.promises.readFile(file, "UTF-8",)"#,
+            r#"fs.promises.readFile(file, "utf8",)"#,
+            None,
+            FixKind::Fix,
+        ),
+        (
+            r#"whatever.readFile(file, "UTF-8",)"#,
+            r#"whatever.readFile(file, "utf8",)"#,
+            None,
+            FixKind::Fix,
+        ),
         // JSX cases that need utf-8
-        (r#"<meta charset="utf8" />"#, r#"<meta charset="utf-8" />"#, None),
-        (r#"<meta charset="UTF-8" />"#, r#"<meta charset="utf-8" />"#, None),
-        (r#"<form acceptCharset="utf8" />"#, r#"<form acceptCharset="utf-8" />"#, None),
-        (r#"<form accept-charset="UTF-8" />"#, r#"<form accept-charset="utf-8" />"#, None),
-        (r#"new TextDecoder("UTF-8")"#, r#"new TextDecoder("utf-8")"#, None),
-        (r#"new TextDecoder("UTF-8", options)"#, r#"new TextDecoder("utf-8", options)"#, None),
+        (r#"<meta charset="utf8" />"#, r#"<meta charset="utf-8" />"#, None, FixKind::Suggestion),
+        (r#"<meta charset="UTF-8" />"#, r#"<meta charset="utf-8" />"#, None, FixKind::Suggestion),
+        (
+            r#"<form acceptCharset="utf8" />"#,
+            r#"<form acceptCharset="utf-8" />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<form accept-charset="UTF-8" />"#,
+            r#"<form accept-charset="utf-8" />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (r#"new TextDecoder("UTF-8")"#, r#"new TextDecoder("utf-8")"#, None, FixKind::Suggestion),
+        (
+            r#"new TextDecoder("UTF-8", options)"#,
+            r#"new TextDecoder("utf-8", options)"#,
+            None,
+            FixKind::Suggestion,
+        ),
         // JSX non-matching elements (should use utf8)
-        (r#"<not-meta charset="utf-8" />"#, r#"<not-meta charset="utf8" />"#, None),
-        (r#"<not-meta notCharset="utf-8" />"#, r#"<not-meta notCharset="utf8" />"#, None),
-        (r#"<meta not-charset="utf-8" />"#, r#"<meta not-charset="utf8" />"#, None),
-        (r#"<meta charset="ASCII" />"#, r#"<meta charset="ascii" />"#, None),
-        (r#"<META CHARSET="ASCII" />"#, r#"<META CHARSET="ascii" />"#, None),
+        (
+            r#"<not-meta charset="utf-8" />"#,
+            r#"<not-meta charset="utf8" />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<not-meta notCharset="utf-8" />"#,
+            r#"<not-meta notCharset="utf8" />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<meta not-charset="utf-8" />"#,
+            r#"<meta not-charset="utf8" />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (r#"<meta charset="ASCII" />"#, r#"<meta charset="ascii" />"#, None, FixKind::Suggestion),
+        (r#"<META CHARSET="ASCII" />"#, r#"<META CHARSET="ascii" />"#, None, FixKind::Suggestion),
         // with_dash: true
-        (r#""UTF-8";"#, r#""utf-8";"#, with_dash.clone()),
-        (r#""UTF8";"#, r#""utf-8";"#, with_dash.clone()),
-        (r#""utf8";"#, r#""utf-8";"#, with_dash.clone()),
-        (r"'utf8';", r"'utf-8';", with_dash.clone()),
-        (r#""Utf8";"#, r#""utf-8";"#, with_dash.clone()),
-        (r#""ASCII";"#, r#""ascii";"#, with_dash.clone()),
-        (r#"fs.readFile(file, "utf8",);"#, r#"fs.readFile(file, "utf-8",);"#, with_dash.clone()),
+        (r#""UTF-8";"#, r#""utf-8";"#, with_dash.clone(), FixKind::Suggestion),
+        (r#""UTF8";"#, r#""utf-8";"#, with_dash.clone(), FixKind::Suggestion),
+        (r#""utf8";"#, r#""utf-8";"#, with_dash.clone(), FixKind::Suggestion),
+        (r"'utf8';", r"'utf-8';", with_dash.clone(), FixKind::Suggestion),
+        (r#""Utf8";"#, r#""utf-8";"#, with_dash.clone(), FixKind::Suggestion),
+        (r#""ASCII";"#, r#""ascii";"#, with_dash.clone(), FixKind::Suggestion),
+        (
+            r#"fs.readFile(file, "utf8",);"#,
+            r#"fs.readFile(file, "utf-8",);"#,
+            with_dash.clone(),
+            FixKind::Fix,
+        ),
         (
             r#"whatever.readFile(file, "UTF8",)"#,
             r#"whatever.readFile(file, "utf-8",)"#,
             with_dash.clone(),
+            FixKind::Fix,
         ),
-        (r#"<meta charset="utf8" />"#, r#"<meta charset="utf-8" />"#, with_dash.clone()),
-        (r#"<meta charset="UTF-8" />"#, r#"<meta charset="utf-8" />"#, with_dash.clone()),
+        (
+            r#"<meta charset="utf8" />"#,
+            r#"<meta charset="utf-8" />"#,
+            with_dash.clone(),
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<meta charset="UTF-8" />"#,
+            r#"<meta charset="utf-8" />"#,
+            with_dash.clone(),
+            FixKind::Suggestion,
+        ),
         (
             r#"<form acceptCharset="utf8" />"#,
             r#"<form acceptCharset="utf-8" />"#,
             with_dash.clone(),
+            FixKind::Suggestion,
         ),
-        (r#"new TextDecoder("UTF-8")"#, r#"new TextDecoder("utf-8")"#, with_dash.clone()),
-        (r#"<not-meta charset="utf8" />"#, r#"<not-meta charset="utf-8" />"#, with_dash.clone()),
-        (r#"<not-meta notCharset="utf8" />"#, r#"<not-meta notCharset="utf-8" />"#, with_dash),
+        (
+            r#"new TextDecoder("UTF-8")"#,
+            r#"new TextDecoder("utf-8")"#,
+            with_dash.clone(),
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<not-meta charset="utf8" />"#,
+            r#"<not-meta charset="utf-8" />"#,
+            with_dash.clone(),
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<not-meta notCharset="utf8" />"#,
+            r#"<not-meta notCharset="utf-8" />"#,
+            with_dash,
+            FixKind::Suggestion,
+        ),
     ];
 
     Tester::new(TextEncodingIdentifierCase::NAME, TextEncodingIdentifierCase::PLUGIN, pass, fail)

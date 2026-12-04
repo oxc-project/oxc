@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use oxc_ast::{
     AstKind,
-    ast::{CallExpression, Expression, Statement},
+    ast::{CallExpression, ChainElement, Expression, ObjectPropertyKind, Statement, UnaryOperator},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -83,7 +83,7 @@ declare_oxc_lint!(
     unicorn,
     pedantic,
     recommended,
-    conditional_fix,
+    conditional_fix_suggestion,
     config = PreferSingleCallConfig,
     version = "1.70.0",
     short_description = "Enforce combining multiple `Array#push()`, `Element#classList.{add,remove}()`, and `importScripts()` into one call.",
@@ -180,7 +180,17 @@ impl Rule for PreferSingleCall {
             return;
         }
 
-        ctx.diagnostic_with_fix(prefer_single_call_diagnostic(diag_span, description), |fixer| {
+        // Merging evaluates the second call's arguments before the first call
+        // mutates the receiver. eslint-plugin-unicorn therefore only attaches
+        // a fix when the second call's arguments cannot have side effects.
+        // Without type information an `Array#{push,unshift}()` receiver
+        // cannot be verified to be an array, so the merge is always a
+        // suggestion for those methods.
+        let merge_is_safe_fix =
+            !is_array_mutation(description) && !arguments_have_side_effects(curr_call);
+
+        let diagnostic = prefer_single_call_diagnostic(diag_span, description);
+        let create_fix = |fixer: crate::fixer::RuleFixer<'_, '_>| {
             let mut fix = fixer
                 .new_fix_with_capacity(2)
                 .with_message(format!("Merge into previous `{description}` call"));
@@ -219,7 +229,12 @@ impl Rule for PreferSingleCall {
             }
 
             fix
-        });
+        };
+        if merge_is_safe_fix {
+            ctx.diagnostic_with_fix(diagnostic, create_fix);
+        } else {
+            ctx.diagnostic_with_suggestion(diagnostic, create_fix);
+        }
     }
 }
 
@@ -239,6 +254,125 @@ fn has_trailing_comma(call: &CallExpression, ctx: &LintContext) -> bool {
             _ => return text.ends_with(','),
         }
     }
+}
+
+/// Returns `true` if evaluating `expr` may have a side effect.
+///
+/// Mirrors `hasSideEffect` from `@eslint-community/eslint-utils`, as used by
+/// eslint-plugin-unicorn's `prefer-single-call` rule (merging two calls
+/// reorders the second call's arguments before the first call mutates the
+/// receiver). Spread elements and tagged templates are additionally treated
+/// as side effects: spreading runs an iterator and a tagged template calls
+/// its tag function.
+fn expression_has_side_effects(expr: &Expression<'_>) -> bool {
+    #[expect(
+        clippy::match_same_arms,
+        reason = "the explicit side-effectful arms document which node kinds are side effects"
+    )]
+    match expr {
+        Expression::CallExpression(_)
+        | Expression::NewExpression(_)
+        | Expression::ImportExpression(_)
+        | Expression::AssignmentExpression(_)
+        | Expression::UpdateExpression(_)
+        | Expression::AwaitExpression(_)
+        | Expression::YieldExpression(_)
+        | Expression::TaggedTemplateExpression(_) => true,
+        Expression::UnaryExpression(unary) => {
+            unary.operator == UnaryOperator::Delete || expression_has_side_effects(&unary.argument)
+        }
+        Expression::BinaryExpression(binary) => {
+            expression_has_side_effects(&binary.left) || expression_has_side_effects(&binary.right)
+        }
+        Expression::LogicalExpression(logical) => {
+            expression_has_side_effects(&logical.left)
+                || expression_has_side_effects(&logical.right)
+        }
+        Expression::ConditionalExpression(conditional) => {
+            expression_has_side_effects(&conditional.test)
+                || expression_has_side_effects(&conditional.consequent)
+                || expression_has_side_effects(&conditional.alternate)
+        }
+        Expression::SequenceExpression(sequence) => {
+            sequence.expressions.iter().any(expression_has_side_effects)
+        }
+        Expression::StaticMemberExpression(member) => expression_has_side_effects(&member.object),
+        Expression::ComputedMemberExpression(member) => {
+            expression_has_side_effects(&member.object)
+                || expression_has_side_effects(&member.expression)
+        }
+        Expression::PrivateFieldExpression(member) => expression_has_side_effects(&member.object),
+        Expression::ChainExpression(chain) => match &chain.expression {
+            ChainElement::CallExpression(_) => true,
+            ChainElement::StaticMemberExpression(member) => {
+                expression_has_side_effects(&member.object)
+            }
+            ChainElement::ComputedMemberExpression(member) => {
+                expression_has_side_effects(&member.object)
+                    || expression_has_side_effects(&member.expression)
+            }
+            ChainElement::PrivateFieldExpression(member) => {
+                expression_has_side_effects(&member.object)
+            }
+            ChainElement::TSNonNullExpression(member) => {
+                expression_has_side_effects(&member.expression)
+            }
+        },
+        Expression::TemplateLiteral(template) => {
+            template.expressions.iter().any(expression_has_side_effects)
+        }
+        Expression::ArrayExpression(array) => array.elements.iter().any(|element| {
+            if element.is_spread() {
+                return true;
+            }
+            element.as_expression().is_some_and(expression_has_side_effects)
+        }),
+        Expression::ObjectExpression(object) => {
+            object.properties.iter().any(|property| match property {
+                ObjectPropertyKind::SpreadProperty(_) => true,
+                ObjectPropertyKind::ObjectProperty(property) => {
+                    property.key.as_expression().is_some_and(expression_has_side_effects)
+                }
+                ObjectPropertyKind::MethodProperty(property) => {
+                    property.key.as_expression().is_some_and(expression_has_side_effects)
+                }
+            })
+        }
+        // Parenthesized and TypeScript-only wrappers
+        Expression::ParenthesizedExpression(p) => expression_has_side_effects(&p.expression),
+        Expression::TSAsExpression(e) => expression_has_side_effects(&e.expression),
+        Expression::TSSatisfiesExpression(e) => expression_has_side_effects(&e.expression),
+        Expression::TSInstantiationExpression(e) => expression_has_side_effects(&e.expression),
+        Expression::TSNonNullExpression(e) => expression_has_side_effects(&e.expression),
+        Expression::TSTypeAssertion(e) => expression_has_side_effects(&e.expression),
+        // Not evaluated where it appears; unknown kinds are treated
+        // conservatively by the catch-all below.
+        Expression::Identifier(_)
+        | Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BigIntLiteral(_)
+        | Expression::RegExpLiteral(_)
+        | Expression::StringLiteral(_)
+        | Expression::ThisExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ArrowFunctionExpression(_)
+        | Expression::ClassExpression(_) => false,
+        _ => true,
+    }
+}
+
+/// Whether `description` refers to `Array#{push,unshift}()`.
+fn is_array_mutation(description: &str) -> bool {
+    matches!(description, "Array#push()" | "Array#unshift()")
+}
+
+/// Returns `true` if evaluating one of the second call's arguments may have
+/// a side effect (or is a spread element, which runs an iterator).
+fn arguments_have_side_effects(call: &CallExpression<'_>) -> bool {
+    call.arguments.iter().any(|argument| {
+        argument.is_spread() || argument.as_expression().is_some_and(expression_has_side_effects)
+    })
 }
 
 /// Callee source-text patterns to ignore for `Array#{push,unshift}`.
@@ -510,55 +644,148 @@ mod tests {
             "foo.push(1); // keep this\nfoo.push(2);",
         ];
 
+        // `Array#{push,unshift}()` receivers cannot be verified to be arrays
+        // without type information, and merging changes the evaluation order of
+        // the second call's arguments, so those merges are only suggestions.
+        // Merging `classList.add/remove` or `importScripts` with
+        // side-effect-free arguments is a safe fix.
         let fix = vec![
-            ("foo.push(1); foo.push(2);", "foo.push(1, 2);"),
-            ("foo.push(1, 2); foo.push(3, 4);", "foo.push(1, 2, 3, 4);"),
-            ("foo.push(1); foo.push();", "foo.push(1);"),
-            ("foo.push(); foo.push(1);", "foo.push(1);"),
-            ("foo.push(1,); foo.push(2);", "foo.push(1, 2);"),
-            ("foo.push(1, /* comment */); foo.push(2);", "foo.push(1, /* comment */ 2);"),
-            ("foo.push(1, // comment\n); foo.push(2);", "foo.push(1, // comment\n 2);"),
-            ("foo.push(1, // comment \n); foo.push(2);", "foo.push(1, // comment \n 2);"),
-            ("foo.push(1, //\t\n); foo.push(2);", "foo.push(1, //\t\n 2);"),
-            ("foo.push(1 // comma, \n); foo.push(2);", "foo.push(1 // comma, \n, 2);"),
+            ("foo.push(1); foo.push(2);", "foo.push(1, 2);", None, FixKind::Suggestion),
+            ("foo.push(1, 2); foo.push(3, 4);", "foo.push(1, 2, 3, 4);", None, FixKind::Suggestion),
+            ("foo.push(1); foo.push();", "foo.push(1);", None, FixKind::Suggestion),
+            ("foo.push(); foo.push(1);", "foo.push(1);", None, FixKind::Suggestion),
+            ("foo.push(1,); foo.push(2);", "foo.push(1, 2);", None, FixKind::Suggestion),
+            (
+                "foo.push(1, /* comment */); foo.push(2);",
+                "foo.push(1, /* comment */ 2);",
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                "foo.push(1, // comment\n); foo.push(2);",
+                "foo.push(1, // comment\n 2);",
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                "foo.push(1, // comment \n); foo.push(2);",
+                "foo.push(1, // comment \n 2);",
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                "foo.push(1, //\t\n); foo.push(2);",
+                "foo.push(1, //\t\n 2);",
+                None,
+                FixKind::Suggestion,
+            ),
+            (
+                "foo.push(1 // comma, \n); foo.push(2);",
+                "foo.push(1 // comma, \n, 2);",
+                None,
+                FixKind::Suggestion,
+            ),
             (
                 "foo.push(1, /* comment */\u{feff}); foo.push(2);",
                 "foo.push(1, /* comment */\u{feff} 2);",
+                None,
+                FixKind::Suggestion,
             ),
-            ("foo.unshift(1); foo.unshift(2, // comment \n);", "foo.unshift(2, // comment \n 1);"),
+            (
+                "foo.unshift(1); foo.unshift(2, // comment \n);",
+                "foo.unshift(2, // comment \n 1);",
+                None,
+                FixKind::Suggestion,
+            ),
             (
                 "foo.push(/* argument */ 1, /* first */ // second \n /* third */); foo.push(2);",
                 "foo.push(/* argument */ 1, /* first */ // second \n /* third */ 2);",
+                None,
+                FixKind::Suggestion,
             ),
             (
                 "foo.push(/* argument */ 1 /* first */ /* second */); foo.push(2);",
                 "foo.push(/* argument */ 1 /* first */ /* second */, 2);",
+                None,
+                FixKind::Suggestion,
             ),
-            ("foo.push(1);\nfoo.push(2);", "foo.push(1, 2);"),
+            ("foo.push(1);\nfoo.push(2);", "foo.push(1, 2);", None, FixKind::Suggestion),
             // ASI: semicolon from second statement is preserved.
-            ("foo.push(1)\nfoo.push(2);", "foo.push(1, 2);"),
-            ("foo.push(...a); foo.push(...b);", "foo.push(...a, ...b);"),
-            ("foo.unshift(1); foo.unshift(2);", "foo.unshift(2, 1);"),
-            ("foo.unshift(1, 2); foo.unshift(3, 4);", "foo.unshift(3, 4, 1, 2);"),
-            ("foo.unshift(1); foo.unshift();", "foo.unshift(1);"),
-            ("foo.unshift(); foo.unshift(1);", "foo.unshift(1);"),
+            ("foo.push(1)\nfoo.push(2);", "foo.push(1, 2);", None, FixKind::Suggestion),
+            ("foo.push(...a); foo.push(...b);", "foo.push(...a, ...b);", None, FixKind::Suggestion),
+            ("foo.unshift(1); foo.unshift(2);", "foo.unshift(2, 1);", None, FixKind::Suggestion),
+            (
+                "foo.unshift(1, 2); foo.unshift(3, 4);",
+                "foo.unshift(3, 4, 1, 2);",
+                None,
+                FixKind::Suggestion,
+            ),
+            ("foo.unshift(1); foo.unshift();", "foo.unshift(1);", None, FixKind::Suggestion),
+            ("foo.unshift(); foo.unshift(1);", "foo.unshift(1);", None, FixKind::Suggestion),
             (
                 "el.classList.add('foo'); el.classList.add('bar');",
                 "el.classList.add('foo', 'bar');",
+                None,
+                FixKind::Fix,
             ),
             (
                 "el.classList.remove('foo'); el.classList.remove('bar');",
                 "el.classList.remove('foo', 'bar');",
+                None,
+                FixKind::Fix,
             ),
-            ("importScripts('a.js'); importScripts('b.js');", "importScripts('a.js', 'b.js');"),
-            ("function f() { foo.push(1); foo.push(2); }", "function f() { foo.push(1, 2); }"),
-            ("a.b.push(1); a.b.push(2);", "a.b.push(1, 2);"),
-            ("this.arr.push(1); this.arr.push(2);", "this.arr.push(1, 2);"),
+            (
+                "importScripts('a.js'); importScripts('b.js');",
+                "importScripts('a.js', 'b.js');",
+                None,
+                FixKind::Fix,
+            ),
+            (
+                "function f() { foo.push(1); foo.push(2); }",
+                "function f() { foo.push(1, 2); }",
+                None,
+                FixKind::Suggestion,
+            ),
+            ("a.b.push(1); a.b.push(2);", "a.b.push(1, 2);", None, FixKind::Suggestion),
+            (
+                "this.arr.push(1); this.arr.push(2);",
+                "this.arr.push(1, 2);",
+                None,
+                FixKind::Suggestion,
+            ),
             // Three calls: first fix merges calls 1+2; the third call is left for the next pass.
-            ("foo.push(1); foo.push(2); foo.push(3);", "foo.push(1, 2); foo.push(3);"),
+            (
+                "foo.push(1); foo.push(2); foo.push(3);",
+                "foo.push(1, 2); foo.push(3);",
+                None,
+                FixKind::Suggestion,
+            ),
             // Parenthesized receiver — keeps the paren form of whichever call is first.
-            ("(foo).push(1); foo.push(2);", "(foo).push(1, 2);"),
-            ("foo.push(1); (foo).push(2);", "foo.push(1, 2);"),
+            ("(foo).push(1); foo.push(2);", "(foo).push(1, 2);", None, FixKind::Suggestion),
+            ("foo.push(1); (foo).push(2);", "foo.push(1, 2);", None, FixKind::Suggestion),
+            // The second call's argument has a side effect: merging it into the
+            // first call would run it before the first mutation, so this is a
+            // suggestion even for `classList.add`.
+            (
+                "el.classList.add('foo'); el.classList.add(getNext());",
+                "el.classList.add('foo', getNext());",
+                None,
+                FixKind::Suggestion,
+            ),
+            // The issue's reproduction: `next()` runs before the first push if
+            // the calls are merged, so plain `--fix` must not rewrite this.
+            (
+                "const ids = [];\nconst next = () => ids.length;\nids.push(1);\nids.push(next());",
+                "const ids = [];\nconst next = () => ids.length;\nids.push(1);\nids.push(next());",
+                None,
+                FixKind::Fix,
+            ),
+            (
+                "const ids = [];\nconst next = () => ids.length;\nids.push(1);\nids.push(next());",
+                "const ids = [];\nconst next = () => ids.length;\nids.push(1, next());",
+                None,
+                FixKind::Suggestion,
+            ),
         ];
 
         let mut pass = pass.into_iter().map(TestCase::from).collect::<Vec<_>>();
