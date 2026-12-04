@@ -215,6 +215,10 @@ fn test_vars_self_use() {
         "let a = 0; export function f() { return () => { g(a += 1); }; }",
         "let a = 0; export function f() { return () => { return a += 1; }; }",
         "let cancel = () => {}; export function f() { return () => { cancel = cancel?.(); }; }",
+        // A read on the RHS of a self-assignment inside a loop body is carried
+        // to the next iteration, so it counts as a usage (ESLint `canBeUsedLater`).
+        "export function f() { let a = 0; for (;;) { a = a + 1; } }",
+        "export function f(xs) { let chain = xs; for (const x of xs) { chain = chain.concat(x); } }",
     ];
     let fail = vec![
         "
@@ -259,6 +263,45 @@ fn test_vars_self_use() {
         "let a = 0; export function F() { return <button onClick={() => { a += 1; }} />; }",
         "export function f() { let a = 0; return () => { a++; }; }",
         "export function f() { return () => { let a = 0; a = a + 1; }; }",
+        // https://github.com/oxc-project/oxc/issues/30766
+        // A direct self-update inside a loop body only feeds the new value back
+        // into the same variable, so the read is not a usage.
+        "
+        export function total(items) {
+            let sum = 0;
+            for (const item of items) {
+                sum += item;
+            }
+        }
+        ",
+        "
+        export function count(items) {
+            let n = 0;
+            for (let i = 0; i < items.length; i++) {
+                n++;
+            }
+        }
+        ",
+        "
+        export function f(items) {
+            let w = 0;
+            let i = 0;
+            while (i < items.length) {
+                w += items[i];
+                i++;
+            }
+        }
+        ",
+        "
+        export function f(items) {
+            let d = 0;
+            let i = 0;
+            do {
+                d++;
+                i++;
+            } while (i < items.length);
+        }
+        ",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)

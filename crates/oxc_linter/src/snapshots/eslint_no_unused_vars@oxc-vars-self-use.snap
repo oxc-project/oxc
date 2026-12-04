@@ -213,3 +213,61 @@ source: crates/oxc_linter/src/tester.rs
    ·                                          ╰── 'a' is declared here
    ╰────
   help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'sum' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:3:17]
+ 2 │         export function total(items) {
+ 3 │             let sum = 0;
+   ·                 ─┬─
+   ·                  ╰── 'sum' is declared here
+ 4 │             for (const item of items) {
+ 5 │                 sum += item;
+   ·                 ─┬─
+   ·                  ╰── it was last assigned here
+ 6 │             }
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'n' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:3:17]
+ 2 │         export function count(items) {
+ 3 │             let n = 0;
+   ·                 ┬
+   ·                 ╰── 'n' is declared here
+ 4 │             for (let i = 0; i < items.length; i++) {
+ 5 │                 n++;
+   ·                 ┬
+   ·                 ╰── it was last assigned here
+ 6 │             }
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'w' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:3:17]
+ 2 │         export function f(items) {
+ 3 │             let w = 0;
+   ·                 ┬
+   ·                 ╰── 'w' is declared here
+ 4 │             let i = 0;
+ 5 │             while (i < items.length) {
+ 6 │                 w += items[i];
+   ·                 ┬
+   ·                 ╰── it was last assigned here
+ 7 │                 i++;
+   ╰────
+  help: Did you mean to use this variable?
+
+  ⚠ eslint(no-unused-vars): Variable 'd' is assigned a value but never used. Unused variables should start with a '_'.
+   ╭─[no_unused_vars.tsx:3:17]
+ 2 │         export function f(items) {
+ 3 │             let d = 0;
+   ·                 ┬
+   ·                 ╰── 'd' is declared here
+ 4 │             let i = 0;
+ 5 │             do {
+ 6 │                 d++;
+   ·                 ┬
+   ·                 ╰── it was last assigned here
+ 7 │                 i++;
+   ╰────
+  help: Did you mean to use this variable?

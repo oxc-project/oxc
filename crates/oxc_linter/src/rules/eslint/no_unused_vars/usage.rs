@@ -453,6 +453,11 @@ impl<'a> Symbol<'_, 'a> {
         // symbol, or for some other logically-relevant purpose?
         let mut is_used_by_others = true;
         let mut saw_self_update = false;
+        // The reference is the discarded read of a direct self-update, e.g. the
+        // target of `sum += item` or the operand of `n++`. Such a read only
+        // feeds the new value of the variable itself, so it is a
+        // self-reassignment even inside a loop body.
+        let mut is_discarded_self_update = false;
         let ref_span = self.get_ref_span(reference);
 
         for node in self.nodes().ancestors(reference.node_id()) {
@@ -533,7 +538,7 @@ impl<'a> Symbol<'_, 'a> {
                                 // only to update `a`. If the result is discarded, this read is not a
                                 // usage in any variable scope. ESLint does the same. A logical
                                 // assignment such as `a ||= 1` keeps the variable scope check.
-                                let is_discarded_self_update = id.node_id() == reference.node_id()
+                                is_discarded_self_update |= id.node_id() == reference.node_id()
                                     && !operator.is_assign()
                                     && !operator.is_logical()
                                     && self.is_unused_expression(node.id());
@@ -618,7 +623,17 @@ impl<'a> Symbol<'_, 'a> {
                 // An expression statement discards its value, so stop here. This is also
                 // true in a returned callback, such as `return () => { foo++; }`.
                 AstKind::ExpressionStatement(_) => {
-                    if self.is_in_loop_body(node.id()) {
+                    // A read on the right side of a self-assignment, such as
+                    // `chain = chain.extend()` or `a = a + 1`, is a real usage
+                    // inside a loop body: the value from the previous iteration
+                    // is carried to the next one (ESLint's `canBeUsedLater`).
+                    // A direct self-update such as `sum += item` or `n++` only
+                    // feeds the variable itself, so it stays a
+                    // self-reassignment even inside a loop body.
+                    if !saw_self_update
+                        && !is_discarded_self_update
+                        && self.is_in_loop_body(node.id())
+                    {
                         return false;
                     }
                     break;
