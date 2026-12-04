@@ -180,8 +180,11 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
         // An Angular ICU expression is printed as written too, as its message ID hashes it
         // (DIVERGENCES.md#angular-i18n-content-as-written); the text glued before it may print its `{`
         NodeKind::AngularIcu(_) => {
-            write_opening_tag_start(t, id, f);
-            write!(f, [text(&item.span.slice(t.source())[1..]), closing_tag_suffix(t, id)]);
+            let mut written = item.span.slice(t.source());
+            if opening_start_borrowed(t, id) {
+                written = &written[opening_start_marker(t, id).len()..];
+            }
+            write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
         }
         NodeKind::AngularBlock(block) => write_block(t, id, block, f),
         NodeKind::AstroFrontmatter(_) | NodeKind::AstroExpression(_) | NodeKind::AstroChunk => {

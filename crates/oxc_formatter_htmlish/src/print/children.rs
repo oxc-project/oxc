@@ -67,7 +67,7 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
             || n.first_child.is_some()
             // `{{ }}`, which holds its expression as an element holds its children
             || t.is_interpolation(next)
-            // 123{n, plural, …}: printed as written, nothing breaks in it
+            // 123{n, plural, …}: printed as written, nothing breaks in it, even with no case (`{a, select,}`)
             || t.is_icu(next)
             // 123<!--
             //        ~
@@ -86,8 +86,9 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
         return Between::Nothing;
     }
 
-    // A line break between glued siblings goes in a borrowed marker (`</b\n>x`), and an ICU expression lends none:
-    // printed as written, it stays glued to them. After a doctype, which lends none either, a line break is free
+    // A line break between glued siblings goes in a borrowed marker (`</b\n>x`), and an ICU expression lends no `}`
+    // (its `{`, lent to text glued before it, is kept glued above): printed as written, it stays glued to them.
+    // After a doctype, which lends none either, a line break is free
     if n.glued_before() && (t.is_icu(prev) || (t.is_icu(next) && !n.borrows.prev_closing_end)) {
         return Between::Nothing;
     }
