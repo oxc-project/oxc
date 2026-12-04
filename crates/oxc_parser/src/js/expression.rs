@@ -1406,8 +1406,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Expression<'a> {
         let lhs_start = self.cur_start();
 
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if kind == Kind::Ident {
             // Identifiers cannot start a unary or prefix-update expression. Parse their
             // suffixes directly, keeping pure annotations inside the postfix update.
@@ -1672,8 +1672,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
         let start = self.cur_start();
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if matches!(kind, Kind::Ident | Kind::This) || kind.is_literal() {
             let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
             let primary = match kind {
