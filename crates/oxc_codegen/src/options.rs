@@ -57,7 +57,7 @@ pub struct CodegenOptions {
     /// Only used if [`Self::source_map_path`] is set.
     ///
     /// Default is `false`.
-    pub source_map_scopes: bool,
+    pub scopes: bool,
 
     /// Indentation character.
     ///
@@ -83,7 +83,7 @@ impl Default for CodegenOptions {
             ascii_only: false,
             comments: CommentOptions::default(),
             source_map_path: None,
-            source_map_scopes: false,
+            scopes: false,
             indent_char: IndentChar::default(),
             indent_width: DEFAULT_INDENT_WIDTH,
             initial_indent: 0,
@@ -100,7 +100,7 @@ impl CodegenOptions {
             ascii_only: false,
             comments: CommentOptions::disabled(),
             source_map_path: None,
-            source_map_scopes: false,
+            scopes: false,
             indent_char: IndentChar::default(),
             indent_width: DEFAULT_INDENT_WIDTH,
             initial_indent: 0,

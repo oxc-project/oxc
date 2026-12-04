@@ -187,7 +187,7 @@ pub struct Codegen<'a> {
     sourcemap_builder: Option<SourcemapBuilder<'a>>,
 
     /// Whether scope information is collected for the source map
-    /// ([`CodegenOptions::source_map_scopes`]).
+    /// ([`CodegenOptions::scopes`]).
     scopes_enabled: bool,
     /// Which scope the binding identifiers being printed declare variables in.
     /// Only used if `scopes_enabled`.
@@ -334,7 +334,7 @@ impl<'a> Codegen<'a> {
         #[cfg(feature = "sourcemap")]
         if let Some(path) = &self.options.source_map_path {
             let builder = SourcemapBuilder::new(path, program.source_text);
-            self.scopes_enabled = self.options.source_map_scopes;
+            self.scopes_enabled = self.options.scopes;
             self.sourcemap_builder =
                 Some(if self.scopes_enabled { builder.with_scopes() } else { builder });
         }
