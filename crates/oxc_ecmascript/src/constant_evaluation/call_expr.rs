@@ -474,19 +474,26 @@ fn try_fold_string_from_char_code<'a>(
     if !ctx.is_global_expr("String", object) {
         return None;
     }
+    if args.is_empty() {
+        return Some(ConstantValue::String(JSStr::empty()));
+    }
     // Each argument contributes its ToUint16 code unit.
     // Read them all before allocating in the arena, which never frees.
-    let units = args
-        .iter()
-        .map(|arg| {
-            let v = arg.as_expression()?.get_side_free_number_value(ctx)?;
-            Some(v.to_int_32() as u16)
-        })
-        .collect::<Option<Vec<u16>>>()?;
+    let mut units = SmallVec::<[u16; 32]>::new();
+    let mut capacity = 0;
+    for arg in args {
+        let v = arg.as_expression()?.get_side_free_number_value(ctx)?;
+        let unit = v.to_int_32() as u16;
+        capacity += match unit {
+            ..=0x7F => 1,
+            0x80..=0x7FF => 2,
+            _ => 3,
+        };
+        units.push(unit);
+    }
     // Like the runtime string, a lead surrogate followed by a trail surrogate forms the
     // supplementary character, and any other surrogate stays a lone unit.
-    // The capacity is in bytes, and a code unit encodes to at most three.
-    let mut result = JSStrBuilder::with_capacity_in(units.len() * 3, ctx);
+    let mut result = JSStrBuilder::with_capacity_in(capacity, ctx);
     result.push_utf16(&units);
     Some(ConstantValue::String(result.into_js_str()))
 }
