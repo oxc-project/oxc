@@ -135,11 +135,6 @@ mod modifiers {
         }
 
         #[inline]
-        pub fn contains_const(&self) -> bool {
-            self.kinds.contains(ModifierKind::Const)
-        }
-
-        #[inline]
         pub fn contains_declare(&self) -> bool {
             self.kinds.contains(ModifierKind::Declare)
         }
@@ -491,7 +486,16 @@ mod modifier_kinds {
 pub use modifier_kinds::ModifierKinds;
 
 impl<C: Config> ParserImpl<'_, C> {
+    #[inline]
     pub(crate) fn eat_modifiers_before_declaration(&mut self) -> Modifiers {
+        let cur_kind = self.cur_kind();
+        if !cur_kind.is_modifier_kind() || cur_kind == Kind::Const {
+            return Modifiers::empty();
+        }
+        self.eat_modifiers_before_declaration_impl()
+    }
+
+    fn eat_modifiers_before_declaration_impl(&mut self) -> Modifiers {
         let mut modifiers = Modifiers::empty();
         while let Some(modifier) = self.eat_modifier_before_declaration() {
             self.check_modifier(modifiers.kinds(), modifier);
@@ -502,6 +506,9 @@ impl<C: Config> ParserImpl<'_, C> {
 
     fn eat_modifier_before_declaration(&mut self) -> Option<Modifier> {
         let cur_kind = self.cur_kind();
+        if cur_kind == Kind::Const {
+            return None;
+        }
         let modifier_kind = ModifierKind::try_from(cur_kind).ok()?;
         let start = self.cur_start();
         // The token after the keyword decides whether the keyword really is a modifier
@@ -509,7 +516,6 @@ impl<C: Config> ParserImpl<'_, C> {
         let is_modifier = self.eat_if_next(|next| {
             let next_kind = next.kind();
             match cur_kind {
-                Kind::Const => next_kind == Kind::Enum,
                 // These modifiers can cross line.
                 Kind::Accessor | Kind::Static => Self::can_follow_modifier(next_kind),
                 // Rest modifiers cannot cross line
