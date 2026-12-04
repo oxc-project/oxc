@@ -16,6 +16,7 @@ use crate::{context::HtmlishFormatContext, rules::TemplateExpressions, tree::Tre
 
 mod angular;
 mod astro;
+mod astro_jsx;
 mod attribute;
 mod block;
 mod children;
@@ -78,6 +79,10 @@ pub fn format_ir<'a>(
 pub fn write_root(f: &mut HtmlishFormatter<'_, '_>) {
     let t = f.context().tree();
     let skip = write_leading_frontmatter(t, f);
+    if t.rules().jsx_template {
+        astro_jsx::write_template(t, skip, f);
+        return;
+    }
     write!(
         f,
         group(&format_with(|f| {

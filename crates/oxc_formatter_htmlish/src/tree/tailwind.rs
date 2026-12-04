@@ -5,6 +5,9 @@ use oxc_allocator::{Allocator, ArenaVec};
 
 use crate::HtmlishVariant;
 
+/// Astro's attribute whose value holds classes when it is an expression (`class:list={…}`), as prettier-plugin-tailwindcss reads it.
+pub const ASTRO_CLASS_LIST: &str = "class:list";
+
 pub struct TailwindAttributes<'a> {
     /// The names whose values are classes: `class` and each listed one;
     /// in Vue a listed binding (`:a`, `v-bind:a`) names its attribute (`a`), in Angular one in brackets (`[a]`) too.
@@ -42,7 +45,7 @@ impl<'a> TailwindAttributes<'a> {
         }
         let bound = match variant {
             HtmlishVariant::Angular => Some("ngClass"),
-            HtmlishVariant::Astro => Some("class:list"),
+            HtmlishVariant::Astro => Some(ASTRO_CLASS_LIST),
             _ => None,
         };
         Self { names, directives, bound }

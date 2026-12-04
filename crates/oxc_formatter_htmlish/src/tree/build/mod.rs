@@ -265,8 +265,14 @@ impl Builder<'_> {
         let parent_lends_none = item.parent.is_some_and(|parent| t.lends_no_marker(parent));
         // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`)
         let lends_closing_end = |id: NodeId| !(t[id].suppressed && t[id].self_closing);
+        // Astro's `jsx`: JS lays out the children as JSX, whose tags lend no marker, but in an element it writes whole (`<pre>`)
+        let jsx = |parent: Option<NodeId>| {
+            t.rules.jsx_template && parent.is_some_and(|parent| !t[parent].whitespace_sensitive())
+        };
+        let (glued_before, glued_after) =
+            (item.glued_before() && !jsx(item.parent), item.glued_after() && !jsx(item.parent));
         Borrows {
-            parent_opening_end: item.prev.is_none() && item.glued_before() && !parent_lends_none,
+            parent_opening_end: item.prev.is_none() && glued_before && !parent_lends_none,
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
                     && !t.lends_no_marker(prev)
@@ -275,22 +281,23 @@ impl Builder<'_> {
                     && !t.is_icu(prev)
                     && !t[prev].text_like
                     && lends_closing_end(prev)
-            }) && item.glued_before(),
+            }) && glued_before,
             last_child_closing_end: item.last_child.is_some_and(|last| {
                 t[last].glued_after()
+                    && !jsx(Some(id))
                     && !t[last].ends_in_text_like
                     && !t.lends_no_marker(last)
                     && lends_closing_end(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
-                && item.glued_after()
+                && glued_after
                 && item.ends_in_text_like
                 && !parent_lends_none,
             next_opening_start: item
                 .next
                 .is_some_and(|next| !t[next].text_like && !t.lends_no_marker(next))
                 && item.text_like
-                && item.glued_after(),
+                && glued_after,
         }
     }
 

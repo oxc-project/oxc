@@ -76,8 +76,8 @@ fn string_literal_attribute_has_line_break(
         return Some(false);
     }
 
-    let collapses_whitespace = tailwind_context_for_jsx_attribute(&attr.name, f)
-        .is_some_and(|ctx| !ctx.preserve_whitespace);
+    let collapses_whitespace =
+        tailwind_context_for_jsx_attribute(attr, f).is_some_and(|ctx| !ctx.preserve_whitespace);
     Some(!collapses_whitespace)
 }
 

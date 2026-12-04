@@ -154,6 +154,27 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
                 ElementLayout::Template(expression) => {
                     write!(f, [format_opening, expression, format_closing]);
                 }
+                // A component whose text reaches it as written: its edges as written,
+                // a text glued to a tag unbroken, one with whitespace broken (a line break renders the space)
+                ElementLayout::Default
+                    if let Self::Element(element) = self
+                        && let Some((start, end)) = raw_text_edges(element, f) =>
+                {
+                    let children = self.children();
+                    let children = FormatJsxChildList::default()
+                        .with_options(JsxChildListLayout::Multiline)
+                        .fmt_children(&children, f);
+                    let format_children = format_with(|f| children.fmt_unindented(f));
+                    write!(
+                        f,
+                        [group(&format_args!(
+                            format_opening,
+                            indent(&format_args!(start.line(), format_children)),
+                            end.line(),
+                            format_closing
+                        ))]
+                    );
+                }
                 ElementLayout::Default => {
                     let format_opening = format_opening.memoized();
                     let opening_breaks = format_opening.inspect(f).will_break();
@@ -240,6 +261,52 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AnyJsxTagWithChildren<'a, '_> {
             }
         }
     }
+}
+
+/// An edge of a component's children, where a host reads its text as written ([`crate::JsEmbeddedIn::reads_raw_text`]).
+#[derive(Clone, Copy)]
+enum RawEdge {
+    /// A text with no whitespace between it and the tag: no line break goes in.
+    Glued,
+    /// A text with whitespace there: a line break stays, rendering the space.
+    Spaced,
+    /// No text: the whitespace there is the compiler's to drop, a line break where it does not fit.
+    Free,
+}
+
+impl RawEdge {
+    fn line(self) -> Option<Line> {
+        match self {
+            Self::Glued => None,
+            Self::Spaced => Some(hard_line_break()),
+            Self::Free => Some(soft_line_break()),
+        }
+    }
+}
+
+/// The edges of `element`'s children where a host reads a component's text as written and a text is at one.
+fn raw_text_edges<'a>(
+    element: &JSXElement<'a>,
+    f: &JsFormatter<'_, '_>,
+) -> Option<(RawEdge, RawEdge)> {
+    if !f.context().reads_raw_text(&element.opening_element.name) {
+        return None;
+    }
+    let edge = |child: Option<&JSXChild<'a>>, spaced: fn(&str) -> bool| match child {
+        Some(JSXChild::Text(text)) if !text.value.trim().is_empty() => {
+            if spaced(&text.value) {
+                RawEdge::Spaced
+            } else {
+                RawEdge::Glued
+            }
+        }
+        _ => RawEdge::Free,
+    };
+    let start =
+        edge(element.children.first(), |text| text.starts_with(|c: char| c.is_ascii_whitespace()));
+    let end =
+        edge(element.children.last(), |text| text.ends_with(|c: char| c.is_ascii_whitespace()));
+    (!matches!((start, end), (RawEdge::Free, RawEdge::Free))).then_some((start, end))
 }
 
 /// This is a very special situation where we're returning a JsxElement

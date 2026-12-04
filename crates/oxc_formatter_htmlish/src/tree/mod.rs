@@ -22,7 +22,7 @@ use oxc_htmlish_parser::{
     },
 };
 
-pub use tailwind::TailwindAttributes;
+pub use tailwind::{ASTRO_CLASS_LIST, TailwindAttributes};
 
 use crate::rules::DialectRules;
 

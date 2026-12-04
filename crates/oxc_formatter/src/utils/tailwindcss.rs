@@ -41,19 +41,21 @@ pub fn tailwind_context_for_class_list(
         .filter(|_| f.source_text().text_for(node).bytes().any(|b| b.is_ascii_whitespace()))
 }
 
-/// Checks if a JSX attribute is a Tailwind class attribute.
+/// Checks if a JSX attribute is a Tailwind class attribute, by its name as written (a namespaced one by its whole, `a:b`).
 ///
 /// Returns `true` for:
 /// - `class` and `className` (default attributes)
 /// - Custom attributes specified in `attributes` option
+/// - The host's, when the value is an expression ([`crate::JsEmbeddedIn::tailwind_bound_attribute`])
 fn is_tailwind_jsx_attribute(
-    attr_name: &JSXAttributeName<'_>,
+    attr: &JSXAttribute<'_>,
     options: &SortTailwindcssOptions,
+    f: &JsFormatter<'_, '_>,
 ) -> bool {
-    let JSXAttributeName::Identifier(ident) = attr_name else {
-        return false;
+    let name = match &attr.name {
+        JSXAttributeName::Identifier(ident) => ident.name.as_str(),
+        JSXAttributeName::NamespacedName(name) => f.source_text().text_for(name.as_ref()),
     };
-    let name = ident.name.as_str();
 
     // Default: `class` and `className`
     if name == "class" || name == "className" {
@@ -62,19 +64,21 @@ fn is_tailwind_jsx_attribute(
 
     // Custom attributes from options
     options.attributes.iter().any(|a| a == name)
+        || (matches!(attr.value, Some(JSXAttributeValue::ExpressionContainer(_)))
+            && f.context().tailwind_bound_attribute() == Some(name))
 }
 
-/// Returns the Tailwind context to push while printing the value of the JSX attribute `attr_name`.
+/// Returns the Tailwind context to push while printing the value of the JSX attribute `attr`.
 ///
 /// Also read by the opening element layout, which must agree with the print on whether the value is collapsed.
 pub fn tailwind_context_for_jsx_attribute(
-    attr_name: &JSXAttributeName<'_>,
+    attr: &JSXAttribute<'_>,
     f: &JsFormatter<'_, '_>,
 ) -> Option<TailwindContextEntry> {
     f.options()
         .sort_tailwindcss
         .as_ref()
-        .filter(|opts| is_tailwind_jsx_attribute(attr_name, opts))
+        .filter(|opts| is_tailwind_jsx_attribute(attr, opts, f))
         .map(|opts| TailwindContextEntry::new(opts.preserve_whitespace))
 }
 

@@ -187,7 +187,14 @@ pub struct JsEmbeddedIn {
     /// A [`Self::markup`] hole hugs the code around it, in no parens when it breaks (`=> <li>…</li>`, `&& <b>…</b>`):
     /// the host prints its markup as HTML, not as JSX (Astro's `html` / `none`, as `prettier-plugin-astro` prints them).
     pub markup_hugs: bool,
+    /// The elements whose direct text the host reads as written, by name (Astro's components in `jsx`, whose slot text its compiler compacts not:
+    /// withastro/compiler-rs#216): their children keep the line break or none between a text and another child, as `<fbt>`'s do,
+    /// and their edges as written.
+    pub reads_raw_text: Option<fn(&str) -> bool>,
     /// The name of an element that is the host's markup children (Astro's template, an expression's roots):
     /// laid out as an element's children, it prints no tags of its own.
     pub markup_children: Option<&'static str>,
+    /// An attribute whose value holds Tailwind classes in the host's language when it is an expression, besides `class`, `className` and the listed ones,
+    /// by name as written (Astro's `class:list={…}`; a namespaced name matches by its whole, as a listed one does).
+    pub tailwind_bound_attribute: Option<&'static str>,
 }

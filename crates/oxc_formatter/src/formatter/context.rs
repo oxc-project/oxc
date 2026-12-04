@@ -124,8 +124,12 @@ struct Embedding<'ast> {
     missing_markup: bool,
     /// See [`JsFormatContext::markup_hugs`].
     markup_hugs: bool,
+    /// See [`crate::JsEmbeddedIn::reads_raw_text`].
+    reads_raw_text: Option<fn(&str) -> bool>,
     /// See [`crate::JsEmbeddedIn::markup_children`].
     markup_children: Option<&'static str>,
+    /// See [`crate::JsEmbeddedIn::tailwind_bound_attribute`].
+    tailwind_bound_attribute: Option<&'static str>,
 }
 
 /// How an embedded program's top-level statements end.
@@ -334,6 +338,24 @@ impl<'ast> JsFormatContext<'ast> {
         self.embedding.markup_hugs
     }
 
+    pub(crate) fn set_reads_raw_text(&mut self, reads: Option<fn(&str) -> bool>) {
+        self.embedding.reads_raw_text = reads;
+    }
+
+    /// The host reads element `name`'s direct text as written ([`crate::JsEmbeddedIn::reads_raw_text`]).
+    pub(crate) fn reads_raw_text(&self, name: &oxc_ast::ast::JSXElementName<'_>) -> bool {
+        use oxc_ast::ast::JSXElementName;
+        self.embedding.reads_raw_text.is_some_and(|reads| match name {
+            JSXElementName::Identifier(name) => reads(&name.name),
+            JSXElementName::IdentifierReference(name) => reads(&name.name),
+            // A name of parts (`a.b`, `a:b`), as written
+            _ => {
+                let span = oxc_span::GetSpan::span(name);
+                reads(self.source_text.slice_range(span.start, span.end))
+            }
+        })
+    }
+
     pub(crate) fn set_markup_children(&mut self, name: Option<&'static str>) {
         self.embedding.markup_children = name;
     }
@@ -341,6 +363,15 @@ impl<'ast> JsFormatContext<'ast> {
     /// See [`crate::JsEmbeddedIn::markup_children`].
     pub(crate) fn markup_children(&self) -> Option<&'static str> {
         self.embedding.markup_children
+    }
+
+    pub(crate) fn set_tailwind_bound_attribute(&mut self, name: Option<&'static str>) {
+        self.embedding.tailwind_bound_attribute = name;
+    }
+
+    /// See [`crate::JsEmbeddedIn::tailwind_bound_attribute`].
+    pub(crate) fn tailwind_bound_attribute(&self) -> Option<&'static str> {
+        self.embedding.tailwind_bound_attribute
     }
 
     pub(crate) fn set_missing_markup(&mut self) {

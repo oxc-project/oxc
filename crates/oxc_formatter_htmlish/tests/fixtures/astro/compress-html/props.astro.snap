@@ -1,0 +1,55 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<Card class="  a   b
+  c  " style="color:red" />
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class=" a  b " />
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<Card
+  class="  a   b
+  c  "
+  style="color:red"
+/>
+<my-el class=" a  b"></my-el>
+<slot style="color:red" class="a b" />
+
+===================== End =====================

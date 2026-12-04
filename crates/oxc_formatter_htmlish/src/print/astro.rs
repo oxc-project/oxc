@@ -45,6 +45,8 @@ pub enum AstroExpressionPosition {
     Prop,
     /// A spread attribute's argument, after its `...` (`{...a}`).
     Spread,
+    /// The template, its markup written as JSX (Astro's `jsx`, `print/astro_jsx.rs`).
+    Markup,
     /// No code, only whitespace and comments (`{}`, `{/* c */}`), in text or an attribute's value: JS reads it as no expression.
     Empty,
 }
@@ -55,6 +57,18 @@ impl JsInAstroExpression {
     /// which the host hands JS as `JsEmbeddedIn::markup`.
     pub const MARKUP_HOLE: Placeholder<'static> =
         Placeholder { prefix: HOLE.prefix.split_at(1).1, suffix: HOLE.suffix };
+
+    /// The elements whose direct text Astro's compiler passes to them as written in `jsx`, by name: components
+    /// (withastro/compiler-rs#216), which the host hands JS as `JsEmbeddedIn::reads_raw_text`.
+    pub const READS_RAW_TEXT: fn(&str) -> bool = AstroElement::is_component_name;
+
+    /// The element that is the host's markup children in `jsx` (the template, an expression's roots),
+    /// which the host hands JS as `JsEmbeddedIn::markup_children`.
+    pub const MARKUP_CHILDREN: &'static str = "oxfmt_js_children";
+
+    /// The attribute whose expression holds Tailwind classes besides JSX's (`class:list={…}`),
+    /// which the host hands JS as `JsEmbeddedIn::tailwind_bound_attribute`.
+    pub const TAILWIND_BOUND_ATTRIBUTE: &'static str = crate::tree::ASTRO_CLASS_LIST;
 }
 
 /// The start of the `i`th markup hole, `<oxfmt_js_{i}_`.
@@ -276,7 +290,7 @@ fn identifier<'a>(t: &Tree<'a>, id: NodeId) -> Option<&'a str> {
 }
 
 /// `name` is an ASCII JS identifier (`a`, `_a`, `$a1`), or a JSX one where `dash` (`a-b`).
-fn is_ascii_identifier(name: &str, dash: bool) -> bool {
+pub(super) fn is_ascii_identifier(name: &str, dash: bool) -> bool {
     name.bytes().next().is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$')
         && name
             .bytes()

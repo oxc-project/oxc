@@ -103,7 +103,8 @@ A host's markup in the code (Astro's `{a && <b>x</b>}`) goes as an element of it
 the JSX printer writes the IR in place of the element (`print/embedded/host_markup.rs`), so every layout decision sees the real content (a member chain reads whether it breaks).
 A host whose markup JSX reads as its own (Astro's `jsx`) gives the markup as JSX, the parts JSX cannot hold at holes (an attribute's too: a valueless one named by the marker),
 and tells JS what it reads otherwise, each a knob named by what the host reads, never by the host:
-its markup children in an element printing no tags (`JsEmbeddedIn::markup_children`: no `<>`, which Astro reads as a component).
+its markup children in an element printing no tags (`JsEmbeddedIn::markup_children`: no `<>`, which Astro reads as a component),
+and the elements whose direct text it reads as written, by name (`JsEmbeddedIn::reads_raw_text`: Astro's components), whose text edges print as written.
 
 An embedded expression's root prints with the parsed `Program` as its parent, skipping its `ExpressionStatement`,
 so no statement rule applies to it (no `;`, no ASI guard):

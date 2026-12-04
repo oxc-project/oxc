@@ -52,6 +52,7 @@ impl FormatJsxChildList {
         let whitespace_sensitive = matches!(
             children.parent(),
             AstNodes::JSXElement(element) if is_whitespace_sensitive_element(&element.opening_element.name)
+                || f.context().reads_raw_text(&element.opening_element.name)
         );
 
         let mut children = jsx_split_children(children, f.context().comments());

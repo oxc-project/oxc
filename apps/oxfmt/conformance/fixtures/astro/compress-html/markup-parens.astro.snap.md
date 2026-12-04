@@ -3,6 +3,8 @@
 `````astro
 {cond && <Component client:load name="a" value="something long enough to break the line" />}
 {list.map((item) => <li class="item item-of-list">{item.name} and {item.value}</li>)}
+{cond && <><span>a</span><b>long long long long long long long long long long</b></>}
+<span class="class">{["long", "long", "long", "long", "long", "long", "long", "long"].join("")}</span>
 
 `````
 
@@ -21,5 +23,13 @@
 {list.map((item) => <li class="item item-of-list">
   {item.name} and {item.value}
 </li>)}
+{cond && (
+  <><span>a</span><b>long long long long long long long long long long</b></>
+)}
+<span class="class"
+  >{["long", "long", "long", "long", "long", "long", "long", "long"].join(
+    "",
+  )}</span
+>
 
 `````

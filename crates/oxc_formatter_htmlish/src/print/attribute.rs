@@ -62,9 +62,21 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
     let (single_attribute_per_line, bracket_same_line) =
         (f.options().single_attribute_per_line, f.options().bracket_same_line);
 
-    let force_not_to_break = t.tag(id) == "script"
-        && matches!(el.attributes.as_slice(), [only] if t.attribute_is(only.name.slice(t.source()), "src"))
-        && item.first_child.is_none();
+    let force_not_to_break = match el.attributes.as_slice() {
+        [only] => {
+            (t.tag(id) == "script"
+                && t.attribute_is(only.name.slice(t.source()), "src")
+                && item.first_child.is_none())
+                // Astro's `jsx`: a tag JS cannot lay out (a hole's, `<pre class="…">`) breaks as JSX's,
+                // not with one string attribute of one line
+                || (t.rules().jsx_template
+                    && only.value.is_some_and(|value| {
+                        matches!(value.quote, Quote::Double | Quote::Single)
+                            && t.line_breaks(value.span.start, value.span.end) == 0
+                    }))
+        }
+        _ => false,
+    };
     // Not on a Vue block's own lines
     let per_line = single_attribute_per_line && el.attributes.len() > 1 && !t.is_sfc_block(id);
     let ignored = ignored_attributes(t, id);
@@ -133,7 +145,23 @@ fn is_line_comment(attribute: &Attribute<'_>) -> bool {
     matches!(attribute.kind, AttributeKind::StartTagComment(StartTagComment::Line))
 }
 
-fn write_attribute<'a>(
+/// An attribute of `element`, named `name`, whose value [`write_attribute`] formats in its language or by a rule of its own
+/// (not `class`, whose names it only collapses: [`class_names`]); the same list as its branches, kept in step.
+pub(super) fn formats_value(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
+    let is = |known| t.attribute_is(name, known);
+    is("style")
+        || is_event_handler(name)
+        || (is("srcset") && matches!(t.tag(element), "img" | "source"))
+        || (is("allow") && t.tag(element) == "iframe")
+}
+
+/// A class list's names one space apart, split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace);
+/// `None` for one that collapses to nothing, which prints as written.
+pub(super) fn class_names<'a>(allocator: &'a Allocator, value: &'a str) -> Option<&'a str> {
+    (!value.trim_ascii().is_empty()).then(|| collapse_whitespace(allocator, value))
+}
+
+pub(super) fn write_attribute<'a>(
     t: &'a Tree<'a>,
     element: NodeId,
     attribute: &'a Attribute<'a>,
@@ -245,8 +273,10 @@ fn write_attribute<'a>(
     let tag = t.tag(element);
     // A class list that collapses to nothing prints as written;
     // the names are split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace).
-    if class && reformat && !value.trim_ascii().is_empty() {
-        let names = collapse_whitespace(f.allocator(), raw);
+    if class
+        && reformat
+        && let Some(names) = class_names(f.allocator(), raw)
+    {
         if let Some(written) = written(names) {
             write!(f, text(written));
         } else {

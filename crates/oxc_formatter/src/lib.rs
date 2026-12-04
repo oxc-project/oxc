@@ -176,7 +176,9 @@ pub fn format_to_ir<'a>(
     js_context.set_in_html_attribute(embedded_in.in_html_attribute);
     js_context.set_reads_pipes(embedded_in.pipes);
     js_context.set_markup_hugs(embedded_in.markup_hugs);
+    js_context.set_reads_raw_text(embedded_in.reads_raw_text);
     js_context.set_markup_children(embedded_in.markup_children);
+    js_context.set_tailwind_bound_attribute(embedded_in.tailwind_bound_attribute);
     match (embedded_in.markup, preformatted) {
         (_, []) => {}
         (Some(hole), ir) => js_context.set_markup((hole, allocator.alloc_slice_copy(ir))),

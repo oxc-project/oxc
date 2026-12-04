@@ -507,7 +507,9 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             pipes: true,
             markup: None,
             markup_hugs: false,
+            reads_raw_text: None,
             markup_children: None,
+            tailwind_bound_attribute: None,
         };
         return (JsRoot::Expression(root), embedded_in);
     }
@@ -519,6 +521,9 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             inlines_code: true,
             markup: Some(JsInAstroExpression::MARKUP_HOLE),
             markup_hugs,
+            reads_raw_text: Some(JsInAstroExpression::READS_RAW_TEXT),
+            markup_children: Some(JsInAstroExpression::MARKUP_CHILDREN),
+            tailwind_bound_attribute: Some(JsInAstroExpression::TAILWIND_BOUND_ATTRIBUTE),
             ..JsEmbeddedIn::default()
         };
         // A child's and a prop's code reads as one value, a sequence too (`${a, b}`, `{ "x": (a, b) }`);
@@ -534,6 +539,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
                 (ExpressionLayout::JsxContainer { child: false }, true)
             }
             AstroExpressionPosition::Spread => (ExpressionLayout::JsxSpread, false),
+            AstroExpressionPosition::Markup => (ExpressionLayout::Bare, false),
             AstroExpressionPosition::Empty => return (JsRoot::EmptyJsxContainer, embedded_in),
         };
         return (

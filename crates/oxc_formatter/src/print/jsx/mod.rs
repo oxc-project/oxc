@@ -311,7 +311,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, JSXAttribute<'a>> {
         write!(f, self.name());
 
         if let Some(value) = &self.value() {
-            let tailwind_ctx_to_push = tailwind_context_for_jsx_attribute(&self.name, f);
+            let tailwind_ctx_to_push = tailwind_context_for_jsx_attribute(self, f);
 
             if let Some(ctx) = tailwind_ctx_to_push {
                 f.context_mut().push_tailwind_context(ctx);

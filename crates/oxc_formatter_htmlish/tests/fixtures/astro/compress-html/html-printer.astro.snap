@@ -1,0 +1,87 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>a: <br /> b</p>
+<h1>
+{x}</h1>
+<div>
+  <span>
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span>
+  d
+</div>
+<textarea>
+</textarea>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span>
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span
+  >
+  d
+</div>
+<textarea></textarea>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span>
+  d
+</div>
+<textarea></textarea>
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span>
+    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span
+  >
+  d
+</div>
+<textarea></textarea>
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<div>
+  <span> aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <b>bbbbbbbbbbbbbbbbbbbbbbbb</b>c.</span>
+  d
+</div>
+<textarea></textarea>
+
+===================== End =====================

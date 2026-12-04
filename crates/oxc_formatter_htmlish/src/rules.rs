@@ -18,6 +18,9 @@ pub struct DialectRules {
     pub names_ignore_case: bool,
     /// Vue's compiler drops whitespace with a line break between two elements and keeps a same-line one as a space.
     pub keeps_element_gap_kind: bool,
+    /// Astro's `jsx` (its default `compressHTML`) reads whitespace as JSX does, so JS lays out the template as JSX (`print/astro_jsx.rs`):
+    /// whitespace with a line break between two nodes and at an element's edge renders nothing, a same-line one is content.
+    pub jsx_template: bool,
     /// Astro's `html`: a whitespace-only text that is an element's only child renders nothing (`<span> </span>` is `<span></span>`).
     /// In a slot or a component (`AstroElement`) it still prints, as `prettier-plugin-astro` prints it:
     /// a slot's fallback, or a component's children the compiler drops, which render nothing either way.
@@ -66,6 +69,8 @@ impl DialectRules {
             names_ignore_case: matches!(variant, HtmlishVariant::Html | HtmlishVariant::Xhtml)
                 || (variant == HtmlishVariant::Vue && !sfc),
             keeps_element_gap_kind: variant == HtmlishVariant::Vue,
+            jsx_template: variant == HtmlishVariant::Astro
+                && compress_html == AstroCompressHtml::Jsx,
             drops_whitespace_only_child: variant == HtmlishVariant::Astro
                 && compress_html == AstroCompressHtml::Html,
             empty_slot_counts_as_comment: variant == HtmlishVariant::Astro
