@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{Expression, UnaryExpression, UnaryOperator, match_member_expression},
+    ast::{CallExpression, Expression, UnaryExpression, UnaryOperator, match_member_expression},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -55,6 +55,9 @@ declare_oxc_lint!(
     /// ### What it does
     ///
     /// Disallows use of `parseInt()`, `parseFloat()`, `isNaN()`, `isFinite()`, `NaN`, `Infinity` and `-Infinity` as global variables.
+    ///
+    /// `parseInt()` calls without a radix or with radix `10` are not reported.
+    /// [`unicorn/prefer-number-coercion`](https://oxc.rs/docs/guide/usage/linter/rules/unicorn/prefer-number-coercion.html) covers those.
     ///
     /// ### Why is this bad?
     ///
@@ -131,6 +134,9 @@ impl Rule for PreferNumberProperties {
                 if let Expression::Identifier(ident) = &call_expr.callee
                     && !ctx.is_reference_to_global_variable(ident)
                 {
+                    return;
+                }
+                if ident_name == "parseInt" && is_base_10_or_no_radix(call_expr) {
                     return;
                 }
 
@@ -280,6 +286,16 @@ fn extract_ident_from_expression<'b>(expr: &'b Expression<'_>) -> Option<&'b str
     }
 }
 
+/// `parseInt(x)` and `parseInt(x, 10)` are left to `unicorn/prefer-number-coercion`.
+fn is_base_10_or_no_radix(call_expr: &CallExpression) -> bool {
+    match call_expr.arguments.get(1) {
+        None => true,
+        Some(radix) => radix
+            .as_expression()
+            .is_some_and(|radix| radix.get_inner_expression().is_number_value(10.0)),
+    }
+}
+
 #[test]
 fn test() {
     use serde_json::json;
@@ -298,6 +314,12 @@ fn test() {
         (r#"const {parseInt} = Number; parseInt("10", 2);"#, None),
         (r#"const {parseFloat} = Number; parseFloat("10.5");"#, None),
         ("const {isNaN} = Number; isNaN(10);", None),
+        (r#"parseInt("10");"#, None),
+        (r#"parseInt("10", 10);"#, None),
+        (r#"parseInt("10", (10));"#, None),
+        ("parseInt(value, 10 as number);", None),
+        ("globalThis.parseInt(value);", None),
+        ("window['parseInt'](value, 10);", None),
         ("const {isFinite} = Number; isFinite(10);", None),
         (
             r#"const parseInt = function() {};
@@ -432,6 +454,10 @@ function inner() {
 
     let fail = vec![
         (r#"parseInt("10", 2);"#, None),
+        (r#"parseInt("10", 0);"#, None),
+        ("parseInt(value, radix);", None),
+        ("parseInt(value, ...radix);", None),
+        ("const radix = 10; parseInt(value, radix);", None),
         (r#"parseFloat("10.5");"#, None),
         ("isNaN(10);", None),
         ("isFinite(10);", None),
@@ -574,9 +600,9 @@ function inner() {
             Some(json!([{"checkInfinity":true}])),
         ),
         (r#"parseInt("111", 8)"#, r#"Number.parseInt("111", 8)"#, None),
-        ("parseInt<number>(value)", "Number.parseInt<number>(value)", None),
-        ("window.parseInt<number>(value)", "Number.parseInt<number>(value)", None),
-        ("window['parseInt'](value)", "Number.parseInt(value)", None),
+        ("parseInt<number>(value, 2)", "Number.parseInt<number>(value, 2)", None),
+        ("window.parseInt<number>(value, 2)", "Number.parseInt<number>(value, 2)", None),
+        ("window['parseInt'](value, 2)", "Number.parseInt(value, 2)", None),
     ];
 
     Tester::new(PreferNumberProperties::NAME, PreferNumberProperties::PLUGIN, pass, fail)
