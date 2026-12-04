@@ -479,18 +479,20 @@ fn try_fold_string_from_char_code<'a>(
     }
     // Each argument contributes its ToUint16 code unit.
     // Read them all before allocating in the arena, which never frees.
-    let mut units = SmallVec::<[u16; 32]>::new();
     let mut capacity = 0;
-    for arg in args {
-        let v = arg.as_expression()?.get_side_free_number_value(ctx)?;
-        let unit = v.to_int_32() as u16;
-        capacity += match unit {
-            ..=0x7F => 1,
-            0x80..=0x7FF => 2,
-            _ => 3,
-        };
-        units.push(unit);
-    }
+    let units = args
+        .iter()
+        .map(|arg| {
+            let v = arg.as_expression()?.get_side_free_number_value(ctx)?;
+            let unit = v.to_int_32() as u16;
+            capacity += match unit {
+                ..=0x7F => 1,
+                0x80..=0x7FF => 2,
+                _ => 3,
+            };
+            Some(unit)
+        })
+        .collect::<Option<SmallVec<[u16; 32]>>>()?;
     // Like the runtime string, a lead surrogate followed by a trail surrogate forms the
     // supplementary character, and any other surrogate stays a lone unit.
     let mut result = JSStrBuilder::with_capacity_in(capacity, ctx);
