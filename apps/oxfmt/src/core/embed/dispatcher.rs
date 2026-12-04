@@ -127,18 +127,8 @@ impl ResolvedDispatchConfig {
         Arc::new(dispatch_config)
     }
 
-    /// Assembles the root's `FormatDispatcher` behind the off-gate:
-    /// `None` under `embeddedLanguageFormatting: off`,
-    /// so a root cannot install the registry without honoring the off-semantics.
-    /// `fallback` is the one build-dependent datum (the napi Prettier Doc→IR path).
-    pub fn root_dispatcher(
-        self: &Arc<Self>,
-        fallback: Option<PrettierDocFallback>,
-    ) -> Option<FormatDispatcher> {
-        self.is_embedded_formatting_enabled().then(|| build_dispatcher(Arc::clone(self), fallback))
-    }
-
-    /// The single off-predicate: [`Self::root_dispatcher`] and both build's `services::for_root` definitions consult it,
+    /// The single off-predicate: both build's `services::for_root` definitions consult it
+    /// (the session's off flag, the fallback and the string embedder),
     /// so the off-semantics can never diverge between channels or builds.
     pub fn is_embedded_formatting_enabled(&self) -> bool {
         self.config.is_embedded_formatting_enabled()
