@@ -456,22 +456,24 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             // [+Using] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
             Kind::Using => {
-                if self.lookahead(|p| {
-                    p.bump_any(); // bump `using`
-                    let token = p.cur_token();
-                    if token.is_on_new_line() {
-                        return false;
-                    }
-                    let kind = token.kind();
+                let checkpoint = self.lexer.checkpoint();
+                let next = self.lexer.next_token();
+                let is_using = !next.is_on_new_line() && {
+                    let kind = next.kind();
                     // `for (using of` is only a using declaration if followed by `=`, `;`, or `:`
                     // to distinguish from `for (using of collection)` which is a for-of loop.
                     // An escaped `of` cannot be the delimiter, so it is parsed as the binding.
-                    if kind == Kind::Of && !token.escaped() {
-                        p.bump_any(); // bump `of`
-                        return matches!(p.cur_kind(), Kind::Eq | Kind::Semicolon | Kind::Colon);
+                    if kind == Kind::Of && !next.escaped() {
+                        matches!(
+                            self.lexer.next_token().kind(),
+                            Kind::Eq | Kind::Semicolon | Kind::Colon
+                        )
+                    } else {
+                        kind.is_binding_identifier()
                     }
-                    kind.is_binding_identifier()
-                }) {
+                };
+                self.lexer.rewind(checkpoint);
+                if is_using {
                     return self.parse_using_declaration_for_statement(
                         for_start,
                         parenthesis_opening_span,
