@@ -4,6 +4,48 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
    ╭─[prefer_array_find.tsx:1:7]
+ 1 │ array.filter(foo).slice(-1)[0]
+   ·       ──────
+   ╰────
+  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+
+  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+   ╭─[prefer_array_find.tsx:1:7]
+ 1 │ array.filter(foo).slice(-1).pop()
+   ·       ──────
+   ╰────
+  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+
+  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+   ╭─[prefer_array_find.tsx:1:7]
+ 1 │ array.filter(foo).slice(-1).shift()
+   ·       ──────
+   ╰────
+  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+
+  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+   ╭─[prefer_array_find.tsx:1:8]
+ 1 │ array?.filter(foo).slice(-1)[0]
+   ·        ──────
+   ╰────
+  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+
+  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+   ╭─[prefer_array_find.tsx:1:8]
+ 1 │ array?.filter(foo).slice(-1).pop()
+   ·        ──────
+   ╰────
+  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+
+  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+   ╭─[prefer_array_find.tsx:1:7]
+ 1 │ array.filter(x => isUnicorn(x)).slice(-1)[0]
+   ·       ──────
+   ╰────
+  help: Use `find(predicate)` instead of `filter(predicate)[0]` or similar patterns.
+
+  ⚠ unicorn(prefer-array-find): Prefer `find` over filtering and accessing the first result.
+   ╭─[prefer_array_find.tsx:1:7]
  1 │ array.filter(foo)[0]
    ·       ──────
    ╰────
