@@ -241,12 +241,16 @@
 
 ## astro
 
-### Option 1: 108/112 (96.43%)
+### Option 1: 745/751 (99.20%)
 
 ```json
 {"printWidth":80,"astro":{}}
 ```
 
+- [externals/astrowind/components/common/Metadata.astro](diffs/astro/externals__astrowind__components__common__Metadata.astro.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/astrowind/pages/[...blog]/index.astro](diffs/astro/externals__astrowind__pages__[...blog]__index.astro.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/plugin-astro/other/prettier-ignore-js/input.astro](diffs/astro/externals__plugin-astro__other__prettier-ignore-js__input.astro.md)
   - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - [externals/plugin-astro/styles/format-nested-sass-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-sass-style-tag-content__input.astro.md)
@@ -256,12 +260,14 @@
 - [externals/plugin-astro/styles/with-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 
-### Option 2: 109/112 (97.32%)
+### Option 2: 747/751 (99.47%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"semi":false,"astroAllowShorthand":true,"astroCompressHTML":"html","astro":{"allowShorthand":true,"compressHTML":"html"}}
 ```
 
+- [externals/astrowind/components/common/Intersect.astro](diffs/astro/externals__astrowind__components__common__Intersect.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-html-mode-script-block-comment
 - [externals/plugin-astro/styles/format-nested-sass-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-sass-style-tag-content__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 - [externals/plugin-astro/styles/with-indented-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-indented-sass__input.astro.md)

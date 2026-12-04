@@ -1659,6 +1659,39 @@ Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, an
 Rare in Astro projects (GitHub code search, 2026-10: about 350 files in 72 repos, vs 29k for `lang="scss"`).
 Not tested but `oxc-css-parser` already parses it, so we can add Sass support for `oxc_formatter_css` in the future.
 
+## astro-html-mode-script-block-comment
+
+- Why: cost
+- Pin: `conformance/fixtures/astro/compress-html/script-block-comment.astro`
+- Conformance:
+  - `externals/astrowind/components/common/Intersect.astro`
+- Drop when: Astro formats natively (`oxc_formatter_htmlish`), with no Prettier Doc around the `<script>`'s
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<script>
+  /* c */
+  class A {}
+</script>
+
+<!-- ours -->
+<script>
+  /* c */ class A {}
+</script>
+
+<!-- prettier -->
+<script>
+  /* c */
+  class A {}
+</script>
+```
+
+A block comment on its own line is followed by a line that breaks only when its group does (`oxc_formatter`'s leading comments, so `f(/* c */⏎a)` can join);
+among statements nothing is flat in `oxc_formatter`'s own printing, so it breaks there.
+`prettier-plugin-astro` in `html` mode puts the `<script>`'s Doc, which `prettier-plugin-oxfmt` returns, in a `fill`, where the line measures flat and prints a space.
+Matching would mean telling the Doc bridge which lines no group around them can make flat; the bridge goes away when Astro formats natively.
+Layout only (the comment still leads the statement), and only a top-level block comment on its own line in `html` mode.
+
 ## front-matter-indented-delimiter
 
 - Why: semantics
