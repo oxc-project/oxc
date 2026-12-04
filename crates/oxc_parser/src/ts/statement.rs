@@ -761,7 +761,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let type_annotation = self.parse_ts_type();
         self.expect(Kind::RAngle);
         let lhs_start = self.cur_start();
-        let expression = self.parse_simple_unary_expression(lhs_start);
+        let expression = self.parse_unary_expression_or_higher(lhs_start);
         let span = self.end_span(start);
 
         if matches!(self.source_type.extension(), Some(FileExtension::Mts | FileExtension::Cts)) {

@@ -1386,23 +1386,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    pub(crate) fn parse_simple_unary_expression(&mut self, lhs_start: u32) -> Expression<'a> {
-        match self.cur_kind() {
-            kind if kind.is_unary_operator() => self.parse_unary_expression(),
-            Kind::LAngle => {
-                if self.source_type.is_jsx() {
-                    return self.parse_jsx_operand();
-                }
-                if self.is_ts {
-                    return self.with_pure_comments(Self::parse_ts_type_assertion);
-                }
-                self.parse_jsx_in_non_jsx_error()
-            }
-            Kind::Await => self.parse_await_expression(lhs_start),
-            _ => self.parse_update_expression(lhs_start),
-        }
-    }
-
     /// A leading `<` in a file where JSX is disabled and which is not TypeScript (so it is not a
     /// type assertion either) is always an error. Report it against the `<` token with a help to
     /// enable JSX in the parser options.
@@ -1414,7 +1397,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let operator = map_unary_operator(self.cur_kind());
         self.bump_any();
-        let argument = self.parse_simple_unary_expression(self.cur_start());
+        let argument = self.parse_unary_expression_or_higher(self.cur_start());
         Expression::new_unary_expression(self.end_span(start), operator, argument, self)
     }
 
