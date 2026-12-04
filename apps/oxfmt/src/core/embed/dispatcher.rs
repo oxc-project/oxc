@@ -8,6 +8,8 @@ use std::sync::{Arc, OnceLock};
 
 use tracing::{debug, debug_span};
 
+use oxc_diagnostics::OxcDiagnostic;
+
 use oxc_formatter::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn,
     JsFormatOptions, JsRoot, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
@@ -270,7 +272,7 @@ pub fn build_dispatcher(
         let text = request.text;
         match route_embedded(request.language) {
             Route::Native(language) => {
-                Ok(format_native(language.trace_label(), || match language {
+                Ok(format_native(&language, request.host_language, || match language {
                     NativeLanguage::Js(source_type) => {
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
@@ -515,13 +517,20 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
 }
 
 /// Runs one native branch: a parse failure is a deliberate skip
-/// (the embedded part stays as-is), never an operational error.
-fn format_native<'a, E: std::fmt::Display>(
-    language: &'static str,
-    format_to_ir: impl FnOnce() -> Result<EmbeddedIr<'a>, E>,
+/// (the embedded part stays as-is), never an operational error;
+/// the host's syntax error in a part of its own language (`host_language`).
+fn format_native<'a>(
+    language: &NativeLanguage,
+    host_language: bool,
+    format_to_ir: impl FnOnce() -> Result<EmbeddedIr<'a>, OxcDiagnostic>,
 ) -> DispatchResponse<'a> {
+    let language = language.trace_label();
     debug_span!("oxfmt::embed::format_to_ir", language).in_scope(|| match format_to_ir() {
         Ok(embedded) => DispatchResponse::Formatted(embedded),
+        Err(err) if host_language => DispatchResponse::SyntaxError {
+            message: err.message.to_string(),
+            labels: err.labels.to_vec(),
+        },
         Err(err) => {
             debug!("native '{language}' format_to_ir failed, part stays as-is: {err}");
             DispatchResponse::PreserveOriginal
@@ -611,6 +620,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                host_language: false,
             });
             assert!(
                 matches!(response, Ok(DispatchResponse::Formatted(_))),
@@ -637,6 +647,7 @@ mod tests {
             text: "a:   1",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            host_language: false,
         });
         assert!(matches!(response, Ok(DispatchResponse::Formatted(_))));
     }
@@ -661,6 +672,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                host_language: false,
             });
             assert!(
                 matches!(response, Ok(DispatchResponse::PreserveOriginal)),

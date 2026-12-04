@@ -83,6 +83,7 @@ fn format_native_fence(
                     text: code,
                     input_kind: InputKind::Fragment,
                     parent_context: Some(&XxxInJsdocFence),
+                    host_language: false,
                 },
                 printer_options,
             )?
