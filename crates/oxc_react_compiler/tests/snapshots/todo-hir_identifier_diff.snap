@@ -15,9 +15,8 @@ jest.mock("RouterRootContextFactory.react", () => {
 	jest.requireActual();
 	let t0;
 	if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-		const t1 = {};
 		t0 = function MockRouterRootContextFactory(props) {
-			return <RouterRenderTypeContext.Provider value={t1} />;
+			return <RouterRenderTypeContext.Provider value={{}} />;
 		};
 		$[0] = t0;
 	} else {

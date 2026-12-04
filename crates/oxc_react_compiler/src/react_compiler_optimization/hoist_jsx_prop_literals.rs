@@ -4,11 +4,11 @@
 // LICENSE file in the root directory of this source tree.
 
 //! Hoists pure, outer-scope-only object and array literals passed as JSX props
-//! out of nested function expressions into their enclosing function.
+//! out of nested render-helper function expressions into their enclosing function.
 //!
 //! Unlike the TS implementation, Oxc runs this pass before reactive scope
 //! inference so inline JSX prop objects (such as React Context `value={{ ... }}`
-//! inside nested render helper functions or render props) are automatically
+//! inside nested single-call render helper functions) are automatically
 //! memoized by the enclosing component's reactive scopes instead of allocating
 //! a fresh object on every invocation of the nested function.
 
@@ -26,7 +26,7 @@ use crate::react_compiler_hir::{
     ArrayElement, BlockId, BlockKind, DeclarationId, Effect, EvaluationOrder, FunctionId,
     HirFunction, IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind,
     InstructionValue, JsxAttribute, JsxTag, ObjectProperty, ObjectPropertyKey,
-    ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Place,
+    ObjectPropertyOrSpread, ObjectPropertyType, ParamPattern, Place, PlaceOrSpread, Terminal,
 };
 use crate::react_compiler_lowering::mark_instruction_ids;
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
@@ -65,8 +65,99 @@ pub fn hoist_jsx_prop_literals<'a>(
         }
     }
 
+    // Top-down iterative discovery: identify eligible single-call nested functions
+    // and compute definite-initialization / non-mutation proofs (`ancestor_safe_ids`)
+    // for ancestor bindings at each nesting level, building a post-order schedule.
+    let root_info = analyze_outer_function(func, env, opts, &reassigned_decls);
+    if root_info.eligible_children.is_empty() {
+        return;
+    }
+
+    let empty_ancestor_safe: FxHashSet<IdentifierId> = FxHashSet::default();
+    let mut ancestor_safe_ids: FxHashMap<FunctionId, FxHashSet<IdentifierId>> =
+        FxHashMap::default();
+    let mut child_infos: FxHashMap<FunctionId, FunctionOuterInfo> = FxHashMap::default();
+    let mut postorder: Vec<FunctionId> = Vec::new();
+    let mut stack: Vec<(FunctionId, bool)> = Vec::new();
+    let mut visited_fns: FxHashSet<FunctionId> = FxHashSet::default();
+
+    for &(child_block, child_pos, child_iid, child_fn_id) in
+        root_info.eligible_children.iter().rev()
+    {
+        let child_eval = func.instructions[child_iid.index()].id;
+        let safe = compute_child_ancestor_safe_ids(
+            &root_info,
+            &empty_ancestor_safe,
+            child_block,
+            child_pos,
+            child_eval,
+            child_fn_id,
+            env,
+            &reassigned_decls,
+        );
+        ancestor_safe_ids.insert(child_fn_id, safe);
+        if visited_fns.insert(child_fn_id) {
+            stack.push((child_fn_id, false));
+        }
+    }
+
+    while let Some((fn_id, expanded)) = stack.pop() {
+        if expanded {
+            postorder.push(fn_id);
+            continue;
+        }
+        let info = analyze_outer_function(&env.functions[fn_id], env, opts, &reassigned_decls);
+        if !info.eligible_children.is_empty() {
+            stack.push((fn_id, true));
+            let cur_ancestor_safe = ancestor_safe_ids.get(&fn_id).cloned().unwrap_or_default();
+            for &(child_block, child_pos, child_iid, child_fn_id) in
+                info.eligible_children.iter().rev()
+            {
+                let child_eval = env.functions[fn_id].instructions[child_iid.index()].id;
+                let safe = compute_child_ancestor_safe_ids(
+                    &info,
+                    &cur_ancestor_safe,
+                    child_block,
+                    child_pos,
+                    child_eval,
+                    child_fn_id,
+                    env,
+                    &reassigned_decls,
+                );
+                ancestor_safe_ids.insert(child_fn_id, safe);
+                if visited_fns.insert(child_fn_id) {
+                    stack.push((child_fn_id, false));
+                }
+            }
+            child_infos.insert(fn_id, info);
+        }
+    }
+
+    // Bottom-up iterative hoisting: process deepest eligible parents first, then root.
     let mut hoisted_frozen_ids: FxHashSet<IdentifierId> = FxHashSet::default();
-    hoist_in_function(func, env, opts, &reassigned_decls, &mut hoisted_frozen_ids);
+    for fn_id in postorder {
+        let info = child_infos.remove(&fn_id).unwrap();
+        let cur_ancestor_safe = ancestor_safe_ids.get(&fn_id).unwrap_or(&empty_ancestor_safe);
+        let mut cur_func = replace(&mut env.functions[fn_id], placeholder_function(env.allocator));
+        hoist_into_parent(
+            &mut cur_func,
+            env,
+            &info,
+            &reassigned_decls,
+            cur_ancestor_safe,
+            &mut hoisted_frozen_ids,
+        );
+        env.functions[fn_id] = cur_func;
+    }
+
+    hoist_into_parent(
+        func,
+        env,
+        &root_info,
+        &reassigned_decls,
+        &empty_ancestor_safe,
+        &mut hoisted_frozen_ids,
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +165,23 @@ enum DefSite {
     Entry,
     Phi(BlockId),
     Instr(BlockId, usize),
+}
+
+enum OuterUse {
+    ConstAlias(IdentifierId),
+    LoadLocal(IdentifierId),
+    TypeCast(IdentifierId),
+    DirectCall { block_id: BlockId, pos: usize },
+    Escape,
+}
+
+struct FunctionOuterInfo {
+    dominators: ForwardDominators,
+    outer_local_def_sites: FxHashMap<IdentifierId, DefSite>,
+    outer_context_init_sites: FxHashMap<IdentifierId, (BlockId, usize)>,
+    outer_context_ids: FxHashSet<IdentifierId>,
+    outer_context_effects: FxHashMap<IdentifierId, Effect>,
+    eligible_children: Vec<(BlockId, usize, InstructionId, FunctionId)>,
 }
 
 enum UseSite {
@@ -99,48 +207,23 @@ struct PendingInsertion {
     inserted_instr_ids: Vec<InstructionId>,
 }
 
-fn hoist_in_function<'a>(
-    func: &mut HirFunction<'a>,
-    env: &mut Environment<'a>,
+fn analyze_outer_function(
+    func: &HirFunction<'_>,
+    env: &Environment<'_>,
     opts: &PluginOptions,
     reassigned_decls: &FxHashSet<DeclarationId>,
-    hoisted_frozen_ids: &mut FxHashSet<IdentifierId>,
-) {
-    // Step 1: Recurse bottom-up into nested FunctionExpressions first.
-    let child_fn_ids: Vec<FunctionId> = func
-        .body
-        .blocks
-        .values()
-        .flat_map(|block| block.instructions.iter().copied())
-        .filter_map(|iid| match &func.instructions[iid.index()].value {
-            InstructionValue::FunctionExpression { lowered_func, .. } => Some(lowered_func.func),
-            _ => None,
-        })
-        .collect();
-
-    if child_fn_ids.is_empty() {
-        return;
-    }
-
-    for child_fn_id in child_fn_ids {
-        if should_skip_inner_function(&env.functions[child_fn_id], opts) {
-            continue;
-        }
-        let mut child_func =
-            replace(&mut env.functions[child_fn_id], placeholder_function(env.allocator));
-        hoist_in_function(&mut child_func, env, opts, reassigned_decls, hoisted_frozen_ids);
-        env.functions[child_fn_id] = child_func;
-    }
-
-    // Step 2: Precompute outer function safety metadata.
+) -> FunctionOuterInfo {
     let dominators = ForwardDominators::compute(func);
 
     let mut hoisted_fn_lvalues: FxHashSet<IdentifierId> = FxHashSet::default();
     let mut outer_context_init_sites: FxHashMap<IdentifierId, (BlockId, usize)> =
         FxHashMap::default();
     let mut outer_local_def_sites: FxHashMap<IdentifierId, DefSite> = FxHashMap::default();
+    let outer_context_ids: FxHashSet<IdentifierId> =
+        func.context.iter().map(|ctx| ctx.identifier).collect();
     let outer_context_effects: FxHashMap<IdentifierId, Effect> =
         func.context.iter().map(|ctx| (ctx.identifier, ctx.effect)).collect();
+    let mut outer_fn_uses: FxHashMap<IdentifierId, Vec<OuterUse>> = FxHashMap::default();
 
     for param in &func.params {
         let place = match param {
@@ -149,29 +232,49 @@ fn hoist_in_function<'a>(
         };
         outer_local_def_sites.insert(place.identifier, DefSite::Entry);
     }
-    for ctx in &func.context {
-        outer_local_def_sites.insert(ctx.identifier, DefSite::Entry);
-    }
 
     for (&block_id, block) in &func.body.blocks {
         for phi in &block.phis {
             outer_local_def_sites.insert(phi.place.identifier, DefSite::Phi(block_id));
+            for (_, op) in &phi.operands {
+                outer_fn_uses.entry(op.identifier).or_default().push(OuterUse::Escape);
+            }
         }
         for (pos, &iid) in block.instructions.iter().enumerate() {
             let instr = &func.instructions[iid.index()];
-            outer_local_def_sites.insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
             match &instr.value {
-                InstructionValue::StoreLocal { lvalue, .. } => {
+                InstructionValue::DeclareLocal { .. } | InstructionValue::DeclareContext { .. } => {
+                    // Declarations without initialization must not count as initialized def sites.
+                }
+                InstructionValue::StoreLocal { lvalue, value, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
                     outer_local_def_sites
                         .insert(lvalue.place.identifier, DefSite::Instr(block_id, pos));
+                    let target_id = lvalue.place.identifier;
+                    let decl_id = env.identifiers[target_id].declaration_id;
+                    if lvalue.kind != InstructionKind::Reassign
+                        && !reassigned_decls.contains(&decl_id)
+                    {
+                        let uses = outer_fn_uses.entry(value.identifier).or_default();
+                        uses.push(OuterUse::ConstAlias(target_id));
+                        uses.push(OuterUse::ConstAlias(instr.lvalue.identifier));
+                    } else {
+                        outer_fn_uses.entry(value.identifier).or_default().push(OuterUse::Escape);
+                    }
                 }
-                InstructionValue::Destructure { lvalue, .. } => {
+                InstructionValue::Destructure { lvalue, value, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
                     for place in visitors::each_pattern_operand(&lvalue.pattern) {
                         outer_local_def_sites
                             .insert(place.identifier, DefSite::Instr(block_id, pos));
                     }
+                    outer_fn_uses.entry(value.identifier).or_default().push(OuterUse::Escape);
                 }
                 InstructionValue::StoreContext { lvalue, value, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
                     if lvalue.kind == InstructionKind::Function {
                         hoisted_fn_lvalues.insert(value.identifier);
                     }
@@ -181,19 +284,65 @@ fn hoist_in_function<'a>(
                     {
                         outer_context_init_sites.insert(lvalue.place.identifier, (block_id, pos));
                     }
+                    outer_fn_uses.entry(value.identifier).or_default().push(OuterUse::Escape);
                 }
-                _ => {}
+                InstructionValue::LoadLocal { place, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
+                    outer_fn_uses
+                        .entry(place.identifier)
+                        .or_default()
+                        .push(OuterUse::LoadLocal(instr.lvalue.identifier));
+                }
+                InstructionValue::TypeCastExpression { value, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
+                    outer_fn_uses
+                        .entry(value.identifier)
+                        .or_default()
+                        .push(OuterUse::TypeCast(instr.lvalue.identifier));
+                }
+                InstructionValue::CallExpression { callee, args, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
+                    outer_fn_uses
+                        .entry(callee.identifier)
+                        .or_default()
+                        .push(OuterUse::DirectCall { block_id, pos });
+                    for arg in args {
+                        let arg_id = match arg {
+                            PlaceOrSpread::Place(p) => p.identifier,
+                            PlaceOrSpread::Spread(s) => s.place.identifier,
+                        };
+                        outer_fn_uses.entry(arg_id).or_default().push(OuterUse::Escape);
+                    }
+                }
+                InstructionValue::StartMemoize { .. } | InstructionValue::FinishMemoize { .. } => {
+                    // Compiler-only manual-memoization markers are not runtime uses.
+                }
+                InstructionValue::FunctionExpression { lowered_func, .. }
+                | InstructionValue::ObjectMethod { lowered_func, .. } => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
+                    for ctx in &env.functions[lowered_func.func].context {
+                        outer_fn_uses.entry(ctx.identifier).or_default().push(OuterUse::Escape);
+                    }
+                }
+                _ => {
+                    outer_local_def_sites
+                        .insert(instr.lvalue.identifier, DefSite::Instr(block_id, pos));
+                    for op_id in visitors::each_instruction_value_operand_ids(&instr.value, env) {
+                        outer_fn_uses.entry(op_id).or_default().push(OuterUse::Escape);
+                    }
+                }
             }
+        }
+        for op_id in visitors::each_terminal_operand_ids(&block.terminal) {
+            outer_fn_uses.entry(op_id).or_default().push(OuterUse::Escape);
         }
     }
 
-    // Collect all existing identifiers owned by `func` (excluding `func.context`,
-    // whose mutable ranges belong to an enclosing function's evaluation order space)
-    // before inserting new hoisted instructions.
-    let existing_outer_ids = collect_owned_function_identifiers(func, env);
-
-    // Step 3: Process each FunctionExpression in a statement block of `func`.
-    let mut candidate_fns: Vec<(BlockId, usize, InstructionId, FunctionId)> = Vec::new();
+    let mut eligible_children: Vec<(BlockId, usize, InstructionId, FunctionId)> = Vec::new();
     for (&block_id, block) in &func.body.blocks {
         if !matches!(block.kind, BlockKind::Block | BlockKind::Catch)
             || !dominators.is_reachable(block_id)
@@ -204,19 +353,252 @@ fn hoist_in_function<'a>(
             let instr = &func.instructions[iid.index()];
             if let InstructionValue::FunctionExpression { lowered_func, .. } = &instr.value
                 && !hoisted_fn_lvalues.contains(&instr.lvalue.identifier)
+                && !should_skip_inner_function(&env.functions[lowered_func.func], opts)
+                && has_single_guaranteed_direct_call(
+                    instr.lvalue.identifier,
+                    block_id,
+                    pos,
+                    lowered_func.func,
+                    func,
+                    env,
+                    &dominators,
+                    &outer_fn_uses,
+                )
             {
-                candidate_fns.push((block_id, pos, iid, lowered_func.func));
+                eligible_children.push((block_id, pos, iid, lowered_func.func));
             }
         }
     }
 
+    FunctionOuterInfo {
+        dominators,
+        outer_local_def_sites,
+        outer_context_init_sites,
+        outer_context_ids,
+        outer_context_effects,
+        eligible_children,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_child_ancestor_safe_ids(
+    parent_info: &FunctionOuterInfo,
+    parent_ancestor_safe: &FxHashSet<IdentifierId>,
+    child_block: BlockId,
+    child_pos: usize,
+    child_eval_order: EvaluationOrder,
+    child_fn_id: FunctionId,
+    env: &Environment<'_>,
+    reassigned_decls: &FxHashSet<DeclarationId>,
+) -> FxHashSet<IdentifierId> {
+    let mut safe = FxHashSet::default();
+    let parent_ctx = HoistOuterContext {
+        outer_block_id: child_block,
+        fn_pos: child_pos,
+        fn_eval_order: child_eval_order,
+        dominators: &parent_info.dominators,
+        reassigned_decls,
+        outer_local_def_sites: &parent_info.outer_local_def_sites,
+        outer_context_init_sites: &parent_info.outer_context_init_sites,
+        outer_context_ids: &parent_info.outer_context_ids,
+        outer_context_effects: &parent_info.outer_context_effects,
+        ancestor_safe_ids: parent_ancestor_safe,
+    };
+    for ctx in &env.functions[child_fn_id].context {
+        let id = ctx.identifier;
+        if parent_ctx.is_safe_outer_load_local(id, env)
+            || parent_ctx.is_safe_outer_load_context(id, env)
+        {
+            safe.insert(id);
+        }
+    }
+    safe
+}
+
+#[allow(clippy::too_many_arguments)]
+fn has_single_guaranteed_direct_call(
+    fn_lval: IdentifierId,
+    fn_block: BlockId,
+    fn_pos: usize,
+    inner_fn_id: FunctionId,
+    func: &HirFunction<'_>,
+    env: &Environment<'_>,
+    dominators: &ForwardDominators,
+    outer_fn_uses: &FxHashMap<IdentifierId, Vec<OuterUse>>,
+) -> bool {
+    if uses_self_binding(inner_fn_id, env) {
+        return false;
+    }
+
+    let mut queue: Vec<IdentifierId> = vec![fn_lval];
+    let mut visited: FxHashSet<IdentifierId> = FxHashSet::default();
+    visited.insert(fn_lval);
+    let mut single_call: Option<(BlockId, usize)> = None;
+
+    while let Some(id) = queue.pop() {
+        let Some(uses) = outer_fn_uses.get(&id) else {
+            continue;
+        };
+        for u in uses {
+            match *u {
+                OuterUse::ConstAlias(next)
+                | OuterUse::LoadLocal(next)
+                | OuterUse::TypeCast(next) => {
+                    if visited.insert(next) {
+                        queue.push(next);
+                    }
+                }
+                OuterUse::DirectCall { block_id, pos } => {
+                    if single_call.is_some() {
+                        return false;
+                    }
+                    single_call = Some((block_id, pos));
+                }
+                OuterUse::Escape => return false,
+            }
+        }
+    }
+
+    let Some((call_block, call_pos)) = single_call else {
+        return false;
+    };
+
+    if call_block == fn_block {
+        fn_pos < call_pos
+    } else {
+        dominators.dominates(fn_block, call_block)
+            && !can_reach_avoiding(func, call_block, call_block, Some(fn_block))
+            && post_dominates_normal_returns(func, fn_block, call_block)
+    }
+}
+
+fn uses_self_binding(inner_fn_id: FunctionId, env: &Environment<'_>) -> bool {
+    let Some(self_binding) = env.functions[inner_fn_id].self_binding else {
+        return false;
+    };
+    let target_id = self_binding.identifier;
+    let mut worklist: Vec<FunctionId> = vec![inner_fn_id];
+    while let Some(fn_id) = worklist.pop() {
+        let func = &env.functions[fn_id];
+        if fn_id != inner_fn_id && func.context.iter().any(|ctx| ctx.identifier == target_id) {
+            return true;
+        }
+        for block in func.body.blocks.values() {
+            for phi in &block.phis {
+                if phi.operands.iter().any(|(_, op)| op.identifier == target_id) {
+                    return true;
+                }
+            }
+            for &iid in &block.instructions {
+                let instr = &func.instructions[iid.index()];
+                if visitors::each_instruction_value_operand_ids(&instr.value, env)
+                    .into_iter()
+                    .any(|id| id == target_id)
+                {
+                    return true;
+                }
+                match &instr.value {
+                    InstructionValue::FunctionExpression { lowered_func, .. }
+                    | InstructionValue::ObjectMethod { lowered_func, .. } => {
+                        worklist.push(lowered_func.func);
+                    }
+                    _ => {}
+                }
+            }
+            if visitors::each_terminal_operand_ids(&block.terminal)
+                .into_iter()
+                .any(|id| id == target_id)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Returns `true` if `target` is reachable from `start` via one or more CFG edges
+/// without traversing through `avoid` (when `Some`).
+fn can_reach_avoiding(
+    func: &HirFunction<'_>,
+    start: BlockId,
+    target: BlockId,
+    avoid: Option<BlockId>,
+) -> bool {
+    let mut visited: FxHashSet<BlockId> = FxHashSet::default();
+    let mut stack: Vec<BlockId> = Vec::new();
+    let push_succs = |bid: BlockId, stack: &mut Vec<BlockId>| {
+        if let Some(block) = func.body.blocks.get(&bid) {
+            for succ in visitors::each_terminal_successor(&block.terminal) {
+                stack.push(succ);
+            }
+            if let Terminal::Try { handler, .. } = &block.terminal {
+                stack.push(*handler);
+            }
+        }
+    };
+
+    push_succs(start, &mut stack);
+    while let Some(bid) = stack.pop() {
+        if bid == target {
+            return true;
+        }
+        if avoid == Some(bid) || !visited.insert(bid) {
+            continue;
+        }
+        push_succs(bid, &mut stack);
+    }
+    false
+}
+
+/// Returns `true` if every normal `Return` (or `Unsupported`) path starting from
+/// `start` must pass through `must_visit`.
+fn post_dominates_normal_returns(
+    func: &HirFunction<'_>,
+    start: BlockId,
+    must_visit: BlockId,
+) -> bool {
+    if start == must_visit {
+        return true;
+    }
+    let mut visited: FxHashSet<BlockId> = FxHashSet::default();
+    let mut stack: Vec<BlockId> = vec![start];
+    while let Some(bid) = stack.pop() {
+        if bid == must_visit || !visited.insert(bid) {
+            continue;
+        }
+        let Some(block) = func.body.blocks.get(&bid) else {
+            continue;
+        };
+        if matches!(block.terminal, Terminal::Return { .. }) {
+            return false;
+        }
+        for succ in visitors::each_terminal_successor(&block.terminal) {
+            stack.push(succ);
+        }
+        if let Terminal::Try { handler, .. } = &block.terminal {
+            stack.push(*handler);
+        }
+    }
+    true
+}
+
+fn hoist_into_parent<'a>(
+    func: &mut HirFunction<'a>,
+    env: &mut Environment<'a>,
+    info: &FunctionOuterInfo,
+    reassigned_decls: &FxHashSet<DeclarationId>,
+    ancestor_safe_ids: &FxHashSet<IdentifierId>,
+    hoisted_frozen_ids: &mut FxHashSet<IdentifierId>,
+) {
+    // Collect all existing identifiers owned by `func` (excluding `func.context`,
+    // whose mutable ranges belong to an enclosing function's evaluation order space)
+    // before inserting new hoisted instructions.
+    let existing_outer_ids = collect_owned_function_identifiers(func, env);
+
     let mut pending_insertions: Vec<PendingInsertion> = Vec::new();
     let mut newly_created_ids: FxHashSet<IdentifierId> = FxHashSet::default();
 
-    for (outer_block_id, fn_pos, fn_iid, inner_fn_id) in candidate_fns {
-        if should_skip_inner_function(&env.functions[inner_fn_id], opts) {
-            continue;
-        }
+    for &(outer_block_id, fn_pos, fn_iid, inner_fn_id) in &info.eligible_children {
         let fn_eval_order = func.instructions[fn_iid.index()].id;
 
         let mut inner_func =
@@ -229,11 +611,13 @@ fn hoist_in_function<'a>(
                 outer_block_id,
                 fn_pos,
                 fn_eval_order,
-                dominators: &dominators,
+                dominators: &info.dominators,
                 reassigned_decls,
-                outer_local_def_sites: &outer_local_def_sites,
-                outer_context_init_sites: &outer_context_init_sites,
-                outer_context_effects: &outer_context_effects,
+                outer_local_def_sites: &info.outer_local_def_sites,
+                outer_context_init_sites: &info.outer_context_init_sites,
+                outer_context_ids: &info.outer_context_ids,
+                outer_context_effects: &info.outer_context_effects,
+                ancestor_safe_ids,
             },
             hoisted_frozen_ids,
         );
@@ -407,7 +791,7 @@ fn remap_mutable_range(
 }
 
 fn should_skip_inner_function(inner_func: &HirFunction<'_>, opts: &PluginOptions) -> bool {
-    if inner_func.is_memo_callback {
+    if inner_func.is_memo_callback || inner_func.is_async || inner_func.generator {
         return true;
     }
     !opts.ignore_use_no_forget
@@ -426,7 +810,9 @@ struct HoistOuterContext<'c> {
     reassigned_decls: &'c FxHashSet<DeclarationId>,
     outer_local_def_sites: &'c FxHashMap<IdentifierId, DefSite>,
     outer_context_init_sites: &'c FxHashMap<IdentifierId, (BlockId, usize)>,
+    outer_context_ids: &'c FxHashSet<IdentifierId>,
     outer_context_effects: &'c FxHashMap<IdentifierId, Effect>,
+    ancestor_safe_ids: &'c FxHashSet<IdentifierId>,
 }
 
 impl HoistOuterContext<'_> {
@@ -442,9 +828,18 @@ impl HoistOuterContext<'_> {
         }
     }
 
+    /// For bindings captured from a strict ancestor (present in the enclosing
+    /// function's `context`), require a top-down definite-initialization and
+    /// non-mutation proof (`ancestor_safe_ids`) plus a non-mutating context effect
+    /// in the enclosing function.
     fn is_safe_ancestor_context(&self, outer_id: IdentifierId) -> Option<bool> {
-        let &effect = self.outer_context_effects.get(&outer_id)?;
-        Some(matches!(effect, Effect::Read | Effect::Freeze | Effect::Capture))
+        if !self.outer_context_ids.contains(&outer_id) {
+            return None;
+        }
+        let effect_ok = self.outer_context_effects.get(&outer_id).is_some_and(|&effect| {
+            matches!(effect, Effect::Read | Effect::Freeze | Effect::Capture)
+        });
+        Some(effect_ok && self.ancestor_safe_ids.contains(&outer_id))
     }
 
     fn is_safe_outer_load_local(&self, outer_id: IdentifierId, env: &Environment<'_>) -> bool {
@@ -522,15 +917,16 @@ fn hoist_from_inner_function<'a>(
         return Vec::new();
     }
 
-    // 1. Collect definitions and macro tags inside `inner_func`.
+    // 1. Collect definitions, literal blocks, and macro tags inside `inner_func`.
     let mut def_instr: FxHashMap<IdentifierId, InstructionId> = FxHashMap::default();
+    let mut lit_instr_block: FxHashMap<InstructionId, BlockId> = FxHashMap::default();
     let mut const_store_rhs: FxHashMap<IdentifierId, (IdentifierId, EvaluationOrder)> =
         FxHashMap::default();
 
     let mut macro_tag_ids: FxHashSet<IdentifierId> = FxHashSet::default();
     let mut phi_block_first_eval: FxHashMap<IdentifierId, EvaluationOrder> = FxHashMap::default();
 
-    for block in inner_func.body.blocks.values() {
+    for (&block_id, block) in &inner_func.body.blocks {
         let first_eval =
             block.instructions.first().map_or(block.terminal.evaluation_order(), |iid| {
                 inner_func.instructions[iid.index()].id
@@ -542,6 +938,10 @@ fn hoist_from_inner_function<'a>(
             let instr = &inner_func.instructions[iid.index()];
             def_instr.insert(instr.lvalue.identifier, iid);
             match &instr.value {
+                InstructionValue::ObjectExpression { .. }
+                | InstructionValue::ArrayExpression { .. } => {
+                    lit_instr_block.insert(iid, block_id);
+                }
                 InstructionValue::LoadGlobal { binding, .. } => {
                     if is_macro_tag_name(binding.name().as_str(), env) {
                         macro_tag_ids.insert(instr.lvalue.identifier);
@@ -707,47 +1107,80 @@ fn hoist_from_inner_function<'a>(
         }
     }
 
-    // 3. Compute least fixed point of `frozen_ids`: values that are never mutated
-    // after creation and flow exclusively into non-ref, non-key JSX attributes.
+    // 3. Compute least fixed point of `frozen_ids` in O(V + E) using a reverse-use
+    // dependency worklist: values that are never mutated after creation and flow
+    // exclusively into non-ref, non-key JSX attributes.
     let mut frozen_ids: FxHashSet<IdentifierId> = FxHashSet::default();
-    loop {
-        let mut changed = false;
-        for (&id, sites) in &use_sites {
-            if frozen_ids.contains(&id) || sites.is_empty() {
-                continue;
-            }
-            // Verify `id` is not mutated after its defining point inside `inner_func`.
-            let not_mutated = if let Some(&iid) = def_instr.get(&id) {
-                let eval = inner_func.instructions[iid.index()].id;
-                env.identifiers[id].mutable_range.end <= eval + 1
-            } else if let Some(&(_, store_eval)) = const_store_rhs.get(&id) {
-                env.identifiers[id].mutable_range.end <= store_eval + 1
-            } else if let Some(&first_eval) = phi_block_first_eval.get(&id) {
-                env.identifiers[id].mutable_range.end <= first_eval
-            } else {
-                false
-            };
-            if !not_mutated {
-                continue;
-            }
-            let all_frozen_uses = sites.iter().all(|site| match *site {
-                UseSite::JsxAttr | UseSite::HoistedNestedCapture => true,
-                UseSite::PureLiteralOperand(parent_id) => frozen_ids.contains(&parent_id),
-                UseSite::ConstStoreLocal { target_id, instr_eval } => {
-                    env.identifiers[target_id].mutable_range.end <= instr_eval + 1
-                        && frozen_ids.contains(&target_id)
+    let mut remaining_deps: FxHashMap<IdentifierId, usize> = FxHashMap::default();
+    let mut reverse_deps: FxHashMap<IdentifierId, Vec<IdentifierId>> = FxHashMap::default();
+    let mut worklist: Vec<IdentifierId> = Vec::new();
+
+    for (&id, sites) in &use_sites {
+        if sites.is_empty() || sites.iter().any(|site| matches!(site, UseSite::Other)) {
+            continue;
+        }
+        // Verify `id` is not mutated after its defining point inside `inner_func`.
+        let not_mutated = if let Some(&iid) = def_instr.get(&id) {
+            let eval = inner_func.instructions[iid.index()].id;
+            env.identifiers[id].mutable_range.end <= eval + 1
+        } else if let Some(&(_, store_eval)) = const_store_rhs.get(&id) {
+            env.identifiers[id].mutable_range.end <= store_eval + 1
+        } else if let Some(&first_eval) = phi_block_first_eval.get(&id) {
+            env.identifiers[id].mutable_range.end <= first_eval
+        } else {
+            false
+        };
+        if !not_mutated {
+            continue;
+        }
+
+        let mut pending: usize = 0;
+        let mut disqualified = false;
+        for site in sites {
+            match *site {
+                UseSite::JsxAttr | UseSite::HoistedNestedCapture => {}
+                UseSite::PureLiteralOperand(dep_id)
+                | UseSite::LoadLocalAlias(dep_id)
+                | UseSite::PhiOperand(dep_id) => {
+                    pending += 1;
+                    reverse_deps.entry(dep_id).or_default().push(id);
                 }
-                UseSite::LoadLocalAlias(lval_id) => frozen_ids.contains(&lval_id),
-                UseSite::PhiOperand(phi_id) => frozen_ids.contains(&phi_id),
-                UseSite::Other => false,
-            });
-            if all_frozen_uses {
-                frozen_ids.insert(id);
-                changed = true;
+                UseSite::ConstStoreLocal { target_id, instr_eval } => {
+                    if env.identifiers[target_id].mutable_range.end > instr_eval + 1 {
+                        disqualified = true;
+                        break;
+                    }
+                    pending += 1;
+                    reverse_deps.entry(target_id).or_default().push(id);
+                }
+                UseSite::Other => {
+                    disqualified = true;
+                    break;
+                }
             }
         }
-        if !changed {
-            break;
+        if disqualified {
+            continue;
+        }
+        if pending == 0 {
+            if frozen_ids.insert(id) {
+                worklist.push(id);
+            }
+        } else {
+            remaining_deps.insert(id, pending);
+        }
+    }
+
+    while let Some(frozen_dep) = worklist.pop() {
+        if let Some(dependents) = reverse_deps.get(&frozen_dep) {
+            for &dependent in dependents {
+                if let Some(rem) = remaining_deps.get_mut(&dependent) {
+                    *rem -= 1;
+                    if *rem == 0 && frozen_ids.insert(dependent) {
+                        worklist.push(dependent);
+                    }
+                }
+            }
         }
     }
 
@@ -760,6 +1193,7 @@ fn hoist_from_inner_function<'a>(
         inner_func.context.iter().map(|p| (p.identifier, *p)).collect();
 
     let mut hoistable_cache: FxHashMap<IdentifierId, bool> = FxHashMap::default();
+    let mut safe_lit_block_cache: FxHashMap<BlockId, bool> = FxHashMap::default();
 
     let all_instr_ids: Vec<InstructionId> =
         inner_func.body.blocks.values().flat_map(|b| b.instructions.iter().copied()).collect();
@@ -777,8 +1211,10 @@ fn hoist_from_inner_function<'a>(
                 outer_ctx,
                 &outer_ctx_map,
                 &def_instr,
+                &lit_instr_block,
                 &const_store_rhs,
                 &frozen_ids,
+                &mut safe_lit_block_cache,
                 &mut hoistable_cache,
             );
         }
@@ -877,20 +1313,41 @@ fn hoist_from_inner_function<'a>(
         rewrite_forwarded_places(inner_func, env, &forwarded_hoists);
     }
 
-    // Remove dead consumed sub-expressions (iteratively in reverse order).
-    let mut changed = true;
-    while changed {
-        changed = false;
-        let remaining_uses = collect_used_ids(inner_func, env, &removed_inner_iids);
-        for &iid in all_instr_ids.iter().rev() {
+    // Remove dead consumed sub-expressions in O(V + E) using use counts and a worklist.
+    let mut use_counts: FxHashMap<IdentifierId, usize> = FxHashMap::default();
+    for block in inner_func.body.blocks.values() {
+        for phi in &block.phis {
+            for (_, op) in &phi.operands {
+                *use_counts.entry(op.identifier).or_default() += 1;
+            }
+        }
+        for &iid in &block.instructions {
             if removed_inner_iids.contains(&iid) {
                 continue;
             }
             let instr = &inner_func.instructions[iid.index()];
+            for op_id in visitors::each_instruction_value_operand_ids(&instr.value, env) {
+                *use_counts.entry(op_id).or_default() += 1;
+            }
+        }
+        for op_id in visitors::each_terminal_operand_ids(&block.terminal) {
+            *use_counts.entry(op_id).or_default() += 1;
+        }
+    }
+
+    let is_removable_consumed =
+        |iid: InstructionId,
+         inner_func: &HirFunction<'_>,
+         env: &Environment<'_>,
+         consumed: &FxHashSet<IdentifierId>,
+         removed: &FxHashSet<InstructionId>| {
+            if removed.contains(&iid) {
+                return false;
+            }
+            let instr = &inner_func.instructions[iid.index()];
             let lval_id = instr.lvalue.identifier;
-            if consumed_inner_ids.contains(&lval_id)
+            consumed.contains(&lval_id)
                 && env.identifiers[lval_id].name.is_none()
-                && !remaining_uses.contains(&lval_id)
                 && matches!(
                     instr.value,
                     InstructionValue::Primitive { .. }
@@ -899,9 +1356,38 @@ fn hoist_from_inner_function<'a>(
                         | InstructionValue::ObjectExpression { .. }
                         | InstructionValue::ArrayExpression { .. }
                 )
-            {
-                removed_inner_iids.insert(iid);
-                changed = true;
+        };
+
+    let mut dead_worklist: Vec<InstructionId> = Vec::new();
+    for &iid in &all_instr_ids {
+        let lval_id = inner_func.instructions[iid.index()].lvalue.identifier;
+        if use_counts.get(&lval_id).copied().unwrap_or(0) == 0
+            && is_removable_consumed(iid, inner_func, env, &consumed_inner_ids, &removed_inner_iids)
+        {
+            dead_worklist.push(iid);
+        }
+    }
+
+    while let Some(iid) = dead_worklist.pop() {
+        if !removed_inner_iids.insert(iid) {
+            continue;
+        }
+        let instr = &inner_func.instructions[iid.index()];
+        for op_id in visitors::each_instruction_value_operand_ids(&instr.value, env) {
+            if let Some(count) = use_counts.get_mut(&op_id) {
+                *count = count.saturating_sub(1);
+                if *count == 0
+                    && let Some(&def_iid) = def_instr.get(&op_id)
+                    && is_removable_consumed(
+                        def_iid,
+                        inner_func,
+                        env,
+                        &consumed_inner_ids,
+                        &removed_inner_iids,
+                    )
+                {
+                    dead_worklist.push(def_iid);
+                }
             }
         }
     }
@@ -929,13 +1415,25 @@ fn can_hoist_operand(
     outer_ctx: &HoistOuterContext<'_>,
     outer_ctx_map: &FxHashMap<IdentifierId, Place>,
     def_instr: &FxHashMap<IdentifierId, InstructionId>,
+    lit_instr_block: &FxHashMap<InstructionId, BlockId>,
     const_store_rhs: &FxHashMap<IdentifierId, (IdentifierId, EvaluationOrder)>,
     frozen_ids: &FxHashSet<IdentifierId>,
+    safe_lit_block_cache: &mut FxHashMap<BlockId, bool>,
     cache: &mut FxHashMap<IdentifierId, bool>,
 ) -> bool {
     if let Some(&cached) = cache.get(&root_id) {
         return cached;
     }
+
+    let mut is_safe_lit_instr = |iid: InstructionId| -> bool {
+        let Some(&lit_block) = lit_instr_block.get(&iid) else {
+            return false;
+        };
+        *safe_lit_block_cache.entry(lit_block).or_insert_with(|| {
+            !can_reach_avoiding(inner_func, lit_block, lit_block, None)
+                && post_dominates_normal_returns(inner_func, inner_func.body.entry, lit_block)
+        })
+    };
 
     let mut stack: Vec<(IdentifierId, bool)> = vec![(root_id, false)];
     let mut in_progress: FxHashSet<IdentifierId> = FxHashSet::default();
@@ -985,7 +1483,10 @@ fn can_hoist_operand(
                     cache.insert(id, res);
                 }
                 InstructionValue::ObjectExpression { properties, .. } => {
-                    if !frozen_ids.contains(&id) || !is_pure_object_shape(properties) {
+                    if !frozen_ids.contains(&id)
+                        || !is_safe_lit_instr(iid)
+                        || !is_pure_object_shape(properties)
+                    {
                         in_progress.remove(&id);
                         cache.insert(id, false);
                     } else {
@@ -1001,7 +1502,10 @@ fn can_hoist_operand(
                     }
                 }
                 InstructionValue::ArrayExpression { elements, .. } => {
-                    if !frozen_ids.contains(&id) || !is_pure_array_shape(elements) {
+                    if !frozen_ids.contains(&id)
+                        || !is_safe_lit_instr(iid)
+                        || !is_pure_array_shape(elements)
+                    {
                         in_progress.remove(&id);
                         cache.insert(id, false);
                     } else {
@@ -1284,28 +1788,31 @@ fn rewrite_forwarded_places(
     env: &mut Environment<'_>,
     forwarded: &FxHashMap<IdentifierId, Place>,
 ) {
-    let mut nested_fns: Vec<FunctionId> = Vec::new();
-
-    for block in func.body.blocks.values() {
-        for &iid in &block.instructions {
-            let instr = &mut func.instructions[iid.index()];
-            visitors::for_each_instruction_value_operand_mut(&mut instr.value, &mut |place| {
-                if let Some(&new_place) = forwarded.get(&place.identifier) {
-                    place.identifier = new_place.identifier;
-                    place.reactive = new_place.reactive;
+    let mut worklist: Vec<FunctionId> = Vec::new();
+    let rewrite_body = |target: &mut HirFunction<'_>, worklist: &mut Vec<FunctionId>| {
+        for block in target.body.blocks.values() {
+            for &iid in &block.instructions {
+                let instr = &mut target.instructions[iid.index()];
+                visitors::for_each_instruction_value_operand_mut(&mut instr.value, &mut |place| {
+                    if let Some(&new_place) = forwarded.get(&place.identifier) {
+                        place.identifier = new_place.identifier;
+                        place.reactive = new_place.reactive;
+                    }
+                });
+                match &instr.value {
+                    InstructionValue::FunctionExpression { lowered_func, .. }
+                    | InstructionValue::ObjectMethod { lowered_func, .. } => {
+                        worklist.push(lowered_func.func);
+                    }
+                    _ => {}
                 }
-            });
-            match &instr.value {
-                InstructionValue::FunctionExpression { lowered_func, .. }
-                | InstructionValue::ObjectMethod { lowered_func, .. } => {
-                    nested_fns.push(lowered_func.func);
-                }
-                _ => {}
             }
         }
-    }
+    };
 
-    for nested_id in nested_fns {
+    rewrite_body(func, &mut worklist);
+
+    while let Some(nested_id) = worklist.pop() {
         let mut nested =
             replace(&mut env.functions[nested_id], placeholder_function(env.allocator));
         let mut updated_ctx = false;
@@ -1317,7 +1824,7 @@ fn rewrite_forwarded_places(
             }
         }
         if updated_ctx {
-            rewrite_forwarded_places(&mut nested, env, forwarded);
+            rewrite_body(&mut nested, &mut worklist);
         }
         env.functions[nested_id] = nested;
     }

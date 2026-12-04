@@ -14,14 +14,6 @@ function Consumer({a, b}) {
   );
 }
 
-function Wrapper({label, render}) {
-  return (
-    <div data-label={label}>
-      {render()}
-    </div>
-  );
-}
-
 function Component({a, b, label}) {
   const outer = () => {
     const inner = () => {
@@ -32,10 +24,14 @@ function Component({a, b, label}) {
         </ConfigContext>
       );
     };
-    return inner();
+    return (
+      <div data-label={label}>
+        {inner()}
+      </div>
+    );
   };
 
-  return <Wrapper label={label} render={outer} />;
+  return outer();
 }
 
 export const FIXTURE_ENTRYPOINT = {

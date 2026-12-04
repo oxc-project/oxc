@@ -114,6 +114,215 @@ function HoistedFnDecl(t0) {
 	}
 	return t1;
 }
+const CurrentCtx = createContext(null);
+const OuterCtx = createContext(null);
+function RememberCurrent(t0) {
+	const $ = _c(3);
+	const { children } = t0;
+	const value = useContext(CurrentCtx);
+	let t1;
+	if ($[0] !== children || $[1] !== value) {
+		t1 = <OuterCtx.Provider value={value}>{children}</OuterCtx.Provider>;
+		$[0] = children;
+		$[1] = value;
+		$[2] = t1;
+	} else {
+		t1 = $[2];
+	}
+	return t1;
+}
+function CompareCurrentAndOuter() {
+	const $ = _c(2);
+	const outer = useContext(OuterCtx);
+	const inner = useContext(CurrentCtx);
+	const t0 = outer === inner ? "same" : "different";
+	let t1;
+	if ($[0] !== t0) {
+		t1 = <span>{t0}</span>;
+		$[0] = t0;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function Wrapper(t0) {
+	const $ = _c(2);
+	const { render } = t0;
+	let t1;
+	if ($[0] !== render) {
+		t1 = render();
+		$[0] = render;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function LazyWrapper(t0) {
+	const $ = _c(3);
+	const { enabled, render } = t0;
+	let t1;
+	if ($[0] !== enabled || $[1] !== render) {
+		t1 = enabled ? render() : null;
+		$[0] = enabled;
+		$[1] = render;
+		$[2] = t1;
+	} else {
+		t1 = $[2];
+	}
+	return t1;
+}
+function TdzAncestorCapture(t0) {
+	const $ = _c(4);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		const makeRender = () => {
+			const render = () => <Ctx value={{ x }}><ReadCtx tag="tdz-ancestor" /></Ctx>;
+			return render;
+		};
+		let t2;
+		if ($[2] !== makeRender) {
+			t2 = makeRender();
+			$[2] = makeRender;
+			$[3] = t2;
+		} else {
+			t2 = $[3];
+		}
+		const render_0 = t2;
+		const x = a;
+		t1 = <Wrapper render={render_0} />;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function TdzDirectInnerCall(t0) {
+	const $ = _c(2);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		const outer = () => {
+			const inner = () => <Ctx value={{ x }}><ReadCtx tag="tdz-direct" /></Ctx>;
+			return inner();
+		};
+		const x = a;
+		t1 = outer();
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
+function TwoCallsSameRender(t0) {
+	const $ = _c(8);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		t1 = (label, children) => <CurrentCtx.Provider value={{ a }}><div data-label={label}>{children}</div></CurrentCtx.Provider>;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	const render = t1;
+	let t2;
+	if ($[2] === Symbol.for("react.memo_cache_sentinel")) {
+		t2 = <CompareCurrentAndOuter />;
+		$[2] = t2;
+	} else {
+		t2 = $[2];
+	}
+	let t3;
+	if ($[3] !== render) {
+		t3 = <RememberCurrent>{render("inner", t2)}</RememberCurrent>;
+		$[3] = render;
+		$[4] = t3;
+	} else {
+		t3 = $[4];
+	}
+	let t4;
+	if ($[5] !== render || $[6] !== t3) {
+		t4 = render("outer", t3);
+		$[5] = render;
+		$[6] = t3;
+		$[7] = t4;
+	} else {
+		t4 = $[7];
+	}
+	return t4;
+}
+function LazyRenderProp(t0) {
+	const $ = _c(5);
+	const { a, enabled } = t0;
+	let t1;
+	if ($[0] !== a) {
+		t1 = () => <Ctx value={{ a }}><ReadCtx tag="lazy-render-prop" /></Ctx>;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	let t2;
+	if ($[2] !== enabled || $[3] !== t1) {
+		t2 = <LazyWrapper enabled={enabled} render={t1} />;
+		$[2] = enabled;
+		$[3] = t1;
+		$[4] = t2;
+	} else {
+		t2 = $[4];
+	}
+	return t2;
+}
+function ConditionalDirectCall(t0) {
+	const $ = _c(4);
+	const { a, enabled } = t0;
+	let t1;
+	if ($[0] !== a) {
+		t1 = () => <Ctx value={{ a }}><ReadCtx tag="conditional-call" /></Ctx>;
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	const render = t1;
+	if (enabled) {
+		let t2;
+		if ($[2] !== render) {
+			t2 = <div>{render()}</div>;
+			$[2] = render;
+			$[3] = t2;
+		} else {
+			t2 = $[3];
+		}
+		return t2;
+	}
+	return null;
+}
+function LoopInsideHelper(t0) {
+	const $ = _c(2);
+	const { a } = t0;
+	let t1;
+	if ($[0] !== a) {
+		const render = () => {
+			const items = [];
+			for (let i = 0; i < 2; i++) {
+				items.push(<Ctx key={i} value={{ a }}><ReadCtx tag={`loop-${i}`} /></Ctx>);
+			}
+			return <div>{items}</div>;
+		};
+		t1 = render();
+		$[0] = a;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	return t1;
+}
 function RefPropLiteral(t0) {
 	const $ = _c(2);
 	const { a } = t0;
@@ -129,7 +338,7 @@ function RefPropLiteral(t0) {
 	return t1;
 }
 function Component(props) {
-	const $ = _c(20);
+	const $ = _c(35);
 	let t0;
 	if ($[0] !== props.a) {
 		t0 = <MutatedLocal a={props.a} />;
@@ -160,33 +369,72 @@ function Component(props) {
 	let t3;
 	let t4;
 	let t5;
+	let t6;
+	let t7;
 	if ($[9] !== props.a) {
 		t3 = <MutatedOuter a={props.a} />;
 		t4 = <HoistedFnDecl a={props.a} />;
-		t5 = <RefPropLiteral a={props.a} />;
+		t5 = <TdzAncestorCapture a={props.a} />;
+		t6 = <TdzDirectInnerCall a={props.a} />;
+		t7 = <TwoCallsSameRender a={props.a} />;
 		$[9] = props.a;
 		$[10] = t3;
 		$[11] = t4;
 		$[12] = t5;
+		$[13] = t6;
+		$[14] = t7;
 	} else {
 		t3 = $[10];
 		t4 = $[11];
 		t5 = $[12];
+		t6 = $[13];
+		t7 = $[14];
 	}
-	let t6;
-	if ($[13] !== t0 || $[14] !== t1 || $[15] !== t2 || $[16] !== t3 || $[17] !== t4 || $[18] !== t5) {
-		t6 = <>{t0}{t1}{t2}{t3}{t4}{t5}</>;
-		$[13] = t0;
-		$[14] = t1;
-		$[15] = t2;
-		$[16] = t3;
-		$[17] = t4;
-		$[18] = t5;
-		$[19] = t6;
+	let t8;
+	let t9;
+	if ($[15] !== props.a || $[16] !== props.enabled) {
+		t8 = <LazyRenderProp a={props.a} enabled={props.enabled} />;
+		t9 = <ConditionalDirectCall a={props.a} enabled={props.enabled} />;
+		$[15] = props.a;
+		$[16] = props.enabled;
+		$[17] = t8;
+		$[18] = t9;
 	} else {
-		t6 = $[19];
+		t8 = $[17];
+		t9 = $[18];
 	}
-	return t6;
+	let t10;
+	let t11;
+	if ($[19] !== props.a) {
+		t10 = <LoopInsideHelper a={props.a} />;
+		t11 = <RefPropLiteral a={props.a} />;
+		$[19] = props.a;
+		$[20] = t10;
+		$[21] = t11;
+	} else {
+		t10 = $[20];
+		t11 = $[21];
+	}
+	let t12;
+	if ($[22] !== t0 || $[23] !== t1 || $[24] !== t10 || $[25] !== t11 || $[26] !== t2 || $[27] !== t3 || $[28] !== t4 || $[29] !== t5 || $[30] !== t6 || $[31] !== t7 || $[32] !== t8 || $[33] !== t9) {
+		t12 = <>{t0}{t1}{t2}{t3}{t4}{t5}{t6}{t7}{t8}{t9}{t10}{t11}</>;
+		$[22] = t0;
+		$[23] = t1;
+		$[24] = t10;
+		$[25] = t11;
+		$[26] = t2;
+		$[27] = t3;
+		$[28] = t4;
+		$[29] = t5;
+		$[30] = t6;
+		$[31] = t7;
+		$[32] = t8;
+		$[33] = t9;
+		$[34] = t12;
+	} else {
+		t12 = $[34];
+	}
+	return t12;
 }
 export const FIXTURE_ENTRYPOINT = {
 	fn: Component,
@@ -194,17 +442,20 @@ export const FIXTURE_ENTRYPOINT = {
 		a: 1,
 		b: 2,
 		base: { k: 3 },
-		keyName: "dyn"
+		keyName: "dyn",
+		enabled: false
 	}],
 	sequentialRenders: [{
 		a: 1,
 		b: 2,
 		base: { k: 3 },
-		keyName: "dyn"
+		keyName: "dyn",
+		enabled: false
 	}, {
 		a: 1,
 		b: 4,
 		base: { k: 3 },
-		keyName: "dyn2"
+		keyName: "dyn2",
+		enabled: true
 	}]
 };
