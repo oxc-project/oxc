@@ -1,6 +1,6 @@
 use oxc_ast::{
     AstKind,
-    ast::{Expression, MemberExpression},
+    ast::{Expression, MemberExpression, RegExpFlags},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -193,9 +193,38 @@ fn is_known_regexp<'a>(argument: &oxc_ast::ast::Argument<'a>, ctx: &LintContext<
         expr = init.get_inner_expression();
     }
     match expr {
-        Expression::RegExpLiteral(_) => true,
-        Expression::NewExpression(constructor) => is_regexp_callee(&constructor.callee, ctx),
-        Expression::CallExpression(call) => !call.optional && is_regexp_callee(&call.callee, ctx),
+        // `RegExp#test` consults and advances `lastIndex` on `g`/`y` regexes
+        // while `String#match` always searches from the start, so swapping the
+        // receiver and argument is only behavior-preserving without those flags.
+        Expression::RegExpLiteral(literal) => {
+            !literal.regex.flags.intersects(RegExpFlags::G | RegExpFlags::Y)
+        }
+        Expression::NewExpression(constructor) => {
+            is_regexp_callee(&constructor.callee, ctx)
+                && is_known_stateless_flags(&constructor.arguments)
+        }
+        Expression::CallExpression(call) => {
+            !call.optional
+                && is_regexp_callee(&call.callee, ctx)
+                && is_known_stateless_flags(&call.arguments)
+        }
+        _ => false,
+    }
+}
+
+/// Checks the `flags` argument of a `RegExp` constructor call, requiring the
+/// flags to be statically known and free of the stateful `g` and `y` flags.
+fn is_known_stateless_flags<'a>(
+    arguments: &oxc_allocator::Vec<'a, oxc_ast::ast::Argument<'a>>,
+) -> bool {
+    match arguments
+        .get(1)
+        .map(|argument| argument.as_expression().map(Expression::get_inner_expression))
+    {
+        None => true,
+        Some(Some(Expression::StringLiteral(flags))) => {
+            !flags.value.contains('g') && !flags.value.contains('y')
+        }
         _ => false,
     }
 }
@@ -427,6 +456,41 @@ fn test_fix_requires_regexp() {
             FixKind::Fix,
         ),
         ("if (/a/.exec(title)) {}", "if (/a/.test(title)) {}", None, FixKind::Fix),
+        // `g`/`y` regexes are stateful with `RegExp#test`, so the swap is only
+        // offered as a suggestion, matching eslint-plugin-unicorn.
+        (
+            "const COMMA = /,/g; const hasComma = (text) => (text.match(COMMA) ? 'yes' : 'no');",
+            "const COMMA = /,/g; const hasComma = (text) => (COMMA.test(text) ? 'yes' : 'no');",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const re = /a/g; if (title.match(re)) {}",
+            "const re = /a/g; if (re.test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        ("if (title.match(/a/g)) {}", "if (/a/g.test(title)) {}", None, FixKind::Suggestion),
+        ("if (title.match(/a/y)) {}", "if (/a/y.test(title)) {}", None, FixKind::Suggestion),
+        (
+            r"if (title.match(new RegExp('a', 'g'))) {}",
+            r"if (new RegExp('a', 'g').test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            "const re = new RegExp('a', flags); if (title.match(re)) {}",
+            "const re = new RegExp('a', flags); if (re.test(title)) {}",
+            None,
+            FixKind::Suggestion,
+        ),
+        // Statically known stateless flags still allow an automatic fix.
+        (
+            r"const re = new RegExp('a', 'i'); if (title.match(re)) {}",
+            r"const re = new RegExp('a', 'i'); if (re.test(title)) {}",
+            None,
+            FixKind::Fix,
+        ),
     ]);
     Tester::new(
         PreferRegexpTest::NAME,
