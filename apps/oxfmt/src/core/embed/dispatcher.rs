@@ -314,7 +314,10 @@ pub fn build_dispatcher(
                             .is_some()
                         {
                             // A JS template literal's CSS (`css`/`styled` tags, a `<style jsx>` body)
-                            (CssVariant::Scss, Some(CssEmbeddedIn::CssInJsTemplate))
+                            (
+                                CssVariant::Scss,
+                                Some(CssEmbeddedIn::CssInJsTemplate(CssInJsTemplate::PLACEHOLDER)),
+                            )
                         } else if request.parent_context_as::<CssInHtmlStyleAttribute>().is_some() {
                             // An HTML `style` attribute's declarations
                             (variant, Some(CssEmbeddedIn::HtmlStyleAttribute))
@@ -366,7 +369,7 @@ pub fn build_dispatcher(
                                 // A JS template literal's HTML (`html` tag, Angular's `@Component` template), its `${}` placeholders
                                 Some(HtmlishEmbeddedIn {
                                     indent_multiple_roots: c.indent_multiple_roots,
-                                    placeholder: Some(c.placeholder),
+                                    placeholder: Some(HtmlInJsTemplate::PLACEHOLDER),
                                 })
                             } else if let Some(&c) = html_part {
                                 // A `<script type="text/html">` body in one: its parent's placeholders, its own layout
