@@ -851,3 +851,60 @@ fn export_assignment_sequence_expression() {
         CodegenOptions::minify(),
     );
 }
+
+#[test]
+fn ts_comparison_parens() {
+    // Nested `<` inside `>` in TypeScript (#25116)
+    test_ts("(null < 356) > /a/;", "(null < 356) > /a/;\n");
+    test_idempotency("(null < 356) > /a/;");
+    test_ts("(a < b) > `x`;", "(a < b) > `x`;\n");
+    test_idempotency("(a < b) > `x`;");
+    test_ts("((a < b) < c) > /a/;", "(a < b < c) > /a/;\n");
+    test_idempotency("((a < b) < c) > /a/;");
+    test_options_with_source_type(
+        "(null < 356) > /a/;",
+        "(null<356)>/a/;",
+        SourceType::ts(),
+        CodegenOptions::minify(),
+    );
+
+    // Comparison in a TypeScript sequence expression before a later `>` (#25120)
+    test_ts("(\"hello\" < false), null > /a/;", "(\"hello\" < false), null > /a/;\n");
+    test_idempotency("(\"hello\" < false), null > /a/;");
+    test_ts("(a < b), c, d > /e/;", "(a < b), c, d > /e/;\n");
+    test_idempotency("(a < b), c, d > /e/;");
+    test_ts("(x = a < b), c > /d/;", "(x = a < b), c > /d/;\n");
+    test_idempotency("(x = a < b), c > /d/;");
+    test_options_with_source_type(
+        "(\"hello\" < false), null > /a/;",
+        "(`hello`<false),null>/a/;",
+        SourceType::ts(),
+        CodegenOptions::minify(),
+    );
+
+    // Also works when `preserve_parens` is false
+    let no_parens = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
+    test_with_parse_options("(null < 356) > /a/;", "(null < 356) > /a/;\n", no_parens);
+    test_with_parse_options(
+        "(\"hello\" < false), null > /a/;",
+        "(\"hello\" < false), null > /a/;\n",
+        no_parens,
+    );
+
+    // Non-ambiguous TS sequence without a following `>` does not add parens
+    test_ts("(a < b), c < d;", "a < b, c < d;\n");
+
+    // JavaScript output does not add unnecessary parens
+    test_options_with_source_type(
+        "(null < 356) > /a/;",
+        "null < 356 > /a/;\n",
+        SourceType::mjs(),
+        default_options(),
+    );
+    test_options_with_source_type(
+        "(\"hello\" < false), null > /a/;",
+        "\"hello\" < false, null > /a/;\n",
+        SourceType::mjs(),
+        default_options(),
+    );
+}

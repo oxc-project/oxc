@@ -221,6 +221,19 @@ impl<'a> BinaryExpressionVisitor<'a> {
                     self.left_precedence = Precedence::Compare;
                 }
             }
+            BinaryishOperator::Binary(BinaryOperator::GreaterThan) => {
+                // In TypeScript, `(a < b) > c` without parentheses can be reparsed as a
+                // generic call `a<b>(...)`, tagged template `a<b>`...``, or instantiation
+                // expression `a<b>` (e.g. before `/regex/`).
+                if p.is_typescript
+                    && matches!(
+                        e.left(),
+                        Expression::BinaryExpression(left) if left.operator == BinaryOperator::LessThan
+                    )
+                {
+                    self.left_precedence = Precedence::Compare;
+                }
+            }
 
             _ => {}
         }
