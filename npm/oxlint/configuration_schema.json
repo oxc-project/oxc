@@ -882,6 +882,12 @@
       },
       "additionalProperties": false
     },
+    "Array_of_RawMemberType": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/RawMemberType"
+      }
+    },
     "ArrowBodyStyle": {
       "type": "array",
       "items": [
@@ -7945,6 +7951,26 @@
             }
           ]
         },
+        "typescript/member-ordering": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/MemberOrderingConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "typescript/method-signature-style": {
           "anyOf": [
             {
@@ -13409,6 +13435,67 @@
         }
       ]
     },
+    "MemberOrderingConfig": {
+      "type": "object",
+      "properties": {
+        "classExpressions": {
+          "description": "Which ordering to enforce for class expressions. Falls back to `default`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OrderConfig"
+            }
+          ],
+          "markdownDescription": "Which ordering to enforce for class expressions. Falls back to `default`."
+        },
+        "classes": {
+          "description": "Which ordering to enforce for classes. Falls back to `default`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OrderConfig"
+            }
+          ],
+          "markdownDescription": "Which ordering to enforce for classes. Falls back to `default`."
+        },
+        "default": {
+          "description": "The ordering to enforce when a more specific option is not set.\nDefaults to the built-in order (fields, constructors, accessors, methods).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OrderConfig"
+            }
+          ],
+          "markdownDescription": "The ordering to enforce when a more specific option is not set.\nDefaults to the built-in order (fields, constructors, accessors, methods)."
+        },
+        "interfaces": {
+          "description": "Which ordering to enforce for interfaces. Falls back to `default`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OrderConfig"
+            }
+          ],
+          "markdownDescription": "Which ordering to enforce for interfaces. Falls back to `default`."
+        },
+        "typeLiterals": {
+          "description": "Which ordering to enforce for type literals. Falls back to `default`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OrderConfig"
+            }
+          ],
+          "markdownDescription": "Which ordering to enforce for type literals. Falls back to `default`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "MemberTypesConfig": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/NeverKeyword"
+        },
+        {
+          "$ref": "#/definitions/Array_of_RawMemberType"
+        }
+      ]
+    },
     "MethodSignatureStyleConfig": {
       "oneOf": [
         {
@@ -13656,6 +13743,12 @@
             "type": "string"
           }
         }
+      ]
+    },
+    "NeverKeyword": {
+      "type": "string",
+      "enum": [
+        "never"
       ]
     },
     "NewCapConfig": {
@@ -17165,6 +17258,13 @@
       },
       "additionalProperties": false
     },
+    "OptionalityOrder": {
+      "type": "string",
+      "enum": [
+        "optional-first",
+        "required-first"
+      ]
+    },
     "Options": {
       "type": "object",
       "properties": {
@@ -17195,6 +17295,47 @@
             }
           },
           "additionalProperties": false
+        }
+      ]
+    },
+    "Order": {
+      "type": "string",
+      "enum": [
+        "as-written",
+        "alphabetically",
+        "alphabetically-case-insensitive",
+        "natural",
+        "natural-case-insensitive"
+      ]
+    },
+    "OrderConfig": {
+      "anyOf": [
+        {
+          "description": "Disable ordering checks.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/NeverKeyword"
+            }
+          ],
+          "markdownDescription": "Disable ordering checks."
+        },
+        {
+          "description": "A list of member types (or groups of member types) in the expected order.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Array_of_RawMemberType"
+            }
+          ],
+          "markdownDescription": "A list of member types (or groups of member types) in the expected order."
+        },
+        {
+          "description": "A detailed configuration.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/SortedOrderConfig"
+            }
+          ],
+          "markdownDescription": "A detailed configuration."
         }
       ]
     },
@@ -18513,6 +18654,21 @@
         }
       ]
     },
+    "RawMemberType": {
+      "description": "A member type such as `\"public-static-field\"`, or an array of member types\nthat share one rank.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "markdownDescription": "A member type such as `\"public-static-field\"`, or an array of member types\nthat share one rank."
+    },
     "ReactPerfConfig": {
       "type": "object",
       "properties": {
@@ -19358,6 +19514,39 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "When `true`, the rule ignores case-sensitivity when sorting variables."
+        }
+      },
+      "additionalProperties": false
+    },
+    "SortedOrderConfig": {
+      "type": "object",
+      "properties": {
+        "memberTypes": {
+          "description": "The member types in the expected order, or `\"never\"` to skip group ordering.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/MemberTypesConfig"
+            }
+          ],
+          "markdownDescription": "The member types in the expected order, or `\"never\"` to skip group ordering."
+        },
+        "optionalityOrder": {
+          "description": "Where to place optional members relative to required ones.\nWhen unset, optional and required members may be intermixed.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/OptionalityOrder"
+            }
+          ],
+          "markdownDescription": "Where to place optional members relative to required ones.\nWhen unset, optional and required members may be intermixed."
+        },
+        "order": {
+          "description": "How to sort members within each group. Defaults to `\"as-written\"`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Order"
+            }
+          ],
+          "markdownDescription": "How to sort members within each group. Defaults to `\"as-written\"`."
         }
       },
       "additionalProperties": false
