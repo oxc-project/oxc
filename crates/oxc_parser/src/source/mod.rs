@@ -317,6 +317,10 @@ impl<'a> Source<'a> {
     /// derived from it. The only exception is passing it to [`from_raw_parts`] to recreate
     /// the [`Source`].
     ///
+    /// Recreating the [`Source`] is subject to [`from_raw_parts`]'s safety requirements.
+    /// In particular, if sections of this [`Source`] have been parsed, it cannot be recreated
+    /// while any reference to their source text exists (e.g. in their ASTs).
+    ///
     /// Code which created this [`Source`] may rely on the source bytes being unchanged
     /// (e.g. to recreate it later as known-valid UTF-8).
     ///
@@ -468,7 +472,7 @@ impl<'a> Source<'a> {
         }
 
         // Source bytes consist only of UTF-8 encodings of whitespace characters,
-        // so they are valid UTF-8. This upholds invariant (6).
+        // so they are valid UTF-8. This upholds invariant (8).
         self.is_valid_utf8 = true;
 
         true
