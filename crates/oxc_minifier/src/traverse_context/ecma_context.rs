@@ -949,6 +949,10 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             if self.scoping().symbol_flags(symbol_id).contains(SymbolFlags::BlockScopedVariable)
                 && self.scoping().symbol_redeclarations(symbol_id).is_empty()
             {
+                let scope_id = self.scoping().symbol_scope_id(symbol_id);
+                if !self.scoping().scope_flags(scope_id).is_strict_mode() {
+                    self.state.removed_lexicals.insert((scope_id, id.name));
+                }
                 self.remove_binding(id);
             }
         }
