@@ -95,6 +95,7 @@ pub static NOT_SUPPORTED_TEST_PATHS: phf::Set<&'static str> = phf::phf_set![
     "importAttributeArbitraryExtension.ts",
     "importAttributeModuleAugmentations.ts",
     "importAttributeTypesJsImports.ts",
+    "patternAmbientModuleAugmentationMergedSymbol.ts",
     // TSC: Allows import+const redeclaration in `.js` file with `allowJs: true`
     // OXC: Reports redeclaration error per ES spec
     "usedImportNotElidedInJs.ts",

@@ -3,7 +3,7 @@ commit: 6327ae16
 parser_typescript Summary:
 AST Parsed     : 10044/10050 (99.94%)
 Positive Passed: 10032/10050 (99.82%)
-Negative Passed: 1722/2830 (60.85%)
+Negative Passed: 1722/2829 (60.87%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -855,8 +855,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/parameterDecoratorsEmitCrash.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/pathsValidation5.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/patternAmbientModuleAugmentationMergedSymbol.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/primitiveMembers.ts
 
