@@ -156,7 +156,7 @@ Arguments:
 
 ## Available options:
 - **`    --rules`** &mdash; 
-  List all the rules that are currently registered
+  List all built-in rules
 - **`    --lsp`** &mdash; 
   Start the language server
 - **`    --disable-nested-config`** &mdash; 
