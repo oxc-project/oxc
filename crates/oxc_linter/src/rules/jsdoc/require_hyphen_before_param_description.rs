@@ -111,7 +111,6 @@ impl Rule for RequireHyphenBeforeParamDescription {
             if !matches!(comment.content, CommentContent::Jsdoc | CommentContent::JsdocLegal) {
                 continue;
             }
-            // Include trailing JSDoc blocks, which do not have an associated AST node.
             let span = Span::new(comment.span.start + 3, comment.span.end - 2);
             let source = ctx.source_range(span);
             if !source.starts_with(char::is_whitespace) || !source.contains(marker) {
@@ -148,8 +147,6 @@ impl Rule for RequireHyphenBeforeParamDescription {
     }
 }
 
-/// Skip leading whitespace and the decoration on continuation lines, retaining a slice
-/// of the original text so edits keep the rest of the comment byte-for-byte.
 fn first_content(mut text: &str) -> &str {
     loop {
         text = text.trim_start_matches(|c: char| c.is_whitespace() && c != '\n');
@@ -160,8 +157,6 @@ fn first_content(mut text: &str) -> &str {
 }
 
 fn template_name_len(line: &str) -> usize {
-    // A comma and subsequent whitespace separate names within one @template tag.
-    // A bracketed name can include a default type containing spaces and square brackets.
     let mut brackets = 0u32;
     let mut previous = ' ';
     for (offset, ch) in line.char_indices() {
@@ -200,7 +195,6 @@ fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bo
     if content.is_empty() {
         return None;
     }
-    // eslint-plugin-jsdoc tokenizes these tags as free-form descriptions.
     let description_only = matches!(
         name,
         "default"
@@ -248,8 +242,6 @@ fn description<'a>(tag: &JSDocTag, ctx: &LintContext<'a>) -> Option<(&'a str, bo
     } else if let Some(end_quote) = first_line.strip_prefix('"').and_then(|line| line.find('"')) {
         end_quote + 2
     } else {
-        // Whitespace is part of the name inside optional parameters and property paths
-        // such as `[value = default]` and `options["property name"]`.
         let mut brackets = 0u32;
         first_line
             .char_indices()
@@ -276,8 +268,6 @@ fn check_hyphen(tag: &JSDocTag, mode: &AlwaysNever, ctx: &LintContext) {
     let before = &after_name[..after_name.len() - text.len()];
     let start = tag.span.end - u32::try_from(text.len()).unwrap();
     let name = tag.kind.parsed();
-    // A hyphen at the end of the tag is allowed. The special case is a bare hyphen
-    // immediately followed by a newline within the description.
     let hyphen_newline = text
         .strip_prefix('-')
         .and_then(|rest| rest.strip_prefix('\n').or_else(|| rest.strip_prefix("\r\n")))
