@@ -15,8 +15,8 @@ mod utils;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
-use oxc_diagnostics::OxcDiagnostic;
-use oxc_formatter_core::{EmbeddedIr, FormatSession, Formatted, InputKind};
+use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
+use oxc_formatter_core::{EmbeddedError, EmbeddedIr, FormatSession, Formatted, InputKind};
 use oxc_parser::{ParseOptions, ParserReturn};
 
 // Internal only AST-wrapping IR primitives.
@@ -105,9 +105,10 @@ pub fn format_with_session<'a>(
 /// `embedded_in` is what the host does with the code, for the rules that keep what it reads of it.
 ///
 /// # Errors
-/// Returns the first parse error, an error when the code is not the one `root` names,
-/// when a comment would not print (`v-slot="/* c */"` has no params to attach it to), when the host's text is not one line at its end or a line comment ends the code before it,
-/// or, for a host that inlines the code ([`JsEmbeddedIn::inlines_code`]), when it ends in a line comment without a line break after it
+/// [`EmbeddedError::Syntax`]: the first parse error.
+/// [`EmbeddedError::Unformattable`]: the code is not the one `root` names,
+/// a comment would not print (`v-slot="/* c */"` has no params to attach it to), the host's text is not one line at its end or a line comment ends the code before it,
+/// or, for a host that inlines the code ([`JsEmbeddedIn::inlines_code`]), it ends in a line comment without a line break after it
 /// or is a top-level sequence in no parens.
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
@@ -116,7 +117,7 @@ pub fn format_to_ir<'a>(
     mut options: JsFormatOptions,
     root: JsRoot,
     embedded_in: JsEmbeddedIn,
-) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
+) -> Result<EmbeddedIr<'a>, EmbeddedError> {
     let allocator = session.allocator();
 
     // The code, and the host's text it ends in, if any
@@ -136,7 +137,23 @@ pub fn format_to_ir<'a>(
 
     let (prefix, suffix) = print::root_wrapper(root);
     let wrapped = Source::from_strs([prefix, source_text, suffix], source_type, allocator);
-    let program = parse(wrapped).1?;
+    // Its labels moved into `source_text`, clamped to it (`(a +⏎)` fails at the wrapper's `)`)
+    let program = parse(wrapped).1.map_err(|mut err| {
+        let prefix_len = u32::try_from(prefix.len()).unwrap_or(0);
+        let len = u32::try_from(source_text.len()).unwrap_or(u32::MAX);
+        let clamp = |offset: u32| offset.saturating_sub(prefix_len).min(len);
+        for label in &mut err.labels {
+            let span = label.span();
+            let span = Span::new(clamp(span.start), clamp(span.end));
+            let text = label.label().map(str::to_string);
+            *label = if label.primary() {
+                LabeledSpan::new_primary_with_span(text, span)
+            } else {
+                LabeledSpan::new_with_span(text, span)
+            };
+        }
+        EmbeddedError::Syntax(err)
+    })?;
     let ends_in_line_comment = print::check_root(
         program,
         prefix.len()..prefix.len() + source_text.len(),
@@ -165,7 +182,7 @@ pub fn format_to_ir<'a>(
 
     // Losing a comment is worse than leaving the code as written
     if !js_context.comments().unprinted_comments().is_empty() {
-        return Err(OxcDiagnostic::error("Some comments in the code were not printed"));
+        return Err(OxcDiagnostic::error("Some comments in the code were not printed").into());
     }
     Ok(EmbeddedIr { ir })
 }

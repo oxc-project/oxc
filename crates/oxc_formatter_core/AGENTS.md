@@ -106,6 +106,7 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - A root formatter opens a fresh scope (`with_new_tailwind_scope`) and sorts it when finalizing its `Document` (`take_sorted_tailwind_classes`)
 - A language crate's `format_to_ir` entry returns `EmbeddedIr`, one shape for every child language, no per-crate tuples
   - The dispatcher answers with it as-is (`DispatchResponse::Formatted`): data flows parent→child only, a child reports nothing back
+    but a syntax error in a part of the host's own language (below)
 - Only language-pair specific data crosses as `dyn Any`, core never learns concrete languages:
   - When the parent picks the child language, it passes the pair's own data (css-in-js's `CssInJsTemplate`, html-in-js's `HtmlInJsTemplate`)
   - When it cannot (a Markdown code block's name resolves in the host), it passes a fact about itself to every child,
@@ -119,6 +120,9 @@ The core is parameterized over a consumer-supplied context so it stays language-
 - A dispatch states its request as `DispatchRequest` (language, text, `InputKind`, pair-specific context) and yields `Result<DispatchResponse, String>`:
   - `DispatchResponse::PreserveOriginal` is the DELIBERATE "keep the source as-is" answer (unsupported language, child parse failure, no dispatcher installed, `embeddedLanguageFormatting: off`); `Err` is reserved for operational failures (transport / internal, recursion limit)
   - Optional-embed callers degrade the same way for both, but never conflate them at the source
+  - A part in the host's own language (`DispatchRequest::host_language`: Astro's frontmatter and `{}`, whose code is JS) is no embedded language:
+    it formats under `off`, and its syntax error (`DispatchResponse::SyntaxError`, its labels in the request's text) fails the host's format
+  - A child reports a syntax error whatever the part, and a part that parses but does not format as `PreserveOriginal` (a host language's too): the host decides what a syntax error is
   - `FormatSession::dispatch` owns the no-dispatcher case, `embeddedLanguageFormatting: off` and the recursion limit (`MAX_DISPATCH_DEPTH`), and runs the callback on a `derive_child`ed session
 - A host that puts stand-ins for its own parts in the code it dispatches (css-in-js's `${}`, html-in-js's) uses `Placeholder` (`session/placeholder.rs`):
   core owns its grammar (`{prefix}{index}{suffix}`, found in the child's IR, in order), the host its affixes and the substitution (`map_text_in_ir`)
@@ -152,7 +156,7 @@ Output targets Prettier compatibility, but the domain is defined by what it is, 
 
 Admission: core stores the service and hands it back (or applies it mechanically at finalize);
 every value crossing the closure boundary is an opaque string/vec, never a language enum or an option type, and core makes no decision from the result;
-the one policy it applies is the run's off flag (`embedded_languages_off`: every dispatch kept as written), which names no language.
+the one policy it applies is the run's off flag (`embedded_languages_off`: every dispatch kept as written but a part the host marks as its own language), which names no language.
 The embedded-IR helpers there (`map_text_in_ir`, `Placeholder`) are the same kind: mechanical rewrites and a placeholder grammar any host uses, which name no language.
 `string_embedder` additionally carries an exit criterion: it is removed when the host's string-out consumers (JSDoc fences) can express their re-embedding in IR (see `apps/oxfmt`'s AGENTS.md for that half; html, the other half, has an IR-capable formatter now); until then it is the string-out channel's transport.
 

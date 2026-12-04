@@ -2094,6 +2094,7 @@ dependencies = [
  "memchr",
  "oxc_allocator",
  "oxc_data_structures",
+ "oxc_diagnostics",
  "oxc_span",
  "rustc-hash",
  "unicode-width",
