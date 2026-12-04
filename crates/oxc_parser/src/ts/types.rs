@@ -433,7 +433,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 Kind::LBrack => {
                     self.bump_any();
-                    if self.is_start_of_type() {
+                    if self.eat(Kind::RBrack) {
+                        ty = TSType::new_ts_array_type(self.end_span(start), ty, self);
+                    } else if self.is_start_of_type() {
                         let index_type = self.parse_ts_type();
                         self.expect(Kind::RBrack);
                         ty = TSType::new_ts_indexed_access_type(
