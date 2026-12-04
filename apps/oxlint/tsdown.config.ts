@@ -115,6 +115,10 @@ export default defineConfig([
     inputOptions: {
       // For `replaceAssertsPlugin` and `replaceGlobalsPlugin`
       experimental: { nativeMagicString: true },
+      // Inline all constants imported from other modules, wherever they are used.
+      // The default mode ("smart") only inlines very short ones. Constants which are shared between
+      // entry points end up in a shared chunk, and the minifier cannot inline them across chunks.
+      optimization: { inlineConst: { mode: "all" } },
     },
   },
 
