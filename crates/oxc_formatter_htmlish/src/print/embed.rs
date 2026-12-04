@@ -163,7 +163,7 @@ pub fn write_quoted<'a>(
 pub fn dispatch_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
-    value: &str,
+    value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     if holds_character_reference(value) {

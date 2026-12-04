@@ -285,11 +285,11 @@ impl SourceFormatter {
     }
 
     /// Format `source_text` as YAML.
-    fn format_yaml(
-        source_text: &str,
+    fn format_yaml<'a>(
+        source_text: &'a str,
         path: &Path,
         options: YamlFormatOptions,
-        allocator: &Allocator,
+        allocator: &'a Allocator,
     ) -> Result<String, OxcDiagnostic> {
         oxc_formatter_yaml::format(allocator, source_text, options)
             .and_then(|formatted| print(formatted, path))

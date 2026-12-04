@@ -103,7 +103,7 @@ pub struct XxxInMarkdownCodeBlock {
 fn format_embedded<'a>(
     lang: &str,
     meta: Option<&str>,
-    value: &str,
+    value: &'a str,
     fence_char: u8,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<(ArenaVec<'a, FormatElement<'a>>, usize)> {
