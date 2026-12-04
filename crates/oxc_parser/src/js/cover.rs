@@ -319,19 +319,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // parse, but they can also name a parameter. Only an optional parameter has to
             // be recognized up front: `(async?: T) => …`.
             Kind::Async | Kind::Await | Kind::Yield => {
-                if self.is_ts
-                    && self.lexer.peek_token().kind() == Kind::Question
-                    && self.lookahead(|p| {
-                        p.bump_any(); // the identifier
-                        p.bump_any(); // `?`
-                        matches!(p.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq)
-                    })
-                {
-                    let start = self.cur_start();
-                    let ident = self.parse_binding_identifier();
-                    self.bump_any(); // `?`
-                    let pattern = BindingPattern::BindingIdentifier(self.alloc(ident));
-                    return Some(CoverParameter::Binding { start, pattern, optional: true });
+                if self.is_ts {
+                    let checkpoint = self.lexer.checkpoint();
+                    let is_optional = self.lexer.next_token().kind() == Kind::Question
+                        && matches!(
+                            self.lexer.next_token().kind(),
+                            Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq
+                        );
+                    self.lexer.rewind(checkpoint);
+                    if is_optional {
+                        let start = self.cur_start();
+                        let ident = self.parse_binding_identifier();
+                        self.bump_any(); // `?`
+                        let pattern = BindingPattern::BindingIdentifier(self.alloc(ident));
+                        return Some(CoverParameter::Binding { start, pattern, optional: true });
+                    }
                 }
             }
             _ => {
@@ -435,7 +437,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // A parenthesized expression has no spread elements: this is a rest parameter.
             return Some(CoverParameter::Start);
         }
-        if self.is_ts && self.lookahead(Self::is_optional_rest_parameter) {
+        if self.is_ts && self.is_optional_rest_parameter() {
             // `async (...a?: T[]) => …` is an error, reported on the rest parameter.
             return Some(CoverParameter::Start);
         }
@@ -450,16 +452,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Whether the tokens from `...` on are `...a?` followed by `:`, `,` or `)`.
     fn is_optional_rest_parameter(&mut self) -> bool {
-        self.bump_any(); // `...`
-        if !self.cur_kind().is_binding_identifier() {
-            return false;
-        }
-        self.bump_any();
-        if !self.at(Kind::Question) {
-            return false;
-        }
-        self.bump_any();
-        matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen)
+        let checkpoint = self.lexer.checkpoint();
+        let is_optional = self.lexer.next_token().kind().is_binding_identifier()
+            && self.lexer.next_token().kind() == Kind::Question
+            && matches!(self.lexer.next_token().kind(), Kind::Colon | Kind::Comma | Kind::RParen);
+        self.lexer.rewind(checkpoint);
+        is_optional
     }
 
     /// Complete a cover list as the parameters of an arrow function, up to and including `)`.
