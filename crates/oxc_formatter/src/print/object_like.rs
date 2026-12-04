@@ -1,3 +1,4 @@
+use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
 use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
@@ -7,10 +8,13 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{format_with, group, soft_block_indent_with_maybe_space},
+        prelude::{
+            format_with, group, if_group_breaks, if_group_fits_on_line,
+            soft_block_indent_with_maybe_space, token,
+        },
         trivia::format_dangling_comments,
     },
-    options::Expand,
+    options::{Expand, Semicolons},
     print::parameters::{get_this_param, should_hug_function_parameters},
     write,
 };
@@ -84,10 +88,35 @@ impl<'a> ObjectLike<'a, '_> {
         match self {
             Self::ObjectExpression(o) => o.properties().fmt(f),
             Self::WithClause(o) => {
-                super::FormatTSModuleDeclarationAttributes(&o.with_entries()).fmt(f);
+                write_ts_module_declaration_attributes(&o.with_entries(), f);
             }
             Self::TSTypeLiteral(o) => o.members().fmt(f),
         }
+    }
+}
+
+fn write_ts_module_declaration_attributes<'a>(
+    attributes: &AstNode<'_, 'a, ArenaVec<'a, ImportAttribute<'a>>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let mut joiner = f.join_nodes_with_soft_line();
+    let mut iter = attributes.iter().peekable();
+    while let Some(attribute) = iter.next() {
+        let has_next = iter.peek().is_some();
+        joiner.entry(
+            attribute.span(),
+            &format_with(|f| {
+                write!(f, attribute);
+                match f.options().semicolons {
+                    Semicolons::Always if has_next => write!(f, ";"),
+                    Semicolons::Always => write!(f, if_group_breaks(&token(";"))),
+                    Semicolons::AsNeeded if has_next => {
+                        write!(f, if_group_fits_on_line(&token(";")));
+                    }
+                    Semicolons::AsNeeded => {}
+                }
+            }),
+        );
     }
 }
 

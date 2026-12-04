@@ -17,7 +17,7 @@ use crate::{
     write,
 };
 
-use super::FormatWrite;
+use super::{FormatWrite, object_like::ObjectLike};
 
 impl<'a> Format<'a, JsFormatContext<'a>> for ImportOrExportKind {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
@@ -202,9 +202,6 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ImportNamespaceSpecifier<'a>> {
 
 impl<'a> FormatWrite<'a> for AstNode<'_, 'a, WithClause<'a>> {
     fn write(&self, f: &mut JsFormatter<'_, 'a>) {
-        if matches!(self.parent(), AstNodes::TSExternalModuleDeclaration(_)) {
-            return super::format_ts_module_attributes(self, f);
-        }
         if f.options().quote_properties.is_consistent() {
             let quote_needed = self.with_entries.iter().any(|attribute| {
                 matches!(&attribute.key, ImportAttributeKey::StringLiteral(string)
@@ -214,13 +211,20 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, WithClause<'a>> {
             f.context_mut().push_quote_needed(quote_needed);
         }
 
-        let format_comment = format_with(|f| {
-            if self.with_entries().is_empty() {
-                let comments = f.context().comments().comments_before(self.span.end);
-                write!(f, [space(), FormatLeadingComments::Comments(comments)]);
-            }
-        });
-        write!(f, [space(), format_comment, self.keyword().as_str(), space(), self.with_entries()]);
+        if matches!(self.parent(), AstNodes::TSExternalModuleDeclaration(_)) {
+            ObjectLike::WithClause(self).fmt(f);
+        } else {
+            let format_comment = format_with(|f| {
+                if self.with_entries().is_empty() {
+                    let comments = f.context().comments().comments_before(self.span.end);
+                    write!(f, [space(), FormatLeadingComments::Comments(comments)]);
+                }
+            });
+            write!(
+                f,
+                [space(), format_comment, self.keyword().as_str(), space(), self.with_entries()]
+            );
+        }
 
         if f.options().quote_properties.is_consistent() {
             f.context_mut().pop_quote_needed();
