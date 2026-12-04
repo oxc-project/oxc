@@ -619,8 +619,9 @@ impl Allocator {
     /// over-estimate vs the amount of "live" data in the arena.
     ///
     /// It is not the capacity a clone of an AST needs. The parser keeps most strings as slices of
-    /// the source text, so they are not in the arena, but a clone copies them into the new one.
-    /// Use [`CloneInSize`] for that capacity, and [`with_exact_capacity`] to create the allocator.
+    /// one copy of the source text in the arena, but a clone copies each of them separately, unless
+    /// [`CloneInOptions::copy_source`] is used. Use [`CloneInSize`] for that capacity,
+    /// and [`with_exact_capacity`] to create the allocator.
     ///
     /// # Examples
     /// ```
@@ -657,6 +658,7 @@ impl Allocator {
     /// [`StringBuilder`]: crate::StringBuilder
     /// [`HashMap`]: crate::HashMap
     /// [`CloneInSize`]: crate::CloneInSize
+    /// [`CloneInOptions::copy_source`]: crate::CloneInOptions::copy_source
     /// [`with_exact_capacity`]: Allocator::with_exact_capacity
     //
     // `#[inline(always)]` because just delegates to `Arena` method

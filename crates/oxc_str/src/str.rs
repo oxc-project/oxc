@@ -138,8 +138,8 @@ impl<'new_alloc> CloneIn<'new_alloc> for Str<'_> {
 
 impl CloneInSize for Str<'_> {
     #[inline]
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
-        self.as_str().clone_in_size(options)
+    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+        self.as_str().clone_in_size_impl(options)
     }
 }
 

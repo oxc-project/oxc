@@ -33,11 +33,11 @@ impl<'new_alloc> CloneIn<'new_alloc> for SourceType {
 }
 
 impl CloneInSize for SourceType {
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
-        CloneInSize::clone_in_size(&self.language, options)
-            + CloneInSize::clone_in_size(&self.module_kind, options)
-            + CloneInSize::clone_in_size(&self.variant, options)
-            + CloneInSize::clone_in_size(&self.extension, options)
+    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
+        CloneInSize::clone_in_size_impl(&self.language, options)
+            + CloneInSize::clone_in_size_impl(&self.module_kind, options)
+            + CloneInSize::clone_in_size_impl(&self.variant, options)
+            + CloneInSize::clone_in_size_impl(&self.extension, options)
     }
 }
 
@@ -56,7 +56,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Language {
 
 impl CloneInSize for Language {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -76,7 +76,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for ModuleKind {
 
 impl CloneInSize for ModuleKind {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -96,7 +96,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for LanguageVariant {
 
 impl CloneInSize for LanguageVariant {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
@@ -116,7 +116,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for FileExtension {
 
 impl CloneInSize for FileExtension {
     #[inline(always)]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }

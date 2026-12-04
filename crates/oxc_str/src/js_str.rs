@@ -537,7 +537,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSStr<'_> {
 
 impl CloneInSize for JSStr<'_> {
     #[inline]
-    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, options: &CloneInOptions<'_>) -> usize {
         if options.shared_bytes(self.as_bytes()).is_some() {
             0
         } else {

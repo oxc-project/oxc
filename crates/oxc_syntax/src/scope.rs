@@ -27,7 +27,7 @@ impl<'alloc> CloneIn<'alloc> for ScopeId {
 
 impl CloneInSize for ScopeId {
     #[inline]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }

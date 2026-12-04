@@ -129,7 +129,7 @@ fn derive_struct(struct_def: &StructDef, schema: &Schema) -> TokenStream {
             })
             .map(|field| {
                 let field_ident = field.ident();
-                quote!( CloneInSize::clone_in_size(&self.#field_ident, options) )
+                quote!( CloneInSize::clone_in_size_impl(&self.#field_ident, options) )
             })
             .collect::<Vec<_>>();
         let size_body = if sizes.is_empty() { None } else { Some(quote!( #(#sizes)+* )) };
@@ -217,7 +217,7 @@ fn derive_enum(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
 /// `options` is threaded through as a runtime value so a single traversal serves
 /// `clone_in`, `clone_in_with_semantic_ids` and `clone_in_with_options`.
 ///
-/// Returns the `match` bodies of `clone_in_impl` and `clone_in_size`.
+/// Returns the `match` bodies of `clone_in_impl` and `clone_in_size_impl`.
 fn derive_enum_body(
     enum_def: &EnumDef,
     type_ident: &Ident,
@@ -237,7 +237,7 @@ fn derive_enum_body(
         if variant.is_fieldless() {
             quote!( Self::#ident => 0 )
         } else {
-            quote!( Self::#ident(it) => CloneInSize::clone_in_size(it, options) )
+            quote!( Self::#ident(it) => CloneInSize::clone_in_size_impl(it, options) )
         }
     });
 
@@ -265,7 +265,7 @@ fn derive_enum_body(
             }
         });
         inherited_size_arms.push(quote! {
-            #(#patterns)|* => CloneInSize::clone_in_size(self.#to_inherited(), options)
+            #(#patterns)|* => CloneInSize::clone_in_size_impl(self.#to_inherited(), options)
         });
     }
 
@@ -325,7 +325,7 @@ fn generate_impl(
         ///@@line_break
         impl CloneInSize for #type_ident #from_lifetime {
             #inline
-            fn clone_in_size(&self, #size_options_param: &CloneInOptions<'_>) -> usize {
+            fn clone_in_size_impl(&self, #size_options_param: &CloneInOptions<'_>) -> usize {
                 #size_body
             }
         }

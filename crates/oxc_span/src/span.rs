@@ -635,7 +635,7 @@ impl<'a> CloneIn<'a> for Span {
 
 impl CloneInSize for Span {
     #[inline]
-    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+    fn clone_in_size_impl(&self, _options: &CloneInOptions<'_>) -> usize {
         0
     }
 }
