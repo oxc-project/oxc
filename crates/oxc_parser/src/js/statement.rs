@@ -946,7 +946,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    /// Parse statements that start with `sync`.
+    /// Parse statements that start with `async`.
     fn parse_async_statement(&mut self, start: u32, stmt_ctx: StatementContext) -> Statement<'a> {
         let token = self.lexer.peek_token();
         if token.kind() == Kind::Function && !token.is_on_new_line() {
