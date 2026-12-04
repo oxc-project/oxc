@@ -4,6 +4,7 @@ use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
     Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter, InputKind,
+    Placeholder,
     builders::{empty_line, hard_line_break, soft_block_indent, text},
     spec::{FrontMatter, blank_front_matter, parse_front_matter, split_bom},
     write,
@@ -11,7 +12,6 @@ use oxc_formatter_core::{
 use oxc_span::Span;
 
 use crate::{
-    TEMPLATE_PLACEHOLDER,
     comments::CssComment,
     context::CssFormatContext,
     options::CssFormatOptions,
@@ -147,10 +147,9 @@ pub fn format_to_ir<'a>(
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
     // `FormatSession::dispatch` never hands a BOM-headed input to an embedded part,
     // so the BOM split inside `parse_for_format` is a no-op here.
-    let root = if embedded_in == Some(CssEmbeddedIn::CssInJsTemplate) {
-        CssRoot::CssInJsTemplate
-    } else {
-        CssRoot::Fragment
+    let root = match embedded_in {
+        Some(CssEmbeddedIn::CssInJsTemplate(placeholder)) => CssRoot::CssInJsTemplate(placeholder),
+        _ => CssRoot::Fragment,
     };
     let ParsedCss { stylesheet, comments, source, front_matter, .. } =
         parse_for_format(session.allocator(), source_text, options, root)?;
@@ -174,8 +173,8 @@ pub fn format_to_ir<'a>(
 /// What an embedded CSS part is embedded in (the host translates the parent's request into this).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CssEmbeddedIn {
-    /// A css-in-js template: SCSS grammar with `${}` placeholder markers ([`CssRoot::CssInJsTemplate`]).
-    CssInJsTemplate,
+    /// A css-in-js template: SCSS grammar with the host's marker for each `${}` ([`CssRoot::CssInJsTemplate`]).
+    CssInJsTemplate(Placeholder<'static>),
     /// An HTML `style` attribute's value: its declarations print on one line when they fit,
     /// the last `;` only when they do not.
     HtmlStyleAttribute,
@@ -189,8 +188,8 @@ pub enum CssRoot {
     /// An embedded part (JSDoc / Markdown code block): the root parses as a block's contents,
     /// so a root declaration is a statement (AGENTS.md "Error semantics").
     Fragment,
-    /// A [`Self::Fragment`] from a css-in-js template, with `` `oxfmt_css_N` `` markers.
-    CssInJsTemplate,
+    /// A [`Self::Fragment`] from a css-in-js template, with the host's markers ([`CssEmbeddedIn::CssInJsTemplate`]).
+    CssInJsTemplate(Placeholder<'static>),
 }
 
 /// Normalized source, its front matter (when present),
@@ -241,18 +240,18 @@ fn parse_stylesheet<'a>(
     let mut parser = ParserBuilder::new(allocator, parse_source)
         .syntax(options.variant.to_css_syntax())
         .options(ParserOptions {
-            // Derive the affix from the host sentinel (single source of truth),
-            // minus the leading backtick which oxc-css-parser consumes as the placeholder sigil
-            // (the closing backtick, `TEMPLATE_PLACEHOLDER.suffix`, is fixed in oxc-css-parser).
-            // Only valid for SCSS; oxc-css-parser asserts that.
-            template_placeholder: (root == CssRoot::CssInJsTemplate).then_some(
-                TemplatePlaceholder {
-                    prefix: TEMPLATE_PLACEHOLDER
+            // The host's marker, minus the leading backtick oxc-css-parser consumes as the placeholder sigil;
+            // it closes one at a backtick too. Only valid for SCSS; oxc-css-parser asserts that.
+            template_placeholder: match root {
+                CssRoot::CssInJsTemplate(placeholder) => Some(TemplatePlaceholder {
+                    prefix: placeholder
                         .prefix
-                        .strip_prefix(TEMPLATE_PLACEHOLDER.suffix)
-                        .expect("placeholder prefix starts with a backtick"),
-                },
-            ),
+                        .strip_prefix('`')
+                        .filter(|_| placeholder.suffix == "`")
+                        .expect("oxc-css-parser delimits a placeholder with backticks"),
+                }),
+                _ => None,
+            },
             block_contents: root != CssRoot::Stylesheet,
         })
         .comments()

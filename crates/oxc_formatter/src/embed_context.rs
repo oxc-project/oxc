@@ -9,6 +9,8 @@
 //! the consumer is this crate's `embed/*.rs`, and `oxc_formatter` must never depend on language crates.
 //! What every pair shares (the Tailwind class scope) travels on the `FormatSession` in `oxc_formatter_core` instead.
 
+use oxc_formatter_core::Placeholder;
+
 /// Parent→child parse-mode context for CSS dispatched from a JS template literal (css-in-js).
 ///
 /// Requests SCSS grammar + `${}` placeholder markers + top-level declarations.
@@ -16,6 +18,14 @@
 /// its ABSENCE means the child parses as a plain standalone stylesheet
 /// (e.g. a JSDoc fence routed through the dispatcher).
 pub struct CssInJsTemplate;
+
+impl CssInJsTemplate {
+    /// The marker for the `N`th `${}`, `` `oxfmt_css_N` ``, which the host hands the child with the request:
+    /// backtick-delimited, as oxc-css-parser reads a placeholder (a backtick is invalid SCSS, so the marker is out-of-band;
+    /// Prettier's is `@prettier-placeholder-N`).
+    pub const PLACEHOLDER: Placeholder<'static> =
+        Placeholder { prefix: "`oxfmt_css_", suffix: "`" };
+}
 
 /// Parent→child context for Markdown dispatched from a JS template literal (markdown-in-js).
 ///
@@ -45,9 +55,13 @@ pub struct HtmlInJsTemplate {
     /// The backticks hug the content (no whitespace on both ends, whitespace sensitivity not `ignore`):
     /// the child indents its content when more than one node prints at the root.
     pub indent_multiple_roots: bool,
+}
+
+impl HtmlInJsTemplate {
     /// The prefix of the placeholder standing in for a `${}` expression,
-    /// and the test for a whole one (`is_html_placeholder`).
-    pub placeholder: (&'static str, fn(&str) -> bool),
+    /// and the test for a whole one, which the host hands the child with the request.
+    pub const PLACEHOLDER: (&'static str, fn(&str) -> bool) =
+        (HTML_PLACEHOLDER_PREFIX, is_html_placeholder);
 }
 
 /// What an embedded JS/TS part is parsed as, and how its kind prints (see [`crate::format_to_ir`]).
