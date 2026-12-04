@@ -397,13 +397,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let parenthesis_opening_span = self.cur_token().span();
         self.expect(Kind::LParen);
 
-        // for (;..
-        if self.at(Kind::Semicolon) {
-            return self.parse_for_loop(for_start, parenthesis_opening_span, None, r#await);
-        }
+        let mut is_let = false;
+        let mut is_async = false;
+        let mut init_parenthesized = false;
 
-        // `for (const` | `for (var`
         match self.cur_kind() {
+            // `for (;..` or `for ()`
+            Kind::Semicolon | Kind::RParen => {
+                return self.parse_for_loop(for_start, parenthesis_opening_span, None, r#await);
+            }
             Kind::Const => {
                 let decl_start = self.cur_start();
                 self.bump_any();
@@ -440,54 +442,54 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     );
                 }
                 // Should be a relatively cold branch, since most tokens after `let` will be allowed in most files
+                is_let = true;
+            }
+            // [+Using, +Await] await [no LineTerminator here] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
+            Kind::Await => {
+                if self.is_using_statement() {
+                    return self.parse_using_declaration_for_statement(
+                        for_start,
+                        parenthesis_opening_span,
+                        r#await,
+                    );
+                }
+            }
+            // [+Using] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
+            Kind::Using => {
+                if self.lookahead(|p| {
+                    p.bump_any(); // bump `using`
+                    let token = p.cur_token();
+                    if token.is_on_new_line() {
+                        return false;
+                    }
+                    let kind = token.kind();
+                    // `for (using of` is only a using declaration if followed by `=`, `;`, or `:`
+                    // to distinguish from `for (using of collection)` which is a for-of loop.
+                    // An escaped `of` cannot be the delimiter, so it is parsed as the binding.
+                    if kind == Kind::Of && !token.escaped() {
+                        p.bump_any(); // bump `of`
+                        return matches!(p.cur_kind(), Kind::Eq | Kind::Semicolon | Kind::Colon);
+                    }
+                    kind.is_binding_identifier()
+                }) {
+                    return self.parse_using_declaration_for_statement(
+                        for_start,
+                        parenthesis_opening_span,
+                        r#await,
+                    );
+                }
+            }
+            // `async` is allowed as `for (async of ...)` if `async` is escaped
+            Kind::Async => {
+                is_async = !self.cur_token().escaped();
+            }
+            Kind::LParen => {
+                init_parenthesized = true;
             }
             _ => {}
         }
 
-        // [+Using, +Await] await [no LineTerminator here] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
-        if self.at(Kind::Await) && self.is_using_statement() {
-            return self.parse_using_declaration_for_statement(
-                for_start,
-                parenthesis_opening_span,
-                r#await,
-            );
-        }
-
-        // [+Using] using [no LineTerminator here] ForBinding[?Yield, ?Await, ~Pattern]
-        if self.at(Kind::Using)
-            && self.lookahead(|p| {
-                p.bump_any(); // bump `using`
-                let token = p.cur_token();
-                if token.is_on_new_line() {
-                    return false;
-                }
-                let kind = token.kind();
-                // `for (using of` is only a using declaration if followed by `=`, `;`, or `:`
-                // to distinguish from `for (using of collection)` which is a for-of loop.
-                // An escaped `of` cannot be the delimiter, so it is parsed as the binding.
-                if kind == Kind::Of && !token.escaped() {
-                    p.bump_any(); // bump `of`
-                    return matches!(p.cur_kind(), Kind::Eq | Kind::Semicolon | Kind::Colon);
-                }
-                kind.is_binding_identifier()
-            })
-        {
-            return self.parse_using_declaration_for_statement(
-                for_start,
-                parenthesis_opening_span,
-                r#await,
-            );
-        }
-
-        if self.at(Kind::RParen) {
-            return self.parse_for_loop(for_start, parenthesis_opening_span, None, r#await);
-        }
-
-        let is_let = self.at(Kind::Let) && !self.cur_token().escaped();
-        // `async` is allowed as `for (async of ...)` if `async` is escaped
-        let is_async = self.at(Kind::Async) && !self.cur_token().escaped();
         let expr_start = self.cur_start();
-        let init_parenthesized = self.at(Kind::LParen);
 
         let init_expression = self.context_remove(Context::In, ParserImpl::parse_expr);
 
