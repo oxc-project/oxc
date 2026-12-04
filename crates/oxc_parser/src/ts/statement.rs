@@ -1,7 +1,7 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
-use oxc_span::{FileExtension, GetSpan, SPAN};
+use oxc_span::{FileExtension, GetSpan, SPAN, Span};
 
 use crate::{
     Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
@@ -25,8 +25,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         modifiers: &Modifiers,
     ) -> Declaration<'a> {
         self.bump_any(); // bump `enum`
-        let id = self.parse_binding_identifier();
-        self.check_reserved_type_name(&id, "Enum");
+        let id = self.parse_ts_type_binding_identifier("Enum");
         let body = self.parse_ts_enum_body();
         let span = self.end_span(start);
         self.verify_modifiers(
@@ -136,8 +135,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Declaration<'a> {
         self.expect(Kind::Type);
 
-        let id = self.parse_binding_identifier();
-        self.check_reserved_type_name(&id, "Type alias");
+        let id = self.parse_ts_type_binding_identifier("Type alias");
         let params = self.parse_ts_type_parameters_with_variance();
         // A `const` modifier is only valid on a type parameter of a function, method, or class
         // (TS1277), so reject it on a type alias, e.g. `type T<const U> = ...`.
@@ -179,28 +177,57 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /* ---------------------  Interface  ------------------------ */
 
+    /// Parse a type declaration's binding identifier and reject reserved built-in type names
+    /// (`any`, `string`, `number`, ...).
+    #[inline]
+    pub(crate) fn parse_ts_type_binding_identifier(
+        &mut self,
+        syntax_name: &'static str,
+    ) -> BindingIdentifier<'a> {
+        let kind = self.cur_kind();
+        if kind == Kind::Ident {
+            return self.parse_plain_binding_identifier();
+        }
+        self.parse_ts_type_binding_identifier_slow(kind, syntax_name)
+    }
+
+    #[cold]
+    fn parse_ts_type_binding_identifier_slow(
+        &mut self,
+        kind: Kind,
+        syntax_name: &'static str,
+    ) -> BindingIdentifier<'a> {
+        let id = self.parse_binding_identifier();
+        self.check_reserved_type_name(kind, id.span, syntax_name);
+        id
+    }
+
     /// A type declaration's name may not be one of the reserved built-in type names
     /// (`any`, `string`, `number`, ...).
+    ///
+    /// `Kind::Void` is omitted because it is a reserved keyword and is already rejected
+    /// before reaching a valid binding identifier.
+    #[cold]
     pub(crate) fn check_reserved_type_name(
         &mut self,
-        id: &BindingIdentifier<'a>,
+        kind: Kind,
+        span: Span,
         syntax_name: &'static str,
     ) {
         if matches!(
-            id.name.as_str(),
-            "any"
-                | "unknown"
-                | "never"
-                | "number"
-                | "bigint"
-                | "boolean"
-                | "string"
-                | "symbol"
-                | "void"
-                | "object"
-                | "undefined"
+            kind,
+            Kind::Any
+                | Kind::Unknown
+                | Kind::Never
+                | Kind::Number
+                | Kind::BigInt
+                | Kind::Boolean
+                | Kind::String
+                | Kind::Symbol
+                | Kind::Object
+                | Kind::Undefined
         ) {
-            self.error(diagnostics::reserved_type_name(id.span, id.name.as_str(), syntax_name));
+            self.error(diagnostics::reserved_type_name(span, kind.to_str(), syntax_name));
         }
     }
 
@@ -209,8 +236,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> ArenaBox<'a, TSInterfaceDeclaration<'a>> {
-        let id = self.parse_binding_identifier();
-        self.check_reserved_type_name(&id, "Interface");
+        let id = self.parse_ts_type_binding_identifier("Interface");
         let type_parameters = self.parse_ts_type_parameters_with_variance();
         if let Some(type_parameters) = &type_parameters {
             for param in &type_parameters.params {
