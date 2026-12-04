@@ -19,15 +19,14 @@ use super::{
 
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
-        if self.ctx.intersects(Context::Await | Context::Yield) {
-            return self.context_remove(Context::Await | Context::Yield, Self::parse_ts_type);
-        }
-        if self.is_start_of_function_type_or_constructor_type() {
-            return self.parse_function_or_constructor_type();
-        }
-        let start = self.cur_start();
-        let ty = self.parse_union_type_or_higher();
-        self.parse_conditional_type(start, ty)
+        self.context_remove(Context::Await | Context::Yield, |p| {
+            if p.is_start_of_function_type_or_constructor_type() {
+                return p.parse_function_or_constructor_type();
+            }
+            let start = p.cur_start();
+            let ty = p.parse_union_type_or_higher();
+            p.parse_conditional_type(start, ty)
+        })
     }
 
     fn parse_conditional_type(&mut self, start: u32, ty: TSType<'a>) -> TSType<'a> {
