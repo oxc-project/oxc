@@ -84,26 +84,44 @@ impl Rule for RequireNextDescription {
 
 #[test]
 fn test() {
+    use serde_json::json;
+
     use crate::tester::Tester;
 
     let pass = vec![
-        "/** @next Value sent to the generator. */",
-        "/**\n * @next {number}\n * Value sent to the generator.\n */",
-        "/** Example uses @next in a sentence. */",
-        "/** @nextValue {number} */",
-        "function* gen() {} /* @next {number} */",
-        "/**@next {number} */",
-        "/** @next{number} */",
-        "\n        /**\n         * @next {SomeType} Has a description\n         */\n      ",
+        ("/** @next Value sent to the generator. */", None, None),
+        ("/**\n * @next {number}\n * Value sent to the generator.\n */", None, None),
+        ("/** Example uses @next in a sentence. */", None, None),
+        ("/** @nextValue {number} */", None, None),
+        ("function* gen() {} /* @next {number} */", None, None),
+        ("/**@next {number} */", None, None),
+        ("/*** @next {number} */", None, None),
+        ("/** @next{number} */", None, None),
+        (
+            "/**\n * @private\n * @next {number}\n */",
+            None,
+            Some(json!({ "settings": { "jsdoc": { "ignorePrivate": true } } })),
+        ),
+        (
+            "/**\n * @internal\n * @next {number}\n */",
+            None,
+            Some(json!({ "settings": { "jsdoc": { "ignoreInternal": true } } })),
+        ),
+        (
+            "\n        /**\n         * @next {SomeType} Has a description\n         */\n      ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
-        "/** @next */",
-        "/**\n * @next\n * {{ value: number }}\n */",
-        "function* gen() {} /** @next {number} */",
-        "/**\n * @next {number}\n * @next {string}\n */",
-        "/** @next */ /** @next */",
-        "\n        /**\n         * @next {SomeType}\n         */\n      ",
+        ("/** @next */", None, None),
+        ("/**\n * @next\n * {{ value: number }}\n */", None, None),
+        ("/**\r\n * @next {number}\r\n */", None, None),
+        ("function* gen() {} /** @next {number} */", None, None),
+        ("/**\n * @next {number}\n * @next {string}\n */", None, None),
+        ("/** @next */ /** @next */", None, None),
+        ("\n        /**\n         * @next {SomeType}\n         */\n      ", None, None),
     ];
 
     Tester::new(RequireNextDescription::NAME, RequireNextDescription::PLUGIN, pass, fail)
