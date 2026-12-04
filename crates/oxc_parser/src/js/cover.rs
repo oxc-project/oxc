@@ -16,7 +16,7 @@ use oxc_str::Ident;
 
 use super::{FunctionKind, grammar::CoverGrammar};
 use crate::{
-    Context, ParserConfig as Config, ParserImpl,
+    ParserConfig as Config, ParserImpl,
     diagnostics::{self, ParserDiagnostic},
     lexer::Kind,
 };
@@ -520,8 +520,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> FormalParameter<'a> {
         let type_annotation = self.parse_ts_type_annotation();
         let initializer = if self.eat(Kind::Eq) {
-            let initializer =
-                self.context_add(Context::In, Self::parse_assignment_expression_or_higher);
+            let initializer = self.parse_assignment_expression_or_higher();
             if optional {
                 self.error(diagnostics::a_parameter_cannot_have_question_mark_and_initializer(
                     pattern.span(),
