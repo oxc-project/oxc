@@ -67,6 +67,8 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
             || n.first_child.is_some()
             // `{{ }}`, which holds its expression as an element holds its children
             || t.is_interpolation(next)
+            // 123{n, plural, …}: printed as written, nothing breaks in it
+            || t.is_icu(next)
             // 123<!--
             //        ~
             // -->

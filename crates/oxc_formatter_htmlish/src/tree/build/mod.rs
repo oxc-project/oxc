@@ -227,7 +227,8 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
-        // An ICU expression is no tag either: printed as written, it has no markers to lend
+        // An ICU expression is no tag either: printed as written, it lends only its `{` to text glued before it,
+        // which a fill then measures with its last word, as Prettier does
         Borrows {
             parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
             prev_closing_end: item.prev.is_some_and(|prev| {
@@ -245,7 +246,7 @@ impl Builder<'_> {
                 && !in_block,
             next_opening_start: item
                 .next
-                .is_some_and(|next| !t[next].text_like && !t.is_block(next) && !t.is_icu(next))
+                .is_some_and(|next| !t[next].text_like && !t.is_block(next))
                 && item.text_like
                 && item.glued_after(),
         }
