@@ -9,10 +9,10 @@ use serde::Deserialize;
 use oxc_ast::{
     AstKind, AstType,
     ast::{
-        Argument, ArrayExpressionElement, ArrowFunctionBody, ArrowFunctionExpression,
-        BindingIdentifier, BindingPattern, CallExpression, ChainElement, Expression,
-        FormalParameters, Function, FunctionBody, IdentifierReference, StaticMemberExpression,
-        VariableDeclarationKind,
+        Argument, ArrayExpressionElement, ArrayPatternElement, ArrowFunctionBody,
+        ArrowFunctionExpression, BindingIdentifier, BindingPattern, CallExpression, ChainElement,
+        Expression, FormalParameters, Function, FunctionBody, IdentifierReference,
+        StaticMemberExpression, VariableDeclarationKind,
     },
     match_expression,
 };
@@ -31,9 +31,9 @@ use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
     AstNode,
-    ast_util::variable_declaration_kind,
     ast_util::{
         get_declaration_from_reference_id, get_declaration_of_variable, get_enclosing_function,
+        variable_declaration_kind,
     },
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
@@ -1174,7 +1174,9 @@ fn is_stable_value<'a, 'b>(
                 return false;
             };
 
-            let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+            let Some(second_arg) =
+                array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+            else {
                 return false;
             };
 
@@ -1459,7 +1461,9 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+                    let Some(second_arg) =
+                        array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+                    else {
                         return;
                     };
 
@@ -1499,7 +1503,6 @@ fn is_inside_effect_cleanup(stack: &[AstType]) -> bool {
 }
 
 mod fix {
-    use super::Name;
     use oxc_allocator::{Allocator, CloneIn};
     use oxc_ast::{
         ast::{ArrayExpression, Expression},
@@ -1508,6 +1511,7 @@ mod fix {
     use oxc_span::{GetSpan, SPAN, Span};
     use oxc_str::Str;
 
+    use super::Name;
     use crate::{
         context::LintContext,
         fixer::{RuleFix, RuleFixer},

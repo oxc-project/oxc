@@ -24,12 +24,17 @@ use crate::{
 };
 
 /// One embedded-language formatting request, as the host formatter states it.
-pub struct DispatchRequest<'r> {
+///
+/// `'a` is the lifetime of the session's arena, `'r` is the lifetime of the request.
+pub struct DispatchRequest<'a, 'r> {
     /// Generic language identifier (e.g. `"css"`, `"graphql"`), or a code fence's name as written;
     /// the dispatcher implementation maps it to its own parser/language names.
     pub language: &'r str,
     /// The code to format.
-    pub text: &'r str,
+    ///
+    /// It lives as long as the session's arena, so the child can parse it in place,
+    /// and the IR it returns can refer to it.
+    pub text: &'a str,
     /// Envelope semantics of the child input, as declared by the host.
     pub input_kind: InputKind,
     /// Parent→child language-pair specific data,
@@ -38,7 +43,7 @@ pub struct DispatchRequest<'r> {
     pub parent_context: Option<&'r dyn Any>,
 }
 
-impl DispatchRequest<'_> {
+impl DispatchRequest<'_, '_> {
     /// [`Self::parent_context`] as a `T`, when the parent passed one.
     pub fn parent_context_as<T: Any>(&self) -> Option<&T> {
         self.parent_context.and_then(|c| c.downcast_ref::<T>())
@@ -70,7 +75,7 @@ pub enum DispatchResponse<'a> {
 pub type FormatDispatcher = Arc<
     dyn for<'a, 'r> Fn(
             &FormatSession<'a>,
-            DispatchRequest<'r>,
+            DispatchRequest<'a, 'r>,
         ) -> Result<DispatchResponse<'a>, String>
         + Send
         + Sync,
@@ -93,7 +98,7 @@ pub struct EmbeddedIr<'a> {
 pub fn dispatch_fragment_ir<'a, C: FormatContext>(
     f: &Formatter<'_, 'a, C>,
     language: &str,
-    text: &str,
+    text: &'a str,
     parent_context: Option<&dyn Any>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     dispatch_ir(
@@ -108,7 +113,7 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
 /// the caller keeps its original source.
 pub fn dispatch_ir<'a, C: FormatContext>(
     f: &Formatter<'_, 'a, C>,
-    request: DispatchRequest<'_>,
+    request: DispatchRequest<'a, '_>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     let Ok(DispatchResponse::Formatted(result)) = f.session().dispatch(request) else {
         return None;
@@ -120,6 +125,7 @@ pub fn dispatch_ir<'a, C: FormatContext>(
 ///
 /// `map_text` receives each `Text` and `Token` run (a child may print any character as a token, e.g. JS's `` ` ``);
 /// it either pushes replacement elements into the output and returns `true`, or returns `false` to keep the element unchanged.
+/// The `Text`s it pushes itself (not inside a pushed subtree) in place of a `text(..).without_expand_parent()` keep that flag.
 /// A shared `Interned` subtree is rebuilt once and the rebuilt element re-shared.
 /// Nothing is rebuilt until the first change, an IR with none is returned as is.
 pub fn map_text_in_ir<'a, F>(
@@ -175,9 +181,20 @@ where
     let mut rebuilt = false;
     for (index, element) in ir.iter().enumerate() {
         let changed = match element {
-            FormatElement::Text { text, .. } | FormatElement::Token { text } => {
-                map_text(text.as_str(), &mut out)
+            FormatElement::Text { text, width } => {
+                let start = out.len();
+                let changed = map_text(text.as_str(), &mut out);
+                // The texts replacing a `without_expand_parent()` one keep it
+                if width.is_multiline() && !width.propagates_expand() {
+                    for element in &mut out[start..] {
+                        if let FormatElement::Text { width: replaced, .. } = element {
+                            *replaced = replaced.without_expand_parent();
+                        }
+                    }
+                }
+                changed
             }
+            FormatElement::Token { text } => map_text(text.as_str(), &mut out),
             FormatElement::BestFitting(best_fitting) => {
                 let mut changed = false;
                 let mut variants =

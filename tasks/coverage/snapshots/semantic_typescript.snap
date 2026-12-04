@@ -1,8 +1,8 @@
-commit: 01f1a759
+commit: 6327ae16
 
 semantic_typescript Summary:
-AST Parsed     : 5856/5856 (100.00%)
-Positive Passed: 4214/5856 (71.96%)
+AST Parsed     : 5863/5863 (100.00%)
+Positive Passed: 4218/5863 (71.94%)
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/acceptableAlias1.ts
 Bindings mismatch:
 after transform: ScopeId(1): ["N", "X", "_M"]
@@ -2470,6 +2470,20 @@ Unresolved references mismatch:
 after transform: ["require"]
 rebuilt        : ["E2", "MyDeclaredEnum", "computed", "require"]
 
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/computedMemberNamesNonWidening.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["Computed", "K1", "K2", "Literal", "computedKey", "fromComputed", "fromLiteral", "literalKey", "wrapComputed", "wrapLiteral"]
+rebuilt        : ScopeId(0): ["Computed", "K1", "K2", "Literal", "fromComputed", "fromLiteral", "wrapComputed", "wrapLiteral"]
+Reference symbol mismatch for "computedKey":
+after transform: SymbolId(3) "computedKey"
+rebuilt        : <None>
+Reference symbol mismatch for "literalKey":
+after transform: SymbolId(7) "literalKey"
+rebuilt        : <None>
+Unresolved references mismatch:
+after transform: []
+rebuilt        : ["computedKey", "literalKey"]
+
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/computedPropertiesWithSetterAssignment.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["Props", "foo", "k"]
@@ -2934,6 +2948,17 @@ rebuilt        : <None>
 Unresolved references mismatch:
 after transform: ["arguments", "require"]
 rebuilt        : ["arguments", "pick", "require"]
+
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/contextualReturnTypeInferenceUnions.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["f", "ok"]
+rebuilt        : ScopeId(0): ["f"]
+Reference symbol mismatch for "ok":
+after transform: SymbolId(4) "ok"
+rebuilt        : <None>
+Unresolved references mismatch:
+after transform: []
+rebuilt        : ["ok"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/contextualReturnTypeOfIIFE3.ts
 Bindings mismatch:
@@ -17296,6 +17321,11 @@ Bindings mismatch:
 after transform: ScopeId(0): ["usePrivateType"]
 rebuilt        : ScopeId(0): []
 
+semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/mappedTypeHomomorphismWithPriorKeyofTChecks1.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["actual1", "actual2", "actual3"]
+rebuilt        : ScopeId(0): []
+
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/mappedTypeInferenceCircularity.ts
 Bindings mismatch:
 after transform: ScopeId(0): ["h"]
@@ -26671,11 +26701,8 @@ rebuilt        : ["Object", "dec", "require"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/decorators/decoratorInAmbientContext.ts
 Bindings mismatch:
-after transform: ScopeId(0): ["Foo", "_b", "_decorate", "_decorateMetadata", "b", "decorator"]
-rebuilt        : ScopeId(0): ["Foo", "_b", "_decorate", "_decorateMetadata", "b"]
-Symbol reference IDs mismatch for "_b":
-after transform: SymbolId(7): [ReferenceId(11), ReferenceId(12)]
-rebuilt        : SymbolId(2): [ReferenceId(13)]
+after transform: ScopeId(0): ["Foo", "_decorate", "_decorateMetadata", "b", "decorator"]
+rebuilt        : ScopeId(0): ["Foo", "_decorate", "_decorateMetadata", "b"]
 Reference symbol mismatch for "decorator":
 after transform: SymbolId(0) "decorator"
 rebuilt        : <None>

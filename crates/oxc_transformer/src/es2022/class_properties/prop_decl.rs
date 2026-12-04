@@ -8,7 +8,7 @@ use oxc_str::static_ident;
 use oxc_syntax::reference::ReferenceFlags;
 
 use crate::{
-    common::helper_loader::{Helper, helper_call_expr},
+    common::helper_loader::{Helper, helper_call},
     context::TraverseCtx,
     utils::ast_builder::{
         create_assignment, create_variable_declaration, take_literal_property_key,
@@ -71,7 +71,7 @@ impl<'a> ClassProperties<'a> {
             let this = Expression::new_this_expression(SPAN, ctx);
             self.create_private_init_assignment_loose(ident, value, this, span, ctx)
         } else {
-            self.create_private_instance_init_assignment_not_loose(ident, value, ctx)
+            self.create_private_instance_init_assignment_not_loose(ident, value, span, ctx)
         }
     }
 
@@ -80,6 +80,7 @@ impl<'a> ClassProperties<'a> {
         &self,
         ident: &PrivateIdentifier<'a>,
         value: Expression<'a>,
+        span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
         let private_props = self.current_class().private_props.lowered().unwrap();
@@ -92,7 +93,9 @@ impl<'a> ClassProperties<'a> {
             ],
             ctx,
         );
-        helper_call_expr(Helper::ClassPrivateFieldInitSpec, arguments, ctx)
+        let mut call = helper_call(Helper::ClassPrivateFieldInitSpec, arguments, ctx);
+        call.span = span;
+        Expression::CallExpression(call)
     }
 }
 
@@ -167,7 +170,7 @@ impl<'a> ClassProperties<'a> {
         if self.private_fields_as_properties {
             self.insert_private_static_init_assignment_loose(ident, value, span, ctx);
         } else {
-            self.insert_private_static_init_assignment_not_loose(ident, value, ctx);
+            self.insert_private_static_init_assignment_not_loose(ident, value, span, ctx);
         }
     }
 
@@ -205,15 +208,14 @@ impl<'a> ClassProperties<'a> {
         &mut self,
         ident: &PrivateIdentifier<'a>,
         value: Expression<'a>,
+        span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) {
         // `_prop = {_: value}`
         let property = ObjectPropertyKind::new_object_property(
             SPAN,
-            PropertyKind::Init,
             PropertyKey::StaticIdentifier(ArenaBox::new_in(create_underscore_ident_name(ctx), ctx)),
             value,
-            false,
             false,
             ctx,
         );
@@ -226,11 +228,11 @@ impl<'a> ClassProperties<'a> {
 
         if class_details.is_declaration {
             // `var _prop = {_: value};`
-            let var_decl = create_variable_declaration(prop_binding, obj, ctx);
+            let var_decl = create_variable_declaration(prop_binding, obj, span, ctx);
             self.insert_after_stmts.push(var_decl);
         } else {
             // `_prop = {_: value}`
-            let assignment = create_assignment(prop_binding, obj, SPAN, ctx);
+            let assignment = create_assignment(prop_binding, obj, span, ctx);
             self.insert_after_exprs.push(assignment);
         }
     }
@@ -351,7 +353,10 @@ impl<'a> ClassProperties<'a> {
             [Argument::from(assignee), Argument::from(key), Argument::from(value)],
             ctx,
         );
-        helper_call_expr(Helper::DefineProperty, arguments, ctx)
+        // Map the call to the property, as the assignment in loose mode is.
+        let mut call = helper_call(Helper::DefineProperty, arguments, ctx);
+        call.span = prop.span;
+        Expression::CallExpression(call)
     }
 
     /// `Object.defineProperty(<assignee>, _prop, {writable: true, value: value})`
@@ -377,19 +382,15 @@ impl<'a> ClassProperties<'a> {
             [
                 ObjectPropertyKind::new_object_property(
                     SPAN,
-                    PropertyKind::Init,
                     PropertyKey::new_static_identifier(SPAN, "writable", ctx),
                     Expression::new_boolean_literal(SPAN, true, ctx),
-                    false,
                     false,
                     ctx,
                 ),
                 ObjectPropertyKind::new_object_property(
                     SPAN,
-                    PropertyKind::Init,
                     PropertyKey::new_static_identifier(SPAN, "value", ctx),
                     value,
-                    false,
                     false,
                     ctx,
                 ),

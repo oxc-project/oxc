@@ -982,6 +982,7 @@ Prettier empties it when it holds only JS whitespace (`/^\s*$/`), and drops a ch
 - Why: semantics (whitespace added around a block marker renders between the content it joins; prettier/prettier#16577, prettier/prettier#19020)
 - Pin: `tests/fixtures/angular/angular-glued-block-markers.component.html`
 - Conformance:
+  - `externals/prettier/angular/control-flow/after-close-tag.html` (`</app-tweet-item>@if`)
   - `externals/prettier/angular/control-flow/chid.html`
   - `externals/prettier/angular/let-declaration/valid-from-tokenizer-test.html` (`@defer {@let foo = 123 + 456;}`)
 
@@ -1026,6 +1027,8 @@ Where that run is significant and empty, the markers stay glued to their neighbo
 otherwise a block is laid out on its own lines, as Prettier does.
 The whitespace outside a marker is in the run only in a text next to the block: Angular drops a whitespace-only text (`preserveWhitespaces: false`),
 so `<span>⏎  @if (test) {text}` renders `text` with no space, and its body stays glued; under `preserveWhitespaces: true` (invisible to the formatter) it renders the same.
+A body's edge is outside a marker the same way: Angular drops a whitespace-only text there too,
+so `@if (x) {<icon-x />⏎  }{{ label }}` keeps `}` glued to `{{ label }}`; a text's own edge whitespace is not dropped, so `a@if (x) {b }c` stays on its own lines.
 An empty block's body is in the run too: whitespace there renders only when the block does,
 so it is kept (`a@if (x) { }b`) unless the run has whitespace outside the block, and none is added (`a@if (x) {}@else {}b`).
 Prettier always breaks around a block, which turns `abc` into `a b c` (and adds spaces inside the `span`).
@@ -1068,6 +1071,63 @@ The parameters of `@placeholder` and `@loading` break as other blocks' do, but t
 Angular's lexer ends the last parameter at the `)`, the whitespace before it included,
 and these two blocks read their times with an anchored pattern (`@angular/compiler` 22.2.5's `parseDeferredTime`), so Prettier's output does not compile.
 Other blocks read their parameters through a lexer that skips the whitespace, and keep the `)` on a line of its own.
+
+## angular-multiline-as-written-width
+
+- Why: cost
+- Pin: `tests/fixtures/angular/angular-multiline-as-written-width.component.html`
+- Drop when: the core printer can measure a multi-line `Text` as a whole, the way Prettier measures a string
+
+```html
+<!-- input (printWidth: 80) -->
+<div>
+  @defer (on viewport({
+      trigger: triggerXXXXXXXX,
+    }); prefetch on idle) {
+    <p>x</p>
+  }
+</div>
+
+<!-- ours: as is -->
+
+<!-- prettier -->
+<div>
+  @defer (
+    on viewport({
+      trigger: triggerXXXXXXXX,
+    });
+    prefetch on idle
+  ) {
+    <p>x</p>
+  }
+</div>
+```
+
+```html
+<!-- input (printWidth: 80) -->
+@let x = foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+
+<!-- ours: as is -->
+
+<!-- prettier (embeddedLanguageFormatting: off) -->
+@let x =
+  foo(
+  aaaaaaaaaaaaaaaaaaaaaaaaa,
+  bbbbbbbbbbbbbbbbbbbbbbbbb,
+  ccccccccccccccccccccccccc
+);
+```
+
+A block's parameters printed as written (`@placeholder`'s, `@loading`'s, any block's whose code does not format, with no dispatcher too) break where they do not fit on one line.
+Prettier measures a parameter holding a line break by its lines' widths summed, the core printer up to its first line break (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width").
+Ours sums them from column 0, the block's column being unknown when building the IR:
+a top-level block matches, a nested one pushed over only by its column stays on one line.
+A `@let` value printed as written (with no dispatcher, or a comment in it) breaks after the `=` by its first line only, where Prettier sums its lines.
+Layout-only, and only for a parameter holding a line break or such a value printed as written: the Angular externals hold neither.
 
 ## angular-block-name-with-line-break
 
@@ -1168,7 +1228,7 @@ Prettier puts the `>` on the comment's line, where it is part of the comment: th
 
 ## angular-start-tag-line-comment-placement
 
-- Why: invariant
+- Why: uniform-rule (comment position kept)
 - Pin: `tests/fixtures/angular/angular-start-tag-line-comment-placement.component.html`
 
 ```html
@@ -1191,7 +1251,7 @@ Prettier puts the `>` on the comment's line, where it is part of the comment: th
 ```
 
 A `//` start-tag comment on the line of the attribute before it stays on that line; one on a line of its own stays so.
-Prettier puts every start-tag comment on a line of its own, so a same-line one crosses a line boundary.
+Prettier puts every start-tag comment on a line of its own, so a same-line one changes line.
 One right after the tag name (`<div // c`) moves to its own line, as after any opening delimiter.
 
 ## angular-i18n-content-as-written

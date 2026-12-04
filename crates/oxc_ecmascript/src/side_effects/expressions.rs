@@ -3,7 +3,7 @@ use oxc_str::JSStr;
 
 use crate::{
     DetermineValueType, ToBigInt, ToIntegerIndex, ToNumber, ValueType, to_numeric::ToNumeric,
-    to_primitive::ToPrimitive,
+    to_primitive::ToPrimitive, value_type::string_method_value_type,
 };
 
 use super::known_globals::{
@@ -299,6 +299,7 @@ impl<'a> MayHaveSideEffects<'a> for ObjectPropertyKind<'a> {
     fn may_have_side_effects(&self, ctx: &impl MayHaveSideEffectsContext<'a>) -> bool {
         match self {
             ObjectPropertyKind::ObjectProperty(o) => o.may_have_side_effects(ctx),
+            ObjectPropertyKind::MethodProperty(m) => m.key.may_have_side_effects(ctx),
             ObjectPropertyKind::SpreadProperty(e) => {
                 if ctx.property_read_side_effects() == PropertyReadSideEffects::None {
                     e.argument.may_have_side_effects(ctx)
@@ -308,7 +309,11 @@ impl<'a> MayHaveSideEffects<'a> for ObjectPropertyKind<'a> {
                         Expression::ObjectExpression(obj) => {
                             obj.properties.iter().any(|property| match property {
                                 ObjectPropertyKind::ObjectProperty(p) => {
-                                    p.kind == PropertyKind::Get || p.may_have_side_effects(ctx)
+                                    p.may_have_side_effects(ctx)
+                                }
+                                ObjectPropertyKind::MethodProperty(m) => {
+                                    m.kind == ObjectMethodKind::Get
+                                        || m.key.may_have_side_effects(ctx)
                                 }
                                 ObjectPropertyKind::SpreadProperty(e) => {
                                     e.argument.may_have_side_effects(ctx)
@@ -611,13 +616,13 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
 
         let (object, name) = match &self.callee {
             Expression::StaticMemberExpression(member) if !member.optional => {
-                (member.object.get_identifier_reference(), member.property.name.as_str())
+                (&member.object, member.property.name.as_str())
             }
             Expression::ComputedMemberExpression(member) if !member.optional => {
                 match &member.expression {
                     Expression::StringLiteral(s) => {
                         let Some(name) = s.value.as_str() else { return true };
-                        (member.object.get_identifier_reference(), name)
+                        (&member.object, name)
                     }
                     _ => return true,
                 }
@@ -625,7 +630,29 @@ impl<'a> MayHaveSideEffects<'a> for CallExpression<'a> {
             _ => return true,
         };
 
-        let Some(object) = object else { return true };
+        // A `String.prototype` method that constant evaluation folds, on a string literal.
+        // Folding already assumes it is unmodified. Arguments must be primitives other than
+        // BigInt and Symbol, so their `ToString`/`ToNumber` coercion runs no user code and
+        // cannot throw, and no `Symbol.replace` or replacer function is called.
+        if matches!(object, Expression::StringLiteral(_))
+            && !string_method_value_type(name).is_undetermined()
+        {
+            return !self.arguments.iter().all(|arg| {
+                arg.as_expression().is_some_and(|arg| {
+                    !arg.may_have_side_effects(ctx)
+                        && matches!(
+                            arg.value_type(ctx),
+                            ValueType::Undefined
+                                | ValueType::Null
+                                | ValueType::Number
+                                | ValueType::String
+                                | ValueType::Boolean
+                        )
+                })
+            });
+        }
+
+        let Some(object) = object.get_identifier_reference() else { return true };
         if !ctx.is_global_reference(object) {
             return true;
         }

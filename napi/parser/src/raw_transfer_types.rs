@@ -3,7 +3,7 @@
 use rustc_hash::FxHashMap;
 
 use oxc::{
-    allocator::{Allocator, ArenaVec, FromIn},
+    allocator::{Allocator, ArenaVec, Box, FromIn},
     ast::ast::{Comment, Program},
     diagnostics::{LabeledSpan, NamedSource, OxcDiagnostic, Severity},
     span::Span,
@@ -66,6 +66,7 @@ pub struct Error<'a> {
     pub labels: ArenaVec<'a, ErrorLabel<'a>>,
     pub help_message: Option<Str<'a>>,
     pub codeframe: Str<'a>,
+    pub code: Option<Box<'a, ErrorCode<'a>>>,
 }
 
 impl<'a> Error<'a> {
@@ -99,12 +100,25 @@ impl<'a> Error<'a> {
         let message = Str::from_in(diagnostic.message.as_ref(), allocator);
         let help_message =
             diagnostic.help.as_ref().map(|help| Str::from_in(help.as_ref(), allocator));
+        let code = diagnostic.code.is_some().then(|| {
+            let scope = diagnostic.code.scope.as_deref().map(|s| Str::from_in(s, allocator));
+            let name = diagnostic.code.number.as_deref().map(|s| Str::from_in(s, allocator));
+            Box::new_in(ErrorCode { scope, name }, &allocator)
+        });
         let rendered = diagnostic.render_with_source_code(named_source);
         let codeframe = Str::from_in(rendered.as_str(), allocator);
 
         #[expect(clippy::inconsistent_struct_constructor)] // `#[ast]` macro re-orders struct fields
-        Self { severity, message, labels, help_message, codeframe }
+        Self { severity, message, labels, help_message, codeframe, code }
     }
+}
+
+#[ast]
+#[generate_derive(ESTree)]
+#[estree(no_type, no_ts_def)]
+pub struct ErrorCode<'a> {
+    pub scope: Option<Str<'a>>,
+    pub name: Option<Str<'a>>,
 }
 
 #[ast]

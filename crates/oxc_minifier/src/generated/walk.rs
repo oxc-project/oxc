@@ -367,6 +367,9 @@ unsafe fn walk_object_property_kind<'a, Tr: Traverse<'a>>(
         ObjectPropertyKind::ObjectProperty(node) => {
             walk_object_property(traverser, (&mut **node) as *mut _, ctx)
         }
+        ObjectPropertyKind::MethodProperty(node) => {
+            walk_object_method_property(traverser, (&mut **node) as *mut _, ctx)
+        }
         ObjectPropertyKind::SpreadProperty(node) => {
             walk_spread_element(traverser, (&mut **node) as *mut _, ctx)
         }
@@ -396,6 +399,31 @@ unsafe fn walk_object_property<'a, Tr: Traverse<'a>>(
     );
     ctx.pop_stack(pop_token);
     traverser.exit_object_property(&mut *node, ctx);
+}
+
+unsafe fn walk_object_method_property<'a, Tr: Traverse<'a>>(
+    traverser: &mut Tr,
+    node: *mut ObjectMethodProperty<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    traverser.enter_object_method_property(&mut *node, ctx);
+    let pop_token = ctx.push_stack(Ancestor::ObjectMethodPropertyKey(
+        ancestor::ObjectMethodPropertyWithoutKey(node, PhantomData),
+    ));
+    walk_property_key(
+        traverser,
+        (node as *mut u8).add(ancestor::OFFSET_OBJECT_METHOD_PROPERTY_KEY) as *mut PropertyKey,
+        ctx,
+    );
+    ctx.retag_stack(AncestorType::ObjectMethodPropertyValue);
+    walk_function(
+        traverser,
+        (&mut **((node as *mut u8).add(ancestor::OFFSET_OBJECT_METHOD_PROPERTY_VALUE)
+            as *mut ArenaBox<Function>)) as *mut _,
+        ctx,
+    );
+    ctx.pop_stack(pop_token);
+    traverser.exit_object_method_property(&mut *node, ctx);
 }
 
 unsafe fn walk_property_key<'a, Tr: Traverse<'a>>(
@@ -1032,12 +1060,10 @@ unsafe fn walk_array_assignment_target<'a, Tr: Traverse<'a>>(
     let pop_token = ctx.push_stack(Ancestor::ArrayAssignmentTargetElements(
         ancestor::ArrayAssignmentTargetWithoutElements(node, PhantomData),
     ));
-    for item in (*((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_ELEMENTS)
-        as *mut ArenaVec<Option<AssignmentTargetMaybeDefault>>))
-        .iter_mut()
-        .flatten()
+    for item in &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_ELEMENTS)
+        as *mut ArenaVec<ArrayAssignmentTargetElement>)
     {
-        walk_assignment_target_maybe_default(traverser, item as *mut _, ctx);
+        walk_array_assignment_target_element(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_ASSIGNMENT_TARGET_REST)
         as *mut Option<ArenaBox<AssignmentTargetRest>>)
@@ -1091,6 +1117,33 @@ unsafe fn walk_assignment_target_rest<'a, Tr: Traverse<'a>>(
     );
     ctx.pop_stack(pop_token);
     traverser.exit_assignment_target_rest(&mut *node, ctx);
+}
+
+unsafe fn walk_array_assignment_target_element<'a, Tr: Traverse<'a>>(
+    traverser: &mut Tr,
+    node: *mut ArrayAssignmentTargetElement<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    traverser.enter_array_assignment_target_element(&mut *node, ctx);
+    match &mut *node {
+        ArrayAssignmentTargetElement::Elision(node) => {
+            walk_elision(traverser, (&mut **node) as *mut _, ctx)
+        }
+        ArrayAssignmentTargetElement::AssignmentTargetWithDefault(_)
+        | ArrayAssignmentTargetElement::AssignmentTargetIdentifier(_)
+        | ArrayAssignmentTargetElement::TSAsExpression(_)
+        | ArrayAssignmentTargetElement::TSSatisfiesExpression(_)
+        | ArrayAssignmentTargetElement::TSNonNullExpression(_)
+        | ArrayAssignmentTargetElement::TSTypeAssertion(_)
+        | ArrayAssignmentTargetElement::ArrayAssignmentTarget(_)
+        | ArrayAssignmentTargetElement::ObjectAssignmentTarget(_)
+        | ArrayAssignmentTargetElement::ComputedMemberExpression(_)
+        | ArrayAssignmentTargetElement::StaticMemberExpression(_)
+        | ArrayAssignmentTargetElement::PrivateFieldExpression(_) => {
+            walk_assignment_target_maybe_default(traverser, node as *mut _, ctx)
+        }
+    }
+    traverser.exit_array_assignment_target_element(&mut *node, ctx);
 }
 
 unsafe fn walk_assignment_target_maybe_default<'a, Tr: Traverse<'a>>(
@@ -2237,12 +2290,10 @@ unsafe fn walk_array_pattern<'a, Tr: Traverse<'a>>(
     let pop_token = ctx.push_stack(Ancestor::ArrayPatternElements(
         ancestor::ArrayPatternWithoutElements(node, PhantomData),
     ));
-    for item in (*((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_ELEMENTS)
-        as *mut ArenaVec<Option<BindingPattern>>))
-        .iter_mut()
-        .flatten()
+    for item in &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_ELEMENTS)
+        as *mut ArenaVec<ArrayPatternElement>)
     {
-        walk_binding_pattern(traverser, item as *mut _, ctx);
+        walk_array_pattern_element(traverser, item as *mut _, ctx);
     }
     if let Some(field) = &mut *((node as *mut u8).add(ancestor::OFFSET_ARRAY_PATTERN_REST)
         as *mut Option<ArenaBox<BindingRestElement>>)
@@ -2252,6 +2303,24 @@ unsafe fn walk_array_pattern<'a, Tr: Traverse<'a>>(
     }
     ctx.pop_stack(pop_token);
     traverser.exit_array_pattern(&mut *node, ctx);
+}
+
+unsafe fn walk_array_pattern_element<'a, Tr: Traverse<'a>>(
+    traverser: &mut Tr,
+    node: *mut ArrayPatternElement<'a>,
+    ctx: &mut TraverseCtx<'a>,
+) {
+    traverser.enter_array_pattern_element(&mut *node, ctx);
+    match &mut *node {
+        ArrayPatternElement::Elision(node) => walk_elision(traverser, (&mut **node) as *mut _, ctx),
+        ArrayPatternElement::BindingIdentifier(_)
+        | ArrayPatternElement::ObjectPattern(_)
+        | ArrayPatternElement::ArrayPattern(_)
+        | ArrayPatternElement::AssignmentPattern(_) => {
+            walk_binding_pattern(traverser, node as *mut _, ctx)
+        }
+    }
+    traverser.exit_array_pattern_element(&mut *node, ctx);
 }
 
 unsafe fn walk_binding_rest_element<'a, Tr: Traverse<'a>>(

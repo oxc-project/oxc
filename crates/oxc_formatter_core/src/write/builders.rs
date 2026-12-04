@@ -1211,7 +1211,7 @@ impl<'fmt, 'buf, 'ast, C> FillBuilder<'fmt, 'buf, 'ast, C> {
         Self { fmt, empty: true }
     }
 
-    /// Adds an iterator of entries to the fill output. Uses the passed `separator` to separate any two items.
+    /// Adds entries with the same separator between each pair.
     pub fn entries<F, I>(&mut self, separator: &dyn Format<'ast, C>, entries: I) -> &mut Self
     where
         F: Format<'ast, C>,
@@ -1220,7 +1220,6 @@ impl<'fmt, 'buf, 'ast, C> FillBuilder<'fmt, 'buf, 'ast, C> {
         for entry in entries {
             self.entry(separator, &entry);
         }
-
         self
     }
 

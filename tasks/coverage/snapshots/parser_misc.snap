@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 172/172 (100.00%)
-Positive Passed: 172/172 (100.00%)
-Negative Passed: 307/307 (100.00%)
+AST Parsed     : 210/210 (100.00%)
+Positive Passed: 210/210 (100.00%)
+Negative Passed: 353/353 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -795,12 +795,40 @@ Negative Passed: 307/307 (100.00%)
  15 │ });
     ╰────
 
+  × Decorators are not valid here.
+   ╭─[misc/fail/decorated-export-all.mjs:1:1]
+ 1 │ @d export * from 'm';
+   · ──
+ 2 │ @d export * as ns from 'm';
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/decorated-export-all.mjs:2:1]
+ 1 │ @d export * from 'm';
+ 2 │ @d export * as ns from 'm';
+   · ──
+   ╰────
+
   × 'export statement' declaration can only be used at the top level of a module
    ╭─[misc/fail/decorated-export-in-block.mjs:2:8]
  1 │ {
  2 │   @dec export class C {}
    ·        ──────
  3 │ }
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/decorated-export-named.mjs:1:1]
+ 1 │ @d export {};
+   · ──
+ 2 │ @d export { x } from 'm';
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/decorated-export-named.mjs:2:1]
+ 1 │ @d export {};
+ 2 │ @d export { x } from 'm';
+   · ──
    ╰────
 
   × Expected `class` but found `Identifier`
@@ -1016,6 +1044,21 @@ Negative Passed: 307/307 (100.00%)
     ·                       ─────
  25 │ class D3 { @this.x m() {} }
     ╰────
+
+  × Expression must be enclosed in parentheses to be used as a decorator.
+   ╭─[misc/fail/decorator-nested-body-context.js:1:2]
+ 1 │ @function() { let y = x[0]; } class A {}
+   ·  ────────────────────────────
+ 2 │ 
+   ╰────
+
+  × Expression must be enclosed in parentheses to be used as a decorator.
+   ╭─[misc/fail/decorator-nested-body-context.js:4:4]
+ 3 │ class B {
+ 4 │   @class { static { let y = x[0]; } } m() {}
+   ·    ──────────────────────────────────
+ 5 │ }
+   ╰────
 
   × Encountered diff marker
     ╭─[misc/fail/diff-markers.js:10:1]
@@ -1443,6 +1486,13 @@ Negative Passed: 307/307 (100.00%)
    ·     ╰── Opened here
    ╰────
 
+  × Expected `(` but found `<`
+   ╭─[misc/fail/function-type-parameters-missing-name.js:1:9]
+ 1 │ function<T>() {}
+   ·         ┬
+   ·         ╰── `(` expected
+   ╰────
+
   × A 'get' accessor must not have any formal parameters.
    ╭─[misc/fail/getter-rest-parameter.ts:1:16]
  1 │ class C { get x(...args) {} }
@@ -1661,6 +1711,44 @@ Negative Passed: 307/307 (100.00%)
    ·        ───────
    ╰────
 
+  × Identifier expected. 'true' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:1:12]
+ 1 │ import a = true;
+   ·            ────
+ 2 │ import b = null;
+   ╰────
+
+  × Identifier expected. 'null' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:2:12]
+ 1 │ import a = true;
+ 2 │ import b = null;
+   ·            ────
+ 3 │ import c = x.true;
+   ╰────
+
+  × Identifier expected. 'true' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:3:14]
+ 2 │ import b = null;
+ 3 │ import c = x.true;
+   ·              ────
+ 4 │ import d = this.x;
+   ╰────
+
+  × Identifier expected. 'this' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:4:12]
+ 3 │ import c = x.true;
+ 4 │ import d = this.x;
+   ·            ────
+ 5 │ import e = x.default.y;
+   ╰────
+
+  × Identifier expected. 'default' is a reserved word that cannot be used here.
+   ╭─[misc/fail/import-equals-reserved-word.ts:5:14]
+ 4 │ import d = this.x;
+ 5 │ import e = x.default.y;
+   ·              ───────
+   ╰────
+
   × Identifier expected. 'this' is a reserved word that cannot be used here.
    ╭─[misc/fail/import-equals-this.ts:2:12]
  1 │ // `this` is not valid in import equals declaration
@@ -1766,6 +1854,18 @@ Negative Passed: 307/307 (100.00%)
    ·                             ──────
    ╰────
 
+  × Invalid Character ``
+   ╭─[misc/fail/irregular-whitespace-nel.js:1:4]
+ 1 │ varx;
+   ·    ─
+   ╰────
+
+  × Invalid Character `​`
+   ╭─[misc/fail/irregular-whitespace-zwsp.js:1:4]
+ 1 │ var​x;
+   ·    ─
+   ╰────
+
   × TS(8009): The 'abstract' modifier can only be used in TypeScript files.
    ╭─[misc/fail/js-decorated-class-ts-modifiers.js:1:6]
  1 │ @dec abstract class A {}
@@ -1827,6 +1927,52 @@ Negative Passed: 307/307 (100.00%)
    ╰────
   help: Did you want a JSX fragment `<>...</>`?
 
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:1:2]
+ 1 │ <\u0061 />;
+   ·  ──────
+ 2 │ <div \u0061b="x" />;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:2:6]
+ 1 │ <\u0061 />;
+ 2 │ <div \u0061b="x" />;
+   ·      ───────
+ 3 │ <\u0061-b></\u0061-b>;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:3:2]
+ 2 │ <div \u0061b="x" />;
+ 3 │ <\u0061-b></\u0061-b>;
+   ·  ────────
+ 4 │ <\u0069f />;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:3:13]
+ 2 │ <div \u0061b="x" />;
+ 3 │ <\u0061-b></\u0061-b>;
+   ·             ────────
+ 4 │ <\u0069f />;
+   ╰────
+
+  × Keywords cannot contain escape characters
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:4:2]
+ 3 │ <\u0061-b></\u0061-b>;
+ 4 │ <\u0069f />;
+   ·  ───────
+ 5 │ <\u0069f-b />;
+   ╰────
+
+  × TS(17021): Unicode escape sequence cannot appear here.
+   ╭─[misc/fail/jsx-escaped-identifier.jsx:5:2]
+ 4 │ <\u0069f />;
+ 5 │ <\u0069f-b />;
+   ·  ─────────
+   ╰────
+
   × Unexpected JSX expression
    ╭─[misc/fail/jsx-in-js.js:1:20]
  1 │ export const foo = <Foo />;
@@ -1847,6 +1993,20 @@ Negative Passed: 307/307 (100.00%)
    ·                        ▲
    ╰────
   help: Try inserting a semicolon here
+
+  × Expected `}` but found `,`
+   ╭─[misc/fail/jsx-spread-attribute-unparenthesized-comma.jsx:1:9]
+ 1 │ <X {...a, b} />;
+   ·         ┬
+   ·         ╰── `}` expected
+   ╰────
+
+  × Expected `}` but found `,`
+   ╭─[misc/fail/jsx-spread-attribute-unparenthesized-comma.tsx:1:9]
+ 1 │ <X {...a, b} />;
+   ·         ┬
+   ·         ╰── `}` expected
+   ╰────
 
   × TS(18007): JSX expressions may not use the comma operator
    ╭─[misc/fail/jsx-unparenthesized-comma.jsx:1:5]
@@ -5885,6 +6045,26 @@ Negative Passed: 307/307 (100.00%)
    ·           ────────
    ╰────
 
+  × Unexpected flag é in regular expression literal
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:4]
+ 1 │ /a/é·g;
+   ·    ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected flag · in regular expression literal
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:6]
+ 1 │ /a/é·g;
+   ·     ─
+   ╰────
+  help: The allowed flags are `gimsuydv`
+
+  × Unexpected token
+   ╭─[misc/fail/regex-non-ascii-flag.js:1:1]
+ 1 │ /a/é·g;
+   · ──────
+   ╰────
+
   × Invalid regular expression: Duplicated capturing group names
    ╭─[misc/fail/regexp-duplicate-name-in-own-disjunction.js:1:5]
  1 │ /(?<x>a|(?<x>b))/u;
@@ -6055,6 +6235,20 @@ Negative Passed: 307/307 (100.00%)
    ·                          ╰── `=>` expected
    ╰────
 
+  × TS(1545): 'using' declarations are not allowed in ambient contexts.
+   ╭─[misc/fail/ts-ambient-using-declarations.d.mts:1:1]
+ 1 │ using resource: null;
+   · ────────────────────
+ 2 │ await using pending: null;
+   ╰────
+
+  × TS(1546): 'await using' declarations are not allowed in ambient contexts.
+   ╭─[misc/fail/ts-ambient-using-declarations.d.mts:2:1]
+ 1 │ using resource: null;
+ 2 │ await using pending: null;
+   · ─────────────────────────
+   ╰────
+
   × Expected `=>` but found `:`
    ╭─[misc/fail/ts-constructor-type-colon-separator.ts:1:17]
  1 │ type F = new () : number;
@@ -6076,6 +6270,131 @@ Negative Passed: 307/307 (100.00%)
    ·                 ╰── `=>` expected
    ╰────
 
+  × Expected function name
+   ╭─[misc/fail/ts-declare-function-missing-name.ts:1:18]
+ 1 │ declare function ();
+   ·                  ─
+ 2 │ declare function<T>();
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-declare-function-missing-name.ts:2:17]
+ 1 │ declare function ();
+ 2 │ declare function<T>();
+   ·                 ─
+ 3 │ export declare function ();
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-declare-function-missing-name.ts:3:25]
+ 2 │ declare function<T>();
+ 3 │ export declare function ();
+   ·                         ─
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected `Identifier` but found `if`
+   ╭─[misc/fail/ts-declare-function-reserved-name.ts:1:18]
+ 1 │ declare function if(): void;
+   ·                  ─┬
+   ·                   ╰── `Identifier` expected
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/ts-decorated-export-as-namespace.d.ts:2:1]
+ 1 │ export {};
+ 2 │ @d export as namespace N;
+   · ──
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/ts-decorated-export-assignment.ts:1:1]
+ 1 │ @d export = x;
+   · ──
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/ts-decorated-export-import-equals.ts:1:1]
+ 1 │ @d export import A = B;
+   · ──
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/ts-decorated-export-type.ts:1:1]
+ 1 │ @d export type {};
+   · ──
+ 2 │ @d export type * from 'm';
+   ╰────
+
+  × Decorators are not valid here.
+   ╭─[misc/fail/ts-decorated-export-type.ts:2:1]
+ 1 │ @d export type {};
+ 2 │ @d export type * from 'm';
+   · ──
+   ╰────
+
+  × `await` is only allowed within async functions and at the top levels of modules
+   ╭─[misc/fail/ts-enum-member-top-level-await.ts:2:21]
+ 1 │ declare const x: Promise<number>;
+ 2 │ export enum E { A = await x }
+   ·                     ─────
+   ╰────
+  help: Either remove this `await` or add the `async` keyword to the enclosing function
+
+  × Expected function name
+   ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:1:9]
+ 1 │ function<T>() {}
+   ·         ─
+ 2 │ async function<T>() {}
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:2:15]
+ 1 │ function<T>() {}
+ 2 │ async function<T>() {}
+   ·               ─
+ 3 │ function*<T>() {}
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:3:10]
+ 2 │ async function<T>() {}
+ 3 │ function*<T>() {}
+   ·          ─
+ 4 │ export function<T>() {}
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:4:16]
+ 3 │ function*<T>() {}
+ 4 │ export function<T>() {}
+   ·                ─
+ 5 │ function<T>(): void;
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:5:9]
+ 4 │ export function<T>() {}
+ 5 │ function<T>(): void;
+   ·         ─
+ 6 │ declare namespace N { function<T>(); }
+   ╰────
+  help: Function name is required in function declaration or named export
+
+  × Expected function name
+   ╭─[misc/fail/ts-function-declaration-type-parameters-missing-name.ts:6:31]
+ 5 │ function<T>(): void;
+ 6 │ declare namespace N { function<T>(); }
+   ·                               ─
+   ╰────
+  help: Function name is required in function declaration or named export
+
   × Expected `=>` but found `:`
    ╭─[misc/fail/ts-function-type-colon-separator.ts:1:13]
  1 │ type F = () : number;
@@ -6088,6 +6407,14 @@ Negative Passed: 307/307 (100.00%)
  1 │ type F = () + number;
    ·             ┬
    ·             ╰── `=>` expected
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-heritage-type-arguments-await.cts:2:21]
+ 1 │ async function f() {
+ 2 │   class C extends B<await> {}
+   ·                     ─────
+ 3 │ }
    ╰────
 
   × TS(1009): Trailing comma not allowed.
@@ -6111,6 +6438,57 @@ Negative Passed: 307/307 (100.00%)
  3 │ interface C extends this.D {}
    ·                     ──────
    ╰────
+
+  × A property cannot be both optional and definite.
+   ╭─[misc/fail/ts-optional-definite-property-trivia.ts:2:4]
+ 1 │ class C {
+ 2 │   a? !: number;
+   ·    ─ ─
+ 3 │   b? /* comment */ !: number;
+   ╰────
+  help: Remove either the `?` or the `!`
+
+  × A property cannot be both optional and definite.
+   ╭─[misc/fail/ts-optional-definite-property-trivia.ts:3:4]
+ 2 │   a? !: number;
+ 3 │   b? /* comment */ !: number;
+   ·    ─               ─
+ 4 │ }
+   ╰────
+  help: Remove either the `?` or the `!`
+
+  × Unexpected token
+   ╭─[misc/fail/ts-type-arguments-await.cts:2:10]
+ 1 │ async function f() {
+ 2 │   g<await>();
+   ·          ─
+ 3 │ }
+   ╰────
+
+  × Unexpected private identifier
+   ╭─[misc/fail/ts-type-arguments-private-identifier.ts:4:20]
+ 3 │   m() {
+ 4 │     return a < b > #foo in this;
+   ·                    ────
+ 5 │   }
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/ts-type-arguments-yield.cts:2:13]
+ 1 │ function* f() {
+ 2 │   g<T, yield>();
+   ·             ─
+ 3 │ }
+   ╰────
+
+  × `await` is only allowed within async functions and at the top levels of modules
+   ╭─[misc/fail/ts-type-literal-computed-await.ts:2:13]
+ 1 │ async function f() {
+ 2 │   let a: { [await b]: number };
+   ·             ─────
+ 3 │ }
+   ╰────
+  help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[misc/fail/ts-type-member-call-missing-separator.ts:1:20]
@@ -6175,6 +6553,277 @@ Negative Passed: 307/307 (100.00%)
    ╭─[misc/fail/type-arguments-in-js.js:1:18]
  1 │ class A extends B<C> {}
    ·                  ───
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-ambient-fatal-statement.d.ts:2:1]
+ 1 │ declare var await: number;
+ 2 │ )
+   · ─
+   ╰────
+
+  × TS(1036): Statements are not allowed in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-ambient-fatal.d.ts:1:1]
+ 1 │ await(1);
+   · ─────────
+ 2 │ function f(a?, b) {}
+   ╰────
+
+  × TS(1016): A required parameter cannot follow an optional parameter.
+   ╭─[misc/fail/unambiguous-await-ambient-fatal.d.ts:2:16]
+ 1 │ await(1);
+ 2 │ function f(a?, b) {}
+   ·                ─
+ 3 │ )
+   ╰────
+
+  × TS(1183): An implementation cannot be declared in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-ambient-fatal.d.ts:2:19]
+ 1 │ await(1);
+ 2 │ function f(a?, b) {}
+   ·                   ▲
+ 3 │ )
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-ambient-fatal.d.ts:3:1]
+ 2 │ function f(a?, b) {}
+ 3 │ )
+   · ─
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-fatal-module.js:3:3]
+ 2 │ export {};
+ 3 │ f(;
+   ·   ─
+   ╰────
+
+  × TS(8002): 'import ... =' can only be used in TypeScript files.
+   ╭─[misc/fail/unambiguous-await-fatal-script.js:2:1]
+ 1 │ await();
+ 2 │ import a = b;
+   · ─────────────
+ 3 │ import('c');
+   ╰────
+  help: TypeScript transforms 'import ... =' to 'const ... ='
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-fatal-script.js:4:3]
+ 3 │ import('c');
+ 4 │ f(;
+   ·   ─
+   ╰────
+
+  × Cannot use import statement outside a module
+   ╭─[misc/fail/unambiguous-await-fatal-script.js:2:1]
+ 1 │ await();
+ 2 │ import a = b;
+   · ──────
+ 3 │ import('c');
+   ╰────
+
+  × TS(1036): Statements are not allowed in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-reparse-ambient-order.d.ts:2:1]
+ 1 │ declare var await: number;
+ 2 │ y;
+   · ──
+ 3 │ declare namespace N { x; }
+   ╰────
+
+  × TS(1036): Statements are not allowed in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-reparse-ambient-order.d.ts:3:23]
+ 2 │ y;
+ 3 │ declare namespace N { x; }
+   ·                       ──
+ 4 │ function f(a?, b) {}
+   ╰────
+
+  × TS(1016): A required parameter cannot follow an optional parameter.
+   ╭─[misc/fail/unambiguous-await-reparse-ambient-order.d.ts:4:16]
+ 3 │ declare namespace N { x; }
+ 4 │ function f(a?, b) {}
+   ·                ─
+ 5 │ export {};
+   ╰────
+
+  × TS(1183): An implementation cannot be declared in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-reparse-ambient-order.d.ts:4:19]
+ 3 │ declare namespace N { x; }
+ 4 │ function f(a?, b) {}
+   ·                   ▲
+ 5 │ export {};
+   ╰────
+
+  × TS(1039): Initializers are not allowed in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-reparse-ambient.d.ts:1:9]
+ 1 │ var a = await /x; c/g; d; export {}
+   ·         ─────────────
+   ╰────
+
+  × TS(1036): Statements are not allowed in ambient contexts.
+   ╭─[misc/fail/unambiguous-await-reparse-ambient.d.ts:1:24]
+ 1 │ var a = await /x; c/g; d; export {}
+   ·                        ──
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/unambiguous-await-reparse-binding.js:1:5]
+ 1 │ var await; ({ await }); export {};
+   ·     ─────
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/unambiguous-await-reparse-binding.js:1:15]
+ 1 │ var await; ({ await }); export {};
+   ·               ─────
+   ╰────
+
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/unambiguous-await-reparse-binding.js:1:5]
+ 1 │ var await; ({ await }); export {};
+   ·     ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/unambiguous-await-reparse-binding.js:1:15]
+ 1 │ var await; ({ await }); export {};
+   ·               ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-reparse-break-label.js:1:12]
+ 1 │ l: { break await; }
+   ·            ─────
+ 2 │ export {};
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-reparse-fatal.js:2:1]
+ 1 │ await
+ 2 │ export {};
+   · ──────
+   ╰────
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/unambiguous-await-reparse-import-default.js:1:8]
+ 1 │ import await from "a";
+   ·        ─────
+   ╰────
+
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/unambiguous-await-reparse-import-default.js:1:8]
+ 1 │ import await from "a";
+   ·        ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/unambiguous-await-reparse-import-equals.ts:1:8]
+ 1 │ import await = require("a");
+   ·        ─────
+   ╰────
+
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/unambiguous-await-reparse-import-equals.ts:1:8]
+ 1 │ import await = require("a");
+   ·        ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
+  × Cannot use `await` as an identifier in an async context
+   ╭─[misc/fail/unambiguous-await-reparse-import-namespace.js:1:13]
+ 1 │ import * as await from "a";
+   ·             ─────
+   ╰────
+
+  × The keyword 'await' is reserved
+   ╭─[misc/fail/unambiguous-await-reparse-import-namespace.js:1:13]
+ 1 │ import * as await from "a";
+   ·             ─────
+   ╰────
+  note: The identifier `await` is reserved in module code
+
+  × Async functions can only be declared at the top level or inside a block
+   ╭─[misc/fail/unambiguous-await-reparse-kept-errors.js:1:8]
+ 1 │ if (1) async function f() {}
+   ·        ──────────────────
+ 2 │ await /x/u;
+   ╰────
+
+  × Async functions can only be declared at the top level or inside a block
+   ╭─[misc/fail/unambiguous-await-reparse-kept-errors.js:3:8]
+ 2 │ await /x/u;
+ 3 │ if (1) async function g() {}
+   ·        ──────────────────
+ 4 │ export {};
+   ╰────
+
+  × Invalid function declaration
+   ╭─[misc/fail/unambiguous-await-reparse-kept-errors.js:1:8]
+ 1 │ if (1) async function f() {}
+   ·        ─────────────────────
+ 2 │ await /x/u;
+   ╰────
+  help: In strict mode code, functions can only be declared at top level or inside a block
+
+  × Invalid function declaration
+   ╭─[misc/fail/unambiguous-await-reparse-kept-errors.js:3:8]
+ 2 │ await /x/u;
+ 3 │ if (1) async function g() {}
+   ·        ─────────────────────
+ 4 │ export {};
+   ╰────
+  help: In strict mode code, functions can only be declared at top level or inside a block
+
+  × Invalid regular expression: Could not parse the entire pattern
+   ╭─[misc/fail/unambiguous-await-reparse-regex-export.js:1:18]
+ 1 │ await /x; export {}; y/u;
+   ·                  ▲
+   ╰────
+  help: Check for unbalanced brackets or invalid escape sequences
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-retry-ambient.d.ts:1:10]
+ 1 │ await /x/;
+   ·          ─
+ 2 │ y;
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-retry-cover-initialized-name.js:1:10]
+ 1 │ await /x/;
+   ·          ─
+ 2 │ ({a = 1});
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-retry-html-comment-before.js:2:10]
+ 1 │ <!-- c
+ 2 │ await /x/;
+   ·          ─
+   ╰────
+
+  × Unexpected token
+   ╭─[misc/fail/unambiguous-await-retry-html-comment.js:1:10]
+ 1 │ await /x/;
+   ·          ─
+ 2 │ --> c
+   ╰────
+
+  × Invalid escape sequence
+   ╭─[misc/fail/unambiguous-await-retry-lexer-error.js:1:2]
+ 1 │ '\u{zz}'; await(1); (
+   ·  ───
+   ╰────
+
+  × `let` cannot be declared as a variable name inside of a `let` declaration
+   ╭─[misc/fail/unambiguous-await-retry-pure.js:2:5]
+ 1 │ /*#__PURE__*/ await(f());
+ 2 │ let let = 1;
+   ·     ───
    ╰────
 
   × A 'yield' expression is only allowed in a generator body.

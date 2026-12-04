@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, Expression, FormalParameters, ObjectPropertyKind, PropertyKey},
+    ast::{BindingPattern, Expression, FormalParameters, PropertyKey},
 };
 use oxc_semantic::{JSDoc, JSDocTag, Semantic};
 use oxc_span::Span;
@@ -246,7 +246,7 @@ pub fn collect_params(
                 for (idx, elm) in arr_pat.elements.iter().enumerate() {
                     let name = format!("\"{idx}\"");
 
-                    if let Some(pat) = elm {
+                    if let Some(pat) = elm.as_binding_pattern() {
                         match get_param_name(pat, false, use_default_object_properties) {
                             ParamKind::Single(param) => collected.push(Param { name, ..param }),
                             ParamKind::Nested(params) => collected.extend(params),
@@ -278,11 +278,7 @@ pub fn collect_params(
                     };
 
                     collected.extend(obj.properties.iter().filter_map(|prop| {
-                        let ObjectPropertyKind::ObjectProperty(obj_prop) = &prop else {
-                            return None;
-                        };
-
-                        let PropertyKey::StaticIdentifier(ident) = &obj_prop.key else {
+                        let PropertyKey::StaticIdentifier(ident) = prop.key()? else {
                             return None;
                         };
 

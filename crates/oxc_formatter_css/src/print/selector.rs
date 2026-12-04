@@ -13,16 +13,18 @@ use oxc_css_parser::ast::{
     PseudoElementSelectorArgKind, SelectorList, SimpleSelector, TypeSelector, WqName,
 };
 use oxc_formatter_core::{
-    FormatElement, PlaceholderPiece, arena_cow_str,
+    FormatElement, Placeholder, PlaceholderPiece, arena_cow_str,
     builders::{group, hard_line_break, indent, soft_line_break, soft_line_break_or_space, text},
     write,
 };
 
 use crate::{
-    TEMPLATE_PLACEHOLDER,
     comments::{self, BlockCommentAfter, FormatCommentBeforeContent},
     format::to_span,
-    print::{CssFormatter, format_with, less, normalize_whitespace, value, write_maybe_lowercase},
+    print::{
+        CssFormatter, format_with, less, normalize_whitespace, split_verbatim, value,
+        write_maybe_lowercase,
+    },
 };
 
 /// Detects an ICSS rule (`:import { ... }` / `:export { ... }`)
@@ -56,11 +58,11 @@ pub(super) fn write_selector_list<'a>(
     f: &mut CssFormatter<'_, 'a>,
 ) {
     // css-in-js `${}` placeholders: `postcss-selector-parser` degrades on at-words,
-    // everything from the selector containing the first placeholder onwards
+    // everything from the selector containing the first placeholder outside a string onwards
     // becomes one garbage token soup whose commas no longer split selectors.
     // Prettier then prints it near-verbatim:
     // - source newlines are preserved (a `,\n` selector-list boundary stays a hardline)
-    // - and only intra-line whitespace runs collapse to a single space
+    // - and only intra-line whitespace runs collapse to a single space, a string stays as is
     // Selectors BEFORE the first placeholder still split normally.
     // Only the embedded entry point can contain placeholders;
     // the gate also keeps a literal marker inside
@@ -71,14 +73,16 @@ pub(super) fn write_selector_list<'a>(
     // A structured print (standard multi-selector "one-per-line" rule, printWidth-aware) is possible
     // and would restore consistency with the plain-selector path (`.foo, .bar` splits, so `${a}, ${b}` should too).
     // However, we stay verbatim for Prettier alignment.
-    let placeholder_idx = if f.context().template_placeholders() {
+    // The first selector holding a placeholder, from which on the list prints verbatim
+    let verbatim_from = f.context().template_placeholder().and_then(|placeholder| {
         let source = f.context().source_text();
-        list.selectors.iter().position(|complex| {
-            TEMPLATE_PLACEHOLDER.is_in(source.text_for(&to_span(complex.span())))
-        })
-    } else {
-        None
-    };
+        let index = list.selectors.iter().position(|complex| {
+            let raw = source.text_for(&to_span(complex.span()));
+            placeholder.is_in(raw)
+                && split_verbatim(raw).any(|(run, verbatim)| !verbatim && placeholder.is_in(run))
+        })?;
+        Some((index, placeholder))
+    });
 
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         for (i, complex) in list.selectors.iter().enumerate() {
@@ -115,7 +119,9 @@ pub(super) fn write_selector_list<'a>(
             for &comment in f.context().comments().take_before(start) {
                 write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
             }
-            if placeholder_idx == Some(i) {
+            if let Some((index, placeholder)) = verbatim_from
+                && index == i
+            {
                 let source = f.context().source_text();
                 let end = list.selectors[list.selectors.len() - 1].span().end;
                 let raw = source.slice_range(start, end);
@@ -123,18 +129,13 @@ pub(super) fn write_selector_list<'a>(
                 let _ = f.context().comments().take_before(end);
                 // Emit each source line as a collapsed run of placeholders + text,
                 // joined by `hard_line_break()`.
-                // Source newlines are normalized to `\n` by `parse_stylesheet`,
-                // so splitting on `\n` is enough.
                 // The degraded chunk is printed verbatim,
                 // but the embedded placeholders must stay typed so the host can splice `${expr}` back.
-                for (line_idx, line) in raw.split('\n').enumerate() {
+                for (line_idx, line) in collapsed_lines(raw).iter().enumerate() {
                     if line_idx > 0 {
                         write!(f, hard_line_break());
                     }
-                    let joined = normalize_whitespace(line);
-                    if !joined.is_empty() {
-                        write_text_with_placeholders(f.allocator().alloc_str(&joined), f);
-                    }
+                    write_text_with_placeholders(f.allocator().alloc_str(line), placeholder, f);
                 }
                 return;
             }
@@ -311,22 +312,46 @@ pub(super) fn write_interpolable_ident<'a>(
 ///
 /// Unlike the structurally-parsed positions, garbage mode prints degraded source verbatim,
 /// so the markers are recovered from the text here.
-fn write_text_with_placeholders<'a>(source: &'a str, f: &mut CssFormatter<'_, 'a>) {
-    for piece in TEMPLATE_PLACEHOLDER.pieces(source) {
+/// A line break left in it is a string's or a comment's, which breaks no group as in [`value::write_attribute_str`].
+fn write_text_with_placeholders<'a>(
+    source: &'a str,
+    placeholder: Placeholder<'_>,
+    f: &mut CssFormatter<'_, 'a>,
+) {
+    for piece in placeholder.pieces(source) {
         match piece {
-            PlaceholderPiece::Text(run) => write!(f, text(run)),
+            PlaceholderPiece::Text(run) => write!(f, text(run).without_expand_parent()),
             PlaceholderPiece::Index(index) => {
                 if let Ok(index) = u32::try_from(index) {
                     f.write_element(FormatElement::EmbedPlaceholder(index));
                 } else {
                     // No index of the host's: verbatim, as any other text
-                    let mut placeholder = String::new();
-                    TEMPLATE_PLACEHOLDER.write(&mut placeholder, index);
-                    write!(f, text(f.allocator().alloc_str(&placeholder)));
+                    let mut verbatim = String::new();
+                    placeholder.write(&mut verbatim, index);
+                    write!(f, text(f.allocator().alloc_str(&verbatim)));
                 }
             }
         }
     }
+}
+
+/// `raw` split at its line breaks outside a string or a block comment (one in them stays in its line),
+/// each line through [`normalize_whitespace`].
+/// Source newlines are normalized to `\n` by `parse_stylesheet`, so splitting on `\n` is enough.
+fn collapsed_lines(raw: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let (mut start, mut offset) = (0, 0);
+    for (run, verbatim) in split_verbatim(raw) {
+        if !verbatim {
+            for (i, _) in run.match_indices('\n') {
+                lines.push(normalize_whitespace(&raw[start..offset + i]));
+                start = offset + i + 1;
+            }
+        }
+        offset += run.len();
+    }
+    lines.push(normalize_whitespace(&raw[start..]));
+    lines
 }
 
 fn write_wq_name<'a>(name: &WqName<'a>, f: &mut CssFormatter<'_, 'a>) {
@@ -426,7 +451,10 @@ fn write_pseudo_class<'a>(pseudo: &PseudoClassSelector<'a>, f: &mut CssFormatter
     let name_span = to_span(pseudo.name.span());
     write_maybe_lowercase(source.text_for(&name_span), f);
     if let Some(arg) = &pseudo.arg {
-        write_pseudo_args_group(|f| write_pseudo_class_arg(&arg.kind, f), f);
+        write_pseudo_args_group(
+            |f| write_pseudo_class_arg(&arg.kind, to_span(arg.r_paren).start, f),
+            f,
+        );
     }
 }
 
@@ -453,7 +481,11 @@ pub(super) fn write_pseudo_args_group<'a>(
     );
 }
 
-fn write_pseudo_class_arg<'a>(kind: &PseudoClassSelectorArgKind<'a>, f: &mut CssFormatter<'_, 'a>) {
+fn write_pseudo_class_arg<'a>(
+    kind: &PseudoClassSelectorArgKind<'a>,
+    r_paren: u32,
+    f: &mut CssFormatter<'_, 'a>,
+) {
     let source = f.context().source_text();
     match kind {
         PseudoClassSelectorArgKind::SelectorList(list) => {
@@ -482,7 +514,7 @@ fn write_pseudo_class_arg<'a>(kind: &PseudoClassSelectorArgKind<'a>, f: &mut Css
         // The enclosing pseudo group owns the parens and the break.
         // The statement form (`&:extend(...)`, see less.rs) shares this writer.
         PseudoClassSelectorArgKind::LessExtendList(list) => {
-            less::write_less_extend_list(list, f);
+            less::write_less_extend_list(list, r_paren, f);
         }
         // Number, LanguageRangeList, TokenSeq: print the source verbatim.
         // An unknown name's arg is `<any-value>` per spec, so it is raw (AGENTS.md "Printing raw vs typed").
