@@ -2,6 +2,8 @@ use napi::Either;
 use napi_derive::napi;
 use rustc_hash::FxHashMap;
 
+use oxc_napi::SourcemapOptions;
+
 use oxc_compat::EngineTargets;
 pub use oxc_napi::JsRegExp;
 use oxc_str::CompactStr;
@@ -479,7 +481,11 @@ pub struct MinifyOptions {
 
     pub codegen: Option<Either<bool, CodegenOptions>>,
 
-    pub sourcemap: Option<bool>,
+    /// Generate a source map. Pass `{ scopes: true }` to also add scope information.
+    ///
+    /// @default false
+    #[napi(ts_type = "boolean | SourcemapOptions")]
+    pub sourcemap: Option<Either<bool, SourcemapOptions>>,
 }
 
 impl TryFrom<&MinifyOptions> for oxc_minifier::MinifierOptions {

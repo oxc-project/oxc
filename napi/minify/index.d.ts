@@ -252,7 +252,12 @@ export interface MinifyOptions {
    */
   mangleProps?: ManglePropertiesOptions
   codegen?: boolean | CodegenOptions
-  sourcemap?: boolean
+  /**
+   * Generate a source map. Pass `{ scopes: true }` to also add scope information.
+   *
+   * @default false
+   */
+  sourcemap?: boolean | SourcemapOptions
 }
 
 export interface MinifyResult {
@@ -364,6 +369,19 @@ export declare const enum Severity {
   Error = 'Error',
   Warning = 'Warning',
   Advice = 'Advice',
+}
+
+/** Source map options. */
+export interface SourcemapOptions {
+  /**
+   * Add scope information to the source map: the `scopes` and `ranges` fields of the
+   * ECMA-426 Scopes proposal, which let debuggers show original function and variable names.
+   *
+   * @default false
+   *
+   * @see {@link https://github.com/tc39/ecma426/blob/main/proposals/scopes.md}
+   */
+  scopes?: boolean
 }
 
 /** See <https://tc39.es/ecma426/#sec-source-map-format>. */

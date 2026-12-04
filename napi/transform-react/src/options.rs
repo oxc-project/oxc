@@ -4,6 +4,7 @@ use napi::Either;
 use napi_derive::napi;
 
 use oxc::diagnostics::OxcDiagnostic;
+use oxc_napi::SourcemapOptions;
 use oxc_react_compiler::{
     CompilerTarget, DynamicGatingConfig, EnvironmentConfig, ExhaustiveEffectDepsMode, GatingConfig,
     PluginOptions,
@@ -25,10 +26,11 @@ pub struct TransformOptions {
     #[napi(ts_type = "'script' | 'module' | 'commonjs' | 'unambiguous'")]
     pub source_type: Option<String>,
 
-    /// Generate a source map.
+    /// Generate a source map. Pass `{ scopes: true }` to also add scope information.
     ///
     /// @default false
-    pub sourcemap: Option<bool>,
+    #[napi(ts_type = "boolean | SourcemapOptions")]
+    pub sourcemap: Option<Either<bool, SourcemapOptions>>,
 
     /// Configure how TSX and JSX are transformed, or preserve JSX syntax.
     ///

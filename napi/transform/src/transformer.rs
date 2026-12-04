@@ -176,7 +176,7 @@ struct Compiler {
     transform_options: oxc::transformer::TransformOptions,
     isolated_declaration_options: Option<oxc::isolated_declarations::IsolatedDeclarationsOptions>,
 
-    sourcemap: bool,
+    sourcemap: oxc_napi::Sourcemap,
 
     printed: String,
     printed_sourcemap: Option<SourceMap>,
@@ -201,7 +201,8 @@ impl Compiler {
             .and_then(|o| o.declaration)
             .map(oxc::isolated_declarations::IsolatedDeclarationsOptions::from);
 
-        let sourcemap = options.as_ref().and_then(|o| o.sourcemap).unwrap_or_default();
+        let sourcemap =
+            oxc_napi::Sourcemap::resolve(options.as_ref().and_then(|o| o.sourcemap.as_ref()));
 
         let define = options
             .as_mut()
@@ -266,7 +267,14 @@ impl CompilerInterface for Compiler {
     }
 
     fn enable_sourcemap(&self) -> bool {
-        self.sourcemap
+        self.sourcemap.enabled
+    }
+
+    fn codegen_options(&self) -> Option<oxc::codegen::CodegenOptions> {
+        Some(oxc::codegen::CodegenOptions {
+            source_map_scopes: self.sourcemap.scopes,
+            ..oxc::codegen::CodegenOptions::default()
+        })
     }
 
     fn transform_options(&self) -> Option<&oxc::transformer::TransformOptions> {
