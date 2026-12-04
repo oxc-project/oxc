@@ -583,3 +583,139 @@ fn non_redeclared_pure_function_still_folds() {
         &default_options(),
     );
 }
+
+#[test]
+fn test_keep_var_annex_b_function_declarations() {
+    let script = SourceType::cjs().with_script(true);
+    let options = CompressOptions::smallest();
+
+    // Direct function declaration in dead `if` branch
+    test_options_source_type(
+        "function t() { if (true) function f() {} else function g() {} return g; } console.log(t());",
+        "function t() { if (0) var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Braced function declaration in dead `if` branch
+    test_options_source_type(
+        "function t() { if (false) { function g() {} } return g; } console.log(t());",
+        "function t() { if (0) var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Unused Annex B function in dead branch is dropped when unused removal is enabled
+    test_options_source_type(
+        "function t() { if (false) { function g() {} } } console.log(t());",
+        "function t() {} console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead `for` loop body
+    test_options_source_type(
+        "function t() { for (; false;) { function g() {} } return g; } console.log(t());",
+        "function t() { var g; return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead `try {} catch` body
+    test_options_source_type(
+        "function t() { try {} catch { function g() {} } return g; } console.log(t());",
+        "function t() { try {} catch { var g; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead statement after `return`
+    test_options_source_type(
+        "function t() { return g; { function g() {} } } console.log(t());",
+        "function t() { return g; var g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Dead `switch` case
+    test_options_source_type(
+        "function t() { switch (1) { case 1: break; case 2: { function g() {} } } return g; } console.log(t());",
+        "function t() { switch (1) { case 1: break; var g; } return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Strict mode: no Annex B hoisting
+    test_options_source_type(
+        "\"use strict\"; function t() { if (false) { function g() {} } return g; } console.log(t());",
+        "\"use strict\"; function t() { return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // ES module (implicitly strict): no Annex B hoisting
+    test_options_source_type(
+        "export function t() { if (false) { function g() {} } return g; }",
+        "export function t() { return g; }",
+        SourceType::mjs(),
+        &options,
+    );
+
+    // Async and generator functions do not get Annex B `var` hoisting
+    test_options_source_type(
+        "function t() { if (false) { async function g() {} } return g; } console.log(t());",
+        "function t() { return g; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { if (false) { function* g() {} } return g; } console.log(t());",
+        "function t() { return g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Blocked by lexical declaration in enclosing block (must not emit `var g` which would be a SyntaxError)
+    test_options_source_type(
+        "function t() { { let g = foo(); if (false) { function g() {} } console.log(g); } return typeof g; } console.log(t());",
+        "function t() { { let g = foo(); console.log(g); } return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Blocked by lexical declaration inside the dead branch itself
+    test_options_source_type(
+        "function t() { if (false) { let g = 1; { function g() {} } } return typeof g; } console.log(t());",
+        "function t() { return typeof g; } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Blocked by lexical declaration in the enclosing function scope
+    test_options_source_type(
+        "function t() { let g = foo(); if (false) { function g() {} } return g; } console.log(t());",
+        "function t() { return foo(); } console.log(t());",
+        script,
+        &options,
+    );
+
+    // Simple `catch (e)` does not block Annex B hoisting, whereas destructured `catch ({ e })` does
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { if (false) { function e() {} } } return e; } console.log(t());",
+        "function t() { try { foo(); } catch { if (0) var e; } return e; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { try { foo(); } catch (e) { console.log(e); if (false) { function e() {} } } return e; } console.log(t());",
+        "function t() { try { foo(); } catch (e) { if (console.log(e), 0) var e; } return e; } console.log(t());",
+        script,
+        &options,
+    );
+    test_options_source_type(
+        "function t() { try { foo(); } catch ({ e }) { if (false) { function e() {} } } return typeof e; } console.log(t());",
+        "function t() { try { foo(); } catch ({ e }) {} return typeof e; } console.log(t());",
+        script,
+        &options,
+    );
+}
