@@ -871,6 +871,7 @@ pub use crate::rules::vue::no_expose_after_await::NoExposeAfterAwait as VueNoExp
 pub use crate::rules::vue::no_import_compiler_macros::NoImportCompilerMacros as VueNoImportCompilerMacros;
 pub use crate::rules::vue::no_lifecycle_after_await::NoLifecycleAfterAwait as VueNoLifecycleAfterAwait;
 pub use crate::rules::vue::no_multiple_slot_args::NoMultipleSlotArgs as VueNoMultipleSlotArgs;
+pub use crate::rules::vue::no_ref_as_operand::NoRefAsOperand as VueNoRefAsOperand;
 pub use crate::rules::vue::no_required_prop_with_default::NoRequiredPropWithDefault as VueNoRequiredPropWithDefault;
 pub use crate::rules::vue::no_reserved_component_names::NoReservedComponentNames as VueNoReservedComponentNames;
 pub use crate::rules::vue::no_reserved_keys::NoReservedKeys as VueNoReservedKeys;
@@ -1777,6 +1778,7 @@ pub enum RuleEnum {
     VueNoImportCompilerMacros(VueNoImportCompilerMacros),
     VueNoLifecycleAfterAwait(VueNoLifecycleAfterAwait),
     VueNoMultipleSlotArgs(VueNoMultipleSlotArgs),
+    VueNoRefAsOperand(VueNoRefAsOperand),
     VueNoRequiredPropWithDefault(VueNoRequiredPropWithDefault),
     VueNoReservedComponentNames(VueNoReservedComponentNames),
     VueNoReservedKeys(VueNoReservedKeys),
@@ -2664,31 +2666,32 @@ const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 858usize;
 const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 859usize;
 const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 860usize;
 const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 861usize;
-const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 862usize;
-const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 863usize;
-const VUE_NO_RESERVED_KEYS_ID: usize = 864usize;
-const VUE_NO_RESERVED_PROPS_ID: usize = 865usize;
-const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 866usize;
-const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 867usize;
-const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 868usize;
-const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 869usize;
-const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 870usize;
-const VUE_PROP_NAME_CASING_ID: usize = 871usize;
-const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 872usize;
-const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 873usize;
-const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 874usize;
-const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 875usize;
-const VUE_REQUIRE_PROP_TYPES_ID: usize = 876usize;
-const VUE_REQUIRE_RENDER_RETURN_ID: usize = 877usize;
-const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 878usize;
-const VUE_REQUIRE_TYPED_REF_ID: usize = 879usize;
-const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 880usize;
-const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 881usize;
-const VUE_VALID_DEFINE_EMITS_ID: usize = 882usize;
-const VUE_VALID_DEFINE_OPTIONS_ID: usize = 883usize;
-const VUE_VALID_DEFINE_PROPS_ID: usize = 884usize;
-const VUE_VALID_NEXT_TICK_ID: usize = 885usize;
-static RULE_NAMES: [&str; 886usize] = [
+const VUE_NO_REF_AS_OPERAND_ID: usize = 862usize;
+const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 863usize;
+const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 864usize;
+const VUE_NO_RESERVED_KEYS_ID: usize = 865usize;
+const VUE_NO_RESERVED_PROPS_ID: usize = 866usize;
+const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 867usize;
+const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 868usize;
+const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 869usize;
+const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 870usize;
+const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 871usize;
+const VUE_PROP_NAME_CASING_ID: usize = 872usize;
+const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 873usize;
+const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 874usize;
+const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 875usize;
+const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 876usize;
+const VUE_REQUIRE_PROP_TYPES_ID: usize = 877usize;
+const VUE_REQUIRE_RENDER_RETURN_ID: usize = 878usize;
+const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 879usize;
+const VUE_REQUIRE_TYPED_REF_ID: usize = 880usize;
+const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 881usize;
+const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 882usize;
+const VUE_VALID_DEFINE_EMITS_ID: usize = 883usize;
+const VUE_VALID_DEFINE_OPTIONS_ID: usize = 884usize;
+const VUE_VALID_DEFINE_PROPS_ID: usize = 885usize;
+const VUE_VALID_NEXT_TICK_ID: usize = 886usize;
+static RULE_NAMES: [&str; 887usize] = [
     ImportConsistentTypeSpecifierStyle::NAME,
     ImportDefault::NAME,
     ImportExport::NAME,
@@ -3551,6 +3554,7 @@ static RULE_NAMES: [&str; 886usize] = [
     VueNoImportCompilerMacros::NAME,
     VueNoLifecycleAfterAwait::NAME,
     VueNoMultipleSlotArgs::NAME,
+    VueNoRefAsOperand::NAME,
     VueNoRequiredPropWithDefault::NAME,
     VueNoReservedComponentNames::NAME,
     VueNoReservedKeys::NAME,
@@ -4579,6 +4583,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VUE_NO_IMPORT_COMPILER_MACROS_ID,
             Self::VueNoLifecycleAfterAwait(_) => VUE_NO_LIFECYCLE_AFTER_AWAIT_ID,
             Self::VueNoMultipleSlotArgs(_) => VUE_NO_MULTIPLE_SLOT_ARGS_ID,
+            Self::VueNoRefAsOperand(_) => VUE_NO_REF_AS_OPERAND_ID,
             Self::VueNoRequiredPropWithDefault(_) => VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID,
             Self::VueNoReservedComponentNames(_) => VUE_NO_RESERVED_COMPONENT_NAMES_ID,
             Self::VueNoReservedKeys(_) => VUE_NO_RESERVED_KEYS_ID,
@@ -5660,6 +5665,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VueNoImportCompilerMacros::CATEGORY,
             Self::VueNoLifecycleAfterAwait(_) => VueNoLifecycleAfterAwait::CATEGORY,
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::CATEGORY,
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::CATEGORY,
             Self::VueNoRequiredPropWithDefault(_) => VueNoRequiredPropWithDefault::CATEGORY,
             Self::VueNoReservedComponentNames(_) => VueNoReservedComponentNames::CATEGORY,
             Self::VueNoReservedKeys(_) => VueNoReservedKeys::CATEGORY,
@@ -6671,6 +6677,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VueNoImportCompilerMacros::FIX,
             Self::VueNoLifecycleAfterAwait(_) => VueNoLifecycleAfterAwait::FIX,
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::FIX,
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::FIX,
             Self::VueNoRequiredPropWithDefault(_) => VueNoRequiredPropWithDefault::FIX,
             Self::VueNoReservedComponentNames(_) => VueNoReservedComponentNames::FIX,
             Self::VueNoReservedKeys(_) => VueNoReservedKeys::FIX,
@@ -7976,6 +7983,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VueNoImportCompilerMacros::documentation(),
             Self::VueNoLifecycleAfterAwait(_) => VueNoLifecycleAfterAwait::documentation(),
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::documentation(),
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::documentation(),
             Self::VueNoRequiredPropWithDefault(_) => VueNoRequiredPropWithDefault::documentation(),
             Self::VueNoReservedComponentNames(_) => VueNoReservedComponentNames::documentation(),
             Self::VueNoReservedKeys(_) => VueNoReservedKeys::documentation(),
@@ -10499,6 +10507,8 @@ impl RuleEnum {
                 .or_else(|| VueNoLifecycleAfterAwait::schema(generator)),
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::config_schema(generator)
                 .or_else(|| VueNoMultipleSlotArgs::schema(generator)),
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::config_schema(generator)
+                .or_else(|| VueNoRefAsOperand::schema(generator)),
             Self::VueNoRequiredPropWithDefault(_) => {
                 VueNoRequiredPropWithDefault::config_schema(generator)
                     .or_else(|| VueNoRequiredPropWithDefault::schema(generator))
@@ -11429,6 +11439,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => "vue",
             Self::VueNoLifecycleAfterAwait(_) => "vue",
             Self::VueNoMultipleSlotArgs(_) => "vue",
+            Self::VueNoRefAsOperand(_) => "vue",
             Self::VueNoRequiredPropWithDefault(_) => "vue",
             Self::VueNoReservedComponentNames(_) => "vue",
             Self::VueNoReservedKeys(_) => "vue",
@@ -13463,6 +13474,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(rule) => rule.run(node, ctx),
             Self::VueNoLifecycleAfterAwait(rule) => rule.run(node, ctx),
             Self::VueNoMultipleSlotArgs(rule) => rule.run(node, ctx),
+            Self::VueNoRefAsOperand(rule) => rule.run(node, ctx),
             Self::VueNoRequiredPropWithDefault(rule) => rule.run(node, ctx),
             Self::VueNoReservedComponentNames(rule) => rule.run(node, ctx),
             Self::VueNoReservedKeys(rule) => rule.run(node, ctx),
@@ -14366,6 +14378,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(rule) => rule.run_once(ctx),
             Self::VueNoLifecycleAfterAwait(rule) => rule.run_once(ctx),
             Self::VueNoMultipleSlotArgs(rule) => rule.run_once(ctx),
+            Self::VueNoRefAsOperand(rule) => rule.run_once(ctx),
             Self::VueNoRequiredPropWithDefault(rule) => rule.run_once(ctx),
             Self::VueNoReservedComponentNames(rule) => rule.run_once(ctx),
             Self::VueNoReservedKeys(rule) => rule.run_once(ctx),
@@ -15267,6 +15280,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(rule) => rule.should_run(ctx),
             Self::VueNoLifecycleAfterAwait(rule) => rule.should_run(ctx),
             Self::VueNoMultipleSlotArgs(rule) => rule.should_run(ctx),
+            Self::VueNoRefAsOperand(rule) => rule.should_run(ctx),
             Self::VueNoRequiredPropWithDefault(rule) => rule.should_run(ctx),
             Self::VueNoReservedComponentNames(rule) => rule.should_run(ctx),
             Self::VueNoReservedKeys(rule) => rule.should_run(ctx),
@@ -16300,6 +16314,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VueNoImportCompilerMacros::FLAGS,
             Self::VueNoLifecycleAfterAwait(_) => VueNoLifecycleAfterAwait::FLAGS,
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::FLAGS,
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::FLAGS,
             Self::VueNoRequiredPropWithDefault(_) => VueNoRequiredPropWithDefault::FLAGS,
             Self::VueNoReservedComponentNames(_) => VueNoReservedComponentNames::FLAGS,
             Self::VueNoReservedKeys(_) => VueNoReservedKeys::FLAGS,
@@ -17387,6 +17402,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VueNoImportCompilerMacros::VERSION,
             Self::VueNoLifecycleAfterAwait(_) => VueNoLifecycleAfterAwait::VERSION,
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::VERSION,
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::VERSION,
             Self::VueNoRequiredPropWithDefault(_) => VueNoRequiredPropWithDefault::VERSION,
             Self::VueNoReservedComponentNames(_) => VueNoReservedComponentNames::VERSION,
             Self::VueNoReservedKeys(_) => VueNoReservedKeys::VERSION,
@@ -18403,6 +18419,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(_) => VueNoImportCompilerMacros::INFO,
             Self::VueNoLifecycleAfterAwait(_) => VueNoLifecycleAfterAwait::INFO,
             Self::VueNoMultipleSlotArgs(_) => VueNoMultipleSlotArgs::INFO,
+            Self::VueNoRefAsOperand(_) => VueNoRefAsOperand::INFO,
             Self::VueNoRequiredPropWithDefault(_) => VueNoRequiredPropWithDefault::INFO,
             Self::VueNoReservedComponentNames(_) => VueNoReservedComponentNames::INFO,
             Self::VueNoReservedKeys(_) => VueNoReservedKeys::INFO,
@@ -19300,6 +19317,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(rule) => rule.types_info(),
             Self::VueNoLifecycleAfterAwait(rule) => rule.types_info(),
             Self::VueNoMultipleSlotArgs(rule) => rule.types_info(),
+            Self::VueNoRefAsOperand(rule) => rule.types_info(),
             Self::VueNoRequiredPropWithDefault(rule) => rule.types_info(),
             Self::VueNoReservedComponentNames(rule) => rule.types_info(),
             Self::VueNoReservedKeys(rule) => rule.types_info(),
@@ -20190,6 +20208,7 @@ impl RuleEnum {
             Self::VueNoImportCompilerMacros(rule) => rule.run_info(),
             Self::VueNoLifecycleAfterAwait(rule) => rule.run_info(),
             Self::VueNoMultipleSlotArgs(rule) => rule.run_info(),
+            Self::VueNoRefAsOperand(rule) => rule.run_info(),
             Self::VueNoRequiredPropWithDefault(rule) => rule.run_info(),
             Self::VueNoReservedComponentNames(rule) => rule.run_info(),
             Self::VueNoReservedKeys(rule) => rule.run_info(),
@@ -21220,6 +21239,7 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::VueNoImportCompilerMacros(VueNoImportCompilerMacros::default()),
         RuleEnum::VueNoLifecycleAfterAwait(VueNoLifecycleAfterAwait::default()),
         RuleEnum::VueNoMultipleSlotArgs(VueNoMultipleSlotArgs::default()),
+        RuleEnum::VueNoRefAsOperand(VueNoRefAsOperand::default()),
         RuleEnum::VueNoRequiredPropWithDefault(VueNoRequiredPropWithDefault::default()),
         RuleEnum::VueNoReservedComponentNames(VueNoReservedComponentNames::default()),
         RuleEnum::VueNoReservedKeys(VueNoReservedKeys::default()),
