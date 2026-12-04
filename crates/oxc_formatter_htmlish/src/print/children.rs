@@ -84,6 +84,12 @@ fn between(t: &Tree<'_>, prev: NodeId, next: NodeId) -> Between {
         return Between::Nothing;
     }
 
+    // A line break between glued siblings goes in a borrowed marker (`</b\n>x`):
+    // with none borrowed (an ICU expression lends none), they stay glued
+    if n.glued_before() && !p.borrows.next_opening_start && !n.borrows.prev_closing_end {
+        return Between::Nothing;
+    }
+
     // <div>{{ x }}<!-- comment --></div>
     //             ~
     if matches!(t.kind(next), NodeKind::Comment(_)) && n.glued_before() {
