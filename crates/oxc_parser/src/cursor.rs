@@ -273,7 +273,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 diagnostics::expect_conditional_alternative(self.cur_kind(), range, question_span);
             self.set_fatal_error(error);
         }
-        self.bump_any(); // bump `:`
+        self.advance(Kind::Colon);
     }
 
     /// Expect the next next token to be a `JsxChild`, i.e. `<` or `{` or `JSXText`
