@@ -63,6 +63,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LParen);
+        if self.eat(Kind::RParen) {
+            return (
+                None,
+                FormalParameters::boxed(
+                    self.end_span(start),
+                    params_kind,
+                    ArenaVec::new_in(self),
+                    None,
+                    self,
+                ),
+            );
+        }
         let this_param = if self.is_ts && self.at(Kind::This) {
             let param = self.parse_ts_this_parameter();
             if !self.at(Kind::RParen) {
