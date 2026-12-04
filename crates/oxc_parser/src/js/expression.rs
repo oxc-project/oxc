@@ -1841,7 +1841,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
-        let mut expr = if self.at(Kind::Question) {
+        let mut expr = if kind == Kind::Question {
             self.parse_conditional_expression_rest(start, lhs, allow_return_type_in_arrow_function)
         } else {
             lhs
