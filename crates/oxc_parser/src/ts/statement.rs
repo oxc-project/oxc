@@ -334,8 +334,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.bump_any();
             TSTypeName::new_this_expression(self.end_span(start), self)
         } else {
-            let ident = self.parse_identifier_reference();
-            TSTypeName::new_identifier_reference(ident.span, ident.name, self)
+            let kind = self.cur_kind();
+            debug_assert!(kind.is_identifier_reference(false, false));
+            self.check_identifier(kind, self.ctx);
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeName::new_identifier_reference(span, name, self)
         };
         if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left }
     }
@@ -856,10 +859,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Reports reserved words such as `this` or `true` in any part of the name, and parses them
     /// as identifiers to recover.
     fn parse_ts_module_reference(&mut self, start: u32) -> TSModuleReference<'a> {
-        let ident = self.parse_ts_module_reference_name();
-        let mut type_name = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
+        self.check_ts_module_reference_name();
+        let mut type_name = if self.cur_kind().is_identifier_name() {
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeName::new_identifier_reference(span, name, self)
+        } else {
+            return self.unexpected();
+        };
         while self.eat(Kind::Dot) {
-            let right = self.parse_ts_module_reference_name();
+            self.check_ts_module_reference_name();
+            let right = self.parse_identifier_name();
             type_name =
                 TSTypeName::new_qualified_name(self.end_span(start), type_name, right, self);
         }
@@ -873,7 +882,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn parse_ts_module_reference_name(&mut self) -> IdentifierName<'a> {
+    fn check_ts_module_reference_name(&mut self) {
         let kind = self.cur_kind();
         // TypeScript accepts `await` and `yield` here.
         if kind.is_reserved_keyword() && !matches!(kind, Kind::Await | Kind::Yield) {
@@ -882,7 +891,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 kind.to_str(),
             ));
         }
-        self.parse_identifier_name()
     }
 
     pub(crate) fn parse_ts_this_parameter(&mut self) -> ArenaBox<'a, TSThisParameter<'a>> {
