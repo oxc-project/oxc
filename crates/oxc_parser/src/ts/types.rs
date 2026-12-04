@@ -875,9 +875,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let left = if self.at(Kind::This) {
             self.bump_any();
             TSTypeName::new_this_expression(self.end_span(start), self)
+        } else if self.cur_kind().is_identifier_name() {
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeName::new_identifier_reference(span, name, self)
         } else {
-            let ident = self.parse_identifier_name();
-            TSTypeName::new_identifier_reference(ident.span, ident.name, self)
+            return self.unexpected();
         };
         if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left }
     }
@@ -1299,14 +1301,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // A plain identifier begins either a label or a type reference. Consume the
         // shared prefix once and continue with the appropriate grammar.
         let label = if self.at(Kind::Ident) {
-            let ident = self.parse_known_identifier_name();
+            let (ident_span, name) = self.parse_identifier_kind(Kind::Ident);
             if self.at(Kind::Colon) {
-                Some((ident, false))
+                Some((IdentifierName::new(ident_span, name, self), false))
             } else if self.at(Kind::Question) && self.eat_if_next(|next| next.kind() == Kind::Colon)
             {
-                Some((ident, true))
+                Some((IdentifierName::new(ident_span, name, self), true))
             } else {
-                let ty = self.parse_ts_type_from_identifier(&ident);
+                let ty = self.parse_ts_type_from_identifier(ident_span, name);
                 return if is_rest_type {
                     TSTupleElement::new_ts_rest_type(self.end_span(start), ty, self)
                 } else {
@@ -1368,10 +1370,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Continue a type after consuming its leading identifier.
     #[inline]
-    fn parse_ts_type_from_identifier(&mut self, ident: &IdentifierName<'a>) -> TSType<'a> {
-        let start = ident.span.start;
+    fn parse_ts_type_from_identifier(&mut self, span: Span, name: Ident<'a>) -> TSType<'a> {
+        let start = span.start;
         let ty = self.context_remove(Context::DisallowConditionalTypes, |p| {
-            let name = TSTypeName::new_identifier_reference(ident.span, ident.name, p);
+            let name = TSTypeName::new_identifier_reference(span, name, p);
             let name =
                 if p.at(Kind::Dot) { p.parse_ts_qualified_type_name(start, name) } else { name };
             let ty = p.parse_type_reference_with_name(start, name);
@@ -1650,11 +1652,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Ident => {
                 // A plain identifier begins either a predicate parameter or a type reference.
                 // Consume their shared prefix once instead of lexing the next token twice.
-                let ident = self.parse_known_identifier_name();
+                let (span, name) = self.parse_identifier_kind(Kind::Ident);
                 if !self.at(Kind::Is) || self.cur_token().is_on_new_line() {
-                    return self.parse_ts_type_from_identifier(&ident);
+                    return self.parse_ts_type_from_identifier(span, name);
                 }
-                let parameter_name = TSTypePredicateName::Identifier(self.alloc(ident));
+                let parameter_name = TSTypePredicateName::new_identifier(span, name, self);
                 self.bump_any(); // bump `is`
                 Some(parameter_name)
             }
