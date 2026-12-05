@@ -119,7 +119,8 @@ impl Oxc {
 
         // Setup path and source type
         let filename = format!("test.{}", parser_options.extension);
-        let source_type = get_source_type(&filename, None, parser_options.source_type.as_deref());
+        let (source_type, _) =
+            get_source_type(&filename, None, parser_options.source_type.as_deref());
         let path = PathBuf::from(filename);
 
         // Phase 1: Parse source

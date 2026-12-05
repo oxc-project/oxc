@@ -29,6 +29,48 @@ describe("parse", () => {
     expect(ret.errors.length).toBe(0);
   });
 
+  it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+    "reports an error for an unknown file extension (%j)",
+    (options) => {
+      // No `lang` option, and `SourceType::from_path` does not recognize the extension of
+      // `filename`. The `UnknownExtension` error is reported in `errors`,
+      // instead of being silently swallowed.
+      const ret = parseRawSync("test.txt", "export const a = 1;", options);
+      // In lazy mode, `sourceType` is a lazily-deserialized `SourceType` object.
+      expect(String(ret.program.sourceType?.sourceType ?? ret.program.sourceType)).toBe("module");
+      expect(ret.errors.length).toBe(1);
+      expect(ret.errors[0].message).toContain("Unknown file extension");
+    },
+  );
+
+  it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+    "reports an error for a file extension with unexpected casing (%j)",
+    (options) => {
+      // `.TS` is not recognized (extension matching is case-sensitive), so the source is
+      // parsed as JavaScript. The `UnknownExtension` error is reported in `errors`,
+      // followed by the parse error for the TypeScript-only type annotation.
+      const ret = parseRawSync("test.TS", "let a: number = 1;", options);
+      expect(ret.errors.length).toBe(2);
+      expect(ret.errors[0].message).toContain("Unknown file extension");
+    },
+  );
+
+  it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+    "does not report an error for a known file extension (%j)",
+    (options) => {
+      const ret = parseRawSync("test.ts", "let a: number = 1;", options);
+      expect(ret.errors.length).toBe(0);
+    },
+  );
+
+  it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
+    "does not report an error for an unknown extension when `lang` is given (%j)",
+    (options) => {
+      const ret = parseRawSync("test.vue", "let a: number = 1;", { ...options, lang: "ts" });
+      expect(ret.errors.length).toBe(0);
+    },
+  );
+
   it("matches output", async () => {
     const ret = await parse("test.js", code);
     expect(ret.program.body.length).toBe(1);

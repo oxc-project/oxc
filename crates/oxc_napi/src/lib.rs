@@ -10,7 +10,7 @@ pub use source::NapiSource;
 
 use oxc_ast::{CommentKind, ast::Program};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
-use oxc_span::SourceType;
+use oxc_span::{SourceType, UnknownExtension};
 use oxc_syntax::module_record::ModuleRecord;
 
 /// Convert spans to UTF-16
@@ -66,26 +66,37 @@ pub fn convert_utf8_to_utf16(
     comments
 }
 
+/// Get the [`SourceType`] to parse a file as, from the `lang` and `sourceType` options,
+/// and the file extension of `filename`.
+///
+/// Returns the [`SourceType`], and the [`UnknownExtension`] error if the source type could
+/// not be determined from `lang` or the file extension of `filename` (in which case the
+/// default [`SourceType`] is returned, so behavior is unchanged for callers which
+/// ignore the error).
 pub fn get_source_type(
     filename: &str,
     lang: Option<&str>,
     source_type: Option<&str>,
-) -> SourceType {
+) -> (SourceType, Option<UnknownExtension>) {
     // When `lang` is specified, use unambiguous module kind to match the behavior of
     // `SourceType::from_path` for .js/.jsx/.ts/.tsx extensions.
-    let ty = match lang {
-        Some("js") => SourceType::unambiguous(),
-        Some("jsx") => SourceType::unambiguous().with_jsx(true),
-        Some("ts") => SourceType::unambiguous().with_typescript(true),
-        Some("tsx") => SourceType::unambiguous().with_typescript(true).with_jsx(true),
-        Some("dts") => SourceType::d_ts(),
-        _ => SourceType::from_path(filename).unwrap_or_default(),
+    let (ty, unknown_extension) = match lang {
+        Some("js") => (SourceType::unambiguous(), None),
+        Some("jsx") => (SourceType::unambiguous().with_jsx(true), None),
+        Some("ts") => (SourceType::unambiguous().with_typescript(true), None),
+        Some("tsx") => (SourceType::unambiguous().with_typescript(true).with_jsx(true), None),
+        Some("dts") => (SourceType::d_ts(), None),
+        _ => match SourceType::from_path(filename) {
+            Ok(ty) => (ty, None),
+            Err(err) => (SourceType::default(), Some(err)),
+        },
     };
-    match source_type {
+    let ty = match source_type {
         Some("script") => ty.with_script(true),
         Some("module") => ty.with_module(true),
         Some("commonjs") => ty.with_commonjs(true),
         Some("unambiguous") => ty.with_unambiguous(true),
         _ => ty,
-    }
+    };
+    (ty, unknown_extension)
 }
