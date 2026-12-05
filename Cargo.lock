@@ -80,9 +80,9 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bitflags"
-version = "2.13.1"
+version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da"
+checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 dependencies = [
  "serde_core",
 ]
@@ -1737,6 +1737,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f137e7a0d5b6c4086d78375fdb706dfb437524ecb507867471696894845c3c1c"
 
 [[package]]
+name = "oxc-xml-parser"
+version = "0.0.0"
+dependencies = [
+ "bitflags",
+ "insta",
+ "memchr",
+ "oxc_allocator",
+]
+
+[[package]]
 name = "oxc-yaml-parser"
 version = "0.0.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2208,6 +2218,26 @@ dependencies = [
  "oxc_formatter_core",
  "oxc_formatter_tests",
  "oxc_span",
+]
+
+[[package]]
+name = "oxc_formatter_xml"
+version = "0.0.0"
+dependencies = [
+ "cow-utils",
+ "insta",
+ "memchr",
+ "oxc-xml-parser",
+ "oxc_allocator",
+ "oxc_diagnostics",
+ "oxc_formatter_core",
+ "oxc_formatter_css",
+ "oxc_formatter_json",
+ "oxc_formatter_tests",
+ "oxc_formatter_yaml",
+ "oxc_span",
+ "pico-args",
+ "serde_json",
 ]
 
 [[package]]

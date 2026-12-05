@@ -1,0 +1,21 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<?xml version="1.0" encoding="UTF-8"?>
+<note></note>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<?xml version="1.0" encoding="UTF-8" ?>
+<note />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<?xml version="1.0" encoding="UTF-8" ?>
+<note />
+
+===================== End =====================

@@ -1,0 +1,75 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>
+
+==================== Output ====================
+------------------------------------------------------
+{ printWidth: 80, xmlWhitespaceSensitivity: "ignore" }
+------------------------------------------------------
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>
+
+-------------------------------------------------------
+{ printWidth: 100, xmlWhitespaceSensitivity: "ignore" }
+-------------------------------------------------------
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>
+
+------------------------------------------------------
+{ printWidth: 40, xmlWhitespaceSensitivity: "ignore" }
+------------------------------------------------------
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>
+
+------------------------------------------------------
+{ printWidth: 80, xmlWhitespaceSensitivity: "ignore" }
+------------------------------------------------------
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>
+
+-------------------------------------------------------
+{ printWidth: 100, xmlWhitespaceSensitivity: "ignore" }
+-------------------------------------------------------
+<r>
+  <!-- prettier-ignore-start -->
+  <a   b = "1" />
+  <!-- prettier-ignore-end -->
+  <!---->
+  <!-- -- ]]> multi
+       line -->
+</r>
+
+===================== End =====================

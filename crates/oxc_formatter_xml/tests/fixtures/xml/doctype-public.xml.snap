@@ -1,0 +1,25 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!DOCTYPE html
+  PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN'
+  "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd" >
+<html/>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN'
+  "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN'
+  "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html />
+
+===================== End =====================
