@@ -16,7 +16,7 @@ use oxc_formatter_core::{
 
 use crate::{
     comments::{
-        Gap, classify_gap, flush_trailing_inside_comments, is_suppression_comment,
+        Gap, breaks_after, classify_gap, flush_trailing_inside_comments, is_suppression_comment,
         last_line_has_inline_comment, write_comments, write_statement_separator,
         write_trailing_same_line_comments,
     },
@@ -154,10 +154,14 @@ pub(super) fn write_statement_sequence_bounded<'a>(
         } else {
             swallowed || matches!(stmt, Statement::Placeholder(_))
         };
-        // Discard comments inside spans the statement printer didn't claim
-        // (e.g. inside selectors/values that are still printed verbatim),
-        // so the cursor never points before an already-printed position.
-        let _ = f.context().comments().take_before(end);
+        // A suppressed statement printed its comments verbatim; any other comment left here is LOST:
+        // a position the statement printer does not claim (verbatim paths drain their own)
+        let unclaimed = f.context().comments().take_before(end);
+        debug_assert!(
+            is_suppressed || unclaimed.is_empty(),
+            "unclaimed comment dropped: {:?}",
+            unclaimed.iter().map(|c| source.text_for(&c.span)).collect::<Vec<_>>()
+        );
     }
     if let Some(last) = statements.last() {
         write_trailing_same_line_comments(stmt_end(last, f), upper, f);
@@ -226,10 +230,8 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
         Statement::UnknownSassAtRule(unknown) => {
             // Same string-params contract as the Unknown prelude in `write_at_rule`:
             // Prettier prints unknown at-rule params verbatim.
-            let source = f.context().source_text();
-            write!(f, "@");
             let name_span = to_span(unknown.name.span());
-            write_maybe_lowercase(source.text_for(&name_span), f);
+            at_rule::write_at_rule_name(name_span, f);
             let region_end = params_region_end(unknown.block.as_ref(), unknown.span.end, f);
             let prelude_start =
                 unknown.prelude.as_ref().map_or(region_end, |prelude| prelude.span().start);
@@ -271,6 +273,7 @@ pub(super) fn write_statement<'a>(stmt: &Statement<'a>, f: &mut CssFormatter<'_,
             let span = to_span(stmt.span());
             let source = f.context().source_text();
             write!(f, text(source.text_for(&span)));
+            f.context().comments().take_before(span.end);
             write!(f, ";");
         }
     }
@@ -387,8 +390,15 @@ pub(super) fn write_declaration_until<'a>(
                 .comments()
                 .iter_before(between_upper)
                 .any(|c| c.inline && c.span.start >= name_span.end));
+    // The value starts the next line after a `//`, and after a block comment ending its source line
+    // (`BlockCommentAfter::Space`)
     let between_breaks = trimmed_between != ":"
-        && trimmed_between.rsplit(['\n', '\r']).next().unwrap_or(trimmed_between).contains("//");
+        && (trimmed_between.rsplit(['\n', '\r']).next().unwrap_or(trimmed_between).contains("//")
+            || f.context()
+                .comments()
+                .iter_before(between_upper)
+                .last()
+                .is_some_and(|&c| c.span.start >= decl.colon_span.end && breaks_after(c, source)));
     // A Less merge marker (`prop+: val` / `prop+_: val`)
     // glues to the property name and its spaces drop, leaving only `:`
     // (as Prettier since #19517; the SPACED `+_` is ours alone, postcss-less cannot parse it).

@@ -113,10 +113,12 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - `DispatchResponse::PreserveOriginal` is the DELIBERATE "keep the source as-is" answer (unsupported language, child parse failure, no dispatcher installed); `Err` is reserved for operational failures (transport / internal, recursion limit)
   - Optional-embed callers degrade the same way for both, but never conflate them at the source
   - `FormatSession::dispatch` owns the no-dispatcher case and the recursion limit (`MAX_DISPATCH_DEPTH`), and runs the callback on a `derive_child`ed session
-- A host that puts stand-ins for its own parts in the code it dispatches (css-in-js's `${}`, Angular's nested pipes) uses `Placeholder` (`session/placeholder.rs`):
+- A host that puts stand-ins for its own parts in the code it dispatches (css-in-js's `${}`, html-in-js's) uses `Placeholder` (`session/placeholder.rs`):
   core owns its grammar (`{prefix}{index}{suffix}`, found in the child's IR, in order), the host its affixes and the substitution (`map_text_in_ir`)
-  - The affixes are their reader's: the child's input protocol where its parser tokenizes one (css-in-js's, whose backticks oxc-css-parser fixes; the host keeps a copy), the host's otherwise
-  - A child that reads a parent's learns it from the dispatch context (html-in-js's, `HtmlInJsTemplate::placeholder`, which an HTML part passes on to an HTML body in it as its own marker);
+  - The affixes are the host's, one definition: the pair's context type holds them (`CssInJsTemplate::PLACEHOLDER`, `HtmlInJsTemplate::PLACEHOLDER`),
+    and the dispatcher hands them to the child with the request; a child whose parser fixes part of the form asserts it (css-in-js's backticks, oxc-css-parser's)
+  - A marker of one form is a `Placeholder` const; one composed per dispatch passes its prefix and a test for a whole one instead (html-in-js's, its dispatch depth in it)
+  - A child that reads a parent's learns it from the dispatch context (html-in-js's, which an HTML part passes on to an HTML body in it as its own marker);
     a host that finds its own coming back through another child needs none (JS knows html-in-js's in a `<script>`, `is_html_placeholder`)
 
 ## What belongs in core (the boundary)

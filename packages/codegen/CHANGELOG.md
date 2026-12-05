@@ -4,6 +4,22 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 9162a8e codegen,packages/codegen: Parenthesize conditional `infer` constraints (#30101) (Cameron)
+- e8923b9 codegen,packages/codegen: Parenthesize `asserts` type references before keywords (#30091) (Cameron)
+- ad63be4 codegen,packages/codegen: Parenthesize decorators not of the form `@a.b` or `@a.b()` (#30083) (Cameron)
+
+### ⚡ Performance
+
+- d498745 packages/codegen: Avoid a redundant `type` lookup in `endsWithAssertsReference` (#30104) (Cameron)
+- cc67720 packages/codegen: Reduce polymorphic `type` lookups in `forOfHeadNeedsWrapping` (#30096) (overlookmotel)
+- d18f52e packages/codegen: Reduce polymorphic `type` lookups in `decoratorNeedsWrap` (#30095) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 🐛 Bug Fixes

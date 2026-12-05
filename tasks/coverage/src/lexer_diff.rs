@@ -20,7 +20,7 @@ use oxc::{
     allocator::Allocator,
     ast::{Comment, CommentContent, CommentPosition},
     diagnostics::{LabeledSpan, OxcDiagnostic},
-    parser::{ParseOptions, Parser, Token, config::TokensParserConfig},
+    parser::{ParseOptions, Source, Token, config::TokensParserConfig},
     span::{SourceType, Span},
 };
 use oxc_lexer::{
@@ -63,10 +63,8 @@ pub fn run_lexer_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
         // and reports an escaped keyword. That's probably a parser bug, so don't try to match it.
         "slashBeforeVariableDeclaration1.ts",
         "parserSkippedTokens19.ts",
-        // Unclear whether `\u` escapes should be allowed in JSX identifiers.
-        // JSX spec seems to suggest yes, but Babel and TypeScript say no,
-        // and have tests specifically checking that it produces errors.
-        // `oxc_parser` has only partial support, and it looks accidental. In `oxc_parser`:
+        // `oxc_parser` rejects `\u` escapes in JSX identifiers, as Babel and TypeScript do,
+        // but its tokens for them are still odd:
         // * Any escape after a `-` ends the name.
         //   `<a data-\u0076ideo="x" />` is parsed as 2 attributes (`data-` and `\u0076ideo`).
         //   `<a-\u0063></a-\u0063>` is rejected.
@@ -89,9 +87,32 @@ pub fn run_lexer_typescript(files: &[TypeScriptFile]) -> Vec<CoverageResult> {
 }
 
 pub fn run_lexer_misc(files: &[MiscFile]) -> Vec<CoverageResult> {
-    // Both need unambiguous mode, which `oxc_lexer` doesn't support. The parser switches
-    // to module mode when it finds `export`, and that turns `await /x/` into a regex.
-    const SKIP: &[&str] = &["babel-16776-m.js", "unambiguous-await-regex.js"];
+    const SKIP: &[&str] = &[
+        // These need unambiguous mode, which `oxc_lexer` doesn't support. The parser switches
+        // to module mode when it finds module syntax, and that turns `await /x/` into a regex.
+        "babel-16776-m.js",
+        "oxc-26742-1.js",
+        "pass/unambiguous-await-fatal-await.js",
+        "pass/unambiguous-await-fatal-module.js",
+        "unambiguous-await-lexer-error-module.js",
+        "unambiguous-await-regex.js",
+        "unambiguous-await-reparse-ambient.d.ts",
+        "unambiguous-await-reparse-import-meta.js",
+        "unambiguous-await-reparse-irregular-whitespace.js",
+        "unambiguous-await-reparse-kept-errors.js",
+        "unambiguous-await-reparse-pure-kept.js",
+        "unambiguous-await-reparse-pure-shifted.js",
+        "unambiguous-await-reparse-pure-trivia.js",
+        "unambiguous-await-reparse-regex-comment.js",
+        "unambiguous-await-reparse-regex-export.js",
+        "unambiguous-await-reparse-regex-newline.js",
+        "unambiguous-await-reparse-regex-statements.js",
+        "unambiguous-await-reparse-regex-string.js",
+        "unambiguous-await-reparse-trailing-comma.js",
+        // `oxc_lexer` doesn't support escapes in JSX identifiers.
+        // See `unicodeEscapesInJsxtags.tsx` in `run_lexer_typescript`.
+        "jsx-escaped-identifier.jsx",
+    ];
 
     files
         .par_iter()
@@ -296,10 +317,11 @@ type ParserStream =
 /// Token stream is `None` if parser hit a fatal error.
 fn parser_stream(code: &str, source_type: SourceType) -> ParserStream {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, code, source_type)
-        .with_options(ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() })
-        .with_config(TokensParserConfig)
-        .parse();
+    let source = Source::from_str(code, source_type, &allocator);
+    let ret = source.parse_with_config(
+        ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() },
+        TokensParserConfig,
+    );
 
     let spans =
         if ret.fatal_error { None } else { Some(ret.tokens.iter().map(Token::span).collect()) };

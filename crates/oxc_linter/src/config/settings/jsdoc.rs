@@ -141,29 +141,14 @@ impl JSDocPluginSettings {
     }
 
     fn default_alias(&self, name: &str) -> Option<&'static str> {
-        Some(match name {
-            "virtual" => "abstract",
-            "extends" => "augments",
-            "constructor" => "class",
-            "const" => "constant",
-            "defaultvalue" => "default",
-            "desc" => "description",
-            "host" => "external",
-            "fileoverview" | "overview" => "file",
-            "emits" => "fires",
-            "func" | "method" => "function",
-            "var" => "member",
-            "arg" | "argument" => "param",
-            "prop" => "property",
-            "returns" if self.mode.uses_closure_tags() => "return",
-            "return" if !self.mode.uses_closure_tags() => "returns",
+        match name {
+            "returns" if self.mode.uses_closure_tags() => Some("return"),
+            "return" if self.mode.uses_closure_tags() => None,
             "typeParam" if !matches!(self.mode, JSDocMode::JSDoc | JSDocMode::Unrecognized(_)) => {
-                "template"
+                Some("template")
             }
-            "exception" => "throws",
-            "yield" => "yields",
-            _ => return None,
-        })
+            _ => default_tag_alias(name),
+        }
     }
 
     /// The diagnostic and optional replacement for a blocked or non-preferred tag.
@@ -206,6 +191,17 @@ impl JSDocPluginSettings {
         Some((message, Some(replacement)))
     }
 
+    /// Resolve a configured preference or a default JSDoc alias (e.g. `return` to `returns`).
+    pub fn preferred_tag_name<'s>(&'s self, name: &'s str) -> &'s str {
+        if self.is_replacement(name) {
+            return name;
+        }
+        self.tag_name_preference.get(name).map_or_else(
+            || default_tag_alias(name).unwrap_or(name),
+            |pref| pref.replacement().unwrap_or(name),
+        )
+    }
+
     /// Resolve original, known tag name to user preferred name.
     pub fn resolve_tag_name<'s>(&'s self, original_name: &'s str) -> &'s str {
         self.tag_name_preference
@@ -213,6 +209,29 @@ impl JSDocPluginSettings {
             .and_then(TagNamePreference::replacement)
             .unwrap_or(original_name)
     }
+}
+
+// https://github.com/gajus/eslint-plugin-jsdoc/blob/v50.5.0/docs/settings.md#default-preferred-aliases
+fn default_tag_alias(original_name: &str) -> Option<&'static str> {
+    Some(match original_name {
+        "virtual" => "abstract",
+        "extends" => "augments",
+        "constructor" => "class",
+        "const" => "constant",
+        "defaultvalue" => "default",
+        "desc" => "description",
+        "host" => "external",
+        "fileoverview" | "overview" => "file",
+        "emits" => "fires",
+        "func" | "method" => "function",
+        "var" => "member",
+        "arg" | "argument" => "param",
+        "prop" => "property",
+        "return" => "returns",
+        "exception" => "throws",
+        "yield" => "yields",
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
@@ -360,5 +379,25 @@ mod test {
                 Some("standard".into())
             ))
         );
+    }
+
+    #[test]
+    fn preferred_tag_name() {
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({})).unwrap();
+        assert_eq!(settings.preferred_tag_name("return"), "returns");
+        assert_eq!(settings.preferred_tag_name("returns"), "returns");
+        assert_eq!(settings.preferred_tag_name("prop"), "property");
+
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
+            "tagNamePreference": {
+                "property": "prop",
+                "returns": { "message": "use return", "replacement": "return" }
+            }
+        }))
+        .unwrap();
+        assert_eq!(settings.preferred_tag_name("property"), "prop");
+        assert_eq!(settings.preferred_tag_name("prop"), "prop");
+        assert_eq!(settings.preferred_tag_name("returns"), "return");
+        assert_eq!(settings.preferred_tag_name("return"), "return");
     }
 }

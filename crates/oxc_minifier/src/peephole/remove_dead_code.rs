@@ -577,7 +577,20 @@ impl<'a> PeepholeOptimizations {
             Statement::VariableDeclaration(decl) => {
                 for d in &decl.declarations {
                     if let BindingPattern::BindingIdentifier(id) = &d.id {
-                        match &d.init {
+                        let init = match &d.init {
+                            // The value of `(0, () => {})` is still the function. Other items
+                            // can call a `var` before it is assigned, or throw and leave it
+                            // `undefined`.
+                            Some(Expression::SequenceExpression(e))
+                                if decl.kind.is_lexical()
+                                    || e.expressions.len() == 2
+                                        && e.expressions[0].is_number_0() =>
+                            {
+                                e.expressions.last()
+                            }
+                            init => init.as_ref(),
+                        };
+                        match init {
                             Some(Expression::ArrowFunctionExpression(a)) => {
                                 Self::try_save_pure_function(
                                     Some(id),
