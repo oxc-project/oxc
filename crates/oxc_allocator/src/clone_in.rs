@@ -62,9 +62,10 @@ impl<'a> CloneInOptions<'a> {
     /// Clone every string which lies inside `from` as the slice of `to` at the same offset,
     /// instead of copying it. Strings which don't lie inside `from` are still copied.
     ///
-    /// `to` has the same contents as `from`, and the clone borrows it. For an AST, `from` is
-    /// `Program::source_text`: the parser copies the source text into its arena, and keeps most
-    /// strings as slices of that copy. `to` can be:
+    /// `to` normally has the same contents as `from`, and the clone borrows it. For an AST,
+    /// `from` is `Program::source_text`, and the parser keeps most strings as slices of it (with
+    /// `Parser::new` it is the text the caller passed in; `Source` copies the text into the
+    /// arena first). `to` can be:
     ///
     /// * `from` itself, for a clone in the arena `from` is in.
     /// * Text the caller keeps for as long as the clone, e.g. the text the source was parsed from.
@@ -93,37 +94,46 @@ impl<'a> CloneInOptions<'a> {
     /// assert!(new_allocator.used_bytes() <= size);
     /// ```
     ///
-    /// # Panics
-    ///
-    /// Panics if `to` doesn't have the same contents as `from`.
+    /// Each string is shared only if the slice of `to` has the same bytes as the string, so a
+    /// clone always has the contents of the original, even if `to` differs from `from` or `from`
+    /// changed after this call. When `to` is the same text as `from`, the slice is the string
+    /// itself and nothing is compared; otherwise each shared string is compared once.
     #[inline]
     #[must_use]
     pub fn share_source(self, from: &str, to: &'a str) -> Self {
-        // A clone of a string must have the same contents. `Ident` relies on it for its hash.
-        assert!(from == to, "`to` must have the same contents as `from`");
         let source = CloneInSource { from_addr: from.as_ptr().addr(), to };
         Self { semantic_ids: self.semantic_ids, source: Some(source) }
     }
 
     /// The clone of `s`, as a slice of the text `share_source` was given as `to`, if `s` lies
-    /// inside the source text.
+    /// inside the source text and that slice has the same contents.
     #[inline]
     pub fn shared_str(&self, s: &str) -> Option<&'a str> {
         let source = self.source?;
         let offset = s.as_ptr().addr().checked_sub(source.from_addr)?;
-        // `to` has the same contents as the source text, so this checks `s` lies inside it,
-        // and the slice at the same offset is on the same `char` boundaries
-        source.to.get(offset..offset.checked_add(s.len())?)
+        let shared = source.to.get(offset..offset.checked_add(s.len())?)?;
+        same_bytes(shared.as_bytes(), s.as_bytes()).then_some(shared)
     }
 
     /// The clone of `bytes`, as a slice of the text `share_source` was given as `to`, if `bytes`
-    /// lies inside the source text.
+    /// lies inside the source text and that slice has the same contents.
     #[inline]
     pub fn shared_bytes(&self, bytes: &[u8]) -> Option<&'a [u8]> {
         let source = self.source?;
         let offset = bytes.as_ptr().addr().checked_sub(source.from_addr)?;
-        source.to.as_bytes().get(offset..offset.checked_add(bytes.len())?)
+        let shared = source.to.as_bytes().get(offset..offset.checked_add(bytes.len())?)?;
+        same_bytes(shared, bytes).then_some(shared)
     }
+}
+
+/// `shared` has the same bytes as `original`. A clone of a string must have the same contents:
+/// `Ident` relies on it for its hash, and `JSStr` for its encoding. `CloneInOptions` keeps only
+/// the address of the source text, so the slice at the same offset is checked, not assumed.
+/// Two slices with the same address and length are the same memory, so a string shared with
+/// itself needs no compare.
+#[inline]
+fn same_bytes(shared: &[u8], original: &[u8]) -> bool {
+    std::ptr::eq(shared, original) || shared == original
 }
 
 /// A trait to explicitly clone an object into an arena allocator.
@@ -772,8 +782,38 @@ mod test {
     }
 
     #[test]
-    #[should_panic(expected = "`to` must have the same contents as `from`")]
-    fn share_source_requires_same_contents() {
-        let _ = CloneInOptions::new(CloneInSemanticIds::Without).share_source("foo", "bar");
+    fn clone_in_share_source_copies_strings_whose_slice_differs() {
+        let text = String::from("let foo = bar;");
+        let allocator = Allocator::default();
+        let original = Vec::from_iter_in([&text[4..7], &text[10..]], &&allocator);
+
+        // `to` differs from `from` at `foo` only
+        let to = String::from("let FOO = bar;");
+        let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(&text, &to);
+        let size = original.clone_in_size(&options);
+        assert_eq!(size, vec_of_strs_size(2, &["foo"]));
+
+        let new_allocator = Allocator::with_exact_capacity(size);
+        let cloned = original.clone_in_with_options(&options, &new_allocator);
+        assert_eq!(cloned.as_slice(), &["foo", "bar;"]);
+        assert!(!to.as_bytes().as_ptr_range().contains(&cloned[0].as_ptr()));
+        assert_eq!(cloned[1].as_ptr(), to[10..].as_ptr());
+    }
+
+    #[test]
+    fn clone_in_share_source_after_from_changed() {
+        // The options keep only the address of `from`. A string which lies there after `from`
+        // changed must be cloned with its own contents, not those of `to`.
+        let mut from = String::from("ab\u{e9}");
+        let to = from.clone();
+        let options = CloneInOptions::new(CloneInSemanticIds::Without).share_source(&from, &to);
+        from.replace_range(.., "xy\u{e9}");
+
+        let allocator = Allocator::default();
+        let cloned = (&from[..1]).clone_in_with_options(&options, &allocator);
+        assert_eq!(cloned, "x");
+        // Same bytes as `to` at the same offset, so this one is shared
+        let cloned = (&from[2..]).clone_in_with_options(&options, &allocator);
+        assert_eq!(cloned.as_ptr(), to[2..].as_ptr());
     }
 }

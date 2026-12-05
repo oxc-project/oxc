@@ -619,7 +619,7 @@ impl Allocator {
     /// over-estimate vs the amount of "live" data in the arena.
     ///
     /// It is not the capacity a clone of an AST needs. The parser keeps most strings as slices of
-    /// one copy of the source text in the arena, but a clone copies each of them separately, unless
+    /// the source text, but a clone copies each of them separately, unless
     /// [`CloneInOptions::share_source`] is used. Use [`CloneInSize`] for that capacity,
     /// and [`with_exact_capacity`] to create the allocator.
     ///
