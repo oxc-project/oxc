@@ -388,6 +388,23 @@ impl Gen for ForInStatement<'_> {
     }
 }
 
+/// The declaration and binding of a `for...of` head `using of`, which must be printed escaped.
+fn for_of_using_of_binding<'b, 'a>(
+    left: &'b ForStatementLeft<'a>,
+    p: &Codegen,
+) -> Option<(&'b VariableDeclaration<'a>, &'b BindingIdentifier<'a>)> {
+    let ForStatementLeft::VariableDeclaration(decl) = left else { return None };
+    if decl.kind != VariableDeclarationKind::Using {
+        return None;
+    }
+    let [declarator] = &decl.declarations[..] else { return None };
+    if declarator.definite || declarator.type_annotation.is_some() {
+        return None;
+    }
+    let BindingPattern::BindingIdentifier(id) = &declarator.id else { return None };
+    (p.get_binding_identifier_name(id) == "of").then_some((&**decl, &**id))
+}
+
 /// Whether the leading token a `for...of` head would emit is `let`, which is
 /// forbidden unparenthesized (`for ((let.x) of y)`).
 fn for_of_head_starts_with_let(left: &ForStatementLeft, p: &Codegen) -> bool {
@@ -442,7 +459,17 @@ impl Gen for ForOfStatement<'_> {
         let wrap = for_of_head_starts_with_let(&self.left, p)
             || (!self.r#await
                 && matches!(&self.left, ForStatementLeft::AssignmentTargetIdentifier(id) if p.get_identifier_reference_name(id) == "async"));
-        p.wrap(wrap, |p| self.left.print(p, ctx));
+        if let Some((decl, id)) = for_of_using_of_binding(&self.left, p) {
+            // `for (using of ...` starts a loop over the identifier `using`,
+            // so a `using` binding named `of` keeps an escape (`for (using o\u{66} of x)`).
+            p.add_source_mapping(decl.span);
+            p.print_str("using ");
+            p.add_source_mapping_for_name(id.span, "of");
+            p.print_str("o\\u{66}");
+            p.need_space_before_identifier = p.code_len();
+        } else {
+            p.wrap(wrap, |p| self.left.print(p, ctx));
+        }
         p.print_soft_space();
         p.print_space_before_identifier();
         p.print_str("of");

@@ -350,6 +350,19 @@ fn for_stmt() {
     test("for ((async) of x);", "for ((async) of x);\n");
     test("for (let in x);", "for (let in x);\n");
     test("for (async in x);", "for (async in x);\n");
+    // `for (using of ...` starts a loop over the identifier `using`,
+    // so a `using` declaration that binds `of` must keep the name escaped.
+    test("for (using o\\u0066 of x);", "for (using o\\u{66} of x);\n");
+    test("for (using \\u{6f}f of x) {}", "for (using o\\u{66} of x) {}\n");
+    test(
+        "async function f() { for await (using o\\u0066 of x); }",
+        "async function f() {\n\tfor await (using o\\u{66} of x);\n}\n",
+    );
+    test_minify("for (using o\\u0066 of x);", "for(using o\\u{66} of x);");
+    test("for (await using o\\u0066 of x);", "for (await using of of x);\n");
+    test("for (using of x);", "for (using of x);\n");
+    test("for (const o\\u0066 of x);", "for (const of of x);\n");
+    test("for (using x of o\\u0066);", "for (using x of of);\n");
     // A for-of head whose leading token is `let` is wrapped wherever it appears,
     // not only as a bare identifier; a bare `async` is wrapped but `async.x` is fine.
     test("for ((let.x) of x);", "for ((let.x) of x);\n");
