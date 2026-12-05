@@ -156,7 +156,8 @@ impl<'a> FormatSession<'a> {
     /// Formats one embedded-language request on a child session derived from this one.
     ///
     /// See [`DispatchResponse`] for the `PreserveOriginal`-vs-`Err` contract; this method adds three rules:
-    /// - no dispatcher installed (plain standalone run) and `embeddedLanguageFormatting: off` are the deliberate `Ok(DispatchResponse::PreserveOriginal)`
+    /// - no dispatcher installed (plain standalone run) and `embeddedLanguageFormatting: off` are the deliberate `Ok(DispatchResponse::PreserveOriginal)`,
+    ///   `off` but for a part in the host's own language ([`DispatchRequest::host_language`])
     /// - a request text starting with U+FEFF is deliberately preserved:
     ///   in an embedded position it is content, not a BOM (formatting must not swallow it), and no child entry handles it
     /// - reaching `MAX_DISPATCH_DEPTH` is an `Err`
@@ -169,8 +170,11 @@ impl<'a> FormatSession<'a> {
         &self,
         request: DispatchRequest<'a, '_>,
     ) -> Result<DispatchResponse<'a>, String> {
-        let Some(dispatcher) =
-            self.services.dispatcher.as_ref().filter(|_| self.formats_embedded_languages())
+        let Some(dispatcher) = self
+            .services
+            .dispatcher
+            .as_ref()
+            .filter(|_| request.host_language || !self.services.embedded_languages_off)
         else {
             return Ok(DispatchResponse::PreserveOriginal);
         };
@@ -307,6 +311,7 @@ mod tests {
             text: "",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            host_language: false,
         }
     }
 
@@ -336,6 +341,9 @@ mod tests {
 
         assert!(!session.formats_embedded_languages());
         assert!(matches!(session.dispatch(request()), Ok(DispatchResponse::PreserveOriginal)));
+        // But a part in the host's own language
+        let host_language = DispatchRequest { host_language: true, ..request() };
+        assert!(matches!(session.dispatch(host_language), Ok(DispatchResponse::Formatted(_))));
     }
 
     #[test]

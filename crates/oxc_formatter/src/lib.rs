@@ -141,7 +141,14 @@ pub fn format_to_ir<'a>(
 
     let (prefix, suffix) = print::root_wrapper(root);
     let wrapped = Source::from_strs([prefix, source_text, suffix], source_type, allocator);
-    let (program, _) = parse(wrapped).map_err(|(err, _)| err)?;
+    // Its labels point into `source_text`, not the wrapper
+    let (program, _) = parse(wrapped).map_err(|(mut err, _)| {
+        let prefix_len = u32::try_from(prefix.len()).unwrap_or(0);
+        for label in &mut err.labels {
+            label.set_span_offset(label.offset().saturating_sub(prefix_len));
+        }
+        err
+    })?;
     let ends_in_line_comment = print::check_root(
         program,
         prefix.len()..prefix.len() + source_text.len(),
