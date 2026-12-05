@@ -360,7 +360,7 @@ impl SarifBuilder {
                 artifacts: self.artifacts.artifacts,
                 results: self.results,
                 invocations,
-                column_kind: self.has_text_result_location.then_some("unicodeCodePoints"),
+                column_kind: self.has_text_result_location.then_some("utf16CodeUnits"),
             }],
         }
     }
@@ -526,7 +526,7 @@ mod test {
         assert_eq!(region["startColumn"], 1);
         assert_eq!(region["endLine"], 1);
         assert_eq!(region["endColumn"], 9);
-        assert_eq!(run["columnKind"], "unicodeCodePoints");
+        assert_eq!(run["columnKind"], "utf16CodeUnits");
     }
 
     #[test]

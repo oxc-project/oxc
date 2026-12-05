@@ -4,7 +4,7 @@
 # stdout
 ```
   x bom-plugin(bom): Debugger statement at 0-9
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ﻿debugger;
    : ^^^^^^^^^
  2 | debugger;
@@ -14,7 +14,7 @@
   | hasBOM: true
   | sourceText: "debugger;\ndebugger;\ndebugger;"
   | Program span: 0-29
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ,-> ﻿debugger;
  2 | |   debugger;
  3 | `-> debugger;
@@ -39,13 +39,13 @@
   | hasBOM: true
   | sourceText: "é=1;debugger;"
   | Program span: 0-13
-   ,-[files/bom_leading_unicode.js:1:4]
+   ,-[files/bom_leading_unicode.js:1:1]
  1 | ﻿é=1;debugger;
    : ^^^^^^^^^^^^^
    `----
 
   x bom-plugin(bom): Debugger statement at 4-13
-   ,-[files/bom_leading_unicode.js:1:9]
+   ,-[files/bom_leading_unicode.js:1:5]
  1 | ﻿é=1;debugger;
    :     ^^^^^^^^^
    `----
@@ -55,7 +55,7 @@
   | sourceText: "/*x*/'é';/*y*/ऊ=1;debugger;\n// 😀🤪😆😎🤮\ndebugger;\ndebugger;"
   | Program span: 0-61
   | comments: [{"start":0,"end":5,"text":"/*x*/"},{"start":9,"end":14,"text":"/*y*/"},{"start":28,"end":41,"text":"// 😀🤪😆😎🤮"}]
-   ,-[files/bom_unicode.js:1:4]
+   ,-[files/bom_unicode.js:1:1]
  1 | ,-> ﻿/*x*/'é';/*y*/ऊ=1;debugger;
  2 | |   // 😀🤪😆😎🤮
  3 | |   debugger;
@@ -63,7 +63,7 @@
    `----
 
   x bom-plugin(bom): Debugger statement at 18-27
-   ,-[files/bom_unicode.js:1:25]
+   ,-[files/bom_unicode.js:1:19]
  1 | ﻿/*x*/'é';/*y*/ऊ=1;debugger;
    :                   ^^^^^^^^^
  2 | // 😀🤪😆😎🤮
@@ -126,7 +126,7 @@
    `----
 
   x bom-plugin(bom): Debugger statement at 4-13
-   ,-[files/no_bom_leading_unicode.js:1:6]
+   ,-[files/no_bom_leading_unicode.js:1:5]
  1 | é=1;debugger;
    :     ^^^^^^^^^
    `----
@@ -144,7 +144,7 @@
    `----
 
   x bom-plugin(bom): Debugger statement at 18-27
-   ,-[files/no_bom_unicode.js:1:22]
+   ,-[files/no_bom_unicode.js:1:19]
  1 | /*x*/'é';/*y*/ऊ=1;debugger;
    :                   ^^^^^^^^^
  2 | // 😀🤪😆😎🤮

@@ -352,22 +352,25 @@ fn strict_canonicalize<P: AsRef<Path>>(path: P) -> std::io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        path::PathBuf,
-        sync::{
-            Arc, Mutex,
-            atomic::{AtomicUsize, Ordering},
-        },
+    // The tests of `from_file_path` run only on Unix and Windows. Without the `cfg`, a build for
+    // other targets (for example, `wasm32-wasip1`) warns about the items that only they use.
+    #[cfg(any(unix, windows))]
+    use std::path::PathBuf;
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
     };
 
+    #[cfg(any(unix, windows))]
+    use crate::service::from_file_path;
     use crate::{
         Error, NamedSource, OxcDiagnostic,
         reporter::{DiagnosticReporter, DiagnosticResult},
-        service::from_file_path,
     };
 
     use super::DiagnosticService;
 
+    #[cfg(any(unix, windows))]
     fn with_schema(path: &str) -> String {
         const EXPECTED_SCHEMA: &str = if cfg!(windows) { "file:///" } else { "file://" };
         format!("{EXPECTED_SCHEMA}{path}")

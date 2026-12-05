@@ -233,7 +233,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `({})[`hasOwnProperty`][`call`]` with `Object.hasOwn`.
 
   ⚠ eslint(prefer-object-has-own): Disallow use of `Object.prototype.hasOwnProperty.call()` and prefer use of `Object.hasOwn()`.
-   ╭─[prefer_object_has_own.tsx:1:3]
+   ╭─[prefer_object_has_own.tsx:1:2]
  1 │ Object.prototype.hasOwnProperty.call(C,x);
    ·  ─────────────────────────────────────────
    ╰────

@@ -1,6 +1,10 @@
 use std::fmt::{self, Write};
 
-use crate::{Severity, protocol::Diagnostic, source_impls::SpanScanner};
+use crate::{
+    Severity,
+    protocol::Diagnostic,
+    source_impls::{SpanScanner, utf16_column},
+};
 
 /// Renders diagnostics as machine-readable JSON.
 #[derive(Debug, Clone, Default)]
@@ -89,11 +93,13 @@ impl JSONReportHandler {
             write!(f, r#""offset": {},"#, label.offset())?;
             write!(f, r#""length": {},"#, label.len())?;
 
-            if let Some(location) =
-                scanner.as_mut().and_then(|scanner| scanner.read_span(label.span()))
+            if let Some(scanner) = scanner.as_mut()
+                && let Some(location) = scanner.read_span(label.span())
             {
+                let column =
+                    utf16_column(scanner.input(), label.offset() as usize, location.column());
                 write!(f, r#""line": {},"#, location.line() + 1)?;
-                write!(f, r#""column": {}"#, location.column() + 1)?;
+                write!(f, r#""column": {}"#, column + 1)?;
             } else {
                 f.write_str(r#""line": null,"column": null"#)?;
             }
@@ -108,4 +114,31 @@ impl JSONReportHandler {
 fn test_escape() {
     assert_eq!(escape("a\nb").to_string(), r"a\nb");
     assert_eq!(escape("C:\\Oxc").to_string(), r"C:\\Oxc");
+}
+
+#[test]
+fn columns_count_utf16_code_units() {
+    use oxc_span::Span;
+
+    use crate::{NamedSource, OxcDiagnostic};
+
+    fn render(source: &str, span: Span) -> String {
+        let diagnostic = OxcDiagnostic::error("Something went wrong")
+            .with_label(span)
+            .with_source_code(NamedSource::new("file.js", source.to_string()));
+        let mut output = String::new();
+        JSONReportHandler::new().render_report(&mut output, diagnostic.as_ref()).unwrap();
+        output
+    }
+
+    // The offset stays in UTF-8 bytes.
+    let output = render("const s = \"ねこ\"; debugger;", Span::sized(20, 8));
+    assert!(output.contains(r#""offset": 20,"length": 8,"line": 1,"column": 17"#), "{output}");
+    let output = render("const s = \"😀\"; debugger;", Span::sized(18, 8));
+    assert!(output.contains(r#""offset": 18,"length": 8,"line": 1,"column": 17"#), "{output}");
+    let output = render("\u{feff}debugger;", Span::sized(3, 8));
+    assert!(output.contains(r#""offset": 3,"length": 8,"line": 1,"column": 1"#), "{output}");
+    // An offset between a CR and an LF has the column of the CR.
+    let output = render("ねこ\r\ndebugger;", Span::sized(7, 1));
+    assert!(output.contains(r#""offset": 7,"length": 1,"line": 1,"column": 3"#), "{output}");
 }

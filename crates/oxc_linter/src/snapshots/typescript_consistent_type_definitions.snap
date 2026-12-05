@@ -191,28 +191,28 @@ source: crates/oxc_linter/src/tester.rs
                     }`.
 
   ⚠ typescript(consistent-type-definitions): Use `interface` instead of `type`.
-   ╭─[consistent_type_definitions.tsx:1:10]
+   ╭─[consistent_type_definitions.tsx:1:9]
  1 │ declaretype S={}
    ·         ────
    ╰────
   help: Convert this type alias to an interface.
 
   ⚠ typescript(consistent-type-definitions): Use `type` instead of `interface`.
-   ╭─[consistent_type_definitions.tsx:1:10]
+   ╭─[consistent_type_definitions.tsx:1:9]
  1 │ declareinterface S {}
    ·         ─────────
    ╰────
   help: Replace `interface S {}` with `type S = {}`.
 
   ⚠ typescript(consistent-type-definitions): Use `interface` instead of `type`.
-   ╭─[consistent_type_definitions.tsx:1:17]
+   ╭─[consistent_type_definitions.tsx:1:16]
  1 │ export declaretype S={}
    ·                ────
    ╰────
   help: Convert this type alias to an interface.
 
   ⚠ typescript(consistent-type-definitions): Use `type` instead of `interface`.
-   ╭─[consistent_type_definitions.tsx:1:17]
+   ╭─[consistent_type_definitions.tsx:1:16]
  1 │ export declareinterface S {}
    ·                ─────────
    ╰────

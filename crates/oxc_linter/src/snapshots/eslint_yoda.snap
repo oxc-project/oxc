@@ -605,7 +605,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Expected literal to be on the right side of <.
 
   ⚠ eslint(yoda): Require or disallow "Yoda" conditions
-   ╭─[yoda.tsx:1:5]
+   ╭─[yoda.tsx:1:4]
  1 │ {( t=='' )}
    ·    ─────
    ╰────
