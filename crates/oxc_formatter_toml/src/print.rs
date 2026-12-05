@@ -1,7 +1,7 @@
 //! Builds the IR from `oxc-toml`'s CST, see AGENTS.md "Layout".
 
 use oxc_formatter_core::{
-    Formatter, SourceText,
+    CarriageReturn, Formatter, SourceText,
     builders::{
         FormatWith, empty_line, group, hard_line_break, if_group_breaks, indent, soft_line_break,
         soft_line_break_or_space, space, text, token,
@@ -118,7 +118,7 @@ fn write_verbatim(node: &SyntaxNode, f: &mut TomlFormatter<'_, '_>) {
 
 /// Source text prints as written, but its line breaks follow `endOfLine`.
 fn write_source_text<'a>(source_text: &'a str, f: &mut TomlFormatter<'_, 'a>) {
-    let normalized = normalize_newlines_in(source_text, ['\r'], f.allocator());
+    let normalized = normalize_newlines_in(source_text, CarriageReturn, f.allocator());
     write!(f, text(normalized));
 }
 
