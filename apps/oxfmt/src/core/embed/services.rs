@@ -17,7 +17,7 @@ use tracing::debug_span;
 #[cfg(feature = "napi")]
 use crate::core::ExternalServices;
 
-use super::dispatcher::ResolvedDispatchConfig;
+use super::dispatcher::{ResolvedDispatchConfig, build_dispatcher};
 
 /// The pure build's default `SessionServices` for a root formatter run:
 /// the fallback-less registry dispatcher plus the native-fence string embedder.
@@ -28,15 +28,21 @@ use super::dispatcher::ResolvedDispatchConfig;
 pub fn for_root(dispatch_config: &Arc<ResolvedDispatchConfig>) -> SessionServices {
     // A fence dispatcher and this root's dispatcher are the same fallback-less registry,
     // so the root's doubles as the fence adapter's.
-    let dispatcher = dispatch_config.root_dispatcher(None);
-    let string_embedder = dispatcher.as_ref().map(|dispatcher| {
+    let dispatcher = build_dispatcher(Arc::clone(dispatch_config), None);
+    let embedded = dispatch_config.is_embedded_formatting_enabled();
+    let string_embedder = embedded.then(|| {
         super::jsdoc_fence::build_string_embedder(
-            Arc::clone(dispatcher),
+            Arc::clone(&dispatcher),
             Arc::clone(dispatch_config),
             None,
         )
     });
-    SessionServices { dispatcher, string_embedder, tailwind_sorter: None }
+    SessionServices {
+        dispatcher: Some(dispatcher),
+        string_embedder,
+        tailwind_sorter: None,
+        embedded_languages_off: !embedded,
+    }
 }
 
 /// The napi build's default `SessionServices` for a root formatter run:
@@ -77,8 +83,7 @@ pub fn for_root(
     dispatch_config: &Arc<ResolvedDispatchConfig>,
 ) -> SessionServices {
     let needs_embedded = dispatch_config.is_embedded_formatting_enabled();
-    // Built only when the off-gate passes;
-    // `root_dispatcher` re-checks the same predicate, so an off run allocates neither fallback nor dispatcher.
+    // Built only when the off-gate passes: an off run's dispatcher, which formats no embedded part, takes no fallback.
     let fallback = needs_embedded.then(|| {
         super::prettier_doc::build_prettier_fallback(
             Arc::clone(dispatch_config),
@@ -98,17 +103,18 @@ pub fn for_root(
     });
 
     // Fences never take the Prettier fallback (a native fence never falls back)
-    let string_embedder = dispatch_config.root_dispatcher(None).map(|fence_dispatcher| {
+    let string_embedder = needs_embedded.then(|| {
         super::jsdoc_fence::build_string_embedder(
-            fence_dispatcher,
+            build_dispatcher(Arc::clone(dispatch_config), None),
             Arc::clone(dispatch_config),
             sorter.clone(),
         )
     });
 
     SessionServices {
-        dispatcher: dispatch_config.root_dispatcher(fallback),
+        dispatcher: Some(build_dispatcher(Arc::clone(dispatch_config), fallback)),
         string_embedder,
         tailwind_sorter: sorter,
+        embedded_languages_off: !needs_embedded,
     }
 }

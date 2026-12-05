@@ -115,7 +115,7 @@ The roots install `SessionServices`, all via `embed/services.rs::for_root` (one 
 
 Which languages may dispatch AT ALL from a given host is the host crate's own gate (e.g. `oxc_formatter_css` dispatches only `yaml`/`toml` front matter, `oxc_formatter_markdown` every fenced code block's language); the shared `route_embedded()` table then decides who serves the language.
 Adding a dispatch call to a host crate is therefore a routing decision (check `route_embedded()` and the xxx-in-yyy fixtures of `conformance/fixtures/` when doing so. A root needing a bespoke service set would assemble the `SessionServices` struct literally), none does today.
-`embeddedLanguageFormatting: off` installs no dispatcher, every builder consults the same off-gate, `ResolvedDispatchConfig::is_embedded_formatting_enabled`.
+`embeddedLanguageFormatting: off` installs the dispatcher with `SessionServices::embedded_languages_off` (see `FormatSession::formats_embedded_languages`), and no Prettier fallback or string embedder; every builder consults the same off-gate, `ResolvedDispatchConfig::is_embedded_formatting_enabled`.
 Tracing span namespaces: `oxfmt::embed::` = pure Rust work, `oxfmt::external::` = napi-crossing calls.
 
 Per-language options are NOT built up front: `ResolvedDispatchConfig` maps them lazily at dispatch time (`OnceLock`-memoized) from the host file's resolved config, including the Prettier options JSON for the JS-side consumers. `src/core/external_services.rs` bridges the napi callbacks into these factories.
