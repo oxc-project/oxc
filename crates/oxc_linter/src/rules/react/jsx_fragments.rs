@@ -2,7 +2,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use oxc_ast::AstKind;
+use oxc_ast::{
+    AstKind,
+    ast::{JSXElementName, JSXMemberExpressionObject, JSXOpeningElement},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -119,7 +122,7 @@ impl Rule for JsxFragments {
                 let Some(closing_element) = &jsx_elem.closing_element else {
                     return;
                 };
-                if !is_jsx_fragment(&jsx_elem.opening_element)
+                if !is_react_fragment(&jsx_elem.opening_element, ctx)
                     || !jsx_elem.opening_element.attributes.is_empty()
                 {
                     return;
@@ -184,6 +187,27 @@ impl Rule for JsxFragments {
     }
 }
 
+/// `<Fragment>` / `<React.Fragment>`, unless the root identifier is bound to something
+/// other than an import (e.g. a local component named `Fragment`).
+fn is_react_fragment(elem: &JSXOpeningElement, ctx: &LintContext) -> bool {
+    if !is_jsx_fragment(elem) {
+        return false;
+    }
+    let reference_id = match &elem.name {
+        JSXElementName::IdentifierReference(ident) => ident.reference_id(),
+        JSXElementName::MemberExpression(member) => match &member.object {
+            JSXMemberExpressionObject::IdentifierReference(ident) => ident.reference_id(),
+            _ => return false,
+        },
+        _ => return false,
+    };
+    // Unresolved (global/implicit) bindings are still treated as React's fragment.
+    ctx.scoping()
+        .get_reference(reference_id)
+        .symbol_id()
+        .is_none_or(|symbol_id| ctx.scoping().symbol_flags(symbol_id).is_import())
+}
+
 #[test]
 fn test() {
     use serde_json::json;
@@ -196,6 +220,10 @@ fn test() {
         (r#"<React.Fragment key="key"><Foo /></React.Fragment>"#, None),
         ("<Fragment />", None),
         ("<React.Fragment />", None),
+        // A local component that happens to be named `Fragment` is not a React fragment.
+        ("const Fragment = ({ children }) => children; <Fragment><Foo /></Fragment>", None),
+        ("function Fragment() {} <Fragment><Foo /></Fragment>", None),
+        ("const React = {}; <React.Fragment><Foo /></React.Fragment>", None),
         // Configuration can be done via a string directly, or an object with the `mode` field.
         ("<><Foo /></>", Some(json!(["syntax"]))),
         ("<><Foo /></>", Some(json!([{"mode": "syntax"}]))),
@@ -213,6 +241,11 @@ fn test() {
     let fix = vec![
         ("<Fragment><Foo /></Fragment>", "<><Foo /></>", None),
         ("<React.Fragment><Foo /></React.Fragment>", "<><Foo /></>", None),
+        (
+            "import { Fragment } from 'react'; <Fragment><Foo /></Fragment>",
+            "import { Fragment } from 'react'; <><Foo /></>",
+            None,
+        ),
         ("<><Foo /></>", "<React.Fragment><Foo /></React.Fragment>", Some(json!(["element"]))),
         (
             "<><Foo /></>",
