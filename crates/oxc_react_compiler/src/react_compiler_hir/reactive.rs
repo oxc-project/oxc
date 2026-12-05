@@ -20,7 +20,7 @@ use oxc_str::Ident;
 use crate::react_compiler_hir::{
     BlockId, EvaluationOrder, FunctionDirective, InstructionValue, ParamPattern, Place, ScopeId,
 };
-use oxc_allocator::{Allocator, Box as ArenaBox, CloneIn, CloneInSemanticIds, Vec as ArenaVec};
+use oxc_allocator::{Allocator, Box as ArenaBox, CloneIn, CloneInOptions, Vec as ArenaVec};
 use oxc_ast::ast::LogicalOperator;
 use oxc_span::Span;
 
@@ -262,7 +262,7 @@ pub struct PrunedReactiveScopeBlock<'a> {
 
 fn clone_reactive_block_in<'a>(
     block: &[ReactiveStatement<'a>],
-    sem: CloneInSemanticIds,
+    sem: &CloneInOptions<'a>,
     alloc: &'a Allocator,
 ) -> ArenaVec<'a, ReactiveStatement<'a>> {
     ArenaVec::from_iter_in(block.iter().map(|stmt| stmt.clone_in_impl(sem, alloc)), &alloc)
@@ -270,7 +270,7 @@ fn clone_reactive_block_in<'a>(
 
 fn clone_reactive_instructions_in<'a>(
     instructions: &[ReactiveInstruction<'a>],
-    sem: CloneInSemanticIds,
+    sem: &CloneInOptions<'a>,
     alloc: &'a Allocator,
 ) -> ArenaVec<'a, ReactiveInstruction<'a>> {
     ArenaVec::from_iter_in(instructions.iter().map(|instr| instr.clone_in_impl(sem, alloc)), &alloc)
@@ -278,7 +278,7 @@ fn clone_reactive_instructions_in<'a>(
 
 impl<'a> CloneIn<'a> for ReactiveFunction<'a> {
     type Cloned = ReactiveFunction<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ReactiveFunction {
             span: self.span,
             body_span: self.body_span,
@@ -297,7 +297,7 @@ impl<'a> CloneIn<'a> for ReactiveFunction<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveStatement<'a> {
     type Cloned = ReactiveStatement<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             ReactiveStatement::Instruction(instr) => {
                 ReactiveStatement::Instruction(instr.clone_in_impl(sem, alloc))
@@ -318,7 +318,7 @@ impl<'a> CloneIn<'a> for ReactiveStatement<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveInstruction<'a> {
     type Cloned = ReactiveInstruction<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ReactiveInstruction {
             id: self.id,
             lvalue: self.lvalue,
@@ -330,7 +330,7 @@ impl<'a> CloneIn<'a> for ReactiveInstruction<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveValue<'a> {
     type Cloned = ReactiveValue<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             ReactiveValue::Instruction(value) => {
                 ReactiveValue::Instruction(value.clone_in_impl(sem, alloc))
@@ -374,7 +374,7 @@ impl<'a> CloneIn<'a> for ReactiveValue<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveTerminalStatement<'a> {
     type Cloned = ReactiveTerminalStatement<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ReactiveTerminalStatement {
             terminal: self.terminal.clone_in_impl(sem, alloc),
             label: self.label.clone(),
@@ -385,7 +385,7 @@ impl<'a> CloneIn<'a> for ReactiveTerminalStatement<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveTerminal<'a> {
     type Cloned = ReactiveTerminal<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         match self {
             ReactiveTerminal::Break { target, id, target_kind } => ReactiveTerminal::Break {
                 target: *target,
@@ -507,7 +507,7 @@ impl<'a> CloneIn<'a> for ReactiveTerminal<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveSwitchCase<'a> {
     type Cloned = ReactiveSwitchCase<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ReactiveSwitchCase {
             test: self.test,
             block: self.block.as_ref().map(|block| clone_reactive_block_in(block, sem, alloc)),
@@ -518,7 +518,7 @@ impl<'a> CloneIn<'a> for ReactiveSwitchCase<'a> {
 
 impl<'a> CloneIn<'a> for ReactiveScopeBlock<'a> {
     type Cloned = ReactiveScopeBlock<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         ReactiveScopeBlock {
             scope: self.scope,
             instructions: clone_reactive_block_in(&self.instructions, sem, alloc),
@@ -528,7 +528,7 @@ impl<'a> CloneIn<'a> for ReactiveScopeBlock<'a> {
 
 impl<'a> CloneIn<'a> for PrunedReactiveScopeBlock<'a> {
     type Cloned = PrunedReactiveScopeBlock<'a>;
-    fn clone_in_impl(&self, sem: CloneInSemanticIds, alloc: &'a Allocator) -> Self {
+    fn clone_in_impl(&self, sem: &CloneInOptions<'a>, alloc: &'a Allocator) -> Self {
         PrunedReactiveScopeBlock {
             scope: self.scope,
             instructions: clone_reactive_block_in(&self.instructions, sem, alloc),

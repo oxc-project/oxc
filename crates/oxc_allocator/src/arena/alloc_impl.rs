@@ -403,7 +403,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             // SAFETY: `current_footer_ptr` points to a valid `ChunkFooter` for a chunk in this `Arena`, or it's `None`.
             // `self.parent` is this `Arena`'s parent allocator.
             let new_chunk =
-                unsafe { Self::new_chunk(size, layout, current_footer_ptr, self.parent) };
+                unsafe { Self::new_chunk(size, layout, true, current_footer_ptr, self.parent) };
             if let Some(new_chunk) = new_chunk {
                 break new_chunk;
             }

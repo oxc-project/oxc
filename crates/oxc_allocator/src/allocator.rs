@@ -259,6 +259,26 @@ impl Allocator {
         Self { arena: Arena::with_capacity(capacity) }
     }
 
+    /// Create a new [`Allocator`] with `capacity` bytes, rounded up only to the chunk alignment.
+    ///
+    /// [`with_capacity`] rounds a small capacity up to a power of two, and a large one up to a page,
+    /// so the allocator has room to grow cheaply. This doesn't. Use it for an allocator which is filled
+    /// once with data of a known size, e.g. a clone of an AST, with [`CloneInSize`] giving the size.
+    /// If it does grow, it grows as usual.
+    ///
+    /// # Panics
+    /// Panics if allocating the initial capacity fails.
+    ///
+    /// [`with_capacity`]: Allocator::with_capacity
+    /// [`CloneInSize`]: crate::CloneInSize
+    //
+    // `#[inline(always)]` because just delegates to `Arena` method
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub fn with_exact_capacity(capacity: usize) -> Self {
+        Self { arena: Arena::with_min_align_and_exact_capacity(capacity) }
+    }
+
     /// Create a new [`Allocator`] with no initial capacity, which allocates its chunks from a parent allocator.
     ///
     /// An [`Allocator`] gets large blocks of memory ("chunks") from a parent allocator,
@@ -598,11 +618,10 @@ impl Allocator {
     /// In practice, this almost always means that the result returned from this function will be an
     /// over-estimate vs the amount of "live" data in the arena.
     ///
-    /// However, if you are using the result of this method to create a new `Allocator` to clone
-    /// an AST into, it is theoretically possible (though very unlikely) that it may be a slight
-    /// under-estimate of the capacity required in new allocator to clone the AST into, depending
-    /// on the order that `&str`s were allocated into arena in parser vs the order they get allocated
-    /// during cloning. The order allocations are made in affects the amount of padding bytes required.
+    /// It is not the capacity a clone of an AST needs. The parser keeps most strings as slices of
+    /// one copy of the source text in the arena, but a clone copies each of them separately, unless
+    /// [`CloneInOptions::share_source`] is used. Use [`CloneInSize`] for that capacity,
+    /// and [`with_exact_capacity`] to create the allocator.
     ///
     /// # Examples
     /// ```
@@ -638,6 +657,9 @@ impl Allocator {
     /// [`Vec`]: crate::Vec
     /// [`StringBuilder`]: crate::StringBuilder
     /// [`HashMap`]: crate::HashMap
+    /// [`CloneInSize`]: crate::CloneInSize
+    /// [`CloneInOptions::share_source`]: crate::CloneInOptions::share_source
+    /// [`with_exact_capacity`]: Allocator::with_exact_capacity
     //
     // `#[inline(always)]` because just delegates to `Arena` method
     #[expect(clippy::inline_always)]

@@ -3,7 +3,7 @@ use std::{collections::hash_map::Entry, fmt, mem};
 use rustc_hash::{FxHashMap, FxHashSet};
 use self_cell::self_cell;
 
-use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{Allocator, ArenaVec, BitSet, CloneIn, CloneInOptions};
 use oxc_index::IndexVec;
 use oxc_span::Span;
 use oxc_str::{ArenaIdentHashMap, Ident, JSStr};
@@ -32,18 +32,18 @@ pub struct Redeclaration {
     pub flags: SymbolFlags,
 }
 
-impl CloneIn<'_> for Redeclaration {
+impl<'alloc> CloneIn<'alloc> for Redeclaration {
     type Cloned = Self;
 
     #[inline]
     fn clone_in_impl(
         &self,
-        with_semantic_ids: CloneInSemanticIds,
-        allocator: &Allocator,
+        options: &CloneInOptions<'alloc>,
+        allocator: &'alloc Allocator,
     ) -> Self::Cloned {
         Self {
             span: self.span,
-            declaration: self.declaration.clone_in_impl(with_semantic_ids, allocator),
+            declaration: self.declaration.clone_in_impl(options, allocator),
             flags: self.flags,
         }
     }
