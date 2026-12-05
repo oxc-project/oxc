@@ -52,7 +52,7 @@ use std::{mem, ops::Range, vec};
 use oxc_allocator::{ArenaVec, GetAllocator};
 use oxc_ast::ast::{Comment, Statement};
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::module_record::DynamicImport;
+use oxc_syntax::{module_record::DynamicImport, node::NodeId};
 
 use crate::{
     ParserConfig as Config, ParserImpl, StatementContext, config::LexerConfig,
@@ -408,6 +408,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         index: usize,
     ) {
         statements.truncate(index);
+        // Comments after the previous token were assigned after the checkpoint, as were the nodes
+        // after it, which are discarded
+        self.unassign_comments(Span::new(checkpoint.parser.prev_token_end(), u32::MAX));
         self.rewind(checkpoint.parser);
         self.lexer.deferred_module_errors.truncate(checkpoint.deferred_module_errors_len);
         self.deferred_script_errors.truncate(checkpoint.deferred_script_errors_len);
@@ -534,11 +537,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             .comments
             .partition_point(|comment| comment.span.start < first.parser.prev_token_end());
         let comments = trivia.comments.split_off(comments_start);
-        for comment in &comments[..lexer.comments_len() - comments_start] {
+        let (leading_comments, later_comments) =
+            comments.split_at(lexer.comments_len() - comments_start);
+        for comment in leading_comments {
             trivia.comments.push(comment.clone());
         }
+        #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+        let later_unassigned_comments =
+            later_comments.iter().filter(|comment| comment.node_id.get() == NodeId::ROOT).count()
+                as u32;
+        trivia.unassigned_comments -= later_unassigned_comments;
         let irregular_whitespaces =
             trivia.irregular_whitespaces.split_off(lexer.irregular_whitespaces_len());
+        // Only parsing the statement assigns the comments before it
+        self.unassign_comments(Span::new(first.parser.prev_token_end(), u32::MAX));
 
         let (declarations, dynamic_imports, import_metas) = self.take_module_record(first);
 
@@ -625,9 +637,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             .take(from_lexer.comments_len() - leading_comments..to_lexer.comments_len());
         for (comment, original) in trivia.comments[comments_start..].iter_mut().zip(&mut comments) {
             debug_assert_eq!(comment.span, original.span);
+            if comment.node_id.get() == NodeId::ROOT {
+                trivia.unassigned_comments -= 1;
+            }
             *comment = original;
+            if comment.node_id.get() == NodeId::ROOT {
+                trivia.unassigned_comments += 1;
+            }
         }
         for comment in comments {
+            if comment.node_id.get() == NodeId::ROOT {
+                trivia.unassigned_comments += 1;
+            }
             trivia.comments.push(comment);
         }
         trivia.irregular_whitespaces.extend(
