@@ -535,7 +535,7 @@ fn generate_instruction_types<'a>(
                 // branch as `Primitive` globally, suppressing mutation tracking in other branches
                 // and reusing stale caches (`fixtures/sprout/arithmetic-coercion-mutable-branch.js`,
                 // `fixtures/bug-type-inference-control-flow.ts`). Call-result operands keep
-                // upstream unification so calls such as `Date.now()` are not treated as
+                // `Primitive` inference so calls such as `Date.now()` are not treated as
                 // allocating and memoized in their own reactive scope, while deferring
                 // coercion until type application and skipping `func.returns` so inner-function
                 // return signatures cannot lose mutation tracking.
@@ -1209,8 +1209,8 @@ struct Unifier<'a> {
     /// one allocation. Path compression stores resolved copies; without
     /// sharing, copies of copies grow exponentially (#27417).
     phis: RefCell<PhiInterner<'a>>,
-    /// Unresolved return type variables introduced by call instructions whose
-    /// callee did not alias a non-call type variable.
+    /// Return type variable IDs from call instructions eligible for primitive
+    /// binary-operand inference.
     call_return_type_ids: FxHashSet<TypeId>,
     /// Operand type slots seen in coercing binary expressions, resolved after
     /// unification completes so `Type::Primitive` never flows into `substitutions`.
