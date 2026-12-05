@@ -1384,6 +1384,30 @@
           },
           "markdownDescription": "Additional tag names to allow."
         },
+        "enableFixer": {
+          "description": "Automatically remove tags that are redundant with the type system.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Automatically remove tags that are redundant with the type system."
+        },
+        "inlineTags": {
+          "description": "Allowed inline tag names, such as `link` in `{@link MyType}`.",
+          "default": [
+            "link",
+            "linkcode",
+            "linkplain",
+            "tutorial",
+            "inheritDoc",
+            "label",
+            "include",
+            "includeCode"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Allowed inline tag names, such as `link` in `{@link MyType}`."
+        },
         "jsxTags": {
           "description": "Whether to allow JSX-related tags:\n- `jsx`\n- `jsxFrag`\n- `jsxImportSource`\n- `jsxRuntime`",
           "default": false,
@@ -12400,6 +12424,15 @@
       },
       "additionalProperties": false
     },
+    "JSDocMode": {
+      "type": "string",
+      "enum": [
+        "typescript",
+        "jsdoc",
+        "closure",
+        "permissive"
+      ]
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12439,11 +12472,29 @@
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
+        "mode": {
+          "description": "Tag vocabulary used by `jsdoc/check-tag-names`. Defaults to `\"typescript\"`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/JSDocMode"
+            }
+          ],
+          "markdownDescription": "Tag vocabulary used by `jsdoc/check-tag-names`. Defaults to `\"typescript\"`."
+        },
         "overrideReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
           "default": true,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "structuredTags": {
+          "description": "Custom tag definitions. `jsdoc/check-tag-names` recognizes each tag name.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "markdownDescription": "Custom tag definitions. `jsdoc/check-tag-names` recognizes each tag name."
         },
         "tagNamePreference": {
           "default": {},
@@ -19742,10 +19793,6 @@
         },
         {
           "type": "object",
-          "required": [
-            "message",
-            "replacement"
-          ],
           "properties": {
             "message": {
               "type": "string"
@@ -19756,18 +19803,10 @@
           }
         },
         {
-          "type": "object",
-          "required": [
-            "message"
-          ],
-          "properties": {
-            "message": {
-              "type": "string"
-            }
-          }
+          "type": "boolean"
         },
         {
-          "type": "boolean"
+          "type": "null"
         }
       ]
     },
