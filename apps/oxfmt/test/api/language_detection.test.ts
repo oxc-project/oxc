@@ -5,6 +5,7 @@ const CSS = ["a{color:red}", "a {\n  color: red;\n}\n"];
 const GRAPHQL = ["type Query { hello:String }", "type Query {\n  hello: String\n}\n"];
 const MARKDOWN = ["#  Title\n", "# Title\n"];
 const YAML = ["key:   value\n", "key: value\n"];
+const XML = ["<note   a=\"1\"   b='2'/>\n", "<note a=\"1\" b='2' />\n"];
 
 describe("Language detection by file name", () => {
   it.each([
@@ -20,6 +21,11 @@ describe("Language detection by file name", () => {
     ["grammar.sublime-syntax", ...YAML],
     [".clang-format", ...YAML],
     ["CITATION.cff", ...YAML],
+    ["config.xml", ...XML],
+    ["icon.svg", ...XML],
+    ["app.csproj", ...XML],
+    ["phpunit.xml.dist", ...XML],
+    ["Web.config", ...XML],
     // An rc file is JSON when the whole text parses as JSON, YAML otherwise
     [
       ".stylelintrc",

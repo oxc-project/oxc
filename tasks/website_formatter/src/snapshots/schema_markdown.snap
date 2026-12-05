@@ -132,7 +132,7 @@ type: `boolean`
 Put the `>` of a multi-line element at the end of the last line,
 instead of being alone on the next line (does not apply to self-closing elements).
 
-- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
 - Default: `false`
 
 
@@ -166,7 +166,7 @@ For Svelte, formatting fails with `"off"`, a limitation of `prettier-plugin-svel
 For Astro, the frontmatter and `{}` expressions are Astro's own language and are still formatted
 (use `astro.skipFrontmatter` to keep the frontmatter as-is); `<script>` and `<style>` are kept as-is.
 
-- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX
+- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML
 - Default: `"auto"`
 
 
@@ -507,7 +507,7 @@ type: `boolean`
 
 Enforce single attribute per line.
 
-- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro
+- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML
 - Default: `false`
 
 
@@ -986,3 +986,55 @@ Whether or not to indent the code inside `<script>` and `<style>` tags in Vue fi
 
 - Languages: Vue
 - Default: `false`
+
+
+## xmlQuoteAttributes
+
+type: `"preserve" | "single" | "double"`
+
+
+How to quote attribute values in XML.
+
+- `"preserve"`: Keep quotes as written
+- `"single"`: Always use single quotes
+- `"double"`: Always use double quotes
+
+- Languages: XML
+- Default: `"preserve"`
+
+
+## xmlSelfClosingSpace
+
+type: `boolean`
+
+
+Put a space before `/>` in self-closing XML elements.
+
+- Languages: XML
+- Default: `true`
+
+
+## xmlSortAttributesByKey
+
+type: `boolean`
+
+
+Sort attributes by key in XML elements (with `xmlns` attributes first).
+
+- Languages: XML
+- Default: `false`
+
+
+## xmlWhitespaceSensitivity
+
+type: `"strict" | "preserve" | "ignore"`
+
+
+Specify the global whitespace sensitivity for XML.
+
+- `"strict"`: All whitespace is significant; text and whitespace print as written
+- `"preserve"`: Whitespace inside text nodes is significant; whitespace between elements is not
+- `"ignore"`: Whitespace is not significant; text is re-flowed and children go on their own lines
+
+- Languages: XML
+- Default: `"strict"`

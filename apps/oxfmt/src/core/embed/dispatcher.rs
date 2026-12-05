@@ -26,6 +26,7 @@ use oxc_formatter_htmlish::{
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
 use oxc_formatter_toml::TomlFormatOptions;
+use oxc_formatter_xml::XmlFormatOptions;
 use oxc_formatter_yaml::YamlFormatOptions;
 
 use super::jsdoc_fence::XxxInJsdocFence;
@@ -34,7 +35,7 @@ use crate::core::{
     options::{
         ValidatedOptions, to_oxc_formatter, to_oxc_formatter_css, to_oxc_formatter_graphql,
         to_oxc_formatter_htmlish, to_oxc_formatter_json, to_oxc_formatter_markdown,
-        to_oxc_formatter_toml, to_oxc_formatter_yaml,
+        to_oxc_formatter_toml, to_oxc_formatter_xml, to_oxc_formatter_yaml,
     },
     oxfmtrc::FormatConfig,
     support::{NativeLanguage, PrettierLanguage},
@@ -69,6 +70,7 @@ pub struct ResolvedDispatchConfig {
     markdown: OnceLock<MarkdownFormatOptions>,
     toml: OnceLock<TomlFormatOptions>,
     htmlish: OnceLock<HtmlishFormatOptions>,
+    xml: OnceLock<XmlFormatOptions>,
     /// The options handed to Prettier; see [`PrettierOptions`].
     #[cfg(feature = "napi")]
     prettier: PrettierOptions,
@@ -107,6 +109,7 @@ impl ResolvedDispatchConfig {
             htmlish: OnceLock::new(),
             #[cfg(feature = "napi")]
             prettier: PrettierOptions::default(),
+            xml: OnceLock::new(),
         }
     }
 
@@ -188,6 +191,10 @@ impl ResolvedDispatchConfig {
 
     pub fn toml_options(&self) -> TomlFormatOptions {
         *self.toml.get_or_init(|| to_oxc_formatter_toml(&self.config, self.validated.core))
+    }
+
+    pub fn xml_options(&self) -> XmlFormatOptions {
+        *self.xml.get_or_init(|| to_oxc_formatter_xml(&self.config, self.validated.core))
     }
 
     pub fn htmlish_options(&self, variant: HtmlishVariant) -> HtmlishFormatOptions {
@@ -359,6 +366,11 @@ pub fn build_dispatcher(
                         dispatch_config.toml_options(),
                     )
                     .map_err(Into::into),
+                    NativeLanguage::Xml => oxc_formatter_xml::format_to_ir(
+                        session,
+                        text,
+                        dispatch_config.xml_options(),
+                    ),
                     NativeLanguage::Html(variant) => {
                         // Every part is embedded in its parent, but a JSDoc code block, formatted on its own
                         let html_part = request.parent_context_as::<HtmlishEmbeddedIn>();
@@ -643,6 +655,8 @@ mod tests {
             "angular-html",
             "angular",
             "astro",
+            "xml",
+            "svg",
         ] {
             let text = match language {
                 "graphql" | "gql" => "{ a }",
@@ -654,6 +668,7 @@ mod tests {
                 "vue" => "<template><p>{{ a }}</p></template>",
                 "angular-html" | "angular" => "<p>{{ a }}</p>",
                 "astro" => "---\nconst  a=1\n---\n<p>{a}</p>",
+                "xml" | "svg" => "<a/>",
                 _ => "a  =  1",
             };
             let response = session.dispatch(DispatchRequest {

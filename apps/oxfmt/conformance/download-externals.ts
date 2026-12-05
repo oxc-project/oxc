@@ -167,6 +167,14 @@ export const sources = [
     // No tags; pin to a commit (2026-10 main)
     version: "03ae1ffb325a9202d3a64f26ab5b8361392a5368",
   },
+  // xml
+  {
+    name: "plugin-xml",
+    repo: "prettier/plugin-xml/test",
+    // 3.4.2 doesn't exist..? but it's necessary because of:
+    // https://github.com/prettier/plugin-xml/pull/893
+    version: "v3.4.1",
+  },
   // jsdoc
   {
     name: "svelte",

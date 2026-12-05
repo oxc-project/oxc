@@ -698,6 +698,26 @@
 - [externals/gitlab/stylesheets/pages/settings.scss](diffs/scss/externals__gitlab__stylesheets__pages__settings.scss.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#media-query-operator-spacing
 
+## xml
+
+### Option 1: 1/1 (100.00%)
+
+```json
+{"printWidth":80}
+```
+
+### Option 2: 1/1 (100.00%)
+
+```json
+{"printWidth":100,"xmlWhitespaceSensitivity":"ignore","xmlQuoteAttributes":"double","xmlSortAttributesByKey":true,"xmlSelfClosingSpace":false,"bracketSameLine":true,"singleAttributePerLine":true}
+```
+
+### Option 3: 1/1 (100.00%)
+
+```json
+{"printWidth":120,"xmlWhitespaceSensitivity":"preserve","xmlQuoteAttributes":"single"}
+```
+
 ## jsdoc
 
 ### Option 1: 370/370 (100.00%)

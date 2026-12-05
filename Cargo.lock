@@ -2997,6 +2997,7 @@ dependencies = [
  "oxc_formatter_json",
  "oxc_formatter_markdown",
  "oxc_formatter_toml",
+ "oxc_formatter_xml",
  "oxc_formatter_yaml",
  "oxc_language_server",
  "oxc_napi",

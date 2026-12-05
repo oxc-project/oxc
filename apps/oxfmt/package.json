@@ -34,6 +34,7 @@
     "@astrojs/compiler-rs": "^0.5.3",
     "@napi-rs/cli": "catalog:",
     "@oxapps/shared": "workspace:*",
+    "@prettier/plugin-xml": "3.4.2",
     "@types/node": "catalog:",
     "diff": "^9.0.0",
     "execa": "^10.2.1",

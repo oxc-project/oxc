@@ -63,6 +63,7 @@ pub enum Language {
     Astro,
     Handlebars,
     Mdx,
+    Xml,
 }
 
 impl Language {
@@ -99,6 +100,7 @@ impl Language {
             "astro" => Self::Astro,
             "handlebars" | "hbs" => Self::Handlebars,
             "mdx" => Self::Mdx,
+            "xml" | "svg" => Self::Xml,
             _ => return None,
         })
     }
@@ -140,6 +142,7 @@ impl Language {
             Self::Svelte => "svelte",
             Self::Astro => "astro",
             Self::Handlebars => "handlebars",
+            Self::Xml => "xml",
         }
     }
 
@@ -175,6 +178,7 @@ impl Language {
             Self::Astro => Route::Native(NativeLanguage::Html(HtmlishVariant::Astro)),
             Self::Handlebars => Route::Prettier(PrettierLanguage::Glimmer),
             Self::Mdx => Route::Prettier(PrettierLanguage::Mdx),
+            Self::Xml => Route::Native(NativeLanguage::Xml),
         }
     }
 }

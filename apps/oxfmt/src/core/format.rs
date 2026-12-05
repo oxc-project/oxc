@@ -190,6 +190,14 @@ impl SourceFormatter {
                 oxc_formatter_markdown::format_with_session(&session, source_text, options)
                     .and_then(print)
             }
+            FormatStrategy::Native(NativeLanguage::Xml) => {
+                let dispatch_config =
+                    ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
+                let session = self.root_session(allocator, &dispatch_config);
+                let options = dispatch_config.xml_options();
+                oxc_formatter_xml::format_with_session(&session, source_text, options)
+                    .and_then(|formatted| print(formatted, &path))
+            }
             FormatStrategy::Native(NativeLanguage::Html(variant)) => {
                 let dispatch_config =
                     ResolvedDispatchConfig::for_root(Arc::clone(&config), validated, &path);
