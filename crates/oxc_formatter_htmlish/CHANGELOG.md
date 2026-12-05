@@ -4,6 +4,76 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- 836f56d oxfmt: [**BREAKING**] Format `parser:angular` files by `oxc_formatter_htmlish` (#29885) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 0a06514 formatter_htmlish/angular: Format nested pipes (#29921) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 58b07b7 formatter_htmlish/angular: Keep a block's markers glued when its body's edge is whitespace-only text (#30252) (oxc-captain[bot])
+- b54b83c formatter_htmlish: Keep a `{{ }}` holding a reference to a quote as written (#30211) (Yuji Sugiura)
+- 0ec0e12 formatter,formatter_htmlish/angular: Break a conditional before a pipe with its closing paren (#30206) (Yuji Sugiura)
+- 16c3d72 formatter_htmlish/angular: Lay out a nested pipe's parens as JS does a binary's (#30201) (Yuji Sugiura)
+- 9343247 formatter_htmlish: Break `{{ }}` only when it does not fit on its own (#30157) (Yuji Sugiura)
+- b172afc formatter_htmlish/angular: Keep a block glued when only whitespace-only text is outside it (#30154) (Yuji Sugiura)
+- 0676278 formatter_htmlish/angular: Keep `)` after time param of `@placeholder|loading` (#30151) (Yuji Sugiura)
+- e7ed925 formatter_htmlish: Respect html-in-js placeholders in `<script type="text/html">` (#29936) (Yuji Sugiura)
+- f35d090 formatter_htmlish/angular: Hug lone expression with alias in directive (#29924) (Yuji Sugiura)
+- 60ccf19 formatter_htmlish/angular: Indent the pipes of a binding whose code is a pipe in parens (#29923) (Yuji Sugiura)
+- 558c03c formatter_htmlish/angular: Format `@let` name even with `embeddedLanguageFormatting: off` (#29887) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 11baabc formatter_htmlish: Print tags as written as source slices (#30317) (Yuji Sugiura)
+- 88560b8 formatter_htmlish: Write a child without a leading separator in one group (#30316) (Yuji Sugiura)
+- a70f708 formatter_htmlish: Skip the attribute group of a tag without attributes (#30315) (Yuji Sugiura)
+- c6c5d8a formatter_htmlish: Write one-word texts without a fill (#30314) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+- 653c7a2 oxfmt: Name interpolation-in-broken-parent for Vue and Angular alike (#30207) (Yuji Sugiura)
+- cc7fb97 formatter_htmlish: Note what Angular reads of a template (#30202) (Yuji Sugiura)
+- a9f4e04 formatter_htmlish: Note `</script` escape in `<script>` body (#29934) (Yuji Sugiura)
+- 2fb0104 formatter_htmlish,oxfmt: Sync comments with the native Angular route (#29888) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 🚀 Features
+
+- d3af78a formatter_htmlish/angular: Support Tailwind class sorting (#29737) (leaysgur)
+- 0fe3d0c formatter_htmlish/angular: Format template JS expressions (#29726) (leaysgur)
+- ae32aed formatter_htmlish/angular: Implement printer w/o JS expressions (#29657) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- f1816d8 formatter_htmlish: Count a blank line after unclosed element (#29881) (leaysgur)
+- 5952610 formatter_htmlish/angular: Do not break a parent for ICU (#29874) (leaysgur)
+- 596c70d formatter_htmlish/angular: Break as-written block parameters (#29873) (leaysgur)
+- 1fb897f formatter_htmlish: Keep blank lines before borrowed `}}` when preserved (#29872) (leaysgur)
+
+## [0.79.0] - 2026-11-16
+
+### 🐛 Bug Fixes
+
+- d41ed14 formatter: Keep the `;` of a lone statement in a Vue event handler (#29354) (leaysgur)
+- 16b84d3 formatter/htmlish: Print CDATA sections as nodes of their own (#29348) (leaysgur)
+- 79064df formatter_htmlish/angular: Keep block params, ignore whole block (#29258) (leaysgur)
+- 4d50307 formatter_htmlish: Keep attrs holding character reference (#29257) (leaysgur)
+- bed54ab formatter_htmlish: Keep whitespace as written only between two CJ characters (#29171) (leaysgur)
+- a3660bb formatter_htmlish: Keep empty comment only element as-is (#29159) (leaysgur)
+- 49b832a formatter_htmlish/vue: Preserve `v-for` alias holding `in|of` (#29156) (leaysgur)
+
+### 📚 Documentation
+
+- 9660ce4 oxfmt: Update htmlish and oxfmt divergences (#29334) (leaysgur)
+
 ## [0.78.0] - 2026-11-09
 
 ### ⚡ Performance

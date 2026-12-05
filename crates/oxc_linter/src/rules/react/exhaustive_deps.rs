@@ -9,10 +9,10 @@ use serde::Deserialize;
 use oxc_ast::{
     AstKind, AstType,
     ast::{
-        Argument, ArrayExpressionElement, ArrowFunctionBody, ArrowFunctionExpression,
-        BindingIdentifier, BindingPattern, CallExpression, ChainElement, Expression,
-        FormalParameters, Function, FunctionBody, IdentifierReference, StaticMemberExpression,
-        VariableDeclarationKind,
+        Argument, ArrayExpressionElement, ArrayPatternElement, ArrowFunctionBody,
+        ArrowFunctionExpression, BindingIdentifier, BindingPattern, CallExpression, ChainElement,
+        Expression, FormalParameters, Function, FunctionBody, IdentifierReference,
+        StaticMemberExpression, VariableDeclarationKind,
     },
     match_expression,
 };
@@ -31,9 +31,9 @@ use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
     AstNode,
-    ast_util::variable_declaration_kind,
     ast_util::{
         get_declaration_from_reference_id, get_declaration_of_variable, get_enclosing_function,
+        variable_declaration_kind,
     },
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
@@ -1174,7 +1174,9 @@ fn is_stable_value<'a, 'b>(
                 return false;
             };
 
-            let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+            let Some(second_arg) =
+                array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+            else {
                 return false;
             };
 
@@ -1365,6 +1367,19 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
         if let Ok(source) = analyze_property_chain(&it.object, self.semantic) {
             if let Some(source) = source {
                 if is_parent_call_expr {
+                    // For method calls on `ref.current` (e.g. `ref.current.focus()`),
+                    // also track the base object (`ref`), same as for `.current` reads.
+                    if source.chain.last().is_some_and(|part| part == "current") {
+                        let mut base_chain = source.chain.clone();
+                        base_chain.pop();
+                        self.found_dependencies.insert(Dependency {
+                            name: source.name,
+                            reference_id: source.reference_id,
+                            span: source.span,
+                            chain: base_chain,
+                            symbol_id: source.symbol_id,
+                        });
+                    }
                     self.found_dependencies.insert(source);
                 } else {
                     let new_chain = Vec::from([Str::from(it.property.name)]);
@@ -1406,23 +1421,31 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
     }
 
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
-        if self.skip_reporting_dependency {
-            return;
+        if !self.skip_reporting_dependency {
+            let reference_id = ident.reference_id();
+            let symbol_id = self.semantic.scoping().get_reference(reference_id).symbol_id();
+            self.found_dependencies.insert(Dependency {
+                name: ident.name.into(),
+                reference_id,
+                span: ident.span,
+                chain: vec![],
+                symbol_id,
+            });
         }
-        let reference_id = ident.reference_id();
-        let symbol_id = self.semantic.scoping().get_reference(reference_id).symbol_id();
-        self.found_dependencies.insert(Dependency {
-            name: ident.name.into(),
-            reference_id,
-            span: ident.span,
-            chain: vec![],
-            symbol_id,
-        });
 
         if let Some(decl) = get_declaration_of_variable(ident, self.semantic) {
             let is_set_state_call = match decl.kind() {
                 AstKind::VariableDeclarator(var_decl) => {
-                    let Some(Expression::CallExpression(call_expr)) = &var_decl.init else {
+                    let Some(init) = &var_decl.init else {
+                        return;
+                    };
+
+                    let mut init = init.without_parentheses();
+                    while let Expression::TSAsExpression(as_expr) = init {
+                        init = as_expr.expression.without_parentheses();
+                    }
+
+                    let Expression::CallExpression(call_expr) = init else {
                         return;
                     };
 
@@ -1430,7 +1453,7 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    if name != "useState" && name != "useReducer" {
+                    if name != "useState" {
                         return;
                     }
 
@@ -1438,7 +1461,9 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+                    let Some(second_arg) =
+                        array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+                    else {
                         return;
                     };
 
@@ -1478,7 +1503,6 @@ fn is_inside_effect_cleanup(stack: &[AstType]) -> bool {
 }
 
 mod fix {
-    use super::Name;
     use oxc_allocator::{Allocator, CloneIn};
     use oxc_ast::{
         ast::{ArrayExpression, Expression},
@@ -1487,6 +1511,7 @@ mod fix {
     use oxc_span::{GetSpan, SPAN, Span};
     use oxc_str::Str;
 
+    use super::Name;
     use crate::{
         context::LintContext,
         fixer::{RuleFix, RuleFixer},
@@ -1670,6 +1695,13 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        // https://github.com/oxc-project/oxc/issues/27269
+        r"function MyComponent({ x }) {
+          const ref = useCustomRef();
+          useLayoutEffect(() => {
+            ref.current?.setValue(x);
+          }, [ref, x]);
+        }",
         r"function MyComponent() {
           const local = {};
           useEffect(() => {
@@ -2866,6 +2898,14 @@ const Component = ({ filter }) => {
           const isError = props.value instanceof Error;
           useMemo(() => isError, [isError]);
         }",
+        r"import { useLayoutEffect, useReducer } from 'react';
+        export function useRerenderWhen(swapped) {
+          const [, bump] = useReducer((n) => n + 1, 0);
+          useLayoutEffect(() => {
+            if (!swapped) return;
+            bump();
+          });
+        }",
     ];
 
     let fail = vec![
@@ -3396,6 +3436,19 @@ const Component = ({ filter }) => {
           useEffect(() => {
             console.log(ref.current);
           }, [ref.current, ref]);
+        }",
+        // https://github.com/oxc-project/oxc/issues/27269
+        r"function MyComponent({ x }) {
+          const ref = useCustomRef();
+          useLayoutEffect(() => {
+            ref.current?.setValue(x);
+          }, [ref.current, x]);
+        }",
+        r"function MyComponent({ x }) {
+          const ref = useCustomRef();
+          useLayoutEffect(() => {
+            ref.current.setValue(x);
+          }, [ref.current, x]);
         }",
         r"const MyComponent = forwardRef((props, ref) => {
           useImperativeHandle(ref, () => ({
@@ -4402,6 +4455,30 @@ const Component = ({ filter }) => {
         r"function MyComponent() {
           const [, setState] = useState(0);
           useCallback(() => setState(1), [setState.foo]);
+        }",
+        r"function MyComponent() {
+          const [, setState] = (useState(0));
+          useEffect(() => {
+            setState(1);
+          });
+        }",
+        r"function MyComponent() {
+          const [, setState] = useState(0) as [number, (value: number) => void];
+          useEffect(() => {
+            setState(1);
+          });
+        }",
+        r"function MyComponent() {
+          const [, setState] = (useState(0)) as [number, (value: number) => void];
+          useEffect(() => {
+            setState(1);
+          });
+        }",
+        r"function MyComponent() {
+          const [, setState] = useState(0);
+          useEffect(() => {
+            setState.call(null, 1);
+          });
         }",
     ];
 

@@ -97,14 +97,14 @@ impl WalkRunner {
             }
         };
 
-        // Use `block_in_place()` to avoid nested async runtime access
+        // NOTE: The caller (`run_cli()`) runs this whole function in `block_in_place()`
         #[cfg(feature = "napi")]
-        if let Err(err) = tokio::task::block_in_place(|| {
-            self.external_services
-                .as_ref()
-                .expect("External services must be set when `napi` feature is enabled")
-                .init(num_of_threads)
-        }) {
+        if let Err(err) = self
+            .external_services
+            .as_ref()
+            .expect("External services must be set when `napi` feature is enabled")
+            .init(num_of_threads)
+        {
             utils::print_and_flush(stderr, &format!("Failed to setup external services.\n{err}\n"));
             return CliRunResult::InvalidOptionConfig;
         }
@@ -135,7 +135,7 @@ impl WalkRunner {
         }
 
         // Create `SourceFormatter` instance
-        let source_formatter = SourceFormatter::new(num_of_threads);
+        let source_formatter = SourceFormatter::new();
         #[cfg(feature = "napi")]
         let source_formatter = source_formatter.with_external_services(self.external_services);
 
@@ -146,7 +146,8 @@ impl WalkRunner {
         // Spawn formatting service on a dedicated thread so it doesn't occupy the rayon pool.
         // It just blocks on `rx_entry` waiting for entries; `par_bridge()` inside still uses rayon.
         std::thread::spawn(move || {
-            let format_service = FormatService::new(cwd_for_format, format_mode, source_formatter);
+            let format_service =
+                FormatService::new(cwd_for_format, format_mode, source_formatter, num_of_threads);
             format_service.run_streaming(rx_entry, &tx_error_for_format, &tx_success);
         });
 

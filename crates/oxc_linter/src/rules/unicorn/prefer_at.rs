@@ -1,4 +1,3 @@
-use oxc_syntax::precedence::Precedence;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
@@ -14,6 +13,7 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::precedence::Precedence;
 
 use crate::{
     AstNode,
@@ -164,6 +164,7 @@ impl PreferAt {
                             computed.object.span(),
                             computed.span(),
                             negative_value,
+                            computed.optional,
                         )
                     },
                 );
@@ -177,7 +178,13 @@ impl PreferAt {
                     return fixer.noop();
                 }
 
-                create_at_fix(&fixer, computed.object.span(), computed.span(), index)
+                create_at_fix(
+                    &fixer,
+                    computed.object.span(),
+                    computed.span(),
+                    index,
+                    computed.optional,
+                )
             });
         } else if self.check_all_index_access
             && is_addition_index_expression(&computed.expression)
@@ -196,6 +203,7 @@ impl PreferAt {
                             computed.object.span(),
                             computed.span(),
                             fixer.source_range(computed.expression.span()),
+                            computed.optional,
                         )
                     },
                 );
@@ -302,14 +310,28 @@ impl PreferAt {
             && is_same_expression(static_member.object.get_inner_expression(), object, ctx)
         {
             ctx.diagnostic_with_fix(prefer_at_diagnostic(call_expr.span, "charAt()"), |fixer| {
-                create_at_fix(&fixer, static_member.object.span(), call_expr.span, negative_value)
+                // `string?.charAt(string.length - 1)` must become
+                // `string?.at(-1)`, preserving the optional chaining.
+                create_at_fix(
+                    &fixer,
+                    static_member.object.span(),
+                    call_expr.span,
+                    negative_value,
+                    static_member.optional,
+                )
             });
         } else if check_all_index_access {
             if let Some(index) = get_positive_index(arg) {
                 ctx.diagnostic_with_fix(
                     prefer_at_diagnostic(call_expr.span, "charAt()"),
                     |fixer| {
-                        create_at_fix(&fixer, static_member.object.span(), call_expr.span, index)
+                        create_at_fix(
+                            &fixer,
+                            static_member.object.span(),
+                            call_expr.span,
+                            index,
+                            static_member.optional,
+                        )
                     },
                 );
             } else {
@@ -381,12 +403,7 @@ impl PreferAt {
                     if is_arguments_object(&slice_static.object) {
                         return fixer.noop();
                     }
-                    create_at_fix(
-                        &fixer,
-                        slice_static.object.span(),
-                        Span::new(slice_static.object.span().start, call_expr.span.end),
-                        -1,
-                    )
+                    create_slice_at_fix(&fixer, slice_static.object.span(), call_expr.span, -1)
                 },
             );
         }
@@ -413,10 +430,10 @@ impl PreferAt {
                     if is_arguments_object(&slice_static.object) {
                         return fixer.noop();
                     }
-                    create_at_fix(
+                    create_slice_at_fix(
                         &fixer,
                         slice_static.object.span(),
-                        Span::new(slice_static.object.span().start, call_expr.span.end),
+                        call_expr.span,
                         first_negative,
                     )
                 },
@@ -433,10 +450,10 @@ impl PreferAt {
                         if is_arguments_object(&slice_static.object) {
                             return fixer.noop();
                         }
-                        create_at_fix(
+                        create_slice_at_fix(
                             &fixer,
                             slice_static.object.span(),
-                            Span::new(slice_static.object.span().start, call_expr.span.end),
+                            call_expr.span,
                             first_negative,
                         )
                     },
@@ -493,7 +510,15 @@ impl PreferAt {
                 if is_arguments_object(&static_member.object) {
                     return fixer.noop();
                 }
-                create_at_fix(&fixer, static_member.object.span(), computed.span(), value)
+                // `array?.slice(-1)[0]` must become `array?.at(-1)`, preserving
+                // the optional chaining on the slice member.
+                create_at_fix(
+                    &fixer,
+                    static_member.object.span(),
+                    computed.span(),
+                    value,
+                    static_member.optional,
+                )
             });
             return true;
         }
@@ -735,8 +760,22 @@ fn create_at_fix(
     object_span: Span,
     full_span: Span,
     index: i64,
+    is_optional: bool,
 ) -> RuleFix {
-    create_at_fix_with_arg(fixer, object_span, full_span, &index.to_string())
+    create_at_fix_with_arg(fixer, object_span, full_span, &index.to_string(), is_optional)
+}
+
+fn create_slice_at_fix(
+    fixer: &RuleFixer<'_, '_>,
+    object_span: Span,
+    full_span: Span,
+    index: i64,
+) -> RuleFix {
+    if full_span.start < object_span.start {
+        fixer.replace(full_span, format!("({}.at({index}))", fixer.source_range(object_span)))
+    } else {
+        create_at_fix(fixer, object_span, full_span, index, false)
+    }
 }
 
 fn create_at_fix_with_arg(
@@ -744,8 +783,12 @@ fn create_at_fix_with_arg(
     object_span: Span,
     full_span: Span,
     argument: &str,
+    is_optional: bool,
 ) -> RuleFix {
-    let new_code = format!("{}.at({})", fixer.source_range(object_span), argument);
+    // For an optional computed member (`array?.[index]`), the replaced span
+    // covers the `?.`, so it must be re-emitted to preserve optional chaining.
+    let optional = if is_optional { "?." } else { "." };
+    let new_code = format!("{}{optional}at({})", fixer.source_range(object_span), argument);
     fixer.replace(full_span, new_code)
 }
 
@@ -756,6 +799,12 @@ fn check_lodash_last<'a>(
     ctx: &LintContext<'a>,
 ) {
     if let Some(ident) = static_member.object.get_identifier_reference() {
+        // Upstream only matches non-optional calls like `_.last(array)`;
+        // `_.last?.(array)` and `_?.last(array)` are left untouched, since
+        // rewriting them would drop the optional chaining.
+        if static_member.optional || call_expr.optional {
+            return;
+        }
         let name = ident.name.as_str();
         if (matches!(name, "_" | "lodash" | "underscore")
             || get_last_element_functions.iter().any(|f| f == name))
@@ -838,6 +887,10 @@ fn test() {
         ("new _.last(array)", None),
         ("_.last(array, 2)", None),
         ("_.last(...array)", None),
+        // https://github.com/oxc-project/oxc/issues/30705
+        // Optional chaining must not be dropped by the fix, so these are not reported.
+        ("_.last?.(array)", None),
+        ("_?.last(array)", None),
         ("array.slice(-9, 0)[0]", None),
         ("array.slice(-5, 0).pop()", None),
         ("array.slice(-3, 0).shift()", None),
@@ -1059,12 +1112,30 @@ fn test() {
         // array[array.length - N] patterns
         ("array[array.length - 1]", "array.at(-1)", None),
         ("array[array.length - 2]", "array.at(-2)", None),
+        // Optional chaining is preserved: https://github.com/oxc-project/oxc/issues/30705
+        ("array?.[array.length - 1]", "array?.at(-1)", None),
+        ("array?.[array.length - 2]", "array?.at(-2)", None),
+        ("(( array ))?.[array.length - 1]", "(( array ))?.at(-1)", None),
+        ("array?.[0]", "array?.at(0)", Some(serde_json::json!([{ "checkAllIndexAccess": true }]))),
+        (
+            "array?.[5 + 9]",
+            "array?.at(5 + 9)",
+            Some(serde_json::json!([{ "checkAllIndexAccess": true }])),
+        ),
         // string.charAt patterns
         ("string.charAt(string.length - 1)", "string.at(-1)", None),
+        ("string?.charAt(string.length - 1)", "string?.at(-1)", None),
+        (
+            "string?.charAt(9)",
+            "string?.at(9)",
+            Some(serde_json::json!([{ "checkAllIndexAccess": true }])),
+        ),
         ("string.charAt(string.length - 2)", "string.at(-2)", None),
         // array.slice(-N)[0] patterns
         ("array.slice(-1)[0]", "array.at(-1)", None),
         ("array.slice(-2)[0]", "array.at(-2)", None),
+        ("array?.slice(-1)[0]", "array?.at(-1)", None),
+        ("array?.slice(-2, -1)[0]", "array?.at(-2)", None),
         (
             "array.slice(-1)[0]",
             "array.at(-1)",
@@ -1156,6 +1227,33 @@ fn test() {
         ("result = ((array.slice(-1)))[0]", "result = array.at(-1)", None),
         ("([a = array.slice(-1)[0]] = [])", "([a = array.at(-1)] = [])", None),
         ("({a: b = array.slice(-1)[0]} = {})", "({a: b = array.at(-1)} = {})", None),
+        ("(( array.slice(-1) )).pop();", "(array.at(-1));", None),
+        ("(( array.slice(-1).pop ))();", "(array.at(-1));", None),
+        ("(( array.slice(-9, -8).shift ))()", "(array.at(-9))", None),
+        ("(( (( array.slice( ((-9)), ((unknown)), ).shift ))() ));", "(( (array.at(-9)) ));", None),
+        ("((array.slice(-9, -8)).pop)()", "(array.at(-9))", None),
+        (
+            "function f(array){return(array.slice(-1)).pop()}",
+            "function f(array){return(array.at(-1))}",
+            None,
+        ),
+        (
+            "function f(array){throw(array.slice(-9, -8).pop)()}",
+            "function f(array){throw(array.at(-9))}",
+            None,
+        ),
+        (
+            "function* f(array){yield(array.slice(-1).shift)()}",
+            "function* f(array){yield(array.at(-1))}",
+            None,
+        ),
+        (
+            "async function f(array){await(array.slice(-9, -8)).shift()}",
+            "async function f(array){await(array.at(-9))}",
+            None,
+        ),
+        ("({slice(){return []}}.slice(-1)).pop()", "({slice(){return []}}.at(-1))", None),
+        ("(function(){}.slice(-1)).pop()", "(function(){}.at(-1))", None),
     ];
 
     Tester::new(PreferAt::NAME, PreferAt::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();

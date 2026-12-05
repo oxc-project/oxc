@@ -9,16 +9,19 @@ use oxc_allocator::{Allocator, StringBuilder};
 use oxc_formatter_core::{
     FormatElement, arena_cow_str,
     builders::{
-        hard_line_break, if_group_breaks, if_group_fits_on_line, indent, soft_block_indent,
-        soft_line_break, soft_line_break_or_space, space, text,
+        expand_parent, hard_line_break, if_group_breaks, if_group_fits_on_line, indent,
+        soft_block_indent, soft_line_break, soft_line_break_or_space, space, text,
     },
     spec::is_suppression_marker,
     write,
 };
-use oxc_htmlish_parser::ast::{Attribute, NodeId, NodeKind, Quote};
+use oxc_htmlish_parser::{
+    Span,
+    ast::{AngularAttribute, Attribute, AttributeKind, NodeId, NodeKind, Quote, StartTagComment},
+};
 
 use super::{
-    HtmlishFormatter,
+    HtmlishFormatter, angular,
     embed::{
         CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, write_attribute_value,
         write_quoted,
@@ -27,7 +30,10 @@ use super::{
     tag::opening_end_borrowed,
     vue,
 };
-use crate::tree::{Tree, collapse_whitespace};
+use crate::{
+    rules::TemplateExpressions,
+    tree::{Tree, collapse_whitespace},
+};
 
 /// `<!-- prettier-ignore-attribute -->` right before the element: the attribute names it lists (all when none),
 /// which print as written.
@@ -76,9 +82,16 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
             } else {
                 write!(f, soft_line_break_or_space());
             }
-            for (i, attribute) in el.attributes.iter().enumerate() {
-                if i > 0 {
-                    if per_line {
+            let mut prev_end = None;
+            for attribute in &el.attributes {
+                if let Some(prev_end) = prev_end {
+                    // A `//` comment stays on the line of the attribute it follows
+                    // (DIVERGENCES.md#angular-start-tag-line-comment-placement)
+                    if is_line_comment(attribute)
+                        && t.line_breaks(prev_end, attribute.name.start) == 0
+                    {
+                        write!(f, space());
+                    } else if per_line {
                         write!(f, hard_line_break());
                     } else {
                         write!(f, soft_line_break_or_space());
@@ -86,18 +99,25 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
                 }
                 let name = attribute.name.slice(t.source());
                 if is_ignored(name) {
-                    write!(f, text(attribute.span.slice(t.source())));
+                    write!(f, text(attribute.span().slice(t.source())));
                 } else {
                     write_attribute(t, id, attribute, f);
                 }
+                if is_line_comment(attribute) {
+                    write!(f, expand_parent());
+                }
+                prev_end = Some(attribute.span().end);
             }
         }))
     );
 
-    let hug_end = opening_end_borrowed(t, id)
+    // Nothing follows a `//` comment on its line, the tag's end neither (DIVERGENCES.md#angular-start-tag-line-comment-end)
+    let hug_end = (opening_end_borrowed(t, id)
         || (item.self_closing && t[t.parent(id)].borrows.last_child_closing_end)
-        || force_not_to_break;
-    if hug_end || bracket_same_line {
+        || force_not_to_break
+        || bracket_same_line)
+        && !el.attributes.last().is_some_and(|last| is_line_comment(last));
+    if hug_end {
         if slash {
             write!(f, space());
         }
@@ -108,42 +128,97 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
     }
 }
 
+/// A start-tag comment `//` (Angular), which runs to the line's end.
+fn is_line_comment(attribute: &Attribute<'_>) -> bool {
+    matches!(attribute.kind, AttributeKind::StartTagComment(StartTagComment::Line))
+}
+
 fn write_attribute<'a>(
     t: &'a Tree<'a>,
     element: NodeId,
-    attribute: &Attribute<'a>,
+    attribute: &'a Attribute<'a>,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) {
     let source = t.source();
     let name = attribute.name.slice(source);
     let is = |known| t.attribute_is(name, known);
-    write!(f, text(t.attribute_name(element, name)));
-    let Some(value) = attribute.value else { return };
-    let quoted = value.quote != Quote::None;
-    let value = value.span.slice(source);
-    write!(f, "=");
-
+    let printed_name = t.attribute_name(element, name);
+    let Some(value) = attribute.value else {
+        write!(f, text(printed_name));
+        return;
+    };
     let embedded_in = f.context().embedded_in();
+    // `name=` as written is one text: the name and `=` print alike whatever prints the value
+    if embedded_in.is_none()
+        && printed_name == name
+        && source.as_bytes().get(attribute.name.end as usize) == Some(&b'=')
+    {
+        write!(f, text(Span::new(attribute.name.start, attribute.name.end + 1).slice(source)));
+    } else {
+        write!(f, [text(printed_name), "="]);
+    }
+    let quoted = value.quote != Quote::None;
+    // A `"`-quoted value with its quotes, one text where what prints is the value as written
+    let as_written = (value.quote == Quote::Double && embedded_in.is_none())
+        .then(|| Span::new(value.span.start - 1, value.span.end + 1).slice(source));
+    let value = value.span.slice(source);
+    let written = |printed: &str| as_written.filter(|_| printed == value);
+
     if !quoted && embedded_in.is_some_and(|e| e.is_placeholder(value)) {
         write!(f, text(value));
         return;
     }
     let raw = unescaped(value, f);
     // A Vue attribute whose value is JS prints as written where it does not format (as Prettier does)
-    if t.rules().vue_sfc
-        && let Some(kind) = vue::value_kind(t, element, attribute, f)
+    if t.rules().template_expressions == TemplateExpressions::Vue
+        && let Some(kind) = vue::value_kind(t, element, attribute)
     {
         if !vue::write_attribute_value(t, kind, raw, f) {
-            write_quoted_value(raw, f);
+            write_quoted_value(raw, written(raw), f);
+        }
+        return;
+    }
+    // An Angular binding's or action's value prints as written where it does not format (as Prettier does)
+    let formatted = match &attribute.kind {
+        // No code, which a binding reads alike however much whitespace (an action reports it)
+        AttributeKind::Angular(AngularAttribute::Property(..) | AngularAttribute::TwoWay(..))
+            if raw.trim_ascii().is_empty() =>
+        {
+            write!(f, "\"\"");
+            Some(true)
+        }
+        AttributeKind::Angular(kind @ AngularAttribute::Property(expression, _)) => {
+            let tailwind = t
+                .tailwind()
+                .is_some_and(|tailwind| tailwind.binds(kind.target(attribute.name).slice(source)));
+            Some(angular::write_binding(expression.as_deref(), raw, tailwind, f))
+        }
+        // A two-way binding's value reads as a property binding's
+        AttributeKind::Angular(AngularAttribute::TwoWay(expression, _)) => {
+            Some(angular::write_binding(expression.as_deref(), raw, false, f))
+        }
+        AttributeKind::Angular(AngularAttribute::Event(action, _)) => {
+            Some(angular::write_action(action.as_deref(), f))
+        }
+        AttributeKind::Angular(AngularAttribute::Template(bindings)) => Some(
+            angular::write_template_bindings(bindings.as_deref().map(|b| b.as_slice()), raw, f),
+        ),
+        AttributeKind::Angular(AngularAttribute::Interpolation(interpolations)) => Some(
+            !t.keeps_angular_value(element, attribute)
+                && angular::write_value_interpolations(attribute, interpolations, f),
+        ),
+        _ => None,
+    };
+    if let Some(formatted) = formatted {
+        if !formatted {
+            write_quoted_value(raw, written(raw), f);
         }
         return;
     }
     let class = is("class");
     // A placeholder would hide in the sorted class list, out of the parent's reach
-    let tailwind =
-        f.options().sort_tailwindcss.as_ref().is_some_and(|attributes| {
-            class || attributes.iter().any(|attribute| attribute == name)
-        }) && !embedded_in.is_some_and(|e| e.has_placeholder(value));
+    let tailwind = t.tailwind().is_some_and(|tailwind| class || tailwind.holds(name))
+        && !embedded_in.is_some_and(|e| e.has_placeholder(value));
     if tailwind && write_tailwind_classes(raw, class && embedded_in.is_none(), f) {
         return;
     }
@@ -169,7 +244,11 @@ fn write_attribute<'a>(
     // the names are split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace).
     if class && reformat && !value.trim_ascii().is_empty() {
         let names = collapse_whitespace(f.allocator(), raw);
-        write!(f, ["\"", text(quoted_piece(names, f)), "\""]);
+        if let Some(written) = written(names) {
+            write!(f, text(written));
+        } else {
+            write!(f, ["\"", text(quoted_piece(names, f)), "\""]);
+        }
     } else if is("srcset")
         && matches!(tag, "img" | "source")
         && let Some(candidates) = parse_srcset(raw, f.allocator())
@@ -178,7 +257,7 @@ fn write_attribute<'a>(
     } else if is("allow") && tag == "iframe" && reformat {
         write_permissions_policy(raw, f);
     } else {
-        write_quoted_value(raw, f);
+        write_quoted_value(raw, written(raw), f);
     }
 }
 
@@ -203,8 +282,17 @@ fn write_tailwind_classes<'a>(
 }
 
 /// A quoted attribute value, its quote entities read back (`raw`), so the choice does not depend on how the source quoted:
-/// `"` unless the value holds more `"` than `'`, the chosen quote escaped.
-fn write_quoted_value<'a>(raw: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
+/// `"` unless the value holds more `"` than `'`, the chosen quote escaped;
+/// `written`, the value with its quotes as written, when it prints so.
+fn write_quoted_value<'a>(
+    raw: &'a str,
+    written: Option<&'a str>,
+    f: &mut HtmlishFormatter<'_, 'a>,
+) {
+    if let Some(written) = written {
+        write!(f, text(written));
+        return;
+    }
     let doubles = raw.bytes().filter(|&b| b == b'"').count();
     let singles = raw.bytes().filter(|&b| b == b'\'').count();
     // A `char` pattern: a 1-char `&str` would build a substring searcher per call

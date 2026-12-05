@@ -105,13 +105,13 @@ pub struct CodegenReturn<'a> {
 /// ```rust
 /// use oxc_codegen::{Codegen, CodegenOptions};
 /// use oxc_ast::ast::Program;
-/// use oxc_parser::Parser;
+/// use oxc_parser::Source;
 /// use oxc_allocator::Allocator;
 /// use oxc_span::SourceType;
 ///
 /// let allocator = Allocator::default();
 /// let source = "const a = 1 + 2;";
-/// let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
+/// let parsed = Source::from_str(source, SourceType::mjs(), &allocator).parse();
 /// assert!(parsed.diagnostics.is_empty());
 ///
 /// let js = Codegen::new().build(&parsed.program);
@@ -278,9 +278,10 @@ impl<'a> Codegen<'a> {
         self
     }
 
-    /// Set the symbol table used for identifier renaming.
+    /// Set the scoping used to rename identifiers and labels.
     ///
-    /// Can be used for easy renaming of variables (based on semantic analysis).
+    /// The symbol, reference, and label IDs in the AST must come from the semantic analysis that
+    /// built `scoping`.
     #[must_use]
     pub fn with_scoping(mut self, scoping: Option<Scoping>) -> Self {
         self.scoping = scoping;
@@ -848,7 +849,7 @@ impl<'a> Codegen<'a> {
             self.dedent();
             self.print_indent();
         }
-        self.add_source_mapping_end(span);
+        self.add_source_mapping_block_end(span);
         self.print_ascii_byte(b'}');
     }
 
@@ -862,7 +863,7 @@ impl<'a> Codegen<'a> {
     fn print_block_end(&mut self, span: Span) {
         self.dedent();
         self.print_indent();
-        self.add_source_mapping_end(span);
+        self.add_source_mapping_block_end(span);
         self.print_ascii_byte(b'}');
     }
 
@@ -1080,6 +1081,18 @@ impl<'a> Codegen<'a> {
         ident.name.as_str()
     }
 
+    #[inline]
+    fn get_label_name(&self, label: &LabelIdentifier<'a>) -> &'a str {
+        if let Some(scoping) = &self.scoping
+            && let Some(label_id) = label.label_id.get()
+        {
+            let name = scoping.label_name(label_id);
+            // SAFETY: Hack the lifetime to be part of the allocator.
+            return unsafe { std::mem::transmute_copy(&name) };
+        }
+        label.name.as_str()
+    }
+
     fn print_space_before_operator(&mut self, next: Operator) {
         if self.prev_op_end != self.code.len() {
             return;
@@ -1141,6 +1154,18 @@ impl<'a> Codegen<'a> {
     }
 
     #[cfg(feature = "sourcemap")]
+    fn add_unmapped_source_mapping(&mut self) {
+        if let Some(builder) = self.sourcemap_builder.as_mut() {
+            builder.add_unmapped_source_mapping(self.code.as_bytes());
+        }
+    }
+
+    #[cfg(not(feature = "sourcemap"))]
+    #[inline]
+    #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
+    fn add_unmapped_source_mapping(&mut self) {}
+
+    #[cfg(feature = "sourcemap")]
     fn add_source_mapping(&mut self, span: Span) {
         if let Some(sourcemap_builder) = self.sourcemap_builder.as_mut()
             && !span.is_empty()
@@ -1153,6 +1178,17 @@ impl<'a> Codegen<'a> {
     #[inline]
     #[expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)]
     fn add_source_mapping(&mut self, _span: Span) {}
+
+    /// Like [`Self::add_source_mapping_end`], for the `}` closing a block or a function, class or
+    /// module body. A generated block, such as a bundler's module wrapper, ends the source range
+    /// instead, so its `}` does not inherit the mapping of the last statement inside it.
+    fn add_source_mapping_block_end(&mut self, span: Span) {
+        if span.is_empty() {
+            self.add_unmapped_source_mapping();
+        } else {
+            self.add_source_mapping_end(span);
+        }
+    }
 
     #[cfg(feature = "sourcemap")]
     fn add_source_mapping_end(&mut self, span: Span) {

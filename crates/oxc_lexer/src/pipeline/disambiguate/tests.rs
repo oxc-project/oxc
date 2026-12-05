@@ -12,12 +12,13 @@ pub(super) enum FileType {
     ScriptJSX,
     ScriptTSX,
     ModuleJS,
+    ModuleTS,
 }
 
 impl FileType {
     /// Check if this [`FileType`] is TS or TSX.
     pub const fn is_ts(self) -> bool {
-        matches!(self, Self::ScriptTS | Self::ScriptTSX)
+        matches!(self, Self::ScriptTS | Self::ScriptTSX | Self::ModuleTS)
     }
 
     /// Check if this [`FileType`] is JSX or TSX.
@@ -27,7 +28,7 @@ impl FileType {
 
     /// Check if this [`FileType`] is an ESM module.
     pub const fn is_module(self) -> bool {
-        matches!(self, Self::ModuleJS)
+        matches!(self, Self::ModuleJS | Self::ModuleTS)
     }
 
     /// Create [`LexOptions`] for lexing this file type.
@@ -58,8 +59,8 @@ fn lex(
     let n = buf.len();
     buf.resize(n + PAD, 0);
     let mut lx = Lexer::new_with_cpu(cpu);
-    lx.lanes.disambiguate.walks.full_walk_only = full_walk_only;
-    lx.lanes.disambiguate.walks.no_run_rules = no_run_rules;
+    lx.state.disambiguate.walks.full_walk_only = full_walk_only;
+    lx.state.disambiguate.walks.no_run_rules = no_run_rules;
     let mut tokens = Tokens::new();
     lx.lex(&buf, n, file_type.options(), &mut tokens);
     tokens
@@ -402,6 +403,10 @@ fn jsx_names_glue_every_hyphen(cpu: DynCpu) {
     }
     assert_eq!(spans_of("x = <a--b/>;", ScriptJSX, cpu)[3], (5, 9));
     assert_eq!(spans_of("y = <a-/>;", ScriptJSX, cpu)[3], (5, 7));
+    // A hyphen on each side of every 32-byte boundary, and one at the end of the name
+    let long = format!("x = <{}/>;", "a-".repeat(40));
+    stream(&long, ScriptJSX, "IDENT = JSX_LT IDENT / JSX_TAG_END ;", cpu);
+    assert_eq!(spans_of(&long, ScriptJSX, cpu)[3], (5, 85));
     stream(
         "<Foo<-1> data-x=\"1\"/>;",
         ScriptTSX,

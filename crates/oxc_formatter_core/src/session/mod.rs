@@ -1,6 +1,7 @@
 //! Per-run execution unit shared by a root formatter and its embedded children.
 
 pub mod embedded;
+pub mod placeholder;
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -160,7 +161,10 @@ impl<'a> FormatSession<'a> {
     ///
     /// # Errors
     /// Operational failures only (recursion limit, transport/internal errors).
-    pub fn dispatch(&self, request: DispatchRequest<'_>) -> Result<DispatchResponse<'a>, String> {
+    pub fn dispatch(
+        &self,
+        request: DispatchRequest<'a, '_>,
+    ) -> Result<DispatchResponse<'a>, String> {
         let Some(dispatcher) = &self.services.dispatcher else {
             return Ok(DispatchResponse::PreserveOriginal);
         };
@@ -195,7 +199,7 @@ impl<'a> FormatSession<'a> {
     /// Operational failures only (dispatch transport, recursion limit, print).
     pub fn dispatch_to_string(
         &self,
-        request: DispatchRequest<'_>,
+        request: DispatchRequest<'a, '_>,
         printer_options: PrinterOptions,
     ) -> Result<Option<String>, String> {
         let text_len = request.text.len();
@@ -291,7 +295,7 @@ mod tests {
         FormatState, Interned, PrinterOptions,
     };
 
-    fn request<'r>() -> DispatchRequest<'r> {
+    fn request<'a, 'r>() -> DispatchRequest<'a, 'r> {
         DispatchRequest {
             language: "yaml",
             text: "",

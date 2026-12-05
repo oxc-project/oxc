@@ -11,12 +11,18 @@
 mod build;
 mod display;
 mod names;
+mod tailwind;
 
 use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
-    ast::{Block, Element, Namespace, NodeId, NodeKind, Root},
+    ast::{
+        AngularAttribute, AngularBlock, AngularBlockKind, Attribute, AttributeKind, Element,
+        Namespace, NodeId, NodeKind, Root,
+    },
 };
+
+pub use tailwind::TailwindAttributes;
 
 use crate::rules::DialectRules;
 
@@ -119,6 +125,8 @@ pub struct Tree<'a> {
     merged_texts: ArenaVec<'a, (NodeId, &'a str)>,
     /// See [`Self::vue_script_language`].
     vue_script_language: &'static str,
+    /// See [`Self::tailwind`].
+    tailwind: Option<TailwindAttributes<'a>>,
 }
 
 impl std::ops::Index<NodeId> for Tree<'_> {
@@ -132,6 +140,11 @@ impl std::ops::Index<NodeId> for Tree<'_> {
 impl<'a> Tree<'a> {
     pub fn source(&self) -> &'a str {
         self.source
+    }
+
+    /// The attributes whose Tailwind classes sort; `None` when none do.
+    pub fn tailwind(&self) -> Option<&TailwindAttributes<'a>> {
+        self.tailwind.as_ref()
     }
 
     pub fn kind(&self, id: NodeId) -> &'a NodeKind<'a> {
@@ -182,29 +195,50 @@ impl<'a> Tree<'a> {
 
     /// An Angular control flow block: transparent, its markers print no box (`@if (a) {` … `}`).
     pub fn is_block(&self, id: NodeId) -> bool {
-        self.rules.has_blocks && matches!(self.kind(id), NodeKind::Block(_))
+        self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
+    }
+
+    /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
+    /// nothing breaks in it, and it lends only its `{` (to text glued before it).
+    pub fn is_icu(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::AngularIcu(_))
     }
 
     /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`.
     pub fn continues_block(&self, prev: NodeId, next: NodeId) -> bool {
-        let (NodeKind::Block(prev), NodeKind::Block(next)) = (self.kind(prev), self.kind(next))
+        let (NodeKind::AngularBlock(prev), NodeKind::AngularBlock(next)) =
+            (self.kind(prev), self.kind(next))
         else {
             return false;
         };
-        let next = self.block_name(next);
-        match self.block_name(prev) {
-            "if" | "else if" => matches!(next, "else if" | "else"),
-            "for" => next == "empty",
-            "defer" | "placeholder" | "loading" | "error" => {
-                matches!(next, "placeholder" | "loading" | "error")
+        match prev.kind {
+            AngularBlockKind::If | AngularBlockKind::ElseIf => {
+                matches!(next.kind, AngularBlockKind::ElseIf | AngularBlockKind::Else)
             }
-            "boundary" => next == "error",
+            AngularBlockKind::For => next.kind == AngularBlockKind::Empty,
+            AngularBlockKind::Defer
+            | AngularBlockKind::Placeholder
+            | AngularBlockKind::Loading
+            | AngularBlockKind::Error => {
+                matches!(
+                    next.kind,
+                    AngularBlockKind::Placeholder
+                        | AngularBlockKind::Loading
+                        | AngularBlockKind::Error
+                )
+            }
+            AngularBlockKind::Boundary => next.kind == AngularBlockKind::Error,
             _ => false,
         }
     }
 
-    /// The block's name, whitespace collapsed unless it spans lines (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
-    pub fn block_name(&self, block: &Block<'_>) -> &'a str {
+    /// The block's name as Angular reads it ([`AngularBlockKind::name`]);
+    /// one it reports as written, whitespace collapsed unless it spans lines
+    /// (`else\n if` is no `else if`, DIVERGENCES.md#angular-block-name-with-line-break).
+    pub fn block_name(&self, block: &AngularBlock<'_>) -> &'a str {
+        if let Some(name) = block.kind.name() {
+            return name;
+        }
         let name = block.name.slice(self.source);
         if name.contains('\n') { name } else { self.collapsed(block.name) }
     }
@@ -216,6 +250,30 @@ impl<'a> Tree<'a> {
         self[id].display == Display::None
             && self.element(id).is_some()
             && self[self.parent(id)].display != Display::None
+    }
+
+    /// An Angular element whose content prints as written: marked for translation (`i18n`),
+    /// as its message ID hashes the content's source, whitespace included (DIVERGENCES.md#angular-i18n-content-as-written).
+    pub fn keeps_angular_content(&self, id: NodeId) -> bool {
+        self.marked_for_translation(id, "")
+    }
+
+    /// An attribute of an Angular element whose value prints as written:
+    /// marked for translation by an `i18n-x` (`i18n-title` for `title`), its message ID hashing the value as written
+    /// (DIVERGENCES.md#angular-i18n-content-as-written).
+    pub fn keeps_angular_value(&self, id: NodeId, attribute: &Attribute<'_>) -> bool {
+        self.marked_for_translation(id, attribute.name.slice(self.source))
+    }
+
+    /// Whether an Angular element has an `i18n` marker for `target`: `""` its content's, a name an attribute's (`i18n-x`).
+    fn marked_for_translation(&self, id: NodeId, target: &str) -> bool {
+        self.rules.keeps_angular_content
+            && self.element(id).is_some_and(|el| {
+                el.attributes.iter().any(|marker| {
+                    matches!(&marker.kind, AttributeKind::Angular(i18n @ AngularAttribute::I18n)
+                        if i18n.target(marker.name).slice(self.source) == target)
+                })
+            })
     }
 
     pub fn is_interpolation(&self, id: NodeId) -> bool {
@@ -244,11 +302,17 @@ impl<'a> Tree<'a> {
         self.element(id).map_or("", |el| self.printed_name(id, el, el.name.slice(self.source)))
     }
 
-    /// A start or end tag's name `written`, or the element's lowercase name where it prints so (DIVERGENCES.md#tag-name-case);
-    /// htm's `<//>` closes as written.
+    /// A start or end tag's name `written`, or the element's lowercase name where it prints so (DIVERGENCES.md#tag-name-case).
     #[inline]
     pub fn printed_name(&self, id: NodeId, el: &Element<'a>, written: &'a str) -> &'a str {
-        if self[id].lowercase_name && written != "/" { el.key } else { written }
+        if self.name_prints_as_written(id, written) { written } else { el.key }
+    }
+
+    /// Whether a start or end tag's name `written` prints as written, not lowercase;
+    /// htm's `<//>` closes as written.
+    #[inline]
+    pub fn name_prints_as_written(&self, id: NodeId, written: &str) -> bool {
+        !self[id].lowercase_name || written == "/"
     }
 
     /// An attribute's name written `written` to print: as written, or Prettier's known name in lowercase
@@ -321,7 +385,7 @@ impl<'a> Tree<'a> {
         match &self.root[id].kind {
             NodeKind::Element(el) => el.start_tag.end,
             NodeKind::ConditionalComment(comment) => comment.content.start,
-            NodeKind::Block(block) => block.open.end,
+            NodeKind::AngularBlock(block) => block.open.end,
             _ => self[id].span.start,
         }
     }
@@ -331,7 +395,7 @@ impl<'a> Tree<'a> {
         match &self.root[id].kind {
             NodeKind::Element(el) => el.end_tag.map(|tag| tag.span.start),
             NodeKind::ConditionalComment(comment) => Some(comment.content.end),
-            NodeKind::Block(block) => block.close.map(|close| close.start),
+            NodeKind::AngularBlock(block) => block.close.map(|close| close.start),
             _ => None,
         }
     }

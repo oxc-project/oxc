@@ -32,7 +32,10 @@ use oxc_syntax::keyword::is_reserved_keyword;
 use oxc_syntax::scope::ScopeId;
 use oxc_syntax::symbol::SymbolId;
 
-use super::compile_result::{CodegenFunction, CompileResult, OutlinedFunction};
+use super::compile_result::{
+    CodegenFunction, CompileResult, FunctionCompilationOutcome, FunctionCompilationOutcomeKind,
+    FunctionCompile, OutlinedFunction,
+};
 use super::imports::ProgramContext;
 use super::pipeline;
 use super::suppression::filter_suppressions_that_affect_function;
@@ -115,7 +118,7 @@ fn try_find_directive_enabling_memoization<'a>(
 }
 
 /// Check if any opt-out directive is present in the given directives.
-fn find_directive_disabling_memoization<'a>(
+pub(crate) fn find_directive_disabling_memoization<'a>(
     mut directives: impl Iterator<Item = &'a str>,
     custom_opt_out_directives: Option<&[String]>,
 ) -> Option<&'a str> {
@@ -618,18 +621,12 @@ fn calls_hooks_or_creates_jsx_in_expr(expr: &Expression) -> bool {
             // Object methods (`{ foo() {} }`, getters/setters): Babel modeled these
             // as `ObjectMethod` and traversed their body statements. Regular
             // properties traverse their value (nested functions are skipped).
-            ObjectPropertyKind::ObjectProperty(p) => {
-                if p.method || matches!(p.kind, PropertyKind::Get | PropertyKind::Set) {
-                    if let Expression::FunctionExpression(func) = &p.value
-                        && let Some(body) = &func.body
-                    {
-                        return calls_hooks_or_creates_jsx_in_stmts(&body.statements);
-                    }
-                    false
-                } else {
-                    calls_hooks_or_creates_jsx_in_expr(&p.value)
-                }
-            }
+            ObjectPropertyKind::MethodProperty(p) => p
+                .value
+                .body
+                .as_ref()
+                .is_some_and(|body| calls_hooks_or_creates_jsx_in_stmts(&body.statements)),
+            ObjectPropertyKind::ObjectProperty(p) => calls_hooks_or_creates_jsx_in_expr(&p.value),
         }),
         Expression::ParenthesizedExpression(paren) => {
             calls_hooks_or_creates_jsx_in_expr(&paren.expression)
@@ -766,7 +763,8 @@ fn calls_hooks_or_creates_jsx_in_binding(pattern: &BindingPattern) -> bool {
         BindingPattern::ArrayPattern(arr) => {
             arr.elements
                 .iter()
-                .any(|e| e.as_ref().is_some_and(calls_hooks_or_creates_jsx_in_binding))
+                .filter_map(oxc_ast::ast::ArrayPatternElement::as_binding_pattern)
+                .any(calls_hooks_or_creates_jsx_in_binding)
                 || arr
                     .rest
                     .as_ref()
@@ -964,7 +962,7 @@ fn get_component_or_hook_like(
 
 /// Extract the callee name from a CallExpression if it's a React API call
 /// (forwardRef, memo, React.forwardRef, React.memo).
-fn get_callee_name_if_react_api<'ast>(callee: &Expression<'ast>) -> Option<&'ast str> {
+pub fn react_wrapper_callee_name<'ast>(callee: &Expression<'ast>) -> Option<&'ast str> {
     match callee {
         Expression::Identifier(id) => {
             if id.name == "forwardRef" || id.name == "memo" {
@@ -1042,7 +1040,7 @@ fn try_compile_function<'a, const EMIT: bool>(
     output_mode: CompilerOutputMode,
     env_config: &EnvironmentConfig,
     context: &mut ProgramContext<'a>,
-) -> Result<Option<CodegenFunction<'a>>, Diagnostics> {
+) -> Result<FunctionCompile<'a>, Diagnostics> {
     // Check for suppressions that affect this function before entering the pipeline.
     if let (Some(start), Some(end)) = (source.fn_start, source.fn_end) {
         let affecting = filter_suppressions_that_affect_function(&context.suppressions, start, end);
@@ -1174,7 +1172,15 @@ fn compile_outlined_functions<'a, 'b, 'p, 's, const EMIT: bool>(
             .collect::<Vec<_>>();
         let mut results = Vec::with_capacity(sources.len());
         for source in &sources {
-            results.push(process_fn::<EMIT>(ast, source, &scope, output_mode, env_config, context));
+            results.push(process_fn::<EMIT>(
+                ast,
+                source,
+                &scope,
+                output_mode,
+                env_config,
+                context,
+                None,
+            ));
         }
 
         let mut next_queue = Vec::new();
@@ -1230,6 +1236,7 @@ fn process_fn<'a, const EMIT: bool>(
     output_mode: CompilerOutputMode,
     env_config: &EnvironmentConfig,
     context: &mut ProgramContext<'a>,
+    mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> Result<Option<CodegenFunction<'a>>, CompileResult<'a>> {
     let diagnostic_span = Some(source.fn_node.diagnostic_span());
     // Parse directives from the function body
@@ -1240,10 +1247,39 @@ fn process_fn<'a, const EMIT: bool>(
         context.opts.custom_opt_out_directives.as_deref(),
     );
 
+    let explicit_opt_out = if context.has_module_scope_opt_out {
+        Some("Module opt-out directive")
+    } else if context.opts.ignore_use_no_forget {
+        None
+    } else {
+        opt_out
+    };
+    let mut report = |kind, reason: Option<&str>, memo_slots| {
+        if let Some(outcomes) = &mut outcomes
+            && let (Some(start), Some(end)) = (source.fn_start, source.fn_end)
+        {
+            let (kind, reason, memo_slots) = explicit_opt_out
+                .map_or((kind, reason, memo_slots), |directive| {
+                    (FunctionCompilationOutcomeKind::OptedOut, Some(directive), None)
+                });
+            outcomes.push(FunctionCompilationOutcome {
+                span: Span::new(start, end),
+                kind,
+                reason: reason.map(str::to_owned),
+                memo_slots,
+            });
+        }
+    };
+
     // If parsing opt-in directive fails, handle the error and skip
     let opt_in = match opt_in_result {
         Ok(d) => d,
         Err(err) => {
+            report(
+                FunctionCompilationOutcomeKind::Bailout,
+                err.iter().next().map(|diagnostic| diagnostic.message.as_ref()),
+                None,
+            );
             // Apply panic threshold logic (same as compilation errors)
             if let Some(result) = handle_error(
                 &err,
@@ -1263,6 +1299,11 @@ fn process_fn<'a, const EMIT: bool>(
 
     match compile_result {
         Err(err) => {
+            report(
+                FunctionCompilationOutcomeKind::Bailout,
+                err.iter().next().map(|diagnostic| diagnostic.message.as_ref()),
+                None,
+            );
             if opt_out.is_some() {
                 // If there's an opt-out, just log the error (don't escalate)
                 log_error(&err, diagnostic_span, &mut context.diagnostics);
@@ -1279,12 +1320,18 @@ fn process_fn<'a, const EMIT: bool>(
             }
             Ok(None)
         }
-        // Lowering silently declined to compile this function (e.g. it uses
-        // `using`/`await using`); nothing to emit, and no diagnostic.
-        Ok(None) => Ok(None),
-        Ok(Some(codegen_fn)) => {
+        Ok(FunctionCompile::Skipped(reason)) => {
+            report(FunctionCompilationOutcomeKind::Skipped, Some(reason), None);
+            Ok(None)
+        }
+        Ok(FunctionCompile::Analyzed) => {
+            report(FunctionCompilationOutcomeKind::Analyzed, None, None);
+            Ok(None)
+        }
+        Ok(FunctionCompile::Compiled(codegen_fn)) => {
             // Functions opted out via directive are skipped; nothing to emit.
             if !context.opts.ignore_use_no_forget && opt_out.is_some() {
+                report(FunctionCompilationOutcomeKind::OptedOut, opt_out, None);
                 // Do NOT register the memo cache import here — it is registered in
                 // apply_compiled_functions() only for functions actually applied.
                 return Ok(None);
@@ -1292,19 +1339,31 @@ fn process_fn<'a, const EMIT: bool>(
 
             // Check module scope opt-out
             if context.has_module_scope_opt_out {
+                report(FunctionCompilationOutcomeKind::OptedOut, None, None);
                 return Ok(None);
             }
 
             // Check output mode — lint mode doesn't apply compiled functions
             if output_mode == CompilerOutputMode::Lint {
+                report(FunctionCompilationOutcomeKind::Analyzed, None, None);
                 return Ok(None);
             }
 
             // Check annotation mode
             if context.opts.compilation_mode == CompilationMode::Annotation && opt_in.is_none() {
+                report(
+                    FunctionCompilationOutcomeKind::Skipped,
+                    Some("Missing opt-in directive"),
+                    None,
+                );
                 return Ok(None);
             }
 
+            report(
+                FunctionCompilationOutcomeKind::Compiled,
+                None,
+                Some(codegen_fn.memo_slots_used),
+            );
             Ok(Some(codegen_fn))
         }
     }
@@ -1526,7 +1585,7 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
             BindingPattern::BindingIdentifier(_) => {}
             BindingPattern::ObjectPattern(object) => {
                 for property in &object.properties {
-                    if property.computed {
+                    if property.key.is_computed() {
                         self.walk_property_key(&property.key);
                     }
                     self.walk_binding_pattern(&property.value);
@@ -1536,7 +1595,11 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 }
             }
             BindingPattern::ArrayPattern(array) => {
-                for element in array.elements.iter().flatten() {
+                for element in array
+                    .elements
+                    .iter()
+                    .filter_map(oxc_ast::ast::ArrayPatternElement::as_binding_pattern)
+                {
                     self.walk_binding_pattern(element);
                 }
                 if let Some(rest) = &array.rest {
@@ -1837,7 +1900,7 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
                 self.walk_arrow(node, name);
             }
             Expression::CallExpression(node) => {
-                let callee_name = get_callee_name_if_react_api(&node.callee);
+                let callee_name = react_wrapper_callee_name(&node.callee);
                 // Upstream `getFunctionName` only consults a function's direct parent
                 // (declarator/assignment/property), so a declarator name never names
                 // a function nested in call arguments; forwardRef/memo callbacks are
@@ -1980,26 +2043,26 @@ impl<'a, 'b, 'ast> DiscoveryWalker<'a, 'b, 'ast> {
         match prop {
             ObjectPropertyKind::SpreadProperty(s) => self.walk_expression(&s.argument),
             ObjectPropertyKind::ObjectProperty(p) => {
-                if p.computed {
+                if p.key.is_computed() {
                     self.walk_property_key(&p.key);
                 }
-                // Object methods (`{ foo() {} }`, getters/setters): Babel modeled
-                // these as `ObjectMethod` and walked the body without queuing the
-                // method itself; the body is the value FunctionExpression's body.
-                let is_method = p.method || matches!(p.kind, PropertyKind::Get | PropertyKind::Set);
-                if is_method {
-                    if let Expression::FunctionExpression(func) = &p.value {
-                        let pushed = self.try_push_scope(func.scope_id.get());
-                        self.walk_formal_parameters(&func.params);
-                        if let Some(body) = &func.body {
-                            self.walk_function_body_block(body);
-                        }
-                        if pushed {
-                            self.scope_stack.pop();
-                        }
-                    }
-                } else {
-                    self.walk_expression(&p.value);
+                self.walk_expression(&p.value);
+            }
+            // Object methods (`{ foo() {} }`, getters/setters): Babel modeled
+            // these as `ObjectMethod` and walked the body without queuing the
+            // method itself.
+            ObjectPropertyKind::MethodProperty(p) => {
+                if p.key.is_computed() {
+                    self.walk_property_key(&p.key);
+                }
+                let func = &p.value;
+                let pushed = self.try_push_scope(func.scope_id.get());
+                self.walk_formal_parameters(&func.params);
+                if let Some(body) = &func.body {
+                    self.walk_function_body_block(body);
+                }
+                if pushed {
+                    self.scope_stack.pop();
                 }
             }
         }
@@ -2074,7 +2137,7 @@ fn find_functions_to_compile<'b, 'ast>(
 /// is enough; the JSX/hook body scan is left to discovery.
 ///
 /// The forwardRef/memo path needs an identifier named `memo`, `forwardRef`,
-/// or `React` in callee position of a call [`get_callee_name_if_react_api`]
+/// or `React` in callee position of a call [`react_wrapper_callee_name`]
 /// recognizes, so checking the reference shapes of those three names —
 /// bindings and unresolved globals — covers wrapped anonymous functions.
 ///
@@ -2194,7 +2257,7 @@ fn declarator_name_for<'a>(nodes: &AstNodes<'a>, mut node_id: NodeId) -> Option<
 }
 
 /// Whether a reference sits in callee position of a call that
-/// [`get_callee_name_if_react_api`] recognizes — directly (`memo(...)`) or as
+/// [`react_wrapper_callee_name`] recognizes — directly (`memo(...)`) or as
 /// the object of a called member (`React.memo(...)`).
 fn is_wrapper_callee(nodes: &AstNodes, node_id: NodeId) -> bool {
     let node_address = nodes.get_node(node_id).address();
@@ -2209,7 +2272,7 @@ fn is_wrapper_callee(nodes: &AstNodes, node_id: NodeId) -> bool {
         }
         _ => return false,
     };
-    get_callee_name_if_react_api(&call.callee).is_some()
+    react_wrapper_callee_name(&call.callee).is_some()
 }
 
 struct CompiledFunction<'a, 'b, 'p, 's> {
@@ -3185,7 +3248,7 @@ fn ox_add_imports_to_program<'a>(
                     ox_atom(ast, &spec.name),
                     ast,
                 );
-                props.push(BindingProperty::new(import_span, key, value, false, false, ast));
+                props.push(BindingProperty::new(import_span, key, value, false, ast));
             }
             let object_pattern = BindingPattern::new_object_pattern(import_span, props, None, ast);
             let require_call = Expression::new_call_expression(
@@ -3269,6 +3332,7 @@ pub fn compile_program<'a, const EMIT: bool>(
     semantic: &Semantic<'_>,
     program: &Program<'a>,
     options: PluginOptions,
+    mut outcomes: Option<&mut Vec<FunctionCompilationOutcome>>,
 ) -> CompileResult<'a> {
     // Find all functions to compile. An empty queue means no work, so return
     // before all the setup below, which only compilation needs. The pre-check
@@ -3284,21 +3348,26 @@ pub fn compile_program<'a, const EMIT: bool>(
     // Compute output mode once, up front
     let output_mode = CompilerOutputMode::from_opts(&options);
 
-    // Match babel-plugin-react-compiler 1.0.0: ESLint suppressions are an explicit
-    // function-level opt-out, independent of the compiler's internal validations.
-    let suppressions = if let Some(eslint_rules) = options.eslint_suppression_rules.as_deref() {
-        find_program_suppressions(
-            &program.comments,
-            program.source_text,
-            eslint_rules,
-            options.flow_suppressions,
-        )
+    // Don't check for ESLint suppressions if both validations are enabled: the
+    // compiler then validates what the suppressed React rules would have.
+    // Ported from upstream `main`: `compiler/crates/react_compiler/src/entrypoint/program.rs`
+    // (react@03e775554a, #36173), which ports `Entrypoint/Program.ts` from
+    // react@fca172e3f3 (#35184, "Ignore ESLint suppressions when ValidateMemoDeps enabled").
+    let validate_exhaustive = options.environment.validate_exhaustive_memoization_dependencies;
+    let validate_hooks = options.environment.validate_hooks_usage;
+    let comments = &program.comments;
+    let source_text = program.source_text;
+    let flow_suppressions = options.flow_suppressions;
+    let suppressions = if validate_exhaustive && validate_hooks {
+        find_program_suppressions::<&str>(comments, source_text, &[], flow_suppressions)
+    } else if let Some(eslint_rules) = options.eslint_suppression_rules.as_deref() {
+        find_program_suppressions(comments, source_text, eslint_rules, flow_suppressions)
     } else {
         find_program_suppressions(
-            &program.comments,
-            program.source_text,
+            comments,
+            source_text,
             DEFAULT_ESLINT_SUPPRESSIONS,
-            options.flow_suppressions,
+            flow_suppressions,
         )
     };
 
@@ -3378,6 +3447,7 @@ pub fn compile_program<'a, const EMIT: bool>(
             output_mode,
             &options.environment,
             &mut context,
+            outcomes.as_deref_mut(),
         ) {
             Ok(Some(codegen_fn)) => {
                 compiled_fns.push(CompiledFunction { kind: source.kind, source, codegen_fn });

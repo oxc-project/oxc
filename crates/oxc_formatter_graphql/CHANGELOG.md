@@ -4,6 +4,33 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 5008f71 formatter_graphql: Print comments inside a type after it and never merge two comments (#30451) (Yuji Sugiura)
+- 8797d0e formatter_graphql: Keep a comment in front of a list type outside its brackets (#30396) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 791327e formatter_graphql: Print verbatim names, values and strings as source slices (#28455) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+No significant changes.
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 21e1fc1 formatter_graphql: Support empty selection sets and braced unicode escapes (#29345) (leaysgur)
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
 ## [0.78.0] - 2026-11-09
 
 ### 🐛 Bug Fixes

@@ -1,5 +1,5 @@
 use oxc_ast::Comment;
-use oxc_formatter_core::{LINE_TERMINATORS, arena_cow_str, normalize_newlines};
+use oxc_formatter_core::{LINE_TERMINATORS, normalize_newlines_in};
 use oxc_span::Span;
 
 use crate::{
@@ -74,8 +74,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatSuppressedNode {
         // The IR only supports `\n` as a line break. Normalize CRLF / CR / LS / PS to LF;
         // the printer will re-emit the configured `LineEnding` at the final stage.
         let raw = f.source_text().text_for(&self.0);
-        let normalized = normalize_newlines(raw, LINE_TERMINATORS);
-        write!(f, [text(arena_cow_str(&normalized, f))]);
+        let normalized = normalize_newlines_in(raw, LINE_TERMINATORS, f.allocator());
+        write!(f, [text(normalized)]);
 
         // The suppressed node contains comments that should be marked as printed.
         f.context_mut().comments_mut().skip_comments_before(self.0.end);

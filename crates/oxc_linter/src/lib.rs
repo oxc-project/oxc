@@ -50,6 +50,7 @@ mod external_plugin_store;
 mod fixer;
 mod frameworks;
 mod globals;
+mod module_graph_scc;
 mod module_graph_visitor;
 mod module_record;
 mod options;
@@ -84,7 +85,7 @@ pub use crate::disable_directives::{
 pub use crate::{
     config::{
         Config, ConfigBuilderError, ConfigStore, ConfigStoreBuilder, ESLintRule, LintIgnoreMatcher,
-        LintPlugins, Oxlintrc, ResolvedLinterState,
+        LintPlugins, OxlintOptions, Oxlintrc, ResolvedLinterState, RuleConfig,
     },
     context::{ContextSubHost, ContextSubHostOptions, LintContext},
     external_linter::{
@@ -108,7 +109,7 @@ pub use crate::{
     suppression::{OxlintSuppressionFileAction, SuppressionManager},
     timing::{RuleTimingRecord, RuleTimingSource, RuleTimingStore},
     tsgolint::{TsGoLintRun, TsGoLintState},
-    utils::{read_to_arena_str, read_to_string},
+    utils::read_to_string,
 };
 use crate::{
     config::{LintConfig, OxlintEnv, OxlintGlobals, OxlintSettings},
@@ -421,7 +422,7 @@ impl Linter {
 
                     rule.should_run(&ctx_host)
                 })
-                .map(|(rule, severity)| (rule, Rc::clone(&ctx_host).spawn(rule, *severity)))
+                .map(|(rule, config)| (rule, Rc::clone(&ctx_host).spawn(rule, config.severity)))
                 .collect::<Vec<_>>();
 
             execute_rules::<TIMINGS>(&rules, semantic, true, timing_recorder.as_mut());

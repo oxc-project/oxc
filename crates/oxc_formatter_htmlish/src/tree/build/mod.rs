@@ -5,7 +5,7 @@ use oxc_htmlish_parser::{
     ast::{Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
 };
 
-use super::{Borrows, Facts, Tree, display::display_comment};
+use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
 use crate::{HtmlishVariant, options::WhitespaceSensitivity, rules::DialectRules};
 
 mod merge;
@@ -19,6 +19,7 @@ impl<'a> Tree<'a> {
         sensitivity: WhitespaceSensitivity,
         variant: HtmlishVariant,
         standalone: bool,
+        tailwind: Option<&[String]>,
     ) -> Self {
         let facts = ArenaVec::from_iter_in(
             root.nodes.iter().map(|node| Facts { span: node.span, ..Facts::default() }),
@@ -33,6 +34,8 @@ impl<'a> Tree<'a> {
                 facts,
                 merged_texts: ArenaVec::new_in(&allocator),
                 vue_script_language: "js",
+                tailwind: tailwind
+                    .map(|listed| TailwindAttributes::new(allocator, listed, variant)),
             },
             sensitivity,
         };
@@ -192,10 +195,12 @@ impl Builder<'_> {
                 self.children(id);
             }
             let facts = &self.tree[id];
-            let ends_in_text_like = facts.last_child.map_or_else(
-                || facts.text_like || self.tree.is_interpolation(id),
-                |last| self.tree[last].ends_in_text_like,
-            );
+            // An ICU expression ends in its `}` as written, whatever its last case holds
+            let ends_in_text_like = self.tree.is_icu(id)
+                || facts.last_child.map_or_else(
+                    || facts.text_like || self.tree.is_interpolation(id),
+                    |last| self.tree[last].ends_in_text_like,
+                );
             let ends_in_pre = self.tree.is_unclosed(id)
                 && (facts.pre_like
                     || facts.last_child.is_some_and(|last| self.tree[last].ends_in_pre));
@@ -227,6 +232,9 @@ impl Builder<'_> {
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
                     && !t.is_block(prev)
+                    // An ICU expression lends no `}`: a line break before it would be in the ICU, printed as written.
+                    // Its `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
+                    && !t.is_icu(prev)
                     && !t[prev].text_like
             }) && item.glued_before(),
             last_child_closing_end: item.last_child.is_some_and(|last| {
@@ -267,7 +275,9 @@ impl Builder<'_> {
         let (mut self_closing, mut pre_like, mut script_like) = (true, false, false);
         match &node.kind {
             NodeKind::Text(text) if !in_whitespace_sensitive => self.facts(id).span = text.content,
-            NodeKind::Interpolation(_) | NodeKind::ConditionalComment(_) | NodeKind::Block(_) => {
+            NodeKind::Interpolation(_)
+            | NodeKind::ConditionalComment(_)
+            | NodeKind::AngularBlock(_) => {
                 self_closing = false;
             }
             NodeKind::Element(el) => {

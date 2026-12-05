@@ -45,6 +45,13 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
         return;
     }
 
+    // One word: no separator for a fill to decide
+    let word = value.trim_ascii();
+    if !word.is_empty() && !word.bytes().any(|b| b.is_ascii_whitespace()) {
+        write!(f, [prefix, text(word), suffix]);
+        return;
+    }
+
     let mut words = words(value).peekable();
     let mut fill = f.fill();
     let mut prev_word = "";
@@ -76,7 +83,7 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
 
 /// Writes `value`'s lines, trimmed and dedented ([`trim_preserving_indentation`], [`dedent`]),
 /// joined by line breaks: every blank line is kept, and prints without indentation.
-pub fn write_dedented_lines<'a>(value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
+fn write_dedented_lines<'a>(value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
     let mut breaks = 0;
     for line in dedent(trim_preserving_indentation(value)) {
         if line.is_empty() {

@@ -8,19 +8,19 @@ use crate::{ParserConfig as Config, ParserImpl, StatementContext, diagnostics, l
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_let(&mut self, stmt_ctx: StatementContext) -> Statement<'a> {
         let start = self.cur_start();
-
-        let next = self.lexer.peek_token();
-        let peeked = next.kind();
+        let is_single_statement = stmt_ctx.is_single_statement();
 
         // `let [` cannot start an expression statement, even in a single-statement
         // position. Otherwise, a declaration needs a binding after `let`.
-        if peeked == Kind::LBrack
-            || (!stmt_ctx.is_single_statement()
-                && (peeked == Kind::LCurly
-                    || peeked.is_binding_identifier()
-                    || (!next.is_on_new_line() && peeked.is_after_let())))
-        {
-            self.bump_any(); // bump `let`
+        let is_declaration = self.eat_if_next(|next| {
+            let kind = next.kind();
+            kind == Kind::LBrack
+                || (!is_single_statement
+                    && (kind == Kind::LCurly
+                        || kind.is_binding_identifier()
+                        || (!next.is_on_new_line() && kind.is_after_let())))
+        });
+        if is_declaration {
             return self.parse_variable_statement(start, VariableDeclarationKind::Let, stmt_ctx);
         }
 
@@ -109,9 +109,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let (type_annotation, definite_start) = if self.is_ts {
             // const x!: number = 1
             //        ^ definite
-            let definite_start = if id.is_binding_identifier()
+            let definite_start = if self.at(Kind::Bang)
+                && id.is_binding_identifier()
                 && !self.cur_token().is_on_new_line()
-                && self.at(Kind::Bang)
             {
                 let definite_start = self.cur_token().start();
                 self.bump_any();
@@ -204,14 +204,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         };
 
         self.expect(Kind::Using);
-        if self.ctx.has_ambient() {
-            let using_span = self.cur_token().span();
-            self.error(if kind.is_await_using() {
-                diagnostics::await_using_declarations_not_allowed_in_ambient_contexts(using_span)
-            } else {
-                diagnostics::using_declarations_not_allowed_in_ambient_contexts(using_span)
-            });
-        }
 
         // BindingList[?In, ?Yield, ?Await, ~Pattern]
         let decl_parent = if matches!(statement_ctx, StatementContext::For) {
@@ -220,7 +212,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             VariableDeclarationParent::Statement
         };
         let declarations = self.parse_variable_declarators(decl_parent, kind);
+        let span = self.end_span(start);
 
-        VariableDeclaration::boxed(self.end_span(start), kind, declarations, false, self)
+        if self.ctx.has_ambient() {
+            self.error(if kind.is_await_using() {
+                diagnostics::await_using_declarations_not_allowed_in_ambient_contexts(span)
+            } else {
+                diagnostics::using_declarations_not_allowed_in_ambient_contexts(span)
+            });
+        }
+
+        VariableDeclaration::boxed(span, kind, declarations, false, self)
     }
 }
