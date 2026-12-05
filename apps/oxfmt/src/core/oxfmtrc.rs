@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -245,6 +245,26 @@ pub struct FormatConfig {
     // ============================================================================================
     // Below are our own extensions, handled by Oxfmt
     // ============================================================================================
+    /// Override which embedded language a tagged template's tag selects.
+    ///
+    /// Keys are tag names as written in the template, using their base identifier
+    /// (`styled` also covers `styled.div`): `css`, `styled`, `html`, ...
+    /// Values are a supported embedded language, or `false` to keep the template as written.
+    ///
+    /// Tags not listed keep the built-in mapping:
+    /// `css`/`styled` → CSS, `gql`/`graphql` → GraphQL, `html` → HTML,
+    /// `md`/`markdown` → Markdown.
+    /// A template formatted as Markdown must not contain `${}` substitutions (as in Prettier).
+    ///
+    /// Unlike `embeddedLanguageFormatting: "off"`, this affects only the listed tags.
+    /// In `overrides`, entries are merged with the base config, so an override can turn off one tag:
+    /// `{ "html": false }`.
+    ///
+    /// - Languages: JS, JSX, TS, TSX
+    /// - Default: `{}`
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub embedded_language_tags: Option<BTreeMap<String, EmbeddedLanguageTagConfig>>,
+
     /// Whether to insert a final newline at the end of the file.
     ///
     /// - Languages: All
@@ -469,6 +489,24 @@ pub enum OperatorPositionConfig {
 pub enum EmbeddedLanguageFormattingConfig {
     Auto,
     Off,
+}
+
+/// The value of one `embeddedLanguageTags` entry: an embedded language, or `false` to keep templates as written.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(untagged)]
+pub enum EmbeddedLanguageTagConfig {
+    /// `false` keeps templates with this tag as written; `true` is rejected by validation.
+    Disabled(bool),
+    Language(EmbeddedLanguageConfig),
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum EmbeddedLanguageConfig {
+    Css,
+    Graphql,
+    Html,
+    Markdown,
 }
 
 // ---
