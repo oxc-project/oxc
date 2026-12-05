@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use oxc_ast::{
     AstKind,
-    ast::{CallExpression, Expression, Statement},
+    ast::{Argument, CallExpression, Expression, Statement},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -12,12 +12,13 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::{
     identifier::{is_identifier_part, is_white_space},
     line_terminator::is_line_terminator,
+    operator::UnaryOperator,
 };
 
 use crate::{
     AstNode,
     context::LintContext,
-    fixer::Fix,
+    fixer::{Fix, RuleFixer},
     rule::{DefaultRuleConfig, Rule},
 };
 
@@ -83,7 +84,7 @@ declare_oxc_lint!(
     unicorn,
     pedantic,
     recommended,
-    conditional_fix,
+    conditional_fix_suggestion,
     config = PreferSingleCallConfig,
     version = "1.70.0",
     short_description = "Enforce combining multiple `Array#push()`, `Element#classList.{add,remove}()`, and `importScripts()` into one call.",
@@ -180,7 +181,13 @@ impl Rule for PreferSingleCall {
             return;
         }
 
-        ctx.diagnostic_with_fix(prefer_single_call_diagnostic(diag_span, description), |fixer| {
+        let reorders_side_effects = if curr_info.is_array_mutation {
+            prev_call.arguments.iter().chain(&curr_call.arguments).any(|a| !is_static_argument(a))
+        } else {
+            curr_call.arguments.iter().any(argument_may_have_side_effects)
+        };
+
+        let fix = |fixer: RuleFixer<'_, 'a>| {
             let mut fix = fixer
                 .new_fix_with_capacity(2)
                 .with_message(format!("Merge into previous `{description}` call"));
@@ -219,7 +226,69 @@ impl Rule for PreferSingleCall {
             }
 
             fix
-        });
+        };
+
+        let diagnostic = prefer_single_call_diagnostic(diag_span, description);
+        if reorders_side_effects {
+            ctx.diagnostic_with_suggestion(diagnostic, fix);
+        } else {
+            ctx.diagnostic_with_fix(diagnostic, fix);
+        }
+    }
+}
+
+fn is_static_argument(argument: &Argument) -> bool {
+    argument.as_expression().is_some_and(is_static_expression)
+}
+
+fn is_static_expression(expr: &Expression) -> bool {
+    match expr.get_inner_expression() {
+        Expression::TemplateLiteral(template) => template.expressions.is_empty(),
+        Expression::UnaryExpression(unary) => {
+            matches!(
+                unary.operator,
+                UnaryOperator::UnaryNegation
+                    | UnaryOperator::UnaryPlus
+                    | UnaryOperator::LogicalNot
+                    | UnaryOperator::BitwiseNot
+            ) && is_static_expression(&unary.argument)
+        }
+        expr => expr.is_literal(),
+    }
+}
+
+fn argument_may_have_side_effects(argument: &Argument) -> bool {
+    argument.as_expression().is_none_or(may_have_side_effects)
+}
+
+fn may_have_side_effects(expr: &Expression) -> bool {
+    match expr.get_inner_expression() {
+        Expression::Identifier(_)
+        | Expression::ThisExpression(_)
+        | Expression::FunctionExpression(_)
+        | Expression::ArrowFunctionExpression(_) => false,
+        Expression::TemplateLiteral(template) => {
+            template.expressions.iter().any(may_have_side_effects)
+        }
+        Expression::StaticMemberExpression(member) => may_have_side_effects(&member.object),
+        Expression::ComputedMemberExpression(member) => {
+            may_have_side_effects(&member.object) || may_have_side_effects(&member.expression)
+        }
+        Expression::UnaryExpression(unary) => {
+            unary.operator == UnaryOperator::Delete || may_have_side_effects(&unary.argument)
+        }
+        Expression::BinaryExpression(binary) => {
+            may_have_side_effects(&binary.left) || may_have_side_effects(&binary.right)
+        }
+        Expression::LogicalExpression(logical) => {
+            may_have_side_effects(&logical.left) || may_have_side_effects(&logical.right)
+        }
+        Expression::ConditionalExpression(conditional) => {
+            may_have_side_effects(&conditional.test)
+                || may_have_side_effects(&conditional.consequent)
+                || may_have_side_effects(&conditional.alternate)
+        }
+        expr => !expr.is_literal(),
     }
 }
 
@@ -272,6 +341,7 @@ struct CallInfo<'a> {
     /// into it. This is required for `unshift`, where call order affects the
     /// final array order.
     keep_second_call: bool,
+    is_array_mutation: bool,
 }
 
 /// Returns `true` if `expr` is a "stable" receiver — an expression whose
@@ -327,6 +397,7 @@ fn classify_call<'a>(
                         receiver_text,
                         diagnostic_span: member.property.span,
                         keep_second_call,
+                        is_array_mutation: true,
                     })
                 }
 
@@ -355,6 +426,7 @@ fn classify_call<'a>(
                         receiver_text,
                         diagnostic_span: member.property.span,
                         keep_second_call: false,
+                        is_array_mutation: false,
                     })
                 }
 
@@ -368,6 +440,7 @@ fn classify_call<'a>(
             receiver_text: "importScripts",
             diagnostic_span: ident.span,
             keep_second_call: false,
+            is_array_mutation: false,
         }),
 
         _ => None,
@@ -417,7 +490,10 @@ fn arg_references_receiver(arg_src: &str, receiver: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tester::{TestCase, Tester};
+    use crate::{
+        fixer::FixKind,
+        tester::{ExpectFixTestCase, TestCase, Tester},
+    };
 
     #[test]
     fn test() {
@@ -508,6 +584,8 @@ mod tests {
             "arr.push(1); arr.push(arr[0]);",
             // P2: comment in the gap — autofix would silently drop it.
             "foo.push(1); // keep this\nfoo.push(2);",
+            "xs.push(1); xs.push(next());",
+            "el.classList.add('a'); el.classList.add(getClass());",
         ];
 
         let fix = vec![
@@ -560,6 +638,50 @@ mod tests {
             ("(foo).push(1); foo.push(2);", "(foo).push(1, 2);"),
             ("foo.push(1); (foo).push(2);", "foo.push(1, 2);"),
         ];
+
+        let mut fix: Vec<ExpectFixTestCase> = fix.into_iter().map(Into::into).collect();
+        fix.extend([
+            (
+                "xs.push(1); xs.push(next());",
+                "xs.push(1); xs.push(next());",
+                None,
+                FixKind::SafeFix,
+            )
+                .into(),
+            ("xs.push(1); xs.push(next());", "xs.push(1, next());", None, FixKind::Suggestion)
+                .into(),
+            ("xs.push(a); xs.push(b);", "xs.push(a); xs.push(b);", None, FixKind::SafeFix).into(),
+            (
+                "foo.unshift(i++); foo.unshift(i);",
+                "foo.unshift(i++); foo.unshift(i);",
+                None,
+                FixKind::SafeFix,
+            )
+                .into(),
+            ("foo.push(1); foo.push(-2, `x`);", "foo.push(1, -2, `x`);", None, FixKind::SafeFix)
+                .into(),
+            (
+                "el.classList.add(a); el.classList.add(b.c);",
+                "el.classList.add(a, b.c);",
+                None,
+                FixKind::SafeFix,
+            )
+                .into(),
+            (
+                "el.classList.add('a'); el.classList.add(getClass());",
+                "el.classList.add('a'); el.classList.add(getClass());",
+                None,
+                FixKind::SafeFix,
+            )
+                .into(),
+            (
+                "importScripts('a.js'); importScripts(next());",
+                "importScripts('a.js'); importScripts(next());",
+                None,
+                FixKind::SafeFix,
+            )
+                .into(),
+        ]);
 
         let mut pass = pass.into_iter().map(TestCase::from).collect::<Vec<_>>();
         pass.extend([
