@@ -69,7 +69,7 @@ pub enum DispatchResponse<'a> {
 ///
 /// Assembled by the orchestrator (oxfmt), which knows all languages;
 /// formatter crates only invoke it via [`FormatSession::dispatch`],
-/// which owns the recursion limit and the no-dispatcher case.
+/// which owns the recursion limit, the no-dispatcher case and `embeddedLanguageFormatting: off`.
 /// The callback receives the CHILD session, already derived from the caller's
 /// (same arena / `GroupId` space / dispatcher, the request's `InputKind`, depth + 1).
 pub type FormatDispatcher = Arc<

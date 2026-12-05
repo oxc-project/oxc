@@ -31,7 +31,7 @@ pub type StringEmbedder = Arc<dyn Fn(&str, &str, usize) -> Result<String, String
 /// runs once when a root formatter finalizes its `Document` ([`FormatSession::take_sorted_tailwind_classes`]).
 pub type TailwindSorter = Arc<dyn Fn(Vec<String>) -> Vec<String> + Send + Sync>;
 
-/// The three per-run services a host installs on a [`FormatSession`], one field per duty.
+/// The three per-run services a host installs on a [`FormatSession`], one field per duty, and the off flag core applies to dispatch.
 ///
 /// Core only transports them; consumers invoke via [`FormatSession::dispatch`] /
 /// [`FormatSession::string_embedder`] / [`FormatSession::take_sorted_tailwind_classes`].
@@ -44,6 +44,9 @@ pub struct SessionServices {
     pub string_embedder: Option<StringEmbedder>,
     /// Print-time service: batch Tailwind class sorting (see [`TailwindSorter`]).
     pub tailwind_sorter: Option<TailwindSorter>,
+    /// `embeddedLanguageFormatting: off`: an embedded language stays as written,
+    /// though the dispatcher is installed (see [`FormatSession::formats_embedded_languages`]).
+    pub embedded_languages_off: bool,
 }
 
 /// Document-envelope semantics of the input being formatted.
@@ -143,16 +146,17 @@ impl<'a> FormatSession<'a> {
         }
     }
 
-    /// Whether a dispatcher is installed, i.e. embedded languages may be formatted.
-    /// `false` for a plain standalone run and under `embeddedLanguageFormatting: off`.
-    pub fn has_dispatcher(&self) -> bool {
-        self.services.dispatcher.is_some()
+    /// Whether embedded languages are formatted: a dispatcher is installed, and not under `embeddedLanguageFormatting: off`
+    /// (an embedded part stays as written, and the host lays it out as one it does not format).
+    /// `false` for a plain standalone run too.
+    pub fn formats_embedded_languages(&self) -> bool {
+        self.services.dispatcher.is_some() && !self.services.embedded_languages_off
     }
 
     /// Formats one embedded-language request on a child session derived from this one.
     ///
     /// See [`DispatchResponse`] for the `PreserveOriginal`-vs-`Err` contract; this method adds three rules:
-    /// - no dispatcher installed (plain standalone run) is the deliberate `Ok(DispatchResponse::PreserveOriginal)`
+    /// - no dispatcher installed (plain standalone run) and `embeddedLanguageFormatting: off` are the deliberate `Ok(DispatchResponse::PreserveOriginal)`
     /// - a request text starting with U+FEFF is deliberately preserved:
     ///   in an embedded position it is content, not a BOM (formatting must not swallow it), and no child entry handles it
     /// - reaching `MAX_DISPATCH_DEPTH` is an `Err`
@@ -165,7 +169,9 @@ impl<'a> FormatSession<'a> {
         &self,
         request: DispatchRequest<'a, '_>,
     ) -> Result<DispatchResponse<'a>, String> {
-        let Some(dispatcher) = &self.services.dispatcher else {
+        let Some(dispatcher) =
+            self.services.dispatcher.as_ref().filter(|_| self.formats_embedded_languages())
+        else {
             return Ok(DispatchResponse::PreserveOriginal);
         };
         if request.text.starts_with('\u{feff}') {
@@ -309,6 +315,26 @@ mod tests {
         let allocator = Allocator::default();
         let session = FormatSession::new(&allocator, InputKind::PhysicalFile);
 
+        assert!(matches!(session.dispatch(request()), Ok(DispatchResponse::PreserveOriginal)));
+    }
+
+    #[test]
+    fn dispatch_under_embedded_languages_off_preserves_original() {
+        let allocator = Allocator::default();
+        let dispatcher: FormatDispatcher = Arc::new(|ctx, _request| {
+            Ok(DispatchResponse::Formatted(EmbeddedIr { ir: ArenaVec::new_in(&ctx.allocator()) }))
+        });
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(dispatcher),
+                embedded_languages_off: true,
+                ..SessionServices::default()
+            },
+        );
+
+        assert!(!session.formats_embedded_languages());
         assert!(matches!(session.dispatch(request()), Ok(DispatchResponse::PreserveOriginal)));
     }
 
