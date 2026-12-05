@@ -1,0 +1,20 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<r a="&amp; &#10; &unknown;">&lt;&#65;&#x1F;&#xaB;&#x41;&ns:name;x&amp;y &amp; z</r>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<r
+  a="&amp; &#10; &unknown;"
+>&lt;&#65;&#x1F;&#xaB;&#x41;&ns:name;x&amp;y &amp; z</r>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<r a="&amp; &#10; &unknown;">&lt;&#65;&#x1F;&#xaB;&#x41;&ns:name;x&amp;y &amp; z</r>
+
+===================== End =====================

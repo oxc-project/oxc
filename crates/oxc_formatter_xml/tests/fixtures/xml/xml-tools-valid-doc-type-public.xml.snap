@@ -1,0 +1,21 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<note></note>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<note />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!DOCTYPE task PUBLIC "-//OASIS//DTD DITA Task//EN" "task.dtd">
+<note />
+
+===================== End =====================

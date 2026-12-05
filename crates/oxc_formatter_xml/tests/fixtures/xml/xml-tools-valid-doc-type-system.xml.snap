@@ -1,0 +1,21 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!DOCTYPE greeting SYSTEM "hello.dtd">
+<note></note>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!DOCTYPE greeting SYSTEM "hello.dtd">
+<note />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!DOCTYPE greeting SYSTEM "hello.dtd">
+<note />
+
+===================== End =====================

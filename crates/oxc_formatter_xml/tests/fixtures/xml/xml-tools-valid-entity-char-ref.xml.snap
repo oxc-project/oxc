@@ -1,0 +1,30 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<note>
+    &to;
+    &#1234;
+    <from>Tim</from>
+</note>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<note>
+    &to;
+    &#1234;
+    <from>Tim</from>
+</note>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<note>
+    &to;
+    &#1234;
+    <from>Tim</from>
+</note>
+
+===================== End =====================

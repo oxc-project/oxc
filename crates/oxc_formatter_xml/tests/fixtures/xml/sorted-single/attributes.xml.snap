@@ -1,0 +1,51 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<r a="" b='' c="'" d='"' e="a>b" f="a
+b" a="dup" xml:space="preserve" x:y:z="1"/>
+
+==================== Output ====================
+-----------------------------------------------------------------------------------------------------------------------------------
+{ bracketSameLine: true, printWidth: 80, singleAttributePerLine: true, xmlQuoteAttributes: "single", xmlSortAttributesByKey: true }
+-----------------------------------------------------------------------------------------------------------------------------------
+<r
+  x:y:z='1'
+  xml:space='preserve'
+  a=''
+  a='dup'
+  b=''
+  c='&apos;'
+  d='"'
+  e='a>b'
+  f='a
+b' />
+
+------------------------------------------------------------------------------------------------------------------------------------
+{ bracketSameLine: true, printWidth: 100, singleAttributePerLine: true, xmlQuoteAttributes: "single", xmlSortAttributesByKey: true }
+------------------------------------------------------------------------------------------------------------------------------------
+<r
+  x:y:z='1'
+  xml:space='preserve'
+  a=''
+  a='dup'
+  b=''
+  c='&apos;'
+  d='"'
+  e='a>b'
+  f='a
+b' />
+
+-------------------------------------------------------------------------------------------
+{ printWidth: 80, useTabs: true, xmlQuoteAttributes: "double", xmlSelfClosingSpace: false }
+-------------------------------------------------------------------------------------------
+<r a="" b="" c="'" d="&quot;" e="a>b" f="a
+b" a="dup" xml:space="preserve" x:y:z="1"/>
+
+--------------------------------------------------------------------------------------------
+{ printWidth: 100, useTabs: true, xmlQuoteAttributes: "double", xmlSelfClosingSpace: false }
+--------------------------------------------------------------------------------------------
+<r a="" b="" c="'" d="&quot;" e="a>b" f="a
+b" a="dup" xml:space="preserve" x:y:z="1"/>
+
+===================== End =====================
