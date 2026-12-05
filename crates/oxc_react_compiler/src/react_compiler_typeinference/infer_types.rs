@@ -58,6 +58,7 @@ pub fn infer_types<'a>(
     );
     generate(func, env, &mut unifier)?;
 
+    unifier.finalize_binary_coerced_call_returns();
     apply_function(func, &env.functions, &mut env.identifiers, &mut env.types, &unifier);
     Ok(())
 }
@@ -524,11 +525,11 @@ fn generate_instruction_types<'a>(
                 // and reusing stale caches (`fixtures/sprout/arithmetic-coercion-mutable-branch.js`,
                 // `fixtures/bug-type-inference-control-flow.ts`). Call-result operands keep
                 // upstream unification so calls such as `Date.now()` are not treated as
-                // allocating and memoized in their own reactive scope.
-                let left_operand_type = get_type(bin_left.identifier, identifiers);
-                unifier.unify_call_return_primitive(left_operand_type, shapes)?;
-                let right_operand_type = get_type(bin_right.identifier, identifiers);
-                unifier.unify_call_return_primitive(right_operand_type, shapes)?;
+                // allocating and memoized in their own reactive scope, while deferring
+                // coercion until type application and skipping `func.returns` so inner-function
+                // return signatures cannot lose mutation tracking.
+                unifier.record_binary_coerced_operand(identifiers[bin_left.identifier].type_);
+                unifier.record_binary_coerced_operand(identifiers[bin_right.identifier].type_);
             }
             unifier.unify(left, Type::Primitive, shapes)?;
         }
@@ -897,7 +898,9 @@ fn apply_function<'a>(
     }
 
     // Resolve return type
-    resolve_identifier(func.returns.identifier, identifiers, types, unifier);
+    let return_type_id = identifiers[func.returns.identifier].type_;
+    let current_return_type = types[return_type_id].clone();
+    types[return_type_id] = unifier.get(&current_return_type);
 }
 
 fn resolve_identifier<'a>(
@@ -908,7 +911,7 @@ fn resolve_identifier<'a>(
 ) {
     let type_id = identifiers[id].type_;
     let current_type = types[type_id].clone();
-    let resolved = unifier.get(&current_type);
+    let resolved = unifier.get_applied(&current_type);
     types[type_id] = resolved;
 }
 
@@ -1198,6 +1201,12 @@ struct Unifier<'a> {
     /// Unresolved return type variables introduced by call instructions whose
     /// callee did not alias a non-call type variable.
     call_return_type_ids: FxHashSet<TypeId>,
+    /// Operand type slots seen in coercing binary expressions, resolved after
+    /// unification completes so `Type::Primitive` never flows into `substitutions`.
+    binary_coerced_type_ids: Vec<TypeId>,
+    /// Unbound root `call_return_type_ids` coerced by a primitive binary operator,
+    /// applied only when materializing non-return identifier types.
+    coerced_call_return_roots: FxHashSet<TypeId>,
     enable_treat_ref_like_identifiers_as_refs: bool,
     enable_treat_set_identifiers_as_state_setters: bool,
     custom_hook_type: Option<Type<'a>>,
@@ -1213,6 +1222,8 @@ impl<'a> Unifier<'a> {
             substitutions: FxHashMap::default(),
             phis: RefCell::default(),
             call_return_type_ids: FxHashSet::default(),
+            binary_coerced_type_ids: Vec::new(),
+            coerced_call_return_roots: FxHashSet::default(),
             enable_treat_ref_like_identifiers_as_refs,
             enable_treat_set_identifiers_as_state_setters,
             custom_hook_type,
@@ -1248,17 +1259,28 @@ impl<'a> Unifier<'a> {
         }
     }
 
-    fn unify_call_return_primitive(
-        &mut self,
-        operand_type: Type<'a>,
-        shapes: &ShapeRegistry<'a>,
-    ) -> Result<(), OxcDiagnostic> {
-        if let Type::Var { id } = self.resolve_var(&operand_type)
-            && self.call_return_type_ids.contains(id)
-        {
-            self.unify(operand_type, Type::Primitive, shapes)?;
+    fn record_binary_coerced_operand(&mut self, type_id: TypeId) {
+        self.binary_coerced_type_ids.push(type_id);
+    }
+
+    fn finalize_binary_coerced_call_returns(&mut self) {
+        for &type_id in &self.binary_coerced_type_ids {
+            if let Type::Var { id } = self.resolve_var(&Type::Var { id: type_id })
+                && self.call_return_type_ids.contains(id)
+            {
+                self.coerced_call_return_roots.insert(*id);
+            }
         }
-        Ok(())
+    }
+
+    fn get_applied(&self, ty: &Type<'a>) -> Type<'a> {
+        let resolved = self.get(ty);
+        if let Type::Var { id } = &resolved
+            && self.coerced_call_return_roots.contains(id)
+        {
+            return Type::Primitive;
+        }
+        resolved
     }
 
     fn unify(
