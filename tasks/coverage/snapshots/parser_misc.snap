@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 210/210 (100.00%)
 Positive Passed: 210/210 (100.00%)
-Negative Passed: 353/353 (100.00%)
+Negative Passed: 354/354 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -5770,6 +5770,13 @@ Negative Passed: 353/353 (100.00%)
    · ┬                ┬
    · │                ╰── `,` or `>` expected
    · ╰── Opened here
+   ╰────
+
+  × Invalid escape sequence
+   ╭─[misc/fail/oxc-30697.js:1:10]
+ 1 │ let s = "\x0G";
+   ·          ───
+ 2 │ let r = /a/g;
    ╰────
 
   × Expected `:` but found `[`

@@ -484,8 +484,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     pub(crate) fn parse_literal_regexp(&mut self) -> ArenaBox<'a, RegExpLiteral<'a>> {
+        let errors_len = self.lexer.errors.len();
         let (pattern_end, flags) = self.read_regex();
-        if !self.lexer.errors.is_empty() {
+        if self.lexer.errors.len() != errors_len {
             return self.unexpected();
         }
         let span = self.cur_token().span();
