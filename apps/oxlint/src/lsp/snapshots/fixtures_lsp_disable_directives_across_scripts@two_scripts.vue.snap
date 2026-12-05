@@ -1,0 +1,56 @@
+---
+source: apps/oxlint/src/lsp/tester.rs
+---
+########## 
+Linted file: fixtures/lsp/disable_directives_across_scripts/two_scripts.vue
+----------
+########## Diagnostic Reports
+File URI: file://<variable>/fixtures/lsp/disable_directives_across_scripts/two_scripts.vue
+
+code: ""
+code_description.href: "None"
+message: String("Unused oxlint-disable directive (no problems were reported).")
+range: Range { start: Position { line: 8, character: 0 }, end: Position { line: 8, character: 39 } }
+related_information[0].message: ""
+related_information[0].location.uri: "file://<variable>/fixtures/lsp/disable_directives_across_scripts/two_scripts.vue"
+related_information[0].location.range: Range { start: Position { line: 8, character: 0 }, end: Position { line: 8, character: 39 } }
+severity: Some(Error)
+source: Some("oxc")
+tags: None
+
+########### Code Actions/Commands
+CodeAction: 
+Title: remove unused disable directive
+Is Preferred: Some(true)
+TextEdit: TextEdit {
+    range: Range {
+        start: Position {
+            line: 8,
+            character: 0,
+        },
+        end: Position {
+            line: 9,
+            character: 0,
+        },
+    },
+    new_text: "",
+}
+
+
+########### Fix All Action
+CodeAction: 
+Title: fix all safe fixable oxlint issues
+Is Preferred: Some(true)
+TextEdit: TextEdit {
+    range: Range {
+        start: Position {
+            line: 8,
+            character: 0,
+        },
+        end: Position {
+            line: 9,
+            character: 0,
+        },
+    },
+    new_text: "",
+}

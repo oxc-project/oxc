@@ -1373,6 +1373,39 @@ mod test {
     }
 
     #[test]
+    fn test_fix_unused_disable_directives_across_scripts() {
+        let tester = Tester::new().with_cwd("fixtures/cli/fix_argument".into());
+        let fix = &["--report-unused-disable-directives"];
+
+        // In a Vue file, a directive in the first `<script>` block also applies to the second
+        // block, so it is used, and `--fix` keeps it.
+        let used_later = "<script>\n/* oxlint-disable no-debugger */\nexport const a = 1;\n</script>\n<script setup>\ndebugger;\n</script>\n";
+        tester.test_fix_with_args(
+            "unused_disable_directives_used_later.vue",
+            used_later,
+            used_later,
+            fix,
+        );
+
+        // A directive that no block uses is still removed.
+        tester.test_fix_with_args(
+            "unused_disable_directives_two_scripts.vue",
+            "<script>\n/* oxlint-disable no-debugger */\nexport const a = 1;\n</script>\n<script setup>\nconst b = a;\n</script>\n",
+            "<script>\nexport const a = 1;\n</script>\n<script setup>\nconst b = a;\n</script>\n",
+            fix,
+        );
+
+        // In the second block, after non-ASCII text in the first block: only the unused rule
+        // name is removed.
+        tester.test_fix_with_args(
+            "unused_disable_directives_partial_rule.vue",
+            "<script>\n// 日本語のコメント 🎉\n/* oxlint-disable no-debugger */\nexport const a = 1;\n</script>\n<script setup>\ndebugger;\n// oxlint-disable-next-line no-new-wrappers, no-debugger\nconst s = new String(a);\n</script>\n",
+            "<script>\n// 日本語のコメント 🎉\n/* oxlint-disable no-debugger */\nexport const a = 1;\n</script>\n<script setup>\ndebugger;\n// oxlint-disable-next-line no-new-wrappers\nconst s = new String(a);\n</script>\n",
+            fix,
+        );
+    }
+
+    #[test]
     fn test_print_config_ban_all_rules() {
         let args = &["-A", "all", "--print-config"];
         Tester::new().with_cwd("fixtures".into()).test_and_snapshot(args);
@@ -1863,6 +1896,17 @@ mod test {
 
         Tester::new()
             .with_cwd("fixtures/cli/report_unused_directives".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
+    fn test_disable_directives_across_scripts() {
+        // Vue and Svelte: a directive in one `<script>` block also applies to the blocks after it.
+        // Astro: a directive does not apply to the blocks after it.
+        let args = &["-c", ".oxlintrc.json", "--report-unused-disable-directives"];
+
+        Tester::new()
+            .with_cwd("fixtures/cli/disable_directives_across_scripts".into())
             .test_and_snapshot(args);
     }
 
