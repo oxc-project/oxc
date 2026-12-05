@@ -3300,6 +3300,18 @@ mod tests {
     }
 
     #[test]
+    fn splice_move_tail_preserves_tail_on_grow() {
+        let arena = Arena::new();
+        let mut vec: Vec<u32, _> = Vec::with_capacity_in(8, &arena);
+        vec.extend([1, 2, 3, 4, 5]);
+        let _blocker = arena.alloc(0u64);
+
+        let removed: std::vec::Vec<u32> = vec.splice(1..3, [10, 20, 30, 40, 50, 60, 70]).collect();
+        assert_eq!(removed, [2, 3]);
+        assert_eq!(vec, [1, 10, 20, 30, 40, 50, 60, 70, 4, 5]);
+    }
+
+    #[test]
     fn extend_desugared_panic_preserves_valid_prefix() {
         let arena = Arena::new();
         let mut vec = Vec::from_iter_in([10u32, 20], &arena);

@@ -3,7 +3,7 @@
 // Note: Only tests which require private types, fields, or methods should be in here.
 // Anything that can just be tested via public API surface should be in `tests/arena/*`.
 
-use std::alloc::Layout;
+use std::{alloc::Layout, ptr::NonNull};
 
 use super::{
     Arena, DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER,
@@ -144,5 +144,58 @@ fn invalid_read() {
         let p1 = b.realloc(p1, l1, 24000).unwrap();
         let l3 = Layout::from_size_align(24000, 4).unwrap();
         b.realloc(p1, l3, 48000).unwrap();
+    }
+}
+
+#[test]
+fn test_try_grow_partial_copy() {
+    unsafe {
+        const CAPACITY: usize = DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER;
+        let mut arena = Arena::<1>::with_min_align_and_capacity(CAPACITY);
+
+        // Initialize the entire chunk with `0xCC` so inspecting untouched tail bytes is sound.
+        let full = arena.alloc_layout(Layout::from_size_align(CAPACITY, 1).unwrap());
+        full.write_bytes(0xCC, CAPACITY);
+        arena.reset();
+
+        let old_layout = Layout::from_size_align(16, 1).unwrap();
+        let new_layout = Layout::from_size_align(32, 1).unwrap();
+
+        // In-place grow: reuses full `old_layout` capacity and copies only `copy_size` bytes.
+        let old_ptr = arena.alloc_layout(old_layout);
+        old_ptr.copy_from_nonoverlapping(NonNull::from(b"abcd").cast(), 4);
+        old_ptr.add(4).write_bytes(0xAA, 12);
+
+        let new_ptr = arena.try_grow(old_ptr, old_layout, new_layout, 4).unwrap();
+        assert_eq!(new_ptr.as_ptr().addr(), old_ptr.as_ptr().addr() - 16);
+        assert_eq!(std::slice::from_raw_parts(new_ptr.as_ptr(), 4), b"abcd");
+        assert_eq!(std::slice::from_raw_parts(new_ptr.add(4).as_ptr(), 12), &[0xCC; 12]);
+
+        // Re-seed chunk to `0xCC` and test `copy_size == 0` in-place.
+        arena.reset();
+        let full = arena.alloc_layout(Layout::from_size_align(CAPACITY, 1).unwrap());
+        full.write_bytes(0xCC, CAPACITY);
+        arena.reset();
+
+        let old_ptr = arena.alloc_layout(old_layout);
+        old_ptr.write_bytes(0xAA, 16);
+        let new_ptr = arena.try_grow(old_ptr, old_layout, new_layout, 0).unwrap();
+        assert_eq!(new_ptr.as_ptr().addr(), old_ptr.as_ptr().addr() - 16);
+        assert_eq!(std::slice::from_raw_parts(new_ptr.as_ptr(), 16), &[0xCC; 16]);
+
+        // Fallback (not last allocation): allocates fresh space and copies only `copy_size` bytes.
+        arena.reset();
+        let full = arena.alloc_layout(Layout::from_size_align(CAPACITY, 1).unwrap());
+        full.write_bytes(0xCC, CAPACITY);
+        arena.reset();
+
+        let old_ptr = arena.alloc_layout(old_layout);
+        old_ptr.copy_from_nonoverlapping(NonNull::from(b"wxyz").cast(), 4);
+        old_ptr.add(4).write_bytes(0xAA, 12);
+        let _blocker = arena.alloc_layout(Layout::from_size_align(1, 1).unwrap());
+
+        let new_ptr = arena.try_grow(old_ptr, old_layout, new_layout, 4).unwrap();
+        assert_eq!(std::slice::from_raw_parts(new_ptr.as_ptr(), 4), b"wxyz");
+        assert_eq!(std::slice::from_raw_parts(new_ptr.add(4).as_ptr(), 12), &[0xCC; 12]);
     }
 }
