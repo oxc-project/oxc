@@ -4,7 +4,7 @@
 use std::{path::Path, sync::Arc};
 
 use oxc_allocator::Allocator;
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
 use rustc_hash::FxHashMap;
@@ -79,7 +79,7 @@ fn check_case(case: &Case, case_id: &str) {
     let path = Path::new(case.filename.as_deref().unwrap_or("file.js"));
     let source_type = SourceType::from_path(path).unwrap().with_module(true);
     let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, &case.code, source_type).parse();
+    let parsed = Source::from_str(&case.code, source_type, &allocator).parse();
     // These two upstream fixtures exercise @abstract in ambient contexts. The
     // TypeScript ESLint parser accepts their input; Oxc diagnoses the invalid
     // statements but still returns the AST needed to exercise the rule.
