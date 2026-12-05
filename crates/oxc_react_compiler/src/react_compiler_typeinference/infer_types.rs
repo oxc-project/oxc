@@ -160,6 +160,13 @@ fn is_primitive_binary_op(op: &BinaryOperator) -> bool {
             | BinaryOperator::BitwiseAnd
             | BinaryOperator::BitwiseOR
             | BinaryOperator::ShiftRight
+            // Unlike the TS implementation
+            // (`compiler/packages/babel-plugin-react-compiler/src/TypeInference/InferTypes.ts`
+            // and `compiler/crates/react_compiler_typeinference/src/infer_types.rs` at
+            // `facebook/react@d27a4db`), include `>>>` because it coerces operands to unsigned
+            // 32-bit integers just like `>>` and `<<`
+            // (`fixtures/date-now-in-unsigned-right-shift.js`).
+            | BinaryOperator::ShiftRightZeroFill
             | BinaryOperator::ShiftLeft
             | BinaryOperator::BitwiseXOR
             | BinaryOperator::GreaterThan
