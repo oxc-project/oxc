@@ -6,7 +6,7 @@ static NEG_MAX_SAFE_INT: i64 = -9_007_199_254_740_991_i64;
 
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use crate::{Compressor, default_options, test, test_same, test_smallest};
@@ -966,6 +966,9 @@ fn test_string_add() {
     fold("x = (foo() + 'a') + 'b'", "x = foo()+'ab'"); // believe it!
     fold("x = foo() + 'a' + 'b' + 'cd' + bar()", "x = foo()+'abcd'+bar()");
     fold("x = foo() + 2 + 'b'", "x = foo()+2+\"b\""); // don't fold!
+    fold("x = 1 + 2 + 'a' + 3 + 4 + 'b'", "x = '3a34b'");
+    fold("x = 1 + 2 + 3 + 'a'", "x = '6a'");
+    fold(r"x = 'a' + '\uD800' + '' + '\uDC00' + 'b'", r"x = 'a\u{10000}b'");
 
     // Don't merge string literals across a non-`+` inner operator: the inner string operand
     // is coerced numerically, so `(x - 'b') + 'c'` is `(x - NaN) + 'c'`, not `x + 'bc'`.
@@ -1432,6 +1435,28 @@ fn test_does_not_duplicate_large_tracked_strings_when_folding_addition() {
 }
 
 #[test]
+fn test_long_mixed_string_addition_chain_does_not_blow_up_arena() {
+    let chunk = "x".repeat(256);
+    // `'xxx...' + part + 'xxx...' + ...` (255 terms)
+    let expr = format!("'{chunk}'{}", format!(" + part + '{chunk}'").repeat(127));
+    // `export const part = 'xxx...'; export const result = 'xxx...' + part + ...;`
+    let source = format!("export const part = '{chunk}'; export const result = {expr};");
+
+    for dce_only in [true, false] {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(&source, SourceType::mjs(), &allocator).parse();
+        let mut program = ret.program;
+        if dce_only {
+            Compressor::new(&allocator).dead_code_elimination(&mut program, default_options());
+        } else {
+            Compressor::new(&allocator).build(&mut program, default_options());
+        }
+        assert!(allocator.used_bytes() < 16 * 1024 * 1024);
+        assert!(Codegen::new().build(&program).code.contains("part"));
+    }
+}
+
+#[test]
 fn test_to_number() {
     fold("x = +''", "x = 0");
     fold("x = +'+Infinity'", "x = 1e400");
@@ -1616,7 +1641,7 @@ fn test_inline_nested_template_literals() {
 fn inline_nested_template_literals_preserves_quasi_mappings() {
     let source = "export function demo(x, y) { return `${x}${`INNER${y}`}OUTER`; }";
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source, SourceType::mjs()).parse();
+    let ret = Source::from_str(source, SourceType::mjs(), &allocator).parse();
     assert!(ret.diagnostics.is_empty());
     let mut program = ret.program;
     Compressor::new(&allocator).build(&mut program, default_options());

@@ -624,14 +624,14 @@ fn encode(
 /// Writes `code` to `out`, each pipe below its root as [`encode`] writes one.
 fn encode_code(code: &AngularCode<'_>, source: &str, out: &mut StringBuilder<'_>) -> Option<()> {
     let mut at = code.span.start as usize;
-    for AngularNestedPipe { span, parens, expression, .. } in &code.nested {
+    for AngularNestedPipe { span, parens, expression } in &code.nested {
         // A comment, which would comment out the code after it
         if expression.comment.is_some() {
             return None;
         }
         out.push_str(&source[at..span.start as usize]);
         // Its parens are part of its span, which TS needs too (`(a | p).b`); elsewhere TS reads it whole without them (`f(a | p)`)
-        if parens.is_some() {
+        if *parens {
             out.push_ascii_byte(b'(');
             encode(expression, source, out)?;
             out.push_ascii_byte(b')');

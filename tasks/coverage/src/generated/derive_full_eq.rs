@@ -2917,6 +2917,7 @@ impl FullEq for TSExternalModuleDeclaration<'_> {
         FullEq::full_eq(&self.node_id, &other.node_id)
             && FullEq::full_eq(&self.span, &other.span)
             && FullEq::full_eq(&self.id, &other.id)
+            && FullEq::full_eq(&self.attributes, &other.attributes)
             && FullEq::full_eq(&self.body, &other.body)
             && FullEq::full_eq(&self.declare, &other.declare)
             && FullEq::full_eq(&self.scope_id, &other.scope_id)

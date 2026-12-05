@@ -198,6 +198,12 @@ impl<'a> Tree<'a> {
         self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
     }
 
+    /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
+    /// nothing breaks in it, and it lends only its `{` (to text glued before it).
+    pub fn is_icu(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::AngularIcu(_))
+    }
+
     /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`.
     pub fn continues_block(&self, prev: NodeId, next: NodeId) -> bool {
         let (NodeKind::AngularBlock(prev), NodeKind::AngularBlock(next)) =
