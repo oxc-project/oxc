@@ -12,9 +12,10 @@ use std::cell::RefCell;
 use std::mem::replace;
 use std::sync::Arc;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::Allocator;
+use oxc_ast::ast::BinaryOperator;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_index::{IndexSlice, IndexVec};
 use oxc_str::{Ident, format_ident};
@@ -144,6 +145,27 @@ fn pre_resolve_globals_recursive<'a>(
     for child_id in child_func_ids {
         pre_resolve_globals_recursive(child_id, env, global_types);
     }
+}
+
+fn is_primitive_binary_op(op: &BinaryOperator) -> bool {
+    matches!(
+        op,
+        BinaryOperator::Addition
+            | BinaryOperator::Subtraction
+            | BinaryOperator::Division
+            | BinaryOperator::Remainder
+            | BinaryOperator::Multiplication
+            | BinaryOperator::Exponential
+            | BinaryOperator::BitwiseAnd
+            | BinaryOperator::BitwiseOR
+            | BinaryOperator::ShiftRight
+            | BinaryOperator::ShiftLeft
+            | BinaryOperator::BitwiseXOR
+            | BinaryOperator::GreaterThan
+            | BinaryOperator::LessThan
+            | BinaryOperator::GreaterEqualThan
+            | BinaryOperator::LessEqualThan
+    )
 }
 
 /// Resolve a property type from the shapes registry.
@@ -488,11 +510,26 @@ fn generate_instruction_types<'a>(
             unifier.unify(left, value_type, shapes)?;
         }
 
-        InstructionValue::BinaryExpression { .. } => {
-            // Unlike the TS implementation, do not infer operand types from
-            // coercing operators. A value used in arithmetic in one branch can
-            // still be a mutable object in another branch; global unification
-            // would otherwise suppress its mutations and reuse stale caches.
+        InstructionValue::BinaryExpression {
+            operator, left: bin_left, right: bin_right, ..
+        } => {
+            if is_primitive_binary_op(operator) {
+                // Unlike the TS implementation
+                // (`compiler/packages/babel-plugin-react-compiler/src/TypeInference/InferTypes.ts`
+                // and `compiler/crates/react_compiler_typeinference/src/infer_types.rs` at
+                // `facebook/react@d27a4db`), only infer `Primitive` for operands whose
+                // unresolved type variable originates from a call return. Unifying arbitrary
+                // operands from coercing operators can type a value used in arithmetic in one
+                // branch as `Primitive` globally, suppressing mutation tracking in other branches
+                // and reusing stale caches (`fixtures/sprout/arithmetic-coercion-mutable-branch.js`,
+                // `fixtures/bug-type-inference-control-flow.ts`). Call-result operands keep
+                // upstream unification so calls such as `Date.now()` are not treated as
+                // allocating and memoized in their own reactive scope.
+                let left_operand_type = get_type(bin_left.identifier, identifiers);
+                unifier.unify_call_return_primitive(left_operand_type, shapes)?;
+                let right_operand_type = get_type(bin_right.identifier, identifiers);
+                unifier.unify_call_return_primitive(right_operand_type, shapes)?;
+            }
             unifier.unify(left, Type::Primitive, shapes)?;
         }
 
@@ -523,6 +560,7 @@ fn generate_instruction_types<'a>(
                 shape_id = Some(BUILT_IN_SET_STATE_ID);
             }
             let callee_type = get_type(callee.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&callee_type, &return_type);
             unifier.unify(
                 callee_type,
                 Type::Function {
@@ -538,6 +576,7 @@ fn generate_instruction_types<'a>(
         InstructionValue::TaggedTemplateExpression { tag, .. } => {
             let return_type = make_type(types);
             let tag_type = get_type(tag.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&tag_type, &return_type);
             unifier.unify(
                 tag_type,
                 Type::Function {
@@ -597,6 +636,7 @@ fn generate_instruction_types<'a>(
         InstructionValue::MethodCall { property, .. } => {
             let return_type = make_type(types);
             let prop_type = get_type(property.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&prop_type, &return_type);
             unifier.unify(
                 prop_type,
                 Type::Function {
@@ -1155,6 +1195,9 @@ struct Unifier<'a> {
     /// one allocation. Path compression stores resolved copies; without
     /// sharing, copies of copies grow exponentially (#27417).
     phis: RefCell<PhiInterner<'a>>,
+    /// Unresolved return type variables introduced by call instructions whose
+    /// callee did not alias a non-call type variable.
+    call_return_type_ids: FxHashSet<TypeId>,
     enable_treat_ref_like_identifiers_as_refs: bool,
     enable_treat_set_identifiers_as_state_setters: bool,
     custom_hook_type: Option<Type<'a>>,
@@ -1169,10 +1212,53 @@ impl<'a> Unifier<'a> {
         Unifier {
             substitutions: FxHashMap::default(),
             phis: RefCell::default(),
+            call_return_type_ids: FxHashSet::default(),
             enable_treat_ref_like_identifiers_as_refs,
             enable_treat_set_identifiers_as_state_setters,
             custom_hook_type,
         }
+    }
+
+    fn resolve_var<'b>(&'b self, mut ty: &'b Type<'a>) -> &'b Type<'a> {
+        while let Type::Var { id } = ty {
+            match self.substitutions.get(id) {
+                Some(substitution) => ty = substitution,
+                None => return ty,
+            }
+        }
+        ty
+    }
+
+    fn record_call_return_if_unifiable(&mut self, callee_type: &Type<'a>, return_type: &Type<'a>) {
+        let Type::Var { id: ret_id } = *return_type else {
+            return;
+        };
+        let is_unifiable = match self.resolve_var(callee_type) {
+            Type::Function { return_type: callee_ret, is_constructor: false, .. } => {
+                match self.resolve_var(callee_ret) {
+                    Type::Poly => true,
+                    Type::Var { id } => self.call_return_type_ids.contains(id),
+                    _ => false,
+                }
+            }
+            _ => true,
+        };
+        if is_unifiable {
+            self.call_return_type_ids.insert(ret_id);
+        }
+    }
+
+    fn unify_call_return_primitive(
+        &mut self,
+        operand_type: Type<'a>,
+        shapes: &ShapeRegistry<'a>,
+    ) -> Result<(), OxcDiagnostic> {
+        if let Type::Var { id } = self.resolve_var(&operand_type)
+            && self.call_return_type_ids.contains(id)
+        {
+            self.unify(operand_type, Type::Primitive, shapes)?;
+        }
+        Ok(())
     }
 
     fn unify(
