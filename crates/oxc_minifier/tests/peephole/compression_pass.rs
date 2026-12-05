@@ -85,3 +85,51 @@ fn dropped_direct_eval_converges_after_liveness_refresh() {
     let options = CompressOptions::smallest();
     test_options_with_iterations("if (false) eval('x'); function f() { f() }", "", 2, &options);
 }
+
+/// In-place rewrites must record a change, so the loop runs another pass
+/// over the rewritten tree. Pass one makes exactly one rewrite and pass two
+/// finds nothing, so each case reports one iteration.
+#[test]
+fn in_place_rewrites_request_another_pass() {
+    let options = CompressOptions::smallest();
+    for (source, expected) in [
+        // Operand swap.
+        ("x(1 == y)", "x(y == 1)"),
+        // Strict to loose equality.
+        ("x(+y === 1)", "x(+y == 1)"),
+        // Inverted conditional test.
+        ("x(y != null ? y : z)", "x(y == null ? z : y)"),
+        // Arrow body unwrap.
+        ("x(() => { return y })", "x(() => y)"),
+        // Unused catch binding.
+        ("try { x() } catch (e) {}", "try { x() } catch {}"),
+        // Empty `finally`.
+        ("try { x() } catch { y() } finally {}", "try { x() } catch { y() }"),
+        // Empty static block.
+        ("export class C { static {} }", "export class C {}"),
+        // `yield void 0`.
+        ("export function* g() { yield void 0 }", "export function* g() { yield }"),
+        // Empty `else`.
+        ("f: { if (x()) { y(); break f } else; z() }", "f: { if (x()) { y(); break f } z() }"),
+        // Zero-length typed array.
+        ("x(new Uint8Array(0))", "x(/* @__PURE__ */ new Uint8Array())"),
+    ] {
+        test_options_with_iterations(source, expected, 1, &options);
+    }
+    // Pass one inlines `ab`, pass two marks `new DataView(...)` pure, and pass
+    // three finds nothing.
+    test_options_with_iterations(
+        "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); x(dv) }",
+        "export function f() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); x(dv) }",
+        2,
+        &options,
+    );
+    // Pass one drops the only write to `f`, pass two marks the call pure, and
+    // pass three finds nothing.
+    test_options_with_iterations(
+        "/* @__NO_SIDE_EFFECTS__ */ export function f() { g() } if (false) f = 1; x(f())",
+        "/* @__NO_SIDE_EFFECTS__ */ export function f() { g() } x(/* @__PURE__ */ f())",
+        2,
+        &options,
+    );
+}

@@ -426,7 +426,7 @@ impl<'a> Normalize {
 
     pub(crate) fn set_no_side_effects_to_call_expr(
         call_expr: &mut CallExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
         if call_expr.pure {
             return;
@@ -442,6 +442,7 @@ impl<'a> Normalize {
                 && !ctx.scoping().symbol_is_mutated(symbol_id)
             {
                 call_expr.pure = true;
+                ctx.notice_change();
             }
         }
     }
@@ -450,7 +451,7 @@ impl<'a> Normalize {
     /// `PC` or `PC_WITH_ARRAY` in <https://github.com/rollup/rollup/blob/v4.42.0/src/ast/nodes/shared/knownGlobals.ts>
     pub(crate) fn set_pure_or_no_side_effects_to_new_expr(
         new_expr: &mut NewExpression<'a>,
-        ctx: &TraverseCtx<'a>,
+        ctx: &mut TraverseCtx<'a>,
     ) {
         if new_expr.pure {
             return;
@@ -465,6 +466,7 @@ impl<'a> Normalize {
                 && !ctx.scoping().symbol_is_mutated(symbol_id)
             {
                 new_expr.pure = true;
+                ctx.notice_change();
             }
             return;
         }
@@ -562,6 +564,7 @@ impl<'a> Normalize {
                         ));
                 if safe_length && Self::can_set_pure(ident, ctx) {
                     new_expr.pure = true;
+                    ctx.notice_change();
                 }
                 return;
             }
@@ -631,6 +634,7 @@ impl<'a> Normalize {
             _ => false,
         } {
             new_expr.pure = true;
+            ctx.notice_change();
         }
     }
 
