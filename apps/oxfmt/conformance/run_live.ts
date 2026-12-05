@@ -233,7 +233,26 @@ const categories: Category[] = [
   },
   {
     name: "xml",
-    suites: [{ dir: join(EXTERNALS_DIR, "plugin-xml"), ext: ".xml" }],
+    suites: [
+      { dir: join(EXTERNALS_DIR, "plugin-xml"), ext: ".xml" },
+      {
+        dir: join(EXTERNALS_DIR, "libxml2"),
+        ext: ".xml",
+        excludes: [
+          "externals/libxml2/ebcdic_566012.xml",
+          "externals/libxml2/errors",
+          "externals/libxml2/errors10",
+          "externals/libxml2/slashdot16.xml",
+          "externals/libxml2/text-4-byte-UTF-16-BE-offset.xml",
+          "externals/libxml2/text-4-byte-UTF-16-BE.xml",
+          "externals/libxml2/text-4-byte-UTF-16-LE-offset.xml",
+          "externals/libxml2/text-4-byte-UTF-16-LE.xml",
+          "externals/libxml2/utf16bebom.xml",
+          "externals/libxml2/utf16bom.xml",
+          "externals/libxml2/utf16lebom.xml",
+        ]
+      },
+    ],
     optionSets: [
       { printWidth: 80 },
       {

@@ -700,23 +700,699 @@
 
 ## xml
 
-### Option 1: 1/1 (100.00%)
+### Option 1: 590/709 (83.22%)
 
 ```json
 {"printWidth":80}
 ```
 
-### Option 2: 1/1 (100.00%)
+- [externals/libxml2/bigentname.xml](diffs/xml/externals__libxml2__bigentname.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/boundaries1.xml](diffs/xml/externals__libxml2__boundaries1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/1-1-without-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-8.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/xmlbase-c14n11spec-102.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__xmlbase-c14n11spec-102.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/xmlbase-c14n11spec2-102.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__xmlbase-c14n11spec2-102.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/exc-without-comments/test-0.xml](diffs/xml/externals__libxml2__c14n__exc-without-comments__test-0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/exc-without-comments/test-1.xml](diffs/xml/externals__libxml2__c14n__exc-without-comments__test-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/with-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/without-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-0.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-1.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-3.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/catalogs/whitex.xml](diffs/xml/externals__libxml2__catalogs__whitex.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/libxml2/comment6.xml](diffs/xml/externals__libxml2__comment6.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/def-xml-attr.xml](diffs/xml/externals__libxml2__def-xml-attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/defattr.xml](diffs/xml/externals__libxml2__defattr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/defattr2.xml](diffs/xml/externals__libxml2__defattr2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/ent_738805.xml](diffs/xml/externals__libxml2__ent_738805.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/entity-in-ns-uri.xml](diffs/xml/externals__libxml2__entity-in-ns-uri.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/eve.xml](diffs/xml/externals__libxml2__eve.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/intsubset.xml](diffs/xml/externals__libxml2__intsubset.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/intsubset2.xml](diffs/xml/externals__libxml2__intsubset2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue626.xml](diffs/xml/externals__libxml2__issue626.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue643.xml](diffs/xml/externals__libxml2__issue643.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue655.xml](diffs/xml/externals__libxml2__issue655.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/japancrlf.xml](diffs/xml/externals__libxml2__japancrlf.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/libxml2/namespaces/reconcile/tests.xml](diffs/xml/externals__libxml2__namespaces__reconcile__tests.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/recurse/good_attr.xml](diffs/xml/externals__libxml2__recurse__good_attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/good.xml](diffs/xml/externals__libxml2__recurse__good.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_classic.xml](diffs/xml/externals__libxml2__recurse__lol_classic.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_eg.xml](diffs/xml/externals__libxml2__recurse__lol_eg.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ep.xml](diffs/xml/externals__libxml2__recurse__lol_ep.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ig_attr.xml](diffs/xml/externals__libxml2__recurse__lol_ig_attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ig_content.xml](diffs/xml/externals__libxml2__recurse__lol_ig_content.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_long_name.xml](diffs/xml/externals__libxml2__recurse__lol_long_name.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_long_value.xml](diffs/xml/externals__libxml2__recurse__lol_long_value.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_param.xml](diffs/xml/externals__libxml2__recurse__lol_param.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/docbook_0.xml](diffs/xml/externals__libxml2__relaxng__docbook_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/OASIS/spectest.xml](diffs/xml/externals__libxml2__relaxng__OASIS__spectest.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/spec_0.xml](diffs/xml/externals__libxml2__relaxng__spec_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/tutor11_1_3.xml](diffs/xml/externals__libxml2__relaxng__tutor11_1_3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/schemas/vdv-first0_0.xml](diffs/xml/externals__libxml2__schemas__vdv-first0_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first1_0.xml](diffs/xml/externals__libxml2__schemas__vdv-first1_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first2_0.xml](diffs/xml/externals__libxml2__schemas__vdv-first2_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first3_0.xml](diffs/xml/externals__libxml2__schemas__vdv-first3_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first4_0.xml](diffs/xml/externals__libxml2__schemas__vdv-first4_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first4_1.xml](diffs/xml/externals__libxml2__schemas__vdv-first4_1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first4_2.xml](diffs/xml/externals__libxml2__schemas__vdv-first4_2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/schemas/vdv-first5_0.xml](diffs/xml/externals__libxml2__schemas__vdv-first5_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/SVG/flower2.xml](diffs/xml/externals__libxml2__SVG__flower2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/libxml2/SVG/script.xml](diffs/xml/externals__libxml2__SVG__script.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/libxml2/SVG/style.xml](diffs/xml/externals__libxml2__SVG__style.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/libxml2/valid/737840.xml](diffs/xml/externals__libxml2__valid__737840.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/781333.xml](diffs/xml/externals__libxml2__valid__781333.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/cond_sect1.xml](diffs/xml/externals__libxml2__valid__cond_sect1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/dia.xml](diffs/xml/externals__libxml2__valid__dia.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/huge.xml](diffs/xml/externals__libxml2__valid__huge.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id1.xml](diffs/xml/externals__libxml2__valid__id1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id2.xml](diffs/xml/externals__libxml2__valid__id2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id3.xml](diffs/xml/externals__libxml2__valid__id3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/index.xml](diffs/xml/externals__libxml2__valid__index.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/mixed_ns.xml](diffs/xml/externals__libxml2__valid__mixed_ns.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/ns.xml](diffs/xml/externals__libxml2__valid__ns.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/ns2.xml](diffs/xml/externals__libxml2__valid__ns2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/objednavka.xml](diffs/xml/externals__libxml2__valid__objednavka.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/libxml2/valid/pe-in-text-decl.xml](diffs/xml/externals__libxml2__valid__pe-in-text-decl.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/pe-latin1.xml](diffs/xml/externals__libxml2__valid__pe-latin1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/REC-xml-19980210.xml](diffs/xml/externals__libxml2__valid__REC-xml-19980210.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/rss.xml](diffs/xml/externals__libxml2__valid__rss.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t10.xml](diffs/xml/externals__libxml2__valid__t10.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t8.xml](diffs/xml/externals__libxml2__valid__t8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t8a.xml](diffs/xml/externals__libxml2__valid__t8a.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t9.xml](diffs/xml/externals__libxml2__valid__t9.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t9a.xml](diffs/xml/externals__libxml2__valid__t9a.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/UTF16Entity.xml](diffs/xml/externals__libxml2__valid__UTF16Entity.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/xlink.xml](diffs/xml/externals__libxml2__valid__xlink.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/21.xml](diffs/xml/externals__libxml2__VCM__21.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/AttributeNmtokens.xml](diffs/xml/externals__libxml2__VCM__AttributeNmtokens.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v1.xml](diffs/xml/externals__libxml2__VCM__v1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v10.xml](diffs/xml/externals__libxml2__VCM__v10.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v11.xml](diffs/xml/externals__libxml2__VCM__v11.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v12.xml](diffs/xml/externals__libxml2__VCM__v12.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v13.xml](diffs/xml/externals__libxml2__VCM__v13.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v14.xml](diffs/xml/externals__libxml2__VCM__v14.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v15.xml](diffs/xml/externals__libxml2__VCM__v15.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v16.xml](diffs/xml/externals__libxml2__VCM__v16.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v17.xml](diffs/xml/externals__libxml2__VCM__v17.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v18.xml](diffs/xml/externals__libxml2__VCM__v18.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v19.xml](diffs/xml/externals__libxml2__VCM__v19.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v2.xml](diffs/xml/externals__libxml2__VCM__v2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v20.xml](diffs/xml/externals__libxml2__VCM__v20.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v21.xml](diffs/xml/externals__libxml2__VCM__v21.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v22.xml](diffs/xml/externals__libxml2__VCM__v22.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v23.xml](diffs/xml/externals__libxml2__VCM__v23.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v24.xml](diffs/xml/externals__libxml2__VCM__v24.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v3.xml](diffs/xml/externals__libxml2__VCM__v3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v4.xml](diffs/xml/externals__libxml2__VCM__v4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v5.xml](diffs/xml/externals__libxml2__VCM__v5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v6.xml](diffs/xml/externals__libxml2__VCM__v6.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v7.xml](diffs/xml/externals__libxml2__VCM__v7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v8.xml](diffs/xml/externals__libxml2__VCM__v8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v9.xml](diffs/xml/externals__libxml2__VCM__v9.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/XInclude/docs/docids.xml](diffs/xml/externals__libxml2__XInclude__docs__docids.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/XInclude/ents/ids.xml](diffs/xml/externals__libxml2__XInclude__ents__ids.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/xmlid/id_err2.xml](diffs/xml/externals__libxml2__xmlid__id_err2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/xsdtest/xsdtest.xml](diffs/xml/externals__libxml2__xsdtest__xsdtest.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+
+### Option 2: 602/709 (84.91%)
 
 ```json
 {"printWidth":100,"xmlWhitespaceSensitivity":"ignore","xmlQuoteAttributes":"double","xmlSortAttributesByKey":true,"xmlSelfClosingSpace":false,"bracketSameLine":true,"singleAttributePerLine":true}
 ```
 
-### Option 3: 1/1 (100.00%)
+- [externals/libxml2/bigentname.xml](diffs/xml/externals__libxml2__bigentname.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/boundaries1.xml](diffs/xml/externals__libxml2__boundaries1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/1-1-without-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-8.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/xmlbase-c14n11spec-102.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__xmlbase-c14n11spec-102.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/xmlbase-c14n11spec2-102.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__xmlbase-c14n11spec2-102.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/exc-without-comments/test-0.xml](diffs/xml/externals__libxml2__c14n__exc-without-comments__test-0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/exc-without-comments/test-1.xml](diffs/xml/externals__libxml2__c14n__exc-without-comments__test-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/with-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/without-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-0.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-1.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-3.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/comment6.xml](diffs/xml/externals__libxml2__comment6.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/def-xml-attr.xml](diffs/xml/externals__libxml2__def-xml-attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/defattr.xml](diffs/xml/externals__libxml2__defattr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/defattr2.xml](diffs/xml/externals__libxml2__defattr2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/ent_738805.xml](diffs/xml/externals__libxml2__ent_738805.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/entity-in-ns-uri.xml](diffs/xml/externals__libxml2__entity-in-ns-uri.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/eve.xml](diffs/xml/externals__libxml2__eve.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/intsubset.xml](diffs/xml/externals__libxml2__intsubset.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/intsubset2.xml](diffs/xml/externals__libxml2__intsubset2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue626.xml](diffs/xml/externals__libxml2__issue626.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue643.xml](diffs/xml/externals__libxml2__issue643.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue655.xml](diffs/xml/externals__libxml2__issue655.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/japancrlf.xml](diffs/xml/externals__libxml2__japancrlf.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/libxml2/namespaces/reconcile/tests.xml](diffs/xml/externals__libxml2__namespaces__reconcile__tests.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/recurse/good_attr.xml](diffs/xml/externals__libxml2__recurse__good_attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/good.xml](diffs/xml/externals__libxml2__recurse__good.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_classic.xml](diffs/xml/externals__libxml2__recurse__lol_classic.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_eg.xml](diffs/xml/externals__libxml2__recurse__lol_eg.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ep.xml](diffs/xml/externals__libxml2__recurse__lol_ep.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ig_attr.xml](diffs/xml/externals__libxml2__recurse__lol_ig_attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ig_content.xml](diffs/xml/externals__libxml2__recurse__lol_ig_content.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_long_name.xml](diffs/xml/externals__libxml2__recurse__lol_long_name.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_long_value.xml](diffs/xml/externals__libxml2__recurse__lol_long_value.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_param.xml](diffs/xml/externals__libxml2__recurse__lol_param.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/docbook_0.xml](diffs/xml/externals__libxml2__relaxng__docbook_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/OASIS/spectest.xml](diffs/xml/externals__libxml2__relaxng__OASIS__spectest.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/spec_0.xml](diffs/xml/externals__libxml2__relaxng__spec_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/tutor11_1_3.xml](diffs/xml/externals__libxml2__relaxng__tutor11_1_3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/737840.xml](diffs/xml/externals__libxml2__valid__737840.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/781333.xml](diffs/xml/externals__libxml2__valid__781333.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/cond_sect1.xml](diffs/xml/externals__libxml2__valid__cond_sect1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/dia.xml](diffs/xml/externals__libxml2__valid__dia.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/huge.xml](diffs/xml/externals__libxml2__valid__huge.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id1.xml](diffs/xml/externals__libxml2__valid__id1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id2.xml](diffs/xml/externals__libxml2__valid__id2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id3.xml](diffs/xml/externals__libxml2__valid__id3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/index.xml](diffs/xml/externals__libxml2__valid__index.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/mixed_ns.xml](diffs/xml/externals__libxml2__valid__mixed_ns.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/ns.xml](diffs/xml/externals__libxml2__valid__ns.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/ns2.xml](diffs/xml/externals__libxml2__valid__ns2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/objednavka.xml](diffs/xml/externals__libxml2__valid__objednavka.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/libxml2/valid/pe-in-text-decl.xml](diffs/xml/externals__libxml2__valid__pe-in-text-decl.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/pe-latin1.xml](diffs/xml/externals__libxml2__valid__pe-latin1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/REC-xml-19980210.xml](diffs/xml/externals__libxml2__valid__REC-xml-19980210.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/rss.xml](diffs/xml/externals__libxml2__valid__rss.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t10.xml](diffs/xml/externals__libxml2__valid__t10.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t8.xml](diffs/xml/externals__libxml2__valid__t8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t8a.xml](diffs/xml/externals__libxml2__valid__t8a.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t9.xml](diffs/xml/externals__libxml2__valid__t9.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t9a.xml](diffs/xml/externals__libxml2__valid__t9a.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/UTF16Entity.xml](diffs/xml/externals__libxml2__valid__UTF16Entity.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/xlink.xml](diffs/xml/externals__libxml2__valid__xlink.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/21.xml](diffs/xml/externals__libxml2__VCM__21.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/AttributeNmtokens.xml](diffs/xml/externals__libxml2__VCM__AttributeNmtokens.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v1.xml](diffs/xml/externals__libxml2__VCM__v1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v10.xml](diffs/xml/externals__libxml2__VCM__v10.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v11.xml](diffs/xml/externals__libxml2__VCM__v11.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v12.xml](diffs/xml/externals__libxml2__VCM__v12.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v13.xml](diffs/xml/externals__libxml2__VCM__v13.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v14.xml](diffs/xml/externals__libxml2__VCM__v14.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v15.xml](diffs/xml/externals__libxml2__VCM__v15.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v16.xml](diffs/xml/externals__libxml2__VCM__v16.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v17.xml](diffs/xml/externals__libxml2__VCM__v17.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v18.xml](diffs/xml/externals__libxml2__VCM__v18.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v19.xml](diffs/xml/externals__libxml2__VCM__v19.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v2.xml](diffs/xml/externals__libxml2__VCM__v2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v20.xml](diffs/xml/externals__libxml2__VCM__v20.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v21.xml](diffs/xml/externals__libxml2__VCM__v21.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v22.xml](diffs/xml/externals__libxml2__VCM__v22.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v23.xml](diffs/xml/externals__libxml2__VCM__v23.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v24.xml](diffs/xml/externals__libxml2__VCM__v24.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v3.xml](diffs/xml/externals__libxml2__VCM__v3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v4.xml](diffs/xml/externals__libxml2__VCM__v4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v5.xml](diffs/xml/externals__libxml2__VCM__v5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v6.xml](diffs/xml/externals__libxml2__VCM__v6.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v7.xml](diffs/xml/externals__libxml2__VCM__v7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v8.xml](diffs/xml/externals__libxml2__VCM__v8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v9.xml](diffs/xml/externals__libxml2__VCM__v9.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/XInclude/docs/docids.xml](diffs/xml/externals__libxml2__XInclude__docs__docids.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/XInclude/ents/ids.xml](diffs/xml/externals__libxml2__XInclude__ents__ids.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/xmlid/id_err2.xml](diffs/xml/externals__libxml2__xmlid__id_err2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/xsdtest/xsdtest.xml](diffs/xml/externals__libxml2__xsdtest__xsdtest.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+
+### Option 3: 600/709 (84.63%)
 
 ```json
 {"printWidth":120,"xmlWhitespaceSensitivity":"preserve","xmlQuoteAttributes":"single"}
 ```
+
+- [externals/libxml2/bigentname.xml](diffs/xml/externals__libxml2__bigentname.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/boundaries1.xml](diffs/xml/externals__libxml2__boundaries1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/1-1-without-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/example-8.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__example-8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/xmlbase-c14n11spec-102.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__xmlbase-c14n11spec-102.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/1-1-without-comments/xmlbase-c14n11spec2-102.xml](diffs/xml/externals__libxml2__c14n__1-1-without-comments__xmlbase-c14n11spec2-102.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/exc-without-comments/test-0.xml](diffs/xml/externals__libxml2__c14n__exc-without-comments__test-0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/exc-without-comments/test-1.xml](diffs/xml/externals__libxml2__c14n__exc-without-comments__test-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/with-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/with-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__with-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-1.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/libxml2/c14n/without-comments/example-3.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-4.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-5.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/example-7.xml](diffs/xml/externals__libxml2__c14n__without-comments__example-7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-0.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-1.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/c14n/without-comments/test-3.xml](diffs/xml/externals__libxml2__c14n__without-comments__test-3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/catalogs/whitex.xml](diffs/xml/externals__libxml2__catalogs__whitex.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/libxml2/comment6.xml](diffs/xml/externals__libxml2__comment6.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/def-xml-attr.xml](diffs/xml/externals__libxml2__def-xml-attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/defattr.xml](diffs/xml/externals__libxml2__defattr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/defattr2.xml](diffs/xml/externals__libxml2__defattr2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/ent_738805.xml](diffs/xml/externals__libxml2__ent_738805.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/entity-in-ns-uri.xml](diffs/xml/externals__libxml2__entity-in-ns-uri.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/eve.xml](diffs/xml/externals__libxml2__eve.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/intsubset.xml](diffs/xml/externals__libxml2__intsubset.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/intsubset2.xml](diffs/xml/externals__libxml2__intsubset2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue626.xml](diffs/xml/externals__libxml2__issue626.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue643.xml](diffs/xml/externals__libxml2__issue643.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/issue655.xml](diffs/xml/externals__libxml2__issue655.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/japancrlf.xml](diffs/xml/externals__libxml2__japancrlf.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/libxml2/namespaces/reconcile/tests.xml](diffs/xml/externals__libxml2__namespaces__reconcile__tests.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/libxml2/recurse/good_attr.xml](diffs/xml/externals__libxml2__recurse__good_attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/good.xml](diffs/xml/externals__libxml2__recurse__good.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_classic.xml](diffs/xml/externals__libxml2__recurse__lol_classic.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_eg.xml](diffs/xml/externals__libxml2__recurse__lol_eg.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ep.xml](diffs/xml/externals__libxml2__recurse__lol_ep.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ig_attr.xml](diffs/xml/externals__libxml2__recurse__lol_ig_attr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_ig_content.xml](diffs/xml/externals__libxml2__recurse__lol_ig_content.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_long_name.xml](diffs/xml/externals__libxml2__recurse__lol_long_name.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_long_value.xml](diffs/xml/externals__libxml2__recurse__lol_long_value.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/recurse/lol_param.xml](diffs/xml/externals__libxml2__recurse__lol_param.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/docbook_0.xml](diffs/xml/externals__libxml2__relaxng__docbook_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/OASIS/spectest.xml](diffs/xml/externals__libxml2__relaxng__OASIS__spectest.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/spec_0.xml](diffs/xml/externals__libxml2__relaxng__spec_0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/relaxng/tutor11_1_3.xml](diffs/xml/externals__libxml2__relaxng__tutor11_1_3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/SVG/flower2.xml](diffs/xml/externals__libxml2__SVG__flower2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/libxml2/valid/737840.xml](diffs/xml/externals__libxml2__valid__737840.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/781333.xml](diffs/xml/externals__libxml2__valid__781333.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/cond_sect1.xml](diffs/xml/externals__libxml2__valid__cond_sect1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/dia.xml](diffs/xml/externals__libxml2__valid__dia.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/huge.xml](diffs/xml/externals__libxml2__valid__huge.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id1.xml](diffs/xml/externals__libxml2__valid__id1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id2.xml](diffs/xml/externals__libxml2__valid__id2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/id3.xml](diffs/xml/externals__libxml2__valid__id3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/index.xml](diffs/xml/externals__libxml2__valid__index.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/mixed_ns.xml](diffs/xml/externals__libxml2__valid__mixed_ns.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/ns.xml](diffs/xml/externals__libxml2__valid__ns.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/ns2.xml](diffs/xml/externals__libxml2__valid__ns2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/objednavka.xml](diffs/xml/externals__libxml2__valid__objednavka.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/libxml2/valid/pe-in-text-decl.xml](diffs/xml/externals__libxml2__valid__pe-in-text-decl.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/pe-latin1.xml](diffs/xml/externals__libxml2__valid__pe-latin1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/REC-xml-19980210.xml](diffs/xml/externals__libxml2__valid__REC-xml-19980210.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/rss.xml](diffs/xml/externals__libxml2__valid__rss.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t10.xml](diffs/xml/externals__libxml2__valid__t10.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t8.xml](diffs/xml/externals__libxml2__valid__t8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t8a.xml](diffs/xml/externals__libxml2__valid__t8a.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t9.xml](diffs/xml/externals__libxml2__valid__t9.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/t9a.xml](diffs/xml/externals__libxml2__valid__t9a.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/UTF16Entity.xml](diffs/xml/externals__libxml2__valid__UTF16Entity.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/valid/xlink.xml](diffs/xml/externals__libxml2__valid__xlink.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/21.xml](diffs/xml/externals__libxml2__VCM__21.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/AttributeNmtokens.xml](diffs/xml/externals__libxml2__VCM__AttributeNmtokens.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v1.xml](diffs/xml/externals__libxml2__VCM__v1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v10.xml](diffs/xml/externals__libxml2__VCM__v10.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v11.xml](diffs/xml/externals__libxml2__VCM__v11.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v12.xml](diffs/xml/externals__libxml2__VCM__v12.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v13.xml](diffs/xml/externals__libxml2__VCM__v13.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v14.xml](diffs/xml/externals__libxml2__VCM__v14.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v15.xml](diffs/xml/externals__libxml2__VCM__v15.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v16.xml](diffs/xml/externals__libxml2__VCM__v16.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v17.xml](diffs/xml/externals__libxml2__VCM__v17.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v18.xml](diffs/xml/externals__libxml2__VCM__v18.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v19.xml](diffs/xml/externals__libxml2__VCM__v19.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v2.xml](diffs/xml/externals__libxml2__VCM__v2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v20.xml](diffs/xml/externals__libxml2__VCM__v20.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v21.xml](diffs/xml/externals__libxml2__VCM__v21.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v22.xml](diffs/xml/externals__libxml2__VCM__v22.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v23.xml](diffs/xml/externals__libxml2__VCM__v23.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v24.xml](diffs/xml/externals__libxml2__VCM__v24.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v3.xml](diffs/xml/externals__libxml2__VCM__v3.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v4.xml](diffs/xml/externals__libxml2__VCM__v4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v5.xml](diffs/xml/externals__libxml2__VCM__v5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v6.xml](diffs/xml/externals__libxml2__VCM__v6.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v7.xml](diffs/xml/externals__libxml2__VCM__v7.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v8.xml](diffs/xml/externals__libxml2__VCM__v8.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/VCM/v9.xml](diffs/xml/externals__libxml2__VCM__v9.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/XInclude/docs/docids.xml](diffs/xml/externals__libxml2__XInclude__docs__docids.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/XInclude/ents/ids.xml](diffs/xml/externals__libxml2__XInclude__ents__ids.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/xmlid/id_err2.xml](diffs/xml/externals__libxml2__xmlid__id_err2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/libxml2/xsdtest/xsdtest.xml](diffs/xml/externals__libxml2__xsdtest__xsdtest.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
 
 ## jsdoc
 
