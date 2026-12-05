@@ -7483,6 +7483,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for TSExternalModuleDeclaration<'_> {
             node_id: CloneIn::clone_in_impl(&self.node_id, options, allocator),
             span: CloneIn::clone_in_impl(&self.span, options, allocator),
             id: CloneIn::clone_in_impl(&self.id, options, allocator),
+            attributes: CloneIn::clone_in_impl(&self.attributes, options, allocator),
             body: CloneIn::clone_in_impl(&self.body, options, allocator),
             declare: CloneIn::clone_in_impl(&self.declare, options, allocator),
             scope_id: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(
@@ -7498,6 +7499,7 @@ impl CloneInSize for TSExternalModuleDeclaration<'_> {
         CloneInSize::clone_in_size(&self.node_id, options)
             + CloneInSize::clone_in_size(&self.span, options)
             + CloneInSize::clone_in_size(&self.id, options)
+            + CloneInSize::clone_in_size(&self.attributes, options)
             + CloneInSize::clone_in_size(&self.body, options)
             + CloneInSize::clone_in_size(&self.declare, options)
     }

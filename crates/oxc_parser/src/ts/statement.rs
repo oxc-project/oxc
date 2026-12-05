@@ -134,8 +134,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> Declaration<'a> {
-        self.expect(Kind::Type);
-
         let id = self.parse_ts_type_binding_identifier("Type alias");
         let params = self.parse_ts_type_parameters_with_variance();
         // A `const` modifier is only valid on a type parameter of a function, method, or class
@@ -473,6 +471,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if !self.ctx.has_ambient() {
             self.error(diagnostics::quoted_module_name_only_allowed_in_ambient_module(id.span()));
         }
+        let attributes =
+            self.eat(Kind::With).then(|| self.parse_ts_module_declaration_attributes());
         let body = if self.at(Kind::LCurly) {
             // External module body (`declare module "x" {}`); `import`/`export` are allowed here.
             let block = self.parse_ts_module_block(/* in_ts_namespace_body */ false);
@@ -490,10 +490,61 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSExternalModuleDeclaration::boxed(
             self.end_span(start),
             id,
+            attributes,
             body,
             modifiers.contains_declare(),
             self,
         )
+    }
+
+    fn parse_ts_module_declaration_attributes(&mut self) -> ArenaBox<'a, WithClause<'a>> {
+        let start = self.cur_start();
+        let attributes = self.parse_normal_list(
+            Kind::LCurly,
+            Kind::RCurly,
+            Self::parse_ts_module_declaration_attribute,
+        );
+        WithClause::boxed(self.end_span(start), WithClauseKeyword::With, attributes, self)
+    }
+
+    fn parse_ts_module_declaration_attribute(&mut self) -> ImportAttribute<'a> {
+        let start = self.cur_start();
+        if self.parse_contextual_modifier(Kind::Readonly) {
+            self.error(diagnostics::import_attribute_cannot_be_readonly(self.end_span(start)));
+        }
+        let key = match self.cur_kind() {
+            Kind::Str => {
+                let literal = self.parse_known_literal_string();
+                if literal.value == "resolution-mode" {
+                    self.error(diagnostics::invalid_ts_import_attribute_key(literal.span));
+                }
+                ImportAttributeKey::StringLiteral(literal)
+            }
+            kind if kind.is_identifier_name() => {
+                ImportAttributeKey::Identifier(self.parse_identifier_name())
+            }
+            _ => return self.unexpected(),
+        };
+        self.expect(Kind::Colon);
+        let value = match self.cur_kind() {
+            Kind::Str => self.parse_known_literal_string(),
+            Kind::NoSubstitutionTemplate | Kind::TemplateHead => {
+                let span = self.parse_template_literal(false).span;
+                self.error(diagnostics::ts_import_attribute_value_must_be_string_literal(span));
+                // Recover with a placeholder since attribute values can only be string literals.
+                StringLiteral::new(span, "", None, self)
+            }
+            _ => {
+                return self.fatal_error(
+                    diagnostics::ts_import_attribute_value_must_be_string_literal(
+                        self.cur_token().span(),
+                    ),
+                );
+            }
+        };
+        let span = self.end_span(start);
+        self.parse_type_member_semicolon();
+        ImportAttribute::new(span, key, value, self)
     }
 
     /// Validate a statement that appears directly in an *internal* namespace body
@@ -741,7 +792,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let decl = self.parse_ts_global_declaration(start, modifiers);
                 Declaration::TSGlobalDeclaration(decl)
             }
-            Kind::Type if self.is_ts => self.parse_ts_type_alias_declaration(start, modifiers),
+            Kind::Type if self.is_ts => {
+                self.bump_any();
+                self.parse_ts_type_alias_declaration(start, modifiers)
+            }
             Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers, false),
             Kind::Interface if self.is_ts => {
                 self.bump_any();
