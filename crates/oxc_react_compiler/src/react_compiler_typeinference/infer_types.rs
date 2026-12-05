@@ -77,10 +77,14 @@ fn get_type<'a>(
 }
 
 /// Allocate a new TypeVar in the types arena (standalone, no &mut Environment needed).
-fn make_type<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> Type<'a> {
+fn make_type_id<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> TypeId {
     let id = TypeId::from_usize(types.len());
     types.push(Type::Var { id });
-    Type::Var { id }
+    id
+}
+
+fn make_type<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> Type<'a> {
+    Type::Var { id: make_type_id(types) }
 }
 
 /// Pre-resolve LoadGlobal types for a single function's instructions.
@@ -560,7 +564,7 @@ fn generate_instruction_types<'a>(
         }
 
         InstructionValue::CallExpression { callee, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let mut shape_id = None;
             if unifier.enable_treat_set_identifiers_as_state_setters
                 && names.get(&callee.identifier).is_some_and(|name| name.starts_with("set"))
@@ -568,33 +572,33 @@ fn generate_instruction_types<'a>(
                 shape_id = Some(BUILT_IN_SET_STATE_ID);
             }
             let callee_type = get_type(callee.identifier, identifiers);
-            unifier.record_call_return_if_unifiable(&callee_type, &return_type);
+            unifier.record_call_return_if_unifiable(&callee_type, return_type_id);
             unifier.unify(
                 callee_type,
                 Type::Function {
                     shape_id,
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::TaggedTemplateExpression { tag, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let tag_type = get_type(tag.identifier, identifiers);
-            unifier.record_call_return_if_unifiable(&tag_type, &return_type);
+            unifier.record_call_return_if_unifiable(&tag_type, return_type_id);
             unifier.unify(
                 tag_type,
                 Type::Function {
                     shape_id: None,
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::ObjectExpression { properties, .. } => {
@@ -642,19 +646,19 @@ fn generate_instruction_types<'a>(
         }
 
         InstructionValue::MethodCall { property, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let prop_type = get_type(property.identifier, identifiers);
-            unifier.record_call_return_if_unifiable(&prop_type, &return_type);
+            unifier.record_call_return_if_unifiable(&prop_type, return_type_id);
             unifier.unify(
                 prop_type,
                 Type::Function {
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     shape_id: None,
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::Destructure { lvalue, value, .. } => match &lvalue.pattern {
@@ -1247,10 +1251,7 @@ impl<'a> Unifier<'a> {
         ty
     }
 
-    fn record_call_return_if_unifiable(&mut self, callee_type: &Type<'a>, return_type: &Type<'a>) {
-        let Type::Var { id: ret_id } = *return_type else {
-            return;
-        };
+    fn record_call_return_if_unifiable(&mut self, callee_type: &Type<'a>, return_type_id: TypeId) {
         let is_unifiable = match self.resolve_var(callee_type) {
             Type::Function { return_type: callee_ret, is_constructor: false, .. } => {
                 match self.resolve_var(callee_ret) {
@@ -1262,7 +1263,7 @@ impl<'a> Unifier<'a> {
             _ => true,
         };
         if is_unifiable {
-            self.call_return_type_ids.insert(ret_id);
+            self.call_return_type_ids.insert(return_type_id);
         }
     }
 
@@ -1537,18 +1538,11 @@ impl<'a> Unifier<'a> {
     }
 
     fn get(&self, ty: &Type<'a>) -> Type<'a> {
-        let mut current = ty;
-        while let Type::Var { id } = current {
-            match self.substitutions.get(id) {
-                Some(substitution) => current = substitution,
-                None => return current.clone(),
-            }
-        }
-        match current {
-            Type::Phi { .. } | Type::Function { .. } => {
+        match self.resolve_var(ty) {
+            current @ (Type::Phi { .. } | Type::Function { .. }) => {
                 self.get_cached(current, &mut TypeCache::default())
             }
-            _ => current.clone(),
+            current => current.clone(),
         }
     }
 
