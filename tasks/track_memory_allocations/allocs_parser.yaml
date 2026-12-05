@@ -1,21 +1,21 @@
 checker.ts:
   file size: 2922154 # 2.92 MB
-  sys allocs: 18
-  sys reallocs: 16
-  sys deallocs: 18
-  sys alloc bytes: 35428 # 35.43 kB
-  sys peak growth: 33080 # 33.08 kB
+  sys allocs: 17
+  sys reallocs: 10
+  sys deallocs: 17
+  sys alloc bytes: 2660 # 2.66 kB
+  sys peak growth: 1400 # 1.40 kB
   arena allocs: 257833
   arena reallocs: 119
   arena size: 14969704 # 14.97 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
-  sys allocs: 15
-  sys reallocs: 16
-  sys deallocs: 15
-  sys alloc bytes: 8020 # 8.02 kB
-  sys peak growth: 4896 # 4.90 kB
+  sys allocs: 14
+  sys reallocs: 13
+  sys deallocs: 14
+  sys alloc bytes: 3924 # 3.92 kB
+  sys peak growth: 1888 # 1.89 kB
   arena allocs: 43556
   arena reallocs: 34
   arena size: 2513672 # 2.51 MB
@@ -34,43 +34,43 @@ RadixUIAdoptionSection.jsx:
 pdf.mjs:
   file size: 567296 # 567.30 kB
   sys allocs: 60
-  sys reallocs: 70
+  sys reallocs: 67
   sys deallocs: 60
-  sys alloc bytes: 25712 # 25.71 kB
-  sys peak growth: 9972 # 9.97 kB
+  sys alloc bytes: 22128 # 22.13 kB
+  sys peak growth: 10484 # 10.48 kB
   arena allocs: 88776
   arena reallocs: 67
   arena size: 4702176 # 4.70 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 176
-  sys reallocs: 230
-  sys deallocs: 176
-  sys alloc bytes: 352604 # 352.60 kB
-  sys peak growth: 267144 # 267.14 kB
+  sys allocs: 175
+  sys reallocs: 228
+  sys deallocs: 175
+  sys alloc bytes: 154204 # 154.20 kB
+  sys peak growth: 68744 # 68.74 kB
   arena allocs: 515407
   arena reallocs: 402
   arena size: 33974848 # 33.97 MB
 
 binder.ts:
   file size: 193077 # 193.08 kB
-  sys allocs: 1
-  sys reallocs: 2
-  sys deallocs: 1
-  sys alloc bytes: 2048 # 2.05 kB
-  sys peak growth: 2048 # 2.05 kB
+  sys allocs: 0
+  sys reallocs: 0
+  sys deallocs: 0
+  sys alloc bytes: 0 # 0 B
+  sys peak growth: 0 # 0 B
   arena allocs: 16374
   arena reallocs: 31
   arena size: 1048752 # 1.05 MB
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 178
-  sys reallocs: 161
-  sys deallocs: 178
-  sys alloc bytes: 38005 # 38.01 kB
-  sys peak growth: 5580 # 5.58 kB
+  sys allocs: 177
+  sys reallocs: 158
+  sys deallocs: 177
+  sys alloc bytes: 33909 # 33.91 kB
+  sys peak growth: 3196 # 3.20 kB
   arena allocs: 134135
   arena reallocs: 58
   arena size: 6647544 # 6.65 MB
