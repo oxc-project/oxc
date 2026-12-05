@@ -294,8 +294,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let kind = self.cur_kind();
         match kind {
-            // Fast path: `Ident` is already classified as a valid identifier reference.
-            Kind::Ident => self.parse_plain_identifier_expression(),
             Kind::Function => self.parse_function_expression(self.cur_start(), false),
             Kind::Async => {
                 let start = self.cur_start();
@@ -388,14 +386,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 arrow_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     arrow_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             Expression::FunctionExpression(func_expr) => {
                 func_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     func_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             _ => {}
@@ -1211,7 +1209,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
 
             if question_dot {
-                if self.is_ts {
+                if self.is_ts && matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
                     if let Some(args) = self.parse_type_arguments_in_expression() {
                         type_arguments = Some(args);
                     } else {
@@ -1408,8 +1406,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Expression<'a> {
         let lhs_start = self.cur_start();
 
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if kind == Kind::Ident {
             // Identifiers cannot start a unary or prefix-update expression. Parse their
             // suffixes directly, keeping pure annotations inside the postfix update.
@@ -1431,7 +1429,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.parse_primary_expression_rest(lhs_start, primary, pure_comments)
         };
 
-        if kind_to_precedence(self.cur_kind()).is_none() {
+        let next_kind = self.cur_kind();
+        let Some(next_precedence) = kind_to_precedence(next_kind) else {
+            return lhs;
+        };
+        if next_precedence <= lhs_precedence && !matches!(next_kind, Kind::Star2 | Kind::RAngle) {
             return lhs;
         }
         self.parse_binary_expression_rest(lhs_start, lhs, lhs_parenthesized, lhs_precedence)
@@ -1670,8 +1672,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
         let start = self.cur_start();
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if matches!(kind, Kind::Ident | Kind::This) || kind.is_literal() {
             let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
             let primary = match kind {
@@ -1691,9 +1693,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
                         {
                             func.pure = true;
-                            self.lexer
-                                .trivia_builder
-                                .mark_no_side_effects_comments_applied(comments);
+                            self.apply_no_side_effects_comments(comments);
                         }
                         return arrow_expr;
                     }
@@ -1801,7 +1801,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
                     {
                         func.pure = true;
-                        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                        self.apply_no_side_effects_comments(comments);
                     }
                     return arrow_expr;
                 }
@@ -1826,7 +1826,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
             {
                 func.pure = true;
-                self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                self.apply_no_side_effects_comments(comments);
             }
             return arrow_expr;
         }
@@ -1919,8 +1919,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         expr: &mut Expression<'a>,
     ) {
         if Self::set_pure_on_function_expr(expr) {
-            self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+            self.apply_no_side_effects_comments(comments);
         }
+    }
+
+    pub(super) fn apply_no_side_effects_comments(&mut self, comments: (u32, NonZeroU32)) {
+        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
     }
 
     fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>) -> bool {

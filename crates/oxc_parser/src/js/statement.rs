@@ -7,9 +7,8 @@ use oxc_str::Str;
 
 use super::{VariableDeclarationParent, grammar::CoverGrammar};
 use crate::{
-    Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
-    lexer::Kind,
-    modifiers::{ModifierKind, Modifiers},
+    Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics, lexer::Kind,
+    modifiers::Modifiers,
 };
 
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -221,7 +220,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         stmt: &mut Statement<'a>,
     ) {
         if Self::set_pure_on_function_stmt(stmt) {
-            self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+            self.apply_no_side_effects_comments(comments);
         }
     }
 
@@ -925,8 +924,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         self.bump_any();
         if self.is_ts && self.at(Kind::Enum) {
-            let modifiers = Modifiers::new_single(ModifierKind::Const, start);
-            Statement::from(self.parse_ts_enum_declaration(start, &modifiers))
+            Statement::from(self.parse_ts_enum_declaration(start, &Modifiers::empty(), true))
         } else {
             self.parse_variable_statement(start, VariableDeclarationKind::Const, stmt_ctx)
         }

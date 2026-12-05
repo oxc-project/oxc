@@ -1,7 +1,7 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
 use oxc_data_structures::buffered_vec::BufferedVec;
-use oxc_span::{FileExtension, GetSpan, SPAN};
+use oxc_span::{FileExtension, GetSpan, SPAN, Span};
 
 use crate::{
     Context, ParserConfig as Config, ParserImpl, StatementContext, diagnostics,
@@ -23,10 +23,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         modifiers: &Modifiers,
+        r#const: bool,
     ) -> Declaration<'a> {
         self.bump_any(); // bump `enum`
-        let id = self.parse_binding_identifier();
-        self.check_reserved_type_name(&id, "Enum");
+        let id = self.parse_ts_type_binding_identifier("Enum");
         let body = self.parse_ts_enum_body();
         let span = self.end_span(start);
         self.verify_modifiers(
@@ -39,7 +39,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             span,
             id,
             body,
-            modifiers.contains_const(),
+            r#const,
             modifiers.contains_declare(),
             self,
         )
@@ -136,8 +136,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Declaration<'a> {
         self.expect(Kind::Type);
 
-        let id = self.parse_binding_identifier();
-        self.check_reserved_type_name(&id, "Type alias");
+        let id = self.parse_ts_type_binding_identifier("Type alias");
         let params = self.parse_ts_type_parameters_with_variance();
         // A `const` modifier is only valid on a type parameter of a function, method, or class
         // (TS1277), so reject it on a type alias, e.g. `type T<const U> = ...`.
@@ -179,28 +178,57 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /* ---------------------  Interface  ------------------------ */
 
+    /// Parse a type declaration's binding identifier and reject reserved built-in type names
+    /// (`any`, `string`, `number`, ...).
+    #[inline]
+    pub(crate) fn parse_ts_type_binding_identifier(
+        &mut self,
+        syntax_name: &'static str,
+    ) -> BindingIdentifier<'a> {
+        let kind = self.cur_kind();
+        if kind == Kind::Ident {
+            return self.parse_plain_binding_identifier();
+        }
+        self.parse_ts_type_binding_identifier_slow(kind, syntax_name)
+    }
+
+    #[cold]
+    fn parse_ts_type_binding_identifier_slow(
+        &mut self,
+        kind: Kind,
+        syntax_name: &'static str,
+    ) -> BindingIdentifier<'a> {
+        let id = self.parse_binding_identifier();
+        self.check_reserved_type_name(kind, id.span, syntax_name);
+        id
+    }
+
     /// A type declaration's name may not be one of the reserved built-in type names
     /// (`any`, `string`, `number`, ...).
+    ///
+    /// `Kind::Void` is omitted because it is a reserved keyword and is already rejected
+    /// before reaching a valid binding identifier.
+    #[cold]
     pub(crate) fn check_reserved_type_name(
         &mut self,
-        id: &BindingIdentifier<'a>,
+        kind: Kind,
+        span: Span,
         syntax_name: &'static str,
     ) {
         if matches!(
-            id.name.as_str(),
-            "any"
-                | "unknown"
-                | "never"
-                | "number"
-                | "bigint"
-                | "boolean"
-                | "string"
-                | "symbol"
-                | "void"
-                | "object"
-                | "undefined"
+            kind,
+            Kind::Any
+                | Kind::Unknown
+                | Kind::Never
+                | Kind::Number
+                | Kind::BigInt
+                | Kind::Boolean
+                | Kind::String
+                | Kind::Symbol
+                | Kind::Object
+                | Kind::Undefined
         ) {
-            self.error(diagnostics::reserved_type_name(id.span, id.name.as_str(), syntax_name));
+            self.error(diagnostics::reserved_type_name(span, kind.to_str(), syntax_name));
         }
     }
 
@@ -209,8 +237,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> ArenaBox<'a, TSInterfaceDeclaration<'a>> {
-        let id = self.parse_binding_identifier();
-        self.check_reserved_type_name(&id, "Interface");
+        let id = self.parse_ts_type_binding_identifier("Interface");
         let type_parameters = self.parse_ts_type_parameters_with_variance();
         if let Some(type_parameters) = &type_parameters {
             for param in &type_parameters.params {
@@ -307,8 +334,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.bump_any();
             TSTypeName::new_this_expression(self.end_span(start), self)
         } else {
-            let ident = self.parse_identifier_reference();
-            TSTypeName::new_identifier_reference(ident.span, ident.name, self)
+            let kind = self.cur_kind();
+            debug_assert!(kind.is_identifier_reference(false, false));
+            self.check_identifier(kind, self.ctx);
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeName::new_identifier_reference(span, name, self)
         };
         if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left }
     }
@@ -639,8 +669,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         self.report_decorators_not_valid_here(decorators);
         match kind {
             Kind::Var | Kind::Let | Kind::Const => {
-                let kind = self.get_variable_declaration_kind();
+                let decl_kind = self.get_variable_declaration_kind();
                 self.bump_any();
+                if kind == Kind::Const && self.is_ts && self.at(Kind::Enum) {
+                    return self.parse_ts_enum_declaration(start, modifiers, true);
+                }
                 self.verify_modifiers(
                     modifiers,
                     ModifierKinds::new([ModifierKind::Declare]),
@@ -649,7 +682,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 );
                 let decl = self.parse_variable_declaration(
                     start,
-                    kind,
+                    decl_kind,
                     VariableDeclarationParent::Statement,
                     modifiers.contains_declare(),
                 );
@@ -709,7 +742,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Declaration::TSGlobalDeclaration(decl)
             }
             Kind::Type if self.is_ts => self.parse_ts_type_alias_declaration(start, modifiers),
-            Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers),
+            Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers, false),
             Kind::Interface if self.is_ts => {
                 self.bump_any();
                 Declaration::TSInterfaceDeclaration(
@@ -826,10 +859,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Reports reserved words such as `this` or `true` in any part of the name, and parses them
     /// as identifiers to recover.
     fn parse_ts_module_reference(&mut self, start: u32) -> TSModuleReference<'a> {
-        let ident = self.parse_ts_module_reference_name();
-        let mut type_name = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
+        self.check_ts_module_reference_name();
+        let mut type_name = if self.cur_kind().is_identifier_name() {
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeName::new_identifier_reference(span, name, self)
+        } else {
+            return self.unexpected();
+        };
         while self.eat(Kind::Dot) {
-            let right = self.parse_ts_module_reference_name();
+            self.check_ts_module_reference_name();
+            let right = self.parse_identifier_name();
             type_name =
                 TSTypeName::new_qualified_name(self.end_span(start), type_name, right, self);
         }
@@ -843,7 +882,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn parse_ts_module_reference_name(&mut self) -> IdentifierName<'a> {
+    fn check_ts_module_reference_name(&mut self) {
         let kind = self.cur_kind();
         // TypeScript accepts `await` and `yield` here.
         if kind.is_reserved_keyword() && !matches!(kind, Kind::Await | Kind::Yield) {
@@ -852,7 +891,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 kind.to_str(),
             ));
         }
-        self.parse_identifier_name()
     }
 
     pub(crate) fn parse_ts_this_parameter(&mut self) -> ArenaBox<'a, TSThisParameter<'a>> {
