@@ -7,7 +7,7 @@ use oxc_syntax::operator::UnaryOperator;
 
 use crate::{
     Context, ParserConfig as Config, ParserImpl, diagnostics,
-    lexer::Kind,
+    lexer::{Kind, Token},
     modifiers::{ModifierKind, ModifierKinds, Modifiers},
 };
 
@@ -19,12 +19,14 @@ use super::{
 
 impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_ts_type(&mut self) -> TSType<'a> {
-        if self.is_start_of_function_type_or_constructor_type() {
-            return self.parse_function_or_constructor_type();
-        }
-        let start = self.cur_start();
-        let ty = self.parse_union_type_or_higher();
-        self.parse_conditional_type(start, ty)
+        self.context_remove(Context::Await | Context::Yield, |p| {
+            if p.is_start_of_function_type_or_constructor_type() {
+                return p.parse_function_or_constructor_type();
+            }
+            let start = p.cur_start();
+            let ty = p.parse_union_type_or_higher();
+            p.parse_conditional_type(start, ty)
+        })
     }
 
     fn parse_conditional_type(&mut self, start: u32, ty: TSType<'a>) -> TSType<'a> {
@@ -123,11 +125,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let checkpoint = self.checkpoint();
                 self.bump_any();
 
-                // `( ...`
-                if matches!(self.cur_kind(), Kind::RParen | Kind::Dot3) {
-                    self.rewind(checkpoint);
-                    return true;
-                }
                 if self.skip_parameter_start() {
                     // ( xxx :
                     // ( xxx ,
@@ -256,8 +253,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             },
         );
 
-        let name = self.parse_binding_identifier();
-        self.check_reserved_type_name(&name, "Type parameter");
+        let name = self.parse_ts_type_binding_identifier("Type parameter");
         let constraint = self.parse_ts_type_constraint();
         let default = self.parse_ts_default_type();
 
@@ -359,8 +355,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_type_parameter_of_infer_type(&mut self) -> ArenaBox<'a, TSTypeParameter<'a>> {
         let start = self.cur_start();
-        let name = self.parse_binding_identifier();
-        self.check_reserved_type_name(&name, "Type parameter");
+        let name = self.parse_ts_type_binding_identifier("Type parameter");
         let constraint = self.parse_constraint_of_infer_type();
         let span = self.end_span(start);
 
@@ -386,7 +381,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // The constraint is then unambiguous, so parse it without a checkpoint/rewind.
         if self.ctx.has_disallow_conditional_types() {
             self.bump_any();
-            return Some(self.context_add(Context::DisallowConditionalTypes, Self::parse_ts_type));
+            return Some(self.parse_ts_type());
         }
         let checkpoint = self.checkpoint();
         self.bump_any();
@@ -421,7 +416,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     // If next token is start of a type we have a conditional type
                     if self.lookahead(|p| {
                         p.bump_any();
-                        p.is_start_of_type(false)
+                        p.is_start_of_type()
                     }) {
                         return ty;
                     }
@@ -435,7 +430,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 Kind::LBrack => {
                     self.bump_any();
-                    if self.is_start_of_type(/* in_start_of_parameter */ false) {
+                    if self.eat(Kind::RBrack) {
+                        ty = TSType::new_ts_array_type(self.end_span(start), ty, self);
+                    } else if self.is_start_of_type() {
                         let index_type = self.parse_ts_type();
                         self.expect(Kind::RBrack);
                         ty = TSType::new_ts_indexed_access_type(
@@ -466,9 +463,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Boolean
             | Kind::Undefined
             | Kind::Never
-            | Kind::Object
+            | Kind::Object => self.parse_keyword_type(),
             // Parse `null` as `TSNullKeyword` instead of null literal to align with typescript eslint.
-            | Kind::Null => self.parse_keyword_type(),
+            // Unlike the keywords above, it cannot begin a qualified name: `null.x`.
+            Kind::Null => {
+                let span = self.cur_token().span();
+                self.bump_any();
+                TSType::new_ts_null_keyword(span, self)
+            }
             // TODO: js doc types: `JSDocAllType`, `JSDocFunctionType`
             // Kind::StarEq => {
             // scanner.reScanAsteriskEqualsToken();
@@ -491,12 +493,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let start = self.cur_start();
                 let literal = self.parse_template_literal(false);
                 let span = self.end_span(start);
-                TSType::new_ts_literal_type(span, TSLiteral::TemplateLiteral(self.alloc(literal)), self)
+                TSType::new_ts_literal_type(
+                    span,
+                    TSLiteral::TemplateLiteral(self.alloc(literal)),
+                    self,
+                )
             }
             Kind::Minus => {
-                if self.lexer.peek_token().kind().is_number() {
-                    let minus_start = self.cur_start();
-                    self.bump_any(); // bump `-`
+                let minus_start = self.cur_start();
+                if self.eat_if_next(|next| next.kind().is_number()) {
                     self.parse_literal_type_negative(minus_start)
                 } else {
                     self.parse_type_reference()
@@ -517,9 +522,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     TSType::TSThisType(this_type)
                 }
             }
-            Kind::Typeof => {
-                self.parse_type_query()
-            }
+            Kind::Typeof => self.parse_type_query(),
             Kind::LCurly => {
                 let opening_span = self.cur_token().span();
                 self.bump_any();
@@ -533,17 +536,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::LParen => self.parse_parenthesized_type(),
             Kind::Import => TSType::TSImportType(self.parse_ts_import_type()),
             Kind::Asserts => {
-                // Peek the token after `asserts` to check if this is an asserts type predicate.
-                let next = self.lexer.peek_token();
-                if next.kind().is_identifier_name() && !next.is_on_new_line() {
-                    let asserts_start = self.cur_start();
-                    self.bump_any(); // bump `asserts`
+                let asserts_start = self.cur_start();
+                if self
+                    .eat_if_next(|next| next.kind().is_identifier_name() && !next.is_on_new_line())
+                {
                     self.parse_asserts_type_predicate(asserts_start)
                 } else {
                     self.parse_type_reference()
                 }
             }
-            Kind::TemplateHead => self.parse_template_type(false),
+            Kind::TemplateHead => self.parse_template_type(),
             _ => self.parse_type_reference(),
         }
     }
@@ -556,12 +558,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             return self.parse_type_reference();
         }
         self.bump_any();
+        self.parse_keyword_type_after_token(token)
+    }
+
+    #[inline]
+    fn parse_keyword_type_after_token(&mut self, token: Token) -> TSType<'a> {
         let span = token.span();
         // A keyword and a qualified name both consume the first token, so decide
         // between them afterwards instead of lexing the following token twice.
         if self.at(Kind::Dot) {
-            let ident = IdentifierName::new(span, self.ident(self.token_source(&token)), self);
-            let name = TSTypeName::new_identifier_reference(ident.span, ident.name, self);
+            let ident = self.ident(self.token_source(&token));
+            let name = TSTypeName::new_identifier_reference(span, ident, self);
             let name = self.parse_ts_qualified_type_name(span.start, name);
             return self.parse_type_reference_with_name(span.start, name);
         }
@@ -576,12 +583,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Symbol => TSType::new_ts_symbol_keyword(span, self),
             Kind::Undefined => TSType::new_ts_undefined_keyword(span, self),
             Kind::Unknown => TSType::new_ts_unknown_keyword(span, self),
-            Kind::Null => TSType::new_ts_null_keyword(span, self),
             _ => unreachable!(),
         }
     }
 
-    fn is_start_of_type(&mut self, in_start_of_parameter: bool) -> bool {
+    fn is_start_of_type(&mut self) -> bool {
         match self.cur_kind() {
             kind if kind.is_number() => true,
             Kind::Any
@@ -617,57 +623,46 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Import
             | Kind::Asserts
             | Kind::NoSubstitutionTemplate
-            | Kind::TemplateHead => true,
-            Kind::Function => !in_start_of_parameter,
-            Kind::Minus => !in_start_of_parameter && self.lexer.peek_token().kind().is_number(),
-            Kind::LParen => {
-                !in_start_of_parameter
-                    && self.lookahead(Self::is_start_of_parenthesized_or_function_type)
-            }
+            | Kind::TemplateHead
+            | Kind::Await
+            | Kind::Yield
+            | Kind::Function => true,
+            Kind::Minus => self.lexer.peek_token().kind().is_number(),
+            Kind::LParen => self.lookahead(Self::is_start_of_parenthesized_or_function_type),
             kind => kind.is_identifier(),
         }
     }
 
     fn is_start_of_mapped_type(&mut self) -> bool {
-        // The opening brace is shared with type literals. Ordinary named members cannot
-        // begin a mapped type, so only speculate for the remaining forms.
-        if self.cur_kind() != Kind::Readonly && self.cur_kind().is_identifier_name() {
-            return false;
+        match self.cur_kind() {
+            Kind::Plus | Kind::Minus => self.lexer.peek_token().kind() == Kind::Readonly,
+            Kind::Readonly => {
+                let checkpoint = self.lexer.checkpoint();
+                let is_mapped = self.lexer.next_token().kind() == Kind::LBrack
+                    && self.lexer.next_token().kind().is_binding_identifier()
+                    && self.lexer.next_token().kind() == Kind::In;
+                self.lexer.rewind(checkpoint);
+                is_mapped
+            }
+            Kind::LBrack => {
+                let checkpoint = self.lexer.checkpoint();
+                let is_mapped = self.lexer.next_token().kind().is_binding_identifier()
+                    && self.lexer.next_token().kind() == Kind::In;
+                self.lexer.rewind(checkpoint);
+                is_mapped
+            }
+            _ => false,
         }
-        self.lookahead(Self::is_start_of_mapped_type_worker)
-    }
-
-    fn is_start_of_mapped_type_worker(&mut self) -> bool {
-        let kind = self.cur_kind();
-        if kind == Kind::Plus || kind == Kind::Minus {
-            self.bump_any();
-            return self.at(Kind::Readonly);
-        }
-
-        self.bump(Kind::Readonly);
-
-        if !self.eat(Kind::LBrack) && self.cur_kind().is_identifier_name() {
-            return false;
-        }
-
-        self.bump_any();
-        self.at(Kind::In)
     }
 
     fn is_start_of_parenthesized_or_function_type(&mut self) -> bool {
         self.bump_any();
-        self.at(Kind::RParen)
-            || self.is_start_of_parameter(/* is_js_doc_parameter */ false)
-            || self.is_start_of_type(false)
-    }
-
-    fn is_start_of_parameter(&mut self, is_js_doc_parameter: bool) -> bool {
         let kind = self.cur_kind();
-        kind == Kind::Dot3
+        kind == Kind::RParen
             || kind.is_binding_identifier_or_private_identifier_or_pattern()
             || kind.is_modifier_kind()
             || kind == Kind::At
-            || self.is_start_of_type(!is_js_doc_parameter)
+            || self.is_start_of_type()
     }
 
     fn parse_mapped_type(&mut self, start: u32) -> TSType<'a> {
@@ -795,39 +790,32 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(self.parse_ts_type())
     }
 
-    fn parse_template_type(&mut self, tagged: bool) -> TSType<'a> {
+    fn parse_template_type(&mut self) -> TSType<'a> {
+        debug_assert!(self.at(Kind::TemplateHead));
         let start = self.cur_start();
         let mut types = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
         let mut quasis = BufferedVec::<_, 4>::new(ArenaVec::new_in(self));
-        match self.cur_kind() {
-            Kind::NoSubstitutionTemplate => {
-                quasis.push(self.parse_template_element(tagged));
-            }
-            Kind::TemplateHead => {
-                quasis.push(self.parse_template_element(tagged));
-                types.push(self.parse_ts_type());
-                self.re_lex_template_substitution_tail();
-                while self.fatal_error.is_none() {
-                    match self.cur_kind() {
-                        Kind::TemplateTail => {
-                            quasis.push(self.parse_template_element(tagged));
-                            break;
-                        }
-                        Kind::TemplateMiddle => {
-                            quasis.push(self.parse_template_element(tagged));
-                        }
-                        Kind::Eof => {
-                            self.expect(Kind::TemplateTail);
-                            break;
-                        }
-                        _ => {
-                            types.push(self.parse_ts_type());
-                            self.re_lex_template_substitution_tail();
-                        }
-                    }
+        quasis.push(self.parse_template_element(false));
+        types.push(self.parse_ts_type());
+        self.re_lex_template_substitution_tail();
+        while self.fatal_error.is_none() {
+            match self.cur_kind() {
+                Kind::TemplateTail => {
+                    quasis.push(self.parse_template_element(false));
+                    break;
+                }
+                Kind::TemplateMiddle => {
+                    quasis.push(self.parse_template_element(false));
+                }
+                Kind::Eof => {
+                    self.expect(Kind::TemplateTail);
+                    break;
+                }
+                _ => {
+                    types.push(self.parse_ts_type());
+                    self.re_lex_template_substitution_tail();
                 }
             }
-            _ => unreachable!("parse_template_literal"),
         }
 
         TSType::new_ts_template_literal_type(
@@ -887,9 +875,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let left = if self.at(Kind::This) {
             self.bump_any();
             TSTypeName::new_this_expression(self.end_span(start), self)
+        } else if self.cur_kind().is_identifier_name() {
+            let (span, name) = self.parse_identifier_kind(Kind::Ident);
+            TSTypeName::new_identifier_reference(span, name, self)
         } else {
-            let ident = self.parse_identifier_name();
-            TSTypeName::new_identifier_reference(ident.span, ident.name, self)
+            return self.unexpected();
         };
         if self.at(Kind::Dot) { self.parse_ts_qualified_type_name(start, left) } else { left }
     }
@@ -913,10 +903,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
     ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
         // The tokens which `re_lex_ts_l_angle` accepts.
-        if matches!(
-            self.cur_kind(),
-            Kind::LAngle | Kind::ShiftLeft | Kind::LtEq | Kind::ShiftLeftEq
-        ) {
+        if matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft | Kind::ShiftLeftEq) {
             self.try_parse_type_arguments_at_l_angle()
         } else {
             None
@@ -935,7 +922,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Kind::RAngle,
                 Kind::Comma,
                 opening_span,
-                Self::parse_ts_type,
+                Self::parse_type_argument,
             );
             self.expect(Kind::RAngle);
             let span = self.end_span(start);
@@ -951,16 +938,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     #[inline]
-    pub(crate) fn parse_type_arguments_of_type_reference(
+    fn parse_type_arguments_of_type_reference(
         &mut self,
     ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
         // Type references attach `<...>` only when `<` is on the same line as the name.
         // The contents of the list may span lines. The expression rule below is separate.
         if self.cur_token().is_on_new_line()
-            || !matches!(
-                self.cur_kind(),
-                Kind::LAngle | Kind::ShiftLeft | Kind::LtEq | Kind::ShiftLeftEq
-            )
+            || !matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft | Kind::ShiftLeftEq)
         {
             return None;
         }
@@ -1013,7 +997,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 Kind::RAngle,
                 Kind::Comma,
                 opening_span,
-                Self::parse_ts_type,
+                Self::parse_type_argument,
             );
             self.expect(Kind::RAngle);
             let span = self.end_span(start);
@@ -1025,6 +1009,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         None
     }
 
+    /// Parse one type in a `TypeArguments` list.
+    ///
+    /// TypeScript parses a type argument only from a token which can start a type. A type
+    /// reference otherwise accepts any identifier name, as in `let a: class`, but `A<class>`
+    /// is not a type-argument list.
+    fn parse_type_argument(&mut self) -> TSType<'a> {
+        if self.is_reserved_type_argument_start(self.cur_kind()) {
+            return self.unexpected();
+        }
+        self.parse_ts_type()
+    }
+
+    /// Whether `kind` is a reserved word which cannot start a type argument here.
+    ///
+    /// TypeScript checks the first token before it leaves the `await` and `yield` contexts
+    /// for the type, so where they are reserved they rule out the list: `g<await>()`.
+    fn is_reserved_type_argument_start(&self, kind: Kind) -> bool {
+        is_reserved_non_type_start(kind)
+            || (kind == Kind::Await && self.ctx.has_await())
+            || (kind == Kind::Yield && self.ctx.has_yield())
+    }
+
     /// Speculatively parse a `<T, U>` type-argument list in an expression
     /// position (e.g. `foo<T>(arg)` vs `foo < T`). Returns `None` if a cached failure
     /// rules it out, or rewinds to the checkpoint when a fresh attempt fails.
@@ -1033,11 +1039,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
         // A type-argument list can only open with `<`, or `<<` for nested generics like
         // `f<<T>() => U>()`. This mirrors TypeScript's `reScanLessThanToken`, which re-scans only
-        // `<`/`<<`. `<=`/`<<=` can never open one: splitting their leading angles eventually
-        // leaves `=` where a type or type parameter must start. `re_lex_ts_l_angle` also serves
-        // type-context callers and accepts them, but expression speculation can only fail. Bail
-        // before the checkpoint for any non-`<`-opening token (the common `a?.(`, `a?.b` paths),
-        // avoiding a checkpoint/rewind round-trip that returns `None` anyway.
+        // `<`/`<<`.
         if !matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
             return None;
         }
@@ -1089,8 +1091,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let opening_span = self.cur_token().span();
         debug_assert!(self.at(Kind::LAngle));
         self.advance(Kind::LAngle);
-        let (params, _) =
-            self.parse_delimited_list(Kind::RAngle, Kind::Comma, opening_span, Self::parse_ts_type);
+        let (params, _) = self.parse_delimited_list(
+            Kind::RAngle,
+            Kind::Comma,
+            opening_span,
+            Self::parse_type_argument,
+        );
         // A contiguous `>=` remains a relational operator: `a < b >= c`. A separated
         // `> =` can end an instantiation before `=`; assignment validity is checked later.
         // Re-lex before consuming `>` so whitespace between these spellings matters.
@@ -1151,9 +1157,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///
     /// plus the JSDoc postfix `!` and `?`, which the type parser accepts in order to report them.
     /// Any other token ends the list early: `a < b;`, `a < b.c)`, `a < 0 &&`, `a < this.b`.
+    /// A reserved word which cannot start a type rules out the list at once: `a < class {}`.
     ///
     /// The lexer is positioned after `first`. The checks mirror `parse_non_array_type`,
-    /// `parse_postfix_type_rest` and their callers, and must be kept in step with them.
+    /// `parse_postfix_type_rest`, `parse_type_argument` and their callers, and must be kept in
+    /// step with them.
     fn can_start_type_argument_after(&mut self, first: Kind) -> bool {
         let is_name = matches!(
             first,
@@ -1168,13 +1176,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 | Kind::Undefined
                 | Kind::Never
                 | Kind::Object
-                | Kind::Null
         );
         if !is_name
-            && !matches!(first, Kind::This | Kind::Str | Kind::True | Kind::False)
+            && !matches!(first, Kind::Null | Kind::This | Kind::Str | Kind::True | Kind::False)
             && !first.is_number()
         {
-            return true;
+            return !self.is_reserved_type_argument_start(first);
         }
         let mut next = self.lexer.next_token().kind();
         while is_name && next == Kind::Dot {
@@ -1188,7 +1195,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             | Kind::Comma
             | Kind::LAngle
             | Kind::ShiftLeft
-            | Kind::LtEq
             | Kind::ShiftLeftEq
             | Kind::LBrack
             | Kind::Bang
@@ -1295,13 +1301,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // A plain identifier begins either a label or a type reference. Consume the
         // shared prefix once and continue with the appropriate grammar.
         let label = if self.at(Kind::Ident) {
-            let ident = self.parse_known_identifier_name();
-            if self.at(Kind::Colon)
-                || (self.at(Kind::Question) && self.lexer.peek_token().kind() == Kind::Colon)
+            let (ident_span, name) = self.parse_identifier_kind(Kind::Ident);
+            if self.at(Kind::Colon) {
+                Some((IdentifierName::new(ident_span, name, self), false))
+            } else if self.at(Kind::Question) && self.eat_if_next(|next| next.kind() == Kind::Colon)
             {
-                Some(ident)
+                Some((IdentifierName::new(ident_span, name, self), true))
             } else {
-                let ty = self.parse_ts_type_from_identifier(&ident);
+                let ty = self.parse_ts_type_from_identifier(ident_span, name);
                 return if is_rest_type {
                     TSTupleElement::new_ts_rest_type(self.end_span(start), ty, self)
                 } else {
@@ -1309,16 +1316,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 };
             }
         } else if self.cur_kind().is_identifier_name()
-            && self.lookahead(Self::is_next_token_colon_or_question_colon)
+            && self.is_next_token_colon_or_question_colon()
         {
-            Some(self.parse_known_identifier_name())
+            let ident = self.parse_known_identifier_name();
+            let optional = self.eat(Kind::Question);
+            Some((ident, optional))
         } else {
             None
         };
 
-        if let Some(label) = label {
+        if let Some((label, optional)) = label {
             let member_start = label.span.start;
-            let optional = self.eat(Kind::Question);
             self.expect(Kind::Colon);
             let type_start = self.cur_start();
             let rest_after_tuple_member_name = self.eat(Kind::Dot3);
@@ -1362,15 +1370,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Continue a type after consuming its leading identifier.
     #[inline]
-    fn parse_ts_type_from_identifier(&mut self, ident: &IdentifierName<'a>) -> TSType<'a> {
-        let start = ident.span.start;
+    fn parse_ts_type_from_identifier(&mut self, span: Span, name: Ident<'a>) -> TSType<'a> {
+        let start = span.start;
         let ty = self.context_remove(Context::DisallowConditionalTypes, |p| {
-            let name = TSTypeName::new_identifier_reference(ident.span, ident.name, p);
+            let name = TSTypeName::new_identifier_reference(span, name, p);
             let name =
                 if p.at(Kind::Dot) { p.parse_ts_qualified_type_name(start, name) } else { name };
             let ty = p.parse_type_reference_with_name(start, name);
             p.parse_postfix_type_rest(start, ty)
         });
+        self.parse_ts_type_after_postfix(start, ty)
+    }
+
+    #[inline]
+    fn parse_ts_type_after_postfix(&mut self, start: u32, ty: TSType<'a>) -> TSType<'a> {
         let ty = if self.at(Kind::Amp) {
             self.parse_union_type_or_intersection_type_rest(
                 start,
@@ -1395,9 +1408,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn is_next_token_colon_or_question_colon(&mut self) -> bool {
-        self.bump_any();
-        self.bump(Kind::Question);
-        self.at(Kind::Colon)
+        let checkpoint = self.lexer.checkpoint();
+        let next = self.lexer.next_token().kind();
+        let is_colon = next == Kind::Colon
+            || (next == Kind::Question && self.lexer.next_token().kind() == Kind::Colon);
+        self.lexer.rewind(checkpoint);
+        is_colon
     }
 
     fn convert_type_to_tuple_element(&self, ty: TSType<'a>) -> TSTupleElement<'a> {
@@ -1528,17 +1544,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // Create the outer `with: { ... }` property
         let with_property = ObjectPropertyKind::new_object_property(
             self.end_span(with_key_start),
-            PropertyKind::Init,
             PropertyKey::StaticIdentifier(with_key),
             value,
-            false,
-            false,
             false,
             self,
         );
 
         // Allow optional trailing comma: `{ with: { type: "json" }, }`
-        let _ = self.eat(Kind::Comma);
+        self.bump(Kind::Comma);
 
         self.expect(Kind::RCurly);
         ObjectExpression::boxed(self.end_span(start), [with_property], self)
@@ -1575,7 +1588,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
             let prop_start = self.cur_start();
 
-            let (key, value, computed) = if self.at(Kind::LBrack) {
+            let (key, value) = if self.at(Kind::LBrack) {
                 let bracket_span = self.cur_token().span();
                 self.error(diagnostics::ts_import_type_options_invalid_key(bracket_span));
                 // Parse as computed to recover
@@ -1585,28 +1598,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.expect(Kind::Colon);
                 let value = self.parse_assignment_expression_or_higher();
                 let key = PropertyKey::new_string_literal(bracket_span, "", None, self);
-                (key, value, true)
+                (key, value)
             } else {
                 let key = if self.at(Kind::Str) {
                     let string_literal = self.parse_known_literal_string();
-                    PropertyKey::StringLiteral(self.alloc(string_literal))
+                    PropertyKey::StaticStringLiteral(self.alloc(string_literal))
                 } else {
                     let ident = self.parse_identifier_name();
                     PropertyKey::StaticIdentifier(self.alloc(ident))
                 };
                 self.expect(Kind::Colon);
                 let value = self.parse_assignment_expression_or_higher();
-                (key, value, false)
+                (key, value)
             };
 
             let property = ObjectPropertyKind::new_object_property(
                 self.end_span(prop_start),
-                PropertyKind::Init,
                 key,
                 value,
                 false,
-                false,
-                computed,
                 self,
             );
             properties.push(property);
@@ -1629,23 +1639,77 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     fn parse_return_type(&mut self, separator: Kind) -> TSType<'a> {
         self.expect(separator);
-        self.context_remove(Context::DisallowConditionalTypes, Self::parse_type_or_type_predicate)
+        self.context_remove(
+            Context::DisallowConditionalTypes | Context::Await | Context::Yield,
+            Self::parse_type_or_type_predicate,
+        )
     }
 
     fn parse_type_or_type_predicate(&mut self) -> TSType<'a> {
         let start = self.cur_start();
-        let type_predicate_variable = if self.at(Kind::Ident) {
-            // A plain identifier begins either a predicate parameter or a type reference.
-            // Consume their shared prefix once instead of lexing the next token twice.
-            let ident = self.parse_known_identifier_name();
-            if !self.at(Kind::Is) || self.cur_token().is_on_new_line() {
-                return self.parse_ts_type_from_identifier(&ident);
+        let token = self.cur_token();
+        let type_predicate_variable = match token.kind() {
+            Kind::Ident => {
+                // A plain identifier begins either a predicate parameter or a type reference.
+                // Consume their shared prefix once instead of lexing the next token twice.
+                let (span, name) = self.parse_identifier_kind(Kind::Ident);
+                if !self.at(Kind::Is) || self.cur_token().is_on_new_line() {
+                    return self.parse_ts_type_from_identifier(span, name);
+                }
+                let parameter_name = TSTypePredicateName::new_identifier(span, name, self);
+                self.bump_any(); // bump `is`
+                Some(parameter_name)
             }
-            let parameter_name = TSTypePredicateName::Identifier(self.alloc(ident));
-            self.bump_any(); // bump `is`
-            Some(parameter_name)
-        } else {
-            self.parse_type_predicate_prefix()
+            Kind::Void
+            | Kind::String
+            | Kind::Number
+            | Kind::Boolean
+            | Kind::Any
+            | Kind::Unknown
+            | Kind::Never
+            | Kind::Undefined
+            | Kind::Null
+            | Kind::Object
+            | Kind::Symbol
+            | Kind::BigInt
+            | Kind::This
+            | Kind::True
+            | Kind::False
+                if !token.escaped() =>
+            {
+                self.bump_any();
+                let span = token.span();
+                if self.at(Kind::Is) && !self.cur_token().is_on_new_line() {
+                    let parameter_name = if token.kind() == Kind::This {
+                        TSTypePredicateName::This(TSThisType::boxed(span, self))
+                    } else {
+                        let name = self.ident(self.token_source(&token));
+                        let ident = IdentifierName::new(span, name, self);
+                        TSTypePredicateName::Identifier(self.alloc(ident))
+                    };
+                    self.bump_any(); // bump `is`
+                    Some(parameter_name)
+                } else {
+                    let ty = match token.kind() {
+                        Kind::Void => TSType::new_ts_void_keyword(span, self),
+                        Kind::Null => TSType::new_ts_null_keyword(span, self),
+                        Kind::This => TSType::TSThisType(TSThisType::boxed(span, self)),
+                        Kind::True | Kind::False => {
+                            let literal =
+                                BooleanLiteral::boxed(span, token.kind() == Kind::True, self);
+                            TSType::new_ts_literal_type(
+                                span,
+                                TSLiteral::BooleanLiteral(literal),
+                                self,
+                            )
+                        }
+                        _ => self.parse_keyword_type_after_token(token),
+                    };
+                    let ty = self.parse_postfix_type_rest(start, ty);
+                    return self.parse_ts_type_after_postfix(start, ty);
+                }
+            }
+            _ => self.parse_type_predicate_prefix(),
         };
 
         let ty = self.parse_ts_type();
@@ -1685,12 +1749,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     pub(super) fn parse_signature_member(
         &mut self,
+        start: u32,
         kind: CallOrConstructorSignature,
     ) -> TSSignature<'a> {
-        let start = self.cur_start();
-        if kind == CallOrConstructorSignature::Constructor {
-            self.expect(Kind::New);
-        }
         let type_parameters = self.parse_ts_type_parameters();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
@@ -1728,7 +1789,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         kind: TSMethodSignatureKind,
     ) -> TSSignature<'a> {
-        let (key, computed) = self.parse_property_name();
+        let key = self.parse_property_name();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);
         let return_type = self.parse_ts_return_type_annotation();
@@ -1770,7 +1831,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         TSSignature::new_ts_method_signature(
             self.end_span(start),
             key,
-            computed,
             /* optional */ false,
             kind,
             None,
@@ -1786,7 +1846,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         start: u32,
         modifiers: &Modifiers,
     ) -> TSSignature<'a> {
-        let (key, computed) = self.parse_property_name();
+        let key = self.parse_property_name();
         let optional = self.eat(Kind::Question);
 
         let kind = self.cur_kind();
@@ -1806,7 +1866,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             TSSignature::new_ts_method_signature(
                 self.end_span(start),
                 key,
-                computed,
                 optional,
                 TSMethodSignatureKind::Method,
                 type_parameters,
@@ -1820,7 +1879,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.parse_type_member_semicolon();
             TSSignature::new_ts_property_signature(
                 self.end_span(start),
-                computed,
                 optional,
                 modifiers.contains_readonly(),
                 key,
@@ -1849,9 +1907,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             while !self.at(Kind::RBrack) && !self.has_fatal_error() {
                 if !self.at(Kind::Comma) {
                     self.set_fatal_error(diagnostics::expect_closing_or_separator(
-                        Kind::RBrack.to_str(),
-                        Kind::Comma.to_str(),
-                        self.cur_kind().to_str(),
+                        Kind::RBrack,
+                        Kind::Comma,
+                        self.cur_kind(),
                         self.cur_token().span(),
                         opening_span,
                     ));
@@ -1906,7 +1964,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         )
     }
 
-    fn parse_type_member_semicolon(&mut self) {
+    pub(super) fn parse_type_member_semicolon(&mut self) {
         // We allow type members to be separated by commas or (possibly ASI) semicolons.
         // First check if it was a comma.  If so, we're done with the member.
         if self.eat(Kind::Comma) {
@@ -1973,13 +2031,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if self.is_start_of_left_hand_side_expression() {
             return true;
         }
-        match self.cur_kind() {
-            kind if kind.is_unary_operator() => true,
-            kind if kind.is_update_operator() => true,
-            Kind::LAngle | Kind::Await | Kind::Yield | Kind::Private | Kind::At => true,
-            _ if self.is_binary_operator() => true,
-            kind => kind.is_identifier_reference(self.ctx.has_yield(), self.ctx.has_await()),
-        }
+        let kind = self.cur_kind();
+        kind.is_unary_operator()
+            || kind.is_update_operator()
+            || matches!(
+                kind,
+                Kind::LAngle | Kind::Await | Kind::Yield | Kind::PrivateIdentifier | Kind::At
+            )
     }
 
     fn is_start_of_left_hand_side_expression(&mut self) -> bool {
@@ -2002,4 +2060,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             kind => kind.is_identifier_reference(self.ctx.has_yield(), self.ctx.has_await()),
         }
     }
+}
+
+/// Whether `kind` is a reserved word which cannot start a type.
+///
+/// `await` and `yield` are excluded because outside their own contexts they are identifiers.
+const fn is_reserved_non_type_start(kind: Kind) -> bool {
+    kind.is_reserved_keyword()
+        && !matches!(
+            kind,
+            Kind::Await
+                | Kind::False
+                | Kind::Function
+                | Kind::Import
+                | Kind::New
+                | Kind::Null
+                | Kind::This
+                | Kind::True
+                | Kind::Typeof
+                | Kind::Void
+                | Kind::Yield
+        )
 }

@@ -57,22 +57,6 @@ impl<'a> Document<'a> {
         let (elements, sorted_tailwind_classes) = self.into_elements_and_tailwind_classes();
         Printer::with_capacity(source_size_hint, options, &sorted_tailwind_classes).print(elements)
     }
-
-    /// Like [`Self::print`], but starts at the given indentation level.
-    ///
-    /// # Errors
-    /// Returns `PrintError` if the document contains invalid structure.
-    pub fn print_with_indent(
-        self,
-        source_size_hint: usize,
-        options: PrinterOptions,
-        indent: u16,
-    ) -> PrintResult<Printed> {
-        self.propagate_expand();
-        let (elements, sorted_tailwind_classes) = self.into_elements_and_tailwind_classes();
-        Printer::with_capacity(source_size_hint, options, &sorted_tailwind_classes)
-            .print_with_indent(elements, indent)
-    }
 }
 
 impl Document<'_> {
@@ -82,10 +66,24 @@ impl Document<'_> {
     /// * a multiline [FormatElement::Text] whose `TextWidth` is not marked `without_expand_parent`.
     /// * a [FormatElement::ExpandParent]
     ///
-    /// [`BestFitting`] elements act as expand boundaries, meaning that the fact that a
-    /// [`BestFitting`]'s content expands is not propagated past the [`BestFitting`] element.
+    /// [`BestFitting`] elements act as expand boundaries,
+    /// meaning that the fact that a [`BestFitting`]'s content expands is not propagated past the [`BestFitting`] element.
     ///
     /// [`BestFitting`]: FormatElement::BestFitting
+    ///
+    /// NOTE: Folding this pass into the IR builder
+    /// Removing this separate walk by tracking groups while elements are written comes up often, but it has not paid off so far:
+    /// - #22851 tracked open groups in the buffer's `write_element` and precomputed `Interned::will_break`:
+    ///   CodSpeed regressed by about 5% on `types.ts` and `RadixUIAdoptionSection.jsx`.
+    /// - #27556 found recording per-group data while writing slower for every language than doing it in this walk.
+    /// - Precomputing `will_break` alone at intern time costs about 4-5% instructions on the same files,
+    ///   because most interned content is never queried.
+    ///
+    /// Before trying again:
+    /// - Every builder writes through `Formatter::write_element`, so any per-element check there lands on the hottest path.
+    /// - Some paths bypass it (`intern_exact`, `take_tail`, `Formatter::replace_end`, `clean_interned`, embedded and raw IR),
+    ///   so this walk can't simply be dropped.
+    /// - Compare instruction counts (as CodSpeed does), not wall time.
     pub(crate) fn propagate_expand(&self) {
         #[derive(Debug)]
         enum Enclosing<'a> {

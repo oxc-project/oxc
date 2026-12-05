@@ -13,7 +13,7 @@ use std::{borrow::Cow, ops::Deref};
 
 use unicode_width::UnicodeWidthStr;
 
-use oxc_allocator::ArenaVec;
+use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 
 use crate::{IndentWidth, LineWidth};
 
@@ -112,6 +112,8 @@ pub enum LineMode {
     HardWithoutExpand,
     /// See [crate::builders::empty_line] for documentation.
     Empty,
+    /// See [crate::builders::Line::without_expand_parent] for documentation.
+    EmptyWithoutExpand,
     /// See [crate::builders::exact_line_breaks] for documentation.
     ExactLineBreaks(std::num::NonZeroU32),
     /// See [crate::builders::literal_line_break] for documentation.
@@ -119,12 +121,6 @@ pub enum LineMode {
 }
 
 impl LineMode {
-    /// Exactly [Self::Hard], excludes [Self::HardWithoutExpand];
-    /// ask [Self::will_break] for "does this always print a newline".
-    pub const fn is_hard(self) -> bool {
-        matches!(self, LineMode::Hard)
-    }
-
     /// The line always prints as a line break, regardless of print mode.
     pub const fn will_break(self) -> bool {
         matches!(
@@ -132,6 +128,7 @@ impl LineMode {
             LineMode::Hard
                 | LineMode::HardWithoutExpand
                 | LineMode::Empty
+                | LineMode::EmptyWithoutExpand
                 | LineMode::ExactLineBreaks(_)
                 | LineMode::Literal
         )
@@ -139,9 +136,15 @@ impl LineMode {
 
     /// The line forces enclosing groups to expand at build time.
     /// See `Document::propagate_expand`:
-    /// every always-breaking mode except [Self::HardWithoutExpand].
+    /// every always-breaking mode except the `without_expand_parent` ones.
     pub const fn propagates_expand(self) -> bool {
-        self.will_break() && !matches!(self, LineMode::HardWithoutExpand)
+        self.will_break()
+            && !matches!(self, LineMode::HardWithoutExpand | LineMode::EmptyWithoutExpand)
+    }
+
+    /// [Self::Empty] or [Self::EmptyWithoutExpand]: prints like [crate::builders::empty_line].
+    pub const fn is_empty_line(self) -> bool {
+        matches!(self, LineMode::Empty | LineMode::EmptyWithoutExpand)
     }
 }
 
@@ -205,6 +208,39 @@ pub const LINE_TERMINATORS: [char; 3] = ['\r', LINE_SEPARATOR, PARAGRAPH_SEPARAT
 /// Replace the line terminators matching the provided list with "\n"
 /// since its the only line break type supported by the printer
 pub fn normalize_newlines<const N: usize>(text: &str, terminators: [char; N]) -> Cow<'_, str> {
+    match normalize_newlines_impl(text, terminators, String::with_capacity, String::push_str) {
+        Some(normalized) => Cow::Owned(normalized),
+        None => Cow::Borrowed(text),
+    }
+}
+
+/// Same as [`normalize_newlines`], but the normalized text is built in `allocator`'s arena.
+///
+/// Returns `text` itself if it contains none of the line terminators, without copying it.
+pub fn normalize_newlines_in<'a, const N: usize>(
+    text: &'a str,
+    terminators: [char; N],
+    allocator: &'a Allocator,
+) -> &'a str {
+    let create = |capacity| StringBuilder::with_capacity_in(capacity, allocator);
+    match normalize_newlines_impl(text, terminators, create, StringBuilder::push_str) {
+        Some(normalized) => normalized.into_str(),
+        None => text,
+    }
+}
+
+/// Replace the line terminators in `terminators` with "\n", writing the result into a string builder.
+///
+/// The string builder is created with `create`, which is passed the capacity it needs.
+/// `push_str` pushes a string to it.
+///
+/// Returns `None` if `text` contains none of the line terminators. No string builder is created.
+fn normalize_newlines_impl<const N: usize, B>(
+    text: &str,
+    terminators: [char; N],
+    create: impl Fn(usize) -> B,
+    push_str: impl Fn(&mut B, &str),
+) -> Option<B> {
     // Searched by the terminators' first UTF-8 bytes, all at once:
     // a `[char; N]` pattern would decode every char in between
     const { assert!(N >= 1 && N <= 3) };
@@ -220,7 +256,7 @@ pub fn normalize_newlines<const N: usize>(text: &str, terminators: [char; N]) ->
         found.map(|i| from + i)
     };
 
-    let mut result = String::new();
+    let mut result = None;
     let mut last_end = 0;
     let mut from = 0;
     while let Some(start) = find(from) {
@@ -231,12 +267,10 @@ pub fn normalize_newlines<const N: usize>(text: &str, terminators: [char; N]) ->
             from = start + 1;
             continue;
         };
-        if last_end == 0 {
-            // Never longer than `text`
-            result.reserve(text.len());
-        }
-        result.push_str(&text[last_end..start]);
-        result.push('\n');
+        // Create the string builder at the first match. Result is never longer than `text`.
+        let result = result.get_or_insert_with(|| create(text.len()));
+        push_str(result, &text[last_end..start]);
+        push_str(result, "\n");
         last_end = start + terminator.len_utf8();
         // `\r\n` is one line break
         if terminator == '\r' && bytes.get(last_end) == Some(&b'\n') {
@@ -245,12 +279,10 @@ pub fn normalize_newlines<const N: usize>(text: &str, terminators: [char; N]) ->
         from = last_end;
     }
 
-    // Nothing matched
-    if last_end == 0 {
-        return Cow::Borrowed(text);
-    }
-    result.push_str(&text[last_end..]);
-    Cow::Owned(result)
+    // `None` if nothing matched
+    let mut result = result?;
+    push_str(&mut result, &text[last_end..]);
+    Some(result)
 }
 
 impl<'a> FormatElement<'a> {
@@ -574,9 +606,9 @@ impl TextWidth {
     }
 
     /// Returns true if the text forces enclosing groups to expand:
-    /// it contains newlines and is not marked [`Self::without_expand_parent`].
+    /// it contains newlines and is not marked `without_expand_parent`.
     #[inline]
-    pub(crate) const fn propagates_expand(self) -> bool {
+    pub const fn propagates_expand(self) -> bool {
         (self.flags & (Self::MULTILINE_MASK | Self::NO_EXPAND_MASK)) == Self::MULTILINE_MASK
     }
 }
@@ -625,9 +657,17 @@ mod tests {
             assert_eq!(normalize_newlines(text, ['\r']), cr, "{text:?}");
             let all = cr.cow_replace(&LINE_TERMINATORS[..], "\n");
             assert_eq!(normalize_newlines(text, LINE_TERMINATORS), all, "{text:?}");
+
+            let allocator = Allocator::default();
+            assert_eq!(normalize_newlines_in(text, ['\r'], &allocator), cr, "{text:?}");
+            assert_eq!(normalize_newlines_in(text, LINE_TERMINATORS, &allocator), all, "{text:?}");
         }
         // Chars sharing a terminator's first byte (`0xE2`) are not terminators
-        assert!(matches!(normalize_newlines("a…€b", LINE_TERMINATORS), Cow::Borrowed(_)));
+        let text = "a…€b";
+        assert!(matches!(normalize_newlines(text, LINE_TERMINATORS), Cow::Borrowed(_)));
+        // The text itself is returned, not a copy
+        let allocator = Allocator::default();
+        assert!(ptr::eq(normalize_newlines_in(text, LINE_TERMINATORS, &allocator), text));
     }
 
     #[test]

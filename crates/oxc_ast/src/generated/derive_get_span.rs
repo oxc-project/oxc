@@ -182,6 +182,7 @@ impl GetSpan for ObjectPropertyKind<'_> {
     fn span(&self) -> Span {
         match self {
             Self::ObjectProperty(it) => GetSpan::span(&**it),
+            Self::MethodProperty(it) => GetSpan::span(&**it),
             Self::SpreadProperty(it) => GetSpan::span(&**it),
         }
     }
@@ -194,10 +195,20 @@ impl GetSpan for ObjectProperty<'_> {
     }
 }
 
+impl GetSpan for ObjectMethodProperty<'_> {
+    #[inline]
+    fn span(&self) -> Span {
+        self.span
+    }
+}
+
 impl GetSpan for PropertyKey<'_> {
     fn span(&self) -> Span {
         match self {
             Self::StaticIdentifier(it) => GetSpan::span(&**it),
+            Self::StaticStringLiteral(it) => GetSpan::span(&**it),
+            Self::StaticNumericLiteral(it) => GetSpan::span(&**it),
+            Self::StaticBigIntLiteral(it) => GetSpan::span(&**it),
             Self::PrivateIdentifier(it) => GetSpan::span(&**it),
             Self::BooleanLiteral(it) => GetSpan::span(&**it),
             Self::NullLiteral(it) => GetSpan::span(&**it),
@@ -494,6 +505,25 @@ impl GetSpan for AssignmentTargetRest<'_> {
     #[inline]
     fn span(&self) -> Span {
         self.span
+    }
+}
+
+impl GetSpan for ArrayAssignmentTargetElement<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::Elision(it) => GetSpan::span(&**it),
+            Self::AssignmentTargetWithDefault(it) => GetSpan::span(&**it),
+            Self::AssignmentTargetIdentifier(it) => GetSpan::span(&**it),
+            Self::TSAsExpression(it) => GetSpan::span(&**it),
+            Self::TSSatisfiesExpression(it) => GetSpan::span(&**it),
+            Self::TSNonNullExpression(it) => GetSpan::span(&**it),
+            Self::TSTypeAssertion(it) => GetSpan::span(&**it),
+            Self::ComputedMemberExpression(it) => GetSpan::span(&**it),
+            Self::StaticMemberExpression(it) => GetSpan::span(&**it),
+            Self::PrivateFieldExpression(it) => GetSpan::span(&**it),
+            Self::ArrayAssignmentTarget(it) => GetSpan::span(&**it),
+            Self::ObjectAssignmentTarget(it) => GetSpan::span(&**it),
+        }
     }
 }
 
@@ -933,6 +963,18 @@ impl GetSpan for ArrayPattern<'_> {
     #[inline]
     fn span(&self) -> Span {
         self.span
+    }
+}
+
+impl GetSpan for ArrayPatternElement<'_> {
+    fn span(&self) -> Span {
+        match self {
+            Self::Elision(it) => GetSpan::span(&**it),
+            Self::BindingIdentifier(it) => GetSpan::span(&**it),
+            Self::ObjectPattern(it) => GetSpan::span(&**it),
+            Self::ArrayPattern(it) => GetSpan::span(&**it),
+            Self::AssignmentPattern(it) => GetSpan::span(&**it),
+        }
     }
 }
 
