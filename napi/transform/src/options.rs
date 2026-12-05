@@ -7,6 +7,8 @@ use napi::Either;
 use napi_derive::napi;
 use rustc_hash::FxHashMap;
 
+use oxc_napi::SourcemapOptions;
+
 use oxc::transformer::{
     EnvOptions, HelperLoaderMode, HelperLoaderOptions, JsxRuntime, RewriteExtensionsMode,
 };
@@ -95,12 +97,14 @@ pub struct TransformOptions {
 
     /// Enable source map generation.
     ///
-    /// When `true`, the `sourceMap` field of transform result objects will be populated.
+    /// When `true` or an object, the `sourceMap` field of transform result objects will be
+    /// populated. Pass `{ scopes: true }` to also add scope information.
     ///
     /// @default false
     ///
     /// @see {@link SourceMap}
-    pub sourcemap: Option<bool>,
+    #[napi(ts_type = "boolean | SourcemapOptions")]
+    pub sourcemap: Option<Either<bool, SourcemapOptions>>,
 }
 
 impl TryFrom<TransformOptions> for oxc::transformer::TransformOptions {

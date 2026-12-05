@@ -29,13 +29,17 @@ mod context;
 mod r#gen;
 mod operator;
 mod options;
+mod scope_kind;
 #[cfg(feature = "sourcemap")]
 mod sourcemap_builder;
+#[cfg(feature = "sourcemap")]
+mod sourcemap_scopes;
 mod str;
 
 use binary_expr_visitor::BinaryExpressionVisitor;
 use comment::CommentsMap;
 use operator::Operator;
+use scope_kind::{BindingTarget, ScopeKind};
 #[cfg(feature = "sourcemap")]
 use sourcemap_builder::SourcemapBuilder;
 use str::{Quote, cold_branch, is_script_close_tag};
@@ -181,6 +185,18 @@ pub struct Codegen<'a> {
 
     #[cfg(feature = "sourcemap")]
     sourcemap_builder: Option<SourcemapBuilder<'a>>,
+
+    /// Whether scope information is collected for the source map
+    /// ([`CodegenOptions::scopes`]).
+    scopes_enabled: bool,
+    /// Which scope the binding identifiers being printed declare variables in.
+    /// Only used if `scopes_enabled`.
+    binding_target: BindingTarget,
+    /// The [`BindingTarget`] of the declarators of the variable declaration being printed.
+    declarator_target: BindingTarget,
+    /// The span of the inferred name of the function about to be printed, such as `f` in
+    /// `const f = () => {}`.
+    pending_scope_name: Option<Span>,
 }
 
 /// How [`Codegen::print_non_ascii_escaped`] escapes a non-ASCII character, by the grammar
@@ -252,6 +268,10 @@ impl<'a> Codegen<'a> {
             orphan_comment_keys: Vec::new(),
             #[cfg(feature = "sourcemap")]
             sourcemap_builder: None,
+            scopes_enabled: false,
+            binding_target: BindingTarget::None,
+            declarator_target: BindingTarget::None,
+            pending_scope_name: None,
         }
     }
 
@@ -313,7 +333,10 @@ impl<'a> Codegen<'a> {
         self.build_comments(&program.comments);
         #[cfg(feature = "sourcemap")]
         if let Some(path) = &self.options.source_map_path {
-            self.sourcemap_builder = Some(SourcemapBuilder::new(path, program.source_text));
+            let builder = SourcemapBuilder::new(path, program.source_text);
+            self.scopes_enabled = self.options.scopes;
+            self.sourcemap_builder =
+                Some(if self.scopes_enabled { builder.with_scopes() } else { builder });
         }
         program.print(&mut self, Context::default());
         let legal_comments = self.handle_eof_linked_or_external_comments(program);
@@ -891,9 +914,11 @@ impl<'a> Codegen<'a> {
 
     fn print_block_statement(&mut self, stmt: &BlockStatement<'_>, ctx: Context) {
         let single_line = stmt.body.is_empty() && !self.has_orphan_comments_before(stmt.span.end);
+        let binding_target = self.enter_scope(ScopeKind::Block, stmt.span, None);
         self.print_curly_braces(stmt.span, single_line, |p| {
             p.print_stmts_with_orphan_flush(&stmt.body, stmt.span.end, ctx);
         });
+        self.exit_scope(binding_target);
         self.needs_semicolon = false;
     }
 
@@ -1150,6 +1175,128 @@ impl<'a> Codegen<'a> {
             // identifier char (`@dec class`); `@dec() class` can be `@dec()class`.
             self.print_soft_space();
             self.print_space_before_identifier();
+        }
+    }
+
+    /// Enter a node that creates a scope, before printing it.
+    ///
+    /// Returns the binding target to restore with [`Self::exit_scope`]: binding identifiers
+    /// inside the node do not declare variables in the scopes outside it.
+    #[inline]
+    #[cfg_attr(
+        not(feature = "sourcemap"),
+        expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)
+    )]
+    fn enter_scope(&mut self, kind: ScopeKind, span: Span, name: Option<Span>) -> BindingTarget {
+        #[cfg(feature = "sourcemap")]
+        if self.scopes_enabled {
+            return self.record_scope_enter(kind, span, name);
+        }
+        #[cfg(not(feature = "sourcemap"))]
+        let _ = (kind, span, name);
+        BindingTarget::None
+    }
+
+    #[cfg(feature = "sourcemap")]
+    #[cold]
+    #[inline(never)]
+    fn record_scope_enter(
+        &mut self,
+        kind: ScopeKind,
+        span: Span,
+        name: Option<Span>,
+    ) -> BindingTarget {
+        let pending_name = self.pending_scope_name.take();
+        if let Some(builder) = self.sourcemap_builder.as_mut() {
+            let name = if kind == ScopeKind::Function { name.or(pending_name) } else { name };
+            builder.enter_scope(self.code.as_bytes(), kind, span, name);
+        }
+        std::mem::take(&mut self.binding_target)
+    }
+
+    /// Exit the node entered with [`Self::enter_scope`], after printing it.
+    #[inline]
+    #[cfg_attr(
+        not(feature = "sourcemap"),
+        expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)
+    )]
+    fn exit_scope(&mut self, binding_target: BindingTarget) {
+        #[cfg(feature = "sourcemap")]
+        if self.scopes_enabled {
+            self.record_scope_exit(binding_target);
+        }
+        #[cfg(not(feature = "sourcemap"))]
+        let _ = binding_target;
+    }
+
+    #[cfg(feature = "sourcemap")]
+    #[cold]
+    #[inline(never)]
+    fn record_scope_exit(&mut self, binding_target: BindingTarget) {
+        if let Some(builder) = self.sourcemap_builder.as_mut() {
+            builder.exit_scope(self.code.as_bytes());
+        }
+        self.binding_target = binding_target;
+    }
+
+    /// Print with binding identifiers declaring variables in the scope `target` selects.
+    #[inline]
+    fn with_binding_target<F: FnOnce(&mut Self)>(&mut self, target: BindingTarget, f: F) {
+        if !self.scopes_enabled {
+            f(self);
+            return;
+        }
+        let prev = std::mem::replace(&mut self.binding_target, target);
+        f(self);
+        self.binding_target = prev;
+    }
+
+    /// The binding target of the parameters of a function, which declare variables only if the
+    /// function has a body (and so a scope).
+    fn params_target(has_body: bool) -> BindingTarget {
+        if has_body { BindingTarget::Lexical } else { BindingTarget::None }
+    }
+
+    /// Set the binding target, returning the previous one, if scopes are collected.
+    #[inline]
+    fn replace_binding_target(&mut self, target: BindingTarget) -> BindingTarget {
+        if self.scopes_enabled {
+            std::mem::replace(&mut self.binding_target, target)
+        } else {
+            BindingTarget::None
+        }
+    }
+
+    /// Restore the binding target returned by [`Self::replace_binding_target`].
+    #[inline]
+    fn restore_binding_target(&mut self, target: BindingTarget) {
+        if self.scopes_enabled {
+            self.binding_target = target;
+        }
+    }
+
+    /// Record the variable declared by the binding identifier at `span`, printed as `name`, in
+    /// the scope `target` selects.
+    #[inline]
+    #[cfg_attr(
+        not(feature = "sourcemap"),
+        expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)
+    )]
+    fn declare_binding(&mut self, target: BindingTarget, span: Span, name: &str) {
+        #[cfg(feature = "sourcemap")]
+        if self.scopes_enabled && target != BindingTarget::None {
+            self.record_binding(target, span, name);
+        }
+        #[cfg(not(feature = "sourcemap"))]
+        let _ = (target, span, name);
+    }
+
+    #[cfg(feature = "sourcemap")]
+    #[cold]
+    #[inline(never)]
+    fn record_binding(&mut self, target: BindingTarget, span: Span, name: &str) {
+        if let Some(builder) = self.sourcemap_builder.as_mut() {
+            builder.declare_binding(target, span, name);
         }
     }
 

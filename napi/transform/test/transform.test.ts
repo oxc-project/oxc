@@ -43,6 +43,19 @@ describe("simple", () => {
       version: 3,
     });
   });
+
+  it("uses the `sourcemap.scopes` option", () => {
+    const source = "function add(a: number, b: number) { return a + b; }";
+    const ret = transformSync("test.ts", source, { sourcemap: { scopes: true } });
+    expect(ret.map?.scopes).toHaveLength(1);
+    expect(ret.map?.scopes?.[0]).toBeTypeOf("string");
+    expect(ret.map?.ranges).toHaveLength(1);
+    expect(ret.map?.names).toEqual(expect.arrayContaining(["add", "a", "b", "Function"]));
+
+    const withoutScopes = transformSync("test.ts", source, { sourcemap: true });
+    expect(withoutScopes.map?.scopes).toBeUndefined();
+    expect(withoutScopes.map?.ranges).toBeUndefined();
+  });
 });
 
 describe("transform", () => {

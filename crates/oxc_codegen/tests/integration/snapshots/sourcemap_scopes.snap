@@ -1,0 +1,382 @@
+---
+source: crates/oxc_codegen/tests/integration/sourcemap_scopes.rs
+---
+########## input ##########
+import def, { named as alias } from 'mod';
+import * as ns from 'mod';
+export const value = def + alias + ns;
+========== printed ==========
+import def, { named as alias } from "mod";
+import * as ns from "mod";
+export const value = def + alias + ns;
+---------- scopes ----------
+Module 0:0-3:0 [def, alias, ns, value]
+---------- ranges ----------
+0:0-3:0 -> Module 0:0 [def=def, alias=alias, ns=ns, value=value]
+========== mangled ==========
+import e,{named as t}from"mod";import*as n from"mod";export const value=e+t+n;---------- scopes ----------
+Module 0:0-3:0 [def, alias, ns, value]
+---------- ranges ----------
+0:0-0:78 -> Module 0:0 [def=e, alias=t, ns=n, value=value]
+
+########## input ##########
+var top = 1;
+function outer(first, { second, third: [fourth] }, ...rest) {
+  var hoisted = first;
+  if (second) {
+    let inner = fourth;
+    var alsoHoisted = inner;
+  }
+  return function named(x) { return x + hoisted + alsoHoisted + rest; };
+}
+outer(top);
+========== printed ==========
+var top = 1;
+function outer(first, { second, third: [fourth] }, ...rest) {
+	var hoisted = first;
+	if (second) {
+		let inner = fourth;
+		var alsoHoisted = inner;
+	}
+	return function named(x) {
+		return x + hoisted + alsoHoisted + rest;
+	};
+}
+outer(top);
+---------- scopes ----------
+Script 0:0-10:0 [top, outer]
+  Function 1:0-8:1 `outer` frame [first, second, fourth, rest, hoisted, alsoHoisted]
+    Block 3:14-6:3 [inner]
+    Function 7:9-7:71 `named` frame [named, x]
+---------- ranges ----------
+0:0-12:0 -> Script 0:0 [top=top, outer=outer]
+  1:0-10:1 frame -> Function `outer` 1:0 [first=first, second=second, fourth=fourth, rest=rest, hoisted=hoisted, alsoHoisted=alsoHoisted]
+    3:13-6:2 -> Block 3:14 [inner=inner]
+    7:8-9:2 frame -> Function `named` 7:9 [named=named, x=x]
+========== mangled ==========
+var e=1;function t(e,{second:t,third:[n]},...r){var i=e;if(t){let e=n;var a=e}return function e(t){return t+i+a+r}}t(e);---------- scopes ----------
+Script 0:0-10:0 [top, outer]
+  Function 1:0-8:1 `outer` frame [first, second, fourth, rest, hoisted, alsoHoisted]
+    Block 3:14-6:3 [inner]
+    Function 7:9-7:71 `named` frame [named, x]
+---------- ranges ----------
+0:0-0:120 -> Script 0:0 [top=e, outer=t]
+  0:8-0:115 frame -> Function `outer` 1:0 [first=e, second=t, fourth=n, rest=r, hoisted=i, alsoHoisted=a]
+    0:61-0:78 -> Block 3:14 [inner=e]
+    0:85-0:114 frame -> Function `named` 7:9 [named=e, x=t]
+
+########## input ##########
+const arrow = (a, b = 1) => a + b;
+const expr = function () { return arrow(1); };
+let asyncArrow = async (value) => { await value; };
+========== printed ==========
+const arrow = (a, b = 1) => a + b;
+const expr = function() {
+	return arrow(1);
+};
+let asyncArrow = async (value) => {
+	await value;
+};
+---------- scopes ----------
+Module 0:0-3:0 [arrow, expr, asyncArrow]
+  Function 0:14-0:33 `arrow` frame [a, b]
+  Function 1:13-1:45 `expr` frame
+  Function 2:17-2:50 `asyncArrow` frame [value]
+---------- ranges ----------
+0:0-7:0 -> Module 0:0 [arrow=arrow, expr=expr, asyncArrow=asyncArrow]
+  0:14-0:33 frame -> Function `arrow` 0:14 [a=a, b=b]
+  1:13-3:1 frame -> Function `expr` 1:13
+  4:17-6:1 frame -> Function `asyncArrow` 2:17 [value=value]
+========== mangled ==========
+const e=(e,t=1)=>e+t;const t=function(){return e(1)};let n=async e=>{await e};---------- scopes ----------
+Module 0:0-3:0 [arrow, expr, asyncArrow]
+  Function 0:14-0:33 `arrow` frame [a, b]
+  Function 1:13-1:45 `expr` frame
+  Function 2:17-2:50 `asyncArrow` frame [value]
+---------- ranges ----------
+0:0-0:78 -> Module 0:0 [arrow=e, expr=t, asyncArrow=n]
+  0:8-0:20 frame -> Function `arrow` 0:14 [a=e, b=t]
+  0:29-0:52 frame -> Function `expr` 1:13
+  0:59-0:77 frame -> Function `asyncArrow` 2:17 [value=e]
+
+########## input ##########
+class Counter {
+  #count = 0;
+  static instances = 0;
+  static { let created = 0; Counter.instances = created; }
+  increment(step) { this.#count += step; return this.#count; }
+  get count() { return this.#count; }
+  #reset(to) { this.#count = to; }
+}
+export { Counter };
+========== printed ==========
+class Counter {
+	#count = 0;
+	static instances = 0;
+	static {
+		let created = 0;
+		Counter.instances = created;
+	}
+	increment(step) {
+		this.#count += step;
+		return this.#count;
+	}
+	get count() {
+		return this.#count;
+	}
+	#reset(to) {
+		this.#count = to;
+	}
+}
+export { Counter };
+---------- scopes ----------
+Module 0:0-9:0 [Counter]
+  Block 3:2-3:58 frame [created]
+  Function 4:2-4:62 `increment` frame [step]
+  Function 5:2-5:37 `count` frame
+  Function 6:2-6:34 `#reset` frame [to]
+---------- ranges ----------
+0:0-19:0 -> Module 0:0 [Counter=Counter]
+  3:1-6:2 frame -> Block 3:2 [created=created]
+  7:1-10:2 frame -> Function `increment` 4:2 [step=step]
+  11:1-13:2 frame -> Function `count` 5:2
+  14:1-16:2 frame -> Function `#reset` 6:2 [to=to]
+========== mangled ==========
+class e{#e=0;static instances=0;static{let t=0;e.instances=t}increment(e){this.#e+=e;return this.#e}get count(){return this.#e}#t(e){this.#e=e}}export{e as Counter};---------- scopes ----------
+Module 0:0-9:0 [Counter]
+  Block 3:2-3:58 frame [created]
+  Function 4:2-4:62 `increment` frame [step]
+  Function 5:2-5:37 `count` frame
+  Function 6:2-6:34 `#reset` frame [to]
+---------- ranges ----------
+0:0-0:165 -> Module 0:0 [Counter=e]
+  0:32-0:61 frame -> Block 3:2 [created=t]
+  0:61-0:100 frame -> Function `increment` 4:2 [step=e]
+  0:100-0:127 frame -> Function `count` 5:2
+  0:127-0:143 frame -> Function `#reset` 6:2 [to=e]
+
+########## input ##########
+const object = {
+  method(arg) { return arg; },
+  get getter() { return 1; },
+  property: (x) => x,
+};
+export default object;
+========== printed ==========
+const object = {
+	method(arg) {
+		return arg;
+	},
+	get getter() {
+		return 1;
+	},
+	property: (x) => x
+};
+export default object;
+---------- scopes ----------
+Module 0:0-6:0 [object]
+  Function 1:2-1:29 `method` frame [arg]
+  Function 2:2-2:28 `getter` frame
+  Function 3:12-3:20 frame [x]
+---------- ranges ----------
+0:0-10:0 -> Module 0:0 [object=object]
+  1:1-3:2 frame -> Function `method` 1:2 [arg=arg]
+  4:1-6:2 frame -> Function `getter` 2:2
+  7:11-7:19 frame -> Function 3:12 [x=x]
+========== mangled ==========
+const e={method(e){return e},get getter(){return 1},property:e=>e};export default e;---------- scopes ----------
+Module 0:0-6:0 [object]
+  Function 1:2-1:29 `method` frame [arg]
+  Function 2:2-2:28 `getter` frame
+  Function 3:12-3:20 frame [x]
+---------- ranges ----------
+0:0-0:84 -> Module 0:0 [object=e]
+  0:9-0:28 frame -> Function `method` 1:2 [arg=e]
+  0:29-0:51 frame -> Function `getter` 2:2
+  0:61-0:65 frame -> Function 3:12 [x=e]
+
+########## input ##########
+for (let i = 0; i < 1; i++) { const j = i; }
+for (const key in {}) {}
+for (var item of []) { let copy = item; }
+switch (1) { case 1: { let z; } let y; }
+try { let t; } catch ({ message }) { let u = message; } finally { let f; }
+try {} catch {}
+{}
+{ let unused; }
+========== printed ==========
+for (let i = 0; i < 1; i++) {
+	const j = i;
+}
+for (const key in {}) {}
+for (var item of []) {
+	let copy = item;
+}
+switch (1) {
+	case 1:
+		{
+			let z;
+		}
+		let y;
+}
+try {
+	let t;
+} catch ({ message }) {
+	let u = message;
+} finally {
+	let f;
+}
+try {} catch {}
+{}
+{
+	let unused;
+}
+---------- scopes ----------
+Module 0:0-8:0 [item]
+  Block 0:0-0:44 [i]
+    Block 0:28-0:44 [j]
+  Block 1:0-1:24 [key]
+  Block 2:21-2:41 [copy]
+  Block 3:0-3:40 [y]
+    Block 3:21-3:31 [z]
+  Block 4:4-4:14 [t]
+  Block 4:15-4:55 [message]
+    Block 4:35-4:55 [u]
+  Block 4:64-4:74 [f]
+  Block 7:0-7:15 [unused]
+---------- ranges ----------
+0:0-26:0 -> Module 0:0 [item=item]
+  0:0-3:0 -> Block 0:0 [i=i]
+    0:28-2:1 -> Block 0:28 [j=j]
+  3:0-4:0 -> Block 1:0 [key=key]
+  4:21-6:1 -> Block 2:21 [copy=copy]
+  7:0-13:1 -> Block 3:0 [y=y]
+    9:2-11:3 -> Block 3:21 [z=z]
+  14:4-16:1 -> Block 4:4 [t=t]
+  16:2-18:1 -> Block 4:15 [message=message]
+    16:22-18:1 -> Block 4:35 [u=u]
+  18:10-20:1 -> Block 4:64 [f=f]
+  23:0-25:1 -> Block 7:0 [unused=unused]
+========== mangled ==========
+for(let e=0;e<1;e++){const t=e}for(const e in{}){}for(var e of[]){let t=e}switch(1){case 1:{let e}let e}try{let e}catch({message:e}){let t=e}finally{let e}try{}catch{}{}{let e}---------- scopes ----------
+Module 0:0-8:0 [item]
+  Block 0:0-0:44 [i]
+    Block 0:28-0:44 [j]
+  Block 1:0-1:24 [key]
+  Block 2:21-2:41 [copy]
+  Block 3:0-3:40 [y]
+    Block 3:21-3:31 [z]
+  Block 4:4-4:14 [t]
+  Block 4:15-4:55 [message]
+    Block 4:35-4:55 [u]
+  Block 4:64-4:74 [f]
+  Block 7:0-7:15 [unused]
+---------- ranges ----------
+0:0-0:176 -> Module 0:0 [item=e]
+  0:0-0:31 -> Block 0:0 [i=e]
+    0:20-0:31 -> Block 0:28 [j=t]
+  0:31-0:50 -> Block 1:0 [key=e]
+  0:65-0:74 -> Block 2:21 [copy=t]
+  0:74-0:104 -> Block 3:0 [y=e]
+    0:91-0:98 -> Block 3:21 [z=e]
+  0:107-0:114 -> Block 4:4 [t=e]
+  0:114-0:141 -> Block 4:15 [message=e]
+    0:132-0:141 -> Block 4:35 [u=t]
+  0:148-0:155 -> Block 4:64 [f=e]
+  0:169-0:176 -> Block 7:0 [unused=e]
+
+########## input ##########
+function sum(arr) {
+  return arr.reduce((acc, x) => acc + x, 0);
+}
+export { sum };
+========== printed ==========
+function sum(arr) {
+	return arr.reduce((acc, x) => acc + x, 0);
+}
+export { sum };
+---------- scopes ----------
+Module 0:0-4:0 [sum]
+  Function 0:0-2:1 `sum` frame [arr]
+    Function 1:20-1:39 frame [acc, x]
+---------- ranges ----------
+0:0-4:0 -> Module 0:0 [sum=sum]
+  0:0-2:1 frame -> Function `sum` 0:0 [arr=arr]
+    1:19-1:38 frame -> Function 1:20 [acc=acc, x=x]
+========== mangled ==========
+function e(e){return e.reduce((e,t)=>e+t,0)}export{e as sum};---------- scopes ----------
+Module 0:0-4:0 [sum]
+  Function 0:0-2:1 `sum` frame [arr]
+    Function 1:20-1:39 frame [acc, x]
+---------- ranges ----------
+0:0-0:61 -> Module 0:0 [sum=e]
+  0:0-0:44 frame -> Function `sum` 0:0 [arr=e]
+    0:30-0:40 frame -> Function 1:20 [acc=e, x=t]
+
+########## input ##########
+// Columns are counted in UTF-16 code units.
+const 𝑥 = '😀'; function f(α) { let β = α; return β; }
+export { f };
+========== printed ==========
+// Columns are counted in UTF-16 code units.
+const 𝑥 = "😀";
+function f(α) {
+	let β = α;
+	return β;
+}
+export { f };
+---------- scopes ----------
+Module 0:0-3:0 [𝑥, f]
+  Function 1:17-1:55 `f` frame [α, β]
+---------- ranges ----------
+0:0-7:0 -> Module 0:0 [𝑥=𝑥, f=f]
+  2:0-5:1 frame -> Function `f` 1:17 [α=α, β=β]
+========== mangled ==========
+const e=`😀`;function t(e){let t=e;return t}export{t as f};---------- scopes ----------
+Module 0:0-3:0 [𝑥, f]
+  Function 1:17-1:55 `f` frame [α, β]
+---------- ranges ----------
+0:0-0:59 -> Module 0:0 [𝑥=e, f=t]
+  0:13-0:44 frame -> Function `f` 1:17 [α=e, β=t]
+
+########## input ##########
+function f<T>(a: T, cb: (b: T) => void): void { let c: T = a; cb(c); }
+declare function g(x: number): void;
+function h(x: number): void;
+function h(x: any) {}
+abstract class A { abstract m(x: number): void; n(y: number) {} }
+export { f, h, A };
+========== printed ==========
+function f<T>(a: T, cb: (b: T) => void): void {
+	let c: T = a;
+	cb(c);
+}
+declare function g(x: number): void;
+function h(x: number): void;
+function h(x: any) {}
+abstract class A {
+	abstract m(x: number): void;
+	n(y: number) {}
+}
+export { f, h, A };
+---------- scopes ----------
+Module 0:0-6:0 [f, h, A]
+  Function 0:0-0:70 `f` frame [a, cb, c]
+  Function 3:0-3:21 `h` frame [x]
+  Function 4:48-4:63 `n` frame [y]
+---------- ranges ----------
+0:0-12:0 -> Module 0:0 [f=f, h=h, A=A]
+  0:0-3:1 frame -> Function `f` 0:0 [a=a, cb=cb, c=c]
+  6:0-6:21 frame -> Function `h` 3:0 [x=x]
+  9:1-9:16 frame -> Function `n` 4:48 [y=y]
+========== mangled ==========
+function e<e>(t:e,n:(t:e)=>void):void{let r:e=t;n(r)}declare function t(e:number):void;function n(e:number):void;function n(e:any){}abstract class r{abstract m(e:number):void;n(e:number){}}export{e as f,n as h,r as A};---------- scopes ----------
+Module 0:0-6:0 [f, h, A]
+  Function 0:0-0:70 `f` frame [a, cb, c]
+  Function 3:0-3:21 `h` frame [x]
+  Function 4:48-4:63 `n` frame [y]
+---------- ranges ----------
+0:0-0:218 -> Module 0:0 [f=e, h=n, A=r]
+  0:0-0:53 frame -> Function `f` 0:0 [a=t, cb=n, c=r]
+  0:113-0:132 frame -> Function `h` 3:0 [x=e]
+  0:175-0:188 frame -> Function `n` 4:48 [y=e]
