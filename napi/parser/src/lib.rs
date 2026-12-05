@@ -177,7 +177,7 @@ fn parse_with_return(
     options: &mut Option<ParserOptions>,
 ) -> ParseResult {
     let options = &*options.get_or_insert_default();
-    let source_type =
+    let (source_type, unknown_extension) =
         get_source_type(filename, options.lang.as_deref(), options.source_type.as_deref());
     let ast_type = get_ast_type(source_type, options);
     let ranges = options.range.unwrap_or(false);
@@ -196,6 +196,12 @@ fn parse_with_return(
     }
 
     let mut errors = OxcError::from_diagnostics(filename, source_text, diagnostics);
+
+    // Report error if the source type could not be determined from the file extension
+    // of `filename`, when `lang` option is not provided.
+    if let Some(err) = unknown_extension {
+        errors.insert(0, OxcError::new(err.to_string()));
+    }
 
     let mut comments =
         convert_utf8_to_utf16(source_text, &mut program, &mut module_record, &mut errors);
