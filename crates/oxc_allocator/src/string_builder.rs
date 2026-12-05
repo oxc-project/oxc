@@ -441,8 +441,7 @@ impl<'a> StringBuilder<'a> {
         let free_bytes = unsafe { self.end_capacity_ptr.offset_from_unsigned(self.end_ptr) };
         if free_bytes < additional {
             // Insufficient capacity for `additional` bytes. Grow the allocation.
-            // SAFETY: We just checked allocation is full to capacity.
-            // `additional` can't be 0.
+            // SAFETY: `free_bytes < additional`, so `additional` can't be 0.
             unsafe { self.grow(additional) };
         }
     }
@@ -450,7 +449,7 @@ impl<'a> StringBuilder<'a> {
     /// Grow buffer, so it contains space for at least `additional` bytes.
     ///
     /// # SAFETY
-    /// * Allocation must be full to capacity.
+    /// * Buffer must have less than `additional` bytes of spare capacity.
     /// * `additional` must be greater than 0.
     #[cold]
     #[inline(never)]
@@ -487,8 +486,9 @@ impl<'a> StringBuilder<'a> {
 
             // SAFETY: Previously allocated at `start_ptr` with `old_layout`.
             // `new_layout` is larger than `old_layout`.
+            // `len` is always `<= current_capacity`.
             let new_start_ptr =
-                unsafe { self.allocator.arena().grow(self.start_ptr, old_layout, new_layout) };
+                unsafe { self.allocator.arena().grow(self.start_ptr, old_layout, new_layout, len) };
 
             self.start_ptr = new_start_ptr;
             // SAFETY: `len` is always less than or equal to capacity.
@@ -539,8 +539,9 @@ impl<'a> StringBuilder<'a> {
 
             // SAFETY: Previously allocated at `start_ptr` with `old_layout`.
             // `new_layout` is larger than `old_layout`.
+            // `len` is always `<= current_capacity`.
             let new_start_ptr =
-                unsafe { self.allocator.arena().grow(self.start_ptr, old_layout, new_layout) };
+                unsafe { self.allocator.arena().grow(self.start_ptr, old_layout, new_layout, len) };
 
             self.start_ptr = new_start_ptr;
             // SAFETY: `len` is always less than or equal to capacity.
@@ -649,5 +650,67 @@ impl Display for StringBuilder<'_> {
 impl Debug for StringBuilder<'_> {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         Debug::fmt(self.as_str(), f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reserve_copies_only_initialized_bytes() {
+        const CAPACITY: usize = 512;
+        let mut allocator = Allocator::with_capacity(CAPACITY);
+
+        // Pre-fill the chunk with `0xCC` so reading untouched spare bytes is sound.
+        let fill = allocator.alloc_layout(Layout::from_size_align(CAPACITY, 1).unwrap());
+        // SAFETY: `fill` points to a fresh `CAPACITY`-byte allocation.
+        unsafe { fill.write_bytes(0xCC, CAPACITY) };
+        allocator.reset();
+
+        // In-place grow on a partially-filled builder.
+        let mut sb = StringBuilder::with_capacity_in(16, &allocator);
+        sb.push_str("abcd");
+        let old_start = sb.start_ptr;
+        // SAFETY: `sb` owns 16 bytes starting at `old_start`, so `4..16` is in bounds.
+        unsafe { old_start.add(4).write_bytes(0xAA, 12) };
+
+        sb.reserve(20);
+        assert_eq!(sb.as_str(), "abcd");
+        let new_cap = sb.capacity();
+        assert!(new_cap >= 24);
+        // Reused the full 16-byte old allocation rather than only `len` (4 bytes).
+        assert_eq!(sb.start_ptr.as_ptr().addr(), old_start.as_ptr().addr() - (new_cap - 16));
+        // SAFETY: `sb` owns `new_cap >= 24` initialized bytes in the pre-filled chunk.
+        unsafe {
+            assert_eq!(slice::from_raw_parts(sb.start_ptr.add(4).as_ptr(), 12), &[0xCC; 12]);
+        }
+
+        // Out-of-place grow (intervening allocation prevents in-place reuse).
+        let mut sb = StringBuilder::with_capacity_in(16, &allocator);
+        sb.push_str("efgh");
+        // SAFETY: `sb` owns 16 bytes starting at `sb.start_ptr`, so `4..16` is in bounds.
+        unsafe { sb.start_ptr.add(4).write_bytes(0xAA, 12) };
+        let _blocker = allocator.alloc_layout(Layout::from_size_align(1, 1).unwrap());
+
+        sb.reserve(20);
+        assert_eq!(sb.as_str(), "efgh");
+        // SAFETY: `sb` owns at least 16 initialized bytes in the pre-filled chunk.
+        unsafe {
+            assert_eq!(slice::from_raw_parts(sb.start_ptr.add(4).as_ptr(), 12), &[0xCC; 12]);
+        }
+
+        // Empty pre-reserved builder copies zero bytes.
+        let mut sb = StringBuilder::with_capacity_in(16, &allocator);
+        // SAFETY: `sb` owns 16 bytes starting at `sb.start_ptr`.
+        unsafe { sb.start_ptr.write_bytes(0xAA, 16) };
+        let _blocker = allocator.alloc_layout(Layout::from_size_align(1, 1).unwrap());
+
+        sb.reserve(20);
+        assert_eq!(sb.as_str(), "");
+        // SAFETY: `sb` owns at least 16 initialized bytes in the pre-filled chunk.
+        unsafe {
+            assert_eq!(slice::from_raw_parts(sb.start_ptr.as_ptr(), 16), &[0xCC; 16]);
+        }
     }
 }

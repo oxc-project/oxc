@@ -554,15 +554,18 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     }
 
     #[inline]
-    unsafe fn grow(
+    pub(crate) unsafe fn try_grow(
         &self,
         ptr: NonNull<u8>,
         old_layout: Layout,
         new_layout: Layout,
+        copy_size: usize,
     ) -> Result<NonNull<u8>, AllocErr> {
         let old_size = old_layout.size();
+        debug_assert!(copy_size <= old_size);
 
         let new_size = new_layout.size();
+        debug_assert!(new_size >= old_size);
 
         // SAFETY: `Layout::size()` is always `<= isize::MAX`. `MIN_ALIGN` is a `usize` power of 2.
         // So rounding up can result in at maximum `isize::MAX + 1` - cannot overflow `usize`.
@@ -576,7 +579,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             if let Some(new_ptr) =
                 self.try_alloc_layout_fast(layout_from_size_align(delta, old_layout.align())?)
             {
-                unsafe { new_ptr.copy_from(ptr, old_size) };
+                if copy_size > 0 {
+                    unsafe { new_ptr.copy_from(ptr, copy_size) };
+                }
 
                 #[cfg(all(
                     feature = "track_allocations",
@@ -590,7 +595,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
         // Fallback: Do a fresh allocation and copy the existing data into it
         let new_ptr = self.try_alloc_layout(new_layout)?;
-        unsafe { new_ptr.copy_from_nonoverlapping(ptr, old_size) };
+        if copy_size > 0 {
+            unsafe { new_ptr.copy_from_nonoverlapping(ptr, copy_size) };
+        }
 
         #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
         self.stats.record_reallocation_after_allocation();
@@ -633,7 +640,7 @@ unsafe impl<const MIN_ALIGN: usize> BumpaloAlloc for &Arena<MIN_ALIGN> {
         if new_size <= old_size {
             unsafe { Arena::shrink(self, ptr, layout, new_layout) }
         } else {
-            unsafe { Arena::grow(self, ptr, layout, new_layout) }
+            unsafe { Arena::try_grow(self, ptr, layout, new_layout, old_size) }
         }
     }
 }
@@ -670,9 +677,11 @@ unsafe impl<const MIN_ALIGN: usize> Allocator for &Arena<MIN_ALIGN> {
         old_layout: Layout,
         new_layout: Layout,
     ) -> Result<NonNull<[u8]>, AllocError> {
-        unsafe { Arena::<MIN_ALIGN>::grow(self, ptr, old_layout, new_layout) }
-            .map(|new_ptr| NonNull::slice_from_raw_parts(new_ptr, new_layout.size()))
-            .map_err(|_| AllocError)
+        unsafe {
+            Arena::<MIN_ALIGN>::try_grow(self, ptr, old_layout, new_layout, old_layout.size())
+        }
+        .map(|new_ptr| NonNull::slice_from_raw_parts(new_ptr, new_layout.size()))
+        .map_err(|_| AllocError)
     }
 
     #[inline]

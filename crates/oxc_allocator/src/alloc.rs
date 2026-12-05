@@ -38,12 +38,13 @@ pub trait Alloc {
     /// * `layout` must be the same [`Layout`] that block was originally allocated with.
     unsafe fn dealloc(&self, ptr: NonNull<u8>, layout: Layout);
 
-    /// Grow an existing allocation to new [`Layout`].
+    /// Grow an existing allocation to new [`Layout`], copying the first `copy_size` bytes.
     ///
-    /// If the allocation cannot be grown in place, the data from the whole of the old allocation
-    /// is copied to the start of the new allocation.
+    /// If the allocation cannot be grown in place, the first `copy_size` bytes of the old
+    /// allocation are copied to the start of the new allocation.
     ///
-    /// If the allocation is grown in place, no memory copying will occur.
+    /// If the allocation is grown in place, the first `copy_size` bytes are moved to the start
+    /// of the grown allocation.
     ///
     /// Either way, the pointer returned points to the new allocation.
     ///
@@ -55,7 +56,14 @@ pub trait Alloc {
     /// * `ptr` must denote a block of memory currently allocated via this allocator.
     /// * `old_layout` must be the same [`Layout`] that block was originally allocated with.
     /// * `new_layout.size()` must be greater than or equal to `old_layout.size()`.
-    unsafe fn grow(&self, ptr: NonNull<u8>, old_layout: Layout, new_layout: Layout) -> NonNull<u8>;
+    /// * `copy_size` must be less than or equal to `old_layout.size()`.
+    unsafe fn grow(
+        &self,
+        ptr: NonNull<u8>,
+        old_layout: Layout,
+        new_layout: Layout,
+        copy_size: usize,
+    ) -> NonNull<u8>;
 
     /// Shrink an existing allocation to new [`Layout`].
     ///
@@ -83,8 +91,6 @@ pub trait Alloc {
 }
 
 /// Implement [`Alloc`] for [`Arena`].
-///
-/// All methods except `alloc` delegate to [`Arena`]'s impl of `allocator_api2`'s [`Allocator`] trait.
 impl Alloc for Arena {
     /// Allocate space for an object with the given [`Layout`].
     ///
@@ -111,12 +117,13 @@ impl Alloc for Arena {
         unsafe { Allocator::deallocate(&self, ptr, layout) }
     }
 
-    /// Grow an existing allocation to new [`Layout`].
+    /// Grow an existing allocation to new [`Layout`], copying the first `copy_size` bytes.
     ///
-    /// If the allocation cannot be grown in place, the data from the whole of the old allocation
-    /// is copied to the start of the new allocation.
+    /// If the allocation cannot be grown in place, the first `copy_size` bytes of the old
+    /// allocation are copied to the start of the new allocation.
     ///
-    /// If the allocation is grown in place, no memory copying will occur.
+    /// If the allocation is grown in place, the first `copy_size` bytes are moved to the start
+    /// of the grown allocation.
     ///
     /// Either way, the pointer returned points to the new allocation.
     ///
@@ -128,16 +135,23 @@ impl Alloc for Arena {
     /// * `ptr` must denote a block of memory currently allocated via this allocator.
     /// * `old_layout` must be the same [`Layout`] that block was originally allocated with.
     /// * `new_layout.size()` must be greater than or equal to `old_layout.size()`.
+    /// * `copy_size` must be less than or equal to `old_layout.size()`.
     ///
     /// # Panics
     ///
     /// Panics / aborts if reserving space for `new_layout` fails.
     #[inline(always)]
-    unsafe fn grow(&self, ptr: NonNull<u8>, old_layout: Layout, new_layout: Layout) -> NonNull<u8> {
-        // SAFETY: Safety requirements of `Allocator::grow` are the same as for this method
-        let res = unsafe { Allocator::grow(&self, ptr, old_layout, new_layout) };
+    unsafe fn grow(
+        &self,
+        ptr: NonNull<u8>,
+        old_layout: Layout,
+        new_layout: Layout,
+        copy_size: usize,
+    ) -> NonNull<u8> {
+        // SAFETY: Safety requirements of `Arena::try_grow` are the same as for this method
+        let res = unsafe { self.try_grow(ptr, old_layout, new_layout, copy_size) };
         match res {
-            Ok(new_ptr) => new_ptr.cast::<u8>(),
+            Ok(new_ptr) => new_ptr,
             Err(_) => handle_alloc_error(new_layout), // panic/abort
         }
     }
