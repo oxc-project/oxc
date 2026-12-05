@@ -16,6 +16,7 @@ use std::{any::Any, sync::Arc};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec};
+use oxc_span::LabeledSpan;
 
 use crate::{
     FormatContext, FormatElement, FormatSession, Formatter, InputKind,
@@ -41,6 +42,9 @@ pub struct DispatchRequest<'a, 'r> {
     /// downcast by the implementation (`None` for most pairs; e.g. JS's `CssInJsTemplate`).
     /// Only parent→child: a child formats what the parent asks for, it reports nothing back.
     pub parent_context: Option<&'r dyn Any>,
+    /// The part is in the host's own language, not one embedded in it (Astro's frontmatter and `{}`, whose code is JS):
+    /// it formats under `embeddedLanguageFormatting: off`, and a child that cannot parse it answers [`DispatchResponse::SyntaxError`].
+    pub host_language: bool,
 }
 
 impl DispatchRequest<'_, '_> {
@@ -63,6 +67,9 @@ pub enum DispatchResponse<'a> {
     Formatted(EmbeddedIr<'a>),
     /// Deliberately not formatted; keep the original source untouched.
     PreserveOriginal,
+    /// The child could not parse a [`DispatchRequest::host_language`] part (a child parse failure of any other is [`Self::PreserveOriginal`]):
+    /// the host's syntax error, its labels pointing into the request's text.
+    SyntaxError { message: String, labels: Vec<LabeledSpan> },
 }
 
 /// Dispatcher resolving a language name to a formatter implementation.
@@ -103,7 +110,13 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     dispatch_ir(
         f,
-        DispatchRequest { language, text, input_kind: InputKind::Fragment, parent_context },
+        DispatchRequest {
+            language,
+            text,
+            input_kind: InputKind::Fragment,
+            parent_context,
+            host_language: false,
+        },
     )
 }
 
