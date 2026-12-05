@@ -1,0 +1,51 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+  <style type="text/x-unknown">
+    a {
+      content: "x\
+y"
+    }
+  </style>
+</div>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+  <style type="text/x-unknown">
+    a {
+      content: "x\
+y"
+    }
+  </style>
+</div>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+  <style type="text/x-unknown">
+    a {
+      content: "x\
+y"
+    }
+  </style>
+</div>
+
+===================== End =====================
