@@ -1641,7 +1641,7 @@ mod test {
                 "fixtures/lsp/rules_customization/silent_autofix",
                 json!({
                     "rulesCustomization": {
-                        "typescript/no-import-type-side-effects": {
+                        "no-compare-neg-zero": {
                             "severity": severity,
                             "autofix": autofix
                         }
@@ -1655,7 +1655,7 @@ mod test {
                     uri: &uri,
                     version: None,
                     language_id: LanguageId::default(),
-                    text: Some("import { type Foo } from './foo.ts';".into()),
+                    text: Some("if (foo > -0) {}".into()),
                 })
                 .unwrap();
             assert_eq!(reports.len(), 1);
@@ -1674,7 +1674,7 @@ mod test {
                     };
                     let edits = &action.edit.as_ref().unwrap().changes.as_ref().unwrap()[&uri];
                     assert_eq!(edits.len(), 1);
-                    assert_eq!(edits[0].new_text, "import type { Foo } from './foo.ts';");
+                    assert_eq!(edits[0].new_text, "");
                 }
             }
 
@@ -1685,7 +1685,7 @@ mod test {
             if let Some(edit) = edit {
                 let edits = &edit.changes.as_ref().unwrap()[&uri];
                 assert_eq!(edits.len(), 1);
-                assert_eq!(edits[0].new_text, "import type { Foo } from './foo.ts';");
+                assert_eq!(edits[0].new_text, "");
             }
         }
     }
