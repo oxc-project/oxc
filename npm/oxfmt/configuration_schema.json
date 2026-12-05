@@ -31,9 +31,9 @@
       "markdownDescription": "Options for `prettier-plugin-astro`.\n\nPass `true` or an object to enable `.astro` file formatting, `false` to disable (handy in overrides).\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\nNOTE: `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro\n- Default: Disabled"
     },
     "bracketSameLine": {
-      "description": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`",
+      "description": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`",
       "type": "boolean",
-      "markdownDescription": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`"
+      "markdownDescription": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`"
     },
     "bracketSpacing": {
       "description": "Print spaces between brackets in object literals.\n\n- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML\n- Default: `true`",
@@ -41,13 +41,13 @@
       "markdownDescription": "Print spaces between brackets in object literals.\n\n- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML\n- Default: `true`"
     },
     "embeddedLanguageFormatting": {
-      "description": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX\n- Default: `\"auto\"`",
+      "description": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML\n- Default: `\"auto\"`",
       "allOf": [
         {
           "$ref": "#/definitions/EmbeddedLanguageFormattingConfig"
         }
       ],
-      "markdownDescription": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX\n- Default: `\"auto\"`"
+      "markdownDescription": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML\n- Default: `\"auto\"`"
     },
     "endOfLine": {
       "description": "Which end of line characters to apply.\n\nNOTE: `\"auto\"` is not supported.\n\n- Languages: All\n- Default: `\"lf\"`\n- Overrides `.editorconfig.end_of_line`",
@@ -151,9 +151,9 @@
       "markdownDescription": "Print semicolons at the ends of statements.\n\n- Languages: JS, JSX, TS, TSX\n- Default: `true`"
     },
     "singleAttributePerLine": {
-      "description": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`",
+      "description": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`",
       "type": "boolean",
-      "markdownDescription": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`"
+      "markdownDescription": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`"
     },
     "singleQuote": {
       "description": "Use single quotes instead of double quotes.\n\nFor JSX, you can set the `jsxSingleQuote` option.\n\n- Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro\n- Default: `false`\n- Overrides `.editorconfig.quote_type`",
@@ -221,6 +221,34 @@
       "description": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`",
       "type": "boolean",
       "markdownDescription": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`"
+    },
+    "xmlQuoteAttributes": {
+      "description": "How to quote attribute values in XML.\n\n- `\"preserve\"`: Keep quotes as written\n- `\"single\"`: Always use single quotes\n- `\"double\"`: Always use double quotes\n\n- Languages: XML\n- Default: `\"preserve\"`",
+      "allOf": [
+        {
+          "$ref": "#/definitions/XmlQuoteAttributesConfig"
+        }
+      ],
+      "markdownDescription": "How to quote attribute values in XML.\n\n- `\"preserve\"`: Keep quotes as written\n- `\"single\"`: Always use single quotes\n- `\"double\"`: Always use double quotes\n\n- Languages: XML\n- Default: `\"preserve\"`"
+    },
+    "xmlSelfClosingSpace": {
+      "description": "Put a space before `/>` in self-closing XML elements.\n\n- Languages: XML\n- Default: `true`",
+      "type": "boolean",
+      "markdownDescription": "Put a space before `/>` in self-closing XML elements.\n\n- Languages: XML\n- Default: `true`"
+    },
+    "xmlSortAttributesByKey": {
+      "description": "Sort attributes by key in XML elements (with `xmlns` attributes first).\n\n- Languages: XML\n- Default: `false`",
+      "type": "boolean",
+      "markdownDescription": "Sort attributes by key in XML elements (with `xmlns` attributes first).\n\n- Languages: XML\n- Default: `false`"
+    },
+    "xmlWhitespaceSensitivity": {
+      "description": "Specify the global whitespace sensitivity for XML.\n\n- `\"strict\"`: All whitespace is significant; text and whitespace print as written\n- `\"preserve\"`: Whitespace inside text nodes is significant; whitespace between elements is not\n- `\"ignore\"`: Whitespace is not significant; text is re-flowed and children go on their own lines\n\n- Languages: XML\n- Default: `\"strict\"`",
+      "allOf": [
+        {
+          "$ref": "#/definitions/XmlWhitespaceSensitivityConfig"
+        }
+      ],
+      "markdownDescription": "Specify the global whitespace sensitivity for XML.\n\n- `\"strict\"`: All whitespace is significant; text and whitespace print as written\n- `\"preserve\"`: Whitespace inside text nodes is significant; whitespace between elements is not\n- `\"ignore\"`: Whitespace is not significant; text is re-flowed and children go on their own lines\n\n- Languages: XML\n- Default: `\"strict\"`"
     }
   },
   "allowComments": true,
@@ -377,9 +405,9 @@
           "markdownDescription": "Options for `prettier-plugin-astro`.\n\nPass `true` or an object to enable `.astro` file formatting, `false` to disable (handy in overrides).\nSetting `true` resets to defaults, dropping options inherited from a parent scope.\n\nNOTE: `prettier-plugin-astro` requires the `@astrojs/compiler-rs` package at runtime.\nOxfmt does NOT bundle it, so install it in your project, otherwise formatting fails.\n\n- Languages: Astro\n- Default: Disabled"
         },
         "bracketSameLine": {
-          "description": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`",
+          "description": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`",
           "type": "boolean",
-          "markdownDescription": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`"
+          "markdownDescription": "Put the `>` of a multi-line element at the end of the last line,\ninstead of being alone on the next line (does not apply to self-closing elements).\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`"
         },
         "bracketSpacing": {
           "description": "Print spaces between brackets in object literals.\n\n- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML\n- Default: `true`",
@@ -387,13 +415,13 @@
           "markdownDescription": "Print spaces between brackets in object literals.\n\n- Languages: JS, JSX, TS, TSX, JSON, JSONC, JSON5, GraphQL, YAML\n- Default: `true`"
         },
         "embeddedLanguageFormatting": {
-          "description": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX\n- Default: `\"auto\"`",
+          "description": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML\n- Default: `\"auto\"`",
           "allOf": [
             {
               "$ref": "#/definitions/EmbeddedLanguageFormattingConfig"
             }
           ],
-          "markdownDescription": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX\n- Default: `\"auto\"`"
+          "markdownDescription": "Control whether to format embedded parts in the file.\nFor example:\n- CSS-in-JS: template literal\n- JS-in-Vue: `<script>` block\n- JS-in-Markdown: code fence\n- YAML-in-CSS/Markdown: front matter\n\nWith `\"off\"`, these parts are kept as-is.\n\nNOTE: Some languages behave differently.\nFor Svelte, formatting fails with `\"off\"`, a limitation of `prettier-plugin-svelte`.\nFor Astro, the frontmatter is still formatted, but by Prettier instead of Oxfmt (use `astro.skipFrontmatter` to keep it as-is).\n\n- Languages: JS, JSX, TS, TSX, CSS, SCSS, Less, HTML, Vue, Angular, Svelte, Astro, Markdown, MDX, XML\n- Default: `\"auto\"`"
         },
         "endOfLine": {
           "description": "Which end of line characters to apply.\n\nNOTE: `\"auto\"` is not supported.\n\n- Languages: All\n- Default: `\"lf\"`\n- Overrides `.editorconfig.end_of_line`",
@@ -481,9 +509,9 @@
           "markdownDescription": "Print semicolons at the ends of statements.\n\n- Languages: JS, JSX, TS, TSX\n- Default: `true`"
         },
         "singleAttributePerLine": {
-          "description": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`",
+          "description": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`",
           "type": "boolean",
-          "markdownDescription": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro\n- Default: `false`"
+          "markdownDescription": "Enforce single attribute per line.\n\n- Languages: JSX, TSX, HTML, Angular, Vue, MJML, Svelte, Astro, XML\n- Default: `false`"
         },
         "singleQuote": {
           "description": "Use single quotes instead of double quotes.\n\nFor JSX, you can set the `jsxSingleQuote` option.\n\n- Languages: JS, JSX, TS, TSX, CSS, Less, SCSS, Markdown, MDX, YAML, Handlebars, Svelte, Astro\n- Default: `false`\n- Overrides `.editorconfig.quote_type`",
@@ -551,6 +579,34 @@
           "description": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`",
           "type": "boolean",
           "markdownDescription": "Whether or not to indent the code inside `<script>` and `<style>` tags in Vue files.\n\n- Languages: Vue\n- Default: `false`"
+        },
+        "xmlQuoteAttributes": {
+          "description": "How to quote attribute values in XML.\n\n- `\"preserve\"`: Keep quotes as written\n- `\"single\"`: Always use single quotes\n- `\"double\"`: Always use double quotes\n\n- Languages: XML\n- Default: `\"preserve\"`",
+          "allOf": [
+            {
+              "$ref": "#/definitions/XmlQuoteAttributesConfig"
+            }
+          ],
+          "markdownDescription": "How to quote attribute values in XML.\n\n- `\"preserve\"`: Keep quotes as written\n- `\"single\"`: Always use single quotes\n- `\"double\"`: Always use double quotes\n\n- Languages: XML\n- Default: `\"preserve\"`"
+        },
+        "xmlSelfClosingSpace": {
+          "description": "Put a space before `/>` in self-closing XML elements.\n\n- Languages: XML\n- Default: `true`",
+          "type": "boolean",
+          "markdownDescription": "Put a space before `/>` in self-closing XML elements.\n\n- Languages: XML\n- Default: `true`"
+        },
+        "xmlSortAttributesByKey": {
+          "description": "Sort attributes by key in XML elements (with `xmlns` attributes first).\n\n- Languages: XML\n- Default: `false`",
+          "type": "boolean",
+          "markdownDescription": "Sort attributes by key in XML elements (with `xmlns` attributes first).\n\n- Languages: XML\n- Default: `false`"
+        },
+        "xmlWhitespaceSensitivity": {
+          "description": "Specify the global whitespace sensitivity for XML.\n\n- `\"strict\"`: All whitespace is significant; text and whitespace print as written\n- `\"preserve\"`: Whitespace inside text nodes is significant; whitespace between elements is not\n- `\"ignore\"`: Whitespace is not significant; text is re-flowed and children go on their own lines\n\n- Languages: XML\n- Default: `\"strict\"`",
+          "allOf": [
+            {
+              "$ref": "#/definitions/XmlWhitespaceSensitivityConfig"
+            }
+          ],
+          "markdownDescription": "Specify the global whitespace sensitivity for XML.\n\n- `\"strict\"`: All whitespace is significant; text and whitespace print as written\n- `\"preserve\"`: Whitespace inside text nodes is significant; whitespace between elements is not\n- `\"ignore\"`: Whitespace is not significant; text is re-flowed and children go on their own lines\n\n- Languages: XML\n- Default: `\"strict\"`"
         }
       }
     },
@@ -703,7 +759,8 @@
         "svelte",
         "astro",
         "handlebars",
-        "mdx"
+        "mdx",
+        "xml"
       ]
     },
     "LineWrappingStyleConfig": {
@@ -1041,6 +1098,22 @@
         "all",
         "es5",
         "none"
+      ]
+    },
+    "XmlQuoteAttributesConfig": {
+      "type": "string",
+      "enum": [
+        "preserve",
+        "single",
+        "double"
+      ]
+    },
+    "XmlWhitespaceSensitivityConfig": {
+      "type": "string",
+      "enum": [
+        "strict",
+        "preserve",
+        "ignore"
       ]
     }
   },

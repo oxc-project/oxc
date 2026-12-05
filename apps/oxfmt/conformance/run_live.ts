@@ -225,6 +225,23 @@ const categories: Category[] = [
     optionSets: [{ printWidth: 80 }, { printWidth: 100 }],
   },
   {
+    name: "xml",
+    suites: [{ dir: join(EXTERNALS_DIR, "plugin-xml"), ext: ".xml" }],
+    optionSets: [
+      { printWidth: 80 },
+      {
+        printWidth: 100,
+        xmlWhitespaceSensitivity: "ignore",
+        xmlQuoteAttributes: "double",
+        xmlSortAttributesByKey: true,
+        xmlSelfClosingSpace: false,
+        bracketSameLine: true,
+        singleAttributePerLine: true,
+      },
+      { printWidth: 120, xmlWhitespaceSensitivity: "preserve", xmlQuoteAttributes: "single" },
+    ],
+  },
+  {
     name: "jsdoc",
     projects: [{ dir: join(EXTERNALS_DIR, "svelte"), ext: ".js" }],
     optionSets: [{ printWidth: 100 }],

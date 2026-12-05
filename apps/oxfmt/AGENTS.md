@@ -102,7 +102,7 @@ Embedded languages (e.g. css-in-js, CSS front matter YAML) go through the `Forma
 
 Routing is ONE table (`route_embedded` in `src/core/language.rs`, which also maps the LSP `languageId`):
 
-- `Native` languages (js/ts/css/graphql/yaml/json/markdown/toml/html/vue/angular/...) get a Rust branch
+- `Native` languages (js/ts/css/graphql/yaml/json/markdown/toml/html/vue/angular/xml/...) get a Rust branch
 - `Prettier` set (svelte/astro/handlebars/mdx) goes to the Prettier Doc→IR channel (`embed/prettier_doc.rs`)
 - everything else is deliberately preserved
 
@@ -111,7 +111,7 @@ Language-pair data crosses as `DispatchRequest::parent_context` markers the disp
 Vocabulary: "fallback" = the dispatcher's optional `PrettierDocFallback` slot (a build/root may not install one).
 The pure Rust build runs fallback-less, so non-native embeds (e.g. a ` ```svelte ` code block, custom front matter) deliberately stay verbatim.
 
-The roots install `SessionServices`, all via `embed/services.rs::for_root` (one definition per build; the napi one takes the `ExternalServices` transport, and adds the Prettier fallback / string embedder / Tailwind sorter to the registry dispatcher): the JS/TS, CSS, Markdown and HTML file roots (`core/format.rs`, `PhysicalFile` sessions, both builds) and the Svelte/Astro `<script>` and Astro frontmatter root (`api/text_to_doc_api.rs`, `VirtualDocument` session, napi only).
+The roots install `SessionServices`, all via `embed/services.rs::for_root` (one definition per build; the napi one takes the `ExternalServices` transport, and adds the Prettier fallback / string embedder / Tailwind sorter to the registry dispatcher): the JS/TS, CSS, Markdown, HTML and XML file roots (`core/format.rs`, `PhysicalFile` sessions, both builds) and the Svelte/Astro `<script>` and Astro frontmatter root (`api/text_to_doc_api.rs`, `VirtualDocument` session, napi only).
 
 Which languages may dispatch AT ALL from a given host is the host crate's own gate (e.g. `oxc_formatter_css` dispatches only `yaml`/`toml` front matter, `oxc_formatter_markdown` every fenced code block's language); the shared `route_embedded()` table then decides who serves the language.
 Adding a dispatch call to a host crate is therefore a routing decision (check `route_embedded()` and the xxx-in-yyy fixtures of `conformance/fixtures/` when doing so. A root needing a bespoke service set would assemble the `SessionServices` struct literally), none does today.

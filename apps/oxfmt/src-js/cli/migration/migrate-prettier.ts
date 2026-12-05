@@ -264,6 +264,10 @@ const COMPATIBLE_OPTIONS = new Set([
   "trailingComma",
   "useTabs",
   "vueIndentScriptAndStyle",
+  "xmlQuoteAttributes",
+  "xmlSelfClosingSpace",
+  "xmlSortAttributesByKey",
+  "xmlWhitespaceSensitivity",
 ]);
 
 // Migrate top-level or `overrides[].options` Prettier options, except plugin-specific ones.
@@ -323,6 +327,8 @@ const PARSER_TO_LANGUAGE = new Map<unknown, Language>([
   ["glimmer", "handlebars"],
   ["svelte", "svelte"],
   ["astro", "astro"],
+  // `@prettier/plugin-xml`
+  ["xml", "xml"],
 ]);
 
 // Plugin options: only enable when the corresponding Prettier plugin is used.
@@ -379,6 +385,7 @@ const NAMESPACED_PLUGINS = [
 
 const KNOWN_PLUGINS = new Set<unknown>([
   "prettier-plugin-packagejson",
+  "@prettier/plugin-xml",
   ...NAMESPACED_PLUGINS.map(([plugin]) => plugin),
 ]);
 
