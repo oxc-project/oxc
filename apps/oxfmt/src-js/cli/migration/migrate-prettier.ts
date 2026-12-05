@@ -385,6 +385,7 @@ const NAMESPACED_PLUGINS = [
 
 const KNOWN_PLUGINS = new Set<unknown>([
   "prettier-plugin-packagejson",
+  // Formatted natively, nothing to enable: its `xml*` options are migrated as-is (see `COMPATIBLE_OPTIONS`)
   "@prettier/plugin-xml",
   ...NAMESPACED_PLUGINS.map(([plugin]) => plugin),
 ]);

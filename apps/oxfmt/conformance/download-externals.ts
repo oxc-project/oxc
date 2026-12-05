@@ -155,6 +155,11 @@ export const sources = [
     // https://github.com/prettier/plugin-xml/pull/893
     version: "v3.4.1",
   },
+  {
+    name: "libxml2",
+    repo: "gnome/libxml2/test",
+    version: "v2.15.4",
+  },
   // jsdoc
   {
     name: "svelte",
