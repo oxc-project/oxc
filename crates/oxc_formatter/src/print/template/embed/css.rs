@@ -1,6 +1,6 @@
 use oxc_allocator::ArenaStringBuilder;
 use oxc_ast::ast::*;
-use oxc_formatter_core::{FormatElement, Placeholder, PlaceholderPiece, dispatch_fragment_ir};
+use oxc_formatter_core::{FormatElement, PlaceholderPiece, dispatch_fragment_ir};
 
 use crate::{
     ast_nodes::AstNode,
@@ -11,12 +11,6 @@ use crate::{
     },
     write,
 };
-
-// css-in-js interpolation marker `` `oxfmt_css_N` ``.
-// Backtick is invalid SCSS (the variant the dispatcher formats as),
-// so the marker is unmistakably out-of-band.
-// NOTE: A copy of `oxc_formatter_css`'s, whose parser reads it (its backticks are oxc-css-parser's): keep them in sync.
-const PLACEHOLDER: Placeholder<'static> = Placeholder { prefix: "`oxfmt_css_", suffix: "`" };
 
 /// Print `${expr}` like a plain template expression, minus source-indentation preservation.
 /// Default options (zero indention) are exactly that (same as graphql.rs).
@@ -62,7 +56,7 @@ pub(super) fn format_css_doc<'a>(
         let mut sb = ArenaStringBuilder::new_in(allocator);
         for (idx, quasi_elem) in quasis.iter().enumerate() {
             if idx > 0 {
-                PLACEHOLDER.write(&mut sb, idx - 1);
+                CssInJsTemplate::PLACEHOLDER.write(&mut sb, idx - 1);
             }
             // Use `.raw` (not `.cooked`), CSS/SCSS needs the original escape sequences
             sb.push_str(quasi_elem.value.raw.as_str());
@@ -91,7 +85,7 @@ pub(super) fn format_css_doc<'a>(
         .iter()
         .map(|el| match el {
             FormatElement::EmbedPlaceholder(_) => 1,
-            FormatElement::Text { text, .. } => PLACEHOLDER
+            FormatElement::Text { text, .. } => CssInJsTemplate::PLACEHOLDER
                 .pieces(text.as_str())
                 .filter(|piece| matches!(piece, PlaceholderPiece::Index(_)))
                 .count(),
@@ -116,8 +110,10 @@ pub(super) fn format_css_doc<'a>(
                         write_expression(expr, f);
                     }
                 }
-                FormatElement::Text { text: run, width } if PLACEHOLDER.is_in(run.as_str()) => {
-                    for piece in PLACEHOLDER.pieces(run.as_str()) {
+                FormatElement::Text { text: run, width }
+                    if CssInJsTemplate::PLACEHOLDER.is_in(run.as_str()) =>
+                {
+                    for piece in CssInJsTemplate::PLACEHOLDER.pieces(run.as_str()) {
                         match piece {
                             // Keeping its `without_expand_parent()`, as `map_text_in_ir` does
                             PlaceholderPiece::Text(piece) => {

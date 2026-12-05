@@ -109,6 +109,30 @@ it.each([
   expect(runInNewContext(ret.code)).toBe(1);
 });
 
+describe("module option", () => {
+  it("parses as a script with module: false when the filename has no JS extension", () => {
+    const source = `(function () {
+  var log = [], bank = { kind: "bank" }, click;
+  if (bank) { function draw() { log.push("draw " + bank.kind); } click = function () { draw(); }; }
+  var imgs = { kind: "imgs" };
+  if (imgs) { function set(v) { log.push("set " + v); } set(imgs.kind); }
+  click();
+  result = log.join(", ");
+})();`;
+    const ret = minifySync("page.html inline <script>", source, { module: false });
+    expect(ret.errors).toEqual([]);
+    const context: { result?: string } = {};
+    runInNewContext(ret.code, context);
+    expect(context.result).toBe("set imgs, draw bank");
+  });
+
+  it("keeps TypeScript from the filename with module: false", () => {
+    const ret = minifySync("test.ts", "let x: number = 1; console.log(x);", { module: false });
+    expect(ret.errors).toEqual([]);
+    expect(ret.code).toBe("let x:number=1;console.log(1);");
+  });
+});
+
 describe("treeshake options", () => {
   it("respects annotations by default", () => {
     const code = "/* @__PURE__ */ foo(); bar();";

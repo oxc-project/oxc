@@ -16,13 +16,15 @@ It turns a parsed AST into an IR ("Document") of `FormatElement`s, then prints t
 
 ### Public API
 
-Call-sites use text-in entry points;
+Call-sites use `Source`-in or text-in entry points;
 The AST-wrapping IR primitives (`AstNode`, `Format`, …) are `pub(crate)` and not part of the contract.
 
-- `format`: Format a whole file (text-in)
+- `format`: Format a whole file (`Source`-in: takes an `oxc_parser::Source`, and parses it in place)
+  - returns the source text along with the result, because parsing consumes the `Source`
 - `format_program`: Special-purpose AST-in entry point
 - `format_with_session`: session-aware entry whose `FormatSession` carries the host-supplied `SessionServices`
   - the dispatcher (IR channel), the string embedder (JSDoc fences), and the Tailwind sorter (plain `format` / `format_program` wrap a service-less `PhysicalFile` session)
+  - `Source`-in, and returns the source text along with the result, same as `format`
 - `format_to_ir`: Format a part of a document in another language as a dispatched child (a `<script>`'s or a Markdown code block's program, an `on*` attribute's value, Vue's `{{ }}` and directive values), returning IR for the parent's document
   - Parameterized by `JsRoot` and `JsEmbeddedIn`, see "js-in-xxx" below
 
@@ -118,6 +120,8 @@ Known gaps, left as is for their cost (loud: the host fails to compile the outpu
 
 Each kind's wrapper, checks and printing live in `print/embedded/`, one module per kind;
 a host's new use is a new policy of a kind (Astro's frontmatter is a `Program`), or a new `JsRoot` variant and module there (Svelte's `{@const}`).
+A host's syntax JS has not goes to JS as code the host's grammar has not, which prints as the host writes it (Angular's pipe as `(a) | new (~"name")((x))`, `JsEmbeddedIn::pipes`):
+its rules live in its module there (`print/embedded/host_pipe.rs`), each asked from one line where a generic printer decides (find them by `host_pipe::`), never for a file.
 
 An embedded expression's root prints with the parsed `Program` as its parent, skipping its `ExpressionStatement`,
 so no statement rule applies to it (no `;`, no ASI guard):

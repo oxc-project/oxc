@@ -9,6 +9,7 @@
 use std::path::Path;
 
 use oxc_allocator::{Allocator, ArenaVec};
+use oxc_formatter_core::Placeholder;
 use oxc_formatter_css::{
     CssFormatOptions, CssRoot, CssVariant, SingleQuote, TrailingCommas, format, parse_for_format,
 };
@@ -66,7 +67,11 @@ impl FixtureFormatter for CssHarness {
             &allocator,
             source,
             options,
-            if is_embedded(path) { CssRoot::CssInJsTemplate } else { CssRoot::Stylesheet },
+            if is_embedded(path) {
+                CssRoot::CssInJsTemplate(HOST_PLACEHOLDER)
+            } else {
+                CssRoot::Stylesheet
+            },
         )
         .expect("source should parse");
         Fingerprint { comments: parsed.comments.len() }
@@ -87,9 +92,12 @@ fn variant_of(path: &Path) -> CssVariant {
     }
 }
 
+/// The marker the fixtures under `embedded/` are written with.
+const HOST_PLACEHOLDER: Placeholder<'static> = Placeholder { prefix: "`oxfmt_css_", suffix: "`" };
+
 /// Fixtures under `embedded/` exercise the dispatcher entry point
 /// (`format_to_ir`, css-in-js), which tolerates
-/// `` `oxfmt_css_N` `` markers in value/selector position.
+/// [`HOST_PLACEHOLDER`] markers in value/selector position.
 fn is_embedded(path: &Path) -> bool {
     path.components().any(|c| c.as_os_str() == "embedded")
 }
@@ -109,7 +117,7 @@ fn format_embedded(
         &session,
         source,
         options,
-        Some(oxc_formatter_css::CssEmbeddedIn::CssInJsTemplate),
+        Some(oxc_formatter_css::CssEmbeddedIn::CssInJsTemplate(HOST_PLACEHOLDER)),
     )?;
     // Simulate the host: replace each typed placeholder with the canonical
     // sentinel (the real host substitutes `${expr}`; tests have no expressions).
@@ -117,7 +125,9 @@ fn format_embedded(
     let elements = ArenaVec::from_iter_in(
         embedded.ir.iter().map(|element| match element {
             FormatElement::EmbedPlaceholder(index) => {
-                let text = allocator.alloc_str(&std::format!("`oxfmt_css_{index}`"));
+                let mut marker = String::new();
+                HOST_PLACEHOLDER.write(&mut marker, *index as usize);
+                let text = allocator.alloc_str(&marker);
                 FormatElement::text(text, options.indent_width)
             }
             other => other.clone(),

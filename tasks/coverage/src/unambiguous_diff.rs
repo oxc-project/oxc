@@ -12,7 +12,7 @@ use oxc::{
     allocator::Allocator,
     ast::ast::Program,
     diagnostics::{Diagnostics, LabeledSpan, OxcDiagnostic},
-    parser::{Parser, ParserReturn, config::TokensParserConfig},
+    parser::{ParseOptions, ParserReturn, Source, config::TokensParserConfig},
     span::SourceType,
     syntax::module_record::ModuleRecord,
 };
@@ -106,8 +106,9 @@ fn unambiguous_diff(code: &str, source_type: SourceType) -> TestResult {
     TestResult::Passed
 }
 
-fn parse<'a>(allocator: &'a Allocator, code: &'a str, source_type: SourceType) -> ParserReturn<'a> {
-    Parser::new(allocator, code, source_type).with_config(TokensParserConfig).parse()
+fn parse<'a>(allocator: &'a Allocator, code: &str, source_type: SourceType) -> ParserReturn<'a> {
+    let source = Source::from_str(code, source_type, allocator);
+    source.parse_with_config(ParseOptions::default(), TokensParserConfig)
 }
 
 fn mismatch(case: &'static str, actual: &impl Debug, expected: &impl Debug) -> TestResult {
