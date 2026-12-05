@@ -13,11 +13,12 @@ use oxc_htmlish_parser::ast::{NodeId, NodeKind};
 use super::{
     HtmlishFormatter,
     children::{has_leading_line_break, has_trailing_line_break, write_children},
-    embed::content_language,
+    embed::{content_language, embedded_content_ir},
     format_ir, format_with,
     tag::{
         closing_end_borrowed, closing_end_marker, closing_start_borrowed, closing_start_marker,
-        opening_end_borrowed, opening_end_marker, write_closing_tag, write_opening_tag,
+        closing_tag_suffix, opening_end_borrowed, opening_end_marker, opening_tag_prefix,
+        write_closing_tag, write_opening_tag,
     },
     text::trim_preserving_indentation,
 };
@@ -30,7 +31,11 @@ use crate::{
 pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
     let item = &t[id];
 
-    if should_preserve_content(t, id) {
+    // A `<script>` / `<style>` body formatted in its language, tried before the layout around it:
+    // one that does not format prints as written with the element (DIVERGENCES.md#verbatim-embedded-body)
+    let body = item.only_child().filter(|&child| item.script_like && t.is_text(child));
+    let body_ir = body.and_then(|child| embedded_content_ir(t, id, t.text(child), f));
+    if (body.is_some() && body_ir.is_none()) || should_preserve_content(t, id) {
         let content = node_content(t, id);
         // A Vue block that is no markup (`<i18n lang="json">`): its content formatted in its language,
         // on lines of its own and not indented, as Prettier does
@@ -149,9 +154,14 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     });
 
     let force_break = force_break_children(t, id);
+    let body_ir = body_ir.map(format_ir);
     let children = format_with(|f| {
         write!(f, line_before);
-        write_children(t, id, force_break, f);
+        if let (Some(child), Some(ir)) = (body, &body_ir) {
+            write!(f, [opening_tag_prefix(t, child), ir, closing_tag_suffix(t, child)]);
+        } else {
+            write_children(t, id, force_break, f);
+        }
     });
     print_tag(
         f,
