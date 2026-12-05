@@ -13,6 +13,7 @@
     "src",
     "CHANGELOG.md",
     "LICENSE-esbuild",
+    "LICENSE-typescript",
     "upstream.json"
   ],
   "type": "commonjs",

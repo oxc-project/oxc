@@ -13,13 +13,12 @@ use oxc_css_parser::ast::{
     PseudoElementSelectorArgKind, SelectorList, SimpleSelector, TypeSelector, WqName,
 };
 use oxc_formatter_core::{
-    FormatElement, PlaceholderPiece, arena_cow_str,
+    FormatElement, Placeholder, PlaceholderPiece, arena_cow_str,
     builders::{group, hard_line_break, indent, soft_line_break, soft_line_break_or_space, text},
     write,
 };
 
 use crate::{
-    TEMPLATE_PLACEHOLDER,
     comments::{self, BlockCommentAfter, FormatCommentBeforeContent},
     format::to_span,
     print::{
@@ -74,17 +73,16 @@ pub(super) fn write_selector_list<'a>(
     // A structured print (standard multi-selector "one-per-line" rule, printWidth-aware) is possible
     // and would restore consistency with the plain-selector path (`.foo, .bar` splits, so `${a}, ${b}` should too).
     // However, we stay verbatim for Prettier alignment.
-    let placeholder_idx = if f.context().template_placeholders() {
+    // The first selector holding a placeholder, from which on the list prints verbatim
+    let verbatim_from = f.context().template_placeholder().and_then(|placeholder| {
         let source = f.context().source_text();
-        list.selectors.iter().position(|complex| {
+        let index = list.selectors.iter().position(|complex| {
             let raw = source.text_for(&to_span(complex.span()));
-            TEMPLATE_PLACEHOLDER.is_in(raw)
-                && split_verbatim(raw)
-                    .any(|(run, verbatim)| !verbatim && TEMPLATE_PLACEHOLDER.is_in(run))
-        })
-    } else {
-        None
-    };
+            placeholder.is_in(raw)
+                && split_verbatim(raw).any(|(run, verbatim)| !verbatim && placeholder.is_in(run))
+        })?;
+        Some((index, placeholder))
+    });
 
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         for (i, complex) in list.selectors.iter().enumerate() {
@@ -121,7 +119,9 @@ pub(super) fn write_selector_list<'a>(
             for &comment in f.context().comments().take_before(start) {
                 write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
             }
-            if placeholder_idx == Some(i) {
+            if let Some((index, placeholder)) = verbatim_from
+                && index == i
+            {
                 let source = f.context().source_text();
                 let end = list.selectors[list.selectors.len() - 1].span().end;
                 let raw = source.slice_range(start, end);
@@ -135,7 +135,7 @@ pub(super) fn write_selector_list<'a>(
                     if line_idx > 0 {
                         write!(f, hard_line_break());
                     }
-                    write_text_with_placeholders(f.allocator().alloc_str(line), f);
+                    write_text_with_placeholders(f.allocator().alloc_str(line), placeholder, f);
                 }
                 return;
             }
@@ -313,8 +313,12 @@ pub(super) fn write_interpolable_ident<'a>(
 /// Unlike the structurally-parsed positions, garbage mode prints degraded source verbatim,
 /// so the markers are recovered from the text here.
 /// A line break left in it is a string's or a comment's, which breaks no group as in [`value::write_attribute_str`].
-fn write_text_with_placeholders<'a>(source: &'a str, f: &mut CssFormatter<'_, 'a>) {
-    for piece in TEMPLATE_PLACEHOLDER.pieces(source) {
+fn write_text_with_placeholders<'a>(
+    source: &'a str,
+    placeholder: Placeholder<'_>,
+    f: &mut CssFormatter<'_, 'a>,
+) {
+    for piece in placeholder.pieces(source) {
         match piece {
             PlaceholderPiece::Text(run) => write!(f, text(run).without_expand_parent()),
             PlaceholderPiece::Index(index) => {
@@ -322,9 +326,9 @@ fn write_text_with_placeholders<'a>(source: &'a str, f: &mut CssFormatter<'_, 'a
                     f.write_element(FormatElement::EmbedPlaceholder(index));
                 } else {
                     // No index of the host's: verbatim, as any other text
-                    let mut placeholder = String::new();
-                    TEMPLATE_PLACEHOLDER.write(&mut placeholder, index);
-                    write!(f, text(f.allocator().alloc_str(&placeholder)));
+                    let mut verbatim = String::new();
+                    placeholder.write(&mut verbatim, index);
+                    write!(f, text(f.allocator().alloc_str(&verbatim)));
                 }
             }
         }

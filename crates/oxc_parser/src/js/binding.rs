@@ -90,41 +90,17 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Section 14.3.3 Binding Rest Property
     pub(crate) fn parse_rest_element(&mut self) -> ArenaBox<'a, BindingRestElement<'a>> {
-        let start = self.cur_start();
-        self.bump_any(); // advance `...`
-        let init_start = self.cur_start();
-
-        let pattern = self.parse_binding_pattern();
-        // Rest element does not allow `?`, checked in checker/typescript.rs
-        if self.at(Kind::Question) && self.is_ts {
-            let span = self.cur_token().span();
-            self.bump_any();
-            self.error(diagnostics::a_rest_parameter_cannot_be_optional(span));
-        }
-        // In binding patterns, type annotation syntax is invalid (looks like property name)
-        // Example: const { ...a: b } = {}; // Error: rest element cannot have property name
-        if self.is_ts && self.at(Kind::Colon) {
-            let type_annotation = self.parse_ts_type_annotation();
-            if let Some(ty) = type_annotation {
-                self.error(diagnostics::rest_element_property_name(ty.span));
-            }
-        }
-
-        // Rest element does not allow `= initializer`
-        // function foo([...x = []]) { }
-        //                    ^^^^ A rest element cannot have an initializer
-        let argument = self.context_add(Context::In, |p| p.parse_initializer(init_start, pattern));
-        if let BindingPattern::AssignmentPattern(pat) = &argument {
-            self.error(diagnostics::a_rest_element_cannot_have_an_initializer(pat.span));
-        }
-
-        BindingRestElement::boxed(self.end_span(start), argument, self)
+        let rest = self.parse_rest_element_impl(/* is_formal_parameter */ false);
+        self.alloc(rest)
     }
 
-    /// Parse rest element for function parameters (type annotation NOT consumed)
-    /// The type annotation will be parsed by the caller and stored on FormalParameterRest
-    /// We don't consume it here so the caller can access it
+    /// Parse rest element for function parameters (type annotation NOT consumed).
+    /// The type annotation will be parsed by the caller and stored on `FormalParameterRest`.
     pub(crate) fn parse_rest_element_for_formal_parameter(&mut self) -> BindingRestElement<'a> {
+        self.parse_rest_element_impl(/* is_formal_parameter */ true)
+    }
+
+    fn parse_rest_element_impl(&mut self, is_formal_parameter: bool) -> BindingRestElement<'a> {
         let start = self.cur_start();
         self.bump_any(); // advance `...`
         let init_start = self.cur_start();
@@ -136,15 +112,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.bump_any();
             self.error(diagnostics::a_rest_parameter_cannot_be_optional(span));
         }
-        // For formal parameters, type annotation is NOT consumed here
-        // It will be parsed by the caller (parse_formal_parameters_list) and attached to FormalParameterRest
+        // In binding patterns, type annotation syntax is invalid (looks like property name).
+        // Example: const { ...a: b } = {}; // Error: rest element cannot have property name
+        // For formal parameters, type annotation is parsed by the caller and attached to `FormalParameterRest`.
+        if !is_formal_parameter && let Some(ty) = self.parse_ts_type_annotation() {
+            self.error(diagnostics::rest_element_property_name(ty.span));
+        }
 
-        // Rest parameter does not allow `= initializer`
+        // Rest element / parameter does not allow `= initializer`
+        // function foo([...x = []]) { }
+        //                    ^^^^ A rest element cannot have an initializer
         // function foo(...x = []) { }
         //                 ^^^^^^ A rest parameter cannot have an initializer
         let argument = self.context_add(Context::In, |p| p.parse_initializer(init_start, pattern));
         if let BindingPattern::AssignmentPattern(pat) = &argument {
-            self.error(diagnostics::a_rest_parameter_cannot_have_an_initializer(pat.span));
+            let error = if is_formal_parameter {
+                diagnostics::a_rest_parameter_cannot_have_an_initializer(pat.span)
+            } else {
+                diagnostics::a_rest_element_cannot_have_an_initializer(pat.span)
+            };
+            self.error(error);
         }
 
         BindingRestElement::new(self.end_span(start), argument, self)

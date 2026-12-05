@@ -136,9 +136,12 @@ impl<'a> DetermineValueType<'a> for BinaryExpression<'a> {
     fn value_type(&self, ctx: &impl GlobalContext<'a>) -> ValueType {
         match self.operator {
             BinaryOperator::Addition => {
-                let left = self.left.to_primitive(ctx);
                 let right = self.right.to_primitive(ctx);
-                if left.is_string() == Some(true) || right.is_string() == Some(true) {
+                if right.is_string() == Some(true) {
+                    return ValueType::String;
+                }
+                let left = self.left.to_primitive(ctx);
+                if left.is_string() == Some(true) {
                     return ValueType::String;
                 }
                 let left_to_numeric_type = left.to_numeric(ctx);

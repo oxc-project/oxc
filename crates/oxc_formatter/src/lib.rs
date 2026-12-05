@@ -17,12 +17,12 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{EmbeddedIr, FormatSession, Formatted, InputKind};
-use oxc_parser::{ParseOptions, Parser, ParserReturn};
+use oxc_parser::{ParseOptions, ParserReturn, Source};
 use oxc_span::SourceType;
 
 // Internal only AST-wrapping IR primitives.
-// External call-sites use the text-in `format`, `format_with_session`, `format_to_ir`,
-// or the special-purpose AST-in `format_program`.
+// External call-sites use the `Source`-in `format` and `format_with_session`,
+// the text-in `format_to_ir`, or the special-purpose AST-in `format_program`.
 pub(crate) use crate::ast_nodes::{AstNode, AstNodes};
 pub use crate::embed_context::{
     CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn, JsRoot,
@@ -45,42 +45,56 @@ pub(crate) use oxc_formatter_core::Format;
 
 use self::formatter::prelude::tag::Label;
 
-/// Format an entire JS/TS program from source text, text-in entry point.
+/// Return value of [`format()`] and [`format_with_session()`].
+///
+/// - `Ok`: The formatted program, and the source text.
+/// - `Err`: The first parse error, and the source text.
+///   For now, any parse diagnostic is an error, even when the parser could recover.
+///
+/// The source text is returned in both cases. Parsing consumes the [`Source`], so this is how
+/// the caller gets the source text back, e.g. to render the error against, or to compare with
+/// the formatted code.
+///
+/// In `Err`, the source text is an empty string if the source could not be parsed at all,
+/// because it's not valid UTF-8, or is too long.
+pub type FormatReturn<'a> =
+    Result<(Formatted<'a, JsFormatContext<'a>>, &'a str), (OxcDiagnostic, &'a str)>;
+
+/// Format an entire JS/TS program from a [`Source`], `Source`-in entry point.
+///
+/// `source` is parsed in place, without copying the source text.
+/// Its [`SourceType`] is the source type to parse as, with JSX enabled for JavaScript source types
+/// (see [`parse_for_format`]).
+///
+/// The source text is returned along with the formatted program, or the error.
+/// See [`FormatReturn`].
 ///
 /// # Errors
-/// Returns the first parse error as an [`OxcDiagnostic`].
+/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
 /// For now, any parse diagnostic is an error, even when the parser could recover.
-pub fn format<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-    options: JsFormatOptions,
-) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
+pub fn format(source: Source<'_>, options: JsFormatOptions) -> FormatReturn<'_> {
     // Compatibility wrapper: a service-less `PhysicalFile` session,
     // so embedded languages stay as-is.
     // Hosts that install services (oxfmt) use [`format_with_session`].
-    format_with_session(
-        &FormatSession::new(allocator, InputKind::PhysicalFile),
-        source_text,
-        source_type,
-        options,
-    )
+    let session = FormatSession::new(source.allocator(), InputKind::PhysicalFile);
+    format_with_session(&session, source, options)
 }
 
-/// Like [`format()`], but on a caller-supplied [`FormatSession`]:
+/// Like [`format()`], but on a caller-supplied [`FormatSession`] -
 /// the root whose session carries the host's `SessionServices`
 /// (embedded dispatch, string embedding, Tailwind sorting).
 ///
 /// # Errors
-/// Same as [`format()`].
+/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
+/// For now, any parse diagnostic is an error, even when the parser could recover.
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &'a str,
-    source_type: SourceType,
+    source: Source<'a>,
     options: JsFormatOptions,
-) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
-    let program = parse(session.allocator(), source_text, source_type)?;
-    Ok(format_program_with_session(session, program, options))
+) -> FormatReturn<'a> {
+    let (program, source_text) = parse(source)?;
+    let formatted = format_program_with_session(session, program, options);
+    Ok((formatted, source_text))
 }
 
 /// Parse `source_text` and build the IR for embedding into another formatter's document
@@ -126,8 +140,8 @@ pub fn format_to_ir<'a>(
     }
 
     let (prefix, suffix) = print::root_wrapper(root);
-    let wrapped = allocator.alloc_concat_strs_array([prefix, source_text, suffix]);
-    let program = parse(allocator, wrapped, source_type)?;
+    let wrapped = Source::from_strs([prefix, source_text, suffix], source_type, allocator);
+    let (program, _) = parse(wrapped).map_err(|(err, _)| err)?;
     let ends_in_line_comment = print::check_root(
         program,
         prefix.len()..prefix.len() + source_text.len(),
@@ -163,7 +177,7 @@ pub fn format_to_ir<'a>(
 
 /// Format an already-parsed program, special-purpose AST-in entry point.
 ///
-/// Most callers want [`format()`] (text-in).
+/// Most callers want [`format()`] (`Source`-in).
 /// This skips parsing and is meant for cases that already hold a `Program`.
 /// e.g. perf/allocation measurement that isolates formatting from parsing, or error-tolerant harnesses.
 ///
@@ -199,21 +213,19 @@ fn format_program_with_session<'a>(
     )
 }
 
-/// Parse `source_text` the way the formatter requires, for AST-in callers of [`format_program`].
+/// Parse `source` the way the formatter requires, for AST-in callers of [`format_program`].
 ///
 /// Applies the formatter's parse options and JSX enabling, exactly as [`format()`] does internally,
-/// so a program fed to [`format_program`] matches the text-in path.
+/// so a program fed to [`format_program`] matches the [`format()`] path.
 /// Use this when you need to control parse-error handling
 /// or isolate parsing from formatting (perf/allocation measurement, error-tolerant harnesses).
 /// Inspect the returned `ParserReturn` (`errors` / `fatal_error`) and pass `&ret.program` to [`format_program`].
-pub fn parse_for_format<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-) -> ParserReturn<'a> {
+pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
     // Always enable JSX for JavaScript source types (no syntax conflict)
-    let source_type =
-        if source_type.is_javascript() { source_type.with_jsx(true) } else { source_type };
+    let source_type = source.source_type();
+    if source_type.is_javascript() {
+        source.set_source_type(source_type.with_jsx(true));
+    }
 
     let options = ParseOptions {
         parse_regular_expression: false, // the formatter doesn't need regexes parsed
@@ -224,26 +236,27 @@ pub fn parse_for_format<'a>(
         // analysis on this AST, and semantic requires hashed `Ident`s.
         enable_ident_hashes: cfg!(feature = "detect_code_removal"),
     };
-    Parser::new(allocator, source_text, source_type).with_options(options).parse()
+    source.parse_with_options(options)
 }
 
-/// Parse `source_text` and promote the `Program` to the arena lifetime.
+/// Parse `source` and promote the `Program` to the arena lifetime.
+///
+/// Returns the `Program` or the first parse error, along with the source text.
+/// The source text is returned in both cases, because parsing consumes the `Source`.
 ///
 /// NOTE: Reject ANY parse diagnostic, not only `fatal_error`: we format valid code only, by design.
 /// A recovered AST may be an unfaithful "fix" of the source
 /// (e.g. invalid modifiers are reported but not all of them are representable),
 /// so formatting it can silently rewrite what the user wrote.
 /// Prettier instead formats invalid inputs through parser recovery, which also hides the error from the user;
-fn parse<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-) -> Result<&'a Program<'a>, OxcDiagnostic> {
-    let ret = parse_for_format(allocator, source_text, source_type);
-    if let Some(err) = ret.diagnostics.into_iter().next() {
-        return Err(err);
+fn parse(source: Source<'_>) -> Result<(&Program<'_>, &str), (OxcDiagnostic, &str)> {
+    let allocator = source.allocator();
+    let ret = parse_for_format(source);
+    let source_text = ret.program.source_text;
+    match ret.diagnostics.into_iter().next() {
+        Some(err) => Err((err, source_text)),
+        None => Ok((allocator.alloc(ret.program), source_text)),
     }
-    Ok(allocator.alloc(ret.program))
 }
 
 // ---

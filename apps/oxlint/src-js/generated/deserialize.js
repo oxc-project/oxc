@@ -5478,13 +5478,15 @@ function deserializeTSExternalModuleDeclaration(pos) {
   let node$0,
     start = deserializeI32(pos),
     end = deserializeI32(pos + 4),
-    declare = deserializeBool(pos + 72),
+    declare = deserializeBool(pos + 80),
     previousParent = parent,
-    body = deserializeOptionBoxTSModuleBlock(pos + 64),
+    withClause = deserializeOptionBoxWithClause(pos + 64),
+    body = deserializeOptionBoxTSModuleBlock(pos + 72),
     node = (parent =
       ((node$0 = Object.create(NodeProto)),
       (node$0.type = "TSModuleDeclaration"),
       (node$0.id = null),
+      withClause !== null && (node$0.attributes = withClause.attributes),
       body !== null && (node$0.body = body),
       (node$0.kind = "module"),
       (node$0.declare = declare),
@@ -5495,6 +5497,7 @@ function deserializeTSExternalModuleDeclaration(pos) {
       (node$0.parent = parent),
       node$0));
   node.id = deserializeStringLiteral(pos + 16);
+  if (withClause !== null) for (let attribute of withClause.attributes) attribute.parent = node;
   body !== null && (body.parent = node);
   parent = previousParent;
   return node;

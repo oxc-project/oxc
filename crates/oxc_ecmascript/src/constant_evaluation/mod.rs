@@ -12,7 +12,8 @@ use num_bigint::BigInt;
 use num_traits::{ToPrimitive, Zero};
 use oxc_allocator::GetAllocator;
 use oxc_ast::{ast::*, builder::GetAstBuilder};
-use oxc_str::JSStr;
+use oxc_str::{JSStr, JSStrBuilder};
+use smallvec::SmallVec;
 
 use equality_comparison::{abstract_equality_comparison, strict_equality_comparison};
 
@@ -237,15 +238,13 @@ fn binary_operation_evaluate_value_to<'a>(
     match operator {
         BinaryOperator::Addition => {
             use crate::to_primitive::ToPrimitive;
-            let left_to_primitive = left.to_primitive(ctx);
             let right_to_primitive = right.to_primitive(ctx);
+            if right_to_primitive.is_string() == Some(true) {
+                return evaluate_string_addition(left, right, ctx);
+            }
+            let left_to_primitive = left.to_primitive(ctx);
             match (left_to_primitive.is_string(), right_to_primitive.is_string()) {
-                (Some(true), _) | (_, Some(true)) => {
-                    let lval = left.evaluate_value_to_string(ctx)?;
-                    let rval = right.evaluate_value_to_string(ctx)?;
-                    // Concatenation repairs a surrogate pair split across the operand boundary.
-                    Some(ConstantValue::String(JSStr::from_js_strs_array_in([lval, rval], ctx)))
-                }
+                (Some(true), _) => evaluate_string_addition(left, right, ctx),
                 (Some(false), Some(false)) => {
                     let left_to_numeric_type = left_to_primitive.to_numeric(ctx);
                     let right_to_numeric_type = right_to_primitive.to_numeric(ctx);
@@ -445,6 +444,92 @@ fn binary_operation_evaluate_value_to<'a>(
     }
 }
 
+fn evaluate_string_addition<'a>(
+    left: &Expression<'a>,
+    right: &Expression<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> Option<ConstantValue<'a>> {
+    use crate::to_primitive::ToPrimitive;
+
+    let rval = right.evaluate_value_to_string(ctx)?;
+
+    let Expression::BinaryExpression(first_bin) = left else {
+        let lval = left.evaluate_value_to_string(ctx)?;
+        return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
+    };
+    if first_bin.operator != BinaryOperator::Addition {
+        let lval = left.evaluate_value_to_string(ctx)?;
+        return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
+    }
+
+    let mut chain = SmallVec::<[&BinaryExpression<'a>; 8]>::new();
+    chain.push(first_bin);
+    let mut leftmost = &first_bin.left;
+    while let Expression::BinaryExpression(bin) = leftmost
+        && bin.operator == BinaryOperator::Addition
+    {
+        chain.push(bin);
+        leftmost = &bin.left;
+    }
+
+    let (prefix, string_ops) = if leftmost.to_primitive(ctx).is_string() == Some(true) {
+        (leftmost, chain.as_slice())
+    } else if let Some(first_string_idx) =
+        chain.iter().rposition(|bin| bin.right.to_primitive(ctx).is_string() == Some(true))
+    {
+        (&chain[first_string_idx].left, &chain[..=first_string_idx])
+    } else {
+        let lval = left.evaluate_value_to_string(ctx)?;
+        return Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)));
+    };
+
+    let mut parts = SmallVec::<[JSStr<'a>; 8]>::with_capacity(string_ops.len() + 2);
+    parts.push(rval);
+    for bin in string_ops {
+        parts.push(bin.right.evaluate_value_to_string(ctx)?);
+    }
+    parts.push(prefix.evaluate_value_to_string(ctx)?);
+
+    let mut non_empty = None;
+    let mut non_empty_count = 0usize;
+    let mut capacity = 0usize;
+    for &value in &parts {
+        if !value.is_empty() {
+            non_empty = Some(value);
+            non_empty_count += 1;
+            capacity = capacity.checked_add(value.len())?;
+        }
+    }
+    let joined = match non_empty_count {
+        0 => JSStr::empty(),
+        1 => non_empty.unwrap(),
+        _ => {
+            let mut builder = JSStrBuilder::with_capacity_in(capacity, ctx);
+            for value in parts.into_iter().rev() {
+                if !value.is_empty() {
+                    builder.push_js_str(value);
+                }
+            }
+            builder.into_js_str()
+        }
+    };
+    Some(ConstantValue::String(joined))
+}
+
+fn concat_two_js_strs<'a>(
+    left: JSStr<'a>,
+    right: JSStr<'a>,
+    ctx: &impl ConstantEvaluationCtx<'a>,
+) -> JSStr<'a> {
+    if left.is_empty() {
+        right
+    } else if right.is_empty() {
+        left
+    } else {
+        JSStr::from_js_strs_array_in([left, right], ctx)
+    }
+}
+
 /// Apply `+` to primitive values.
 ///
 /// <https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator>
@@ -456,11 +541,11 @@ fn add_primitive_values<'a>(
     match (left, right) {
         (ConstantValue::String(lval), rval) => {
             let rval = rval.into_js_str(ctx)?;
-            Some(ConstantValue::String(JSStr::from_js_strs_array_in([lval, rval], ctx)))
+            Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)))
         }
         (lval, ConstantValue::String(rval)) => {
             let lval = lval.into_js_str(ctx)?;
-            Some(ConstantValue::String(JSStr::from_js_strs_array_in([lval, rval], ctx)))
+            Some(ConstantValue::String(concat_two_js_strs(lval, rval, ctx)))
         }
         (ConstantValue::BigInt(lval), ConstantValue::BigInt(rval)) => {
             Some(ConstantValue::BigInt(lval + rval))
@@ -631,5 +716,107 @@ impl<'a> ConstantEvaluation<'a> for CallExpression<'a> {
         _target_ty: Option<ValueType>,
     ) -> Option<ConstantValue<'a>> {
         call_expr::try_fold_known_global_methods(&self.callee, &self.arguments, ctx)
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use oxc_allocator::{Allocator, GetAllocator};
+    use oxc_ast::builder::{AstBuilder, GetAstBuilder};
+    use oxc_span::SPAN;
+
+    use super::*;
+    use crate::{
+        GlobalContext,
+        side_effects::{MayHaveSideEffectsContext, PropertyReadSideEffects},
+    };
+
+    pub(super) struct TestContext<'a>(pub(super) AstBuilder<'a>);
+
+    impl<'a> GetAllocator<'a> for TestContext<'a> {
+        fn allocator(&self) -> &'a Allocator {
+            self.0.allocator()
+        }
+    }
+
+    impl<'a> GetAstBuilder<'a> for TestContext<'a> {
+        type Builder = AstBuilder<'a>;
+
+        fn builder(&self) -> &AstBuilder<'a> {
+            &self.0
+        }
+    }
+
+    impl<'a> GlobalContext<'a> for TestContext<'a> {
+        fn is_global_reference(&self, _: &IdentifierReference<'a>) -> bool {
+            false
+        }
+    }
+
+    impl<'a> MayHaveSideEffectsContext<'a> for TestContext<'a> {
+        fn annotations(&self) -> bool {
+            false
+        }
+
+        fn manual_pure_functions(&self, _: &Expression) -> bool {
+            false
+        }
+
+        fn property_read_side_effects(&self) -> PropertyReadSideEffects {
+            PropertyReadSideEffects::All
+        }
+
+        fn unknown_global_side_effects(&self) -> bool {
+            true
+        }
+    }
+
+    impl<'a> ConstantEvaluationCtx<'a> for TestContext<'a> {}
+
+    #[test]
+    fn left_nested_string_chain_allocations() {
+        let chunk = "x".repeat(256);
+        let allocator = Allocator::new();
+        let ctx = TestContext(AstBuilder::new(&allocator));
+        let add = |left, right| {
+            Expression::new_binary_expression(SPAN, left, BinaryOperator::Addition, right, &ctx)
+        };
+        let str_lit = |value| Expression::new_string_literal(SPAN, value, None, &ctx);
+        let chain = |count| {
+            (1..count).fold(str_lit(JSStr::from(chunk.as_str())), |acc, _| {
+                add(acc, str_lit(JSStr::from(chunk.as_str())))
+            })
+        };
+
+        // Full constant chain allocates once for the final joined string rather than
+        // allocating quadratic intermediate prefixes at each `+` node.
+        let expr = chain(256);
+        let before = allocator.used_bytes();
+        let result = expr.evaluate_value(&ctx).unwrap().into_string().unwrap();
+        assert_eq!(result.len(), 256 * chunk.len());
+        assert_eq!(allocator.used_bytes() - before, 256 * chunk.len());
+
+        // Chains containing an unknown operand (at the end or in the middle) bail before
+        // allocating anything in the arena.
+        let unknown_rhs = add(chain(256), Expression::new_identifier(SPAN, "unknown", &ctx));
+        let unknown_mid = add(
+            add(chain(256), Expression::new_identifier(SPAN, "unknown", &ctx)),
+            str_lit(JSStr::from("tail")),
+        );
+        for expr in [unknown_rhs, unknown_mid] {
+            let before = allocator.used_bytes();
+            assert!(expr.evaluate_value(&ctx).is_none());
+            assert_eq!(allocator.used_bytes() - before, 0);
+        }
+
+        // A chain with only one non-empty segment (`"" + chunk + ""`) reuses it without allocating.
+        let single = add(
+            add(str_lit(JSStr::empty()), str_lit(JSStr::from(chunk.as_str()))),
+            str_lit(JSStr::empty()),
+        );
+        let before = allocator.used_bytes();
+        let result = single.evaluate_value(&ctx).unwrap().into_string().unwrap();
+        assert_eq!(allocator.used_bytes() - before, 0);
+        assert_eq!(result.as_str(), Some(chunk.as_str()));
     }
 }

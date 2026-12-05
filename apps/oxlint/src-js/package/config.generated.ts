@@ -109,6 +109,13 @@ export type TestCaseName = "it" | "test";
 export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unknown";
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
+export type AsteriskPrefixStyle = "always" | "never" | "any";
+export type HyphenTags =
+  | {
+      [k: string]: AlwaysNever | undefined;
+    }
+  | HyphenTagKeyword;
+export type HyphenTagKeyword = "any";
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -1032,8 +1039,13 @@ export interface DummyRuleMap {
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
   "jsdoc/implements-on-classes"?: RuleNoConfig;
+  "jsdoc/no-bad-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBadBlocksConfig];
   "jsdoc/no-blank-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBlankBlocks];
   "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig];
+  "jsdoc/require-asterisk-prefix"?:
+    RuleNoConfig | [AllowWarnDeny, AsteriskPrefixStyle] | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions];
+  "jsdoc/require-hyphen-before-param-description"?:
+    RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, HyphenTagOptions];
   "jsdoc/require-param"?: RuleNoConfig | [AllowWarnDeny, RequireParamConfig];
   "jsdoc/require-param-description"?: RuleNoConfig | [AllowWarnDeny, RequireParamDescriptionConfig];
   "jsdoc/require-param-name"?: RuleNoConfig;
@@ -1885,8 +1897,13 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ValidExpectConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
+    | [AllowWarnDeny, NoBadBlocksConfig]
     | [AllowWarnDeny, NoBlankBlocks]
     | [AllowWarnDeny, NoDefaultsConfig]
+    | [AllowWarnDeny, AsteriskPrefixStyle]
+    | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions]
+    | [AllowWarnDeny, AlwaysNever]
+    | [AllowWarnDeny, AlwaysNever, HyphenTagOptions]
     | [AllowWarnDeny, RequireParamConfig]
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
@@ -2953,6 +2970,17 @@ export interface EmptyTagsConfig {
    */
   tags?: string[];
 }
+export interface NoBadBlocksConfig {
+  /**
+   * Tags which exempt a block from this rule. By default TypeScript directives,
+   * license tags, and bundler/Vite annotations are ignored.
+   */
+  ignore?: string[];
+  /**
+   * Also report comments with three or more opening asterisks that contain no tags.
+   */
+  preventAllMultiAsteriskBlocks?: boolean;
+}
 export interface NoBlankBlocks {
   /**
    * Whether to automatically remove blank JSDoc blocks.
@@ -2964,6 +2992,32 @@ export interface NoDefaultsConfig {
    * If true, report the presence of optional param names (square brackets) on `@param` tags.
    */
   noOptionalParamNames?: boolean;
+}
+export interface AsteriskPrefixOptions {
+  /**
+   * Override the default for a tag (without `@`) or the block's `*description`.
+   */
+  tags?: AsteriskPrefixTags;
+}
+export interface AsteriskPrefixTags {
+  /**
+   * Require an asterisk on the lines of these tags.
+   */
+  always?: string[];
+  /**
+   * Allow either style on the lines of these tags.
+   */
+  any?: string[];
+  /**
+   * Forbid an asterisk on the lines of these tags.
+   */
+  never?: string[];
+}
+export interface HyphenTagOptions {
+  /**
+   * Map tag names to `"always"` or `"never"`. Use `"*"` as a fallback for other tags.
+   */
+  tags?: HyphenTags;
 }
 export interface RequireParamConfig {
   /**
