@@ -38,6 +38,13 @@ source: crates/oxc_linter/src/tester.rs
   help: Replace `ASCII` with `ascii`.
 
   ⚠ unicorn(text-encoding-identifier-case): Prefer `utf8` over `UTF-8`.
+   ╭─[text_encoding_identifier_case.jsx:1:27]
+ 1 │ document.characterSet === "UTF-8"
+   ·                           ───────
+   ╰────
+  help: Replace `UTF-8` with `utf8`.
+
+  ⚠ unicorn(text-encoding-identifier-case): Prefer `utf8` over `UTF-8`.
    ╭─[text_encoding_identifier_case.jsx:1:21]
  1 │ fs.readFile?.(file, "UTF-8")
    ·                     ───────
