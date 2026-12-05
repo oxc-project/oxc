@@ -9,7 +9,7 @@ Many optimizations rely on [`oxc_ecmascript`](../../oxc_ecmascript) for ECMAScri
 
 ### Constant Folding
 
-**Module**: `fold_constants.rs`
+**Module**: `fold_constants/`
 **Size Impact**: High
 **Description**: Evaluates expressions at compile time using `oxc_ecmascript::constant_evaluation`
 
@@ -116,7 +116,7 @@ obj.property;
 
 ### Template Literal Optimization
 
-**Module**: `fold_constants.rs`, `substitute_alternate_syntax.rs`
+**Module**: `fold_constants/template.rs`, `substitute_alternate_syntax.rs`
 **Size Impact**: Medium
 **Description**: Simplifies template literals
 

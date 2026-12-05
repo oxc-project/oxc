@@ -50,6 +50,7 @@ mod external_plugin_store;
 mod fixer;
 mod frameworks;
 mod globals;
+mod module_graph_scc;
 mod module_graph_visitor;
 mod module_record;
 mod options;
@@ -111,7 +112,7 @@ pub use crate::{
     },
     timing::{RuleTimingRecord, RuleTimingSource, RuleTimingStore},
     tsgolint::{TsGoLintRun, TsGoLintState},
-    utils::{read_to_arena_str, read_to_string},
+    utils::read_to_string,
 };
 use crate::{
     config::{LintConfig, OxlintEnv, OxlintGlobals, OxlintSettings},

@@ -7,7 +7,10 @@ use oxc_formatter_core::{
     builders::{FormatOnce, FormatWith, group, space, text, token},
     write,
 };
-use oxc_htmlish_parser::ast::{Interpolation, NodeId, NodeKind};
+use oxc_htmlish_parser::{
+    Dialect,
+    ast::{Interpolation, NodeId, NodeKind},
+};
 
 use crate::{context::HtmlishFormatContext, rules::TemplateExpressions, tree::Tree};
 
@@ -84,7 +87,7 @@ fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>
     if opening_start_borrowed(t, id) {
         start += opening_start_marker(t, id).len();
     }
-    let mut end = ignored_end(t, id) as usize;
+    let mut end = end_with_content(t, id) as usize;
     // Whoever borrows the closing `>` prints it,
     // the parent included (DIVERGENCES.md#ignored-closing-end-once)
     if closing_end_borrowed(t, id) {
@@ -94,12 +97,12 @@ fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>
     write!(f, [opening_tag_prefix(t, id), text(raw), closing_tag_suffix(t, id)]);
 }
 
-/// Where an ignored node's source ends: an unclosed element extends to its last child.
-fn ignored_end(t: &Tree<'_>, id: NodeId) -> u32 {
+/// Where a node's source ends, its content included: an unclosed element extends to its last child.
+fn end_with_content(t: &Tree<'_>, id: NodeId) -> u32 {
     let end = t.source_end(id);
     match t.kind(id) {
         NodeKind::Element(el) if el.end_tag.is_none() => {
-            t[id].last_child.map_or(end, |last| end.max(ignored_end(t, last)))
+            t[id].last_child.map_or(end, |last| end.max(end_with_content(t, last)))
         }
         _ => end,
     }
@@ -116,22 +119,22 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
         NodeKind::Text(_) => write_text(t, id, f),
         NodeKind::Interpolation(interpolation) => {
             let expression = Interpolation::expression(item.span).slice(t.source());
-            // TODO: A character reference is not checked, unlike in an attribute's value (`embed::dispatch_attribute_value`):
-            // Vue and Angular decode it before they read the code, so `{{ '&quot;' }}` printed `"&quot;"` reads `"""`.
-            // Left for now as rare (one, harmless, in the corpus), and the check's cost unmeasured
             // Each its own type, borrowed as one
             let (vue, angular);
+            // Vue and Angular decode a character reference before they read the code: one to a quote, in a string it re-quotes,
+            // reads otherwise, so it prints as written (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written)
+            let decodes_quote = |dialect| Interpolation::decodes_quote(expression, dialect);
             let formatted: Option<&dyn Format<'a, _>> = match t.rules().template_expressions {
-                TemplateExpressions::Vue => {
+                TemplateExpressions::Vue if !decodes_quote(Dialect::Vue) => {
                     vue = vue::dispatch_interpolation(t, expression, f).map(format_ir);
                     vue.as_ref().map(|ir| ir as _)
                 }
-                TemplateExpressions::Angular => {
+                TemplateExpressions::Angular if !decodes_quote(Dialect::Angular) => {
                     angular = angular::format_interpolation(interpolation.angular.as_deref(), f);
                     angular.as_ref().map(|ir| ir as _)
                 }
                 // The parser reads `{{ }}` in Vue and Angular only
-                TemplateExpressions::None => None,
+                _ => None,
             };
             write_opening_tag_start(t, id, f);
             embed::write_interpolation(t, id, expression, formatted, f);
@@ -154,21 +157,19 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             );
             write_closing_tag_end(t, id, f);
         }
-        NodeKind::LetDeclaration(declaration) => {
+        NodeKind::AngularLetDeclaration(declaration) => {
             write!(f, opening_tag_prefix(t, id));
-            if !angular::write_let(declaration, f) {
+            if !angular::write_let(declaration, item.span.end, f) {
                 write!(f, text(item.span.slice(t.source())));
             }
             write!(f, closing_tag_suffix(t, id));
         }
         // Comments and CDATA sections are printed as written,
         // a `</ div>` too (DIVERGENCES.md#end-tag-with-space-is-comment), and an omitted element's end tag (`</body>`).
-        // An Angular ICU expression too, whose message ID hashes it (DIVERGENCES.md#angular-i18n-content-as-written).
         NodeKind::Comment(_)
         | NodeKind::Cdata
         | NodeKind::EndTag(_)
-        | NodeKind::Icu(_)
-        | NodeKind::IcuCase(_) => write!(
+        | NodeKind::AngularIcuCase(_) => write!(
             f,
             [
                 opening_tag_prefix(t, id),
@@ -176,7 +177,19 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
                 closing_tag_suffix(t, id)
             ]
         ),
-        NodeKind::Block(block) => write_block(t, id, block, f),
+        // An Angular ICU expression is printed as written too, as its message ID hashes it
+        // (DIVERGENCES.md#angular-i18n-content-as-written); the text glued before it may print its `{`
+        NodeKind::AngularIcu(_) => {
+            let mut written = item.span.slice(t.source());
+            if opening_start_borrowed(t, id) {
+                written = &written[opening_start_marker(t, id).len()..];
+            }
+            write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
+        }
+        NodeKind::AngularBlock(block) => write_block(t, id, block, f),
+        NodeKind::AstroFrontmatter(_) | NodeKind::AstroExpression(_) | NodeKind::AstroChunk => {
+            unreachable!("the parser reads them in Astro only")
+        }
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

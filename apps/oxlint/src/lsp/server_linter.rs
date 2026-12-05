@@ -25,7 +25,7 @@ use oxc_linter::{
 
 use oxc_language_server::{
     Capabilities, ClientMessage, CodeActionParams, ConcurrentHashMap, DiagnosticMode,
-    DiagnosticResult, ResolvedPath, TextDocument, Tool, ToolBuildResult, ToolBuilder,
+    DiagnosticResult, LineIndex, ResolvedPath, TextDocument, Tool, ToolBuildResult, ToolBuilder,
     ToolRestartChanges, uri_utils::uri_to_file_path,
     utils::normalize_user_config_path_to_watch_pattern,
 };
@@ -922,9 +922,7 @@ impl ServerLinter {
             &read_to_string(path).map_err(|e| format!("Failed to read file: {e}"))?
         };
 
-        let mut fs = LspFileSystem::default();
-        fs.add_file(path.to_path_buf(), Arc::from(source_text));
-
+        let fs = LspFileSystem::new(path, source_text);
         let raw_messages = match self.runner.run_source(&[Arc::from(path.as_os_str())], &fs) {
             Ok(results) => results,
             Err(e) => {
@@ -934,38 +932,43 @@ impl ServerLinter {
             }
         };
 
-        // Split off diagnostics covered by the bulk-suppression baseline. `surfaced` are reported
-        // normally; `suppressed` are either hidden or rendered at the configured severity.
-        let partition = self.suppressions.partition_file(path, raw_messages);
+        let mut messages = Vec::new();
+        // `LineIndex` is only created if it's needed
+        let mut line_index = None;
 
-        let mut messages: Vec<DiagnosticReport> = partition
-            .unsuppressed
-            .into_iter()
-            .filter_map(|message| {
-                message_to_lsp_diagnostic(
-                    message,
-                    uri,
-                    source_text,
-                    self.rules_customization.as_ref(),
-                )
-            })
-            .collect();
+        if !raw_messages.is_empty() {
+            // Split off diagnostics covered by the bulk-suppression baseline. `surfaced` are reported
+            // normally; `suppressed` are either hidden or rendered at the configured severity.
+            let partition = self.suppressions.partition_file(path, raw_messages);
+            let line_index = &*line_index.insert(LineIndex::new(source_text));
+            messages = partition
+                .unsuppressed
+                .into_iter()
+                .filter_map(|message| {
+                    message_to_lsp_diagnostic(
+                        message,
+                        uri,
+                        line_index,
+                        self.rules_customization.as_ref(),
+                    )
+                })
+                .collect();
 
-        if let Some(severity) = self.suppressed_violation_severity.as_diagnostic_severity() {
-            for message in partition.suppressed {
-                if let Some(mut report) = message_to_lsp_diagnostic(
-                    message,
-                    uri,
-                    source_text,
-                    self.rules_customization.as_ref(),
-                ) {
-                    report.diagnostic.severity = Some(severity);
-                    messages.push(report);
+            if let Some(severity) = self.suppressed_violation_severity.as_diagnostic_severity() {
+                for message in partition.suppressed {
+                    if let Some(mut report) = message_to_lsp_diagnostic(
+                        message,
+                        uri,
+                        line_index,
+                        self.rules_customization.as_ref(),
+                    ) {
+                        report.diagnostic.severity = Some(severity);
+                        messages.push(report);
+                    }
                 }
             }
+            messages.append(&mut generate_inverted_diagnostics(&messages, uri));
         }
-
-        messages.append(&mut generate_inverted_diagnostics(&messages, uri));
 
         // Take directives once to avoid separate get/remove lock acquisitions.
         let directives = self.runner.directives_coordinator().take(path);
@@ -974,7 +977,8 @@ impl ServerLinter {
         if let Some(severity) = self.unused_directives_severity
             && let Some(directives) = directives
         {
-            messages.extend(create_unused_directives_report(&directives, severity, source_text));
+            let line_index = line_index.unwrap_or_else(|| LineIndex::new(source_text));
+            messages.extend(create_unused_directives_report(&directives, severity, &line_index));
         }
         Ok(messages)
     }
@@ -1380,7 +1384,7 @@ mod test {
                 uri: &uri,
                 version: None,
                 language_id: LanguageId::default(),
-                text: Some("if (foo == NaN) {}".into()),
+                text: Some("if (foo > -0) {}".into()),
             })
             .unwrap();
         let code_actions = linter.get_code_actions_or_commands(code_action_params(

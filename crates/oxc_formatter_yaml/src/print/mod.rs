@@ -117,6 +117,18 @@ pub fn write_node_or_suppressed<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_
     false
 }
 
+/// Whether [write_node] prints `node` as its source text:
+/// a prop-less alias, or a plain scalar printing as written.
+pub fn prints_as_written(node: &Node<'_>, f: &YamlFormatter<'_, '_>) -> bool {
+    node.props.anchor.is_none()
+        && node.props.tag.is_none()
+        && match &node.content {
+            Content::Alias(_) => true,
+            Content::Plain(plain) => scalar::content_prints_as_written(plain.multiline, f),
+            _ => false,
+        }
+}
+
 pub fn write_node<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_, 'a>) {
     let content = &node.content;
     let content_start = content.span().start;
@@ -129,8 +141,8 @@ pub fn write_node<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_, 'a>) {
 
     // Prettier: `[middles.len() == 1 ? "" : hardline, join(hardline, middles), hardline]`.
     //
-    // NOTE: The single-middle case is a known FORMATTER_POLICY violation
-    // ("own-line comments stay own-line"): an own-line `# c` inlines after the props
+    // NOTE: The single-middle case drops the break before an own-line comment, which FORMATTER_POLICY's
+    // line-break rule keeps (a low-priority bug, as Prettier): an own-line `# c` inlines after the props
     // ```yaml
     // key: &a
     //   # c
@@ -141,7 +153,7 @@ pub fn write_node<'a>(node: &'a Node<'a>, f: &mut YamlFormatter<'_, 'a>) {
     // key: &a # c
     //   a: 1
     // ```
-    // Kept for now: Prettier byte-compat outweighs the invariant.
+    // A `-next-line` directive keeps its target, the line after the comment is unchanged.
     // A block collection's trailing suppression marker is NOT a middle comment:
     // it stays pending so the first item's check can claim it.
     let middles_bound = suppression_flush_bound(is_block_collection, content_start, f);

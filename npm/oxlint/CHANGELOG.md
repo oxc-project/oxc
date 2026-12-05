@@ -4,6 +4,28 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.96.0] - 2026-11-30
+
+### 🚀 Features
+
+- 1ca8aaa linter/jsdoc/require-template-description: Require descriptions for template tags (#30279) (Jonghyeon Ko)
+- f0094e6 linter: Add jest/vitest padding-around-all (#30035) (Cameron)
+- 0178451 linter: Add jest/vitest padding-around-expect-groups (#30034) (Cameron)
+- 3f85897 linter: Add jest/vitest padding-around-describe-blocks (#30033) (Cameron)
+- 56ad0d2 linter: Add jest/vitest padding-around-before-each-blocks (#30032) (Cameron)
+- 1f6bbcc linter: Add jest/vitest padding-around-before-all-blocks (#30031) (Cameron)
+- c6bf936 linter: Add jest/vitest padding-around-after-each-blocks (#30030) (Cameron)
+
+### 🐛 Bug Fixes
+
+- abc28f1 linter/eslint/preserve-caught-error: Only report missing catch parameter when a new error is thrown (#30122) (oxc-captain[bot])
+
+## [1.95.0] - 2026-11-23
+
+### 🚀 Features
+
+- a96e2bd linter/typescript/no-unsafe-class-instance-assignment: Add rule (#29982) (Cameron)
+
 ## [1.94.0] - 2026-11-16
 
 ### 🚀 Features

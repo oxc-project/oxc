@@ -1,0 +1,109 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/hoist-jsx-prop-literal-context-in-render-helper.js
+---
+import { c as _c } from "react/compiler-runtime";
+import { createContext, useContext, useLayoutEffect, useRef } from "react";
+import { ValidateMemoization } from "shared-runtime";
+const ActionContext = createContext(null);
+function Consumer(t0) {
+	const $ = _c(5);
+	const { expected } = t0;
+	const ctx = useContext(ActionContext);
+	let t1;
+	if ($[0] !== expected) {
+		t1 = [expected];
+		$[0] = expected;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	let t2;
+	if ($[2] !== ctx || $[3] !== t1) {
+		t2 = <ValidateMemoization inputs={t1} output={ctx} onlyCheckCompiled={true} />;
+		$[2] = ctx;
+		$[3] = t1;
+		$[4] = t2;
+	} else {
+		t2 = $[4];
+	}
+	return t2;
+}
+function Component(t0) {
+	const $ = _c(10);
+	const { label, onAction } = t0;
+	const listRef = useRef(null);
+	let t1;
+	if ($[0] !== label) {
+		t1 = [label];
+		$[0] = label;
+		$[1] = t1;
+	} else {
+		t1 = $[1];
+	}
+	useLayoutEffect(_temp, t1);
+	let t2;
+	if ($[2] !== onAction) {
+		const handleAction = () => onAction();
+		t2 = { onAction: handleAction };
+		$[2] = onAction;
+		$[3] = t2;
+	} else {
+		t2 = $[3];
+	}
+	let t3;
+	if ($[4] !== label || $[5] !== onAction || $[6] !== t2) {
+		const renderContent = function renderContent(t4) {
+			const { children } = t4;
+			return <div ref={listRef}><span>{label}</span><ActionContext value={t2}>{children}</ActionContext></div>;
+		};
+		let t5;
+		if ($[8] !== onAction) {
+			t5 = { children: <Consumer expected={onAction} /> };
+			$[8] = onAction;
+			$[9] = t5;
+		} else {
+			t5 = $[9];
+		}
+		t3 = renderContent(t5);
+		$[4] = label;
+		$[5] = onAction;
+		$[6] = t2;
+		$[7] = t3;
+	} else {
+		t3 = $[7];
+	}
+	return t3;
+}
+function _temp() {}
+const fn1 = () => {
+	return "one";
+};
+const fn2 = () => {
+	return "two";
+};
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		label: "a",
+		onAction: fn1
+	}],
+	sequentialRenders: [
+		{
+			label: "a",
+			onAction: fn1
+		},
+		{
+			label: "b",
+			onAction: fn1
+		},
+		{
+			label: "b",
+			onAction: fn2
+		},
+		{
+			label: "c",
+			onAction: fn2
+		}
+	]
+};

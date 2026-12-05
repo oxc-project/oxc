@@ -13,23 +13,28 @@
 
 use std::{any::Any, sync::Arc};
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec};
 
 use crate::{
-    FormatContext, FormatElement, FormatSession, Formatter, IndentWidth, InputKind, LineMode,
+    FormatContext, FormatElement, FormatSession, Formatter, InputKind,
     format_element::{BestFittingElement, Interned},
     write::formatter::intern_exact,
 };
 
 /// One embedded-language formatting request, as the host formatter states it.
-pub struct DispatchRequest<'r> {
+///
+/// `'a` is the lifetime of the session's arena, `'r` is the lifetime of the request.
+pub struct DispatchRequest<'a, 'r> {
     /// Generic language identifier (e.g. `"css"`, `"graphql"`), or a code fence's name as written;
     /// the dispatcher implementation maps it to its own parser/language names.
     pub language: &'r str,
     /// The code to format.
-    pub text: &'r str,
+    ///
+    /// It lives as long as the session's arena, so the child can parse it in place,
+    /// and the IR it returns can refer to it.
+    pub text: &'a str,
     /// Envelope semantics of the child input, as declared by the host.
     pub input_kind: InputKind,
     /// Parent→child language-pair specific data,
@@ -38,7 +43,7 @@ pub struct DispatchRequest<'r> {
     pub parent_context: Option<&'r dyn Any>,
 }
 
-impl DispatchRequest<'_> {
+impl DispatchRequest<'_, '_> {
     /// [`Self::parent_context`] as a `T`, when the parent passed one.
     pub fn parent_context_as<T: Any>(&self) -> Option<&T> {
         self.parent_context.and_then(|c| c.downcast_ref::<T>())
@@ -70,7 +75,7 @@ pub enum DispatchResponse<'a> {
 pub type FormatDispatcher = Arc<
     dyn for<'a, 'r> Fn(
             &FormatSession<'a>,
-            DispatchRequest<'r>,
+            DispatchRequest<'a, 'r>,
         ) -> Result<DispatchResponse<'a>, String>
         + Send
         + Sync,
@@ -93,7 +98,7 @@ pub struct EmbeddedIr<'a> {
 pub fn dispatch_fragment_ir<'a, C: FormatContext>(
     f: &Formatter<'_, 'a, C>,
     language: &str,
-    text: &str,
+    text: &'a str,
     parent_context: Option<&dyn Any>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     dispatch_ir(
@@ -108,7 +113,7 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
 /// the caller keeps its original source.
 pub fn dispatch_ir<'a, C: FormatContext>(
     f: &Formatter<'_, 'a, C>,
-    request: DispatchRequest<'_>,
+    request: DispatchRequest<'a, '_>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     let Ok(DispatchResponse::Formatted(result)) = f.session().dispatch(request) else {
         return None;
@@ -120,6 +125,7 @@ pub fn dispatch_ir<'a, C: FormatContext>(
 ///
 /// `map_text` receives each `Text` and `Token` run (a child may print any character as a token, e.g. JS's `` ` ``);
 /// it either pushes replacement elements into the output and returns `true`, or returns `false` to keep the element unchanged.
+/// The `Text`s it pushes itself (not inside a pushed subtree) in place of a `text(..).without_expand_parent()` keep that flag.
 /// A shared `Interned` subtree is rebuilt once and the rebuilt element re-shared.
 /// Nothing is rebuilt until the first change, an IR with none is returned as is.
 pub fn map_text_in_ir<'a, F>(
@@ -132,6 +138,30 @@ where
 {
     let mut interned_cache = FxHashMap::default();
     map_text_in_ir_impl(&ir, allocator, map_text, &mut interned_cache).unwrap_or(ir)
+}
+
+/// Whether a `Text` or `Token` run of an embedded IR satisfies `predicate`,
+/// descending into BestFitting variants and interned content (a shared `Interned` subtree once).
+pub fn any_text_in_ir(ir: &[FormatElement<'_>], predicate: &mut impl FnMut(&str) -> bool) -> bool {
+    fn walk<'a>(
+        ir: &[FormatElement<'a>],
+        predicate: &mut impl FnMut(&str) -> bool,
+        visited: &mut FxHashSet<Interned<'a>>,
+    ) -> bool {
+        ir.iter().any(|element| match element {
+            FormatElement::Text { text, .. } | FormatElement::Token { text } => {
+                predicate(text.as_str())
+            }
+            FormatElement::BestFitting(best_fitting) => {
+                best_fitting.variants().iter().any(|variant| walk(variant, predicate, visited))
+            }
+            FormatElement::Interned(interned) => {
+                visited.insert(interned.clone()) && walk(interned, predicate, visited)
+            }
+            _ => false,
+        })
+    }
+    walk(ir, predicate, &mut FxHashSet::default())
 }
 
 /// Returns `None` if no element changed.
@@ -151,9 +181,20 @@ where
     let mut rebuilt = false;
     for (index, element) in ir.iter().enumerate() {
         let changed = match element {
-            FormatElement::Text { text, .. } | FormatElement::Token { text } => {
-                map_text(text.as_str(), &mut out)
+            FormatElement::Text { text, width } => {
+                let start = out.len();
+                let changed = map_text(text.as_str(), &mut out);
+                // The texts replacing a `without_expand_parent()` one keep it
+                if width.is_multiline() && !width.propagates_expand() {
+                    for element in &mut out[start..] {
+                        if let FormatElement::Text { width: replaced, .. } = element {
+                            *replaced = replaced.without_expand_parent();
+                        }
+                    }
+                }
+                changed
             }
+            FormatElement::Token { text } => map_text(text.as_str(), &mut out),
             FormatElement::BestFitting(best_fitting) => {
                 let mut changed = false;
                 let mut variants =
@@ -203,31 +244,4 @@ where
         }
     }
     rebuilt.then_some(out)
-}
-
-/// Pushes `text` with each newline as a literal line (Prettier's `replaceEndOfLine()`).
-///
-/// For a [`map_text_in_ir`] callback:
-/// a literal line adds no indentation of its own, it resumes at the enclosing root (`mark_as_root`).
-///
-/// TODO: An embedding boundary rewrites the child IR with this, because a newline inside a `Text` has two readings:
-/// - the printer prints it as is (column 0), as Prettier prints a string
-/// - the IR to Prettier Doc conversion (oxfmt's `to_prettier_doc`) always makes it a `literalline`
-///
-/// A boundary scope tag (a `mark_as_root` variant whose `Text` newlines resume at the root) would replace the rewrite.
-/// Revisit once the Vue and HTML ports remove the Doc conversion path, which leaves the printer as the only reader.
-pub fn push_text_with_literal_lines<'a>(
-    out: &mut ArenaVec<'a, FormatElement<'a>>,
-    text: &'a str,
-    indent_width: IndentWidth,
-) {
-    // Splitting on `\n` is safe because the IR only contains normalized linebreaks
-    for (i, line) in text.split('\n').enumerate() {
-        if i > 0 {
-            out.push(FormatElement::Line(LineMode::Literal));
-        }
-        if !line.is_empty() {
-            out.push(FormatElement::text(line, indent_width));
-        }
-    }
 }
