@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::BindingRestElement;
 use oxc_span::{GetSpan, Span};
+use oxc_syntax::node::GetNodeId;
 
 use crate::{
     ParserConfig as Config, ParserImpl,
@@ -139,7 +140,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         list
     }
 
-    pub(crate) fn parse_delimited_list<F, T>(
+    pub(crate) fn parse_delimited_list<F, T: GetSpan + GetNodeId>(
         &mut self,
         close: Kind,
         separator: Kind,
@@ -153,7 +154,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     /// Include an already parsed prefix without consuming a separator for it.
-    pub(crate) fn parse_delimited_list_with_prefix<F, T>(
+    pub(crate) fn parse_delimited_list_with_prefix<F, T: GetSpan + GetNodeId>(
         &mut self,
         mut first: Option<T>,
         close: Kind,
@@ -173,7 +174,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if finished {
                 return None;
             }
-            let element = parse_element(p);
+            let element = if p.cur_token().follows_comment() {
+                p.parse_delimited_list_element_with_comments(&mut parse_element, opening_span.end)
+            } else {
+                parse_element(p)
+            };
             if let ControlFlow::Break(trailing) =
                 p.parse_delimited_list_separator(close, separator, opening_span)
             {
