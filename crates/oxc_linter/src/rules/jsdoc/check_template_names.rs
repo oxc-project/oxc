@@ -191,7 +191,7 @@ impl Rule for CheckTemplateNames {
 }
 
 /// `check_blocked_tag_name` appends a period to its default message, which the
-/// upstream rule does not have.
+/// `eslint-plugin-jsdoc` rule does not have.
 fn trim_default_blocked_message(message: Cow<'_, str>) -> Cow<'_, str> {
     match message {
         Cow::Owned(message) => {
