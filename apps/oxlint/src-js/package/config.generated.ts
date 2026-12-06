@@ -1035,6 +1035,7 @@ export interface DummyRuleMap {
   "jest/valid-expect-in-promise"?: RuleNoConfig;
   "jest/valid-title"?: DummyRule;
   "jsdoc/check-access"?: RuleNoConfig;
+  "jsdoc/check-param-names"?: RuleNoConfig | [AllowWarnDeny, CheckParamNamesConfig];
   "jsdoc/check-property-names"?: RuleNoConfig;
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
@@ -1894,6 +1895,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireHookConfig]
     | [AllowWarnDeny, RequireTopLevelDescribeConfig]
     | [AllowWarnDeny, ValidExpectConfig]
+    | [AllowWarnDeny, CheckParamNamesConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
@@ -2944,6 +2946,66 @@ export interface ValidExpectConfig {
    * Minimum number of arguments `expect` should be called with.
    */
   minArgs?: number;
+}
+export interface CheckParamNamesConfig {
+  /**
+   * Allow extra `@param` definitions (e.g. representing future expected or virtual params)
+   * without needing their presence within the function signature.
+   * Other inconsistencies between `@param`s and the function parameters are still reported.
+   */
+  allowExtraTrailingParamDocs?: boolean;
+  /**
+   * Whether to auto-fix a mismatched `@param` name to the corresponding function parameter name.
+   * A suggestion is always offered.
+   */
+  badParamNames?: boolean;
+  /**
+   * Whether to report `@param` definitions whose names match the function parameters
+   * but appear in a different order.
+   */
+  badParamOrder?: boolean;
+  /**
+   * Whether to check destructured properties.
+   */
+  checkDestructured?: boolean;
+  /**
+   * Require that rest properties are documented and that any extraneous properties
+   * (which may have been within the rest property) are documented.
+   */
+  checkRestProperty?: boolean;
+  /**
+   * Regular expression for the types whose destructured content should be checked.
+   * The `/` delimiters are optional, but necessary to add flags (e.g. `/^object$/i`).
+   */
+  checkTypesPattern?: string;
+  /**
+   * Whether to allow documenting extra properties which are not actually destructured.
+   * Extra properties are always reported if another item at the same level is destructured.
+   */
+  disableExtraPropertyReporting?: boolean;
+  /**
+   * Whether to avoid checks for missing `@param` definitions, allowing them to be omitted.
+   */
+  disableMissingParamChecks?: boolean;
+  /**
+   * Whether to report duplicate `@param` definitions.
+   */
+  duplicateParams?: boolean;
+  /**
+   * Reorder non-nested `@param` definitions to match the function signature and
+   * auto-remove duplicates (based on identical names).
+   */
+  enableFixer?: boolean;
+  /**
+   * Whether to auto-remove a `@param` that has no corresponding function parameter.
+   * A suggestion is always offered.
+   */
+  extraParams?: boolean;
+  /**
+   * Treat the keys of a plain object supplied as a default value of a destructured
+   * property as properties which can be documented.
+   */
+  useDefaultObjectProperties?: boolean;
 }
 export interface CheckTagNamesConfig {
   /**

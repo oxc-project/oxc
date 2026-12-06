@@ -1,0 +1,726 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "first, second, third". Got "first, third, second".
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param {string} first - First value.
+ 4 │            * @param {string} third - Third value.
+   ·              ─────────────────────
+ 5 │            *   More details about the third value.
+   ╰────
+  help: Reorder the @param tags to match the function parameters.
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "this, bar". Got "bar, this".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param bar number to return
+   ·              ──────────
+ 4 │            * @param this desc
+   ╰────
+  help: Reorder the @param tags to match the function parameters.
+
+  ⚠ jsdoc(check-param-names): @param "extra" does not match an existing function parameter.
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param extra
+   ·              ────────────
+ 5 │            */
+   ╰────
+  help: Remove the extra @param "extra".
+
+  ⚠ jsdoc(check-param-names): @param "extra" does not match an existing function parameter.
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param extra
+   ·              ────────────
+ 5 │            */
+   ╰────
+  help: Remove the extra @param "extra".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "foo". Got "bar".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param {string} bar - A value.
+   ·              ───────────────────
+ 4 │            */
+   ╰────
+  help: Rename @param "bar" to "foo".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "foo". Got "bar".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param {string} bar - A value.
+   ·              ───────────────────
+ 4 │            */
+   ╰────
+  help: Rename @param "bar" to "foo".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "bar, foo". Got "foo, bar".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param foo
+   ·              ──────────
+ 4 │            * @param foo.value
+   ╰────
+  help: Reorder the @param tags to match the function parameters.
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "foo". Got "Foo".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param Foo
+   ·              ──────────
+ 4 │            */
+   ╰────
+  help: Rename @param "Foo" to "foo".
+
+  ⚠ jsdoc(check-param-names): Expected @arg names to be "foo". Got "Foo".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @arg Foo
+   ·              ────────
+ 4 │            */
+   ╰────
+  help: Rename @arg "Foo" to "foo".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "foo". Got "Foo".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param Foo
+   ·              ──────────
+ 4 │            */
+   ╰────
+  help: Rename @param "Foo" to "foo".
+
+  ⚠ jsdoc(check-param-names): @param path declaration ("Foo.Bar") appears before any real parameter.
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param Foo.Bar
+   ·              ──────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param path declaration ("Foo.Bar") root node name ("Foo") does not match previous real parameter name ("foo").
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param Foo.Bar
+   ·              ──────────────
+ 5 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param path declaration ("employees[].name") appears before any real parameter.
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * Assign the project to a list of employees.
+ 4 │            * @param {string} employees[].name - The name of an employee.
+   ·              ────────────────────────────────
+ 5 │            * @param {string} employees[].department - The employee's department.
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "employees[].name"
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param {string} employees[].name - The name of an employee.
+ 5 │            * @param {string} employees[].name - The employee's department.
+   ·              ────────────────────────────────
+ 6 │            */
+   ╰────
+  help: Remove the duplicate @param "employees[].name".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "bar, foo". Got "foo, bar".
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param foo
+   ·              ──────────
+ 4 │            * @param foo.bar
+   ╰────
+  help: Reorder the @param tags to match the function parameters.
+
+  ⚠ jsdoc(check-param-names): @param "bar" does not match an existing function parameter.
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param bar
+   ·              ──────────
+ 5 │            */
+   ╰────
+  help: Remove the extra @param "bar".
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "foo"
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param foo
+   ·              ──────────
+ 5 │            */
+   ╰────
+  help: Remove the duplicate @param "foo".
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "foo"
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param foo
+ 5 │            * @param foo
+   ·              ──────────
+ 6 │            */
+   ╰────
+  help: Remove the duplicate @param "foo".
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "foo"
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param foo
+   ·              ──────────
+ 5 │            */
+   ╰────
+  help: Remove the duplicate @param "foo".
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "foo"
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param foo
+   ·              ──────────
+ 5 │            */
+   ╰────
+  help: Remove the duplicate @param "foo".
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "cfg.foo"
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param cfg.foo
+ 5 │            * @param cfg.foo
+   ·              ──────────────
+ 6 │            */
+   ╰────
+  help: Remove the duplicate @param "cfg.foo".
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "cfg.foo"
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param cfg.foo
+ 5 │            * @param cfg.foo
+   ·              ──────────────
+ 6 │            */
+   ╰────
+  help: Remove the duplicate @param "cfg.foo".
+
+  ⚠ jsdoc(check-param-names): Missing @param "cfg.bar"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param cfg
+   ·            ────────────
+ 4 │            * @param cfg.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "cfg.foo"
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param cfg.foo
+ 5 │            * @param [cfg.foo]
+   ·              ────────────────
+ 6 │            * @param baz
+   ╰────
+  help: Remove the duplicate @param "cfg.foo".
+
+  ⚠ jsdoc(check-param-names): Missing @param "cfg.bar"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param cfg
+   ·            ────────────
+ 4 │            * @param cfg.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "cfg.foo"
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param cfg.foo
+ 5 │            * @param [cfg.foo="with a default"]
+   ·              ─────────────────────────────────
+ 6 │            * @param baz
+   ╰────
+  help: Remove the duplicate @param "cfg.foo".
+
+  ⚠ jsdoc(check-param-names): Missing @param "cfg.bar"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param cfg
+   ·            ────────────
+ 4 │            * @param [cfg.foo="with a default"]
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "args.a"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param args
+   ·            ─────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "args.b"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param args
+   ·            ─────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "args.a"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param args
+   ·            ─────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "args.b"
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param args
+   ·            ─────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "property". Got "prop".
+   ╭─[check_param_names.tsx:4:14]
+ 3 │           /**
+ 4 │            * @param prop
+   ·              ───────────
+ 5 │            */
+   ╰────
+  help: Rename @param "prop" to "property".
+
+  ⚠ jsdoc(check-param-names): Missing @param "prop.bar"
+   ╭─[check_param_names.tsx:4:12]
+ 3 │           /**
+ 4 │            * @param prop
+   ·            ─────────────
+ 5 │            * @param prop.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "prop" does not match parameter name "options"
+   ╭─[check_param_names.tsx:4:14]
+ 3 │           /**
+ 4 │            * @param prop
+   ·              ───────────
+ 5 │            * @param prop.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.foo"
+   ╭─[check_param_names.tsx:4:12]
+ 3 │           /**
+ 4 │            * @param prop
+   ·            ─────────────
+ 5 │            * @param prop.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.bar"
+   ╭─[check_param_names.tsx:4:12]
+ 3 │           /**
+ 4 │            * @param prop
+   ·            ─────────────
+ 5 │            * @param prop.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "prop.foo" does not exist on prop
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param prop
+ 5 │            * @param prop.foo
+   ·              ───────────────
+ 6 │            * @param prop.bar
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "prop.bar" does not exist on prop
+   ╭─[check_param_names.tsx:6:14]
+ 5 │            * @param prop.foo
+ 6 │            * @param prop.bar
+   ·              ───────────────
+ 7 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "options.bar" does not exist on options
+   ╭─[check_param_names.tsx:6:14]
+ 5 │            * @param options.foo
+ 6 │            * @param options.bar
+   ·              ──────────────────
+ 7 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Unexpected tag `@param`.
+   ╭─[check_param_names.tsx:3:14]
+ 2 │           /**
+ 3 │            * @param foo
+   ·              ──────
+ 4 │            */
+   ╰────
+  help: Remove the tag, or allow it in `settings.jsdoc.tagNamePreference`.
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "error, cde". Got "error, code".
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param {Error} error Exit code
+ 4 │            * @param {number} [code = 1] Exit code
+   ·              ──────────────────────────
+ 5 │            */
+   ╰────
+  help: Rename @param "code" to "cde".
+
+  ⚠ jsdoc(check-param-names): Missing @param "foo."0""
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param foo
+   ·            ────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "foo."1""
+   ╭─[check_param_names.tsx:3:12]
+ 2 │           /**
+ 3 │            * @param foo
+   ·            ────────────
+ 4 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.extra"
+   ╭─[check_param_names.tsx:3:8]
+ 2 │       /**
+ 3 │        * @param options
+   ·        ────────────────
+ 4 │        * @param options.foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "cfg.bar" does not exist on cfg
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param cfg.foo
+ 5 │            * @param cfg.bar
+   ·              ──────────────
+ 6 │            * @param cfg.extra
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.x"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {SVGRect} bbox - a SVGRect
+   ·        ───────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.y"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {SVGRect} bbox - a SVGRect
+   ·        ───────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.width"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {SVGRect} bbox - a SVGRect
+   ·        ───────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.height"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {SVGRect} bbox - a SVGRect
+   ·        ───────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.x"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {object} bbox - a SVGRect
+   ·        ──────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.y"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {object} bbox - a SVGRect
+   ·        ──────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.width"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {object} bbox - a SVGRect
+   ·        ──────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "bbox.height"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Converts an SVGRect into an object.
+ 4 │        * @param {object} bbox - a SVGRect
+   ·        ──────────────────────────────────
+ 5 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "fetchOptions.url"
+   ╭─[check_param_names.tsx:4:10]
+ 3 │         /**
+ 4 │          * @param fetchOptions
+   ·          ─────────────────────
+ 5 │          * @param cacheKey
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "fetchOptions.options"
+   ╭─[check_param_names.tsx:4:10]
+ 3 │         /**
+ 4 │          * @param fetchOptions
+   ·          ─────────────────────
+ 5 │          * @param cacheKey
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.three"
+   ╭─[check_param_names.tsx:5:8]
+ 4 │        *
+ 5 │        * @param options
+   ·        ────────────────
+ 6 │        * @param options.one One
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "options.four" does not exist on options
+   ╭─[check_param_names.tsx:8:10]
+ 7 │        * @param options.two Two
+ 8 │        * @param options.four Four
+   ·          ───────────────────
+ 9 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "root, baz". Got "root, foo".
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param root
+ 4 │            * @param foo
+   ·              ──────────
+ 5 │            */
+   ╰────
+  help: Rename @param "foo" to "baz".
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.foo"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Description.
+ 4 │        * @param {Object} options
+   ·        ─────────────────────────
+ 5 │        * @param {FooBar} foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.foo.bar"
+   ╭─[check_param_names.tsx:4:8]
+ 3 │        * Description.
+ 4 │        * @param {Object} options
+   ·        ─────────────────────────
+ 5 │        * @param {FooBar} foo
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.foo.bar"
+   ╭─[check_param_names.tsx:5:8]
+ 4 │        * @param {Object} options
+ 5 │        * @param options.foo
+   ·        ────────────────────
+ 6 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Missing @param "options.foo.bar.baz"
+   ╭─[check_param_names.tsx:6:8]
+ 5 │        * @param {object} options.foo A description.
+ 6 │        * @param {object} options.foo.bar
+   ·        ─────────────────────────────────
+ 7 │        */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "props.prop.a" does not exist on props
+   ╭─[check_param_names.tsx:6:9]
+ 5 │       * @param {Object} props.prop Prop.
+ 6 │       * @param {string} props.prop.a String.
+   ·         ────────────────────────────
+ 7 │       * @param {string} props.prop.b String.
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "props.prop.b" does not exist on props
+   ╭─[check_param_names.tsx:7:9]
+ 6 │       * @param {string} props.prop.a String.
+ 7 │       * @param {string} props.prop.b String.
+   ·         ────────────────────────────
+ 8 │       * @return {number} A number.
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "cfg.bar" does not exist on cfg
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param {string} cfg.foo
+ 5 │            * @param {string} cfg.bar
+   ·              ───────────────────────
+ 6 │            * @param {object} cfg.extra
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "cfg.extra" does not exist on cfg
+   ╭─[check_param_names.tsx:6:14]
+ 5 │            * @param {string} cfg.bar
+ 6 │            * @param {object} cfg.extra
+   ·              ─────────────────────────
+ 7 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "cfg.bar" does not exist on cfg
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param {string} cfg.foo
+ 5 │            * @param {string} cfg.bar
+   ·              ───────────────────────
+ 6 │            * @param {object} cfg.extra
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "cfg.extra" does not exist on cfg
+   ╭─[check_param_names.tsx:6:14]
+ 5 │            * @param {string} cfg.bar
+ 6 │            * @param {object} cfg.extra
+   ·              ─────────────────────────
+ 7 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.a.bar" does not exist on root
+   ╭─[check_param_names.tsx:7:14]
+ 6 │            * @param {string} root.cfg.a.foo
+ 7 │            * @param {string} root.cfg.a.bar
+   ·              ──────────────────────────────
+ 8 │            * @param {object} root.cfg.a.extra
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.a.extra" does not exist on root
+   ╭─[check_param_names.tsx:8:14]
+ 7 │            * @param {string} root.cfg.a.bar
+ 8 │            * @param {object} root.cfg.a.extra
+   ·              ────────────────────────────────
+ 9 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.a.bar" does not exist on root
+   ╭─[check_param_names.tsx:7:14]
+ 6 │            * @param {string} root.cfg.a.foo
+ 7 │            * @param {string} root.cfg.a.bar
+   ·              ──────────────────────────────
+ 8 │            * @param {object} root.cfg.a.extra
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.a.extra" does not exist on root
+   ╭─[check_param_names.tsx:8:14]
+ 7 │            * @param {string} root.cfg.a.bar
+ 8 │            * @param {object} root.cfg.a.extra
+   ·              ────────────────────────────────
+ 9 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.foo" does not exist on root
+   ╭─[check_param_names.tsx:5:14]
+ 4 │            * @param {object} root.cfg
+ 5 │            * @param {string} root.cfg.foo
+   ·              ────────────────────────────
+ 6 │            * @param {string} root.cfg.bar
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.bar" does not exist on root
+   ╭─[check_param_names.tsx:6:14]
+ 5 │            * @param {string} root.cfg.foo
+ 6 │            * @param {string} root.cfg.bar
+   ·              ────────────────────────────
+ 7 │            * @param {object} root.cfg.extra
+   ╰────
+
+  ⚠ jsdoc(check-param-names): @param "root.cfg.extra" does not exist on root
+   ╭─[check_param_names.tsx:7:14]
+ 6 │            * @param {string} root.cfg.bar
+ 7 │            * @param {object} root.cfg.extra
+   ·              ──────────────────────────────
+ 8 │            */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Duplicate @param "foo"
+   ╭─[check_param_names.tsx:4:14]
+ 3 │            * @param foo
+ 4 │            * @param foo
+   ·              ──────────
+ 5 │            *   on another line
+   ╰────
+  help: Remove the duplicate @param "foo".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "bar". Got "barr".
+   ╭─[check_param_names.tsx:3:10]
+ 2 │       /**
+ 3 │        * @param barr This is the description of bar. Oops, we misspelled "bar" as "barr".
+   ·          ───────────
+ 4 │        */
+   ╰────
+  help: Rename @param "barr" to "bar".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "bar, foo". Got "foo".
+   ╭─[check_param_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @param foo
+   ·            ──────────
+ 4 │          * @param foo.bar
+   ╰────
+  help: Rename @param "foo" to "bar".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "bar, baz". Got "foo".
+   ╭─[check_param_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @param foo
+   ·            ──────────
+ 4 │          */
+   ╰────
+  help: Rename @param "foo" to "bar".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "foo, bar". Got "bar, foo".
+   ╭─[check_param_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @param bar
+   ·            ──────────
+ 4 │          * @param foo
+   ╰────
+  help: Reorder the @param tags to match the function parameters.
+
+  ⚠ jsdoc(check-param-names): @param "bar" does not match an existing function parameter.
+   ╭─[check_param_names.tsx:4:12]
+ 3 │          * @param foo
+ 4 │          * @param bar
+   ·            ──────────
+ 5 │          */
+   ╰────
+  help: Remove the extra @param "bar".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "paramB". Got "paramA".
+   ╭─[check_param_names.tsx:4:16]
+ 3 │             /**
+ 4 │              * @param paramA Something something
+   ·                ─────────────
+ 5 │              */
+   ╰────
+  help: Rename @param "paramA" to "paramB".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "key, ...params". Got "params".
+   ╭─[check_param_names.tsx:4:14]
+ 3 │           /**
+ 4 │            * @param params Values for the placeholders
+   ·              ─────────────
+ 5 │            */
+   ╰────
+  help: Rename @param "params" to "key".
+
+  ⚠ jsdoc(check-param-names): Expected @param name to be "type". Got "arg".
+   ╭─[check_param_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @param arg Arg
+   ·            ──────────
+ 4 │          */
+   ╰────
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "name1". Got "wrongNameA".
+   ╭─[check_param_names.tsx:3:15]
+ 2 │         interface Foo {
+ 3 │           /** @param wrongNameA ... */
+   ·               ─────────────────
+ 4 │           method(name1: string): void
+   ╰────
+  help: Rename @param "wrongNameA" to "name1".
+
+  ⚠ jsdoc(check-param-names): Expected @param names to be "name2". Got "wrongNameB".
+   ╭─[check_param_names.tsx:5:15]
+ 4 │           method(name1: string): void
+ 5 │           /** @param wrongNameB ... */
+   ·               ─────────────────
+ 6 │           arrow: (name2: string) => void
+   ╰────
+  help: Rename @param "wrongNameB" to "name2".
