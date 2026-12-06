@@ -1,11 +1,12 @@
 //! Fixed-size allocators.
 //!
 //! - [`Allocator::new_fixed_size`]
+//! - [`Allocator::from_fixed_size_block`]
 //! - [`FixedSizeAllocatorMetadata`]
 //! - [`RawTransferMetadata`]
 //! - constants describing the layout of fixed-size allocators
 
-use std::sync::atomic::AtomicBool;
+use std::{ptr::NonNull, sync::atomic::AtomicBool};
 
 use oxc_ast_macros::ast;
 
@@ -33,6 +34,37 @@ impl Allocator {
     pub fn new_fixed_size() -> Option<Self> {
         let arena = Arena::new_fixed_size()?;
         Some(Self::from_arena(arena))
+    }
+
+    /// Construct an [`Allocator`] which uses an existing fixed-size block, without altering the block.
+    ///
+    /// `block_ptr` is pointer to start of the block, which belongs to an [`Allocator`] created with
+    /// [`Allocator::new_fixed_size`]. The block is aligned on [`BLOCK_ALIGN`].
+    ///
+    /// Unlike [`Allocator::from_raw_parts`], this method does not write a new `ChunkFooter`.
+    /// It uses the block's existing `ChunkFooter`, which records the block's backing allocation,
+    /// and the start of its allocatable region (which on Windows grows as more memory is committed).
+    /// So the returned [`Allocator`] can grow, and free the block, the same as the original [`Allocator`] could.
+    ///
+    /// The returned [`Allocator`] is empty. Its cursor is at the end of the block's allocatable region.
+    /// Use [`Allocator::set_cursor_ptr`] to preserve data at the end of the block.
+    ///
+    /// # SAFETY
+    ///
+    /// * `block_ptr` must point to start of a block belonging to an [`Allocator`] created with
+    ///   [`Allocator::new_fixed_size`].
+    /// * The block must not be freed while the returned [`Allocator`] exists.
+    /// * Dropping the returned [`Allocator`] frees the block. Caller must not allow that to happen
+    ///   (e.g. by wrapping it in [`ManuallyDrop`]), unless no other code will free the block.
+    /// * While the returned [`Allocator`] exists, no other [`Allocator`] using the same block can be used
+    ///   to allocate.
+    /// * No live references to data in the block's allocatable region can exist.
+    ///
+    /// [`ManuallyDrop`]: std::mem::ManuallyDrop
+    pub unsafe fn from_fixed_size_block(block_ptr: NonNull<u8>) -> Self {
+        // SAFETY: Safety requirements of `Arena::from_fixed_size_block` are the same as for this method
+        let arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
+        Self::from_arena(arena)
     }
 }
 
