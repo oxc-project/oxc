@@ -28,7 +28,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// If caller wishes to prevent that happening, they must wrap the [`Arena`] in [`ManuallyDrop`].
     ///
-    /// The [`Arena`] returned by this function cannot grow.
+    /// The [`Arena`] returned by this function cannot add further chunks.
+    /// On Windows with `fixed_size` Cargo feature enabled, its chunk can grow downwards by committing more memory,
+    /// unless `start_ptr` is aligned on `BLOCK_ALIGN`. `Arena::new_fixed_size` relies on this.
     ///
     /// # SAFETY
     ///
@@ -42,6 +44,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///   the platform-specific allocator (see list above) with that same `layout` (or caller must wrap the `Arena`
     ///   in `ManuallyDrop` and ensure the backing memory is freed correctly themselves).
     /// * `start_ptr` and `backing_alloc_ptr` must have permission for writes.
+    /// * On Windows with `fixed_size` Cargo feature enabled: Either `start_ptr` must be aligned on `BLOCK_ALIGN`,
+    ///   or the chunk region must be the committed part of a block reserved by `Arena::new_fixed_size`.
+    ///   Otherwise growing the chunk would commit memory outside the backing allocation.
     ///
     /// [`System`]: std::alloc::System
     /// [`ManuallyDrop`]: std::mem::ManuallyDrop

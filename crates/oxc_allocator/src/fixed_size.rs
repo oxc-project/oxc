@@ -19,15 +19,18 @@ pub use fixed_size_constants::{
 };
 
 impl Allocator {
-    /// Construct a static-sized [`Allocator`] backed by an allocation made via the [`System`] allocator.
+    /// Construct a static-sized [`Allocator`] backed by memory obtained directly from the system.
     ///
-    /// The returned [`Allocator`] uses a single chunk of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
-    /// It cannot grow.
+    /// The returned [`Allocator`] uses a single block of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
+    /// It cannot grow beyond that size.
     ///
-    /// Allocation is made via [`System`] allocator, bypassing any registered alternative global allocator
-    /// (e.g. Mimalloc in linter). Mimalloc complains that it cannot serve allocations with high alignment,
-    /// and presumably it's pointless to try to obtain such large allocations from a thread-local heap,
-    /// so better to go direct to the system allocator anyway.
+    /// On Windows, memory is reserved via `VirtualAlloc`, and committed lazily, as the [`Allocator`] needs it.
+    /// On other platforms, memory is allocated via [`System`] allocator.
+    ///
+    /// Either way, allocation bypasses any registered alternative global allocator (e.g. Mimalloc in linter).
+    /// Mimalloc complains that it cannot serve allocations with high alignment, and presumably it's pointless
+    /// to try to obtain such large allocations from a thread-local heap, so better to go direct to the system
+    /// anyway.
     ///
     /// Returns `None` if the allocation fails.
     ///

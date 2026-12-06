@@ -1,18 +1,18 @@
 //! [`Arena::new_fixed_size`], [`Arena::from_fixed_size_block`], and [`Arena::fixed_size_block_ptr`].
 //!
 //! [`Arena::new_fixed_size`] constructs an [`Arena`] of fixed size, aligned on a high boundary,
-//! backed by an allocation made via [`System`] allocator. Used by raw transfer.
+//! backed by memory obtained directly from the system. Used by raw transfer.
 //!
 //! [`Arena::from_fixed_size_block`] constructs an [`Arena`] which uses an existing fixed-size block.
 //! [`Arena::fixed_size_block_ptr`] gets pointer to the block of a fixed-size [`Arena`].
 //! They are the same on all platforms.
 //!
-//! Allocating via [`System`] bypasses any registered alternative global allocator (e.g. Mimalloc in linter).
-//! Mimalloc complains that it cannot serve allocations with high alignment, and presumably it's pointless
-//! to try to obtain such large allocations from a thread-local heap, so better to go direct to the system
-//! allocator anyway.
+//! Allocating directly from the system bypasses any registered alternative global allocator
+//! (e.g. Mimalloc in linter). Mimalloc complains that it cannot serve allocations with high alignment,
+//! and presumably it's pointless to try to obtain such large allocations from a thread-local heap,
+//! so better to go direct to the system anyway.
 //!
-//! The implementation differs between platforms, due to differences in what platforms' system allocators support:
+//! The implementation differs between platforms:
 //!
 //! * Mac OS: System allocator refuses allocations with 4 GiB alignment.
 //!   See <https://github.com/rust-lang/rust/issues/30170>.
@@ -22,11 +22,11 @@
 //! * Linux: Linux MUSL accepts allocation requests with 4 GiB alignment, but then segfaults when the allocation
 //!   is freed. So we use the same trick as on Mac OS - over-allocate with 2 GiB alignment.
 //!
-//! * Windows: System allocator also doesn't support high alignment allocations, but Rust's `std` contains
-//!   a workaround for servicing high-alignment requests.
-//!   We side-step that by over-allocating `BLOCK_SIZE + BLOCK_ALIGN` (6 GiB - 16) bytes with alignment 16,
-//!   then aligning the returned pointer to `BLOCK_ALIGN` (4 GiB) ourselves.
-//!   This avoids `std`'s workaround committing a whole extra page just to store the real allocation pointer.
+//! * Windows: Windows does not overcommit memory, so allocating the whole block up front would commit
+//!   all of it, even though most of it is usually never used.
+//!   Instead, we reserve 6 GiB of address space via `VirtualAlloc`, without committing it, and use the part of it
+//!   which is aligned on `BLOCK_ALIGN` (4 GiB). Memory is committed lazily, as the `Arena` grows.
+//!   See `windows.rs` for details.
 //!
 //! * Other: Same as Mac and Linux.
 //!   Note: Fixed size arenas are only supported on 64-bit platforms, so WASM32 is not relevant here.

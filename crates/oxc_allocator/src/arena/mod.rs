@@ -314,7 +314,7 @@ pub(crate) struct ChunkFooter {
     /// Pointer to the start of the allocation backing this chunk.
     ///
     /// This pointer is passed to the `Arena`'s parent allocator (the global allocator by default),
-    /// or to `System.dealloc` if `is_fixed_size` is `true`, when deallocating the chunk.
+    /// or to system allocator if `is_fixed_size` is `true`, when deallocating the chunk.
     backing_alloc_ptr: NonNull<u8>,
 
     /// The layout of this chunk's backing allocation.
@@ -343,14 +343,12 @@ pub(crate) struct ChunkFooter {
     /// Fixed-size chunks are never retired, so for them this field always holds start of allocatable region.
     cursor_ptr: Cell<NonNull<u8>>,
 
-    /// `true` if backing allocation was made via [`System`] allocator (rather than the `Arena`'s parent allocator).
+    /// `true` if backing allocation was made via system allocator (rather than the `Arena`'s parent allocator).
     ///
-    /// `Arena`'s [`Drop`] impl uses this to know whether to free the backing allocation via [`System`]
+    /// `Arena`'s [`Drop`] impl uses this to know whether to free the backing allocation via system allocator,
     /// or the `Arena`'s parent allocator.
     ///
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
-    ///
-    /// [`System`]: std::alloc::System
     is_fixed_size: bool,
 }
 
