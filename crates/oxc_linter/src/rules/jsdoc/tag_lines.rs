@@ -2036,6 +2036,42 @@ fn test() {
       ",
             Some(serde_json::json!(["any",{"startLinesWithNoTags":0}])),
         ),
+        // Reported, but must be left unchanged by the fixer.
+        (
+            r"
+        /**
+         *
+         * Some description
+         *
+         * Abc
+         *
+         *
+         * Def
+         *
+         *
+         *
+         *
+         * @param {string} a
+         */
+      ",
+            r"
+        /**
+         *
+         * Some description
+         *
+         * Abc
+         *
+         *
+         * Def
+         *
+         *
+         *
+         *
+         * @param {string} a
+         */
+      ",
+            Some(serde_json::json!(["any",{"maxBlockLines":2,"startLines":5}])),
+        ),
         (
             "/**\n * @param {string} a\n *\n *\n * @param {number} b\n */",
             "/**\n * @param {string} a\n * @param {number} b\n */",
