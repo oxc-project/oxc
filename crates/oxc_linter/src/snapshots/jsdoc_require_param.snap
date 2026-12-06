@@ -240,7 +240,7 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[require_param.tsx:8:14]
  7 │                     async setData(
  8 │                       data: { last_modified?: number }
-   ·                       ────
+   ·                       ────    ─────────────
  9 │                     ) {}
    ╰────
   help: Add `@param` tag with name.
@@ -505,5 +505,14 @@ source: crates/oxc_linter/src/tester.rs
  18 │         export const checkResourceOwnership = ({ entryPoint, filterField, paramIdField, resourceId = () => '' }) => {};
     ·                                                                                         ──────────
  19 │       
+    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:24:13]
+ 23 │             last_modified?: number;
+ 24 │             permissions?: [];
+    ·             ───────────
+ 25 │           } = {}
     ╰────
   help: Add `@param` tag with name.

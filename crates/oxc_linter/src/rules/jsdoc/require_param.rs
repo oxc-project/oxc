@@ -5,18 +5,18 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{FormalParameters, MethodDefinitionKind, TSType},
+    ast::{BindingPattern, FormalParameters, MethodDefinitionKind, TSSignature, TSType},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{AstNode, JSDoc, NodeId};
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     context::LintContext,
     rule::Rule,
     utils::{
-        ParamKind, collect_params, deserialize_regex, get_function_nearest_jsdoc_node,
+        Param, ParamKind, collect_params, deserialize_regex, get_function_nearest_jsdoc_node,
         should_ignore_as_avoid, should_ignore_as_class_avoid, should_ignore_as_internal,
         should_ignore_as_private,
     },
@@ -151,7 +151,7 @@ impl Rule for RequireParam {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         // Collected targets from `FormalParameters`
-        let params_to_check = match node.kind() {
+        let (formal_params, mut params_to_check) = match node.kind() {
             AstKind::Function(func) if !func.is_typescript_syntax() => {
                 if self.0.interface_exempts_params_check
                     && (is_parent_fn_typed(func.node_id(), ctx)
@@ -160,7 +160,7 @@ impl Rule for RequireParam {
                     return;
                 }
 
-                collect_params(&func.params, self.0.use_default_object_properties)
+                (&func.params, collect_params(&func.params, self.0.use_default_object_properties))
             }
             AstKind::ArrowFunctionExpression(arrow_func) => {
                 if self.0.interface_exempts_params_check
@@ -170,11 +170,31 @@ impl Rule for RequireParam {
                     return;
                 }
 
-                collect_params(&arrow_func.params, self.0.use_default_object_properties)
+                (
+                    &arrow_func.params,
+                    collect_params(&arrow_func.params, self.0.use_default_object_properties),
+                )
             }
             // If not a function, skip
             _ => return,
         };
+
+        // Like `eslint-plugin-jsdoc`, a parameter annotated with a type literal is checked against
+        // the properties of the type literal. A named parameter is the root of those properties.
+        let mut typed_roots = vec![None; params_to_check.len()];
+        for (idx, param) in formal_params.items.iter().enumerate() {
+            let Some(TSType::TSTypeLiteral(type_literal)) =
+                param.type_annotation.as_ref().map(|annotation| &annotation.type_annotation)
+            else {
+                continue;
+            };
+            let mut properties = vec![];
+            collect_type_literal_properties(&type_literal.members, "", &mut properties);
+            params_to_check[idx] = ParamKind::Nested(properties);
+            if let BindingPattern::BindingIdentifier(ident) = &param.pattern {
+                typed_roots[idx] = Some((ident.name.as_str(), ident.span));
+            }
+        }
 
         let config = &self.0;
 
@@ -264,7 +284,16 @@ impl Rule for RequireParam {
                         continue;
                     }
 
-                    let matched_param_tag = shallow_tags.get(idx);
+                    let matched_param_tag = match typed_roots[idx] {
+                        Some((root_name, root_span)) => {
+                            let tag = tags_to_check.iter().find(|(name, _)| *name == root_name);
+                            if tag.is_none() {
+                                violations.push(root_span);
+                            }
+                            tag
+                        }
+                        None => shallow_tags.get(idx).copied(),
+                    };
 
                     // If {type} exists...
                     if let Some((_, Some(r#type))) = matched_param_tag {
@@ -279,7 +308,10 @@ impl Rule for RequireParam {
                         continue;
                     }
 
-                    let root_name = matched_param_tag.map_or("", |(name, _)| name);
+                    let root_name = typed_roots[idx]
+                        .map(|(name, _)| name)
+                        .or(matched_param_tag.map(|(name, _)| *name))
+                        .unwrap_or("");
                     let mut not_checking_names = FxHashSet::default();
                     for param in params {
                         if !config.check_rest_property && param.is_rest_property {
@@ -341,6 +373,33 @@ fn default_check_types_pattern_str() -> String {
 fn default_check_types_pattern() -> Regex {
     Regex::new(DEFAULT_CHECK_TYPES_PATTERN)
         .expect("default `checkTypesPattern` is a valid regex pattern")
+}
+
+/// Collects the properties of a type literal, including those of nested type literals,
+/// as `eslint-plugin-jsdoc` does for a parameter annotated with one.
+fn collect_type_literal_properties(members: &[TSSignature], prefix: &str, out: &mut Vec<Param>) {
+    for member in members {
+        let TSSignature::TSPropertySignature(signature) = member else {
+            continue;
+        };
+        let Some(key) = signature.key.name() else {
+            continue;
+        };
+        let name = format!("{prefix}{}", key.display());
+        let nested = match signature.type_annotation.as_ref().map(|t| &t.type_annotation) {
+            Some(TSType::TSTypeLiteral(type_literal)) => Some(&type_literal.members),
+            _ => None,
+        };
+        out.push(Param {
+            span: signature.key.span(),
+            name: name.clone(),
+            is_rest: false,
+            is_rest_property: false,
+        });
+        if let Some(members) = nested {
+            collect_type_literal_properties(members, &format!("{name}."), out);
+        }
+    }
 }
 
 fn collect_tags<'a>(
@@ -2622,6 +2681,38 @@ fn test() {
          * @param options.paramIdField
          */
         export const checkResourceOwnership = ({ entryPoint, filterField, paramIdField, resourceId = () => '' }) => {};
+      ",
+            None,
+            None,
+        ),
+        (
+            "
+      class Client {
+        /**
+         * Set collection data.
+         * @param  {Object}   data                    The collection data object.
+         * @param  {number}   data.last_modified
+         * @param  {Object}   options            The options object.
+         * @param  {Object}   [options.headers]       The headers object option.
+         * @param  {Number}   [options.retry=0]       Number of retries to make
+         *     when faced with transient errors.
+         * @param  {Boolean}  [options.safe]          The safe option.
+         * @param  {Boolean}  [options.patch]         The patch option.
+         * @param  {Number}   [options.last_modified] The last_modified option.
+         * @return {Promise<Object, Error>}
+         */
+        async setData(
+          data: { last_modified?: number },
+          options: {
+            headers?: Record<string, string>;
+            safe?: boolean;
+            retry?: number;
+            patch?: boolean;
+            last_modified?: number;
+            permissions?: [];
+          } = {}
+        ) {}
+      }
       ",
             None,
             None,
