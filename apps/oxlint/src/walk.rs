@@ -131,7 +131,11 @@ impl Walk {
 
     fn is_wanted_entry(dir_entry: &DirEntry, extensions: &Extensions) -> bool {
         let Some(file_type) = dir_entry.file_type() else { return false };
-        if file_type.is_dir() {
+        // Only regular files can be linted. Other entry types (e.g. named pipes) must be
+        // skipped, because opening them can block indefinitely (a named pipe with no writer
+        // blocks on `open` forever, so linting would never finish).
+        #[expect(clippy::filetype_is_file)]
+        if !file_type.is_file() {
             return false;
         }
         let Some(file_name) = dir_entry.path().file_name() else { return false };
@@ -215,6 +219,24 @@ mod test {
         fs::create_dir(temp_path.join(".jj")).unwrap();
         fs::write(temp_path.join("included.js"), "debugger;").unwrap();
         fs::write(temp_path.join(".jj").join("ignored.js"), "debugger;").unwrap();
+
+        assert_eq!(collect_js_paths(temp_path, &empty_ignore_options()), vec!["included.js"]);
+    }
+
+    /// A named pipe with a lintable extension must not be collected: opening it for reading
+    /// blocks until a writer appears, which would make linting hang forever.
+    /// See <https://github.com/oxc-project/oxc/issues/30853>.
+    #[test]
+    #[cfg(unix)]
+    fn test_walk_skips_non_regular_files() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        let temp_path = temp_dir.path();
+
+        fs::write(temp_path.join("included.js"), "debugger;").unwrap();
+        let fifo_path = temp_path.join("held.js");
+        let status =
+            std::process::Command::new("mkfifo").arg(&fifo_path).status().expect("run mkfifo");
+        assert!(status.success(), "mkfifo should succeed");
 
         assert_eq!(collect_js_paths(temp_path, &empty_ignore_options()), vec!["included.js"]);
     }
