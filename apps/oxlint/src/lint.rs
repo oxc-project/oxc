@@ -1272,6 +1272,15 @@ mod test {
     }
 
     #[test]
+    fn test_vitest_type_test_files() {
+        // `*.test-d.*` and `*.spec-d.*` files are Vitest type tests, even without a `vitest` import.
+        let args = &["-c", ".oxlintrc.json", "types.test-d.ts", "types.spec-d.ts"];
+        Tester::new()
+            .with_cwd("fixtures/cli/vitest_type_test_files".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
     fn test_import_plugin_enabled_in_config() {
         let args_1 = &["-c", ".oxlintrc.json", "test.js"];
         // support import-x namespace see #8779

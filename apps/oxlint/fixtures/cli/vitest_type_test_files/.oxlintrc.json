@@ -1,0 +1,7 @@
+{
+  "categories": { "correctness": "off" },
+  "plugins": ["vitest"],
+  "rules": {
+    "vitest/expect-expect": "error"
+  }
+}

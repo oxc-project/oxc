@@ -92,6 +92,22 @@ pub fn is_jestlike_file(path: &Path) -> bool {
         .is_some_and(|name_or_first_ext| name_or_first_ext == "test" || name_or_first_ext == "spec")
 }
 
+/// Vitest type test files, matched by the default `typecheck.include` pattern
+/// `**/*.{test,spec}-d.?(c|m)[jt]s?(x)`.
+///
+/// <https://vitest.dev/guide/testing-types>
+#[cfg(not(test))]
+pub fn is_vitest_type_test_file(path: &Path) -> bool {
+    use std::ffi::OsStr;
+
+    path.file_name() // foo/bar/baz.test-d.ts -> baz.test-d.ts
+        .and_then(OsStr::to_str)
+        .and_then(|filename| filename.split('.').rev().nth(1)) // baz.test-d.ts -> test-d
+        .is_some_and(|name_or_first_ext| {
+            name_or_first_ext == "test-d" || name_or_first_ext == "spec-d"
+        })
+}
+
 #[cfg(not(test))]
 pub fn has_vitest_imports(module_record: &ModuleRecord) -> bool {
     module_record.import_entries.iter().any(|entry| {
