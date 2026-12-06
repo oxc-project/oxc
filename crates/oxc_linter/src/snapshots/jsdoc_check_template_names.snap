@@ -1,0 +1,407 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          * @typedef {[X, Y | undefined]} Pairs
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          * @typedef {[undefined]} Pairs
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D, U, V
+   ·            ─────────
+ 4 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D, U, V
+   ·            ─────────
+ 4 │          * @typedef {[D, U | undefined]} Extras
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          */
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          * @callback
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          * @function
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template D not in use
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template D
+   ·            ─────────
+ 4 │          * @template V
+   ╰────
+  help: Use `D` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template V not in use
+   ╭─[check_template_names.tsx:4:12]
+ 3 │          * @template D
+ 4 │          * @template V
+   ·            ─────────
+ 5 │          * @function
+   ╰────
+  help: Use `V` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): Unexpected tag `@template`
+   ╭─[check_template_names.tsx:3:12]
+ 2 │         /**
+ 3 │          * @template
+   ·            ─────────
+ 4 │          */
+   ╰────
+
+  ⚠ jsdoc(check-template-names): @template key not in use
+   ╭─[check_template_names.tsx:2:4]
+ 1 │ /**
+ 2 │  * @template key
+   ·    ─────────
+ 3 │  * @typedef {{ key: string }} Wrapper
+   ╰────
+  help: Use `key` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template value not in use
+   ╭─[check_template_names.tsx:2:4]
+ 1 │ /**
+ 2 │  * @template value
+   ·    ─────────
+ 3 │  * @callback Mapper
+   ╰────
+  help: Use `value` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template T not in use
+   ╭─[check_template_names.tsx:2:4]
+ 1 │ /**
+ 2 │  * @template T
+   ·    ─────────
+ 3 │  * @typedef {Foo.T} Member
+   ╰────
+  help: Use `T` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @template T not in use
+   ╭─[check_template_names.tsx:2:4]
+ 1 │ /**
+ 2 │  * @template T
+   ·    ─────────
+ 3 │  */
+   ╰────
+  help: Use `T` in the documented type, or remove it from `@template`.
+
+  ⚠ jsdoc(check-template-names): @tpl T not in use
+   ╭─[check_template_names.tsx:2:4]
+ 1 │ /**
+ 2 │  * @tpl T
+   ·    ────
+ 3 │  * @typedef {string} Name
+   ╰────
+  help: Use `T` in the documented type, or remove it from `@tpl`.
