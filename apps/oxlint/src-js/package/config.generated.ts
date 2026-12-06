@@ -1039,6 +1039,7 @@ export interface DummyRuleMap {
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
   "jsdoc/implements-on-classes"?: RuleNoConfig;
+  "jsdoc/informative-docs"?: RuleNoConfig | [AllowWarnDeny, InformativeDocsConfig];
   "jsdoc/no-bad-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBadBlocksConfig];
   "jsdoc/no-blank-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBlankBlocks];
   "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig];
@@ -1896,6 +1897,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ValidExpectConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
+    | [AllowWarnDeny, InformativeDocsConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
     | [AllowWarnDeny, NoBlankBlocks]
     | [AllowWarnDeny, NoDefaultsConfig]
@@ -2968,6 +2970,32 @@ export interface EmptyTagsConfig {
    * Additional tags to check for their descriptions.
    */
   tags?: string[];
+}
+export interface InformativeDocsConfig {
+  /**
+   * Words to treat as synonyms (aliases) of each other.
+   *
+   * For example, with `{ "aliases": { "emoji": ["smiley", "winkey"] } }`,
+   * the description `A smiley/winkey.` on `let emoji` is reported.
+   *
+   * Defaults to `{ "a": ["an", "our"] }`.
+   */
+  aliases?: {
+    [k: string]: string[] | undefined;
+  };
+  /**
+   * Tags whose descriptions are not checked.
+   *
+   * For example, with `{ "excludedTags": ["category"] }`,
+   * `@category Types` on `function computeTypes(node) {}` is not reported.
+   */
+  excludedTags?: string[];
+  /**
+   * Words that are ignored when looking for one that adds meaning.
+   *
+   * Defaults to `["a", "an", "i", "in", "of", "s", "the"]`.
+   */
+  uselessWords?: string[];
 }
 export interface NoBadBlocksConfig {
   /**
