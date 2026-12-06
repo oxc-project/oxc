@@ -86,8 +86,8 @@ source: crates/oxc_linter/src/tester.rs
   ⚠ jsdoc(empty-tags): Expects the void tags to be empty of any content.
    ╭─[empty_tags.tsx:3:26]
  2 │                       /**
- 3 │                        * @private x*
+ 3 │                        * @private x**/
    ·                                   ──
- 4 │                        * @async
+ 4 │                       function quux () {}
    ╰────
   help: `@private` tag should not have body.

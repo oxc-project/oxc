@@ -106,22 +106,15 @@ impl Rule for EmptyTags {
 
     fn run_once(&self, ctx: &LintContext) {
         let is_empty_tag_kind = |tag_name: &str| {
-            if EMPTY_TAGS.contains(&tag_name) {
-                return true;
-            }
-            if !self.0.tags.is_empty() && self.0.tags.contains(&tag_name.to_string()) {
-                return true;
-            }
-            false
+            EMPTY_TAGS.contains(&tag_name) || self.0.tags.iter().any(|tag| tag == tag_name)
         };
 
         // `ignorePrivate` does not apply to this rule.
         for jsdoc in ctx.jsdoc().iter_all() {
-            let empty_tags: Vec<_> =
-                jsdoc.tags().iter().filter(|tag| is_empty_tag_kind(tag.kind.parsed())).collect();
+            let mut empty_tags =
+                jsdoc.tags().iter().filter(|tag| is_empty_tag_kind(tag.kind.parsed())).peekable();
 
-            let last_index = empty_tags.len().saturating_sub(1);
-            for (index, tag) in empty_tags.iter().enumerate() {
+            while let Some(tag) = empty_tags.next() {
                 let tag_name = tag.kind.parsed();
 
                 let comment = tag.comment();
@@ -131,7 +124,7 @@ impl Rule for EmptyTags {
                 }
 
                 // Match eslint-plugin-jsdoc: allow closing-delimiter asterisks on the last empty tag.
-                if index == last_index && content.chars().all(|c| c == '*') {
+                if content.bytes().all(|byte| byte == b'*') && empty_tags.peek().is_none() {
                     continue;
                 }
 
@@ -268,6 +261,16 @@ fn test() {
 			          /**
 			           * @private
 			           * */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @private
+			           * **/
 			          function quux () {}
 			      ",
             None,
@@ -416,9 +419,7 @@ fn test() {
         (
             "
 			          /**
-			           * @private x*
-			           * @async
-			           */
+			           * @private x**/
 			          function quux () {}
 			      ",
             None,
