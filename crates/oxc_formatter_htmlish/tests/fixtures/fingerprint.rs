@@ -115,7 +115,7 @@ fn walk(
                 let expression = Interpolation::expression(root[id].span).slice(source);
                 write!(out, "{{{{{}}}}}", words(expression)).unwrap();
             }
-            NodeKind::Block(block) => {
+            NodeKind::AngularBlock(block) => {
                 write!(out, "[@{}", words(block.name.slice(source))).unwrap();
                 for parameter in &block.parameters {
                     write!(out, " ({:?})", parameter.span.slice(source)).unwrap();
@@ -125,7 +125,7 @@ fn walk(
                 out.push_str(if block.close.is_some() { "}]" } else { "]" });
             }
             // Its head is formatted, its value prints as written with no dispatcher
-            NodeKind::LetDeclaration(declaration) => {
+            NodeKind::AngularLetDeclaration(declaration) => {
                 let name = declaration.name.slice(source);
                 write!(out, "[@let {name} = {:?}]", declaration.value.slice(source)).unwrap();
             }

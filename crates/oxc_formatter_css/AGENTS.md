@@ -12,7 +12,7 @@ Prettier compatible CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using th
 - Entry points:
   - `format()`: standalone files, on a service-less session
   - `format_with_session()`: standalone, on the caller's `FormatSession`
-  - `format_to_ir()`: embedded use via the dispatcher, parsing a fragment (`CssRoot`; `template_placeholders` = the css-in-js parse mode)
+  - `format_to_ir()`: embedded use via the dispatcher, parsing a fragment (`CssRoot`; `CssRoot::CssInJsTemplate(placeholder)` = the css-in-js parse mode, with the host's marker)
   - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
 
 ### Forked parser
@@ -104,14 +104,14 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 Unlike other formatters that normalize locally where needed, CSS has too many verbatim slices to handle case by case.
 And without this, raw `\r` reaching the core `text()` builder would panic.
-Parse and print both use the normalized arena copy, so spans stay consistent.
+Parse and print both use the normalized source, so spans stay consistent.
 
 The configured `end_of_line` option still applies, the printer emits the chosen line ending when materializing multiline `Text` IR.
 
 ### css-in-js specifics
 
-`format_to_ir()` accepts SCSS-like source with `` `oxfmt_css_N` `` markers in place of `${}` interpolations.
-`oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix). Backtick is invalid SCSS, so the marker can never be confused with real syntax (see the `TEMPLATE_PLACEHOLDER` const in `lib.rs`, an `oxc_formatter_core::Placeholder`).
+`format_to_ir()` accepts SCSS-like source with the host's markers in place of `${}` interpolations (`oxc_formatter`'s `CssInJsTemplate::PLACEHOLDER`, handed over as `CssEmbeddedIn::CssInJsTemplate`).
+`oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix; the backticks are the parser's, see "The fork adds").
 
 Each parses into a typed node that the printer emits as a `FormatElement::EmbedPlaceholder(N)` marker (`print/mod.rs::write_placeholder`), plus a `Text` for any glued suffix; the JS host (`oxc_formatter/embed/css.rs`) substitutes `${exprN}` back. No output-side string protocol — the index is carried structurally.
 
@@ -164,7 +164,7 @@ What the formatter relies on per shape:
 
 - Raw is verbatim where the grammar owner says the bytes ARE the value:
   a raw name (with the usual lowercasing), a raw prelude, unknown at-rule params, and a custom property value the typed grammar could not read.
-  A postcss-simple-vars value the typed grammar could not read is verbatim too: the plugin substitutes those bytes textually.
+  A postcss-simple-vars value or a Less variable value the typed grammar could not read is verbatim too: the plugin / `@{name}` substitutes those bytes textually.
   "Raw plus a little normalization" is the failure mode: re-spacing unknown params corrupts Tailwind syntax (`dark:bg-x` → `dark: bg-x`, `py-1.5` → `py-10.5`).
   A normal property's `<any-value>` fallback is not raw in this sense; it rides the value writer
 - The one sanctioned "raw plus normalization" (`adjust_numbers_and_strings`):

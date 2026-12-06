@@ -122,26 +122,58 @@ mod tests;
 
 /// CPU feature set which has SIMD vector types.
 ///
-/// Vector methods choose their code by CPU type, using [`cpu_select!`].
+/// Can be used to write SIMD code which is generic over the SIMD implementation.
+///
+/// ```
+/// use oxc_simd::{CpuSimd, DynCpu, Vec256, cpu_multiversion};
+///
+/// pub fn do_it(bytes: &[u8]) -> usize {
+///     match DynCpu::detect() {
+///         DynCpu::Avx2(cpu) => do_it_simd(bytes, cpu),
+///         DynCpu::Neon(cpu) => do_it_simd(bytes, cpu),
+///         DynCpu::Simd128(cpu) => do_it_simd(bytes, cpu),
+///         DynCpu::Generic(_) => do_it_scalar(bytes),
+///     }
+/// }
+///
+/// #[cpu_multiversion]
+/// #[inline]
+/// fn do_it_simd(bytes: &[u8], cpu: impl CpuSimd) -> usize {
+///     // `v` is `Vec256<Avx2>` or `Vec256<Neon>` or `Vec256<Simd128>`
+///     let v = Vec256::splat(0x80, cpu);
+///     todo!()
+/// }
+///
+/// #[cold]
+/// fn do_it_scalar(bytes: &[u8]) -> usize {
+///     todo!()
+/// }
+/// ```
+///
+/// # Implementation details
+///
+/// Vector methods choose their code by CPU type, using `cpu_select!`.
 /// So code for a feature set only runs for vectors of that feature set's type.
 ///
 /// On each platform, only one of the types which implement this trait can exist -
-/// [`Avx2`] on x86_64, [`Neon`] on aarch64, and [`Simd128`] on wasm32. The others are uninhabited.
-/// On other platforms, none can exist.
+/// [`Avx2`] on x86_64, [`Neon`] on little-endian aarch64, and [`Simd128`] on wasm32.
+/// The others are uninhabited. On other platforms, none can exist.
 ///
 /// Vector types' size and alignment reflect their native underlying types (e.g. `__m256i`).
-/// e.g. on platforms other than x86_64, `Vec256<Avx2>` stores a stand-in with
-/// the same size and alignment as `__m256i` (see [`CpuSimdPrivate::Vec256Storage`]).
+/// e.g. on platforms other than x86_64, [`Vec256<Avx2>`] stores a stand-in with
+/// the same size and alignment as `__m256i` (see `CpuSimdPrivate::Vec256Storage`).
 ///
 /// This trait is sealed, so code outside the `simd` module can't implement it on other types.
 ///
 /// It requires [`Cpu`], so only the types in the `cpu` module, which can't be forged,
 /// can implement it. So holding a `C: CpuSimd` proves that the CPU supports the feature set.
 ///
+/// A [`#[cpu_multiversion]`] function can take `cpu: impl CpuSimd`.
+///
 /// [`Avx2`]: crate::cpu::Avx2
 /// [`Neon`]: crate::cpu::Neon
 /// [`Simd128`]: crate::cpu::Simd128
-/// [`cpu_select!`]: macros::cpu_select
+/// [`#[cpu_multiversion]`]: macro@crate::cpu_multiversion
 #[expect(private_bounds)]
 pub trait CpuSimd: CpuSimdPrivate + Cpu {}
 
@@ -152,10 +184,9 @@ pub trait CpuSimd: CpuSimdPrivate + Cpu {}
 ///
 /// Conversion methods are no-ops. This conversion infrastructure is required just to ensure
 /// that [`Vec256<Avx2>`], [`Vec256<Neon>`] and [`Vec256<Simd128>`] always have the same layout,
-/// no matter what
-/// platform the code is compiled on. So e.g. structs containing them always show the correct
-/// size and alignment in IDEs, and assertions about the size and alignment of types work
-/// on any platform.
+/// no matter what platform the code is compiled on. So e.g. structs containing them always show
+/// the correct size and alignment in IDEs, and assertions about the size and alignment of types
+/// work on any platform.
 trait CpuSimdPrivate {
     /// Type which a `Vec256` of this CPU type stores.
     ///

@@ -5,7 +5,7 @@ use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;
 use oxc_compat::EngineTargets;
 use oxc_minifier::{CompressOptions, Compressor, TreeShakeOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 #[track_caller]
@@ -20,7 +20,7 @@ fn run_with_iterations(
     options: Option<CompressOptions>,
 ) -> (String, u8) {
     let allocator = Allocator::default();
-    let mut ret = Parser::new(&allocator, source_text, source_type).parse();
+    let mut ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let program = &mut ret.program;
     let iterations = options
@@ -765,6 +765,14 @@ fn remove_pure_function_calls() {
     test("var foo = () => 1; foo(), foo()", "");
     test("var foo = function() {}; foo()", "");
     test_same("function foo() { bar() } foo()");
+
+    // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
+    test("var foo = true ? () => {} : 0; foo('a'), foo('b')", "");
+    test("var foo = (0, function() {}); foo('a'), foo('b')", "");
+    test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
+    test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
+    test("const foo = (bar(), () => {}); foo('a'), foo('b')", "bar()");
+    test_same("var foo = (bar(), () => {}); foo('a'), foo('b')");
 }
 
 #[test]

@@ -28,13 +28,20 @@ const _: () = {
     assert!(offset_of!(RawTransferMetadata, has_bom) == 14);
 
     // Padding: 7 bytes
-    assert!(size_of::<Error>() == 80);
+    assert!(size_of::<Error>() == 88);
     assert!(align_of::<Error>() == 8);
     assert!(offset_of!(Error, message) == 0);
     assert!(offset_of!(Error, labels) == 16);
     assert!(offset_of!(Error, help_message) == 40);
     assert!(offset_of!(Error, codeframe) == 56);
-    assert!(offset_of!(Error, severity) == 72);
+    assert!(offset_of!(Error, code) == 72);
+    assert!(offset_of!(Error, severity) == 80);
+
+    // Padding: 0 bytes
+    assert!(size_of::<ErrorCode>() == 32);
+    assert!(align_of::<ErrorCode>() == 8);
+    assert!(offset_of!(ErrorCode, scope) == 0);
+    assert!(offset_of!(ErrorCode, name) == 16);
 
     assert!(size_of::<ErrorSeverity>() == 1);
     assert!(align_of::<ErrorSeverity>() == 1);
@@ -89,13 +96,20 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(RawTransferMetadata, has_bom) == 14);
 
     // Padding: 3 bytes
-    assert!(size_of::<Error>() == 44);
+    assert!(size_of::<Error>() == 48);
     assert!(align_of::<Error>() == 4);
     assert!(offset_of!(Error, message) == 0);
     assert!(offset_of!(Error, labels) == 8);
     assert!(offset_of!(Error, help_message) == 24);
     assert!(offset_of!(Error, codeframe) == 32);
-    assert!(offset_of!(Error, severity) == 40);
+    assert!(offset_of!(Error, code) == 40);
+    assert!(offset_of!(Error, severity) == 44);
+
+    // Padding: 0 bytes
+    assert!(size_of::<ErrorCode>() == 16);
+    assert!(align_of::<ErrorCode>() == 4);
+    assert!(offset_of!(ErrorCode, scope) == 0);
+    assert!(offset_of!(ErrorCode, name) == 8);
 
     assert!(size_of::<ErrorSeverity>() == 1);
     assert!(align_of::<ErrorSeverity>() == 1);

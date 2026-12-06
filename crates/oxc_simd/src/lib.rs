@@ -6,17 +6,13 @@
 //!   - [`Cpu`] trait which they all implement.
 //!   - [`BASELINE`] const which is the most capable SIMD implementation
 //!     statically known to exist on this CPU.
+//!   - [`Const`] for `const` code, which has no other CPU type to pass to functions.
 //! - SIMD vector types: [`Vec128`] and [`Vec256`].
 //! - Vector data types: [`VecData128`] and [`VecData256`], to read/write SIMD vectors from/to.
 //! - Macros which compile code for each CPU feature set: [`cpu_multiversion`] and [`cpu_version`].
 //! - Macro for testing SIMD code `test_cpus` (with `testing` Cargo feature).
 //!
 //! The docs on the `cpu` and `simd` modules explain how they work.
-
-// The SIMD code and its tests assume little-endian byte order
-// (e.g. that a vector's `u64` lanes hold its bytes in little-endian order).
-// The SIMD code is only tested in CI on little-endian platforms.
-#![cfg(target_endian = "little")]
 
 // The macros' output refers to this crate's items as `::oxc_simd::...`,
 // so it works in other crates. This makes those paths work in this crate too.
@@ -31,6 +27,10 @@ mod cpu;
 mod prefetch;
 mod simd;
 
-pub use cpu::{Avx2, BASELINE, Cpu, DynCpu, Generic, Neon, Simd128};
+pub use cpu::{Avx2, BASELINE, Const, Cpu, DynCpu, Generic, Neon, Simd128};
 pub use prefetch::prefetch;
-pub use simd::{Vec128, Vec256, VecData128, VecData256};
+pub use simd::{CpuSimd, Vec128, Vec256, VecData128, VecData256};
+
+/// Not public API. Used by the output of [`cpu_multiversion`].
+#[doc(hidden)]
+pub use cpu::private as __private;

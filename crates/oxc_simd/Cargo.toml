@@ -16,11 +16,9 @@ description.workspace = true
 [lints]
 workspace = true
 
-[lib]
-doctest = false
-
 [dependencies]
 oxc_simd_macros = { workspace = true }
+oxc_data_structures = { workspace = true, features = ["assert_unchecked"] }
 
 [features]
 # Expose `cpu::testing` module, for tests in crates which use `oxc_simd`

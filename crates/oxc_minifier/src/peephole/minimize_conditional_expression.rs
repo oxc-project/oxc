@@ -603,12 +603,18 @@ impl<'a> PeepholeOptimizations {
             return None;
         };
 
-        // NOTE: if the right hand side is an anonymous function, applying this compression will
-        // set the `name` property of that function.
-        // Since codes relying on the fact that function's name is undefined should be rare,
-        // we do this compression even if `keep_names` is enabled.
-
         if consequent.operator != alternate.operator || consequent.left.content_ne(&alternate.left)
+        {
+            return None;
+        }
+
+        // `f = () => {}` names the function `f`, but `f = x ? () => {} : ...` does not,
+        // because name inference does not apply through a conditional.
+        // Keep the assignments separate when that name must be preserved.
+        if matches!(consequent.left, AssignmentTarget::AssignmentTargetIdentifier(_))
+            && (consequent.operator.is_assign() || consequent.operator.is_logical())
+            && (ctx.is_expression_whose_name_needs_to_be_kept(&consequent.right)
+                || ctx.is_expression_whose_name_needs_to_be_kept(&alternate.right))
         {
             return None;
         }

@@ -8,6 +8,7 @@ CPU feature sets, and SIMD vector types which work with them.
   - `Cpu` trait which they all implement.
   - `BASELINE` const which is the most capable SIMD implementation statically known
     to exist on this CPU.
+  - `Const` for `const` code, which has no other CPU type to pass to functions.
 - SIMD vector types: `Vec128` and `Vec256`.
 - Vector data types: `VecData128` and `VecData256`, to read/write SIMD vectors from/to.
 - Macros which compile code for each CPU feature set: `cpu_multiversion` and `cpu_version`.

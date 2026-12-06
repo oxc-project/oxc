@@ -22,7 +22,7 @@ use crate::{
 /// MDX mode (not wired yet) will add real syntax errors.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: MarkdownFormatOptions,
 ) -> Result<Formatted<'a, MarkdownFormatContext<'a>>, OxcDiagnostic> {
     // A service-less session: front matter and fenced code stay as-is.
@@ -42,7 +42,7 @@ pub fn format<'a>(
 /// Same as [`format()`].
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: MarkdownFormatOptions,
 ) -> Result<Formatted<'a, MarkdownFormatContext<'a>>, OxcDiagnostic> {
     // The envelope matrix has one decision input, the session's `InputKind`:
@@ -78,7 +78,7 @@ pub struct ParsedMarkdown<'a> {
     pub root: &'a Root<'a>,
     /// Every logical blank line, in source order.
     pub blanks: &'a [Span],
-    /// Normalized arena source every span indexes into, the front matter blanked
+    /// Normalized source every span indexes into, the front matter blanked
     /// (what the parser saw; a verbatim slice overlapping it prints the blanks, as Prettier's does).
     pub source: &'a str,
     /// The leading `---` / `+++` block (it is not markdown), sliced from the unblanked source.
@@ -96,7 +96,7 @@ pub struct ParsedMarkdown<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
 ) -> Result<ParsedMarkdown<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = oxc_formatter_core::spec::split_bom(source_text);
     parse_root(allocator, stripped, has_bom).map_err(|mut err| {
@@ -118,7 +118,7 @@ pub fn parse_for_format<'a>(
 /// Same as [`format()`].
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: MarkdownFormatOptions,
     in_js_template: bool,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
@@ -144,18 +144,16 @@ pub fn format_to_ir<'a>(
 
 /// Parse the source into the AST, bailing out on any diagnostic.
 ///
-/// Copies the source into the arena so every slice taken from it carries `'a`.
 /// Entries own the BOM strip; this layer assumes BOM-free input (see [`oxc_formatter_core::spec::split_bom`]).
 fn parse_root<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     has_bom: bool,
 ) -> Result<ParsedMarkdown<'a>, OxcDiagnostic> {
     // Normalize line endings BEFORE parsing:
     // the printer slices verbatim text from the source in many places (html, code, liquid, math),
     // and the IR forbids `\r`.
-    let source_text = oxc_formatter_core::normalize_newlines(source_text, ['\r']);
-    let unblanked: &'a str = allocator.alloc_str(&source_text);
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, ['\r'], allocator);
 
     // Front matter is not markdown (`---` would be a thematic break, its body a setext heading):
     // blanked, byte for byte, for the parser and the printer alike, and printed from `fm.raw` by `write_document`.

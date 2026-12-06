@@ -39,7 +39,8 @@ pub use arrow_function_expression::{
 };
 pub use binary_like_expression::{BinaryLikeExpression, BinaryLikeOperator, should_flatten};
 pub use embedded::{
-    FormatName, FormatRoot, check_root, object_prints_double_brace, root_wrapper, split_host_suffix,
+    FormatName, FormatRoot, check_root, host_pipe, object_prints_double_brace, root_wrapper,
+    split_host_suffix,
 };
 pub use semicolon::write_comments_before_closing_paren;
 pub use template::embed_hug;
@@ -388,7 +389,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, ArrayAssignmentTarget<'a>> {
                         write_array_node(
                             self.span(),
                             self.rest.as_ref().map(|rest| rest.span.start),
-                            self.elements().iter().map(|element| element.as_ref()),
+                            self.elements().iter(),
+                            ArrayAssignmentTargetElement::is_elision,
                             f,
                         );
                     }
@@ -1957,13 +1959,41 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSExternalModuleDeclaration<'a>> {
         }
 
         write!(f, ["module", space()]);
-        if let Some(body) = self.body() {
-            write!(f, FormatNodeWithoutTrailingComments(&self.id()));
-            write_head_body_separator(body.span().start, f);
-            write!(f, body);
-        } else {
-            write!(f, [self.id(), OptionalSemicolon]);
+        match (self.attributes(), self.body()) {
+            (Some(attributes), Some(body)) => {
+                write_ts_external_module_name_and_with(&self.id(), &attributes, f);
+                write!(f, FormatNodeWithoutTrailingComments(&attributes));
+                write_head_body_separator(body.span().start, f);
+                write!(f, body);
+            }
+            (None, Some(body)) => {
+                write!(f, FormatNodeWithoutTrailingComments(&self.id()));
+                write_head_body_separator(body.span().start, f);
+                write!(f, body);
+            }
+            (Some(attributes), None) => {
+                write_ts_external_module_name_and_with(&self.id(), &attributes, f);
+                write!(f, [attributes, OptionalSemicolon]);
+            }
+            (None, None) => write!(f, [self.id(), OptionalSemicolon]),
         }
+    }
+}
+
+fn write_ts_external_module_name_and_with<'a>(
+    name: &AstNode<'_, 'a, StringLiteral<'a>>,
+    attributes: &AstNode<'_, 'a, WithClause<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    write!(f, FormatNodeWithoutTrailingComments(name));
+    let comments = f.context().comments().comments_before_character(name.span.end, b'w');
+    if write_comments_between_blocks(comments, f) {
+        write!(f, space());
+    }
+    write!(f, "with");
+    let comments = f.context().comments().comments_before(attributes.span().start);
+    if write_comments_between_blocks(comments, f) {
+        write!(f, space());
     }
 }
 

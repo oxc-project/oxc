@@ -113,6 +113,8 @@ struct Embedding {
     in_html_attribute: bool,
     /// The part is an expression ([`crate::JsRoot::Expression`]).
     expression_root: Option<ExpressionRoot>,
+    /// See [`JsFormatContext::reads_pipes`].
+    pipes: bool,
 }
 
 /// How an embedded program's top-level statements end.
@@ -288,6 +290,16 @@ impl<'ast> JsFormatContext<'ast> {
     /// strings print in `'`, whatever they hold.
     pub(crate) fn in_html_attribute(&self) -> bool {
         self.embedding.in_html_attribute
+    }
+
+    pub(crate) fn set_reads_pipes(&mut self, pipes: bool) {
+        self.embedding.pipes = pipes;
+    }
+
+    /// The host reads a pipe the code holds as `(a) | new (~"name")((x))` ([`crate::JsEmbeddedIn::pipes`]). A file has none.
+    #[inline]
+    pub(crate) fn reads_pipes(&self) -> bool {
+        self.embedding.pipes
     }
 
     pub(crate) fn set_expression_root(&mut self, root: ExpressionRoot) {

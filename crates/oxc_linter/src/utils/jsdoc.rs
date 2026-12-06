@@ -246,7 +246,7 @@ pub fn collect_params(
                 for (idx, elm) in arr_pat.elements.iter().enumerate() {
                     let name = format!("\"{idx}\"");
 
-                    if let Some(pat) = elm {
+                    if let Some(pat) = elm.as_binding_pattern() {
                         match get_param_name(pat, false, use_default_object_properties) {
                             ParamKind::Single(param) => collected.push(Param { name, ..param }),
                             ParamKind::Nested(params) => collected.extend(params),

@@ -199,6 +199,26 @@ fn test_vars_self_use() {
             chain = chain.extend();
         }
         ",
+        "let a = 0; export function f() { a = a + 1; }",
+        "let a = 0; export function f() { a += a; }",
+        "let a = 0; export function f() { a ||= 1; }",
+        "let a = 0; export function f() { for (;; a += 1) { break; } }",
+        "let a = 0; export function f() { return a += 1; }",
+        "let a = 0; export function f() { g(a += 1); }",
+        "let a = 0; export function f(c = (a += 1)) { return c; }",
+        "let a = 0; export function f(c) { c && (a += 1); }",
+        "let a = 0; export function f(c) { c && (0, a += 1); }",
+        "let a = 0; export function f(c) { c && (0, (1, a += 1)); }",
+        "let a = ''; export function f() { for (const c of (a += 'x')) g(c); }",
+        "let a = 0; export const f = () => a += 1;",
+        "let a = 0; export function f() { return () => a++; }",
+        "let a = 0; export function f() { return () => { g(a += 1); }; }",
+        "let a = 0; export function f() { return () => { return a += 1; }; }",
+        "let cancel = () => {}; export function f() { return () => { cancel = cancel?.(); }; }",
+        "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a = a + 1; } }",
+        "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a += a; } }",
+        "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a ||= 1; } }",
+        "export function f() { let a = 0; for (let i = 0; i < 10; i++) { a = a++; } }",
     ];
     let fail = vec![
         "
@@ -225,6 +245,29 @@ fn test_vars_self_use() {
         let chain = new Chain();
         chain = chain.extend();
         ",
+        "let a = 0; export function f() { a += 1; }",
+        "let a = 0; export function f() { a **= 2; }",
+        "let a = 0; addEventListener('x', () => { a += 1; });",
+        "let a = 0; addEventListener('x', async () => { a <<= 1; });",
+        "let a = 0; export function f() { (0, a += 1); }",
+        "let a = 0; export class C { m() { a += 1; } }",
+        // The callback that changes `a` is returned or passed, but its own body discards the result.
+        "let a = 0; export function f() { return () => { a += 1; }; }",
+        "let a = 0; export function f() { return () => { a++; }; }",
+        "let a = 0; export function f() { return function () { a++; }; }",
+        "let a = 0; export function f() { return { inc() { a += 1; } }; }",
+        "let a = 0; export function f() { return class { static { a += 1; } }; }",
+        "let a = 0; export function f(xs) { return xs.map((x) => { a += x; }); }",
+        "let a = 0; export const f = () => g(() => { a += 1; });",
+        "let a = 0; export const f = () => () => { a += 1; };",
+        "let a = 0; export function F() { return <button onClick={() => { a += 1; }} />; }",
+        "export function f() { let a = 0; return () => { a++; }; }",
+        "export function f() { return () => { let a = 0; a = a + 1; }; }",
+        "export function total(items) { let sum = 0; for (const item of items) { sum += item; } }",
+        "export function count(items) { let n = 0; for (let i = 0; i < items.length; i++) { n++; } }",
+        "export function whileLoop(items) { let sum = 0; while (items.length) { sum += items.pop(); } }",
+        "export function doWhileLoop(cond) { let n = 0; do { n++; } while (cond); }",
+        "export function forInLoop(obj) { let n = 0; for (const k in obj) { n++; void k; } }",
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)

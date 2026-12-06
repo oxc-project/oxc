@@ -3,8 +3,9 @@ use lazy_regex::Regex;
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrayAssignmentTarget, AssignmentTarget, AssignmentTargetMaybeDefault,
-        AssignmentTargetProperty, BindingPattern, ClassElement, ObjectAssignmentTarget,
+        ArrayAssignmentTarget, ArrayAssignmentTargetElement, ArrayPatternElement, AssignmentTarget,
+        AssignmentTargetMaybeDefault, AssignmentTargetProperty, BindingPattern, ClassElement,
+        ObjectAssignmentTarget,
     },
 };
 
@@ -284,7 +285,7 @@ impl NoUnusedVars {
                 })
             }
             BindingPattern::ArrayPattern(arr) => {
-                for el in arr.elements.iter().flatten() {
+                for el in arr.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern) {
                     let status = self.search_binding_pattern(target, el);
                     match el {
                         // el is a simple pattern for the symbol we're looking
@@ -371,7 +372,11 @@ impl NoUnusedVars {
         arr: &ArrayAssignmentTarget<'a>,
     ) -> FoundStatus {
         // check each element in the array spread assignment
-        for el in arr.elements.iter().flatten() {
+        for el in arr
+            .elements
+            .iter()
+            .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+        {
             let status = self.search_assignment_maybe_default(target, el);
 
             // if we found the target symbol and it's not nested in some

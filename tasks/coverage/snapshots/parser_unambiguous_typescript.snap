@@ -1,5 +1,5 @@
 commit: 6327ae16
 
 parser_unambiguous_typescript Summary:
-AST Parsed     : 16794/16794 (100.00%)
-Positive Passed: 16794/16794 (100.00%)
+AST Parsed     : 16779/16779 (100.00%)
+Positive Passed: 16779/16779 (100.00%)

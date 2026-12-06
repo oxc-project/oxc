@@ -92,10 +92,12 @@ impl Vec128<Simd128> {
     /// `BITS` must be between 1 and 7 (inclusive).
     #[inline(always)]
     pub fn shl_u8<const BITS: i32>(self) -> Self {
+        // SIMD128 allows any count, but takes it modulo 8, so 8 or more gives the wrong result.
+        // 0 is pointless (no-op). So only allow 1 to 7.
+        const { assert!(BITS >= 1 && BITS <= 7, "`BITS` must be 1 to 7") };
+
         cpu_select!(self.cpu(), {
             Simd128 => {
-                // A wasm shift takes its count modulo 8, so check the range here instead
-                const { assert!(BITS >= 1 && BITS <= 7, "`BITS` must be 1 to 7") };
                 Self::new(u8x16_shl(self.inner(), BITS.cast_unsigned()), self.cpu())
             }
             _ => unused!(self)
@@ -107,10 +109,12 @@ impl Vec128<Simd128> {
     /// `BITS` must be between 1 and 7 (inclusive).
     #[inline(always)]
     pub fn shr_u8<const BITS: i32>(self) -> Self {
+        // SIMD128 allows any count, but takes it modulo 8, so 8 or more gives the wrong result.
+        // 0 is pointless (no-op). So only allow 1 to 7.
+        const { assert!(BITS >= 1 && BITS <= 7, "`BITS` must be 1 to 7") };
+
         cpu_select!(self.cpu(), {
             Simd128 => {
-                // A wasm shift takes its count modulo 8, so check the range here instead
-                const { assert!(BITS >= 1 && BITS <= 7, "`BITS` must be 1 to 7") };
                 Self::new(u8x16_shr(self.inner(), BITS.cast_unsigned()), self.cpu())
             }
             _ => unused!(self)

@@ -40,7 +40,7 @@ pub use format_element::tag::{
 };
 pub use format_element::{
     BestFittingElement, FormatElement, FormatElements, Interned, LINE_TERMINATORS, LineMode,
-    PrintMode, normalize_newlines, text_width,
+    PrintMode, normalize_newlines, normalize_newlines_in, text_width,
 };
 pub use printer::error::{ActualStart, InvalidDocumentError, PrintError};
 pub use printer::{PrintResult, PrintWidth, Printed, PrinterOptions};

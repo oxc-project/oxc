@@ -4,7 +4,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smallvec::SmallVec;
 
 use oxc_ast::{
-    Comment, CommentKind,
+    Comment, CommentContent, CommentKind,
     ast::{Expression, Program},
 };
 use oxc_span::GetSpan;
@@ -109,6 +109,16 @@ impl Codegen<'_> {
         // this upper bound avoids incremental map growth while preprocessing.
         self.comments.reserve(comments.len());
         for comment in comments {
+            // The parser could not apply these annotations. Printing one is unsafe: once codegen
+            // drops the parentheses that blocked it, the next parse can apply it to a node it never
+            // annotated (`/* #__PURE__ */ (a(), b())` → `/* #__PURE__ */ a(), b()`).
+            // Rollup removes annotations in invalid positions too.
+            if matches!(
+                comment.content,
+                CommentContent::PureNotApplied | CommentContent::NoSideEffectsNotApplied
+            ) {
+                continue;
+            }
             // Stash pure / no-side-effects comments by `attached_to` so the
             // emission site can recover the verbatim source text instead of
             // falling back to the canonical literal (rolldown#9408).

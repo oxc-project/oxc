@@ -829,6 +829,76 @@ Vitest's test calls (`.concurrent`, `.sequential`, `.fails`, `.shuffle`, `bench`
 Prettier's callee list covers only the Jest / Jasmine / Playwright names, so the others print like any other call.
 The full callee list is `contains_a_test_pattern` in `src/utils/call_expression.rs`.
 
+## first-argument-dangling-comment-hug
+
+- Why: uniform-rule (comment presence never changes layout)
+- Pin: `tests/fixtures/js/comments/calls/first-argument-dangling-comment.js`
+
+```js
+// input
+a(function (/* c */) { c; }, b);
+a(function (/* c */ x) { c; }, b);
+
+// ours: both hug
+a(function (/* c */) {
+  c;
+}, b);
+a(function (/* c */ x) {
+  c;
+}, b);
+
+// prettier: the first breaks the arguments
+a(
+  function (/* c */) {
+    c;
+  },
+  b,
+);
+a(function (/* c */ x) {
+  c;
+}, b);
+```
+
+A comment in an empty parameter list, block or line, does not stop a first-argument function or arrow from hugging;
+a comment before or after the function does, as in Prettier.
+Prettier stops the hug for the inner comment too, but keeps it for a comment leading a parameter and for a last-argument function with the same comment.
+Same rule as `DIVERGENCES.md#operator-position-comment-double-space`: the comment stays, the tokens around it keep their comment-free layout.
+
+## new-last-argument-function-parameters
+
+- Why: uniform-rule (same construct, same output: `a(x, function (p) {})`)
+- Pin: `tests/fixtures/js/new-expression/last-argument-function-parameters.js`
+
+```js
+// input (printWidth: 80)
+new A(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+a(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+
+// ours: both break the arguments
+new A(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+a(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+
+// prettier: `new` hugs the function and breaks its parameters
+new A(longArgumentNumberOne.withSomeProperty.andAnother, function (
+  cccccccccccc,
+  dddddddddddd,
+) {});
+a(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+```
+
+`new` hugs a last-argument function as a call does: where a call breaks the arguments rather than the function's parameters, `new` does too.
+Prettier breaks the parameters inside the hug under `new`, a sole argument included,
+while a last-argument arrow prints the same under both.
+
 ## callee-arguments-gap-comment
 
 - Why: invariant

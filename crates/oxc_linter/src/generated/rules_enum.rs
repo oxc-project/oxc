@@ -300,8 +300,11 @@ pub use crate::rules::jsdoc::check_property_names::CheckPropertyNames as JsdocCh
 pub use crate::rules::jsdoc::check_tag_names::CheckTagNames as JsdocCheckTagNames;
 pub use crate::rules::jsdoc::empty_tags::EmptyTags as JsdocEmptyTags;
 pub use crate::rules::jsdoc::implements_on_classes::ImplementsOnClasses as JsdocImplementsOnClasses;
+pub use crate::rules::jsdoc::no_bad_blocks::NoBadBlocks as JsdocNoBadBlocks;
 pub use crate::rules::jsdoc::no_blank_blocks::NoBlankBlocks as JsdocNoBlankBlocks;
 pub use crate::rules::jsdoc::no_defaults::NoDefaults as JsdocNoDefaults;
+pub use crate::rules::jsdoc::require_asterisk_prefix::RequireAsteriskPrefix as JsdocRequireAsteriskPrefix;
+pub use crate::rules::jsdoc::require_hyphen_before_param_description::RequireHyphenBeforeParamDescription as JsdocRequireHyphenBeforeParamDescription;
 pub use crate::rules::jsdoc::require_param::RequireParam as JsdocRequireParam;
 pub use crate::rules::jsdoc::require_param_description::RequireParamDescription as JsdocRequireParamDescription;
 pub use crate::rules::jsdoc::require_param_name::RequireParamName as JsdocRequireParamName;
@@ -1128,7 +1131,6 @@ pub enum RuleEnum {
     EslintValidTypeof(EslintValidTypeof),
     EslintVarsOnTop(EslintVarsOnTop),
     EslintYoda(EslintYoda),
-    TypescriptMemberOrdering(TypescriptMemberOrdering),
     TypescriptAdjacentOverloadSignatures(TypescriptAdjacentOverloadSignatures),
     TypescriptArrayType(TypescriptArrayType),
     TypescriptAwaitThenable(TypescriptAwaitThenable),
@@ -1147,6 +1149,7 @@ pub enum RuleEnum {
     TypescriptExplicitFunctionReturnType(TypescriptExplicitFunctionReturnType),
     TypescriptExplicitMemberAccessibility(TypescriptExplicitMemberAccessibility),
     TypescriptExplicitModuleBoundaryTypes(TypescriptExplicitModuleBoundaryTypes),
+    TypescriptMemberOrdering(TypescriptMemberOrdering),
     TypescriptMethodSignatureStyle(TypescriptMethodSignatureStyle),
     TypescriptNoArrayDelete(TypescriptNoArrayDelete),
     TypescriptNoBaseToString(TypescriptNoBaseToString),
@@ -1630,8 +1633,11 @@ pub enum RuleEnum {
     JsdocCheckTagNames(JsdocCheckTagNames),
     JsdocEmptyTags(JsdocEmptyTags),
     JsdocImplementsOnClasses(JsdocImplementsOnClasses),
+    JsdocNoBadBlocks(JsdocNoBadBlocks),
     JsdocNoBlankBlocks(JsdocNoBlankBlocks),
     JsdocNoDefaults(JsdocNoDefaults),
+    JsdocRequireAsteriskPrefix(JsdocRequireAsteriskPrefix),
+    JsdocRequireHyphenBeforeParamDescription(JsdocRequireHyphenBeforeParamDescription),
     JsdocRequireParam(JsdocRequireParam),
     JsdocRequireParamDescription(JsdocRequireParamDescription),
     JsdocRequireParamName(JsdocRequireParamName),
@@ -2024,25 +2030,25 @@ const ESLINT_USE_ISNAN_ID: usize = 216usize;
 const ESLINT_VALID_TYPEOF_ID: usize = 217usize;
 const ESLINT_VARS_ON_TOP_ID: usize = 218usize;
 const ESLINT_YODA_ID: usize = 219usize;
-const TYPESCRIPT_MEMBER_ORDERING_ID: usize = 220usize;
-const TYPESCRIPT_ADJACENT_OVERLOAD_SIGNATURES_ID: usize = 221usize;
-const TYPESCRIPT_ARRAY_TYPE_ID: usize = 222usize;
-const TYPESCRIPT_AWAIT_THENABLE_ID: usize = 223usize;
-const TYPESCRIPT_BAN_TS_COMMENT_ID: usize = 224usize;
-const TYPESCRIPT_BAN_TSLINT_COMMENT_ID: usize = 225usize;
-const TYPESCRIPT_BAN_TYPES_ID: usize = 226usize;
-const TYPESCRIPT_CLASS_LITERAL_PROPERTY_STYLE_ID: usize = 227usize;
-const TYPESCRIPT_CONSISTENT_GENERIC_CONSTRUCTORS_ID: usize = 228usize;
-const TYPESCRIPT_CONSISTENT_INDEXED_OBJECT_STYLE_ID: usize = 229usize;
-const TYPESCRIPT_CONSISTENT_RETURN_ID: usize = 230usize;
-const TYPESCRIPT_CONSISTENT_TYPE_ASSERTIONS_ID: usize = 231usize;
-const TYPESCRIPT_CONSISTENT_TYPE_DEFINITIONS_ID: usize = 232usize;
-const TYPESCRIPT_CONSISTENT_TYPE_EXPORTS_ID: usize = 233usize;
-const TYPESCRIPT_CONSISTENT_TYPE_IMPORTS_ID: usize = 234usize;
-const TYPESCRIPT_DOT_NOTATION_ID: usize = 235usize;
-const TYPESCRIPT_EXPLICIT_FUNCTION_RETURN_TYPE_ID: usize = 236usize;
-const TYPESCRIPT_EXPLICIT_MEMBER_ACCESSIBILITY_ID: usize = 237usize;
-const TYPESCRIPT_EXPLICIT_MODULE_BOUNDARY_TYPES_ID: usize = 238usize;
+const TYPESCRIPT_ADJACENT_OVERLOAD_SIGNATURES_ID: usize = 220usize;
+const TYPESCRIPT_ARRAY_TYPE_ID: usize = 221usize;
+const TYPESCRIPT_AWAIT_THENABLE_ID: usize = 222usize;
+const TYPESCRIPT_BAN_TS_COMMENT_ID: usize = 223usize;
+const TYPESCRIPT_BAN_TSLINT_COMMENT_ID: usize = 224usize;
+const TYPESCRIPT_BAN_TYPES_ID: usize = 225usize;
+const TYPESCRIPT_CLASS_LITERAL_PROPERTY_STYLE_ID: usize = 226usize;
+const TYPESCRIPT_CONSISTENT_GENERIC_CONSTRUCTORS_ID: usize = 227usize;
+const TYPESCRIPT_CONSISTENT_INDEXED_OBJECT_STYLE_ID: usize = 228usize;
+const TYPESCRIPT_CONSISTENT_RETURN_ID: usize = 229usize;
+const TYPESCRIPT_CONSISTENT_TYPE_ASSERTIONS_ID: usize = 230usize;
+const TYPESCRIPT_CONSISTENT_TYPE_DEFINITIONS_ID: usize = 231usize;
+const TYPESCRIPT_CONSISTENT_TYPE_EXPORTS_ID: usize = 232usize;
+const TYPESCRIPT_CONSISTENT_TYPE_IMPORTS_ID: usize = 233usize;
+const TYPESCRIPT_DOT_NOTATION_ID: usize = 234usize;
+const TYPESCRIPT_EXPLICIT_FUNCTION_RETURN_TYPE_ID: usize = 235usize;
+const TYPESCRIPT_EXPLICIT_MEMBER_ACCESSIBILITY_ID: usize = 236usize;
+const TYPESCRIPT_EXPLICIT_MODULE_BOUNDARY_TYPES_ID: usize = 237usize;
+const TYPESCRIPT_MEMBER_ORDERING_ID: usize = 238usize;
 const TYPESCRIPT_METHOD_SIGNATURE_STYLE_ID: usize = 239usize;
 const TYPESCRIPT_NO_ARRAY_DELETE_ID: usize = 240usize;
 const TYPESCRIPT_NO_BASE_TO_STRING_ID: usize = 241usize;
@@ -2520,178 +2526,181 @@ const JSDOC_CHECK_PROPERTY_NAMES_ID: usize = 712usize;
 const JSDOC_CHECK_TAG_NAMES_ID: usize = 713usize;
 const JSDOC_EMPTY_TAGS_ID: usize = 714usize;
 const JSDOC_IMPLEMENTS_ON_CLASSES_ID: usize = 715usize;
-const JSDOC_NO_BLANK_BLOCKS_ID: usize = 716usize;
-const JSDOC_NO_DEFAULTS_ID: usize = 717usize;
-const JSDOC_REQUIRE_PARAM_ID: usize = 718usize;
-const JSDOC_REQUIRE_PARAM_DESCRIPTION_ID: usize = 719usize;
-const JSDOC_REQUIRE_PARAM_NAME_ID: usize = 720usize;
-const JSDOC_REQUIRE_PARAM_TYPE_ID: usize = 721usize;
-const JSDOC_REQUIRE_PROPERTY_ID: usize = 722usize;
-const JSDOC_REQUIRE_PROPERTY_DESCRIPTION_ID: usize = 723usize;
-const JSDOC_REQUIRE_PROPERTY_NAME_ID: usize = 724usize;
-const JSDOC_REQUIRE_PROPERTY_TYPE_ID: usize = 725usize;
-const JSDOC_REQUIRE_RETURNS_ID: usize = 726usize;
-const JSDOC_REQUIRE_RETURNS_DESCRIPTION_ID: usize = 727usize;
-const JSDOC_REQUIRE_RETURNS_TYPE_ID: usize = 728usize;
-const JSDOC_REQUIRE_TEMPLATE_DESCRIPTION_ID: usize = 729usize;
-const JSDOC_REQUIRE_THROWS_DESCRIPTION_ID: usize = 730usize;
-const JSDOC_REQUIRE_THROWS_TYPE_ID: usize = 731usize;
-const JSDOC_REQUIRE_YIELDS_ID: usize = 732usize;
-const JSDOC_REQUIRE_YIELDS_DESCRIPTION_ID: usize = 733usize;
-const JSDOC_REQUIRE_YIELDS_TYPE_ID: usize = 734usize;
-const PROMISE_ALWAYS_RETURN_ID: usize = 735usize;
-const PROMISE_AVOID_NEW_ID: usize = 736usize;
-const PROMISE_CATCH_OR_RETURN_ID: usize = 737usize;
-const PROMISE_NO_CALLBACK_IN_PROMISE_ID: usize = 738usize;
-const PROMISE_NO_MULTIPLE_RESOLVED_ID: usize = 739usize;
-const PROMISE_NO_NESTING_ID: usize = 740usize;
-const PROMISE_NO_NEW_STATICS_ID: usize = 741usize;
-const PROMISE_NO_PROMISE_IN_CALLBACK_ID: usize = 742usize;
-const PROMISE_NO_RETURN_IN_FINALLY_ID: usize = 743usize;
-const PROMISE_NO_RETURN_WRAP_ID: usize = 744usize;
-const PROMISE_PARAM_NAMES_ID: usize = 745usize;
-const PROMISE_PREFER_AWAIT_TO_CALLBACKS_ID: usize = 746usize;
-const PROMISE_PREFER_AWAIT_TO_THEN_ID: usize = 747usize;
-const PROMISE_PREFER_CATCH_ID: usize = 748usize;
-const PROMISE_SPEC_ONLY_ID: usize = 749usize;
-const PROMISE_VALID_PARAMS_ID: usize = 750usize;
-const VITEST_CONSISTENT_EACH_FOR_ID: usize = 751usize;
-const VITEST_CONSISTENT_TEST_FILENAME_ID: usize = 752usize;
-const VITEST_CONSISTENT_TEST_IT_ID: usize = 753usize;
-const VITEST_CONSISTENT_VITEST_VI_ID: usize = 754usize;
-const VITEST_EXPECT_EXPECT_ID: usize = 755usize;
-const VITEST_HOISTED_APIS_ON_TOP_ID: usize = 756usize;
-const VITEST_MAX_EXPECTS_ID: usize = 757usize;
-const VITEST_MAX_NESTED_DESCRIBE_ID: usize = 758usize;
-const VITEST_NO_ALIAS_METHODS_ID: usize = 759usize;
-const VITEST_NO_COMMENTED_OUT_TESTS_ID: usize = 760usize;
-const VITEST_NO_CONDITIONAL_EXPECT_ID: usize = 761usize;
-const VITEST_NO_CONDITIONAL_IN_TEST_ID: usize = 762usize;
-const VITEST_NO_CONDITIONAL_TESTS_ID: usize = 763usize;
-const VITEST_NO_DISABLED_TESTS_ID: usize = 764usize;
-const VITEST_NO_DUPLICATE_HOOKS_ID: usize = 765usize;
-const VITEST_NO_FOCUSED_TESTS_ID: usize = 766usize;
-const VITEST_NO_HOOKS_ID: usize = 767usize;
-const VITEST_NO_IDENTICAL_TITLE_ID: usize = 768usize;
-const VITEST_NO_IMPORT_NODE_TEST_ID: usize = 769usize;
-const VITEST_NO_IMPORTING_VITEST_GLOBALS_ID: usize = 770usize;
-const VITEST_NO_INTERPOLATION_IN_SNAPSHOTS_ID: usize = 771usize;
-const VITEST_NO_LARGE_SNAPSHOTS_ID: usize = 772usize;
-const VITEST_NO_MOCKS_IMPORT_ID: usize = 773usize;
-const VITEST_NO_RESTRICTED_MATCHERS_ID: usize = 774usize;
-const VITEST_NO_RESTRICTED_VI_METHODS_ID: usize = 775usize;
-const VITEST_NO_STANDALONE_EXPECT_ID: usize = 776usize;
-const VITEST_NO_TEST_PREFIXES_ID: usize = 777usize;
-const VITEST_NO_TEST_RETURN_STATEMENT_ID: usize = 778usize;
-const VITEST_NO_UNNEEDED_ASYNC_EXPECT_FUNCTION_ID: usize = 779usize;
-const VITEST_PADDING_AROUND_AFTER_ALL_BLOCKS_ID: usize = 780usize;
-const VITEST_PADDING_AROUND_AFTER_EACH_BLOCKS_ID: usize = 781usize;
-const VITEST_PADDING_AROUND_ALL_ID: usize = 782usize;
-const VITEST_PADDING_AROUND_BEFORE_ALL_BLOCKS_ID: usize = 783usize;
-const VITEST_PADDING_AROUND_BEFORE_EACH_BLOCKS_ID: usize = 784usize;
-const VITEST_PADDING_AROUND_DESCRIBE_BLOCKS_ID: usize = 785usize;
-const VITEST_PADDING_AROUND_EXPECT_GROUPS_ID: usize = 786usize;
-const VITEST_PADDING_AROUND_TEST_BLOCKS_ID: usize = 787usize;
-const VITEST_PREFER_CALLED_EXACTLY_ONCE_WITH_ID: usize = 788usize;
-const VITEST_PREFER_CALLED_ONCE_ID: usize = 789usize;
-const VITEST_PREFER_CALLED_TIMES_ID: usize = 790usize;
-const VITEST_PREFER_CALLED_WITH_ID: usize = 791usize;
-const VITEST_PREFER_COMPARISON_MATCHER_ID: usize = 792usize;
-const VITEST_PREFER_DESCRIBE_FUNCTION_TITLE_ID: usize = 793usize;
-const VITEST_PREFER_EACH_ID: usize = 794usize;
-const VITEST_PREFER_EQUALITY_MATCHER_ID: usize = 795usize;
-const VITEST_PREFER_EXPECT_ASSERTIONS_ID: usize = 796usize;
-const VITEST_PREFER_EXPECT_RESOLVES_ID: usize = 797usize;
-const VITEST_PREFER_EXPECT_TYPE_OF_ID: usize = 798usize;
-const VITEST_PREFER_HOOKS_IN_ORDER_ID: usize = 799usize;
-const VITEST_PREFER_HOOKS_ON_TOP_ID: usize = 800usize;
-const VITEST_PREFER_IMPORT_IN_MOCK_ID: usize = 801usize;
-const VITEST_PREFER_IMPORTING_VITEST_GLOBALS_ID: usize = 802usize;
-const VITEST_PREFER_LOWERCASE_TITLE_ID: usize = 803usize;
-const VITEST_PREFER_MOCK_PROMISE_SHORTHAND_ID: usize = 804usize;
-const VITEST_PREFER_MOCK_RETURN_SHORTHAND_ID: usize = 805usize;
-const VITEST_PREFER_SNAPSHOT_HINT_ID: usize = 806usize;
-const VITEST_PREFER_SPY_ON_ID: usize = 807usize;
-const VITEST_PREFER_STRICT_BOOLEAN_MATCHERS_ID: usize = 808usize;
-const VITEST_PREFER_STRICT_EQUAL_ID: usize = 809usize;
-const VITEST_PREFER_TO_BE_ID: usize = 810usize;
-const VITEST_PREFER_TO_BE_FALSY_ID: usize = 811usize;
-const VITEST_PREFER_TO_BE_OBJECT_ID: usize = 812usize;
-const VITEST_PREFER_TO_BE_TRUTHY_ID: usize = 813usize;
-const VITEST_PREFER_TO_CONTAIN_ID: usize = 814usize;
-const VITEST_PREFER_TO_HAVE_BEEN_CALLED_TIMES_ID: usize = 815usize;
-const VITEST_PREFER_TO_HAVE_LENGTH_ID: usize = 816usize;
-const VITEST_PREFER_TODO_ID: usize = 817usize;
-const VITEST_REQUIRE_AWAITED_EXPECT_POLL_ID: usize = 818usize;
-const VITEST_REQUIRE_HOOK_ID: usize = 819usize;
-const VITEST_REQUIRE_LOCAL_TEST_CONTEXT_FOR_CONCURRENT_SNAPSHOTS_ID: usize = 820usize;
-const VITEST_REQUIRE_MOCK_TYPE_PARAMETERS_ID: usize = 821usize;
-const VITEST_REQUIRE_TEST_TIMEOUT_ID: usize = 822usize;
-const VITEST_REQUIRE_TO_THROW_MESSAGE_ID: usize = 823usize;
-const VITEST_REQUIRE_TOP_LEVEL_DESCRIBE_ID: usize = 824usize;
-const VITEST_VALID_DESCRIBE_CALLBACK_ID: usize = 825usize;
-const VITEST_VALID_EXPECT_ID: usize = 826usize;
-const VITEST_VALID_EXPECT_IN_PROMISE_ID: usize = 827usize;
-const VITEST_VALID_TITLE_ID: usize = 828usize;
-const VITEST_WARN_TODO_ID: usize = 829usize;
-const NODE_CALLBACK_RETURN_ID: usize = 830usize;
-const NODE_EXPORTS_STYLE_ID: usize = 831usize;
-const NODE_GLOBAL_REQUIRE_ID: usize = 832usize;
-const NODE_HANDLE_CALLBACK_ERR_ID: usize = 833usize;
-const NODE_NO_EXPORTS_ASSIGN_ID: usize = 834usize;
-const NODE_NO_MIXED_REQUIRES_ID: usize = 835usize;
-const NODE_NO_NEW_REQUIRE_ID: usize = 836usize;
-const NODE_NO_PATH_CONCAT_ID: usize = 837usize;
-const NODE_NO_PROCESS_ENV_ID: usize = 838usize;
-const NODE_NO_SYNC_ID: usize = 839usize;
-const NODE_NO_TOP_LEVEL_AWAIT_ID: usize = 840usize;
-const VUE_COMPONENT_DEFINITION_NAME_CASING_ID: usize = 841usize;
-const VUE_DEFINE_EMITS_DECLARATION_ID: usize = 842usize;
-const VUE_DEFINE_PROPS_DECLARATION_ID: usize = 843usize;
-const VUE_DEFINE_PROPS_DESTRUCTURING_ID: usize = 844usize;
-const VUE_MAX_PROPS_ID: usize = 845usize;
-const VUE_NEXT_TICK_STYLE_ID: usize = 846usize;
-const VUE_NO_ARROW_FUNCTIONS_IN_WATCH_ID: usize = 847usize;
-const VUE_NO_ASYNC_IN_COMPUTED_PROPERTIES_ID: usize = 848usize;
-const VUE_NO_COMPUTED_PROPERTIES_IN_DATA_ID: usize = 849usize;
-const VUE_NO_DEPRECATED_DATA_OBJECT_DECLARATION_ID: usize = 850usize;
-const VUE_NO_DEPRECATED_DELETE_SET_ID: usize = 851usize;
-const VUE_NO_DEPRECATED_DESTROYED_LIFECYCLE_ID: usize = 852usize;
-const VUE_NO_DEPRECATED_EVENTS_API_ID: usize = 853usize;
-const VUE_NO_DEPRECATED_MODEL_DEFINITION_ID: usize = 854usize;
-const VUE_NO_DEPRECATED_PROPS_DEFAULT_THIS_ID: usize = 855usize;
-const VUE_NO_DEPRECATED_VUE_CONFIG_KEYCODES_ID: usize = 856usize;
-const VUE_NO_DUPE_KEYS_ID: usize = 857usize;
-const VUE_NO_EXPORT_IN_SCRIPT_SETUP_ID: usize = 858usize;
-const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 859usize;
-const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 860usize;
-const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 861usize;
-const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 862usize;
-const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 863usize;
-const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 864usize;
-const VUE_NO_RESERVED_KEYS_ID: usize = 865usize;
-const VUE_NO_RESERVED_PROPS_ID: usize = 866usize;
-const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 867usize;
-const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 868usize;
-const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 869usize;
-const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 870usize;
-const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 871usize;
-const VUE_PROP_NAME_CASING_ID: usize = 872usize;
-const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 873usize;
-const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 874usize;
-const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 875usize;
-const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 876usize;
-const VUE_REQUIRE_PROP_TYPES_ID: usize = 877usize;
-const VUE_REQUIRE_RENDER_RETURN_ID: usize = 878usize;
-const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 879usize;
-const VUE_REQUIRE_TYPED_REF_ID: usize = 880usize;
-const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 881usize;
-const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 882usize;
-const VUE_VALID_DEFINE_EMITS_ID: usize = 883usize;
-const VUE_VALID_DEFINE_OPTIONS_ID: usize = 884usize;
-const VUE_VALID_DEFINE_PROPS_ID: usize = 885usize;
-const VUE_VALID_NEXT_TICK_ID: usize = 886usize;
-static RULE_NAMES: [&str; 887usize] = [
+const JSDOC_NO_BAD_BLOCKS_ID: usize = 716usize;
+const JSDOC_NO_BLANK_BLOCKS_ID: usize = 717usize;
+const JSDOC_NO_DEFAULTS_ID: usize = 718usize;
+const JSDOC_REQUIRE_ASTERISK_PREFIX_ID: usize = 719usize;
+const JSDOC_REQUIRE_HYPHEN_BEFORE_PARAM_DESCRIPTION_ID: usize = 720usize;
+const JSDOC_REQUIRE_PARAM_ID: usize = 721usize;
+const JSDOC_REQUIRE_PARAM_DESCRIPTION_ID: usize = 722usize;
+const JSDOC_REQUIRE_PARAM_NAME_ID: usize = 723usize;
+const JSDOC_REQUIRE_PARAM_TYPE_ID: usize = 724usize;
+const JSDOC_REQUIRE_PROPERTY_ID: usize = 725usize;
+const JSDOC_REQUIRE_PROPERTY_DESCRIPTION_ID: usize = 726usize;
+const JSDOC_REQUIRE_PROPERTY_NAME_ID: usize = 727usize;
+const JSDOC_REQUIRE_PROPERTY_TYPE_ID: usize = 728usize;
+const JSDOC_REQUIRE_RETURNS_ID: usize = 729usize;
+const JSDOC_REQUIRE_RETURNS_DESCRIPTION_ID: usize = 730usize;
+const JSDOC_REQUIRE_RETURNS_TYPE_ID: usize = 731usize;
+const JSDOC_REQUIRE_TEMPLATE_DESCRIPTION_ID: usize = 732usize;
+const JSDOC_REQUIRE_THROWS_DESCRIPTION_ID: usize = 733usize;
+const JSDOC_REQUIRE_THROWS_TYPE_ID: usize = 734usize;
+const JSDOC_REQUIRE_YIELDS_ID: usize = 735usize;
+const JSDOC_REQUIRE_YIELDS_DESCRIPTION_ID: usize = 736usize;
+const JSDOC_REQUIRE_YIELDS_TYPE_ID: usize = 737usize;
+const PROMISE_ALWAYS_RETURN_ID: usize = 738usize;
+const PROMISE_AVOID_NEW_ID: usize = 739usize;
+const PROMISE_CATCH_OR_RETURN_ID: usize = 740usize;
+const PROMISE_NO_CALLBACK_IN_PROMISE_ID: usize = 741usize;
+const PROMISE_NO_MULTIPLE_RESOLVED_ID: usize = 742usize;
+const PROMISE_NO_NESTING_ID: usize = 743usize;
+const PROMISE_NO_NEW_STATICS_ID: usize = 744usize;
+const PROMISE_NO_PROMISE_IN_CALLBACK_ID: usize = 745usize;
+const PROMISE_NO_RETURN_IN_FINALLY_ID: usize = 746usize;
+const PROMISE_NO_RETURN_WRAP_ID: usize = 747usize;
+const PROMISE_PARAM_NAMES_ID: usize = 748usize;
+const PROMISE_PREFER_AWAIT_TO_CALLBACKS_ID: usize = 749usize;
+const PROMISE_PREFER_AWAIT_TO_THEN_ID: usize = 750usize;
+const PROMISE_PREFER_CATCH_ID: usize = 751usize;
+const PROMISE_SPEC_ONLY_ID: usize = 752usize;
+const PROMISE_VALID_PARAMS_ID: usize = 753usize;
+const VITEST_CONSISTENT_EACH_FOR_ID: usize = 754usize;
+const VITEST_CONSISTENT_TEST_FILENAME_ID: usize = 755usize;
+const VITEST_CONSISTENT_TEST_IT_ID: usize = 756usize;
+const VITEST_CONSISTENT_VITEST_VI_ID: usize = 757usize;
+const VITEST_EXPECT_EXPECT_ID: usize = 758usize;
+const VITEST_HOISTED_APIS_ON_TOP_ID: usize = 759usize;
+const VITEST_MAX_EXPECTS_ID: usize = 760usize;
+const VITEST_MAX_NESTED_DESCRIBE_ID: usize = 761usize;
+const VITEST_NO_ALIAS_METHODS_ID: usize = 762usize;
+const VITEST_NO_COMMENTED_OUT_TESTS_ID: usize = 763usize;
+const VITEST_NO_CONDITIONAL_EXPECT_ID: usize = 764usize;
+const VITEST_NO_CONDITIONAL_IN_TEST_ID: usize = 765usize;
+const VITEST_NO_CONDITIONAL_TESTS_ID: usize = 766usize;
+const VITEST_NO_DISABLED_TESTS_ID: usize = 767usize;
+const VITEST_NO_DUPLICATE_HOOKS_ID: usize = 768usize;
+const VITEST_NO_FOCUSED_TESTS_ID: usize = 769usize;
+const VITEST_NO_HOOKS_ID: usize = 770usize;
+const VITEST_NO_IDENTICAL_TITLE_ID: usize = 771usize;
+const VITEST_NO_IMPORT_NODE_TEST_ID: usize = 772usize;
+const VITEST_NO_IMPORTING_VITEST_GLOBALS_ID: usize = 773usize;
+const VITEST_NO_INTERPOLATION_IN_SNAPSHOTS_ID: usize = 774usize;
+const VITEST_NO_LARGE_SNAPSHOTS_ID: usize = 775usize;
+const VITEST_NO_MOCKS_IMPORT_ID: usize = 776usize;
+const VITEST_NO_RESTRICTED_MATCHERS_ID: usize = 777usize;
+const VITEST_NO_RESTRICTED_VI_METHODS_ID: usize = 778usize;
+const VITEST_NO_STANDALONE_EXPECT_ID: usize = 779usize;
+const VITEST_NO_TEST_PREFIXES_ID: usize = 780usize;
+const VITEST_NO_TEST_RETURN_STATEMENT_ID: usize = 781usize;
+const VITEST_NO_UNNEEDED_ASYNC_EXPECT_FUNCTION_ID: usize = 782usize;
+const VITEST_PADDING_AROUND_AFTER_ALL_BLOCKS_ID: usize = 783usize;
+const VITEST_PADDING_AROUND_AFTER_EACH_BLOCKS_ID: usize = 784usize;
+const VITEST_PADDING_AROUND_ALL_ID: usize = 785usize;
+const VITEST_PADDING_AROUND_BEFORE_ALL_BLOCKS_ID: usize = 786usize;
+const VITEST_PADDING_AROUND_BEFORE_EACH_BLOCKS_ID: usize = 787usize;
+const VITEST_PADDING_AROUND_DESCRIBE_BLOCKS_ID: usize = 788usize;
+const VITEST_PADDING_AROUND_EXPECT_GROUPS_ID: usize = 789usize;
+const VITEST_PADDING_AROUND_TEST_BLOCKS_ID: usize = 790usize;
+const VITEST_PREFER_CALLED_EXACTLY_ONCE_WITH_ID: usize = 791usize;
+const VITEST_PREFER_CALLED_ONCE_ID: usize = 792usize;
+const VITEST_PREFER_CALLED_TIMES_ID: usize = 793usize;
+const VITEST_PREFER_CALLED_WITH_ID: usize = 794usize;
+const VITEST_PREFER_COMPARISON_MATCHER_ID: usize = 795usize;
+const VITEST_PREFER_DESCRIBE_FUNCTION_TITLE_ID: usize = 796usize;
+const VITEST_PREFER_EACH_ID: usize = 797usize;
+const VITEST_PREFER_EQUALITY_MATCHER_ID: usize = 798usize;
+const VITEST_PREFER_EXPECT_ASSERTIONS_ID: usize = 799usize;
+const VITEST_PREFER_EXPECT_RESOLVES_ID: usize = 800usize;
+const VITEST_PREFER_EXPECT_TYPE_OF_ID: usize = 801usize;
+const VITEST_PREFER_HOOKS_IN_ORDER_ID: usize = 802usize;
+const VITEST_PREFER_HOOKS_ON_TOP_ID: usize = 803usize;
+const VITEST_PREFER_IMPORT_IN_MOCK_ID: usize = 804usize;
+const VITEST_PREFER_IMPORTING_VITEST_GLOBALS_ID: usize = 805usize;
+const VITEST_PREFER_LOWERCASE_TITLE_ID: usize = 806usize;
+const VITEST_PREFER_MOCK_PROMISE_SHORTHAND_ID: usize = 807usize;
+const VITEST_PREFER_MOCK_RETURN_SHORTHAND_ID: usize = 808usize;
+const VITEST_PREFER_SNAPSHOT_HINT_ID: usize = 809usize;
+const VITEST_PREFER_SPY_ON_ID: usize = 810usize;
+const VITEST_PREFER_STRICT_BOOLEAN_MATCHERS_ID: usize = 811usize;
+const VITEST_PREFER_STRICT_EQUAL_ID: usize = 812usize;
+const VITEST_PREFER_TO_BE_ID: usize = 813usize;
+const VITEST_PREFER_TO_BE_FALSY_ID: usize = 814usize;
+const VITEST_PREFER_TO_BE_OBJECT_ID: usize = 815usize;
+const VITEST_PREFER_TO_BE_TRUTHY_ID: usize = 816usize;
+const VITEST_PREFER_TO_CONTAIN_ID: usize = 817usize;
+const VITEST_PREFER_TO_HAVE_BEEN_CALLED_TIMES_ID: usize = 818usize;
+const VITEST_PREFER_TO_HAVE_LENGTH_ID: usize = 819usize;
+const VITEST_PREFER_TODO_ID: usize = 820usize;
+const VITEST_REQUIRE_AWAITED_EXPECT_POLL_ID: usize = 821usize;
+const VITEST_REQUIRE_HOOK_ID: usize = 822usize;
+const VITEST_REQUIRE_LOCAL_TEST_CONTEXT_FOR_CONCURRENT_SNAPSHOTS_ID: usize = 823usize;
+const VITEST_REQUIRE_MOCK_TYPE_PARAMETERS_ID: usize = 824usize;
+const VITEST_REQUIRE_TEST_TIMEOUT_ID: usize = 825usize;
+const VITEST_REQUIRE_TO_THROW_MESSAGE_ID: usize = 826usize;
+const VITEST_REQUIRE_TOP_LEVEL_DESCRIBE_ID: usize = 827usize;
+const VITEST_VALID_DESCRIBE_CALLBACK_ID: usize = 828usize;
+const VITEST_VALID_EXPECT_ID: usize = 829usize;
+const VITEST_VALID_EXPECT_IN_PROMISE_ID: usize = 830usize;
+const VITEST_VALID_TITLE_ID: usize = 831usize;
+const VITEST_WARN_TODO_ID: usize = 832usize;
+const NODE_CALLBACK_RETURN_ID: usize = 833usize;
+const NODE_EXPORTS_STYLE_ID: usize = 834usize;
+const NODE_GLOBAL_REQUIRE_ID: usize = 835usize;
+const NODE_HANDLE_CALLBACK_ERR_ID: usize = 836usize;
+const NODE_NO_EXPORTS_ASSIGN_ID: usize = 837usize;
+const NODE_NO_MIXED_REQUIRES_ID: usize = 838usize;
+const NODE_NO_NEW_REQUIRE_ID: usize = 839usize;
+const NODE_NO_PATH_CONCAT_ID: usize = 840usize;
+const NODE_NO_PROCESS_ENV_ID: usize = 841usize;
+const NODE_NO_SYNC_ID: usize = 842usize;
+const NODE_NO_TOP_LEVEL_AWAIT_ID: usize = 843usize;
+const VUE_COMPONENT_DEFINITION_NAME_CASING_ID: usize = 844usize;
+const VUE_DEFINE_EMITS_DECLARATION_ID: usize = 845usize;
+const VUE_DEFINE_PROPS_DECLARATION_ID: usize = 846usize;
+const VUE_DEFINE_PROPS_DESTRUCTURING_ID: usize = 847usize;
+const VUE_MAX_PROPS_ID: usize = 848usize;
+const VUE_NEXT_TICK_STYLE_ID: usize = 849usize;
+const VUE_NO_ARROW_FUNCTIONS_IN_WATCH_ID: usize = 850usize;
+const VUE_NO_ASYNC_IN_COMPUTED_PROPERTIES_ID: usize = 851usize;
+const VUE_NO_COMPUTED_PROPERTIES_IN_DATA_ID: usize = 852usize;
+const VUE_NO_DEPRECATED_DATA_OBJECT_DECLARATION_ID: usize = 853usize;
+const VUE_NO_DEPRECATED_DELETE_SET_ID: usize = 854usize;
+const VUE_NO_DEPRECATED_DESTROYED_LIFECYCLE_ID: usize = 855usize;
+const VUE_NO_DEPRECATED_EVENTS_API_ID: usize = 856usize;
+const VUE_NO_DEPRECATED_MODEL_DEFINITION_ID: usize = 857usize;
+const VUE_NO_DEPRECATED_PROPS_DEFAULT_THIS_ID: usize = 858usize;
+const VUE_NO_DEPRECATED_VUE_CONFIG_KEYCODES_ID: usize = 859usize;
+const VUE_NO_DUPE_KEYS_ID: usize = 860usize;
+const VUE_NO_EXPORT_IN_SCRIPT_SETUP_ID: usize = 861usize;
+const VUE_NO_EXPOSE_AFTER_AWAIT_ID: usize = 862usize;
+const VUE_NO_IMPORT_COMPILER_MACROS_ID: usize = 863usize;
+const VUE_NO_LIFECYCLE_AFTER_AWAIT_ID: usize = 864usize;
+const VUE_NO_MULTIPLE_SLOT_ARGS_ID: usize = 865usize;
+const VUE_NO_REQUIRED_PROP_WITH_DEFAULT_ID: usize = 866usize;
+const VUE_NO_RESERVED_COMPONENT_NAMES_ID: usize = 867usize;
+const VUE_NO_RESERVED_KEYS_ID: usize = 868usize;
+const VUE_NO_RESERVED_PROPS_ID: usize = 869usize;
+const VUE_NO_SHARED_COMPONENT_DATA_ID: usize = 870usize;
+const VUE_NO_SIDE_EFFECTS_IN_COMPUTED_PROPERTIES_ID: usize = 871usize;
+const VUE_NO_THIS_IN_BEFORE_ROUTE_ENTER_ID: usize = 872usize;
+const VUE_NO_WATCH_AFTER_AWAIT_ID: usize = 873usize;
+const VUE_PREFER_IMPORT_FROM_VUE_ID: usize = 874usize;
+const VUE_PROP_NAME_CASING_ID: usize = 875usize;
+const VUE_REQUIRE_DEFAULT_EXPORT_ID: usize = 876usize;
+const VUE_REQUIRE_DEFAULT_PROP_ID: usize = 877usize;
+const VUE_REQUIRE_DIRECT_EXPORT_ID: usize = 878usize;
+const VUE_REQUIRE_PROP_TYPE_CONSTRUCTOR_ID: usize = 879usize;
+const VUE_REQUIRE_PROP_TYPES_ID: usize = 880usize;
+const VUE_REQUIRE_RENDER_RETURN_ID: usize = 881usize;
+const VUE_REQUIRE_SLOTS_AS_FUNCTIONS_ID: usize = 882usize;
+const VUE_REQUIRE_TYPED_REF_ID: usize = 883usize;
+const VUE_RETURN_IN_COMPUTED_PROPERTY_ID: usize = 884usize;
+const VUE_RETURN_IN_EMITS_VALIDATOR_ID: usize = 885usize;
+const VUE_VALID_DEFINE_EMITS_ID: usize = 886usize;
+const VUE_VALID_DEFINE_OPTIONS_ID: usize = 887usize;
+const VUE_VALID_DEFINE_PROPS_ID: usize = 888usize;
+const VUE_VALID_NEXT_TICK_ID: usize = 889usize;
+static RULE_NAMES: [&str; 890usize] = [
     ImportConsistentTypeSpecifierStyle::NAME,
     ImportDefault::NAME,
     ImportExport::NAME,
@@ -2912,7 +2921,6 @@ static RULE_NAMES: [&str; 887usize] = [
     EslintValidTypeof::NAME,
     EslintVarsOnTop::NAME,
     EslintYoda::NAME,
-    TypescriptMemberOrdering::NAME,
     TypescriptAdjacentOverloadSignatures::NAME,
     TypescriptArrayType::NAME,
     TypescriptAwaitThenable::NAME,
@@ -2931,6 +2939,7 @@ static RULE_NAMES: [&str; 887usize] = [
     TypescriptExplicitFunctionReturnType::NAME,
     TypescriptExplicitMemberAccessibility::NAME,
     TypescriptExplicitModuleBoundaryTypes::NAME,
+    TypescriptMemberOrdering::NAME,
     TypescriptMethodSignatureStyle::NAME,
     TypescriptNoArrayDelete::NAME,
     TypescriptNoBaseToString::NAME,
@@ -3408,8 +3417,11 @@ static RULE_NAMES: [&str; 887usize] = [
     JsdocCheckTagNames::NAME,
     JsdocEmptyTags::NAME,
     JsdocImplementsOnClasses::NAME,
+    JsdocNoBadBlocks::NAME,
     JsdocNoBlankBlocks::NAME,
     JsdocNoDefaults::NAME,
+    JsdocRequireAsteriskPrefix::NAME,
+    JsdocRequireHyphenBeforeParamDescription::NAME,
     JsdocRequireParam::NAME,
     JsdocRequireParamDescription::NAME,
     JsdocRequireParamName::NAME,
@@ -3805,7 +3817,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => ESLINT_VALID_TYPEOF_ID,
             Self::EslintVarsOnTop(_) => ESLINT_VARS_ON_TOP_ID,
             Self::EslintYoda(_) => ESLINT_YODA_ID,
-            Self::TypescriptMemberOrdering(_) => TYPESCRIPT_MEMBER_ORDERING_ID,
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TYPESCRIPT_ADJACENT_OVERLOAD_SIGNATURES_ID
             }
@@ -3840,6 +3851,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TYPESCRIPT_EXPLICIT_MODULE_BOUNDARY_TYPES_ID
             }
+            Self::TypescriptMemberOrdering(_) => TYPESCRIPT_MEMBER_ORDERING_ID,
             Self::TypescriptMethodSignatureStyle(_) => TYPESCRIPT_METHOD_SIGNATURE_STYLE_ID,
             Self::TypescriptNoArrayDelete(_) => TYPESCRIPT_NO_ARRAY_DELETE_ID,
             Self::TypescriptNoBaseToString(_) => TYPESCRIPT_NO_BASE_TO_STRING_ID,
@@ -4421,8 +4433,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JSDOC_CHECK_TAG_NAMES_ID,
             Self::JsdocEmptyTags(_) => JSDOC_EMPTY_TAGS_ID,
             Self::JsdocImplementsOnClasses(_) => JSDOC_IMPLEMENTS_ON_CLASSES_ID,
+            Self::JsdocNoBadBlocks(_) => JSDOC_NO_BAD_BLOCKS_ID,
             Self::JsdocNoBlankBlocks(_) => JSDOC_NO_BLANK_BLOCKS_ID,
             Self::JsdocNoDefaults(_) => JSDOC_NO_DEFAULTS_ID,
+            Self::JsdocRequireAsteriskPrefix(_) => JSDOC_REQUIRE_ASTERISK_PREFIX_ID,
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JSDOC_REQUIRE_HYPHEN_BEFORE_PARAM_DESCRIPTION_ID
+            }
             Self::JsdocRequireParam(_) => JSDOC_REQUIRE_PARAM_ID,
             Self::JsdocRequireParamDescription(_) => JSDOC_REQUIRE_PARAM_DESCRIPTION_ID,
             Self::JsdocRequireParamName(_) => JSDOC_REQUIRE_PARAM_NAME_ID,
@@ -4843,7 +4860,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => EslintValidTypeof::CATEGORY,
             Self::EslintVarsOnTop(_) => EslintVarsOnTop::CATEGORY,
             Self::EslintYoda(_) => EslintYoda::CATEGORY,
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::CATEGORY,
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::CATEGORY
             }
@@ -4880,6 +4896,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TypescriptExplicitModuleBoundaryTypes::CATEGORY
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::CATEGORY,
             Self::TypescriptMethodSignatureStyle(_) => TypescriptMethodSignatureStyle::CATEGORY,
             Self::TypescriptNoArrayDelete(_) => TypescriptNoArrayDelete::CATEGORY,
             Self::TypescriptNoBaseToString(_) => TypescriptNoBaseToString::CATEGORY,
@@ -5491,8 +5508,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JsdocCheckTagNames::CATEGORY,
             Self::JsdocEmptyTags(_) => JsdocEmptyTags::CATEGORY,
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::CATEGORY,
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::CATEGORY,
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::CATEGORY,
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::CATEGORY,
+            Self::JsdocRequireAsteriskPrefix(_) => JsdocRequireAsteriskPrefix::CATEGORY,
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::CATEGORY
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::CATEGORY,
             Self::JsdocRequireParamDescription(_) => JsdocRequireParamDescription::CATEGORY,
             Self::JsdocRequireParamName(_) => JsdocRequireParamName::CATEGORY,
@@ -5917,7 +5939,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => EslintValidTypeof::FIX,
             Self::EslintVarsOnTop(_) => EslintVarsOnTop::FIX,
             Self::EslintYoda(_) => EslintYoda::FIX,
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::FIX,
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::FIX
             }
@@ -5952,6 +5973,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TypescriptExplicitModuleBoundaryTypes::FIX
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::FIX,
             Self::TypescriptMethodSignatureStyle(_) => TypescriptMethodSignatureStyle::FIX,
             Self::TypescriptNoArrayDelete(_) => TypescriptNoArrayDelete::FIX,
             Self::TypescriptNoBaseToString(_) => TypescriptNoBaseToString::FIX,
@@ -6523,8 +6545,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JsdocCheckTagNames::FIX,
             Self::JsdocEmptyTags(_) => JsdocEmptyTags::FIX,
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::FIX,
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::FIX,
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::FIX,
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::FIX,
+            Self::JsdocRequireAsteriskPrefix(_) => JsdocRequireAsteriskPrefix::FIX,
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::FIX
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::FIX,
             Self::JsdocRequireParamDescription(_) => JsdocRequireParamDescription::FIX,
             Self::JsdocRequireParamName(_) => JsdocRequireParamName::FIX,
@@ -6963,7 +6990,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => EslintValidTypeof::documentation(),
             Self::EslintVarsOnTop(_) => EslintVarsOnTop::documentation(),
             Self::EslintYoda(_) => EslintYoda::documentation(),
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::documentation(),
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::documentation()
             }
@@ -7004,6 +7030,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TypescriptExplicitModuleBoundaryTypes::documentation()
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::documentation(),
             Self::TypescriptMethodSignatureStyle(_) => {
                 TypescriptMethodSignatureStyle::documentation()
             }
@@ -7765,8 +7792,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JsdocCheckTagNames::documentation(),
             Self::JsdocEmptyTags(_) => JsdocEmptyTags::documentation(),
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::documentation(),
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::documentation(),
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::documentation(),
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::documentation(),
+            Self::JsdocRequireAsteriskPrefix(_) => JsdocRequireAsteriskPrefix::documentation(),
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::documentation()
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::documentation(),
             Self::JsdocRequireParamDescription(_) => JsdocRequireParamDescription::documentation(),
             Self::JsdocRequireParamName(_) => JsdocRequireParamName::documentation(),
@@ -8580,8 +8612,6 @@ impl RuleEnum {
             Self::EslintYoda(_) => {
                 EslintYoda::config_schema(generator).or_else(|| EslintYoda::schema(generator))
             }
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::config_schema(generator)
-                .or_else(|| TypescriptMemberOrdering::schema(generator)),
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::config_schema(generator)
                     .or_else(|| TypescriptAdjacentOverloadSignatures::schema(generator))
@@ -8644,6 +8674,8 @@ impl RuleEnum {
                 TypescriptExplicitModuleBoundaryTypes::config_schema(generator)
                     .or_else(|| TypescriptExplicitModuleBoundaryTypes::schema(generator))
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::config_schema(generator)
+                .or_else(|| TypescriptMemberOrdering::schema(generator)),
             Self::TypescriptMethodSignatureStyle(_) => {
                 TypescriptMethodSignatureStyle::config_schema(generator)
                     .or_else(|| TypescriptMethodSignatureStyle::schema(generator))
@@ -10091,10 +10123,20 @@ impl RuleEnum {
                 .or_else(|| JsdocEmptyTags::schema(generator)),
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::config_schema(generator)
                 .or_else(|| JsdocImplementsOnClasses::schema(generator)),
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::config_schema(generator)
+                .or_else(|| JsdocNoBadBlocks::schema(generator)),
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::config_schema(generator)
                 .or_else(|| JsdocNoBlankBlocks::schema(generator)),
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::config_schema(generator)
                 .or_else(|| JsdocNoDefaults::schema(generator)),
+            Self::JsdocRequireAsteriskPrefix(_) => {
+                JsdocRequireAsteriskPrefix::config_schema(generator)
+                    .or_else(|| JsdocRequireAsteriskPrefix::schema(generator))
+            }
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::config_schema(generator)
+                    .or_else(|| JsdocRequireHyphenBeforeParamDescription::schema(generator))
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::config_schema(generator)
                 .or_else(|| JsdocRequireParam::schema(generator)),
             Self::JsdocRequireParamDescription(_) => {
@@ -10797,7 +10839,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => "eslint",
             Self::EslintVarsOnTop(_) => "eslint",
             Self::EslintYoda(_) => "eslint",
-            Self::TypescriptMemberOrdering(_) => "typescript",
             Self::TypescriptAdjacentOverloadSignatures(_) => "typescript",
             Self::TypescriptArrayType(_) => "typescript",
             Self::TypescriptAwaitThenable(_) => "typescript",
@@ -10816,6 +10857,7 @@ impl RuleEnum {
             Self::TypescriptExplicitFunctionReturnType(_) => "typescript",
             Self::TypescriptExplicitMemberAccessibility(_) => "typescript",
             Self::TypescriptExplicitModuleBoundaryTypes(_) => "typescript",
+            Self::TypescriptMemberOrdering(_) => "typescript",
             Self::TypescriptMethodSignatureStyle(_) => "typescript",
             Self::TypescriptNoArrayDelete(_) => "typescript",
             Self::TypescriptNoBaseToString(_) => "typescript",
@@ -11293,8 +11335,11 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => "jsdoc",
             Self::JsdocEmptyTags(_) => "jsdoc",
             Self::JsdocImplementsOnClasses(_) => "jsdoc",
+            Self::JsdocNoBadBlocks(_) => "jsdoc",
             Self::JsdocNoBlankBlocks(_) => "jsdoc",
             Self::JsdocNoDefaults(_) => "jsdoc",
+            Self::JsdocRequireAsteriskPrefix(_) => "jsdoc",
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => "jsdoc",
             Self::JsdocRequireParam(_) => "jsdoc",
             Self::JsdocRequireParamDescription(_) => "jsdoc",
             Self::JsdocRequireParamName(_) => "jsdoc",
@@ -11812,9 +11857,6 @@ impl RuleEnum {
                 Ok(Self::EslintValidTypeof(EslintValidTypeof::from_configuration(value)?))
             }
             Self::EslintYoda(_) => Ok(Self::EslintYoda(EslintYoda::from_configuration(value)?)),
-            Self::TypescriptMemberOrdering(_) => Ok(Self::TypescriptMemberOrdering(
-                TypescriptMemberOrdering::from_configuration(value)?,
-            )),
             Self::TypescriptArrayType(_) => {
                 Ok(Self::TypescriptArrayType(TypescriptArrayType::from_configuration(value)?))
             }
@@ -11876,6 +11918,9 @@ impl RuleEnum {
                     TypescriptExplicitModuleBoundaryTypes::from_configuration(value)?,
                 ))
             }
+            Self::TypescriptMemberOrdering(_) => Ok(Self::TypescriptMemberOrdering(
+                TypescriptMemberOrdering::from_configuration(value)?,
+            )),
             Self::TypescriptMethodSignatureStyle(_) => Ok(Self::TypescriptMethodSignatureStyle(
                 TypescriptMethodSignatureStyle::from_configuration(value)?,
             )),
@@ -12398,11 +12443,22 @@ impl RuleEnum {
             Self::JsdocEmptyTags(_) => {
                 Ok(Self::JsdocEmptyTags(JsdocEmptyTags::from_configuration(value)?))
             }
+            Self::JsdocNoBadBlocks(_) => {
+                Ok(Self::JsdocNoBadBlocks(JsdocNoBadBlocks::from_configuration(value)?))
+            }
             Self::JsdocNoBlankBlocks(_) => {
                 Ok(Self::JsdocNoBlankBlocks(JsdocNoBlankBlocks::from_configuration(value)?))
             }
             Self::JsdocNoDefaults(_) => {
                 Ok(Self::JsdocNoDefaults(JsdocNoDefaults::from_configuration(value)?))
+            }
+            Self::JsdocRequireAsteriskPrefix(_) => Ok(Self::JsdocRequireAsteriskPrefix(
+                JsdocRequireAsteriskPrefix::from_configuration(value)?,
+            )),
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                Ok(Self::JsdocRequireHyphenBeforeParamDescription(
+                    JsdocRequireHyphenBeforeParamDescription::from_configuration(value)?,
+                ))
             }
             Self::JsdocRequireParam(_) => {
                 Ok(Self::JsdocRequireParam(JsdocRequireParam::from_configuration(value)?))
@@ -12835,7 +12891,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(rule) => rule.run(node, ctx),
             Self::EslintVarsOnTop(rule) => rule.run(node, ctx),
             Self::EslintYoda(rule) => rule.run(node, ctx),
-            Self::TypescriptMemberOrdering(rule) => rule.run(node, ctx),
             Self::TypescriptAdjacentOverloadSignatures(rule) => rule.run(node, ctx),
             Self::TypescriptArrayType(rule) => rule.run(node, ctx),
             Self::TypescriptAwaitThenable(rule) => rule.run(node, ctx),
@@ -12854,6 +12909,7 @@ impl RuleEnum {
             Self::TypescriptExplicitFunctionReturnType(rule) => rule.run(node, ctx),
             Self::TypescriptExplicitMemberAccessibility(rule) => rule.run(node, ctx),
             Self::TypescriptExplicitModuleBoundaryTypes(rule) => rule.run(node, ctx),
+            Self::TypescriptMemberOrdering(rule) => rule.run(node, ctx),
             Self::TypescriptMethodSignatureStyle(rule) => rule.run(node, ctx),
             Self::TypescriptNoArrayDelete(rule) => rule.run(node, ctx),
             Self::TypescriptNoBaseToString(rule) => rule.run(node, ctx),
@@ -13331,8 +13387,11 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(rule) => rule.run(node, ctx),
             Self::JsdocEmptyTags(rule) => rule.run(node, ctx),
             Self::JsdocImplementsOnClasses(rule) => rule.run(node, ctx),
+            Self::JsdocNoBadBlocks(rule) => rule.run(node, ctx),
             Self::JsdocNoBlankBlocks(rule) => rule.run(node, ctx),
             Self::JsdocNoDefaults(rule) => rule.run(node, ctx),
+            Self::JsdocRequireAsteriskPrefix(rule) => rule.run(node, ctx),
+            Self::JsdocRequireHyphenBeforeParamDescription(rule) => rule.run(node, ctx),
             Self::JsdocRequireParam(rule) => rule.run(node, ctx),
             Self::JsdocRequireParamDescription(rule) => rule.run(node, ctx),
             Self::JsdocRequireParamName(rule) => rule.run(node, ctx),
@@ -13739,7 +13798,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(rule) => rule.run_once(ctx),
             Self::EslintVarsOnTop(rule) => rule.run_once(ctx),
             Self::EslintYoda(rule) => rule.run_once(ctx),
-            Self::TypescriptMemberOrdering(rule) => rule.run_once(ctx),
             Self::TypescriptAdjacentOverloadSignatures(rule) => rule.run_once(ctx),
             Self::TypescriptArrayType(rule) => rule.run_once(ctx),
             Self::TypescriptAwaitThenable(rule) => rule.run_once(ctx),
@@ -13758,6 +13816,7 @@ impl RuleEnum {
             Self::TypescriptExplicitFunctionReturnType(rule) => rule.run_once(ctx),
             Self::TypescriptExplicitMemberAccessibility(rule) => rule.run_once(ctx),
             Self::TypescriptExplicitModuleBoundaryTypes(rule) => rule.run_once(ctx),
+            Self::TypescriptMemberOrdering(rule) => rule.run_once(ctx),
             Self::TypescriptMethodSignatureStyle(rule) => rule.run_once(ctx),
             Self::TypescriptNoArrayDelete(rule) => rule.run_once(ctx),
             Self::TypescriptNoBaseToString(rule) => rule.run_once(ctx),
@@ -14235,8 +14294,11 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(rule) => rule.run_once(ctx),
             Self::JsdocEmptyTags(rule) => rule.run_once(ctx),
             Self::JsdocImplementsOnClasses(rule) => rule.run_once(ctx),
+            Self::JsdocNoBadBlocks(rule) => rule.run_once(ctx),
             Self::JsdocNoBlankBlocks(rule) => rule.run_once(ctx),
             Self::JsdocNoDefaults(rule) => rule.run_once(ctx),
+            Self::JsdocRequireAsteriskPrefix(rule) => rule.run_once(ctx),
+            Self::JsdocRequireHyphenBeforeParamDescription(rule) => rule.run_once(ctx),
             Self::JsdocRequireParam(rule) => rule.run_once(ctx),
             Self::JsdocRequireParamDescription(rule) => rule.run_once(ctx),
             Self::JsdocRequireParamName(rule) => rule.run_once(ctx),
@@ -14641,7 +14703,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(rule) => rule.should_run(ctx),
             Self::EslintVarsOnTop(rule) => rule.should_run(ctx),
             Self::EslintYoda(rule) => rule.should_run(ctx),
-            Self::TypescriptMemberOrdering(rule) => rule.should_run(ctx),
             Self::TypescriptAdjacentOverloadSignatures(rule) => rule.should_run(ctx),
             Self::TypescriptArrayType(rule) => rule.should_run(ctx),
             Self::TypescriptAwaitThenable(rule) => rule.should_run(ctx),
@@ -14660,6 +14721,7 @@ impl RuleEnum {
             Self::TypescriptExplicitFunctionReturnType(rule) => rule.should_run(ctx),
             Self::TypescriptExplicitMemberAccessibility(rule) => rule.should_run(ctx),
             Self::TypescriptExplicitModuleBoundaryTypes(rule) => rule.should_run(ctx),
+            Self::TypescriptMemberOrdering(rule) => rule.should_run(ctx),
             Self::TypescriptMethodSignatureStyle(rule) => rule.should_run(ctx),
             Self::TypescriptNoArrayDelete(rule) => rule.should_run(ctx),
             Self::TypescriptNoBaseToString(rule) => rule.should_run(ctx),
@@ -15137,8 +15199,11 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(rule) => rule.should_run(ctx),
             Self::JsdocEmptyTags(rule) => rule.should_run(ctx),
             Self::JsdocImplementsOnClasses(rule) => rule.should_run(ctx),
+            Self::JsdocNoBadBlocks(rule) => rule.should_run(ctx),
             Self::JsdocNoBlankBlocks(rule) => rule.should_run(ctx),
             Self::JsdocNoDefaults(rule) => rule.should_run(ctx),
+            Self::JsdocRequireAsteriskPrefix(rule) => rule.should_run(ctx),
+            Self::JsdocRequireHyphenBeforeParamDescription(rule) => rule.should_run(ctx),
             Self::JsdocRequireParam(rule) => rule.should_run(ctx),
             Self::JsdocRequireParamDescription(rule) => rule.should_run(ctx),
             Self::JsdocRequireParamName(rule) => rule.should_run(ctx),
@@ -15537,7 +15602,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => EslintValidTypeof::FLAGS,
             Self::EslintVarsOnTop(_) => EslintVarsOnTop::FLAGS,
             Self::EslintYoda(_) => EslintYoda::FLAGS,
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::FLAGS,
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::FLAGS
             }
@@ -15574,6 +15638,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TypescriptExplicitModuleBoundaryTypes::FLAGS
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::FLAGS,
             Self::TypescriptMethodSignatureStyle(_) => TypescriptMethodSignatureStyle::FLAGS,
             Self::TypescriptNoArrayDelete(_) => TypescriptNoArrayDelete::FLAGS,
             Self::TypescriptNoBaseToString(_) => TypescriptNoBaseToString::FLAGS,
@@ -16157,8 +16222,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JsdocCheckTagNames::FLAGS,
             Self::JsdocEmptyTags(_) => JsdocEmptyTags::FLAGS,
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::FLAGS,
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::FLAGS,
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::FLAGS,
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::FLAGS,
+            Self::JsdocRequireAsteriskPrefix(_) => JsdocRequireAsteriskPrefix::FLAGS,
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::FLAGS
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::FLAGS,
             Self::JsdocRequireParamDescription(_) => JsdocRequireParamDescription::FLAGS,
             Self::JsdocRequireParamName(_) => JsdocRequireParamName::FLAGS,
@@ -16583,7 +16653,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => EslintValidTypeof::VERSION,
             Self::EslintVarsOnTop(_) => EslintVarsOnTop::VERSION,
             Self::EslintYoda(_) => EslintYoda::VERSION,
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::VERSION,
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::VERSION
             }
@@ -16620,6 +16689,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TypescriptExplicitModuleBoundaryTypes::VERSION
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::VERSION,
             Self::TypescriptMethodSignatureStyle(_) => TypescriptMethodSignatureStyle::VERSION,
             Self::TypescriptNoArrayDelete(_) => TypescriptNoArrayDelete::VERSION,
             Self::TypescriptNoBaseToString(_) => TypescriptNoBaseToString::VERSION,
@@ -17231,8 +17301,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JsdocCheckTagNames::VERSION,
             Self::JsdocEmptyTags(_) => JsdocEmptyTags::VERSION,
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::VERSION,
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::VERSION,
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::VERSION,
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::VERSION,
+            Self::JsdocRequireAsteriskPrefix(_) => JsdocRequireAsteriskPrefix::VERSION,
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::VERSION
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::VERSION,
             Self::JsdocRequireParamDescription(_) => JsdocRequireParamDescription::VERSION,
             Self::JsdocRequireParamName(_) => JsdocRequireParamName::VERSION,
@@ -17662,7 +17737,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(_) => EslintValidTypeof::INFO,
             Self::EslintVarsOnTop(_) => EslintVarsOnTop::INFO,
             Self::EslintYoda(_) => EslintYoda::INFO,
-            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::INFO,
             Self::TypescriptAdjacentOverloadSignatures(_) => {
                 TypescriptAdjacentOverloadSignatures::INFO
             }
@@ -17697,6 +17771,7 @@ impl RuleEnum {
             Self::TypescriptExplicitModuleBoundaryTypes(_) => {
                 TypescriptExplicitModuleBoundaryTypes::INFO
             }
+            Self::TypescriptMemberOrdering(_) => TypescriptMemberOrdering::INFO,
             Self::TypescriptMethodSignatureStyle(_) => TypescriptMethodSignatureStyle::INFO,
             Self::TypescriptNoArrayDelete(_) => TypescriptNoArrayDelete::INFO,
             Self::TypescriptNoBaseToString(_) => TypescriptNoBaseToString::INFO,
@@ -18268,8 +18343,13 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(_) => JsdocCheckTagNames::INFO,
             Self::JsdocEmptyTags(_) => JsdocEmptyTags::INFO,
             Self::JsdocImplementsOnClasses(_) => JsdocImplementsOnClasses::INFO,
+            Self::JsdocNoBadBlocks(_) => JsdocNoBadBlocks::INFO,
             Self::JsdocNoBlankBlocks(_) => JsdocNoBlankBlocks::INFO,
             Self::JsdocNoDefaults(_) => JsdocNoDefaults::INFO,
+            Self::JsdocRequireAsteriskPrefix(_) => JsdocRequireAsteriskPrefix::INFO,
+            Self::JsdocRequireHyphenBeforeParamDescription(_) => {
+                JsdocRequireHyphenBeforeParamDescription::INFO
+            }
             Self::JsdocRequireParam(_) => JsdocRequireParam::INFO,
             Self::JsdocRequireParamDescription(_) => JsdocRequireParamDescription::INFO,
             Self::JsdocRequireParamName(_) => JsdocRequireParamName::INFO,
@@ -18678,7 +18758,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(rule) => rule.types_info(),
             Self::EslintVarsOnTop(rule) => rule.types_info(),
             Self::EslintYoda(rule) => rule.types_info(),
-            Self::TypescriptMemberOrdering(rule) => rule.types_info(),
             Self::TypescriptAdjacentOverloadSignatures(rule) => rule.types_info(),
             Self::TypescriptArrayType(rule) => rule.types_info(),
             Self::TypescriptAwaitThenable(rule) => rule.types_info(),
@@ -18697,6 +18776,7 @@ impl RuleEnum {
             Self::TypescriptExplicitFunctionReturnType(rule) => rule.types_info(),
             Self::TypescriptExplicitMemberAccessibility(rule) => rule.types_info(),
             Self::TypescriptExplicitModuleBoundaryTypes(rule) => rule.types_info(),
+            Self::TypescriptMemberOrdering(rule) => rule.types_info(),
             Self::TypescriptMethodSignatureStyle(rule) => rule.types_info(),
             Self::TypescriptNoArrayDelete(rule) => rule.types_info(),
             Self::TypescriptNoBaseToString(rule) => rule.types_info(),
@@ -19174,8 +19254,11 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(rule) => rule.types_info(),
             Self::JsdocEmptyTags(rule) => rule.types_info(),
             Self::JsdocImplementsOnClasses(rule) => rule.types_info(),
+            Self::JsdocNoBadBlocks(rule) => rule.types_info(),
             Self::JsdocNoBlankBlocks(rule) => rule.types_info(),
             Self::JsdocNoDefaults(rule) => rule.types_info(),
+            Self::JsdocRequireAsteriskPrefix(rule) => rule.types_info(),
+            Self::JsdocRequireHyphenBeforeParamDescription(rule) => rule.types_info(),
             Self::JsdocRequireParam(rule) => rule.types_info(),
             Self::JsdocRequireParamDescription(rule) => rule.types_info(),
             Self::JsdocRequireParamName(rule) => rule.types_info(),
@@ -19569,7 +19652,6 @@ impl RuleEnum {
             Self::EslintValidTypeof(rule) => rule.run_info(),
             Self::EslintVarsOnTop(rule) => rule.run_info(),
             Self::EslintYoda(rule) => rule.run_info(),
-            Self::TypescriptMemberOrdering(rule) => rule.run_info(),
             Self::TypescriptAdjacentOverloadSignatures(rule) => rule.run_info(),
             Self::TypescriptArrayType(rule) => rule.run_info(),
             Self::TypescriptAwaitThenable(rule) => rule.run_info(),
@@ -19588,6 +19670,7 @@ impl RuleEnum {
             Self::TypescriptExplicitFunctionReturnType(rule) => rule.run_info(),
             Self::TypescriptExplicitMemberAccessibility(rule) => rule.run_info(),
             Self::TypescriptExplicitModuleBoundaryTypes(rule) => rule.run_info(),
+            Self::TypescriptMemberOrdering(rule) => rule.run_info(),
             Self::TypescriptMethodSignatureStyle(rule) => rule.run_info(),
             Self::TypescriptNoArrayDelete(rule) => rule.run_info(),
             Self::TypescriptNoBaseToString(rule) => rule.run_info(),
@@ -20065,8 +20148,11 @@ impl RuleEnum {
             Self::JsdocCheckTagNames(rule) => rule.run_info(),
             Self::JsdocEmptyTags(rule) => rule.run_info(),
             Self::JsdocImplementsOnClasses(rule) => rule.run_info(),
+            Self::JsdocNoBadBlocks(rule) => rule.run_info(),
             Self::JsdocNoBlankBlocks(rule) => rule.run_info(),
             Self::JsdocNoDefaults(rule) => rule.run_info(),
+            Self::JsdocRequireAsteriskPrefix(rule) => rule.run_info(),
+            Self::JsdocRequireHyphenBeforeParamDescription(rule) => rule.run_info(),
             Self::JsdocRequireParam(rule) => rule.run_info(),
             Self::JsdocRequireParamDescription(rule) => rule.run_info(),
             Self::JsdocRequireParamName(rule) => rule.run_info(),
@@ -20482,7 +20568,6 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::EslintValidTypeof(EslintValidTypeof::default()),
         RuleEnum::EslintVarsOnTop(EslintVarsOnTop::default()),
         RuleEnum::EslintYoda(EslintYoda::default()),
-        RuleEnum::TypescriptMemberOrdering(TypescriptMemberOrdering::default()),
         RuleEnum::TypescriptAdjacentOverloadSignatures(
             TypescriptAdjacentOverloadSignatures::default(),
         ),
@@ -20517,6 +20602,7 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::TypescriptExplicitModuleBoundaryTypes(
             TypescriptExplicitModuleBoundaryTypes::default(),
         ),
+        RuleEnum::TypescriptMemberOrdering(TypescriptMemberOrdering::default()),
         RuleEnum::TypescriptMethodSignatureStyle(TypescriptMethodSignatureStyle::default()),
         RuleEnum::TypescriptNoArrayDelete(TypescriptNoArrayDelete::default()),
         RuleEnum::TypescriptNoBaseToString(TypescriptNoBaseToString::default()),
@@ -21088,8 +21174,13 @@ pub static RULES: std::sync::LazyLock<Vec<RuleEnum>> = std::sync::LazyLock::new(
         RuleEnum::JsdocCheckTagNames(JsdocCheckTagNames::default()),
         RuleEnum::JsdocEmptyTags(JsdocEmptyTags::default()),
         RuleEnum::JsdocImplementsOnClasses(JsdocImplementsOnClasses::default()),
+        RuleEnum::JsdocNoBadBlocks(JsdocNoBadBlocks::default()),
         RuleEnum::JsdocNoBlankBlocks(JsdocNoBlankBlocks::default()),
         RuleEnum::JsdocNoDefaults(JsdocNoDefaults::default()),
+        RuleEnum::JsdocRequireAsteriskPrefix(JsdocRequireAsteriskPrefix::default()),
+        RuleEnum::JsdocRequireHyphenBeforeParamDescription(
+            JsdocRequireHyphenBeforeParamDescription::default(),
+        ),
         RuleEnum::JsdocRequireParam(JsdocRequireParam::default()),
         RuleEnum::JsdocRequireParamDescription(JsdocRequireParamDescription::default()),
         RuleEnum::JsdocRequireParamName(JsdocRequireParamName::default()),

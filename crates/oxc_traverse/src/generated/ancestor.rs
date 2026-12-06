@@ -281,52 +281,53 @@ pub(crate) enum AncestorType {
     TSTypePredicateParameterName = 257,
     TSTypePredicateTypeAnnotation = 258,
     TSExternalModuleDeclarationId = 259,
-    TSExternalModuleDeclarationBody = 260,
-    TSNamespaceDeclarationId = 261,
-    TSNamespaceDeclarationBody = 262,
-    TSGlobalDeclarationBody = 263,
-    TSModuleBlockDirectives = 264,
-    TSModuleBlockBody = 265,
-    TSTypeLiteralMembers = 266,
-    TSInferTypeTypeParameter = 267,
-    TSTypeQueryExprName = 268,
-    TSTypeQueryTypeArguments = 269,
-    TSImportTypeSource = 270,
-    TSImportTypeOptions = 271,
-    TSImportTypeQualifier = 272,
-    TSImportTypeTypeArguments = 273,
-    TSImportTypeQualifiedNameLeft = 274,
-    TSImportTypeQualifiedNameRight = 275,
-    TSFunctionTypeTypeParameters = 276,
-    TSFunctionTypeThisParam = 277,
-    TSFunctionTypeParams = 278,
-    TSFunctionTypeReturnType = 279,
-    TSConstructorTypeTypeParameters = 280,
-    TSConstructorTypeParams = 281,
-    TSConstructorTypeReturnType = 282,
-    TSMappedTypeKey = 283,
-    TSMappedTypeConstraint = 284,
-    TSMappedTypeNameType = 285,
-    TSMappedTypeTypeAnnotation = 286,
-    TSTemplateLiteralTypeQuasis = 287,
-    TSTemplateLiteralTypeTypes = 288,
-    TSAsExpressionExpression = 289,
-    TSAsExpressionTypeAnnotation = 290,
-    TSSatisfiesExpressionExpression = 291,
-    TSSatisfiesExpressionTypeAnnotation = 292,
-    TSTypeAssertionTypeAnnotation = 293,
-    TSTypeAssertionExpression = 294,
-    TSImportEqualsDeclarationId = 295,
-    TSImportEqualsDeclarationModuleReference = 296,
-    TSExternalModuleReferenceExpression = 297,
-    TSNonNullExpressionExpression = 298,
-    DecoratorExpression = 299,
-    TSExportAssignmentExpression = 300,
-    TSNamespaceExportDeclarationId = 301,
-    TSInstantiationExpressionExpression = 302,
-    TSInstantiationExpressionTypeArguments = 303,
-    JSDocNullableTypeTypeAnnotation = 304,
-    JSDocNonNullableTypeTypeAnnotation = 305,
+    TSExternalModuleDeclarationAttributes = 260,
+    TSExternalModuleDeclarationBody = 261,
+    TSNamespaceDeclarationId = 262,
+    TSNamespaceDeclarationBody = 263,
+    TSGlobalDeclarationBody = 264,
+    TSModuleBlockDirectives = 265,
+    TSModuleBlockBody = 266,
+    TSTypeLiteralMembers = 267,
+    TSInferTypeTypeParameter = 268,
+    TSTypeQueryExprName = 269,
+    TSTypeQueryTypeArguments = 270,
+    TSImportTypeSource = 271,
+    TSImportTypeOptions = 272,
+    TSImportTypeQualifier = 273,
+    TSImportTypeTypeArguments = 274,
+    TSImportTypeQualifiedNameLeft = 275,
+    TSImportTypeQualifiedNameRight = 276,
+    TSFunctionTypeTypeParameters = 277,
+    TSFunctionTypeThisParam = 278,
+    TSFunctionTypeParams = 279,
+    TSFunctionTypeReturnType = 280,
+    TSConstructorTypeTypeParameters = 281,
+    TSConstructorTypeParams = 282,
+    TSConstructorTypeReturnType = 283,
+    TSMappedTypeKey = 284,
+    TSMappedTypeConstraint = 285,
+    TSMappedTypeNameType = 286,
+    TSMappedTypeTypeAnnotation = 287,
+    TSTemplateLiteralTypeQuasis = 288,
+    TSTemplateLiteralTypeTypes = 289,
+    TSAsExpressionExpression = 290,
+    TSAsExpressionTypeAnnotation = 291,
+    TSSatisfiesExpressionExpression = 292,
+    TSSatisfiesExpressionTypeAnnotation = 293,
+    TSTypeAssertionTypeAnnotation = 294,
+    TSTypeAssertionExpression = 295,
+    TSImportEqualsDeclarationId = 296,
+    TSImportEqualsDeclarationModuleReference = 297,
+    TSExternalModuleReferenceExpression = 298,
+    TSNonNullExpressionExpression = 299,
+    DecoratorExpression = 300,
+    TSExportAssignmentExpression = 301,
+    TSNamespaceExportDeclarationId = 302,
+    TSInstantiationExpressionExpression = 303,
+    TSInstantiationExpressionTypeArguments = 304,
+    JSDocNullableTypeTypeAnnotation = 305,
+    JSDocNonNullableTypeTypeAnnotation = 306,
 }
 
 /// Ancestor type used in AST traversal.
@@ -830,6 +831,8 @@ pub enum Ancestor<'a, 't> {
         AncestorType::TSTypePredicateTypeAnnotation as u16,
     TSExternalModuleDeclarationId(TSExternalModuleDeclarationWithoutId<'a, 't>) =
         AncestorType::TSExternalModuleDeclarationId as u16,
+    TSExternalModuleDeclarationAttributes(TSExternalModuleDeclarationWithoutAttributes<'a, 't>) =
+        AncestorType::TSExternalModuleDeclarationAttributes as u16,
     TSExternalModuleDeclarationBody(TSExternalModuleDeclarationWithoutBody<'a, 't>) =
         AncestorType::TSExternalModuleDeclarationBody as u16,
     TSNamespaceDeclarationId(TSNamespaceDeclarationWithoutId<'a, 't>) =
@@ -1775,7 +1778,9 @@ impl<'a, 't> Ancestor<'a, 't> {
     pub fn is_ts_external_module_declaration(self) -> bool {
         matches!(
             self,
-            Self::TSExternalModuleDeclarationId(_) | Self::TSExternalModuleDeclarationBody(_)
+            Self::TSExternalModuleDeclarationId(_)
+                | Self::TSExternalModuleDeclarationAttributes(_)
+                | Self::TSExternalModuleDeclarationBody(_)
         )
     }
 
@@ -2074,17 +2079,18 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_parent_of_assignment_target_maybe_default(self) -> bool {
-        matches!(
-            self,
-            Self::ArrayAssignmentTargetElements(_)
-                | Self::AssignmentTargetPropertyPropertyBinding(_)
-        )
+    pub fn is_parent_of_array_assignment_target_element(self) -> bool {
+        matches!(self, Self::ArrayAssignmentTargetElements(_))
     }
 
     #[inline]
     pub fn is_parent_of_assignment_target_property(self) -> bool {
         matches!(self, Self::ObjectAssignmentTargetProperties(_))
+    }
+
+    #[inline]
+    pub fn is_parent_of_assignment_target_maybe_default(self) -> bool {
+        matches!(self, Self::AssignmentTargetPropertyPropertyBinding(_))
     }
 
     #[inline]
@@ -2100,7 +2106,6 @@ impl<'a, 't> Ancestor<'a, 't> {
                 | Self::CatchParameterPattern(_)
                 | Self::AssignmentPatternLeft(_)
                 | Self::BindingPropertyValue(_)
-                | Self::ArrayPatternElements(_)
                 | Self::BindingRestElementArgument(_)
                 | Self::FormalParameterPattern(_)
         )
@@ -2114,6 +2119,11 @@ impl<'a, 't> Ancestor<'a, 't> {
     #[inline]
     pub fn is_parent_of_for_statement_left(self) -> bool {
         matches!(self, Self::ForInStatementLeft(_) | Self::ForOfStatementLeft(_))
+    }
+
+    #[inline]
+    pub fn is_parent_of_array_pattern_element(self) -> bool {
+        matches!(self, Self::ArrayPatternElements(_))
     }
 
     #[inline]
@@ -2549,6 +2559,7 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::TSTypePredicateParameterName(a) => a.address(),
             Self::TSTypePredicateTypeAnnotation(a) => a.address(),
             Self::TSExternalModuleDeclarationId(a) => a.address(),
+            Self::TSExternalModuleDeclarationAttributes(a) => a.address(),
             Self::TSExternalModuleDeclarationBody(a) => a.address(),
             Self::TSNamespaceDeclarationId(a) => a.address(),
             Self::TSNamespaceDeclarationBody(a) => a.address(),
@@ -4610,10 +4621,10 @@ impl<'a, 't> ArrayAssignmentTargetWithoutRest<'a, 't> {
     }
 
     #[inline]
-    pub fn elements(self) -> &'t ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>> {
+    pub fn elements(self) -> &'t ArenaVec<'a, ArrayAssignmentTargetElement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARRAY_ASSIGNMENT_TARGET_ELEMENTS)
-                as *const ArenaVec<'a, Option<AssignmentTargetMaybeDefault<'a>>>)
+                as *const ArenaVec<'a, ArrayAssignmentTargetElement<'a>>)
         }
     }
 }
@@ -7385,10 +7396,10 @@ impl<'a, 't> ArrayPatternWithoutRest<'a, 't> {
     }
 
     #[inline]
-    pub fn elements(self) -> &'t ArenaVec<'a, Option<BindingPattern<'a>>> {
+    pub fn elements(self) -> &'t ArenaVec<'a, ArrayPatternElement<'a>> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_ARRAY_PATTERN_ELEMENTS)
-                as *const ArenaVec<'a, Option<BindingPattern<'a>>>)
+                as *const ArenaVec<'a, ArrayPatternElement<'a>>)
         }
     }
 }
@@ -16090,6 +16101,8 @@ pub(crate) const OFFSET_TS_EXTERNAL_MODULE_DECLARATION_SPAN: usize =
     offset_of!(TSExternalModuleDeclaration, span);
 pub(crate) const OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ID: usize =
     offset_of!(TSExternalModuleDeclaration, id);
+pub(crate) const OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ATTRIBUTES: usize =
+    offset_of!(TSExternalModuleDeclaration, attributes);
 pub(crate) const OFFSET_TS_EXTERNAL_MODULE_DECLARATION_BODY: usize =
     offset_of!(TSExternalModuleDeclaration, body);
 pub(crate) const OFFSET_TS_EXTERNAL_MODULE_DECLARATION_DECLARE: usize =
@@ -16117,6 +16130,14 @@ impl<'a, 't> TSExternalModuleDeclarationWithoutId<'a, 't> {
     pub fn span(self) -> &'t Span {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_SPAN) as *const Span)
+        }
+    }
+
+    #[inline]
+    pub fn attributes(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ATTRIBUTES)
+                as *const Option<ArenaBox<'a, WithClause<'a>>>)
         }
     }
 
@@ -16154,6 +16175,69 @@ impl<'a, 't> GetAddress for TSExternalModuleDeclarationWithoutId<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
+pub struct TSExternalModuleDeclarationWithoutAttributes<'a, 't>(
+    pub(crate) *const TSExternalModuleDeclaration<'a>,
+    pub(crate) PhantomData<&'t ()>,
+);
+
+impl<'a, 't> TSExternalModuleDeclarationWithoutAttributes<'a, 't> {
+    #[inline]
+    pub fn node_id(self) -> &'t Cell<NodeId> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_NODE_ID)
+                as *const Cell<NodeId>)
+        }
+    }
+
+    #[inline]
+    pub fn span(self) -> &'t Span {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_SPAN) as *const Span)
+        }
+    }
+
+    #[inline]
+    pub fn id(self) -> &'t StringLiteral<'a> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ID)
+                as *const StringLiteral<'a>)
+        }
+    }
+
+    #[inline]
+    pub fn body(self) -> &'t Option<ArenaBox<'a, TSModuleBlock<'a>>> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_BODY)
+                as *const Option<ArenaBox<'a, TSModuleBlock<'a>>>)
+        }
+    }
+
+    #[inline]
+    pub fn declare(self) -> &'t bool {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_DECLARE)
+                as *const bool)
+        }
+    }
+
+    #[inline]
+    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_SCOPE_ID)
+                as *const Cell<Option<ScopeId>>)
+        }
+    }
+}
+
+impl<'a, 't> GetAddress for TSExternalModuleDeclarationWithoutAttributes<'a, 't> {
+    #[inline]
+    fn address(&self) -> Address {
+        unsafe { Address::from_ptr(self.0) }
+    }
+}
+
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug)]
 pub struct TSExternalModuleDeclarationWithoutBody<'a, 't>(
     pub(crate) *const TSExternalModuleDeclaration<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -16180,6 +16264,14 @@ impl<'a, 't> TSExternalModuleDeclarationWithoutBody<'a, 't> {
         unsafe {
             &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ID)
                 as *const StringLiteral<'a>)
+        }
+    }
+
+    #[inline]
+    pub fn attributes(self) -> &'t Option<ArenaBox<'a, WithClause<'a>>> {
+        unsafe {
+            &*((self.0 as *const u8).add(OFFSET_TS_EXTERNAL_MODULE_DECLARATION_ATTRIBUTES)
+                as *const Option<ArenaBox<'a, WithClause<'a>>>)
         }
     }
 

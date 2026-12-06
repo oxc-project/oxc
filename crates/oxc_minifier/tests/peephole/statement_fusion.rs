@@ -183,3 +183,18 @@ fn collapse_assignment_into_following_read() {
         &default_options(),
     );
 }
+
+/// <https://github.com/oxc-project/oxc/issues/27463>: JavaScriptCore rejects an `in` inside
+/// an arrow's block body in a `for` init, so codegen wraps arrows there.
+#[test]
+fn fold_arrow_into_for_init() {
+    let output = crate::run(
+        "globalThis.f = () => { if ('a' in globalThis) return 1; }; for (;;) break;",
+        SourceType::mjs(),
+        Some(default_options()),
+    );
+    assert_eq!(
+        output,
+        "for (globalThis.f = (() => {\n\tif ('a' in globalThis) return 1;\n});;) break;\n"
+    );
+}
