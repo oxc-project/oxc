@@ -3,10 +3,14 @@ use std::ops::Deref;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use oxc_ast::AstKind;
+use oxc_ast::{
+    AstKind,
+    ast::{Function, YieldExpression},
+};
+use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{JSDoc, JSDocTag};
+use oxc_semantic::{JSDoc, JSDocTag, ScopeFlags};
 use oxc_span::Span;
 
 use crate::{
@@ -152,8 +156,7 @@ impl Rule for RequireYields {
                 let jsdoc_tags = jsdocs.iter().flat_map(JSDoc::tags).collect::<Vec<_>>();
                 let resolved_yields_tag_name = settings.resolve_tag_name("yields");
 
-                // Without this option, need to check `yield` value.
-                // Check will be performed in `YieldExpression` branch.
+                // Without `forceRequireYields`, need to check `yield` value.
                 if self.force_require_yields
                     && is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
                 {
@@ -170,6 +173,17 @@ impl Rule for RequireYields {
                     return;
                 }
 
+                // Without `forceRequireYields`, the rule only applies when the generator
+                // yields a value. Scanning the function's own body reports once per
+                // function, matching upstream eslint-plugin-jsdoc.
+                if !self.force_require_yields
+                    && is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
+                    && function_body_has_yield_with_value(func)
+                {
+                    ctx.diagnostic(missing_yields(func.span));
+                    return;
+                }
+
                 if self.with_generator_tag {
                     let resolved_generator_tag_name = settings.resolve_tag_name("generator");
 
@@ -180,71 +194,6 @@ impl Rule for RequireYields {
                     ) {
                         ctx.diagnostic(missing_yields_with_generator(span));
                     }
-                }
-            }
-            // Q. Why not perform all checks in `Function` branch?
-            // A. Rule behavior is different whether `yield` value is present or not.
-            //
-            // `oxc_semantic` add node flag to detect `yield` is used or NOT.
-            // But existence of value is still unknown.
-            //
-            // Find `YieldExpression` inside of `(Generator)Function` requires more complex logic.
-            // Use bottom-up approach to find the nearest generator function instead.
-            AstKind::YieldExpression(yield_expr) => {
-                // With this option, no needs to check `yield` value.
-                // We can perform all checks in `Function` branch instead.
-                if self.force_require_yields {
-                    return;
-                }
-
-                // Do not check `yield` without value
-                if yield_expr.argument.is_none() {
-                    return;
-                }
-
-                // Find the nearest generator function
-                let mut generator_func_node = None;
-                let mut current_node = node;
-                while !matches!(current_node.kind(), AstKind::Program(_)) {
-                    let parent_node = ctx.nodes().parent_node(current_node.id());
-                    // If syntax is valid, `yield` should be inside a generator function
-                    if let AstKind::Function(func) = parent_node.kind()
-                        && func.generator
-                        && (func.is_expression() || func.is_declaration())
-                    {
-                        generator_func_node = Some((func, parent_node));
-                        break;
-                    }
-                    current_node = parent_node;
-                }
-                let Some((generator_func, generator_func_node)) = generator_func_node else {
-                    return;
-                };
-
-                // If no JSDoc is found, skip
-                let Some(jsdocs) = get_function_nearest_jsdoc_node(generator_func_node, ctx)
-                    .and_then(|node| ctx.jsdoc().get_all_by_node(ctx.nodes(), node))
-                else {
-                    return;
-                };
-
-                let settings = &ctx.settings().jsdoc;
-                // If JSDoc is found but safely ignored, skip
-                if !jsdocs
-                    .iter()
-                    .filter(|jsdoc| !should_ignore_as_custom_skip(jsdoc))
-                    .filter(|jsdoc| !should_ignore_as_avoid(jsdoc, settings, &self.exempted_by))
-                    .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
-                    .any(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
-                {
-                    return;
-                }
-
-                let jsdoc_tags = jsdocs.iter().flat_map(JSDoc::tags);
-                let resolved_yields_tag_name = settings.resolve_tag_name("yields");
-
-                if is_missing_special_tag(jsdoc_tags, resolved_yields_tag_name) {
-                    ctx.diagnostic(missing_yields(generator_func.span));
                 }
             }
             _ => {}
@@ -274,6 +223,32 @@ fn is_missing_yields_tag_with_generator_tag(
     }
 
     None
+}
+
+/// Finds whether a function body contains a `yield` expression carrying a
+/// value, without traversing into nested functions.
+///
+/// A `yield` inside a nested function belongs to that nested generator, not to
+/// the enclosing one, so nested function bodies are skipped.
+#[derive(Debug, Default)]
+struct YieldWithValueFinder(bool);
+
+impl<'a> VisitJs<'a> for YieldWithValueFinder {
+    fn visit_yield_expression(&mut self, expr: &YieldExpression<'a>) {
+        self.0 |= expr.argument.is_some();
+    }
+
+    // Do not descend into nested functions
+    fn visit_function(&mut self, _func: &Function<'a>, _flags: ScopeFlags) {}
+}
+
+fn function_body_has_yield_with_value(func: &Function<'_>) -> bool {
+    let Some(body) = &func.body else {
+        return false;
+    };
+    let mut finder = YieldWithValueFinder::default();
+    finder.visit_function_body(body);
+    finder.0
 }
 
 #[test]
@@ -1431,6 +1406,37 @@ fn test() {
                                * @generator
                                */
                         function*d() {}
+                          ",
+            Some(serde_json::json!([{ "withGeneratorTag": true, }])),
+            None,
+        ),
+        // Regression for https://github.com/oxc-project/oxc/issues/30841:
+        // a generator with multiple value-carrying `yield`s must produce a
+        // single diagnostic, not one per `yield`.
+        (
+            "
+                              /**
+                               * Counts to three.
+                               */
+                              function * count () {
+                                yield 1;
+                                yield 2;
+                                yield 3;
+                              }
+                          ",
+            None,
+            None,
+        ),
+        (
+            "
+                              /**
+                               * fail(two value-carrying `yield`s and a `@generator`
+                               * tag, one diagnostic)
+                               * @generator
+                               */
+                              function * quux () {
+                                abc?.[yield true].d?.e(yield true);
+                              }
                           ",
             Some(serde_json::json!([{ "withGeneratorTag": true, }])),
             None,
