@@ -364,11 +364,11 @@ source: crates/oxc_linter/src/tester.rs
   help: Merge the duplicated import into a single import statement
 
   ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
-   ╭─[no_duplicate_imports.tsx:1:37]
+   ╭─[no_duplicate_imports.tsx:2:43]
  1 │ import { someValue, type Foo } from 'module';
-   ·                                     ────┬───
-   ·                                         ╰── Can be merged with this import
  2 │             import type { SomeType } from 'module';
+   ·                                           ────┬───
+   ·                                               ╰── Can be merged with this import
  3 │             import type { AnotherType } from 'module';
    ·                                              ────┬───
    ·                                                  ╰── This import is duplicated
@@ -394,6 +394,54 @@ source: crates/oxc_linter/src/tester.rs
  2 │             export type { Bar } from "module";
    ·                           ─┬─
    ·                            ╰── This export is duplicated
+   ╰────
+  help: Merge the duplicated exports into a single export statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:1:21]
+ 1 │ import { foo } from "module";
+   ·                     ────┬───
+   ·                         ╰── Can be merged with this import
+ 2 │             import type { Bar } from "module";
+ 3 │             import { baz } from "module";
+   ·                                 ────┬───
+   ·                                     ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' import is duplicated
+   ╭─[no_duplicate_imports.tsx:2:33]
+ 1 │ import type { Foo } from "module";
+ 2 │             import { bar } from "module";
+   ·                                 ────┬───
+   ·                                     ╰── Can be merged with this import
+ 3 │             import { baz } from "module";
+   ·                                 ────┬───
+   ·                                     ╰── This import is duplicated
+   ╰────
+  help: Merge the duplicated import into a single import statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' export is duplicated
+   ╭─[no_duplicate_imports.tsx:1:26]
+ 1 │ import type { Foo } from "module";
+   ·                          ────┬───
+   ·                              ╰── Can be merged with this
+ 2 │             import { bar } from "module";
+ 3 │             export type { Baz } from "module";
+   ·                           ─┬─
+   ·                            ╰── This export is duplicated
+   ╰────
+  help: Merge the duplicated exports into a single export statement
+
+  ⚠ eslint(no-duplicate-imports): 'module' export is duplicated
+   ╭─[no_duplicate_imports.tsx:1:10]
+ 1 │ export { foo } from "module";
+   ·          ─┬─
+   ·           ╰── Can be merged with this
+ 2 │             import type { Bar } from "module";
+ 3 │             export { baz } from "module";
+   ·                      ─┬─
+   ·                       ╰── This export is duplicated
    ╰────
   help: Merge the duplicated exports into a single export statement
 
