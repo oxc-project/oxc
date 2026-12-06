@@ -58,6 +58,11 @@ function validateConfigExtends(root: object): void {
             `\`extends[${i}]\` must be a config object (strings/paths are not supported).`,
           );
         }
+        if (item instanceof Promise) {
+          throw new Error(
+            `\`extends[${i}]\` must be a config object (Promises are not supported, \`await\` it first).`,
+          );
+        }
 
         const itemPath = `${path}.extends[${i}]`;
         if (inStack.has(item)) {
