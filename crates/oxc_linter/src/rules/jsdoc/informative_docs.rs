@@ -130,7 +130,7 @@ impl Rule for InformativeDocs {
             if !comment.is_block() {
                 continue;
             }
-            // Same as upstream `/^\/\*\*\s/`.
+            // Same as eslint-plugin-jsdoc's `/^\/\*\*\s/`.
             let text = ctx.source_range(comment.span);
             let Some(rest) = text.strip_prefix("/**") else { continue };
             if !rest.chars().next().is_some_and(is_js_whitespace) || text.len() < 5 {
@@ -546,7 +546,7 @@ fn documented_node<'a, 'b>(
     Some(node)
 }
 
-/// Port of upstream `getNamesFromNode`.
+/// Port of eslint-plugin-jsdoc's `getNamesFromNode`.
 fn collect_names_from_node<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>, out: &mut Vec<&'a str>) {
     match node.kind() {
         AstKind::MethodDefinition(_)
@@ -867,9 +867,9 @@ fn test() {
             None,
             ts(),
         ),
-        // Disabled: upstream puts `abstract` members in a non-abstract `class`, which oxc rejects
-        // with TS1244/TS1253 (as `tsc` does), so the file is never linted. The same cases with
-        // `abstract class` follow.
+        // Disabled: these eslint-plugin-jsdoc cases put `abstract` members in a non-abstract
+        // `class`, which oxc rejects with TS1244/TS1253 (as `tsc` does), so the file is never
+        // linted. The same cases with `abstract class` follow.
         // (
         //     "
         // class Abc {
@@ -1004,7 +1004,7 @@ fn test() {
             None,
             ts(),
         ),
-        // Upstream lists this case twice.
+        // eslint-plugin-jsdoc lists this case twice.
         (
             "
         /** abc */
@@ -1292,9 +1292,9 @@ fn test() {
             None,
             ts(),
         ),
-        // Disabled: upstream puts `abstract` members in a non-abstract `class`, which oxc rejects
-        // with TS1244/TS1253 (as `tsc` does), so the file is never linted. The same cases with
-        // `abstract class` follow.
+        // Disabled: these eslint-plugin-jsdoc cases put `abstract` members in a non-abstract
+        // `class`, which oxc rejects with TS1244/TS1253 (as `tsc` does), so the file is never
+        // linted. The same cases with `abstract class` follow.
         // (
         //     "
         // class Abc {
