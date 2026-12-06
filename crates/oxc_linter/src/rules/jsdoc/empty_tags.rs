@@ -105,8 +105,6 @@ impl Rule for EmptyTags {
     }
 
     fn run_once(&self, ctx: &LintContext) {
-        // NOTE: `ignorePrivate` setting does not apply to this rule.
-
         let is_empty_tag_kind = |tag_name: &str| {
             if EMPTY_TAGS.contains(&tag_name) {
                 return true;
@@ -117,12 +115,8 @@ impl Rule for EmptyTags {
             false
         };
 
-        // `ignorePrivate` setting does not apply to `empty-tags` rule,
-        // so iterate over all JSDoc comments unfiltered.
+        // `ignorePrivate` does not apply to this rule.
         for jsdoc in ctx.jsdoc().iter_all() {
-            // Collect the block's empty tags first so that the last one can be
-            // exempted from reporting when its content is only the asterisks
-            // of the closing `**/` delimiter (e.g. `@private **/`).
             let empty_tags: Vec<_> =
                 jsdoc.tags().iter().filter(|tag| is_empty_tag_kind(tag.kind.parsed())).collect();
 
@@ -136,8 +130,7 @@ impl Rule for EmptyTags {
                     continue;
                 }
 
-                // Allow for JSDoc-block final asterisks
-                // (only the last empty tag can abut the closing delimiter).
+                // Match eslint-plugin-jsdoc: allow closing-delimiter asterisks on the last empty tag.
                 if index == last_index && content.chars().all(|c| c == '*') {
                     continue;
                 }
@@ -260,8 +253,6 @@ fn test() {
             None,
         ),
         // https://github.com/oxc-project/oxc/issues/30842
-        // The extra `*` in a `**/` terminator is delimiter decoration,
-        // not content of the void tag (upstream valid 8).
         (
             "
 			          /** Boot function.
@@ -282,7 +273,6 @@ fn test() {
             None,
             None,
         ),
-        // The last empty tag is exempt even when a non-empty tag follows.
         (
             "
 			          /**
@@ -412,7 +402,6 @@ fn test() {
                 }
             })),
         ),
-        // Not the last empty tag: no final-asterisk exemption.
         (
             "
 			          /**
@@ -424,7 +413,6 @@ fn test() {
             None,
             None,
         ),
-        // Content is not only asterisks: no final-asterisk exemption.
         (
             "
 			          /**
