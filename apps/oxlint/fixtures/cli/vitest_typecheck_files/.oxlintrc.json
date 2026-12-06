@@ -1,0 +1,6 @@
+{
+  "plugins": ["vitest"],
+  "rules": {
+    "vitest/padding-around-test-blocks": "error"
+  }
+}
