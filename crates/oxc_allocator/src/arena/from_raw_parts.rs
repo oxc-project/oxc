@@ -85,7 +85,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             backing_alloc_ptr,
             layout,
             previous_chunk_footer_ptr: Cell::new(None),
-            cursor_ptr: Cell::new(cursor_ptr),
+            // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
+            cursor_ptr: Cell::new(start_ptr),
             is_fixed_size: true,
         };
         // SAFETY: If caller has upheld safety requirements, `chunk_footer_ptr` is `CHUNK_FOOTER_SIZE` bytes

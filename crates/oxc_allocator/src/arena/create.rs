@@ -554,11 +554,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         debug_assert!(is_pointer_aligned_to(start_ptr, align));
         debug_assert!(is_pointer_aligned_to(footer_ptr, CHUNK_ALIGN));
 
-        // Initial cursor sits at the footer, which is the end of the allocatable region.
-        // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
-        let cursor_ptr = footer_ptr.cast::<u8>();
-        debug_assert!(is_pointer_aligned_to(cursor_ptr, MIN_ALIGN));
-
         // SAFETY: `footer_ptr + size_of::<ChunkFooter>()` is the end of the allocation we just made,
         // and `footer_ptr` is aligned for `ChunkFooter`
         unsafe {
@@ -566,7 +561,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
                 backing_alloc_ptr: start_ptr,
                 layout,
                 previous_chunk_footer_ptr: Cell::new(previous_chunk_footer_ptr),
-                cursor_ptr: Cell::new(cursor_ptr),
+                // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
+                cursor_ptr: Cell::new(start_ptr),
                 is_fixed_size: false,
             });
         }

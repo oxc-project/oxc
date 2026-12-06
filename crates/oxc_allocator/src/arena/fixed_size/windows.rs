@@ -314,8 +314,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// If the chunk can be grown in place to accommodate the request:
     /// * Returns `Some(new_ptr)`, where `new_ptr` is the pointer to write the layout at.
-    /// * Updates `start_ptr`.
-    /// * Does NOT update `cursor_ptr` - that is left to the caller.
+    /// * Updates `start_ptr`, and records the new value in `ChunkFooter::cursor_ptr`.
+    /// * Does NOT update `Arena::cursor_ptr` - that is left to the caller.
     ///
     /// Returns `None` if growth is not possible, due to any of:
     /// * All of Container region is already committed, so no further growth is possible.
@@ -413,6 +413,12 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         }
 
         self.start_ptr.set(new_committed_start_ptr);
+
+        // Record new start of committed region in `ChunkFooter` too.
+        // SAFETY: Caller guarantees `Arena` is fixed-size, so it has a current chunk.
+        // `current_chunk_footer_ptr` always points to a valid `ChunkFooter`.
+        let footer = unsafe { self.current_chunk_footer_ptr.get().unwrap_unchecked().as_ref() };
+        footer.cursor_ptr.set(new_committed_start_ptr);
 
         Some(new_ptr)
     }
@@ -663,16 +669,28 @@ mod tests {
 
     use super::*;
 
+    /// Address of start of the chunk's committed region.
+    ///
+    /// Also checks that `ChunkFooter` records the same start pointer as the `Arena`.
+    fn committed_start_addr(arena: &Arena) -> usize {
+        let start_ptr = arena.start_ptr.get();
+        let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
+        // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+        let footer = unsafe { footer_ptr.as_ref() };
+        assert_eq!(footer.cursor_ptr.get(), start_ptr);
+        start_ptr.addr().get()
+    }
+
     /// Size of the chunk's data region (chunk size minus the `ChunkFooter`).
     fn data_capacity(arena: &Arena) -> usize {
-        let start_addr = arena.start_ptr.get().addr().get();
+        let start_addr = committed_start_addr(arena);
         let data_end_addr = arena.data_end_ptr().addr().get();
         data_end_addr - start_addr
     }
 
     /// Bytes still available for allocation in the current chunk (cursor minus start).
     fn available(arena: &Arena) -> usize {
-        let start_addr = arena.start_ptr.get().addr().get();
+        let start_addr = committed_start_addr(arena);
         let cursor_addr = arena.cursor_ptr().addr().get();
         cursor_addr - start_addr
     }
@@ -686,7 +704,7 @@ mod tests {
     #[test]
     fn growth_flow() {
         let arena: Arena = Arena::new_fixed_size().unwrap();
-        let initial_start_addr = arena.start_ptr.get().addr().get();
+        let initial_start_addr = committed_start_addr(&arena);
 
         // 1. Initial chunk is sized for `FIRST_ALLOCATION_GOAL`
         let initial_capacity = FIRST_ALLOCATION_GOAL - OVERHEAD;
@@ -702,7 +720,7 @@ mod tests {
         let alloc_size1 = 8 * 1024;
         arena.alloc_layout(Layout::from_size_align(alloc_size1, 1).unwrap());
         consumed += alloc_size1;
-        assert_eq!(arena.start_ptr.get().addr().get(), initial_start_addr);
+        assert_eq!(committed_start_addr(&arena), initial_start_addr);
         assert_eq!(data_capacity(&arena), initial_capacity);
         assert_eq!(available(&arena), initial_capacity - consumed);
 
@@ -713,7 +731,7 @@ mod tests {
         arena.alloc_layout(Layout::from_size_align(alloc_size2, 1).unwrap());
         consumed += alloc_size2;
         let capacity_after_grow1 = 2 * FIRST_ALLOCATION_GOAL - OVERHEAD;
-        assert_eq!(arena.start_ptr.get().addr().get(), initial_start_addr - FIRST_ALLOCATION_GOAL);
+        assert_eq!(committed_start_addr(&arena), initial_start_addr - FIRST_ALLOCATION_GOAL);
         assert_eq!(data_capacity(&arena), capacity_after_grow1);
         assert_eq!(available(&arena), capacity_after_grow1 - consumed);
 
@@ -730,10 +748,7 @@ mod tests {
         arena.alloc_layout(Layout::from_size_align(alloc_size3, 1).unwrap());
         consumed += alloc_size3;
         let capacity_after_grow2 = 4 * FIRST_ALLOCATION_GOAL - OVERHEAD;
-        assert_eq!(
-            arena.start_ptr.get().addr().get(),
-            initial_start_addr - 3 * FIRST_ALLOCATION_GOAL
-        );
+        assert_eq!(committed_start_addr(&arena), initial_start_addr - 3 * FIRST_ALLOCATION_GOAL);
         assert_eq!(data_capacity(&arena), capacity_after_grow2);
         assert_eq!(available(&arena), capacity_after_grow2 - consumed);
 
@@ -754,7 +769,7 @@ mod tests {
     #[test]
     fn grow_capped_at_container_size() {
         let arena: Arena = Arena::new_fixed_size().unwrap();
-        let initial_start_addr = arena.start_ptr.get().addr().get();
+        let initial_start_addr = committed_start_addr(&arena);
         let container_end_addr = initial_start_addr + FIRST_ALLOCATION_GOAL;
 
         // Step 1: A large allocation that pushes committed region just past `CONTAINER_SIZE / 2`.
@@ -765,7 +780,7 @@ mod tests {
         let alloc_size1 = CONTAINER_SIZE / 2;
         arena.alloc_layout(Layout::from_size_align(alloc_size1, 1).unwrap());
         let committed_after_1 = CONTAINER_SIZE / 2 + PAGE_SIZE;
-        assert_eq!(arena.start_ptr.get().addr().get(), container_end_addr - committed_after_1);
+        assert_eq!(committed_start_addr(&arena), container_end_addr - committed_after_1);
         assert_eq!(data_capacity(&arena), committed_after_1 - OVERHEAD);
         assert_eq!(available(&arena), committed_after_1 - OVERHEAD - alloc_size1);
         // Confirm we're past the half-way point so doubling would overshoot
@@ -776,7 +791,7 @@ mod tests {
         // Check that committed region is clamped to `CONTAINER_SIZE` maximum.
         let alloc_size2 = 100 * 1024; // 100 KiB - much less than the remaining ~1 GiB
         arena.alloc_layout(Layout::from_size_align(alloc_size2, 1).unwrap());
-        assert_eq!(arena.start_ptr.get().addr().get(), container_end_addr - CONTAINER_SIZE);
+        assert_eq!(committed_start_addr(&arena), container_end_addr - CONTAINER_SIZE);
         assert_eq!(data_capacity(&arena), CONTAINER_SIZE - OVERHEAD);
         assert_eq!(available(&arena), CONTAINER_SIZE - OVERHEAD - alloc_size1 - alloc_size2);
     }
@@ -847,19 +862,19 @@ mod tests {
     #[test]
     fn reset_preserves_grown_chunk() {
         let mut arena: Arena = Arena::new_fixed_size().unwrap();
-        let initial_start_addr = arena.start_ptr.get().addr().get();
+        let initial_start_addr = committed_start_addr(&arena);
 
         // Trigger a grow by allocating just over initial capacity
         arena.alloc_layout(Layout::from_size_align(FIRST_ALLOCATION_GOAL, 1).unwrap());
         let capacity_after_grow = 2 * FIRST_ALLOCATION_GOAL - OVERHEAD;
         let start_after_grow = initial_start_addr - FIRST_ALLOCATION_GOAL;
-        assert_eq!(arena.start_ptr.get().addr().get(), start_after_grow);
+        assert_eq!(committed_start_addr(&arena), start_after_grow);
         assert_eq!(data_capacity(&arena), capacity_after_grow);
         assert_eq!(available(&arena), capacity_after_grow - FIRST_ALLOCATION_GOAL);
 
         // Reset: cursor returns to the top, but the grown chunk persists
         arena.reset();
-        assert_eq!(arena.start_ptr.get().addr().get(), start_after_grow);
+        assert_eq!(committed_start_addr(&arena), start_after_grow);
         assert_eq!(data_capacity(&arena), capacity_after_grow);
         assert_eq!(available(&arena), capacity_after_grow);
 
@@ -870,7 +885,7 @@ mod tests {
         // Allocate the rest of the (already-grown) chunk - should not trigger a new grow
         let remaining = available(&arena);
         arena.alloc_layout(Layout::from_size_align(remaining, 1).unwrap());
-        assert_eq!(arena.start_ptr.get().addr().get(), start_after_grow);
+        assert_eq!(committed_start_addr(&arena), start_after_grow);
         assert_eq!(data_capacity(&arena), capacity_after_grow);
         assert_eq!(available(&arena), 0);
     }
