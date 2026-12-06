@@ -269,7 +269,7 @@ fn test() {
             Some(json!([{ "innerIndent": 0 }])),
             None,
         ),
-        // Not from upstream
+        // Not from eslint-plugin-jsdoc
         ("/** Single line. */", None, None),
         ("/***\n  * Three asterisks are not JSDoc.\n */", None, None),
         (
@@ -531,7 +531,7 @@ export const myVar = {/**
       ",
             Some(json!([{ "innerIndent": 0 }])),
         ),
-        // Not from upstream
+        // Not from eslint-plugin-jsdoc
         ("/**\r\n   * CRLF\r\n\r\n */", "/**\r\n * CRLF\r\n \r\n */", None),
         (
             "const a = 1; /** @private\n * Not ignored without the setting.\n */",
