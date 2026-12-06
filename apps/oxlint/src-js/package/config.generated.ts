@@ -1063,6 +1063,7 @@ export interface DummyRuleMap {
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
   "jsdoc/require-yields-description"?: RuleNoConfig;
   "jsdoc/require-yields-type"?: RuleNoConfig;
+  "jsdoc/sort-tags"?: RuleNoConfig | [AllowWarnDeny, SortTagsConfig];
   "jsx-a11y/alt-text"?: RuleNoConfig | [AllowWarnDeny, AltTextConfigSchema];
   "jsx-a11y/anchor-ambiguous-text"?: RuleNoConfig | [AllowWarnDeny, AnchorAmbiguousTextConfig];
   "jsx-a11y/anchor-has-content"?: RuleNoConfig | [AllowWarnDeny, AnchorHasContentConfig];
@@ -1908,6 +1909,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
+    | [AllowWarnDeny, SortTagsConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
     | [AllowWarnDeny, AnchorHasContentConfig]
@@ -3125,6 +3127,46 @@ export interface RequireYieldsConfig {
    * When `true`, require `@yields` when a `@generator` tag is present.
    */
   withGeneratorTag?: boolean;
+}
+export interface SortTagsConfig {
+  /**
+   * Alphabetizes any tags not within `tagSequence` after the tags within
+   * `tagSequence` (or in place of the special `-other` pseudo-tag) are sorted.
+   *
+   * To alphabetize all tags, set `tagSequence` to an empty array and this option to `true`.
+   */
+  alphabetizeExtras?: boolean;
+  /**
+   * The number of lines expected between tag groups.
+   */
+  linesBetween?: number;
+  /**
+   * Whether to report and fix line breaks within the tags of a group.
+   */
+  reportIntraTagGroupSpacing?: boolean;
+  /**
+   * Whether to report and fix line breaks between tag groups, as set by `linesBetween`.
+   * The very last tag is never checked.
+   */
+  reportTagGroupSpacing?: boolean;
+  /**
+   * The maximum number of lines allowed after specific tags within a group.
+   * Keys are tag names and values are the maximum number of lines.
+   */
+  tagExceptions?: {
+    [k: string]: number | undefined;
+  };
+  /**
+   * Groups of tag names in their preferred order. Tags not in the list are
+   * placed at the end, or where the `-other` pseudo-tag appears.
+   */
+  tagSequence?: TagGroup[];
+}
+export interface TagGroup {
+  /**
+   * Tag names in this group, in their preferred order.
+   */
+  tags?: string[];
 }
 export interface AltTextConfigSchema {
   /**
