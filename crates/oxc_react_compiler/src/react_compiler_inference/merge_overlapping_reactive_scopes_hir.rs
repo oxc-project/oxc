@@ -347,14 +347,19 @@ pub fn merge_overlapping_reactive_scopes_hir(func: &mut HirFunction, env: &mut E
     // shares the same object reference as scope.range, so when scope.range is
     // updated, all identifiers referencing that range object automatically see
     // the new values. We use MutableRangeId for exact identity matching.
+    // Index the roots by original range id so each identifier needs one lookup
+    // instead of a scan over every root. Iterating `original_root_range_ids` in
+    // its own order and keeping the first root per range id preserves which root
+    // wins when two roots share a range id.
+    let mut root_by_range_id: FxHashMap<MutableRangeId, ScopeId> = FxHashMap::default();
+    for (root_id, orig_range_id) in &original_root_range_ids {
+        root_by_range_id.entry(*orig_range_id).or_insert(*root_id);
+    }
     for ident in &mut env.identifiers {
-        for (root_id, orig_range_id) in &original_root_range_ids {
-            if ident.mutable_range.id == *orig_range_id {
-                let new_range = &env.scopes[*root_id].range;
-                ident.mutable_range.start = new_range.start;
-                ident.mutable_range.end = new_range.end;
-                break;
-            }
+        if let Some(root_id) = root_by_range_id.get(&ident.mutable_range.id) {
+            let new_range = &env.scopes[*root_id].range;
+            ident.mutable_range.start = new_range.start;
+            ident.mutable_range.end = new_range.end;
         }
     }
 
