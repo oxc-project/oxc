@@ -2155,13 +2155,18 @@ impl GenExpr for ConditionalExpression<'_> {
 
 impl GenExpr for AssignmentExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
+        if p.options.ascii_only
+            && cjs_module_lexer::try_print_exports_object_assignment(p, self, precedence, ctx)
+        {
+            return;
+        }
         let n = p.code_len();
         // Destructuring assignments must be parenthesized
         let wrap = (p.start_of_stmt == n || p.start_of_arrow_expr == n)
             && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_));
         p.wrap(wrap || precedence >= self.precedence(), |p| {
             p.add_source_mapping(self.span);
-            if !cjs_module_lexer::try_print_exports_computed_target(p, &self.left, ctx) {
+            if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
                 self.left.print(p, ctx);
             }
             // `a! = b`: keep a separator so the non-null `!` doesn't glue to `=` as `!=`.

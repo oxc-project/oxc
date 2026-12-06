@@ -85,7 +85,7 @@ impl GetPrecedence for BinaryishOperator {
     }
 }
 
-fn lower_precedence(precedence: Precedence) -> Precedence {
+pub fn lower_precedence(precedence: Precedence) -> Precedence {
     match precedence {
         Precedence::Lowest | Precedence::Comma => Precedence::Lowest,
         Precedence::Spread => Precedence::Comma,
