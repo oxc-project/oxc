@@ -55,3 +55,39 @@ source: crates/oxc_linter/src/tester.rs
  4 │                        */
    ╰────
   help: Defaults are not permitted on `@arg` tag.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+   ╭─[no_defaults.tsx:3:26]
+ 2 │                       /**
+ 3 │                        * @default {}
+   ·                                   ──
+ 4 │                        */
+   ╰────
+  help: Default values are not permitted on `@default` tag.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+   ╭─[no_defaults.tsx:3:31]
+ 2 │                       /**
+ 3 │                        * @defaultvalue {}
+   ·                                        ──
+ 4 │                        */
+   ╰────
+  help: Default values are not permitted on `@defaultvalue` tag.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+   ╭─[no_defaults.tsx:4:26]
+ 3 │                        * @param {number} [delay]
+ 4 │                        * @default 1000
+   ·                                   ────
+ 5 │                        */
+   ╰────
+  help: Default values are not permitted on `@default` tag.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+   ╭─[no_defaults.tsx:3:31]
+ 2 │                       /**
+ 3 │                        * @defaultvalue 1000
+   ·                                        ────
+ 4 │                        */
+   ╰────
+  help: Default values are not permitted on `@defaultvalue` tag.

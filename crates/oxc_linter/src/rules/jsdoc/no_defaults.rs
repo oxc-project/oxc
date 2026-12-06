@@ -94,6 +94,19 @@ impl Rule for NoDefaults {
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
 
+                // Like eslint-plugin-jsdoc, only the exact (case-sensitive) tag names are checked,
+                // so `@defaultValue` is not reported.
+                if matches!(tag_name, "default" | "defaultvalue") {
+                    let comment = tag.comment();
+                    if !comment.parsed().is_empty() {
+                        ctx.diagnostic(no_defaults_diagnostic(
+                            comment.span_trimmed_first_line(),
+                            &format!("Default values are not permitted on `@{tag_name}` tag."),
+                        ));
+                    }
+                    continue;
+                }
+
                 if tag_name != resolved_param_tag_name {
                     continue;
                 }
@@ -230,6 +243,26 @@ fn test() {
         //     ])),
         //     None,
         // ),
+        (
+            "
+			          /**
+			           * @default
+			           */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @defaultValue 1000
+			           */
+			          const quux = () => {};
+			      ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -321,6 +354,53 @@ fn test() {
           },
         },
       } })),
+        ),
+        (
+            "
+			          /**
+			           * @default {}
+			           */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @defaultvalue {}
+			           */
+			          const quux = () => {};
+			      ",
+            None,
+            Some(serde_json::json!({ "settings": {
+        "jsdoc": {
+          "tagNamePreference": {
+            "default": "defaultvalue",
+          },
+        },
+      } })),
+        ),
+        (
+            "
+			          /**
+			           * @param {number} [delay]
+			           * @default 1000
+			           */
+			          function quux (delay = 1000) {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @defaultvalue 1000
+			           */
+			          const quux = () => {};
+			      ",
+            None,
+            None,
         ),
         //   (
         //       r#"
