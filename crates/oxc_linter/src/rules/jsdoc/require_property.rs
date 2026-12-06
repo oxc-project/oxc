@@ -78,7 +78,9 @@ impl Rule for RequireProperty {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
-            let mut should_report = None;
+            // Report the whole JSDoc block, including `/**` and `*/`.
+            let block_span = jsdoc.span.expand_left(3).expand_right(2);
+            let mut should_report = false;
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
 
@@ -87,8 +89,8 @@ impl Rule for RequireProperty {
                     // If this is `true`:
                     // - This JSDoc has multiple `@typedef` or `@namespace` tags
                     // - And previous `@typedef` or `@namespace` tag did not have `@property` tag
-                    if let Some(span) = should_report {
-                        ctx.diagnostic(require_property_diagnostic(span));
+                    if should_report {
+                        ctx.diagnostic(require_property_diagnostic(block_span));
                     }
 
                     let (Some(type_part), _, _) = tag.type_name_comment() else {
@@ -97,18 +99,18 @@ impl Rule for RequireProperty {
 
                     let r#type = type_part.parsed();
                     if r#type == "Object" || r#type == "object" || r#type == "PlainObject" {
-                        should_report = Some(tag.kind.span.merge(type_part.span));
+                        should_report = true;
                     }
                 }
 
                 if tag_name == resolved_property_tag_name {
                     // At least 1 `@property` tag is found
-                    should_report = None;
+                    should_report = false;
                 }
             }
 
-            if let Some(span) = should_report {
-                ctx.diagnostic(require_property_diagnostic(span));
+            if should_report {
+                ctx.diagnostic(require_property_diagnostic(block_span));
             }
         }
     }
