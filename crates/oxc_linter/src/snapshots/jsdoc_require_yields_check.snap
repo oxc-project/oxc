@@ -1,0 +1,293 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yields
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yields
+ 4 │ ╰─▶            */
+ 5 │               function quux (foo) {
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @next
+ 4 │ ╰─▶            */
+ 5 │               function quux (foo) {
+   ╰────
+  help: Use the value of a `yield` expression (e.g. `const value = yield;`), or remove the `@next` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @next {SomeType}
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Use the value of a `yield` expression (e.g. `const value = yield;`), or remove the `@next` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @next {SomeType}
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Use the value of a `yield` expression (e.g. `const value = yield;`), or remove the `@next` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @next {SomeType}
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Use the value of a `yield` expression (e.g. `const value = yield;`), or remove the `@next` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yield declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yield
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yield` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yield-returns declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yield-returns {Something}
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Use the value of a `yield` expression (e.g. `const value = yield;`), or remove the `@yield-returns` tag.
+
+  ⚠ jsdoc(require-yields-check): Found more than one @yields declaration.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yields {undefined} Foo.
+ 4 │ │              * @yields {String} Foo.
+ 5 │ ╰─▶            */
+ 6 │               function * quux () {
+   ╰────
+  help: Remove the redundant `@yields` tags.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:3:13]
+ 2 │               class Foo {
+ 3 │ ╭─▶             /**
+ 4 │ │                * @yields {string}
+ 5 │ ╰─▶              */
+ 6 │                 * bar () {
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): Unexpected tag `@yields`
+   ╭─[require_yields_check.tsx:3:14]
+ 2 │           /**
+ 3 │            * @yields
+   ·              ───────
+ 4 │            */
+   ╰────
+  help: Remove the tag, or allow it in `settings.jsdoc.tagNamePreference`.
+
+  ⚠ jsdoc(require-yields-check): Unexpected tag `@next`
+   ╭─[require_yields_check.tsx:3:14]
+ 2 │           /**
+ 3 │            * @next
+   ·              ─────
+ 4 │            */
+   ╰────
+  help: Remove the tag, or allow it in `settings.jsdoc.tagNamePreference`.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * @yields {string}
+ 4 │ ╰─▶          */
+ 5 │             function * f () {
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yields {Promise<void>}
+ 4 │ ╰─▶            */
+ 5 │               async function * quux() {}
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yields {Promise<void>}
+ 4 │ ╰─▶            */
+ 5 │               const quux = async function * () {}
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration set with "never" but yield expression is present in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @yields {never} Foo.
+ 4 │ ╰─▶            */
+ 5 │               function * quux () {
+   ╰────
+  help: Remove the `yield` expressions, or change the `@yields` type.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration set with "never" but yield expression with return value is present in function.
+   ╭─[require_yields_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @next {never}
+ 4 │ ╰─▶            */
+ 5 │               function * quux (foo) {
+   ╰────
+  help: Stop using the value of `yield` expressions, or change the `@next` type.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {Promise<void>} */ function * quux () {}
+   · ──────────────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ async function * quux () { await (yield 'a'); }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ function * quux () { throw yield 'a'; }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ function * quux () { new Foo(yield 'a'); }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ function * quux () { while (yield 'a') {} }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ function * quux () { foo((yield 'a')()); }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {(string|undefined)} */ function * quux () {}
+   · ───────────────────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {() => void | undefined} */ function * quux () {}
+   · ───────────────────────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ function * quux () { yield; }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ function * quux () { [1].map(function * () { yield 1; }); }
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ const quux = () => {};
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ /** @yields {string} */ export default function * () {}
+   · ───────────────────────
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @yields declaration present but yield expression not available in function.
+   ╭─[require_yields_check.tsx:2:16]
+ 1 │ const obj = {
+ 2 │                /** @yields {string} */
+   ·                ───────────────────────
+ 3 │                * quux () {}
+   ╰────
+  help: Add a `yield` expression with a value, or remove the `@yields` tag.
+
+  ⚠ jsdoc(require-yields-check): JSDoc @next declaration present but yield expression with return value not available in function.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │                 * @next {string}
+ 3 │ ╰─▶               */
+ 4 │                  function * quux () {
+   ╰────
+  help: Use the value of a `yield` expression (e.g. `const value = yield;`), or remove the `@next` tag.
+
+  ⚠ jsdoc(require-yields-check): Do not use `@yields`.
+   ╭─[require_yields_check.tsx:2:17]
+ 1 │ /**
+ 2 │               * @yields {string}
+   ·                 ───────
+ 3 │               */
+   ╰────
+  help: Remove the tag, or allow it in `settings.jsdoc.tagNamePreference`.
+
+  ⚠ jsdoc(require-yields-check): Found more than one @yields declaration.
+   ╭─[require_yields_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │                 * @yields {string}
+ 3 │ │                 * @yields {number}
+ 4 │ ╰─▶               */
+ 5 │                  function * quux () {}
+   ╰────
+  help: Remove the redundant `@yields` tags.

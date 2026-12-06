@@ -3954,6 +3954,26 @@
             }
           ]
         },
+        "jsdoc/require-yields-check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireYieldsCheckConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/require-yields-description": {
           "$ref": "#/definitions/RuleNoConfig"
         },
@@ -19088,6 +19108,32 @@
       },
       "additionalProperties": false
     },
+    "RequireYieldsCheckConfig": {
+      "type": "object",
+      "properties": {
+        "checkGeneratorsOnly": {
+          "description": "Avoids checking the function body and merely insists that all generators have `@yields`.\nNon-generator functions with a `@yields` tag (or a `@next` tag, with the `next` option)\nare always reported.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Avoids checking the function body and merely insists that all generators have `@yields`.\nNon-generator functions with a `@yields` tag (or a `@next` tag, with the `next` option)\nare always reported."
+        },
+        "contexts": {
+          "description": "Accepted for compatibility with eslint-plugin-jsdoc, where this option of the rule\nhas no effect either. Functions are always checked.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/YieldsCheckContext"
+          },
+          "markdownDescription": "Accepted for compatibility with eslint-plugin-jsdoc, where this option of the rule\nhas no effect either. Functions are always checked."
+        },
+        "next": {
+          "description": "If `true`, also requires that a (non-standard) `@next` tag is matched by a `yield`\nexpression whose value is used, as in `const value = yield;`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "If `true`, also requires that a (non-standard) `@next` tag is matched by a `yield`\nexpression whose value is used, as in `const value = yield;`."
+        }
+      },
+      "additionalProperties": false
+    },
     "RequireYieldsConfig": {
       "type": "object",
       "properties": {
@@ -20110,6 +20156,30 @@
         }
       },
       "markdownDescription": "Configure Vitest plugin rules.\n\nSee [eslint-plugin-vitest](https://github.com/vitest-dev/eslint-plugin-vitest)'s\nconfiguration for a full reference."
+    },
+    "YieldsCheckContext": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/definitions/YieldsCheckContextObject"
+        }
+      ]
+    },
+    "YieldsCheckContextObject": {
+      "type": "object",
+      "properties": {
+        "comment": {
+          "default": null,
+          "type": "string"
+        },
+        "context": {
+          "default": null,
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     },
     "Yoda": {
       "type": "array",
