@@ -3086,8 +3086,32 @@ fn test() {
         // ),
     ];
 
-    let fix = vec![(
-        r"
+    // eslint-plugin-jsdoc v65.0.1 invalid cases with their `output`, or unchanged code when there is none.
+    let fix = vec![
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
         /**
          *
          */
@@ -3096,7 +3120,7 @@ fn test() {
           return foo;
         }
       ",
-        r"
+            r"
         /**
          *
          * @returns
@@ -3106,8 +3130,1784 @@ fn test() {
           return foo;
         }
       ",
-        Some(serde_json::json!([{ "enableFixer": true }])),
-    )];
+            Some(serde_json::json!([{"enableFixer":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+            someLabel: {
+              return foo;
+            }
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+            someLabel: {
+              return foo;
+            }
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const foo = () => ({
+            bar: 'baz'
+          })
+      ",
+            r"
+          /**
+           *
+           */
+          const foo = () => ({
+            bar: 'baz'
+          })
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const foo = bar=>({ bar })
+      ",
+            r"
+          /**
+           *
+           */
+          const foo = bar=>({ bar })
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const foo = bar => bar.baz()
+      ",
+            r"
+          /**
+           *
+           */
+          const foo = bar => bar.baz()
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            Some(
+                serde_json::json!({"settings":{"jsdoc":{"tagNamePreference":{"returns":"return"}}}}),
+            ),
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux() {
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux() {
+          }
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const quux = async function () {}
+      ",
+            r"
+          /**
+           *
+           */
+          const quux = async function () {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const quux = async () => {}
+      ",
+            r"
+          /**
+           *
+           */
+          const quux = async () => {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+           /**
+            *
+            */
+           async function quux () {}
+      ",
+            r"
+           /**
+            *
+            */
+           async function quux () {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+          }
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      const language = {
+        /**
+         * @param {string} name
+         */
+        get name() {
+          return this._name;
+        }
+      }
+      ",
+            r"
+      const language = {
+        /**
+         * @param {string} name
+         */
+        get name() {
+          return this._name;
+        }
+      }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux () {
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           * @returns {undefined}
+           * @returns {void}
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            r"
+          /**
+           * @returns {undefined}
+           * @returns {void}
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           * @param foo
+           */
+          function quux (foo) {
+            return 'bar';
+          }
+      ",
+            r"
+          /**
+           * @param foo
+           */
+          function quux (foo) {
+            return 'bar';
+          }
+      ",
+            Some(serde_json::json!([{"exemptedBy":["notPresent"]}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return;
+      }
+      ",
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return;
+      }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+      class foo {
+        /** gets bar */
+        get bar() {
+          return 0;
+        }
+      }
+      ",
+            r"
+      class foo {
+        /** gets bar */
+        get bar() {
+          return 0;
+        }
+      }
+      ",
+            Some(serde_json::json!([{"checkGetters":true}])),
+            None,
+        ),
+        (
+            r"
+        class TestClass {
+          /**
+           *
+           */
+          constructor() {
+            return new Map();
+          }
+        }
+        ",
+            r"
+        class TestClass {
+          /**
+           *
+           */
+          constructor() {
+            return new Map();
+          }
+        }
+        ",
+            Some(serde_json::json!([{"checkConstructors":true}])),
+            None,
+        ),
+        (
+            r"
+      class TestClass {
+        /**
+         *
+         */
+        get Test() {
+          return 0;
+        }
+      }
+      ",
+            r"
+      class TestClass {
+        /**
+         *
+         */
+        get Test() {
+          return 0;
+        }
+      }
+      ",
+            Some(serde_json::json!([{"checkGetters":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              resolve(foo);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              resolve(foo);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              setTimeout(() => {
+                resolve(true);
+              });
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              setTimeout(() => {
+                resolve(true);
+              });
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              foo(resolve);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return new Promise(function (resolve, reject) {
+              foo(resolve);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              while(true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              while(true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              do {
+                resolve(true);
+              }
+              while(true)
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              do {
+                resolve(true);
+              }
+              while(true)
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+              return;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+              return;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (resolve(true)) {
+                return;
+              }
+              return;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (resolve(true)) {
+                return;
+              }
+              return;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              true ? resolve(true) : null;
+              return;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              true ? resolve(true) : null;
+              return;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              with (a) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              with (a) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+                resolve(true);
+              } catch (err) {}
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+                resolve(true);
+              } catch (err) {}
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+              } finally {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              try {
+              } catch (err) {
+              } finally {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              switch (a) {
+              case 'abc':
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            var a = {};
+            return new Promise((resolve, reject) => {
+              switch (a) {
+              case 'abc':
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve();
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                resolve();
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (let i = 0; i < 5 ; i++) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (let i = 0; i < 5 ; i++) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i of obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i of obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i in obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              for (const i in obj) {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                return;
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              if (true) {
+                return;
+              } else {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              function a () {
+                resolve(true);
+              }
+              a();
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              function a () {
+                resolve(true);
+              }
+              a();
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              return () => {
+                identifierForCoverage;
+                resolve(true);
+              };
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              return () => {
+                identifierForCoverage;
+                resolve(true);
+              };
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a || resolve(true);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a || resolve(true);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              (r = resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              (r = resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a + (resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a + (resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a, resolve(true);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a, resolve(true);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              +resolve();
+              [...resolve()];
+              [...+resolve(true)];
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              +resolve();
+              [...resolve()];
+              [...+resolve(true)];
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(function * (resolve, reject) {
+              yield resolve(true)
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(function * (resolve, reject) {
+              yield resolve(true)
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(async function (resolve, reject) {
+              await resolve(true)
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise(async function (resolve, reject) {
+              await resolve(true)
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              someLabel: {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              someLabel: {
+                resolve(true);
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [someKey]: 'val',
+                anotherKey: resolve(true)
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [someKey]: 'val',
+                anotherKey: resolve(true)
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [resolve(true)]: 'val',
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              var obj = {
+                [resolve(true)]: 'val',
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              `abc${resolve(true)}`;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              `abc${resolve(true)}`;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              tagTemp`abc${resolve(true)}`;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              tagTemp`abc${resolve(true)}`;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a.b[resolve(true)].c;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              a.b[resolve(true)].c;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              abc?.[resolve(true)].d?.e(resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              abc?.[resolve(true)].d?.e(resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const [a = resolve(true)] = arr;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const [a = resolve(true)] = arr;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const {a = resolve(true)} = obj;
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const {a = resolve(true)} = obj;
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              import(resolve(true));
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              import(resolve(true));
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve()
+                })
+                method2 () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve()
+                })
+                method2 () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve(true)
+                })
+                method2 () {}
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              class A {
+                method1 () {
+                  resolve();
+                }
+                @dec(function () {
+                  resolve(true)
+                })
+                method2 () {}
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve();
+                }
+                method1 () {
+                  resolve(true);
+                }
+                method2 () {}
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve();
+                }
+                method1 () {
+                  resolve(true);
+                }
+                method2 () {}
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise((resolve, reject) => {
+              const a = class {
+                [b] () {
+                  resolve(true);
+                }
+              }
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          export function quux () {
+            return new Promise((resolve, reject) => {
+              resolve(true);
+            });
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          export function quux () {
+            return new Promise((resolve, reject) => {
+              resolve(true);
+            });
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise();
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+            return new Promise();
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise();
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise();
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise((resolve, reject) => {});
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          async function quux () {
+            return new Promise((resolve, reject) => {});
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) =>
+          new Promise<string>((res) => setTimeout(res, ms));
+      ",
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) =>
+          new Promise<string>((res) => setTimeout(res, ms));
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) => {
+          return new Promise<string>((res) => setTimeout(res, ms));
+        };
+      ",
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) => {
+          return new Promise<string>((res) => setTimeout(res, ms));
+        };
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): void;
+      ",
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): void;
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string);
+      ",
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string);
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            r"
+      /**
+       * @param {array} a
+       */
+      async function foo(a) {
+        return Promise.all(a);
+      }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      /**
+       * Description.
+       */
+      export default async function demo() {
+        return true;
+      }
+      ",
+            r"
+      /**
+       * Description.
+       */
+      export default async function demo() {
+        return true;
+      }
+      ",
+            None,
+            None,
+        ),
+    ];
 
     Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail)
         .expect_fix(fix)
