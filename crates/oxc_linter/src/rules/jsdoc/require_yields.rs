@@ -117,24 +117,10 @@ impl Rule for RequireYields {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        // This rule checks generator function should have JSDoc `@yields` tag.
-        // By default, this rule only checks:
-        // ```
-        // function*d() { yield withValue; }
-        // ```
-        //
-        // If `config.forceRequireYields` is `true`, also checks:
-        // ```
-        // function*d() {}
-        // function*d() { yield; }
-        // ```
-        //
-        // If generator function does not have JSDoc, it will be skipped.
         match node.kind() {
             AstKind::Function(func)
                 if func.generator && (func.is_expression() || func.is_declaration()) =>
             {
-                // If no JSDoc is found, skip
                 let Some(jsdocs) = get_function_nearest_jsdoc_node(node, ctx)
                     .and_then(|node| ctx.jsdoc().get_all_by_node(ctx.nodes(), node))
                 else {
@@ -142,7 +128,6 @@ impl Rule for RequireYields {
                 };
 
                 let settings = &ctx.settings().jsdoc;
-                // If JSDoc is found but safely ignored, skip
                 if !jsdocs
                     .iter()
                     .filter(|jsdoc| !should_ignore_as_custom_skip(jsdoc))
@@ -156,15 +141,12 @@ impl Rule for RequireYields {
                 let jsdoc_tags = jsdocs.iter().flat_map(JSDoc::tags).collect::<Vec<_>>();
                 let resolved_yields_tag_name = settings.resolve_tag_name("yields");
 
-                // Without `forceRequireYields`, need to check `yield` value.
                 if self.force_require_yields
                     && is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
                 {
                     ctx.diagnostic(missing_yields(func.span));
                     return;
                 }
-
-                // Other checks are always performed
 
                 if let Some(span) =
                     is_duplicated_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
@@ -173,9 +155,6 @@ impl Rule for RequireYields {
                     return;
                 }
 
-                // Without `forceRequireYields`, the rule only applies when the generator
-                // yields a value. Scanning the function's own body reports once per
-                // function, matching upstream eslint-plugin-jsdoc.
                 if !self.force_require_yields
                     && is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
                     && function_body_has_yield_with_value(func)
@@ -225,11 +204,6 @@ fn is_missing_yields_tag_with_generator_tag(
     None
 }
 
-/// Finds whether a function body contains a `yield` expression carrying a
-/// value, without traversing into nested functions.
-///
-/// A `yield` inside a nested function belongs to that nested generator, not to
-/// the enclosing one, so nested function bodies are skipped.
 #[derive(Debug, Default)]
 struct YieldWithValueFinder(bool);
 
@@ -238,7 +212,6 @@ impl<'a> VisitJs<'a> for YieldWithValueFinder {
         self.0 |= expr.argument.is_some();
     }
 
-    // Do not descend into nested functions
     fn visit_function(&mut self, _func: &Function<'a>, _flags: ScopeFlags) {}
 }
 
@@ -1410,9 +1383,7 @@ fn test() {
             Some(serde_json::json!([{ "withGeneratorTag": true, }])),
             None,
         ),
-        // Regression for https://github.com/oxc-project/oxc/issues/30841:
-        // a generator with multiple value-carrying `yield`s must produce a
-        // single diagnostic, not one per `yield`.
+        // https://github.com/oxc-project/oxc/issues/30841
         (
             "
                               /**
