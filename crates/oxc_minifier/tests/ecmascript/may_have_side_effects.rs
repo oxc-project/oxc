@@ -627,19 +627,33 @@ fn test_binary_expressions() {
     test("'' == { [s]() { console.log('sideeffect') } }", false); // assuming s is Symbol.toPrimitive
     test("a != b", false);
     test("a() != b", true);
+    // Loose equality does not throw for Symbols.
+    test("Symbol() == 1", false);
+    test("Symbol() != 1", false);
 
-    test("a < b", false);
+    test("1 < 2", false);
+    test("'a' < 'b'", false);
+    test("1n < 2", false);
+    test("'' < {}", false);
+    test("[] < 1", false);
+    test("a < b", true); // a or b can be Symbol
     test("a() < b", true);
-    // These actually have a side effect, but this treated as side-effect free.
-    test("'' < { toString() { console.log('sideeffect') } }", false);
-    test("'' < { valueOf() { console.log('sideeffect') } }", false);
-    test("'' < { [s]() { console.log('sideeffect') } }", false); // assuming s is Symbol.toPrimitive
-    test("a > b", false);
+    test("Symbol() < 1", true);
+    test("1 < Symbol()", true);
+    test("'' < { valueOf() { return Symbol() } }", true);
+    // These can return a Symbol from ToPrimitive, which throws.
+    test("'' < { toString() { console.log('sideeffect') } }", true);
+    test("'' < { valueOf() { console.log('sideeffect') } }", true);
+    test("'' < { [s]() { console.log('sideeffect') } }", true); // assuming s is Symbol.toPrimitive
+    test("a > b", true);
     test("a() > b", true);
-    test("a >= b", false);
+    test("Symbol() > 1", true);
+    test("a >= b", true);
     test("a() >= b", true);
-    test("a <= b", false);
+    test("Symbol() >= 1", true);
+    test("a <= b", true);
     test("a() <= b", true);
+    test("Symbol() <= 1", true);
 
     test("'' + ''", false);
     test("'' + ``", false);

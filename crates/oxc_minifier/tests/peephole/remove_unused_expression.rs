@@ -502,10 +502,14 @@ fn test_fold_binary_expression() {
     test("v = function(a, b) { a !== b }", "v = function(a, b) {}");
     test("v = function(a, b) { a == b }", "v = function(a, b) {}");
     test("v = function(a, b) { a != b }", "v = function(a, b) {}");
-    test("v = function(a, b) { a < b }", "v = function(a, b) {}");
-    test("v = function(a, b) { a > b }", "v = function(a, b) {}");
-    test("v = function(a, b) { a <= b }", "v = function(a, b) {}");
-    test("v = function(a, b) { a >= b }", "v = function(a, b) {}");
+    // Relational comparisons throw when either side is a Symbol.
+    test_same("v = function(a, b) { a < b }");
+    test_same("v = function(a, b) { a > b }");
+    test_same("v = function(a, b) { a <= b }");
+    test_same("v = function(a, b) { a >= b }");
+    test_same("v = function(a) { Symbol() < a }");
+    test("v = function(a, b) { 1 < 2 }", "v = function(a, b) {}");
+    test("v = function(a, b) { '' + a < 1 }", "v = function(a, b) { '' + a }");
 
     test_same("v = function(a, b) { a + b }");
     test("v = function(a, b) { 'a' + b }", "v = function(a, b) { '' + b }");

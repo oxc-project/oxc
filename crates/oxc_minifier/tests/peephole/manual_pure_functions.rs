@@ -115,7 +115,7 @@ mod terser_tests {
 
     #[test]
     fn relational() {
-        // `in` and `instanceof` operators can throw
+        // `in` and `instanceof` operators can throw, and so can relational comparisons with a Symbol
         test(
             r#"
                 foo() in foo();
@@ -128,7 +128,7 @@ mod terser_tests {
                 "bar" === bar();
                 "bar" >= "bar";
             "#,
-            "foo() in foo(), foo() instanceof bar(), bar(), bar(), bar(), bar(), bar();",
+            "foo() in foo(), foo() instanceof bar(), foo() < 'bar', bar() > foo(), bar(), bar(), bar(), bar();",
             &["foo"],
         );
     }
