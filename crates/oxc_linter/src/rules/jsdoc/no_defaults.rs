@@ -84,7 +84,6 @@ impl Rule for NoDefaults {
         };
 
         let settings = &ctx.settings().jsdoc;
-        let resolved_param_tag_name = settings.resolve_tag_name("param");
         let config = &self.0;
 
         for jsdoc in jsdocs
@@ -118,7 +117,8 @@ impl Rule for NoDefaults {
                     continue;
                 }
 
-                if tag_name != resolved_param_tag_name {
+                // eslint-plugin-jsdoc checks all aliases regardless of `tagNamePreference`.
+                if !matches!(tag_name, "param" | "arg" | "argument") {
                     continue;
                 }
                 let (_, Some(name_part), _) = tag.type_name_comment() else {
@@ -374,6 +374,18 @@ fn test() {
           },
         },
       } })),
+        ),
+        (
+            r#"
+			          /**
+			           * @argument {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            None,
+            None,
         ),
         (
             "

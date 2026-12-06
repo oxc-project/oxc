@@ -57,6 +57,15 @@ source: crates/oxc_linter/src/tester.rs
   help: Defaults are not permitted on `@arg` tag.
 
   ⚠ jsdoc(no-defaults): Defaults are not permitted.
+   ╭─[no_defaults.tsx:3:36]
+ 2 │                       /**
+ 3 │                        * @argument {number} [foo="7"]
+   ·                                             ─────────
+ 4 │                        */
+   ╰────
+  help: Defaults are not permitted on `@argument` tag.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted.
    ╭─[no_defaults.tsx:3:26]
  2 │                       /**
  3 │                        * @default {}
