@@ -55,6 +55,11 @@ pub struct JSDocPluginSettings {
     /// Only for `require-jsdoc` rule
     #[serde(default, rename = "skipInvokedExpressionsForCommentFinding")]
     pub skip_invoked_expressions_for_comment_finding: bool,
+
+    /// Default `contexts` for rules that accept a `contexts` option and leave it unset.
+    /// Only for `require-jsdoc` rule
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contexts: Option<Vec<JSDocContext>>,
     // Not planning to support for now
     // mode: string("typescript" | "closure" | "jsdoc")
     //
@@ -109,6 +114,7 @@ impl Default for JSDocPluginSettings {
             min_lines: 0,
             max_lines: default_max_lines(),
             skip_invoked_expressions_for_comment_finding: false,
+            contexts: None,
         }
     }
 }
@@ -201,6 +207,51 @@ fn default_preferred_tag_name(original_name: &str) -> &str {
 
 fn default_max_lines() -> u32 {
     1
+}
+
+/// An entry of `contexts`: an AST selector such as `ClassDeclaration`, or an object with a
+/// `context` selector and per-context options.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum JSDocContext {
+    Selector(String),
+    Object {
+        /// The AST selector.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        context: Option<String>,
+        /// A selector on the JSDoc comment. Not supported: entries with it never match.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        comment: Option<String>,
+        /// Only for `require-jsdoc`: insert an inline `/** */` block when fixing.
+        #[serde(default, rename = "inlineCommentBlock", skip_serializing_if = "Option::is_none")]
+        inline_comment_block: Option<bool>,
+        /// Only for `require-jsdoc`: the minimum number of lines a node needs to be checked.
+        #[serde(default, rename = "minLineCount", skip_serializing_if = "Option::is_none")]
+        min_line_count: Option<u32>,
+    },
+}
+
+impl JSDocContext {
+    /// Return the node selector, or `None` when the entry has no `context` or needs a
+    /// `comment` selector, which is not supported.
+    pub fn context(&self) -> Option<&str> {
+        match self {
+            Self::Selector(selector) => Some(selector),
+            Self::Object { comment: Some(_), .. } => None,
+            Self::Object { context, comment: None, .. } => context.as_deref(),
+        }
+    }
+
+    pub fn inline_comment_block(&self) -> bool {
+        matches!(self, Self::Object { inline_comment_block: Some(true), .. })
+    }
+
+    pub fn min_line_count(&self) -> Option<u32> {
+        match self {
+            Self::Object { min_line_count, .. } => *min_line_count,
+            Self::Selector(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]

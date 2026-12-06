@@ -17,8 +17,23 @@ use oxc_syntax::node::GetNodeId;
 pub enum Value<'s> {
     Node(NodeId),
     Str(Cow<'s, str>),
+    Bool(bool),
     Null,
     Undefined,
+}
+
+impl Value<'_> {
+    /// The value as JavaScript's template literal would print it.
+    pub fn to_js_string(&self) -> Cow<'_, str> {
+        match self {
+            Value::Node(_) => Cow::Borrowed("[object Object]"),
+            Value::Str(s) => Cow::Borrowed(s.as_ref()),
+            Value::Bool(true) => Cow::Borrowed("true"),
+            Value::Bool(false) => Cow::Borrowed("false"),
+            Value::Null => Cow::Borrowed("null"),
+            Value::Undefined => Cow::Borrowed("undefined"),
+        }
+    }
 }
 
 pub struct Tree<'a, 'c> {
@@ -134,6 +149,12 @@ impl<'a, 'c> Tree<'a, 'c> {
         idx.checked_sub(1).map(|i| siblings[i])
     }
 
+    pub fn prev_siblings(&self, id: NodeId) -> &[NodeId] {
+        let Some(siblings) = self.list_siblings(id) else { return &[] };
+        let idx = self.index_in(siblings, id).unwrap_or(0);
+        &siblings[..idx]
+    }
+
     /// Position of `id` in a list of siblings sorted by start offset.
     fn index_in(&self, siblings: &[NodeId], id: NodeId) -> Option<usize> {
         let start = self.span(id).start;
@@ -189,10 +210,16 @@ impl<'a, 'c> Tree<'a, 'c> {
             .map(oxc_semantic::AstNode::id)
     }
 
-    /// Read an ESTree field of a node.
+    /// Read an ESTree field of a node, for selector attributes.
     #[expect(clippy::too_many_lines)]
     pub fn field(&self, id: NodeId, name: &str) -> Value<'a> {
         let kind = self.kind(id);
+        if name == "type" {
+            return Value::Str(estree_type(kind));
+        }
+        if name == "parent" {
+            return self.parent(id).map_or(Value::Null, Value::Node);
+        }
         match (kind, name) {
             (AstKind::IdentifierName(it), "name") => Value::Str(Cow::Borrowed(it.name.as_str())),
             (AstKind::IdentifierReference(it), "name") => {
@@ -207,6 +234,7 @@ impl<'a, 'c> Tree<'a, 'c> {
                     .as_str()
                     .map_or_else(|| Cow::Owned(it.value.display().to_string()), Cow::Borrowed),
             ),
+            (AstKind::BooleanLiteral(it), "value") => Value::Bool(it.value),
             (AstKind::NumericLiteral(it), "value") => Value::Str(Cow::Owned(it.value.to_string())),
 
             (AstKind::MethodDefinition(it), _) => match name {
@@ -218,18 +246,31 @@ impl<'a, 'c> Tree<'a, 'c> {
                     MethodDefinitionKind::Get => "get",
                     MethodDefinitionKind::Set => "set",
                 })),
+                "static" => Value::Bool(it.r#static),
+                "computed" => Value::Bool(it.key.is_computed()),
+                "override" => Value::Bool(it.r#override),
+                "optional" => Value::Bool(it.optional),
                 "accessibility" => accessibility(it.accessibility),
                 _ => Value::Undefined,
             },
             (AstKind::PropertyDefinition(it), _) => match name {
                 "key" => self.node_of(&it.key),
                 "value" => it.value.as_ref().map_or(Value::Null, |v| self.node_of(v)),
+                "static" => Value::Bool(it.r#static),
+                "computed" => Value::Bool(it.key.is_computed()),
+                "override" => Value::Bool(it.r#override),
+                "optional" => Value::Bool(it.optional),
+                "readonly" => Value::Bool(it.readonly),
+                "declare" => Value::Bool(it.declare),
                 "accessibility" => accessibility(it.accessibility),
                 _ => Value::Undefined,
             },
             (AstKind::AccessorProperty(it), _) => match name {
                 "key" => self.node_of(&it.key),
                 "value" => it.value.as_ref().map_or(Value::Null, |v| self.node_of(v)),
+                "static" => Value::Bool(it.r#static),
+                "computed" => Value::Bool(it.key.is_computed()),
+                "override" => Value::Bool(it.r#override),
                 "accessibility" => accessibility(it.accessibility),
                 _ => Value::Undefined,
             },
@@ -237,6 +278,9 @@ impl<'a, 'c> Tree<'a, 'c> {
                 "key" => self.node_of(&it.key),
                 "value" => self.node_of(&it.value),
                 "kind" => Value::Str(Cow::Borrowed("init")),
+                "shorthand" => Value::Bool(it.shorthand),
+                "method" => Value::Bool(false),
+                "computed" => Value::Bool(it.key.is_computed()),
                 _ => Value::Undefined,
             },
             (AstKind::ObjectMethodProperty(it), _) => match name {
@@ -247,14 +291,22 @@ impl<'a, 'c> Tree<'a, 'c> {
                     ObjectMethodKind::Get => "get",
                     ObjectMethodKind::Set => "set",
                 })),
+                "method" => Value::Bool(matches!(it.kind, ObjectMethodKind::Method)),
+                "shorthand" => Value::Bool(false),
+                "computed" => Value::Bool(it.key.is_computed()),
                 _ => Value::Undefined,
             },
             (AstKind::TSPropertySignature(it), _) => match name {
                 "key" => self.node_of(&it.key),
+                "computed" => Value::Bool(it.key.is_computed()),
+                "optional" => Value::Bool(it.optional),
+                "readonly" => Value::Bool(it.readonly),
                 _ => Value::Undefined,
             },
             (AstKind::TSMethodSignature(it), _) => match name {
                 "key" => self.node_of(&it.key),
+                "computed" => Value::Bool(it.key.is_computed()),
+                "optional" => Value::Bool(it.optional),
                 "kind" => Value::Str(Cow::Borrowed(match it.kind {
                     TSMethodSignatureKind::Method => "method",
                     TSMethodSignatureKind::Get => "get",
@@ -264,16 +316,23 @@ impl<'a, 'c> Tree<'a, 'c> {
             },
             (AstKind::Function(it), _) => match name {
                 "id" => it.id.as_ref().map_or(Value::Null, |v| self.node_of(v)),
+                "async" => Value::Bool(it.r#async),
+                "generator" => Value::Bool(it.generator),
+                "declare" => Value::Bool(it.declare),
                 "body" => it.body.as_ref().map_or(Value::Null, |v| self.node_of(v.as_ref())),
                 _ => Value::Undefined,
             },
             (AstKind::ArrowFunctionExpression(it), _) => match name {
+                "async" => Value::Bool(it.r#async),
+                "expression" => Value::Bool(!matches!(it.body, ArrowFunctionBody::FunctionBody(_))),
                 "body" => self.node_of(&it.body),
                 _ => Value::Undefined,
             },
             (AstKind::Class(it), _) => match name {
                 "id" => it.id.as_ref().map_or(Value::Null, |v| self.node_of(v)),
                 "body" => self.node_of(it.body.as_ref()),
+                "abstract" => Value::Bool(it.r#abstract),
+                "declare" => Value::Bool(it.declare),
                 _ => Value::Undefined,
             },
             (AstKind::VariableDeclaration(it), "kind") => {
@@ -285,6 +344,7 @@ impl<'a, 'c> Tree<'a, 'c> {
                     VariableDeclarationKind::AwaitUsing => "await using",
                 }))
             }
+            (AstKind::VariableDeclaration(it), "declare") => Value::Bool(it.declare),
             (AstKind::VariableDeclarator(it), _) => match name {
                 "id" => self.node_of(&it.id),
                 "init" => it.init.as_ref().map_or(Value::Null, |v| self.node_of(v)),
@@ -304,15 +364,20 @@ impl<'a, 'c> Tree<'a, 'c> {
             (AstKind::TSSatisfiesExpression(it), "expression") => self.node_of(&it.expression),
             (AstKind::TSNonNullExpression(it), "expression") => self.node_of(&it.expression),
             (AstKind::CallExpression(it), "callee") => self.node_of(&it.callee),
+            (AstKind::CallExpression(it), "optional") => Value::Bool(it.optional),
             (AstKind::NewExpression(it), "callee") => self.node_of(&it.callee),
             (AstKind::StaticMemberExpression(it), _) => match name {
                 "object" => self.node_of(&it.object),
                 "property" => self.node_of(&it.property),
+                "computed" => Value::Bool(false),
+                "optional" => Value::Bool(it.optional),
                 _ => Value::Undefined,
             },
             (AstKind::ComputedMemberExpression(it), _) => match name {
                 "object" => self.node_of(&it.object),
                 "property" => self.node_of(&it.expression),
+                "computed" => Value::Bool(true),
+                "optional" => Value::Bool(it.optional),
                 _ => Value::Undefined,
             },
             (AstKind::AssignmentExpression(it), _) => match name {
@@ -324,21 +389,40 @@ impl<'a, 'c> Tree<'a, 'c> {
             (AstKind::TSInterfaceDeclaration(it), _) => match name {
                 "id" => self.node_of(&it.id),
                 "body" => self.node_of(it.body.as_ref()),
+                "declare" => Value::Bool(it.declare),
                 _ => Value::Undefined,
             },
             (AstKind::TSTypeAliasDeclaration(it), _) => match name {
                 "id" => self.node_of(&it.id),
                 "typeAnnotation" => self.node_of(&it.type_annotation),
+                "declare" => Value::Bool(it.declare),
                 _ => Value::Undefined,
             },
             (AstKind::TSEnumDeclaration(it), _) => match name {
                 "id" => self.node_of(&it.id),
+                "const" => Value::Bool(it.r#const),
+                "declare" => Value::Bool(it.declare),
                 _ => Value::Undefined,
             },
             (AstKind::TSTypeAnnotation(it), "typeAnnotation") => self.node_of(&it.type_annotation),
             (AstKind::TSTypeReference(it), "typeName") => self.node_of(&it.type_name),
             _ => Value::Undefined,
         }
+    }
+
+    /// Read a dotted path such as `key.name`.
+    pub fn path(&self, id: NodeId, path: &[String]) -> Value<'a> {
+        let mut value = Value::Node(id);
+        for key in path {
+            value = match value {
+                Value::Node(id) => self.field(id, key),
+                Value::Str(s) if key == "length" => {
+                    Value::Str(Cow::Owned(s.chars().count().to_string()))
+                }
+                _ => return Value::Undefined,
+            };
+        }
+        value
     }
 
     // ---------------------------------------------------------------------

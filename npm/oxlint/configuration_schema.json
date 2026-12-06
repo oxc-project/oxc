@@ -12435,6 +12435,42 @@
       },
       "additionalProperties": false
     },
+    "JSDocContext": {
+      "description": "An entry of `contexts`: an AST selector such as `ClassDeclaration`, or an object with a\n`context` selector and per-context options.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "comment": {
+              "description": "A selector on the JSDoc comment. Not supported: entries with it never match.",
+              "type": "string",
+              "markdownDescription": "A selector on the JSDoc comment. Not supported: entries with it never match."
+            },
+            "context": {
+              "description": "The AST selector.",
+              "type": "string",
+              "markdownDescription": "The AST selector."
+            },
+            "inlineCommentBlock": {
+              "description": "Only for `require-jsdoc`: insert an inline `/** */` block when fixing.",
+              "type": "boolean",
+              "markdownDescription": "Only for `require-jsdoc`: insert an inline `/** */` block when fixing."
+            },
+            "minLineCount": {
+              "description": "Only for `require-jsdoc`: the minimum number of lines a node needs to be checked.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0,
+              "markdownDescription": "Only for `require-jsdoc`: the minimum number of lines a node needs to be checked."
+            }
+          }
+        }
+      ],
+      "markdownDescription": "An entry of `contexts`: an AST selector such as `ClassDeclaration`, or an object with a\n`context` selector and per-context options."
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12443,6 +12479,14 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "contexts": {
+          "description": "Default `contexts` for rules that accept a `contexts` option and leave it unset.\nOnly for `require-jsdoc` rule",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JSDocContext"
+          },
+          "markdownDescription": "Default `contexts` for rules that accept a `contexts` option and leave it unset.\nOnly for `require-jsdoc` rule"
         },
         "exemptDestructuredRootsFromChecks": {
           "description": "Only for `require-param-type` and `require-param-description` rule",
@@ -18981,6 +19025,15 @@
             }
           ],
           "markdownDescription": "Check setters. `\"no-getter\"` checks a setter only when it has no getter."
+        },
+        "contexts": {
+          "description": "Extra AST selectors to check, such as `TSInterfaceDeclaration` or\n`ExportNamedDeclaration > VariableDeclaration`. An object entry may set\n`inlineCommentBlock` (insert `/** */` on one line when fixing) and `minLineCount`.\nDefaults to `settings.jsdoc.contexts`.",
+          "default": null,
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/JSDocContext"
+          },
+          "markdownDescription": "Extra AST selectors to check, such as `TSInterfaceDeclaration` or\n`ExportNamedDeclaration > VariableDeclaration`. An object entry may set\n`inlineCommentBlock` (insert `/** */` on one line when fixing) and `minLineCount`.\nDefaults to `settings.jsdoc.contexts`."
         },
         "enableFixer": {
           "description": "Insert an empty JSDoc block when fixing.",

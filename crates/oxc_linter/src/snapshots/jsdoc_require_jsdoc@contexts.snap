@@ -1,0 +1,273 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:13]
+ 2 │           const myObject = {
+ 3 │             myProp: true
+   ·             ────────────
+ 4 │           };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+    ╭─[require_jsdoc.tsx:11:9]
+ 10 │ 
+ 11 │         meow(): void;
+    ·         ─────────────
+ 12 │       }
+    ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:14]
+ 1 │ 
+ 2 │       export type Container = {
+   ·              ──────────────────
+ 3 │         constants?: ObjByString;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:9]
+ 2 │       export type Container = {
+ 3 │         constants?: ObjByString;
+   ·         ────────────────────────
+ 4 │         enums?: { [key in string]: TypescriptEnum };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:9]
+ 3 │         constants?: ObjByString;
+ 4 │         enums?: { [key in string]: TypescriptEnum };
+   ·         ────────────────────────────────────────────
+ 5 │         helpers?: { [key in string]: AnyFunction };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:5:9]
+ 4 │         enums?: { [key in string]: TypescriptEnum };
+ 5 │         helpers?: { [key in string]: AnyFunction };
+   ·         ───────────────────────────────────────────
+ 6 │       };
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       class Foo {
+   ·       ───────────
+ 3 │           constructor() {}
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:5:11]
+ 4 │ 
+ 5 │           bar() {}
+   ·           ────────
+ 6 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       class Example extends React.PureComponent {
+   ·       ───────────────────────────────────────────
+ 3 │         componentDidMount() {}
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:7:9]
+ 6 │ 
+ 7 │         someOtherMethod () {}
+   ·         ─────────────────────
+ 8 │       }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       function foo(arg: boolean): boolean {
+   ·       ─────────────────────────────────────
+ 3 │         return arg;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:7]
+ 5 │ 
+ 6 │       function bar(arg: true): true;
+   ·       ──────────────────────────────
+ 7 │       function bar(arg: false): false;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       export function foo(arg: boolean): boolean {
+   ·       ────────────────────────────────────────────
+ 3 │         return arg;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:7]
+ 5 │ 
+ 6 │       export function bar(arg: true): true;
+   ·       ─────────────────────────────────────
+ 7 │       export function bar(arg: false): false;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:4:9]
+ 3 │ 
+ 4 │         #name: string;
+   ·         ──────────────
+ 5 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:9]
+ 5 │ 
+ 6 │         private species: string;
+   ·         ────────────────────────
+ 7 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:8:9]
+ 7 │ 
+ 8 │         public color: string;
+   ·         ─────────────────────
+ 9 │ 
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+    ╭─[require_jsdoc.tsx:10:9]
+  9 │ 
+ 10 │         @SomeAnnotation('optionalParameter')
+    ·         ────────────────────────────────────
+ 11 │         tail: boolean;
+    ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:8:9]
+ 7 │ 
+ 8 │         @Input()
+   ·         ────────
+ 9 │         public value = new EventEmitter();
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:21]
+ 2 │         class Foo {
+ 3 │           set aName (val) {}
+   ·                     ────────
+ 4 │         }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:21]
+ 2 │         class Foo {
+ 3 │           get aName () {}
+   ·                     ─────
+ 4 │         }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:21]
+ 2 │         const obj = {
+ 3 │           get aName () {},
+   ·                     ─────
+ 4 │         }
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:7]
+ 1 │ 
+ 2 │       function comment () {
+   ·       ─────────────────────
+ 3 │         return "comment";
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:2:9]
+ 1 │ 
+ 2 │         function quux () {
+   ·         ──────────────────
+ 3 │           return 3;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:6:9]
+ 5 │ 
+ 6 │         var a = {
+   ·         ─────────
+ 7 │           b: 1,
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:16]
+ 2 │         class A {
+ 3 │           setId(newId: number): void {
+   ·                ───────────────────────
+ 4 │             this.id = id;
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:8:19]
+ 7 │           a = 'abc';
+ 8 │           public f(): void {
+   ·                   ──────────
+ 9 │             //
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:7:9]
+ 6 │         function myFunction(foo: string): void;
+ 7 │         function myFunction(): void;
+   ·         ────────────────────────────
+ 8 │         /**
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:7:9]
+ 6 │         function myFunction(foo: string): void;
+ 7 │         function myFunction(): void;
+   ·         ────────────────────────────
+ 8 │         function myFunction(foo?: string) {}
+   ╰────
+  help: Add a JSDoc comment above this declaration.
+
+  ⚠ jsdoc(require-jsdoc): Missing JSDoc comment.
+   ╭─[require_jsdoc.tsx:3:13]
+ 2 │         const foo = autolog(
+ 3 │             function foo() {
+   ·             ────────────────
+ 4 │                 log.debug('inside foo', 'this is a test helper function')
+   ╰────
+  help: Add a JSDoc comment above this declaration.

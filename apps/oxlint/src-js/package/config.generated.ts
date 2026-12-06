@@ -120,6 +120,31 @@ export type HyphenTagKeyword = "any";
  * `true`, `false`, or a string such as `"no-setter"`.
  */
 export type AccessorCheck = boolean | string;
+/**
+ * An entry of `contexts`: an AST selector such as `ClassDeclaration`, or an object with a
+ * `context` selector and per-context options.
+ */
+export type JSDocContext =
+  | string
+  | {
+      /**
+       * A selector on the JSDoc comment. Not supported: entries with it never match.
+       */
+      comment?: string;
+      /**
+       * The AST selector.
+       */
+      context?: string;
+      /**
+       * Only for `require-jsdoc`: insert an inline `/** * /` block when fixing.
+       */
+      inlineCommentBlock?: boolean;
+      /**
+       * Only for `require-jsdoc`: the minimum number of lines a node needs to be checked.
+       */
+      minLineCount?: number;
+      [k: string]: unknown | undefined;
+    };
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -3042,6 +3067,13 @@ export interface RequireJsdocConfig {
    * Check setters. `"no-getter"` checks a setter only when it has no getter.
    */
   checkSetters?: AccessorCheck;
+  /**
+   * Extra AST selectors to check, such as `TSInterfaceDeclaration` or
+   * `ExportNamedDeclaration > VariableDeclaration`. An object entry may set
+   * `inlineCommentBlock` (insert `/** * /` on one line when fixing) and `minLineCount`.
+   * Defaults to `settings.jsdoc.contexts`.
+   */
+  contexts?: JSDocContext[];
   /**
    * Insert an empty JSDoc block when fixing.
    */
@@ -7464,6 +7496,11 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   augmentsExtendsReplacesDocs?: boolean;
+  /**
+   * Default `contexts` for rules that accept a `contexts` option and leave it unset.
+   * Only for `require-jsdoc` rule
+   */
+  contexts?: JSDocContext[];
   /**
    * Only for `require-param-type` and `require-param-description` rule
    */
