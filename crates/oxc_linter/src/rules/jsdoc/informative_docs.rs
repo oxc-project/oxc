@@ -866,7 +866,42 @@ fn test() {
             None,
             ts(),
         ),
-        // Upstream uses `class Abc` here, which TypeScript rejects (TS1244/TS1253).
+        // Disabled: upstream puts `abstract` members in a non-abstract `class`, which oxc rejects
+        // with TS1244/TS1253 (as `tsc` does), so the file is never linted. The same cases with
+        // `abstract class` follow.
+        // (
+        //     "
+        // class Abc {
+        //   /** ghi */
+        //   abstract accessor def;
+        // }
+        // ",
+        //     None,
+        //     None,
+        //     ts(),
+        // ),
+        // (
+        //     "
+        // class Abc {
+        //   /** ghi */
+        //   abstract def();
+        // }
+        // ",
+        //     None,
+        //     None,
+        //     ts(),
+        // ),
+        // (
+        //     "
+        // class Abc {
+        //   /** ghi */
+        //   abstract def;
+        // }
+        // ",
+        //     None,
+        //     None,
+        //     ts(),
+        // ),
         (
             "
         abstract class Abc {
@@ -959,6 +994,16 @@ fn test() {
             None,
             ts(),
         ),
+        (
+            "
+        /** abc */
+        type Def = {};
+      ",
+            None,
+            None,
+            ts(),
+        ),
+        // Upstream lists this case twice.
         (
             "
         /** abc */
@@ -1246,7 +1291,42 @@ fn test() {
             None,
             ts(),
         ),
-        // Upstream uses `class Abc` here, which TypeScript rejects (TS1244/TS1253).
+        // Disabled: upstream puts `abstract` members in a non-abstract `class`, which oxc rejects
+        // with TS1244/TS1253 (as `tsc` does), so the file is never linted. The same cases with
+        // `abstract class` follow.
+        // (
+        //     "
+        // class Abc {
+        //   /** def */
+        //   abstract accessor def;
+        // }
+        // ",
+        //     None,
+        //     None,
+        //     ts(),
+        // ),
+        // (
+        //     "
+        // class Abc {
+        //   /** def */
+        //   abstract def();
+        // }
+        // ",
+        //     None,
+        //     None,
+        //     ts(),
+        // ),
+        // (
+        //     "
+        // class Abc {
+        //   /** def */
+        //   abstract def;
+        // }
+        // ",
+        //     None,
+        //     None,
+        //     ts(),
+        // ),
         (
             "
         abstract class Abc {
