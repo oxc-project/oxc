@@ -24,8 +24,10 @@
 //! * `from_raw_parts` - Adds `Allocator::from_raw_parts` method.
 //!   Usage of this feature is not advisable, and it will be removed as soon as we're able to.
 //!
-//! * `fixed_size` - Makes `AllocatorPool` create large fixed-size allocators, instead of
-//!   flexibly-sized ones.
+//! * `fixed_size` - Adds `Allocator::new_fixed_size`, which creates a large fixed-size allocator
+//!   for raw transfer, and the metadata types stored in its buffer.
+//!   Also enables `from_raw_parts` feature.
+//!   With `pool` feature also enabled, adds `AllocatorPool::new_fixed_size`.
 //!   Only supported on 64-bit little-endian platforms at present.
 //!   Usage of this feature is not advisable, and it will be removed as soon as we're able to.
 //!
