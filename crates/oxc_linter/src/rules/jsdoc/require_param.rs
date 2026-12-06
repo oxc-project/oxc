@@ -36,11 +36,11 @@ struct RequireParamConfig {
     /// List of JSDoc tags that exempt functions from `@param` checking.
     #[serde(default = "default_exempted_by")]
     exempted_by: Vec<String>,
-    /// Whether to check constructor methods.
+    /// Whether to check constructor methods. Defaults to `true`.
     check_constructors: bool,
-    /// Whether to check getter methods.
+    /// Whether to check getter methods. Defaults to `false`.
     check_getters: bool,
-    /// Whether to check setter methods.
+    /// Whether to check setter methods. Defaults to `false`.
     check_setters: bool,
     /// Whether to check destructured parameters when you have code like
     /// `function doSomething({ a, b }) { ... }`. Because there is no named
@@ -68,9 +68,12 @@ impl Default for RequireParamConfig {
     fn default() -> Self {
         Self {
             exempted_by: default_exempted_by(),
-            check_constructors: false,
-            check_getters: true,
-            check_setters: true,
+            // `eslint-plugin-jsdoc` defaults: constructors are checked, but
+            // getters and setters are not (`getters` have no parameters to
+            // document, and setters' single parameter is usually obvious).
+            check_constructors: true,
+            check_getters: false,
+            check_setters: false,
             check_destructured_roots: true,
             check_destructured: true,
             check_rest_property: false,
@@ -219,10 +222,9 @@ impl Rule for RequireParam {
         for (idx, param) in params_to_check.iter().enumerate() {
             match param {
                 ParamKind::Single(param) => {
-                    if !config.check_rest_property && param.is_rest {
-                        continue;
-                    }
-
+                    // Top-level rest parameters are always checked, even when
+                    // `checkRestProperty` is `false`; upstream only applies that
+                    // option to rest properties of destructuring patterns.
                     if !tags_to_check.iter().any(|(name, _)| **name == param.name) {
                         violations.push(param.span);
                     }
@@ -251,7 +253,9 @@ impl Rule for RequireParam {
                     let root_name = matched_param_tag.map_or("", |(name, _)| name);
                     let mut not_checking_names = FxHashSet::default();
                     for param in params {
-                        if !config.check_rest_property && param.is_rest {
+                        // `checkRestProperty` gates only rest properties of
+                        // object destructuring patterns, not other parameters.
+                        if !config.check_rest_property && param.is_rest_property {
                             continue;
                         }
 
@@ -993,6 +997,51 @@ fn test() {
             None,
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
         ),
+        // https://github.com/oxc-project/oxc/issues/30839
+        // A `@param` name written on the line after the type is parsed as the
+        // tag name, like `eslint-plugin-jsdoc` does.
+        (
+            "
+            /**
+             * @param {string}
+             *   foo The foo.
+             */
+            export function x(foo) {
+              console.log(foo);
+            }
+            ",
+            None,
+            None,
+        ),
+        // Top-level rest parameters are checked like other parameters, so
+        // documenting them satisfies the rule.
+        (
+            "
+			      /**
+			       * @param a
+			       * @param extra
+			       */
+			      function baar (a, ...extra) {
+			        //
+			      }
+			      ",
+            None,
+            None,
+        ),
+        // Setters are not checked by default (`checkSetters` defaults to
+        // `false`, like `eslint-plugin-jsdoc`).
+        (
+            "
+            export class SomeClass {
+              /**
+               * Desc.
+               */
+              set bar(value) {}
+            }
+            ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -1453,7 +1502,7 @@ fn test() {
 			        //
 			      }
 			      "#,
-            Some(serde_json::json!([{ "checkRestProperty": true }])),
+            None,
             None,
         ),
         (
@@ -1465,7 +1514,7 @@ fn test() {
 			        //
 			      }
 			      ",
-            Some(serde_json::json!([{ "checkRestProperty": true }])),
+            None,
             None,
         ),
         (
@@ -1671,6 +1720,21 @@ fn test() {
             ",
             None,
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
+        ),
+        // https://github.com/oxc-project/oxc/issues/30839
+        // TypeScript parameter properties are unwrapped like normal
+        // constructor parameters (`checkConstructors` defaults to `true`).
+        (
+            "
+            export class SomeClass {
+              /**
+               * @param property
+               */
+              constructor(private property: string, private foo: number) {}
+            }
+            ",
+            None,
+            None,
         ),
     ];
 

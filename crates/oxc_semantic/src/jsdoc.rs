@@ -876,6 +876,21 @@ c7 */",
                 Some(("name", "name")),
                 ("See {@link Foo}", " See {@link Foo} "),
             ),
+            // The tag name on a continuation line after the type, with a `*`
+            // comment leader, is part of the tag, not the name.
+            // https://github.com/oxc-project/oxc/issues/30839
+            (
+                "/** @param {string}\n *   foo The foo. */",
+                Some(("string", "{string}")),
+                Some(("foo", "foo")),
+                ("The foo.", " The foo. "),
+            ),
+            (
+                "/** @param\n *   foo - The foo. */",
+                None,
+                Some(("foo", "foo")),
+                ("- The foo.", " - The foo. "),
+            ),
         ] {
             let allocator = Allocator::default();
             let semantic = build_semantic_default(&allocator, source_text);
