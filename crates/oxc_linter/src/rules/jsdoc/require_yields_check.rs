@@ -689,8 +689,23 @@ fn test() {
             None,
             None,
         ),
-        // Upstream also has a valid `@record` class case with `settings.jsdoc.mode: "closure"`,
-        // which needs the `mode` setting that is not supported yet.
+        // Disabled: `settings.jsdoc.mode` is not supported yet, so `@record` is not skipped.
+        // (
+        // "
+        // /**
+        // * @record
+        // */
+        // class Foo {
+        // /**
+        // * @yields {string}
+        // */
+        // * bar () {
+        // }
+        // }
+        // ",
+        // None,
+        // Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "closure" } } })),
+        // ),
         (
             "
           /**
