@@ -39,7 +39,8 @@
       "augmentsExtendsReplacesDocs": false,
       "implementsReplacesDocs": false,
       "exemptDestructuredRootsFromChecks": false,
-      "tagNamePreference": {}
+      "tagNamePreference": {},
+      "structuredTags": {}
     },
     "vitest": {
       "typecheck": false

@@ -135,7 +135,8 @@
           "augmentsExtendsReplacesDocs": false,
           "implementsReplacesDocs": false,
           "exemptDestructuredRootsFromChecks": false,
-          "tagNamePreference": {}
+          "tagNamePreference": {},
+          "structuredTags": {}
         },
         "vitest": {
           "typecheck": false
@@ -1371,6 +1372,84 @@
           "$ref": "#/definitions/CheckLoops"
         }
       ]
+    },
+    "CheckParamNamesConfig": {
+      "type": "object",
+      "properties": {
+        "allowExtraTrailingParamDocs": {
+          "description": "Allow extra `@param` definitions (e.g. representing future expected or virtual params)\nwithout needing their presence within the function signature.\nOther inconsistencies between `@param`s and the function parameters are still reported.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Allow extra `@param` definitions (e.g. representing future expected or virtual params)\nwithout needing their presence within the function signature.\nOther inconsistencies between `@param`s and the function parameters are still reported."
+        },
+        "badParamNames": {
+          "description": "Whether to auto-fix a mismatched `@param` name to the corresponding function parameter name.\nA suggestion is always offered.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to auto-fix a mismatched `@param` name to the corresponding function parameter name.\nA suggestion is always offered."
+        },
+        "badParamOrder": {
+          "description": "Whether to report `@param` definitions whose names match the function parameters\nbut appear in a different order.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report `@param` definitions whose names match the function parameters\nbut appear in a different order."
+        },
+        "checkDestructured": {
+          "description": "Whether to check destructured properties.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to check destructured properties."
+        },
+        "checkRestProperty": {
+          "description": "Require that rest properties are documented and that any extraneous properties\n(which may have been within the rest property) are documented.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Require that rest properties are documented and that any extraneous properties\n(which may have been within the rest property) are documented."
+        },
+        "checkTypesPattern": {
+          "description": "Regular expression for the types whose destructured content should be checked.\nThe `/` delimiters are optional, but necessary to add flags (e.g. `/^object$/i`).",
+          "default": "/^(?:[oO]bject|[aA]rray|PlainObject|Generic(?:Object|Array))$/",
+          "type": "string",
+          "markdownDescription": "Regular expression for the types whose destructured content should be checked.\nThe `/` delimiters are optional, but necessary to add flags (e.g. `/^object$/i`)."
+        },
+        "disableExtraPropertyReporting": {
+          "description": "Whether to allow documenting extra properties which are not actually destructured.\nExtra properties are always reported if another item at the same level is destructured.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to allow documenting extra properties which are not actually destructured.\nExtra properties are always reported if another item at the same level is destructured."
+        },
+        "disableMissingParamChecks": {
+          "description": "Whether to avoid checks for missing `@param` definitions, allowing them to be omitted.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to avoid checks for missing `@param` definitions, allowing them to be omitted."
+        },
+        "duplicateParams": {
+          "description": "Whether to report duplicate `@param` definitions.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report duplicate `@param` definitions."
+        },
+        "enableFixer": {
+          "description": "Reorder non-nested `@param` definitions to match the function signature and\nauto-remove duplicates (based on identical names).",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Reorder non-nested `@param` definitions to match the function signature and\nauto-remove duplicates (based on identical names)."
+        },
+        "extraParams": {
+          "description": "Whether to auto-remove a `@param` that has no corresponding function parameter.\nA suggestion is always offered.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to auto-remove a `@param` that has no corresponding function parameter.\nA suggestion is always offered."
+        },
+        "useDefaultObjectProperties": {
+          "description": "Treat the keys of a plain object supplied as a default value of a destructured\nproperty as properties which can be documented.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Treat the keys of a plain object supplied as a default value of a destructured\nproperty as properties which can be documented."
+        }
+      },
+      "additionalProperties": false
     },
     "CheckTagNamesConfig": {
       "type": "object",
@@ -3671,6 +3750,26 @@
         },
         "jsdoc/check-access": {
           "$ref": "#/definitions/RuleNoConfig"
+        },
+        "jsdoc/check-param-names": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/CheckParamNamesConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "jsdoc/check-property-names": {
           "$ref": "#/definitions/RuleNoConfig"
@@ -12445,6 +12544,15 @@
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
+        "structuredTags": {
+          "description": "Tags whose name and type positions are checked, keyed by tag name.\nEach value may set `name` (`\"text\"`, `\"name-defining\"`, `\"namepath-defining\"`,\n`\"namepath-referencing\"`, `\"namepath-or-url-referencing\"` or `false`),\n`type` (`true`, `false` or a list of permitted types)\nand `required` (`\"name\"`, `\"type\"` and/or `\"typeOrNameRequired\"`).",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/StructuredTag"
+          },
+          "markdownDescription": "Tags whose name and type positions are checked, keyed by tag name.\nEach value may set `name` (`\"text\"`, `\"name-defining\"`, `\"namepath-defining\"`,\n`\"namepath-referencing\"`, `\"namepath-or-url-referencing\"` or `false`),\n`type` (`true`, `false` or a list of permitted types)\nand `required` (`\"name\"`, `\"type\"` and/or `\"typeOrNameRequired\"`)."
+        },
         "tagNamePreference": {
           "default": {},
           "type": "object",
@@ -17609,7 +17717,8 @@
             "augmentsExtendsReplacesDocs": false,
             "implementsReplacesDocs": false,
             "exemptDestructuredRootsFromChecks": false,
-            "tagNamePreference": {}
+            "tagNamePreference": {},
+            "structuredTags": {}
           },
           "allOf": [
             {
@@ -19663,6 +19772,63 @@
         }
       },
       "additionalProperties": false
+    },
+    "StructuredTag": {
+      "description": "An entry of `settings.jsdoc.structuredTags`",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "What the name position holds, or `false` to disallow it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/StructuredTagName"
+            }
+          ],
+          "markdownDescription": "What the name position holds, or `false` to disallow it."
+        },
+        "required": {
+          "description": "Positions that are required: `\"name\"`, `\"type\"` or `\"typeOrNameRequired\"`.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Positions that are required: `\"name\"`, `\"type\"` or `\"typeOrNameRequired\"`."
+        },
+        "type": {
+          "description": "`true` to allow a type, `false` to disallow it, or a list of permitted types.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/StructuredTagType"
+            }
+          ],
+          "markdownDescription": "`true` to allow a type, `false` to disallow it, or a list of permitted types."
+        }
+      },
+      "markdownDescription": "An entry of `settings.jsdoc.structuredTags`"
+    },
+    "StructuredTagName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "StructuredTagType": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
     },
     "Style": {
       "type": "string",
