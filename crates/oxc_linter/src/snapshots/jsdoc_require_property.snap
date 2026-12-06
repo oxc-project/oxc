@@ -53,3 +53,12 @@ source: crates/oxc_linter/src/tester.rs
  5 │                       
    ╰────
   help: Consider adding a `@property` tag or replacing it with a more specific type.
+
+  ⚠ jsdoc(require-property): Cannot prohibit `@property` in the `tagNamePreference` setting while using the `require-property` rule.
+   ╭─[require_property.tsx:1:1]
+ 1 │ 
+   · ▲
+ 2 │                     /**
+ 3 │                      * @typedef {{id: string}} Something
+   ╰────
+  help: Remove `property` from `settings.jsdoc.tagNamePreference` or disable this rule.

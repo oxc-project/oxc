@@ -16,6 +16,14 @@ fn require_property_diagnostic(span: Span) -> OxcDiagnostic {
     .and_label(span)
 }
 
+fn prohibited_property_tag_diagnostic() -> OxcDiagnostic {
+    OxcDiagnostic::warn(
+        "Cannot prohibit `@property` in the `tagNamePreference` setting while using the `require-property` rule.",
+    )
+    .with_help("Remove `property` from `settings.jsdoc.tagNamePreference` or disable this rule.")
+    .with_label(Span::empty(0))
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct RequireProperty;
 
@@ -71,6 +79,7 @@ impl Rule for RequireProperty {
         let resolved_property_tag_name = settings.resolve_tag_name("property");
         let resolved_typedef_tag_name = settings.resolve_tag_name("typedef");
         let resolved_namespace_tag_name = settings.resolve_tag_name("namespace");
+        let property_tag_blocked = settings.check_blocked_tag_name("property").is_some();
 
         for jsdoc in ctx
             .jsdoc()
@@ -78,6 +87,18 @@ impl Rule for RequireProperty {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
+            if property_tag_blocked {
+                // eslint-plugin-jsdoc reports a configuration error at the start of the file
+                // for every block that needs a `@property` tag.
+                if jsdoc.tags().iter().any(|tag| {
+                    let tag_name = tag.kind.parsed();
+                    tag_name == resolved_typedef_tag_name || tag_name == resolved_namespace_tag_name
+                }) {
+                    ctx.diagnostic(prohibited_property_tag_diagnostic());
+                }
+                continue;
+            }
+
             // Report the whole JSDoc block, including `/**` and `*/`.
             let block_span = jsdoc.span.expand_left(3).expand_right(2);
             let mut should_report = false;
@@ -299,6 +320,25 @@ fn test() {
 			      ",
             None,
             None,
+        ),
+        (
+            "
+                    /**
+                     * @typedef {{id: string}} Something
+                     *
+                     * @return {{xyz: Something[]}}
+                     */
+                    function foo( abc ) {
+                    }
+                  ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "property": false,
+                },
+              } },
+            })),
         ),
     ];
 
