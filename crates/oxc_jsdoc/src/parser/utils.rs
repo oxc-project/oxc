@@ -106,7 +106,7 @@ pub fn find_token_range(s: &str) -> Option<(usize, usize)> {
 /// /**
 ///  * @param {string}
 ///  *   foo - The foo.
-///  *         ^^^^ the name is `foo`, not `*`
+///  *   ^^^ the name is `foo`, not `*`
 ///  *\/
 /// ```
 ///
@@ -114,20 +114,18 @@ pub fn find_token_range(s: &str) -> Option<(usize, usize)> {
 pub fn skip_leading_line_leaders(s: &str) -> usize {
     let mut offset = 0;
     let mut rest = s;
-    let mut seen_line_terminator = false;
 
     loop {
         let trimmed = rest.trim_start_matches(char::is_whitespace);
-        if trimmed.len() == rest.len() {
+        let ws_len = rest.len() - trimmed.len();
+        if ws_len == 0 {
             break;
         }
-        if rest[..rest.len() - trimmed.len()].chars().any(is_line_terminator) {
-            seen_line_terminator = true;
-        }
-        offset += rest.len() - trimmed.len();
+        let has_line_terminator = rest[..ws_len].chars().any(is_line_terminator);
+        offset += ws_len;
         rest = trimmed;
 
-        if seen_line_terminator && rest.starts_with('*') {
+        if has_line_terminator && rest.starts_with('*') {
             let stripped = rest.trim_start_matches('*');
             offset += rest.len() - stripped.len();
             rest = stripped;
@@ -156,6 +154,8 @@ mod test {
             ("\r\n * \t foo bar", 7),
             ("\n *\n * foo", 7),
             ("\n ** foo", 5),
+            ("\n * *foo", 4),
+            ("\n * * bar", 4),
             (" * foo", 1),
             ("*foo", 0),
             ("\n", 1),

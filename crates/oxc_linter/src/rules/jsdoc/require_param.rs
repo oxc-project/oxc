@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{FormalParameters, MethodDefinitionKind, TSType},
+    ast::{FormalParameters, MethodDefinitionKind, ObjectMethodKind, TSType},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -164,25 +164,19 @@ impl Rule for RequireParam {
         let settings = &ctx.settings().jsdoc;
 
         // If config disabled checking, skip
-        if let AstKind::MethodDefinition(method_def) = func_def_node.kind() {
-            match method_def.kind {
-                MethodDefinitionKind::Get => {
-                    if !config.check_getters {
-                        return;
-                    }
-                }
-                MethodDefinitionKind::Set => {
-                    if !config.check_setters {
-                        return;
-                    }
-                }
-                MethodDefinitionKind::Constructor => {
-                    if !config.check_constructors {
-                        return;
-                    }
-                }
-                MethodDefinitionKind::Method => {}
-            }
+        match func_def_node.kind() {
+            AstKind::MethodDefinition(method_def) => match method_def.kind {
+                MethodDefinitionKind::Get if !config.check_getters => return,
+                MethodDefinitionKind::Set if !config.check_setters => return,
+                MethodDefinitionKind::Constructor if !config.check_constructors => return,
+                _ => {}
+            },
+            AstKind::ObjectMethodProperty(prop) => match prop.kind {
+                ObjectMethodKind::Get if !config.check_getters => return,
+                ObjectMethodKind::Set if !config.check_setters => return,
+                _ => {}
+            },
+            _ => {}
         }
 
         // If there is a `@type` tag for this function, then `@param` is not required
@@ -1024,6 +1018,18 @@ fn test() {
                */
               set bar(value) {}
             }
+            ",
+            None,
+            None,
+        ),
+        (
+            "
+            const obj = {
+              /**
+               * Desc.
+               */
+              set bar(value) {},
+            };
             ",
             None,
             None,
