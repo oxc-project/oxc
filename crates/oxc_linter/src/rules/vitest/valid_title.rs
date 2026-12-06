@@ -44,7 +44,7 @@ impl Rule for ValidTitle {
 
 #[test]
 fn test() {
-    use crate::tester::{ExpectFixTestCase, Tester};
+    use crate::tester::{ExpectFixTestCase, TestCase, Tester};
 
     let pass = vec![
         ("describe('the correct way to properly handle all the things', () => {});", None),
@@ -244,6 +244,29 @@ fn test() {
             Some(serde_json::json!([{ "disallowedWords": ["should"] }])),
         ),
     ];
+
+    let pass = pass
+        .into_iter()
+        .map(Into::into)
+        .chain([
+            // With `settings.vitest.typecheck` enabled, the must-be-a-string check
+            // is skipped for describe blocks: without type information we cannot
+            // distinguish the function, class and string typed titles that the
+            // upstream rule accepts.
+            (
+                "const myFunction = () => {}; describe(myFunction, () => {});",
+                None,
+                Some(serde_json::json!({ "settings": { "vitest": { "typecheck": true } } })),
+            )
+                .into(),
+            (
+                "const myNumber = 1; describe(myNumber, () => {});",
+                None,
+                Some(serde_json::json!({ "settings": { "vitest": { "typecheck": true } } })),
+            )
+                .into(),
+        ])
+        .collect::<Vec<TestCase>>();
 
     let fail = vec![
         ("const String = { raw: () => 'foo' }; it(String.raw`foo`, () => {})", None),
@@ -678,6 +701,41 @@ fn test() {
             None,
         ),
     ];
+
+    let fail = fail
+        .into_iter()
+        .map(Into::into)
+        .chain([
+            // With `settings.vitest.typecheck` enabled, describe titles are still
+            // validated; only the must-be-a-string check is skipped for them.
+            (
+                "describe('', () => {});",
+                None,
+                Some(serde_json::json!({ "settings": { "vitest": { "typecheck": true } } })),
+            )
+                .into(),
+            (
+                "describe(' foo', () => {});",
+                None,
+                Some(serde_json::json!({ "settings": { "vitest": { "typecheck": true } } })),
+            )
+                .into(),
+            (
+                "describe('describe foo', () => {});",
+                None,
+                Some(serde_json::json!({ "settings": { "vitest": { "typecheck": true } } })),
+            )
+                .into(),
+            // Without type information, non-string it/test titles are still
+            // reported under `settings.vitest.typecheck`.
+            (
+                "const myFunction = () => {}; it(myFunction, () => {});",
+                None,
+                Some(serde_json::json!({ "settings": { "vitest": { "typecheck": true } } })),
+            )
+                .into(),
+        ])
+        .collect::<Vec<TestCase>>();
 
     let fix = vec![
         ("describe(' foo', function () {})", "describe('foo', function () {})"),

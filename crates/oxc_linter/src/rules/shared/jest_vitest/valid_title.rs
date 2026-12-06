@@ -111,6 +111,18 @@ interface Options {
     mustMatch?: Partial<Record<'describe' | 'test' | 'it', string>> | string;
 }
 ```
+
+### Vitest `typecheck` setting
+
+The upstream Vitest plugin reads the TypeScript type of the title when
+`settings.vitest.typecheck` is enabled and accepts titles whose type is a
+function, class, or string. Oxlint does not run a type checker, so with this
+setting enabled it skips the must-be-a-string check for `describe` blocks,
+while every other title check (empty title, leading or trailing spaces,
+duplicate prefix, `disallowedWords`, `mustMatch` and `mustNotMatch`) still
+runs for them. `it`/`test` titles that are not string literals are still
+reported, because Oxlint cannot tell which of them have a function, class, or
+string type.
 ";
 
 #[derive(Debug, Default, Clone)]
@@ -193,10 +205,22 @@ impl ValidTitleConfig {
             return;
         };
 
+        // The vitest `typecheck` setting makes the upstream rule consult the
+        // TypeScript type of the title: titles whose type is a function, class
+        // or string are accepted. Oxlint has no type information, so the
+        // must-be-a-string check is skipped for describe blocks, where such
+        // titles are common (`describe(myFunction, ...)`). All other title
+        // checks (empty title, leading or trailing spaces, duplicate prefix,
+        // `disallowedWords`, `mustMatch` and `mustNotMatch`) still run for
+        // describe blocks, matching upstream, which validates describe titles
+        // under typecheck as well.
+        let skip_must_be_string_report = ctx.settings().vitest.typecheck
+            && matches!(jest_fn_call.kind, JestFnKind::General(JestGeneralFnKind::Describe));
+
         let need_report_name = match jest_fn_call.kind {
             JestFnKind::General(JestGeneralFnKind::Test) => !config.ignore_type_of_test_name,
             JestFnKind::General(JestGeneralFnKind::Describe) => {
-                !config.ignore_type_of_describe_name
+                !config.ignore_type_of_describe_name && !skip_must_be_string_report
             }
             _ => return,
         };
@@ -211,13 +235,6 @@ impl ValidTitleConfig {
         let Some(arg) = call_expr.arguments.first() else {
             return;
         };
-
-        // Handle typecheck settings - skip for describe when enabled (vitest feature)
-        if ctx.settings().vitest.typecheck
-            && matches!(jest_fn_call.kind, JestFnKind::General(JestGeneralFnKind::Describe))
-        {
-            return;
-        }
 
         // Handle allowArguments option (vitest feature)
         if config.allow_arguments && matches!(arg, Argument::Identifier(_)) {

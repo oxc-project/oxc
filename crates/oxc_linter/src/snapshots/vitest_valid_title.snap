@@ -716,3 +716,31 @@ source: crates/oxc_linter/src/tester.rs
     ·                  ──
     ╰────
   help: Write a meaningful title for your test
+
+  ⚠ vitest(valid-title): Should not have an empty title
+   ╭─[valid_title.tsx:1:10]
+ 1 │ describe('', () => {});
+   ·          ──
+   ╰────
+  help: Write a meaningful title for your test
+
+  ⚠ vitest(valid-title): Should not have leading or trailing spaces
+   ╭─[valid_title.tsx:1:10]
+ 1 │ describe(' foo', () => {});
+   ·          ──────
+   ╰────
+  help: Remove the leading or trailing spaces
+
+  ⚠ vitest(valid-title): Should not have duplicate prefix
+   ╭─[valid_title.tsx:1:10]
+ 1 │ describe('describe foo', () => {});
+   ·          ──────────────
+   ╰────
+  help: The function name already has the prefix, try to remove the duplicate prefix
+
+  ⚠ vitest(valid-title): Title must be a string
+   ╭─[valid_title.tsx:1:33]
+ 1 │ const myFunction = () => {}; it(myFunction, () => {});
+   ·                                 ──────────
+   ╰────
+  help: Replace your title with a string
