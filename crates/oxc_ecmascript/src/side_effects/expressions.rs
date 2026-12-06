@@ -144,12 +144,19 @@ impl<'a> MayHaveSideEffects<'a> for BinaryExpression<'a> {
             BinaryOperator::Equality
             | BinaryOperator::Inequality
             | BinaryOperator::StrictEquality
-            | BinaryOperator::StrictInequality
-            | BinaryOperator::LessThan
+            | BinaryOperator::StrictInequality => {
+                self.left.may_have_side_effects(ctx) || self.right.may_have_side_effects(ctx)
+            }
+            BinaryOperator::LessThan
             | BinaryOperator::LessEqualThan
             | BinaryOperator::GreaterThan
             | BinaryOperator::GreaterEqualThan => {
-                self.left.may_have_side_effects(ctx) || self.right.may_have_side_effects(ctx)
+                // IsLessThan calls ToNumeric when neither side is a string after ToPrimitive,
+                // which throws a `TypeError` for Symbols / objects that return Symbol from ToPrimitive.
+                self.left.to_primitive(ctx).is_symbol() != Some(false)
+                    || self.right.to_primitive(ctx).is_symbol() != Some(false)
+                    || self.left.may_have_side_effects(ctx)
+                    || self.right.may_have_side_effects(ctx)
             }
             BinaryOperator::Instanceof => {
                 // When the following conditions are met, instanceof won't throw `TypeError`.

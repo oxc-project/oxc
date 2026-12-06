@@ -594,6 +594,16 @@ impl<'a> PeepholeOptimizations {
         };
 
         match binary_expr.operator {
+            BinaryOperator::LessThan
+            | BinaryOperator::LessEqualThan
+            | BinaryOperator::GreaterThan
+            | BinaryOperator::GreaterEqualThan
+                if binary_expr.left.to_primitive(ctx).is_symbol() != Some(false)
+                    || binary_expr.right.to_primitive(ctx).is_symbol() != Some(false) =>
+            {
+                // The comparison throws a `TypeError` when either side is a Symbol.
+                false
+            }
             BinaryOperator::Equality
             | BinaryOperator::Inequality
             | BinaryOperator::StrictEquality

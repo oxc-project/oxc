@@ -683,7 +683,12 @@ fn test_remove_unary_plus_evaluation_order() {
     test("v = +xs * 1e3", "v = xs * 1e3");
     test("v = +xs - (2 * 3)", "v = xs - 6");
     test("function f(x, a) { return +a - +!!x }", "function f(x, a) { return a - +!!x }");
-    test("function f(x, a) { return +a * +(x > 1) }", "function f(x, a) { return a * +(x > 1) }");
+    test(
+        "function f(x, a) { return +a * +(x === 1) }",
+        "function f(x, a) { return a * +(x === 1) }",
+    );
+    // `x > 1` throws when `x` is a Symbol, so it affects the conversion.
+    test("function f(x, a) { return +a * +(x > 1) }", "function f(x, a) { return +a * (x > 1) }");
 
     // The left operand is evaluated first either way.
     test("v = (xs.push(1), 0) - +xs", "v = (xs.push(1), 0 - xs)");
