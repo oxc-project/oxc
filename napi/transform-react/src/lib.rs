@@ -182,7 +182,7 @@ fn transform_impl(
     napi_source: &mut NapiSource,
     options: Option<TransformOptions>,
 ) -> TransformResult {
-    let source_type = get_source_type(
+    let (source_type, _) = get_source_type(
         filename,
         options.as_ref().and_then(|options| options.lang.as_deref()),
         options.as_ref().and_then(|options| options.source_type.as_deref()),

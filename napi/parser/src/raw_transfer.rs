@@ -14,6 +14,7 @@ use napi_derive::napi;
 use oxc::{
     allocator::{Allocator, ArenaVec, FromIn},
     ast_visit::utf8_to_utf16::Utf8ToUtf16,
+    diagnostics::OxcDiagnostic,
     parser::Source,
     semantic::SemanticBuilder,
 };
@@ -268,7 +269,7 @@ unsafe fn parse_raw_impl(
     // Enclose parsing logic in a scope to make 100% sure no references to within `Allocator`
     // exist after this.
     let options = &*options.get_or_insert_default();
-    let source_type =
+    let (source_type, unknown_extension) =
         get_source_type(filename, options.lang.as_deref(), options.source_type.as_deref());
     let is_ts = get_ast_type(source_type, options) == AstType::TypeScript;
 
@@ -317,12 +318,21 @@ unsafe fn parse_raw_impl(
         //
         // Note: Avoid calling `Error::from_diagnostics_in` unless there are some errors,
         // because it's fairly expensive (it copies whole of source text into a `String`).
+        // Report error if the source type could not be determined from the file extension
+        // of `filename`, when `lang` option is not provided.
+        let unknown_extension = unknown_extension.map(|err| OxcDiagnostic::error(err.to_string()));
         let mut errors = if options.show_semantic_errors == Some(true) {
             let semantic_ret = SemanticBuilder::new_compiler().build(&program);
 
-            if !ret.diagnostics.is_empty() || !semantic_ret.diagnostics.is_empty() {
+            if !ret.diagnostics.is_empty()
+                || !semantic_ret.diagnostics.is_empty()
+                || unknown_extension.is_some()
+            {
                 Error::from_diagnostics_in(
-                    ret.diagnostics.into_iter().chain(semantic_ret.diagnostics),
+                    unknown_extension
+                        .into_iter()
+                        .chain(ret.diagnostics)
+                        .chain(semantic_ret.diagnostics),
                     source_text,
                     filename,
                     allocator,
@@ -330,8 +340,13 @@ unsafe fn parse_raw_impl(
             } else {
                 ArenaVec::new_in(&allocator)
             }
-        } else if !ret.diagnostics.is_empty() {
-            Error::from_diagnostics_in(ret.diagnostics, source_text, filename, allocator)
+        } else if !ret.diagnostics.is_empty() || unknown_extension.is_some() {
+            Error::from_diagnostics_in(
+                unknown_extension.into_iter().chain(ret.diagnostics),
+                source_text,
+                filename,
+                allocator,
+            )
         } else {
             ArenaVec::new_in(&allocator)
         };
