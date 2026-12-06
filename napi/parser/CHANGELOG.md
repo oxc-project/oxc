@@ -4,6 +4,66 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+- 2947286 parser: [**BREAKING**] Record source-phase imports as source bindings in module records (#30295) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 90861da parser: Label the whole ambient `using` declaration (#30515) (Cameron)
+- 57f0205 parser: Label both `?` and `!` in the optional-and-definite property diagnostic (#30514) (Cameron)
+- 8e74231 parser: Do not suggest `= undefined` for a destructuring declaration (#30513) (Cameron)
+- d3b83d8 ast/estree: Type `TSModuleDeclaration.body` as optional `TSModuleBlock` (#30511) (oxc-captain[bot])
+- 6a1713f parser: Do not mark `export default abstract class` as a type-only export (#30512) (Cameron)
+- c6d5817 parser: Reject parenthesized patterns in `for-in`/`for-of` heads with `preserve_parens: false` (#30509) (Cameron)
+- 3c6e5d8 parser: Reject parenthesized labels with `preserve_parens: false` (#30508) (Cameron)
+- 875da63 parser: Discard dynamic imports and `import.meta`s recorded by a rewound parse (#30507) (Cameron)
+- 53dcd74 parser: Treat `await` and `yield` as type starts in type lookahead (#30505) (Cameron)
+- f35064a parser: Parse `import x = require.y` as a qualified name (#30502) (Cameron)
+- 7b025b5 parser: Accept keywords in dotted namespace name segments (#30500) (Cameron)
+- a944c8b parser: Parse a qualified `intrinsic` type alias target as a full type (#30498) (Cameron)
+- ac3161d parser: Stop TypeScript enum members from inheriting await and yield context (#30497) (Cameron)
+- 1b671c3 parser: Retry unambiguous source as module for top-level `for await` (#30429) (overlookmotel)
+- e45ad77 parser: Parse unambiguous source as module when script parse fails (#30127) (Cameron)
+- f4ca56e parser: Reparse unambiguous top-level await like TypeScript (#30125) (Cameron)
+- b1bdc75 parser: Treat reserved `await`/`yield` before `extends` as a TSX element name (#30366) (Cameron)
+- 53c7607 parser: Unapply annotation comments when rewinding (#30167) (Cameron)
+- a21e08f parser: Reject unparenthesized comma in JSX spread attribute (#30293) (Cameron)
+- 24ba5a0 parser: Reject decorators on non-class exports (#30290) (Cameron)
+- d942f59 parser: Stop TypeScript types from inheriting await and yield context (#30289) (Cameron)
+- cb9636b parser: Reject unnamed generic and ambient TypeScript function declarations (#30285) (Cameron)
+- d7f9336 parser: Reject decorators on class constructors (#30278) (Cameron)
+- 1aef2f4 napi/parser, linter/plugins: Deserialize statements directly onto directives in raw transfer (#30274) (Cameron)
+- 827a45f parser: Reject static auto-accessors named `prototype` or `constructor` (#30273) (Cameron)
+- e1834b4 parser: Reject `default` as a class element modifier (#30271) (Cameron)
+- 92c6dfd parser: Reject `abstract` and `declare` on decorated JavaScript classes (#30267) (Cameron)
+- dd4056f parser: Parse an escaped `of` as a `using` binding in `for...of` heads (#30262) (Cameron)
+- 3aa6da3 parser: Allow a line break after `export default interface` in TypeScript (#30261) (Cameron)
+- cd7c35f parser: Parse `yield` as a `for...of` target in sloppy scripts (#30259) (Cameron)
+- 3764191 parser: Parse `await !x` and `await ~x` as await expressions in unambiguous JavaScript (#30257) (Cameron)
+- ff34aa2 parser: Parse JSX elements as primary expressions in JavaScript (#30255) (Cameron)
+- a0af2d6 parser: Do not emit TS1477 for element access on an instantiation expression (#30253) (Cameron)
+- 8dfb478 parser: Parse async arrow functions as computed class keys in JavaScript (#30249) (Cameron)
+- 8d26af4 parser: Parse auto-accessors named `static` before a line break (#30239) (Cameron)
+- b6b8bd9 parser: Parse auto-accessors named `get` or `set` before a line break (#30237) (Cameron)
+- ac9285a parser: Parse `async<A, B>()` as a call in TypeScript (#30231) (Cameron)
+- ad66bdb parser: Reject decorator calls after parenthesized and non-member expressions (#30213) (Dunqing)
+- b1d3269 parser: Make class declarations in single-statement positions a fatal error (#30141) (Dunqing)
+
+### ⚡ Performance
+
+- d3e39c5 napi: Drop all data on worker thread (#30434) (overlookmotel)
+
+### 📚 Documentation
+
+- e18e0b3 napi: Improve JSDoc comments for all NAPI entry point functions (#30437) (overlookmotel)
+- 248e2d9 ast: Clarify docs for `ObjectPattern` and `ArrayPattern` (#30183) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 💥 BREAKING CHANGES

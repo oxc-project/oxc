@@ -6,6 +6,7 @@ use oxc_span::Span;
 
 use crate::{
     MAX_LEN_ERROR,
+    lexer::Kind,
     modifiers::{Modifier, ModifierKind, ModifierKinds},
 };
 
@@ -167,12 +168,16 @@ parser_diagnostics! {
             .with_help("JSX syntax is disabled and should be enabled via the parser options")
     };
 
-    expect_token(expected: &'a str, found: &'a str, span: Span) => {
+    expect_token(expected: Kind, found: Kind, span: Span) => {
+        let expected = expected.to_str();
+        let found = found.to_str();
         OxcDiagnostic::error(format!("Expected `{expected}` but found `{found}`"))
             .with_label(span.label(format!("`{expected}` expected")))
     };
 
-    expect_closing(expected_closing: &'a str, actual: &'a str, span: Span, opening_span: Span) => {
+    expect_closing(expected_closing: Kind, actual: Kind, span: Span, opening_span: Span) => {
+        let expected_closing = expected_closing.to_str();
+        let actual = actual.to_str();
         OxcDiagnostic::error(format!("Expected `{expected_closing}` but found `{actual}`")).with_labels(
             [
                 span.primary_label(format!("`{expected_closing}` expected")),
@@ -181,7 +186,10 @@ parser_diagnostics! {
         )
     };
 
-    expect_closing_or_separator(expected_closing: &'a str, expected_separator: &'a str, actual: &'a str, span: Span, opening_span: Span) => {
+    expect_closing_or_separator(expected_closing: Kind, expected_separator: Kind, actual: Kind, span: Span, opening_span: Span) => {
+        let expected_closing = expected_closing.to_str();
+        let expected_separator = expected_separator.to_str();
+        let actual = actual.to_str();
         OxcDiagnostic::error(format!(
             "Expected `{expected_separator}` or `{expected_closing}` but found `{actual}`"
         ))
@@ -191,7 +199,8 @@ parser_diagnostics! {
         ])
     };
 
-    expect_conditional_alternative(found: &'a str, span: Span, question_span: Span) => {
+    expect_conditional_alternative(found: Kind, span: Span, question_span: Span) => {
+        let found = found.to_str();
         OxcDiagnostic::error(format!("Expected `:` but found `{found}`")).with_labels([
             span.primary_label("`:` expected"),
             question_span.label("Conditional starts here"),
@@ -282,9 +291,7 @@ parser_diagnostics! {
     };
 
     invalid_destructuring_declaration(span: Span) => {
-        OxcDiagnostic::error("Missing initializer in destructuring declaration")
-            .with_label(span)
-            .with_help("Add an initializer (e.g. ` = undefined`) here")
+        OxcDiagnostic::error("Missing initializer in destructuring declaration").with_label(span)
     };
 
     missing_initializer_in_const(span: Span) => {
@@ -552,10 +559,10 @@ parser_diagnostics! {
         OxcDiagnostic::error("Classes may not have a field named 'constructor'").with_label(span)
     };
 
-    optional_definite_property(span: Span) => {
+    optional_definite_property(optional_span: Span, definite_span: Span) => {
         // NOTE: could not find an error code when tsc parses this; its parser panics.
         OxcDiagnostic::error("A property cannot be both optional and definite.")
-            .with_label(span)
+            .with_labels([optional_span, definite_span])
             .with_help("Remove either the `?` or the `!`")
     };
 
@@ -1359,6 +1366,25 @@ parser_diagnostics! {
 
     jsx_attribute_value_empty_expression(span: Span) => {
         ts_error("17000", "JSX attributes must only be assigned a non-empty 'expression'.")
+            .with_label(span)
+    };
+
+    escaped_jsx_identifier(span: Span) => {
+        ts_error("17021", "Unicode escape sequence cannot appear here.").with_label(span)
+    };
+
+    import_attribute_cannot_be_readonly(span: Span) => {
+        ts_error("1558", "An import attributes property cannot have a 'readonly' modifier.")
+            .with_label(span)
+    };
+
+    invalid_ts_import_attribute_key(span: Span) => {
+        ts_error("1557", "'resolution-mode' is not a valid key for an import attributes type.")
+            .with_label(span)
+    };
+
+    ts_import_attribute_value_must_be_string_literal(span: Span) => {
+        ts_error("1555", "An import attributes property must have a string literal type annotation.")
             .with_label(span)
     };
 

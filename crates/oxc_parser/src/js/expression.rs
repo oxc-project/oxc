@@ -75,25 +75,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Section [Expression](https://tc39.es/ecma262/#sec-ecmascript-language-expressions)
     pub(crate) fn parse_expr(&mut self) -> Expression<'a> {
-        let start = self.cur_start();
-
-        let has_decorator = self.ctx.has_decorator();
-        if has_decorator {
-            self.ctx = self.ctx.and_decorator(false);
-        }
-
-        let lhs = self.parse_assignment_expression_or_higher();
-        if !self.at(Kind::Comma) {
-            return lhs;
-        }
-
-        let expr = self.parse_sequence_expression(start, lhs);
-
-        if has_decorator {
-            self.ctx = self.ctx.and_decorator(true);
-        }
-
-        expr
+        self.context_remove(Context::Decorator, |p| {
+            let start = p.cur_start();
+            let lhs = p.parse_assignment_expression_or_higher();
+            if !p.at(Kind::Comma) {
+                return lhs;
+            }
+            p.parse_sequence_expression(start, lhs)
+        })
     }
 
     /// `PrimaryExpression`: Identifier Reference
@@ -257,7 +246,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_private_identifier(&mut self) -> PrivateIdentifier<'a> {
         let span = self.cur_token().span();
         let name = self.ident(self.cur_string());
-        self.bump_any();
+        self.advance(Kind::PrivateIdentifier);
         PrivateIdentifier::new(span, name, self)
     }
 
@@ -305,18 +294,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let kind = self.cur_kind();
         match kind {
-            // Fast path: `Ident` is already classified as a valid identifier reference.
-            Kind::Ident => self.parse_plain_identifier_expression(),
             Kind::Function => self.parse_function_expression(self.cur_start(), false),
-            Kind::Async
-                if {
-                    let token = self.lexer.peek_token();
-                    token.kind() == Kind::Function && !token.is_on_new_line()
-                } =>
-            {
+            Kind::Async => {
                 let start = self.cur_start();
-                self.bump_any();
-                self.parse_function_expression(start, true)
+                if self.eat_if_next(|next| next.kind() == Kind::Function && !next.is_on_new_line())
+                {
+                    self.parse_function_expression(start, true)
+                } else {
+                    self.parse_identifier_expression()
+                }
             }
             // ArrayLiteral
             Kind::LBrack => self.parse_array_expression(),
@@ -400,14 +386,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 arrow_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     arrow_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             Expression::FunctionExpression(func_expr) => {
                 func_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     func_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             _ => {}
@@ -577,7 +563,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             JSStr::from(&raw[1..raw.len() - 1])
         };
-        self.bump_any();
+        self.advance(Kind::Str);
         StringLiteral::new(span, value, Some(Str::from(raw)), self)
     }
 
@@ -740,7 +726,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Some(raw.into())
         };
 
-        self.bump_any();
+        self.advance(cur_kind);
 
         let mut span = self.end_span(start);
         span.start += 1;
@@ -1014,29 +1000,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 Kind::LAngle | Kind::ShiftLeft if self.is_ts => {
                     if let Some(arguments) = self.parse_type_arguments_in_expression() {
-                        let mut instantiation = TSInstantiationExpression::new(
-                            self.end_span(lhs_start),
-                            lhs,
-                            arguments,
-                            self,
-                        );
                         if !self.has_fatal_error() {
                             if self.at(Kind::LParen) {
-                                return (
-                                    instantiation.expression,
-                                    Some(instantiation.type_arguments),
-                                );
+                                return (lhs, Some(arguments));
                             }
                             if self.cur_kind().is_template_start_of_tagged_template() {
                                 lhs = self.parse_tagged_template(
                                     lhs_start,
-                                    instantiation.expression,
+                                    lhs,
                                     *in_optional_chain,
-                                    Some(instantiation.type_arguments),
+                                    Some(arguments),
                                 );
                                 continue;
                             }
                         }
+                        let span = self.end_span(lhs_start);
                         // As in TypeScript, `a?.b<c>` ends the optional chain, so a later
                         // suffix applies to the instantiation: `a?.b<c>\n[d]` is `(a?.b)[d]`
                         // after type erasure.
@@ -1044,14 +1022,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             *in_optional_chain = false;
                             if self.ctx.has_decorator() {
                                 self.error(diagnostics::decorator_expression_not_parenthesized(
-                                    instantiation.span,
+                                    span,
                                 ));
                             }
-                            let span = instantiation.expression.span();
-                            instantiation.expression =
-                                self.map_to_chain_expression(span, instantiation.expression);
+                            let lhs_span = lhs.span();
+                            lhs = self.map_to_chain_expression(lhs_span, lhs);
                         }
-                        lhs = Expression::TSInstantiationExpression(self.alloc(instantiation));
+                        lhs =
+                            Expression::new_ts_instantiation_expression(span, lhs, arguments, self);
                     } else {
                         // `re_lex_as_typescript_l_angle` may have overwritten the original `<<`
                         // in the collected token stream with the single `<` it re-lexed.
@@ -1231,7 +1209,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
 
             if question_dot {
-                if self.is_ts {
+                if self.is_ts && matches!(self.cur_kind(), Kind::LAngle | Kind::ShiftLeft) {
                     if let Some(args) = self.parse_type_arguments_in_expression() {
                         type_arguments = Some(args);
                     } else {
@@ -1405,23 +1383,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    pub(crate) fn parse_simple_unary_expression(&mut self, lhs_start: u32) -> Expression<'a> {
-        match self.cur_kind() {
-            kind if kind.is_unary_operator() => self.parse_unary_expression(),
-            Kind::LAngle => {
-                if self.source_type.is_jsx() {
-                    return self.parse_jsx_operand();
-                }
-                if self.is_ts {
-                    return self.with_pure_comments(Self::parse_ts_type_assertion);
-                }
-                self.parse_jsx_in_non_jsx_error()
-            }
-            Kind::Await => self.parse_await_expression(lhs_start),
-            _ => self.parse_update_expression(lhs_start),
-        }
-    }
-
     /// A leading `<` in a file where JSX is disabled and which is not TypeScript (so it is not a
     /// type assertion either) is always an error. Report it against the `<` token with a help to
     /// enable JSX in the parser options.
@@ -1433,7 +1394,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let operator = map_unary_operator(self.cur_kind());
         self.bump_any();
-        let argument = self.parse_simple_unary_expression(self.cur_start());
+        let argument = self.parse_unary_expression_or_higher(self.cur_start());
         Expression::new_unary_expression(self.end_span(start), operator, argument, self)
     }
 
@@ -1445,8 +1406,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> Expression<'a> {
         let lhs_start = self.cur_start();
 
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if kind == Kind::Ident {
             // Identifiers cannot start a unary or prefix-update expression. Parse their
             // suffixes directly, keeping pure annotations inside the postfix update.
@@ -1468,7 +1429,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.parse_primary_expression_rest(lhs_start, primary, pure_comments)
         };
 
-        if kind_to_precedence(self.cur_kind()).is_none() {
+        let next_kind = self.cur_kind();
+        let Some(next_precedence) = kind_to_precedence(next_kind) else {
+            return lhs;
+        };
+        if next_precedence <= lhs_precedence && !matches!(next_kind, Kind::Star2 | Kind::RAngle) {
             return lhs;
         }
         self.parse_binary_expression_rest(lhs_start, lhs, lhs_parenthesized, lhs_precedence)
@@ -1482,22 +1447,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         primary: Expression<'a>,
         pure_comments: Option<(u32, NonZeroU32)>,
     ) -> Expression<'a> {
-        let mut lhs = if matches!(
-            self.cur_kind(),
+        let has_lhs_rest = match self.cur_kind() {
             Kind::Dot
-                | Kind::LBrack
-                | Kind::LParen
-                | Kind::QuestionDot
-                | Kind::NoSubstitutionTemplate
-                | Kind::TemplateHead
-                | Kind::Bang
-                | Kind::LAngle
-                | Kind::ShiftLeft
-        ) {
-            self.parse_lhs_expression_rest(start, primary)
-        } else {
-            primary
+            | Kind::LBrack
+            | Kind::LParen
+            | Kind::QuestionDot
+            | Kind::NoSubstitutionTemplate
+            | Kind::TemplateHead => true,
+            Kind::Bang | Kind::LAngle | Kind::ShiftLeft => self.is_ts,
+            _ => false,
         };
+        let mut lhs =
+            if has_lhs_rest { self.parse_lhs_expression_rest(start, primary) } else { primary };
         if let Some(comments) = pure_comments {
             self.apply_pure_comments_to_call(comments, &mut lhs);
         }
@@ -1659,10 +1620,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         lhs: Expression<'a>,
         allow_return_type_in_arrow_function: bool,
     ) -> Expression<'a> {
+        debug_assert!(self.at(Kind::Question));
         let question_span = self.token.span();
-        if !self.eat(Kind::Question) {
-            return lhs;
-        }
+        self.advance(Kind::Question);
         self.parse_conditional_expression_after_question(
             lhs_start,
             lhs,
@@ -1712,8 +1672,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let no_side_effects_comments =
             self.lexer.trivia_builder.previous_token_no_side_effects_comments();
         let start = self.cur_start();
-        let lhs_parenthesized = self.at(Kind::LParen);
         let kind = self.cur_kind();
+        let lhs_parenthesized = kind == Kind::LParen;
         let lhs = if matches!(kind, Kind::Ident | Kind::This) || kind.is_literal() {
             let pure_comments = self.lexer.trivia_builder.previous_token_pure_comments();
             let primary = match kind {
@@ -1733,9 +1693,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
                         {
                             func.pure = true;
-                            self.lexer
-                                .trivia_builder
-                                .mark_no_side_effects_comments_applied(comments);
+                            self.apply_no_side_effects_comments(comments);
                         }
                         return arrow_expr;
                     }
@@ -1843,7 +1801,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                         && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
                     {
                         func.pure = true;
-                        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                        self.apply_no_side_effects_comments(comments);
                     }
                     return arrow_expr;
                 }
@@ -1868,7 +1826,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 && let Expression::ArrowFunctionExpression(func) = &mut arrow_expr
             {
                 func.pure = true;
-                self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                self.apply_no_side_effects_comments(comments);
             }
             return arrow_expr;
         }
@@ -1882,7 +1840,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
-        let mut expr = if self.at(Kind::Question) {
+        let mut expr = if kind == Kind::Question {
             self.parse_conditional_expression_rest(start, lhs, allow_return_type_in_arrow_function)
         } else {
             lhs
@@ -1961,8 +1919,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         expr: &mut Expression<'a>,
     ) {
         if Self::set_pure_on_function_expr(expr) {
-            self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+            self.apply_no_side_effects_comments(comments);
         }
+    }
+
+    pub(super) fn apply_no_side_effects_comments(&mut self, comments: (u32, NonZeroU32)) {
+        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
     }
 
     fn set_pure_on_call_or_new_expr(expr: &mut Expression<'a>) -> bool {
@@ -2027,7 +1989,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if let Some(span) = left_parenthesized_span {
             //  `({}) = x;`, `([]) = x;`
             if matches!(lhs, Expression::ObjectExpression(_) | Expression::ArrayExpression(_)) {
-                self.error(diagnostics::invalid_assignment(span));
+                return self.fatal_error(diagnostics::invalid_assignment(span));
             }
         }
         // A destructuring pattern target is only valid with `=`, not a compound operator.
@@ -2269,6 +2231,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             diagnostics::decorator_expression_not_parenthesized(expr.span())
         };
         self.error(error);
+    }
+
+    pub(crate) fn report_decorators_not_valid_here(
+        &mut self,
+        decorators: ArenaVec<'a, Decorator<'a>>,
+    ) {
+        for decorator in decorators {
+            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
+        }
     }
 
     fn is_yield_expression(&mut self) -> bool {

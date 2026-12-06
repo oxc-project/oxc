@@ -4,6 +4,18 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- c9ff940 formatter_toml: [**BREAKING**] Rework `oxc_formatter_toml` based on `oxc-toml/parser` (#29928) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- c7f6275 formatter_yaml,formatter_toml: Keep a blank line in a broken group without expanding it (#30145) (Yuji Sugiura)
+- 105c2da formatter_toml: Expand an array holding a multi-line string, as in JS and YAML (#29940) (Yuji Sugiura)
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
 ## [0.80.0] - 2026-11-23
 
 No significant changes.

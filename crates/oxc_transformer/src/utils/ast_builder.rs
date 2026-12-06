@@ -434,18 +434,19 @@ pub fn create_export_named_class_reference<'a>(
 pub fn create_variable_declaration<'a>(
     binding: &BoundIdentifier<'a>,
     init: Expression<'a>,
+    span: Span,
     ctx: &TraverseCtx<'a>,
 ) -> Statement<'a> {
     let kind = VariableDeclarationKind::Var;
     let declarator = VariableDeclarator::new(
-        SPAN,
+        span,
         binding.create_binding_pattern(ctx),
         None,
         Some(init),
         false,
         ctx,
     );
-    Statement::new_variable_declaration(SPAN, kind, [declarator], false, ctx)
+    Statement::new_variable_declaration(span, kind, [declarator], false, ctx)
 }
 
 /// Create `new WeakSet()` expression.

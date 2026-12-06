@@ -93,17 +93,6 @@ impl<'a> ContextSubHost<'a> {
         &self.semantic
     }
 
-    /// Shared reference to the [`ModuleRecord`]
-    #[inline]
-    pub fn module_record(&self) -> &ModuleRecord {
-        &self.module_record
-    }
-
-    /// Shared reference to the [`DisableDirectives`]
-    pub fn disable_directives(&self) -> &DisableDirectives {
-        &self.disable_directives
-    }
-
     /// Shared reference to the [`FrameworkOptions`]
     pub fn framework_options(&self) -> FrameworkOptions {
         self.framework_options

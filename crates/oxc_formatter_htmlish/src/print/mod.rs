@@ -24,7 +24,7 @@ mod tag;
 mod text;
 mod vue;
 
-pub use angular::{JsInAngularPiece, JsInAngularTemplate};
+pub use angular::JsInAngularTemplate;
 pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
 pub use vue::JsInVueTemplate;
 
@@ -157,7 +157,7 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             );
             write_closing_tag_end(t, id, f);
         }
-        NodeKind::LetDeclaration(declaration) => {
+        NodeKind::AngularLetDeclaration(declaration) => {
             write!(f, opening_tag_prefix(t, id));
             if !angular::write_let(declaration, item.span.end, f) {
                 write!(f, text(item.span.slice(t.source())));
@@ -166,12 +166,10 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
         }
         // Comments and CDATA sections are printed as written,
         // a `</ div>` too (DIVERGENCES.md#end-tag-with-space-is-comment), and an omitted element's end tag (`</body>`).
-        // An Angular ICU expression too, whose message ID hashes it (DIVERGENCES.md#angular-i18n-content-as-written).
         NodeKind::Comment(_)
         | NodeKind::Cdata
         | NodeKind::EndTag(_)
-        | NodeKind::Icu(_)
-        | NodeKind::IcuCase(_) => write!(
+        | NodeKind::AngularIcuCase(_) => write!(
             f,
             [
                 opening_tag_prefix(t, id),
@@ -179,7 +177,19 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
                 closing_tag_suffix(t, id)
             ]
         ),
-        NodeKind::Block(block) => write_block(t, id, block, f),
+        // An Angular ICU expression is printed as written too, as its message ID hashes it
+        // (DIVERGENCES.md#angular-i18n-content-as-written); the text glued before it may print its `{`
+        NodeKind::AngularIcu(_) => {
+            let mut written = item.span.slice(t.source());
+            if opening_start_borrowed(t, id) {
+                written = &written[opening_start_marker(t, id).len()..];
+            }
+            write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
+        }
+        NodeKind::AngularBlock(block) => write_block(t, id, block, f),
+        NodeKind::AstroFrontmatter(_) | NodeKind::AstroExpression(_) | NodeKind::AstroChunk => {
+            unreachable!("the parser reads them in Astro only")
+        }
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

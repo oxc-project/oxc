@@ -649,7 +649,9 @@ second line of the title that is long enough"
 ```
 
 Under `proseWrap: always`, a definition that does not fit on one line puts its destination and title on lines of their own.
-With a multi-line title, ours measures only up to the title's first line break, as the core printer does for any multi-line `Text`;
+With a multi-line title, ours measures only up to the title's first line break, as the core printer does for any multi-line `Text` (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width");
 Prettier measures the title as one string, the widths of all its lines summed, so the definition breaks even when every line fits.
 Layout-only, and only for a multi-line definition title under `always`.
-Matching needs a core `TextWidth` mode for a whole-string measure: markdown cannot sum the widths itself, as it does not know the definition's start column when building the IR.
+Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
+Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
+`oxc_formatter_htmlish` does so for Angular's block parameters (its DIVERGENCES.md#angular-multiline-as-written-width).

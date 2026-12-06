@@ -4,6 +4,19 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- 2947286 parser: [**BREAKING**] Record source-phase imports as source bindings in module records (#30295) (Cameron)
+
+### 🚀 Features
+
+- f6882ce syntax: Derive `PartialEq` and `Eq` for `DynamicImport` (#30178) (Cameron)
+- efea0d6 syntax: Derive `PartialEq` and `Eq` for `RequestedModule` (#30174) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 💥 BREAKING CHANGES

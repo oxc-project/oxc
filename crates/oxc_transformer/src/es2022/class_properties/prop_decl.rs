@@ -170,7 +170,7 @@ impl<'a> ClassProperties<'a> {
         if self.private_fields_as_properties {
             self.insert_private_static_init_assignment_loose(ident, value, span, ctx);
         } else {
-            self.insert_private_static_init_assignment_not_loose(ident, value, ctx);
+            self.insert_private_static_init_assignment_not_loose(ident, value, span, ctx);
         }
     }
 
@@ -208,6 +208,7 @@ impl<'a> ClassProperties<'a> {
         &mut self,
         ident: &PrivateIdentifier<'a>,
         value: Expression<'a>,
+        span: Span,
         ctx: &mut TraverseCtx<'a>,
     ) {
         // `_prop = {_: value}`
@@ -227,11 +228,11 @@ impl<'a> ClassProperties<'a> {
 
         if class_details.is_declaration {
             // `var _prop = {_: value};`
-            let var_decl = create_variable_declaration(prop_binding, obj, ctx);
+            let var_decl = create_variable_declaration(prop_binding, obj, span, ctx);
             self.insert_after_stmts.push(var_decl);
         } else {
             // `_prop = {_: value}`
-            let assignment = create_assignment(prop_binding, obj, SPAN, ctx);
+            let assignment = create_assignment(prop_binding, obj, span, ctx);
             self.insert_after_exprs.push(assignment);
         }
     }

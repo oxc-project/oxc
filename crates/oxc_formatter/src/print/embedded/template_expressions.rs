@@ -47,6 +47,12 @@ pub(super) fn is_template_expression(expression: &Expression<'_>) -> bool {
                     | UnaryOperator::Void
             ) && is_template_expression(&unary.argument)
         }
+        // A pipe, held as `(a) | new (~"name")((x))` ([`crate::JsEmbeddedIn::pipes`]); no other `|` nor `new`
+        Expression::BinaryExpression(binary) if binary.operator == BinaryOperator::BitwiseOR => {
+            is_template_expression(&binary.left)
+                && matches!(&binary.right, Expression::NewExpression(new)
+                    if super::host_pipe::is_pipe_name(new) && new.arguments.iter().all(is_template_argument))
+        }
         Expression::BinaryExpression(binary) => {
             !binary.operator.is_bitwise()
                 && is_template_expression(&binary.left)

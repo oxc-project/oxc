@@ -41,9 +41,9 @@
 //!   fatal error, which moves the lexer to the end, or at the `Undetermined` token of a lexer
 //!   error, which ends the statements like `Eof`, with no fatal error. So once the source is a
 //!   script, nothing is left to parse.
-//! * `ParserCheckpoint` does not cover deferred errors, module records, or the parser state keyed
-//!   by source position. They are handled here, as they are where `arrow.rs` parses the arguments
-//!   of `async(…)` again.
+//! * `ParserCheckpoint` covers dynamic imports and `import.meta`s, but not deferred errors, the
+//!   other module records, or the parser state keyed by source position. They are handled here,
+//!   as they are where `arrow.rs` parses the arguments of `async(…)` again.
 //! * Some errors are reported only at the end of parsing: the deferred errors of whichever of a
 //!   module or a script the source turns out to be, and the remaining `cover_initialized_name`s.
 
@@ -68,8 +68,6 @@ pub struct StatementCheckpoint<'a> {
     parser: ParserCheckpoint<'a>,
     deferred_module_errors_len: usize,
     deferred_script_errors_len: usize,
-    dynamic_imports_len: usize,
-    import_metas_len: usize,
     /// Whether the statement parsed `await` as an identifier.
     pub has_await_identifier: bool,
 }
@@ -154,8 +152,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             parser: self.checkpoint(),
             deferred_module_errors_len: self.lexer.deferred_module_errors.len(),
             deferred_script_errors_len: self.deferred_script_errors.len(),
-            dynamic_imports_len: self.module_record_builder.dynamic_imports_len(),
-            import_metas_len: self.module_record_builder.import_metas_len(),
             has_await_identifier: false,
         }
     }
@@ -213,7 +209,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // Like Babel, the source is still a module.
             self.module_record_builder.set_module_syntax();
             self.parse_top_level_statements(statements, reported_ambient_statement);
-        } else if self.has_errors_since(&self.state.statement_checkpoints[0]) {
+        } else if self.has_script_errors_since(&self.state.statement_checkpoints[0]) {
             self.retry_as_module(statements, reported_ambient_statement);
         } else {
             // A script, so the first parse is kept. Statements with checkpoints skipped the
@@ -384,6 +380,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             || self.errors.len() > checkpoint.parser.errors_len()
             || self.lexer.errors.len() > checkpoint.parser.lexer().errors_len()
             || self.state.cover_initialized_name.keys().any(|&position| position >= start)
+    }
+
+    /// Whether parsing since `checkpoint` had errors which a script reports.
+    ///
+    /// Those are the errors of [`Self::has_errors_since`], and the deferred errors which are only
+    /// errors in a script, such as for `for await` at the top level.
+    fn has_script_errors_since(&self, checkpoint: &StatementCheckpoint<'a>) -> bool {
+        self.has_errors_since(checkpoint)
+            || self.deferred_script_errors.len() > checkpoint.deferred_script_errors_len
     }
 
     /// Parse with `await` as a keyword or not from now on.
@@ -560,8 +565,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.lexer.deferred_module_errors.split_off(first.deferred_module_errors_len),
                 first.deferred_module_errors_len,
             ),
-            dynamic_imports: Original::new(dynamic_imports, first.dynamic_imports_len),
-            import_metas: Original::new(import_metas, first.import_metas_len),
+            dynamic_imports: Original::new(dynamic_imports, first.parser.dynamic_imports_len()),
+            import_metas: Original::new(import_metas, first.parser.import_metas_len()),
         };
         (original, declarations)
     }
@@ -577,8 +582,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let module_record_builder = ModuleRecordBuilder::new(self.allocator(), self.source_type);
         let mut declarations = mem::replace(&mut self.module_record_builder, module_record_builder);
         let (mut dynamic_imports, mut import_metas) = declarations.take_expression_records();
-        let later_dynamic_imports = dynamic_imports.drain(first.dynamic_imports_len..).collect();
-        let later_import_metas = import_metas.drain(first.import_metas_len..).collect();
+        let later_dynamic_imports =
+            dynamic_imports.drain(first.parser.dynamic_imports_len()..).collect();
+        let later_import_metas = import_metas.drain(first.parser.import_metas_len()..).collect();
         for dynamic_import in dynamic_imports {
             self.module_record_builder.add_dynamic_import(dynamic_import);
         }
@@ -639,12 +645,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 .deferred_module_errors
                 .take(from.deferred_module_errors_len..to.deferred_module_errors_len),
         );
-        for dynamic_import in
-            original.dynamic_imports.take(from.dynamic_imports_len..to.dynamic_imports_len)
+        for dynamic_import in original
+            .dynamic_imports
+            .take(from.parser.dynamic_imports_len()..to.parser.dynamic_imports_len())
         {
             self.module_record_builder.add_dynamic_import(dynamic_import);
         }
-        for import_meta in original.import_metas.take(from.import_metas_len..to.import_metas_len) {
+        for import_meta in
+            original.import_metas.take(from.parser.import_metas_len()..to.parser.import_metas_len())
+        {
             self.module_record_builder.add_import_meta(import_meta);
         }
         if self.ctx.has_ambient() {

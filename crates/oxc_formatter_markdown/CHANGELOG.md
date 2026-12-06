@@ -4,6 +4,20 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 04c1fcc formatter_core: Keep non-expanding multi-line text flat in embedded code blocks (#29939) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- c3a141a formatter_markdown: Join adjacent words and spaces into one source slice (#28459) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 0f02da6 formatter_markdown: Document the width check of a multi-line definition title (#30230) (Yuji Sugiura)
+
 ## [0.80.0] - 2026-11-23
 
 ### 🐛 Bug Fixes
