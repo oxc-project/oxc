@@ -1,43 +1,50 @@
 import { isObject } from "./utils.ts";
 
-// Cache the in-flight `Promise` rather than the resolved module,
-// so concurrent callers share one `import("vite-plus")` invocation
-// instead of each kicking off their own before the first `await` completes.
-// (e.g. oxlint's `Promise.allSettled` over multiple paths)
-let vitePlusCache: Promise<typeof import("vite-plus")> | null = null;
+type ToolField = "lint" | "fmt";
+type LoadConfigMetadata = (options: {
+  configFile: string;
+  fields: ToolField[];
+}) => Promise<{ config: object } | undefined>;
 
-/**
- * Resolve a Vite+ config via `vite-plus` and extract the given field.
- *
- * `vite-plus` is loaded lazily and memoized for the process.
- * Consumers declare it as an optional peer dependency;
- * tsdown leaves the specifier external, so the user-installed copy is used at runtime.
- *
- * `resolveConfigFromFile` resolves an unset or relative `root` from the config file's directory,
- * so plugins see the same `root` regardless of `process.cwd()`.
- * (e.g. The LSP's cwd can be another folder of a multi-root workspace.)
- *
- * @param path - Absolute path to the Vite config file
- * @param fieldName - Field name to extract from the resolved config (e.g. `"fmt"`, `"lint"`)
- * @returns The field as an object, or `null` when the field is missing (signals "skip")
- * @throws When the field exists but is not a plain object
- */
+async function importConfigLoader(): Promise<LoadConfigMetadata> {
+  // Only fall back when the installed Vite+ version lacks the subpath.
+  // Import failures inside the module must reach the caller.
+  let url: string;
+  try {
+    url = import.meta.resolve("vite-plus/config");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+    const { resolveConfigFromFile } = await import("vite-plus");
+    return async ({ configFile }) => ({ config: await resolveConfigFromFile(configFile) });
+  }
+  const { loadConfigMetadata } = await import(url);
+  return loadConfigMetadata;
+}
+
+// Concurrent requests share the import, not the config. Editors must see file changes.
+let loader: Promise<LoadConfigMetadata> | undefined;
+
+/** Read the tool field from the exact config file selected by discovery. */
 export async function loadViteConfigField(
   path: string,
-  fieldName: "lint" | "fmt",
+  fieldName: ToolField,
 ): Promise<object | null> {
-  vitePlusCache ??= import("vite-plus");
-  const { resolveConfigFromFile } = await vitePlusCache;
+  loader ??= importConfigLoader();
+  return readViteConfigField(path, fieldName, await loader);
+}
 
-  const config = (await resolveConfigFromFile(path)) as unknown as Record<string, unknown>;
+export async function readViteConfigField(
+  path: string,
+  fieldName: ToolField,
+  loadConfigMetadata: LoadConfigMetadata,
+): Promise<object | null> {
+  const metadata = await loadConfigMetadata({ configFile: path, fields: [fieldName] });
+  // An absent field signals "skip". An explicitly invalid value is an error.
+  if (!metadata || !(fieldName in metadata.config)) return null;
 
-  // Signal "skip" when the field is missing
-  if (!(fieldName in config)) return null;
-
-  const fieldValue = config[fieldName];
+  const fieldValue = (metadata.config as Record<string, unknown>)[fieldName];
   if (!isObject(fieldValue)) {
     throw new Error(`The \`${fieldName}\` field in the default export must be an object.`);
   }
-
-  return fieldValue as object;
+  return fieldValue;
 }
