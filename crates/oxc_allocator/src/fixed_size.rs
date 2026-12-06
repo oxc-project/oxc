@@ -3,12 +3,18 @@
 //! - [`Allocator::new_fixed_size`]
 //! - [`FixedSizeAllocatorMetadata`]
 //! - [`RawTransferMetadata`]
+//! - constants describing the layout of fixed-size allocators
 
 use std::sync::atomic::AtomicBool;
 
 use oxc_ast_macros::ast;
 
-use crate::{Allocator, arena::Arena};
+use crate::{Allocator, arena::Arena, generated::fixed_size_constants};
+
+pub use fixed_size_constants::{
+    ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CHUNK_FOOTER_SIZE, CURSOR_MIN_ALIGN,
+    RAW_METADATA_ALIGN, RAW_METADATA_SIZE, SOURCE_PADDING,
+};
 
 impl Allocator {
     /// Construct a static-sized [`Allocator`] backed by an allocation made via the [`System`] allocator.

@@ -3,7 +3,7 @@ use std::{
     ptr::NonNull,
 };
 
-use crate::generated::fixed_size_constants::{BLOCK_ALIGN, BLOCK_SIZE};
+use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 
 use super::super::{Arena, ChunkFooter};
 

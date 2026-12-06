@@ -17,7 +17,9 @@ use oxc::{
     parser::Source,
     semantic::SemanticBuilder,
 };
-use oxc_allocator::fixed_size::RawTransferMetadata;
+use oxc_allocator::fixed_size::{
+    ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN, RawTransferMetadata, SOURCE_PADDING,
+};
 use oxc_napi::get_source_type;
 
 #[cfg(feature = "tokens")]
@@ -25,9 +27,6 @@ use oxc_estree_tokens::{ESTreeTokenOptions, update_tokens};
 
 use crate::{
     AstType, ParserOptions, get_ast_type, parse_impl,
-    raw_transfer_constants::{
-        ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN, SOURCE_PADDING,
-    },
     raw_transfer_types::{EcmaScriptModule, Error, RawTransferData},
 };
 

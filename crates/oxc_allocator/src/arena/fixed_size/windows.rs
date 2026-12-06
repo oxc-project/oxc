@@ -96,7 +96,7 @@ use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc, VirtualFree,
 };
 
-use crate::generated::fixed_size_constants::{BLOCK_ALIGN, BLOCK_SIZE};
+use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 
 use super::super::{
     Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter,
