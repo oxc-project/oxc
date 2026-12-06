@@ -1,0 +1,49 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: -c .oxlintrc.json types.test-d.ts types.spec-d.ts
+working directory: fixtures/cli/vitest_type_test_files
+----------
+
+  x vitest(expect-expect): Test has no assertions
+   ,-[types.spec-d.ts:6:3]
+ 5 | 
+ 6 |   it('has no assertion', () => {})
+   :   ^^
+ 7 | 
+   `----
+  help: Add assertion(s) in this Test
+
+  x vitest(expect-expect): Test has no assertions
+   ,-[types.spec-d.ts:8:3]
+ 7 | 
+ 8 |   it.sequential('uses a Vitest-only modifier', () => {})
+   :   ^^^^^^^^^^^^^
+ 9 | })
+   `----
+  help: Add assertion(s) in this Test
+
+  x vitest(expect-expect): Test has no assertions
+   ,-[types.test-d.ts:6:3]
+ 5 | 
+ 6 |   it('has no assertion', () => {})
+   :   ^^
+ 7 | 
+   `----
+  help: Add assertion(s) in this Test
+
+  x vitest(expect-expect): Test has no assertions
+   ,-[types.test-d.ts:8:3]
+ 7 | 
+ 8 |   it.sequential('uses a Vitest-only modifier', () => {})
+   :   ^^^^^^^^^^^^^
+ 9 | })
+   `----
+  help: Add assertion(s) in this Test
+
+Found 0 warnings and 4 errors.
+Finished in <variable>ms on 2 files with 1 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------
