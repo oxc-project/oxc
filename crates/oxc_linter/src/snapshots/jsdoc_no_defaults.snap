@@ -100,3 +100,12 @@ source: crates/oxc_linter/src/tester.rs
  4 │                        */
    ╰────
   help: Default values are not permitted on `@defaultvalue` tag.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+   ╭─[no_defaults.tsx:3:17]
+ 2 │                       /**
+ 3 │                        * @default
+   ·                          ────────
+ 4 │                        * 1000
+   ╰────
+  help: Default values are not permitted on `@default` tag.

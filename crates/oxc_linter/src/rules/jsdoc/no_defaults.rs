@@ -102,17 +102,17 @@ impl Rule for NoDefaults {
                         continue;
                     }
                     let value_span = comment.span_trimmed_first_line();
-                    let diagnostic = no_defaults_diagnostic(
-                        value_span,
-                        &format!("Default values are not permitted on `@{tag_name}` tag."),
-                    );
+                    let help = format!("Default values are not permitted on `@{tag_name}` tag.");
                     // Remove the value on the tag line, as eslint-plugin-jsdoc does.
-                    // A value that starts on a later line is reported without a fix.
+                    // A value that starts on a later line is reported on the tag without a fix.
                     let fix_span = Span::new(tag.kind.span.end, value_span.end);
                     if ctx.source_range(fix_span).contains(is_line_terminator) {
-                        ctx.diagnostic(diagnostic);
+                        ctx.diagnostic(no_defaults_diagnostic(tag.kind.span, &help));
                     } else {
-                        ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete_range(fix_span));
+                        ctx.diagnostic_with_fix(
+                            no_defaults_diagnostic(value_span, &help),
+                            |fixer| fixer.delete_range(fix_span),
+                        );
                     }
                     continue;
                 }
@@ -430,6 +430,17 @@ fn test() {
 			           * @defaultvalue 1000
 			           */
 			          const quux = () => {};
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @default
+			           * 1000
+			           */
+			          function quux () {}
 			      ",
             None,
             None,
