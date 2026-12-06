@@ -418,6 +418,8 @@ export type CaseType2 = "camelCase" | "snake_case";
 export type AllowYoda = "never" | "always";
 export type OxlintOverrides = OxlintOverride[];
 export type JestVersionSchema = number | string;
+export type StructuredTagName = string | boolean;
+export type StructuredTagType = boolean | string[];
 export type TagNamePreference =
   | string
   | {
@@ -7465,9 +7467,37 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   overrideReplacesDocs?: boolean;
+  /**
+   * Tags whose name and type positions are checked, keyed by tag name.
+   * Each value may set `name` (`"text"`, `"name-defining"`, `"namepath-defining"`,
+   * `"namepath-referencing"`, `"namepath-or-url-referencing"` or `false`),
+   * `type` (`true`, `false` or a list of permitted types)
+   * and `required` (`"name"`, `"type"` and/or `"typeOrNameRequired"`).
+   */
+  structuredTags?: {
+    [k: string]: StructuredTag | undefined;
+  };
   tagNamePreference?: {
     [k: string]: TagNamePreference | undefined;
   };
+  [k: string]: unknown | undefined;
+}
+/**
+ * An entry of `settings.jsdoc.structuredTags`
+ */
+export interface StructuredTag {
+  /**
+   * What the name position holds, or `false` to disallow it.
+   */
+  name?: StructuredTagName;
+  /**
+   * Positions that are required: `"name"`, `"type"` or `"typeOrNameRequired"`.
+   */
+  required?: string[];
+  /**
+   * `true` to allow a type, `false` to disallow it, or a list of permitted types.
+   */
+  type?: StructuredTagType;
   [k: string]: unknown | undefined;
 }
 /**

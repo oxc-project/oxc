@@ -135,7 +135,8 @@
           "augmentsExtendsReplacesDocs": false,
           "implementsReplacesDocs": false,
           "exemptDestructuredRootsFromChecks": false,
-          "tagNamePreference": {}
+          "tagNamePreference": {},
+          "structuredTags": {}
         },
         "vitest": {
           "typecheck": false
@@ -12543,6 +12544,15 @@
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
+        "structuredTags": {
+          "description": "Tags whose name and type positions are checked, keyed by tag name.\nEach value may set `name` (`\"text\"`, `\"name-defining\"`, `\"namepath-defining\"`,\n`\"namepath-referencing\"`, `\"namepath-or-url-referencing\"` or `false`),\n`type` (`true`, `false` or a list of permitted types)\nand `required` (`\"name\"`, `\"type\"` and/or `\"typeOrNameRequired\"`).",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/StructuredTag"
+          },
+          "markdownDescription": "Tags whose name and type positions are checked, keyed by tag name.\nEach value may set `name` (`\"text\"`, `\"name-defining\"`, `\"namepath-defining\"`,\n`\"namepath-referencing\"`, `\"namepath-or-url-referencing\"` or `false`),\n`type` (`true`, `false` or a list of permitted types)\nand `required` (`\"name\"`, `\"type\"` and/or `\"typeOrNameRequired\"`)."
+        },
         "tagNamePreference": {
           "default": {},
           "type": "object",
@@ -17707,7 +17717,8 @@
             "augmentsExtendsReplacesDocs": false,
             "implementsReplacesDocs": false,
             "exemptDestructuredRootsFromChecks": false,
-            "tagNamePreference": {}
+            "tagNamePreference": {},
+            "structuredTags": {}
           },
           "allOf": [
             {
@@ -19761,6 +19772,63 @@
         }
       },
       "additionalProperties": false
+    },
+    "StructuredTag": {
+      "description": "An entry of `settings.jsdoc.structuredTags`",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "What the name position holds, or `false` to disallow it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/StructuredTagName"
+            }
+          ],
+          "markdownDescription": "What the name position holds, or `false` to disallow it."
+        },
+        "required": {
+          "description": "Positions that are required: `\"name\"`, `\"type\"` or `\"typeOrNameRequired\"`.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Positions that are required: `\"name\"`, `\"type\"` or `\"typeOrNameRequired\"`."
+        },
+        "type": {
+          "description": "`true` to allow a type, `false` to disallow it, or a list of permitted types.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/StructuredTagType"
+            }
+          ],
+          "markdownDescription": "`true` to allow a type, `false` to disallow it, or a list of permitted types."
+        }
+      },
+      "markdownDescription": "An entry of `settings.jsdoc.structuredTags`"
+    },
+    "StructuredTagName": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "StructuredTagType": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
     },
     "Style": {
       "type": "string",

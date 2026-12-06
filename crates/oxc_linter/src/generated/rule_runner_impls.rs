@@ -4678,7 +4678,7 @@ impl RuleRunner for crate::rules::jsdoc::check_param_names::CheckParamNames {
         AstType::TSMethodSignature,
         AstType::TSPropertySignature,
     ]));
-    const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Run;
+    const RUN_FUNCTIONS: RuleRunFunctionsImplemented = RuleRunFunctionsImplemented::Unknown;
 }
 
 impl RuleRunner for crate::rules::jsdoc::check_property_names::CheckPropertyNames {

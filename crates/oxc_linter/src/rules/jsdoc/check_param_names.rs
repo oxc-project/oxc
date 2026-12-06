@@ -177,6 +177,17 @@ impl Rule for CheckParamNames {
         Ok(Self(Box::new(CheckParamNamesInner { config, check_types_regex })))
     }
 
+    fn run_once(&self, ctx: &LintContext) {
+        // `eslint-plugin-jsdoc` reports invalid settings once per file and skips the rule
+        if let Some(message) = ctx.settings().jsdoc.structured_tags_error() {
+            ctx.diagnostic(
+                OxcDiagnostic::warn(message)
+                    .with_help("Fix `settings.jsdoc.structuredTags`.")
+                    .with_label(Span::empty(0)),
+            );
+        }
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let (this_param, params, is_signature) = match node.kind() {
             AstKind::Function(func) => (func.this_param.as_deref(), &*func.params, false),
@@ -210,6 +221,9 @@ impl Rule for CheckParamNames {
         };
 
         let settings = &ctx.settings().jsdoc;
+        if settings.structured_tags_error().is_some() {
+            return;
+        }
         if should_ignore_as_private(jsdoc, settings) || should_ignore_as_internal(jsdoc, settings) {
             return;
         }
@@ -1864,6 +1878,14 @@ fn test() {
             None,
             None,
             Some(PathBuf::from("check_param_names.ts")),
+        ),
+        (
+            "\n          /**\n           *\n           */\n          function quux() {\n\n          }\n      ",
+            None,
+            Some(
+                serde_json::json!({"settings":{"jsdoc":{"structuredTags":{"see":{"name":false,"required":["name"]}}}}}),
+            ),
+            Some(PathBuf::from("check_param_names.js")),
         ),
         (
             "\n          /**\n           * @param root\n           * @param foo\n           */\n          function quux ({foo, bar}, baz) {\n\n          }\n      ",

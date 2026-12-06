@@ -482,6 +482,15 @@ source: crates/oxc_linter/src/tester.rs
  9 │        */
    ╰────
 
+  ⚠ jsdoc(check-param-names): Cannot add "name" to `require` with the tag's `name` set to `false`
+   ╭─[check_param_names.tsx:1:1]
+ 1 │ 
+   · ▲
+ 2 │           /**
+ 3 │            *
+   ╰────
+  help: Fix `settings.jsdoc.structuredTags`.
+
   ⚠ jsdoc(check-param-names): Expected @param names to be "root, baz". Got "root, foo".
    ╭─[check_param_names.tsx:4:14]
  3 │            * @param root

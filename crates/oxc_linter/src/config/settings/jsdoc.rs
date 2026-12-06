@@ -39,6 +39,14 @@ pub struct JSDocPluginSettings {
 
     #[serde(default, rename = "tagNamePreference")]
     tag_name_preference: FxHashMap<String, TagNamePreference>,
+
+    /// Tags whose name and type positions are checked, keyed by tag name.
+    /// Each value may set `name` (`"text"`, `"name-defining"`, `"namepath-defining"`,
+    /// `"namepath-referencing"`, `"namepath-or-url-referencing"` or `false`),
+    /// `type` (`true`, `false` or a list of permitted types)
+    /// and `required` (`"name"`, `"type"` and/or `"typeOrNameRequired"`).
+    #[serde(default, rename = "structuredTags")]
+    pub structured_tags: FxHashMap<String, StructuredTag>,
     // Not planning to support for now
     // min_lines: number
     // max_lines: number
@@ -53,15 +61,6 @@ pub struct JSDocPluginSettings {
     //     message: string;
     //     replacement?: false | string;
     //     skipRootChecking?: boolean;
-    //   }
-    // >
-    //
-    // structured_tags: Record<
-    //   string,
-    //   {
-    //     name?: "text" | "namepath-defining" | "namepath-referencing" | false;
-    //     type?: boolean | string[];
-    //     required?: ("name" | "type" | "typeOrNameRequired")[];
     //   }
     // >
     //
@@ -92,6 +91,7 @@ impl Default for JSDocPluginSettings {
             implements_replaces_docs: false,
             exempt_destructured_roots_from_checks: false,
             tag_name_preference: FxHashMap::default(),
+            structured_tags: FxHashMap::default(),
         }
     }
 }
@@ -149,6 +149,14 @@ impl JSDocPluginSettings {
         self.tag_name_preference.values().filter_map(TagNamePreference::replacement).collect()
     }
 
+    /// Validate `structuredTags` like `eslint-plugin-jsdoc` does before running any rule.
+    /// Returns the error message for a tag that requires a position it also disallows.
+    pub fn structured_tags_error(&self) -> Option<&'static str> {
+        let mut tags = self.structured_tags.iter().collect::<Vec<_>>();
+        tags.sort_unstable_by_key(|(name, _)| name.as_str());
+        tags.into_iter().find_map(|(_, tag)| tag.validate())
+    }
+
     /// Resolve original, known tag name to user preferred name
     /// If not defined, return original name
     pub fn resolve_tag_name<'s>(&'s self, original_name: &'s str) -> &'s str {
@@ -182,6 +190,66 @@ fn default_preferred_tag_name(original_name: &str) -> &str {
     }
 }
 
+/// An entry of `settings.jsdoc.structuredTags`
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(default)]
+pub struct StructuredTag {
+    /// What the name position holds, or `false` to disallow it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<StructuredTagName>,
+    /// `true` to allow a type, `false` to disallow it, or a list of permitted types.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<StructuredTagType>,
+    /// Positions that are required: `"name"`, `"type"` or `"typeOrNameRequired"`.
+    pub required: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum StructuredTagName {
+    Role(String),
+    Allowed(bool),
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum StructuredTagType {
+    Allowed(bool),
+    Types(Vec<String>),
+}
+
+impl StructuredTag {
+    fn name_disallowed(&self) -> bool {
+        matches!(self.name, Some(StructuredTagName::Allowed(false)))
+    }
+
+    fn type_disallowed(&self) -> bool {
+        matches!(self.r#type, Some(StructuredTagType::Allowed(false)))
+    }
+
+    /// Port of the checks in `overrideTagStructure`
+    fn validate(&self) -> Option<&'static str> {
+        let requires = |position: &str| self.required.iter().any(|required| required == position);
+        if requires("name") && self.name_disallowed() {
+            return Some("Cannot add \"name\" to `require` with the tag's `name` set to `false`");
+        }
+        if requires("type") && self.type_disallowed() {
+            return Some("Cannot add \"type\" to `require` with the tag's `type` set to `false`");
+        }
+        if requires("typeOrNameRequired") && self.name_disallowed() {
+            return Some(
+                "Cannot add \"typeOrNameRequired\" to `require` with the tag's `name` set to `false`",
+            );
+        }
+        if requires("typeOrNameRequired") && self.type_disallowed() {
+            return Some(
+                "Cannot add \"typeOrNameRequired\" to `require` with the tag's `type` set to `false`",
+            );
+        }
+        None
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
 #[serde(untagged)]
 enum TagNamePreference {
@@ -208,6 +276,43 @@ mod test {
     use serde::Deserialize;
 
     use super::JSDocPluginSettings;
+
+    #[test]
+    fn structured_tags_error() {
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
+            "structuredTags": {
+                "see": { "name": "namepath-referencing", "required": ["name"] },
+                "throws": { "type": ["Error"], "required": ["typeOrNameRequired"] },
+            }
+        }))
+        .unwrap();
+        assert_eq!(settings.structured_tags_error(), None);
+
+        for (tag, message) in [
+            (
+                serde_json::json!({ "name": false, "required": ["name"] }),
+                "Cannot add \"name\" to `require` with the tag's `name` set to `false`",
+            ),
+            (
+                serde_json::json!({ "type": false, "required": ["type"] }),
+                "Cannot add \"type\" to `require` with the tag's `type` set to `false`",
+            ),
+            (
+                serde_json::json!({ "name": false, "required": ["typeOrNameRequired"] }),
+                "Cannot add \"typeOrNameRequired\" to `require` with the tag's `name` set to `false`",
+            ),
+            (
+                serde_json::json!({ "type": false, "required": ["typeOrNameRequired"] }),
+                "Cannot add \"typeOrNameRequired\" to `require` with the tag's `type` set to `false`",
+            ),
+        ] {
+            let settings = JSDocPluginSettings::deserialize(
+                &serde_json::json!({ "structuredTags": { "see": tag } }),
+            )
+            .unwrap();
+            assert_eq!(settings.structured_tags_error(), Some(message));
+        }
+    }
 
     #[test]
     fn parse_defaults() {
