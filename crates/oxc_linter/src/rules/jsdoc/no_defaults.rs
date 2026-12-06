@@ -196,6 +196,7 @@ fn test() {
             None,
             None,
         ),
+        // Disabled: this rule does not implement the `contexts` option, and `deny_unknown_fields` rejects it.
         // (
         //     "
         // 			          /**
@@ -247,6 +248,7 @@ fn test() {
             ])),
             None,
         ),
+        // Disabled: this rule does not implement the `contexts` option, and `deny_unknown_fields` rejects it.
         // (
         //     "
         // 			          /**
@@ -445,6 +447,7 @@ fn test() {
             None,
             None,
         ),
+        // Disabled: this rule does not implement the `contexts` option, and `deny_unknown_fields` rejects it.
         //   (
         //       r#"
         // 			          /**
@@ -537,38 +540,135 @@ fn test() {
 
     let fix = vec![
         (
+            r#"
+			          /**
+			           * @param {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            r"
+			          /**
+			           * @param {number} [foo]
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            r#"
+			      class Test {
+			          /**
+			           * @param {number} [foo="7"]
+			           */
+			          quux (foo) {
+
+			          }
+			      }
+			      "#,
+            r"
+			      class Test {
+			          /**
+			           * @param {number} [foo]
+			           */
+			          quux (foo) {
+
+			          }
+			      }
+			      ",
+            None,
+            None,
+        ),
+        (
+            r#"
+			          /**
+			           * @param {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            r"
+			          /**
+			           * @param {number} foo
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            Some(serde_json::json!([{ "noOptionalParamNames": true }])),
+            None,
+        ),
+        (
+            r#"
+			          /**
+			           * @arg {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            r"
+			          /**
+			           * @arg {number} [foo]
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            None,
+            Some(serde_json::json!({ "settings": {
+        "jsdoc": {
+          "tagNamePreference": {
+            "param": "arg",
+          },
+        },
+      } })),
+        ),
+        (
             "/**\n * @param {number} [foo=\"7\"]\n */\nfunction quux (foo) {}",
             "/**\n * @param {number} [foo]\n */\nfunction quux (foo) {}",
+            None,
             None,
         ),
         (
             "/**\n * @param {number} [foo = 1]\n */\nconst quux = (foo = 1) => {}",
             "/**\n * @param {number} [foo]\n */\nconst quux = (foo = 1) => {}",
             None,
+            None,
         ),
         (
             "/**\n * @param {number} [foo=\"7\"]\n */\nfunction quux (foo) {}",
             "/**\n * @param {number} foo\n */\nfunction quux (foo) {}",
             Some(serde_json::json!([{ "noOptionalParamNames": true }])),
+            None,
         ),
         (
             "/**\n * @param {number} [foo]\n */\nfunction quux (foo) {}",
             "/**\n * @param {number} foo\n */\nfunction quux (foo) {}",
             Some(serde_json::json!([{ "noOptionalParamNames": true }])),
+            None,
         ),
         (
             "/**\n * @default {}\n */\nfunction quux () {}",
             "/**\n * @default\n */\nfunction quux () {}",
+            None,
             None,
         ),
         (
             "/**\n * @defaultvalue 1000\n */\nconst quux = () => {};",
             "/**\n * @defaultvalue\n */\nconst quux = () => {};",
             None,
+            None,
         ),
         (
             "/**\n * @default\n * 1000\n */\nfunction quux () {}",
             "/**\n * @default\n * 1000\n */\nfunction quux () {}",
+            None,
             None,
         ),
     ];
