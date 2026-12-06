@@ -133,7 +133,7 @@
           "ignoreReplacesDocs": true,
           "overrideReplacesDocs": true,
           "augmentsExtendsReplacesDocs": false,
-          "implementsReplacesDocs": false,
+          "implementsReplacesDocs": true,
           "exemptDestructuredRootsFromChecks": false,
           "tagNamePreference": {}
         },
@@ -12435,7 +12435,7 @@
         },
         "implementsReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
-          "default": false,
+          "default": true,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
@@ -17607,7 +17607,7 @@
             "ignoreReplacesDocs": true,
             "overrideReplacesDocs": true,
             "augmentsExtendsReplacesDocs": false,
-            "implementsReplacesDocs": false,
+            "implementsReplacesDocs": true,
             "exemptDestructuredRootsFromChecks": false,
             "tagNamePreference": {}
           },
@@ -18949,6 +18949,7 @@
         "exemptedBy": {
           "description": "List of JSDoc tags that exempt functions from `@param` checking.",
           "default": [
+            "inheritDoc",
             "inheritdoc"
           ],
           "type": "array",
@@ -19032,6 +19033,7 @@
         "exemptedBy": {
           "description": "Tags that exempt functions from requiring `@returns`.",
           "default": [
+            "inheritDoc",
             "inheritdoc"
           ],
           "type": "array",

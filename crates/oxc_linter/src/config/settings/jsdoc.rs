@@ -30,7 +30,7 @@ pub struct JSDocPluginSettings {
     pub augments_extends_replaces_docs: bool,
 
     /// Only for `require-(yields|returns|description|example|param|throws)` rule
-    #[serde(default, rename = "implementsReplacesDocs")]
+    #[serde(default = "default_true", rename = "implementsReplacesDocs")]
     pub implements_replaces_docs: bool,
 
     /// Only for `require-param-type` and `require-param-description` rule
@@ -89,7 +89,7 @@ impl Default for JSDocPluginSettings {
             ignore_replaces_docs: true,
             override_replaces_docs: true,
             augments_extends_replaces_docs: false,
-            implements_replaces_docs: false,
+            implements_replaces_docs: true,
             exempt_destructured_roots_from_checks: false,
             tag_name_preference: FxHashMap::default(),
         }
@@ -219,7 +219,7 @@ mod test {
         assert!(settings.ignore_replaces_docs);
         assert!(settings.override_replaces_docs);
         assert!(!settings.augments_extends_replaces_docs);
-        assert!(!settings.implements_replaces_docs);
+        assert!(settings.implements_replaces_docs);
 
         let settings = JSDocPluginSettings::default();
 
@@ -229,7 +229,7 @@ mod test {
         assert!(settings.ignore_replaces_docs);
         assert!(settings.override_replaces_docs);
         assert!(!settings.augments_extends_replaces_docs);
-        assert!(!settings.implements_replaces_docs);
+        assert!(settings.implements_replaces_docs);
     }
 
     #[test]
