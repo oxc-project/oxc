@@ -17,10 +17,12 @@ use crate::{
 
 mod comment;
 mod estree;
+mod export_parser;
 mod selector;
 
 use comment::CommentSettings;
 use estree::{Tree, Value};
+use export_parser::{ExportOptions, Exports, is_uncommented_export};
 use selector::Selector;
 
 fn missing_jsdoc_diagnostic(span: Span) -> OxcDiagnostic {
@@ -51,6 +53,32 @@ pub enum AccessorCheck {
 impl Default for AccessorCheck {
     fn default() -> Self {
         Self::Bool(true)
+    }
+}
+
+#[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct PublicOnlyOptions {
+    /// Only check the node's ancestors to find out whether it is exported.
+    ancestors_only: Option<bool>,
+    /// Check CommonJS exports (`module.exports`, `exports.foo`). Defaults to `true`.
+    cjs: Option<bool>,
+    /// Check ESM exports. Defaults to `true`.
+    esm: Option<bool>,
+    /// Check globals assigned to `window`. Defaults to `false`.
+    window: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum PublicOnly {
+    Bool(bool),
+    Options(PublicOnlyOptions),
+}
+
+impl Default for PublicOnly {
+    fn default() -> Self {
+        Self::Bool(false)
     }
 }
 
@@ -104,6 +132,9 @@ pub struct RequireJsdocConfig {
     fixer_message: String,
     /// The minimum number of lines a node needs before it is checked.
     min_line_count: Option<u32>,
+    /// Only report exported nodes. `true` or an object with `ancestorsOnly`, `cjs`, `esm` and
+    /// `window`.
+    public_only: PublicOnly,
     /// The node types to check.
     require: RequireOptions,
     /// Look for a JSDoc block above the overload signatures of a function.
@@ -124,6 +155,7 @@ impl Default for RequireJsdocConfig {
             exempt_overloaded_implementations: false,
             fixer_message: String::new(),
             min_line_count: None,
+            public_only: PublicOnly::Bool(false),
             require: RequireOptions::default(),
             skip_intervening_overloaded_declarations: true,
         }
@@ -135,7 +167,7 @@ declare_oxc_lint!(
     ///
     /// Requires a JSDoc block on function declarations by default. The `require` option
     /// adds arrow functions, classes, function expressions and methods, and `contexts`
-    /// adds any AST selector.
+    /// adds any AST selector. `publicOnly` limits reports to exported code.
     ///
     /// ### Why is this bad?
     ///
@@ -187,6 +219,9 @@ struct Runner<'r, 'a, 'c> {
     tree: Tree<'a, 'c>,
     contexts: &'r [JSDocContext],
     comment_settings: CommentSettings,
+    export_options: Option<ExportOptions>,
+    exports: Option<Exports>,
+    program: NodeId,
 }
 
 impl Rule for RequireJsdoc {
@@ -198,8 +233,21 @@ impl Rule for RequireJsdoc {
         let settings = &ctx.settings().jsdoc;
         let contexts: &[JSDocContext] =
             self.contexts.as_deref().or(settings.contexts.as_deref()).unwrap_or_default();
+        let export_options = match &self.public_only {
+            PublicOnly::Bool(false) => None,
+            PublicOnly::Bool(true) => Some(PublicOnlyOptions::default()),
+            PublicOnly::Options(options) => Some(options.clone()),
+        }
+        .map(|options| ExportOptions {
+            ancestors_only: options.ancestors_only.unwrap_or(false),
+            esm: options.esm.unwrap_or(true),
+            init_module_exports: options.cjs.unwrap_or(true),
+            init_window: options.window.unwrap_or(false),
+        });
         let tree = Tree::new(ctx.nodes(), ctx.source_text(), ctx.comments());
-        let runner = Runner {
+        let program = ctx.nodes().iter().next().map(oxc_semantic::AstNode::id);
+        let Some(program) = program else { return };
+        let mut runner = Runner {
             rule: self,
             ctx,
             tree,
@@ -209,6 +257,9 @@ impl Rule for RequireJsdoc {
                 max_lines: settings.max_lines,
                 skip_invoked_expressions: settings.skip_invoked_expressions_for_comment_finding,
             },
+            export_options,
+            exports: None,
+            program,
         };
 
         let selectors: Vec<(&str, Selector)> = contexts
@@ -262,7 +313,7 @@ impl<'a> Runner<'_, 'a, '_> {
         }
     }
 
-    fn run_builtin(&self, id: NodeId) {
+    fn run_builtin(&mut self, id: NodeId) {
         let function_context = CheckInfo { is_function_context: true, selector: None };
         let class_context = CheckInfo { is_function_context: false, selector: None };
         match self.tree.type_name(id).as_ref() {
@@ -316,7 +367,7 @@ impl<'a> Runner<'_, 'a, '_> {
     }
 
     /// `checkJsDoc`
-    fn check(&self, info: &CheckInfo, id: NodeId) {
+    fn check(&mut self, info: &CheckInfo, id: NodeId) {
         let has_context_line_count =
             self.contexts.iter().any(|context| context.min_line_count().is_some());
         if self.rule.min_line_count.is_some() || has_context_line_count {
@@ -368,6 +419,19 @@ impl<'a> Runner<'_, 'a, '_> {
         }
 
         if self.is_exempted_implementer(id) {
+            return;
+        }
+
+        if let Some(options) = self.export_options
+            && !is_uncommented_export(
+                &self.tree,
+                self.program,
+                id,
+                options,
+                self.comment_settings,
+                &mut self.exports,
+            )
+        {
             return;
         }
 
@@ -3812,5 +3876,2698 @@ fn test_contexts() {
     Tester::new(RequireJsdoc::NAME, RequireJsdoc::PLUGIN, pass, fail)
         .expect_fix(fix)
         .with_snapshot_suffix("contexts")
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_public_only() {
+    use crate::tester::Tester;
+
+    let pass: Vec<(&str, Option<serde_json::Value>, Option<serde_json::Value>)> = vec![
+        (
+            r"
+      interface FooBar {
+        fooBar: string;
+      }
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /** This is comment */
+      interface FooBar {
+        fooBar: string;
+      }
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /** This is comment */
+        export class Foo {
+          someMethod() {
+            interface FooBar {
+              fooBar: string;
+            }
+          }
+        }
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /** This is comment */
+        function someFunction() {
+          interface FooBar {
+            fooBar: string;
+          }
+        }
+
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /** This is comment */
+        export function foo() {
+          interface bar {
+            fooBar: string;
+          }
+        }
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      const test = {};
+      /**
+       * test
+       */
+       test.method = function () {
+
+      }
+      module.exports = {
+        prop: { prop2: test.method }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+     /**
+      *
+      */
+     function test() {
+
+     }
+
+     module.exports = {
+       prop: { prop2: test }
+     }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      test = function() {
+
+      }
+
+      module.exports = {
+        prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": true, "esm": false, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      test = function() {
+
+      }
+
+      exports.someMethod = {
+        prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      const test = () => {
+
+      }
+
+      module.exports = {
+      prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      const test = () => {
+
+      }
+      module.exports = {
+        prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      window.test = function() {
+
+      }
+
+      module.exports = {
+      prop: window
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      test = function() {
+
+      }
+
+      /**
+       *
+       */
+      test = function() {
+
+      }
+
+      module.exports = {
+      prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      test = function() {
+
+      }
+
+      test = 2;
+
+      module.exports = {
+      prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      function test() {
+
+      }
+
+      /**
+       *
+       */
+      test.prototype.method = function() {
+
+      }
+
+      module.exports = {
+      prop: { prop2: test }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    class Test {
+      /**
+       * Test
+       */
+      method() {
+
+      }
+    }
+    module.exports = Test;
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"MethodDefinition": true}}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export default function quux () {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export default function quux () {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      function quux () {
+
+      }
+      export default quux;
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      function quux () {
+
+      }
+      export default quux;
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export function test() {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export function test() {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      var test = function () {
+
+      }
+      var test2 = 2;
+      export { test, test2 }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      var test = function () {
+
+      }
+      export { test as test2 }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export default class A {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      var test = function () {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": {"window": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      let test = function () {
+
+      }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": {"window": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      let test = class {
+
+      }
+    ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassExpression": false}}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      let test = class {
+
+      }
+    ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      export function someMethod() {
+
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": true, "esm": false, "window": false}, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      exports.someMethod = function() {
+
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      function bear() {}
+      /**
+       *
+       */
+      function quux () {
+      }
+      export default quux;
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    const foo = {...{}};
+    function bar() {}
+    ",
+            Some(
+                serde_json::json!([{"exemptEmptyFunctions": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    const a = {};
+    const b = {
+      ...a
+    };
+
+    export default b;
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["ObjectExpression"], "exemptEmptyFunctions": false, "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    export default class Test {
+      private abc(a) {
+        this.a = a;
+      }
+    }
+    ",
+            Some(
+                serde_json::json!([{"contexts": ["MethodDefinition > FunctionExpression"], "publicOnly": true, "require": {"ArrowFunctionExpression": false, "ClassDeclaration": false, "ClassExpression": false, "FunctionDeclaration": false, "FunctionExpression": false, "MethodDefinition": false}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    /**
+     * Foo
+     */
+    export function foo(): void {
+      function bar(): void {
+        console.log('bar');
+      }
+
+      console.log('foo');
+    }
+",
+            Some(serde_json::json!([{"publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+        function main () {
+          class Utility {
+             /**
+              *
+              */
+             mthd() {
+                 return false;
+             }
+           }
+         }
+
+         module.exports = main;
+      ",
+            Some(
+                serde_json::json!([{"enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": false, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        function main () {
+          const a = class Utility {
+             /**
+              *
+              */
+             mthd() {
+                 return false;
+             }
+           }
+         }
+
+         module.exports = main;
+      ",
+            Some(
+                serde_json::json!([{"enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": false, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    export default class Test {
+      private abc(a) {
+        this.a = a;
+      }
+    }
+    ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": false, "ClassDeclaration": false, "ClassExpression": false, "FunctionDeclaration": false, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export class MyClass {
+          #myPrivateMethod(): void { }
+
+          #myPrivateProp = 5;
+        }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class Abc {
+          static {
+            this.x = '2'
+          }
+        }
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassDeclaration": true}}])),
+            None,
+        ),
+        (
+            r"
+        /** Foo here */
+        export class Foo {
+            /** with string */
+            constructor(arg1: string);
+            /** with number */
+            constructor(arg1: number);
+
+            constructor(arg1: string | number) {
+                // implementation
+            }
+        }
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"MethodDefinition": true}}])),
+            None,
+        ),
+    ];
+
+    let fail: Vec<(&str, Option<serde_json::Value>, Option<serde_json::Value>)> = vec![
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            /** This is comment x2 */
+            tom: string;
+            catchJerry(): boolean;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true, "ClassExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            /** This is comment x2 */
+            tom: string;
+            jerry: number;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true, "ClassExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            bar(): string;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            bar: string;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true, "esm": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Foo interface documentation.
+       */
+      export interface Foo extends Bar {
+        /**
+         * baz method documentation.
+         */
+        baz(): void;
+
+        meow(): void;
+      }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSMethodSignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export var test = function () {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          function test () {
+
+          }
+          export var test2 = test;
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["ArrowFunctionExpression"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            Some(serde_json::json!([{"publicOnly": true}])),
+            Some(
+                serde_json::json!({"settings": {"jsdoc": {"contexts": ["ArrowFunctionExpression"]}}}),
+            ),
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"contexts": [{"context": "ArrowFunctionExpression"}], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export let test = class {
+
+          };
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+        export default function () {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export default () => {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export default (function () {})
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export default class {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = {
+            method: function() {
+
+            }
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = {
+            test: {
+              test2: function() {
+
+              }
+            }
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = {
+            test: {
+              test2: function() {
+
+              }
+            }
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          const test = module.exports = function () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /**
+          *
+          */
+          const test = module.exports = function () {
+
+          }
+
+          test.prototype.method = function() {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          const test = function () {
+
+          }
+          module.exports = {
+            test: test
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          const test = () => {
+
+          }
+          module.exports = {
+            test: test
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class Test {
+            method() {
+
+            }
+        }
+        module.exports = Test;
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"MethodDefinition": true}}])),
+            None,
+        ),
+        (
+            r"
+          export default function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export default function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          function quux () {
+
+          }
+          export default quux;
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export function test() {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export function test() {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          var test = function () {
+
+          }
+          var test2 = 2;
+          export { test, test2 }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          var test = function () {
+
+          }
+          export { test as test2 }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+         export default class A {
+
+         }
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassDeclaration": true}}])),
+            None,
+        ),
+        (
+            r"
+         export default class A {
+
+         }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          var test = function () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"window": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          window.test = function () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"window": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          function test () {
+
+          }
+      ",
+            Some(serde_json::json!([{"publicOnly": {"window": true}}])),
+            None,
+        ),
+        (
+            r"
+        module.exports = function() {
+
+        }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": true, "esm": false, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export function someMethod() {
+
+        }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export default class Test {
+        constructor(a) {
+          this.a = a;
+        }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": false, "ClassDeclaration": false, "ClassExpression": false, "FunctionDeclaration": false, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export default class Test {
+        constructor(a) {
+          this.a = a;
+        }
+        private abc(a) {
+          this.a = a;
+        }
+      }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["MethodDefinition > FunctionExpression"], "publicOnly": true, "require": {"ArrowFunctionExpression": false, "ClassDeclaration": false, "ClassExpression": false, "FunctionDeclaration": false, "FunctionExpression": false, "MethodDefinition": false}}]),
+            ),
+            None,
+        ),
+        (
+            r#"
+      module.exports.foo = (bar) => {
+        return bar + "biz"
+      }
+      "#,
+            Some(
+                serde_json::json!([{"publicOnly": false, "require": {"ArrowFunctionExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export enum testEnum {
+        A, B
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["TSEnumDeclaration"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+      export interface Test {
+        aFunc: () => void;
+        aVar: string;
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["TSInterfaceDeclaration"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+      export type testType = string | number;
+      ",
+            Some(serde_json::json!([{"contexts": ["TSTypeAliasDeclaration"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+      export interface Foo {
+          bar: number;
+          baz: string;
+          quux(): void;
+      }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSPropertySignature", "TSMethodSignature"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export class InovaAutoCompleteComponent {
+        public disabled = false;
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+        export default (arg) => arg;
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export function outer() {
+          function inner() {
+              console.log('foo');
+          }
+
+          inner();
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export const outer = () => {
+          const inner = () => {
+              console.log('foo');
+          };
+
+          inner();
+      };
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export class InovaAutoCompleteComponent {
+        public disabled = false;
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+          * Some comment.
+          */
+          export class Component {
+              public foo?: number;
+          }
+      ",
+            Some(
+                serde_json::json!([{"checkConstructors": false, "contexts": ["PropertyDefinition"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /** Alpha of all types */
+        export type Alpha = {
+          one: string;
+          two: number;
+        };
+      ",
+            Some(serde_json::json!([{"contexts": ["TSPropertySignature"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+        export type Alpha = {
+          one: string;
+          two: number;
+        };
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSTypeAliasDeclaration", "TSPropertySignature"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+         class Utility {
+             /**
+              *
+              */
+             mthd() {
+                 return false;
+             }
+         }
+
+         module.exports = Utility;
+      ",
+            Some(
+                serde_json::json!([{"enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        module.exports = class Utility {
+          mthd() {
+            return false;
+          }
+        };
+      ",
+            Some(
+                serde_json::json!([{"enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export class MyClass {
+
+          public myPublicProperty: number = 1;
+              /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - expected ✅ */
+
+          private myPrivateProp: number = -1;
+              /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - unexpected ❌ */
+
+          // ...
+        }
+      ",
+            Some(serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+        export const Comp = observer(() => <>Hello</>);
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["CallExpression[callee.name=\"observer\"]"], "enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Command options for the login command
+         */
+        export type LoginOptions = CmdOptions<{
+          username?: string;
+          password?: string;
+        }>;
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSTypeAliasDeclaration", "TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        type Props = {
+          variant: string
+        }
+
+        export type { Props as ComponentProps };
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["VariableDeclaration", "TSTypeAliasDeclaration", "TSPropertySignature", "TSInterfaceDeclaration", "TSMethodSignature", "TSEnumDeclaration"], "enableFixer": true, "publicOnly": {"esm": true}, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+    ];
+
+    let fix: Vec<(&str, &str, Option<serde_json::Value>, Option<serde_json::Value>)> = vec![
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            /** This is comment x2 */
+            tom: string;
+            catchJerry(): boolean;
+          }
+      ",
+            r"
+          /** This is comment */
+          export interface Foo {
+            /** This is comment x2 */
+            tom: string;
+            /**
+             *
+             */
+            catchJerry(): boolean;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true, "ClassExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            /** This is comment x2 */
+            tom: string;
+            jerry: number;
+          }
+      ",
+            r"
+          /** This is comment */
+          export interface Foo {
+            /** This is comment x2 */
+            tom: string;
+            /**
+             *
+             */
+            jerry: number;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true, "ClassExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            bar(): string;
+          }
+      ",
+            r"
+          /** This is comment */
+          export interface Foo {
+            /**
+             *
+             */
+            bar(): string;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /** This is comment */
+          export interface Foo {
+            bar: string;
+          }
+      ",
+            r"
+          /** This is comment */
+          export interface Foo {
+            /**
+             *
+             */
+            bar: string;
+          }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true, "esm": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Foo interface documentation.
+       */
+      export interface Foo extends Bar {
+        /**
+         * baz method documentation.
+         */
+        baz(): void;
+
+        meow(): void;
+      }
+      ",
+            r"
+      /**
+       * Foo interface documentation.
+       */
+      export interface Foo extends Bar {
+        /**
+         * baz method documentation.
+         */
+        baz(): void;
+
+        /**
+         *
+         */
+        meow(): void;
+      }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSMethodSignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export var test = function () {
+
+          };
+      ",
+            r"
+          /**
+           *
+           */
+          export var test = function () {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          function test () {
+
+          }
+          export var test2 = test;
+      ",
+            r"
+          /**
+           *
+           */
+          function test () {
+
+          }
+          export var test2 = test;
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            r"
+          /**
+           *
+           */
+          export const test = () => {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            r"
+          /**
+           *
+           */
+          export const test = () => {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["ArrowFunctionExpression"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            r"
+          /**
+           *
+           */
+          export const test = () => {
+
+          };
+      ",
+            Some(serde_json::json!([{"publicOnly": true}])),
+            Some(
+                serde_json::json!({"settings": {"jsdoc": {"contexts": ["ArrowFunctionExpression"]}}}),
+            ),
+        ),
+        (
+            r"
+          export const test = () => {
+
+          };
+      ",
+            r"
+          /**
+           *
+           */
+          export const test = () => {
+
+          };
+      ",
+            Some(
+                serde_json::json!([{"contexts": [{"context": "ArrowFunctionExpression"}], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export let test = class {
+
+          };
+      ",
+            r"
+          /**
+           *
+           */
+          export let test = class {
+
+          };
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+        export default function () {}
+      ",
+            r"
+        /**
+         *
+         */
+        export default function () {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export default () => {}
+      ",
+            r"
+        /**
+         *
+         */
+        export default () => {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export default (function () {})
+      ",
+            r"
+      /**
+       *
+       */
+      export default (function () {})
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export default class {}
+      ",
+            r"
+        /**
+         *
+         */
+        export default class {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = function quux () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          module.exports = function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = function quux () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          module.exports = function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = {
+            method: function() {
+
+            }
+          }
+      ",
+            r"
+          module.exports = {
+            /**
+             *
+             */
+            method: function() {
+
+            }
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = {
+            test: {
+              test2: function() {
+
+              }
+            }
+          }
+      ",
+            r"
+          module.exports = {
+            test: {
+              /**
+               *
+               */
+              test2: function() {
+
+              }
+            }
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          module.exports = {
+            test: {
+              test2: function() {
+
+              }
+            }
+          }
+      ",
+            r"
+          module.exports = {
+            test: {
+              /**
+               *
+               */
+              test2: function() {
+
+              }
+            }
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          const test = module.exports = function () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          const test = module.exports = function () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          /**
+          *
+          */
+          const test = module.exports = function () {
+
+          }
+
+          test.prototype.method = function() {}
+      ",
+            r"
+          /**
+          *
+          */
+          const test = module.exports = function () {
+
+          }
+
+          /**
+           *
+           */
+          test.prototype.method = function() {}
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          const test = function () {
+
+          }
+          module.exports = {
+            test: test
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          const test = function () {
+
+          }
+          module.exports = {
+            test: test
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          const test = () => {
+
+          }
+          module.exports = {
+            test: test
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          const test = () => {
+
+          }
+          module.exports = {
+            test: test
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class Test {
+            method() {
+
+            }
+        }
+        module.exports = Test;
+      ",
+            r"
+        class Test {
+            /**
+             *
+             */
+            method() {
+
+            }
+        }
+        module.exports = Test;
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"MethodDefinition": true}}])),
+            None,
+        ),
+        (
+            r"
+          export default function quux () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          export default function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export default function quux () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          export default function quux () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          function quux () {
+
+          }
+          export default quux;
+      ",
+            r"
+          /**
+           *
+           */
+          function quux () {
+
+          }
+          export default quux;
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export function test() {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          export function test() {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          export function test() {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          export function test() {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          var test = function () {
+
+          }
+          var test2 = 2;
+          export { test, test2 }
+      ",
+            r"
+          /**
+           *
+           */
+          var test = function () {
+
+          }
+          var test2 = 2;
+          export { test, test2 }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          var test = function () {
+
+          }
+          export { test as test2 }
+      ",
+            r"
+          /**
+           *
+           */
+          var test = function () {
+
+          }
+          export { test as test2 }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+         export default class A {
+
+         }
+      ",
+            r"
+         /**
+          *
+          */
+         export default class A {
+
+         }
+      ",
+            Some(serde_json::json!([{"publicOnly": true, "require": {"ClassDeclaration": true}}])),
+            None,
+        ),
+        (
+            r"
+         export default class A {
+
+         }
+      ",
+            r"
+         /**
+          *
+          */
+         export default class A {
+
+         }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"ancestorsOnly": true}, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          var test = function () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          var test = function () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"window": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          window.test = function () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          window.test = function () {
+
+          }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"window": true}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+          function test () {
+
+          }
+      ",
+            r"
+          /**
+           *
+           */
+          function test () {
+
+          }
+      ",
+            Some(serde_json::json!([{"publicOnly": {"window": true}}])),
+            None,
+        ),
+        (
+            r"
+        module.exports = function() {
+
+        }
+      ",
+            r"
+        /**
+         *
+         */
+        module.exports = function() {
+
+        }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": true, "esm": false, "window": false}, "require": {"FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export function someMethod() {
+
+        }
+      ",
+            r"
+        /**
+         *
+         */
+        export function someMethod() {
+
+        }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": {"cjs": false, "esm": true, "window": false}, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export default class Test {
+        constructor(a) {
+          this.a = a;
+        }
+      }
+      ",
+            r"
+      export default class Test {
+        /**
+         *
+         */
+        constructor(a) {
+          this.a = a;
+        }
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": false, "ClassDeclaration": false, "ClassExpression": false, "FunctionDeclaration": false, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export default class Test {
+        constructor(a) {
+          this.a = a;
+        }
+        private abc(a) {
+          this.a = a;
+        }
+      }
+      ",
+            r"
+      export default class Test {
+        /**
+         *
+         */
+        constructor(a) {
+          this.a = a;
+        }
+        private abc(a) {
+          this.a = a;
+        }
+      }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["MethodDefinition > FunctionExpression"], "publicOnly": true, "require": {"ArrowFunctionExpression": false, "ClassDeclaration": false, "ClassExpression": false, "FunctionDeclaration": false, "FunctionExpression": false, "MethodDefinition": false}}]),
+            ),
+            None,
+        ),
+        (
+            r#"
+      module.exports.foo = (bar) => {
+        return bar + "biz"
+      }
+      "#,
+            r#"
+      /**
+       *
+       */
+      module.exports.foo = (bar) => {
+        return bar + "biz"
+      }
+      "#,
+            Some(
+                serde_json::json!([{"publicOnly": false, "require": {"ArrowFunctionExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export enum testEnum {
+        A, B
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      export enum testEnum {
+        A, B
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["TSEnumDeclaration"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+      export interface Test {
+        aFunc: () => void;
+        aVar: string;
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      export interface Test {
+        aFunc: () => void;
+        aVar: string;
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["TSInterfaceDeclaration"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+      export type testType = string | number;
+      ",
+            r"
+      /**
+       *
+       */
+      export type testType = string | number;
+      ",
+            Some(serde_json::json!([{"contexts": ["TSTypeAliasDeclaration"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+      export interface Foo {
+          bar: number;
+          baz: string;
+          quux(): void;
+      }
+      ",
+            r"
+      export interface Foo {
+          /**
+           *
+           */
+          bar: number;
+          /**
+           *
+           */
+          baz: string;
+          /**
+           *
+           */
+          quux(): void;
+      }
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSPropertySignature", "TSMethodSignature"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export class InovaAutoCompleteComponent {
+        public disabled = false;
+      }
+      ",
+            r"
+      export class InovaAutoCompleteComponent {
+        /**
+         *
+         */
+        public disabled = false;
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+        export default (arg) => arg;
+      ",
+            r"
+        /**
+         *
+         */
+        export default (arg) => arg;
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export function outer() {
+          function inner() {
+              console.log('foo');
+          }
+
+          inner();
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      export function outer() {
+          function inner() {
+              console.log('foo');
+          }
+
+          inner();
+      }
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export const outer = () => {
+          const inner = () => {
+              console.log('foo');
+          };
+
+          inner();
+      };
+      ",
+            r"
+      /**
+       *
+       */
+      export const outer = () => {
+          const inner = () => {
+              console.log('foo');
+          };
+
+          inner();
+      };
+      ",
+            Some(
+                serde_json::json!([{"publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export class InovaAutoCompleteComponent {
+        public disabled = false;
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      export class InovaAutoCompleteComponent {
+        /**
+         *
+         */
+        public disabled = false;
+      }
+      ",
+            Some(serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+          * Some comment.
+          */
+          export class Component {
+              public foo?: number;
+          }
+      ",
+            r"
+          /**
+          * Some comment.
+          */
+          export class Component {
+              /**
+               *
+               */
+              public foo?: number;
+          }
+      ",
+            Some(
+                serde_json::json!([{"checkConstructors": false, "contexts": ["PropertyDefinition"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /** Alpha of all types */
+        export type Alpha = {
+          one: string;
+          two: number;
+        };
+      ",
+            r"
+        /** Alpha of all types */
+        export type Alpha = {
+          /**
+           *
+           */
+          one: string;
+          /**
+           *
+           */
+          two: number;
+        };
+      ",
+            Some(serde_json::json!([{"contexts": ["TSPropertySignature"], "publicOnly": true}])),
+            None,
+        ),
+        (
+            r"
+        export type Alpha = {
+          one: string;
+          two: number;
+        };
+      ",
+            r"
+        /**
+         *
+         */
+        export type Alpha = {
+          /**
+           *
+           */
+          one: string;
+          /**
+           *
+           */
+          two: number;
+        };
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSTypeAliasDeclaration", "TSPropertySignature"], "publicOnly": true}]),
+            ),
+            None,
+        ),
+        // Reported without a fix, so the output is the input.
+        (
+            r"
+         class Utility {
+             /**
+              *
+              */
+             mthd() {
+                 return false;
+             }
+         }
+
+         module.exports = Utility;
+      ",
+            r"
+         class Utility {
+             /**
+              *
+              */
+             mthd() {
+                 return false;
+             }
+         }
+
+         module.exports = Utility;
+      ",
+            Some(
+                serde_json::json!([{"enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        // Reported without a fix, so the output is the input.
+        (
+            r"
+        /**
+         *
+         */
+        module.exports = class Utility {
+          mthd() {
+            return false;
+          }
+        };
+      ",
+            r"
+        /**
+         *
+         */
+        module.exports = class Utility {
+          mthd() {
+            return false;
+          }
+        };
+      ",
+            Some(
+                serde_json::json!([{"enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export class MyClass {
+
+          public myPublicProperty: number = 1;
+              /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - expected ✅ */
+
+          private myPrivateProp: number = -1;
+              /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - unexpected ❌ */
+
+          // ...
+        }
+      ",
+            r"
+        export class MyClass {
+
+          /**
+           *
+           */
+          public myPublicProperty: number = 1;
+              /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - expected ✅ */
+
+          private myPrivateProp: number = -1;
+              /* ^ Missing JSDoc comment. eslint(jsdoc/require-jsdoc) - unexpected ❌ */
+
+          // ...
+        }
+      ",
+            Some(serde_json::json!([{"contexts": ["PropertyDefinition"], "publicOnly": true}])),
+            None,
+        ),
+        // Reported without a fix, so the output is the input.
+        (
+            r"
+        export const Comp = observer(() => <>Hello</>);
+      ",
+            r"
+        export const Comp = observer(() => <>Hello</>);
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["CallExpression[callee.name=\"observer\"]"], "enableFixer": false, "publicOnly": true, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Command options for the login command
+         */
+        export type LoginOptions = CmdOptions<{
+          username?: string;
+          password?: string;
+        }>;
+      ",
+            r"
+        /**
+         * Command options for the login command
+         */
+        export type LoginOptions = CmdOptions<{
+          /**
+           *
+           */
+          username?: string;
+          /**
+           *
+           */
+          password?: string;
+        }>;
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["TSTypeAliasDeclaration", "TSInterfaceDeclaration", "TSMethodSignature", "TSPropertySignature"], "publicOnly": {"ancestorsOnly": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        type Props = {
+          variant: string
+        }
+
+        export type { Props as ComponentProps };
+      ",
+            r"
+        /**
+         *
+         */
+        type Props = {
+          variant: string
+        }
+
+        export type { Props as ComponentProps };
+      ",
+            Some(
+                serde_json::json!([{"contexts": ["VariableDeclaration", "TSTypeAliasDeclaration", "TSPropertySignature", "TSInterfaceDeclaration", "TSMethodSignature", "TSEnumDeclaration"], "enableFixer": true, "publicOnly": {"esm": true}, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+    ];
+
+    Tester::new(RequireJsdoc::NAME, RequireJsdoc::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .with_snapshot_suffix("public_only")
         .test_and_snapshot();
 }

@@ -145,6 +145,7 @@ export type JSDocContext =
       minLineCount?: number;
       [k: string]: unknown | undefined;
     };
+export type PublicOnly = boolean | PublicOnlyOptions;
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -3101,6 +3102,11 @@ export interface RequireJsdocConfig {
    */
   minLineCount?: number;
   /**
+   * Only report exported nodes. `true` or an object with `ancestorsOnly`, `cjs`, `esm` and
+   * `window`.
+   */
+  publicOnly?: PublicOnly;
+  /**
    * The node types to check.
    */
   require?: RequireOptions;
@@ -3108,6 +3114,24 @@ export interface RequireJsdocConfig {
    * Look for a JSDoc block above the overload signatures of a function.
    */
   skipInterveningOverloadedDeclarations?: boolean;
+}
+export interface PublicOnlyOptions {
+  /**
+   * Only check the node's ancestors to find out whether it is exported.
+   */
+  ancestorsOnly?: boolean;
+  /**
+   * Check CommonJS exports (`module.exports`, `exports.foo`). Defaults to `true`.
+   */
+  cjs?: boolean;
+  /**
+   * Check ESM exports. Defaults to `true`.
+   */
+  esm?: boolean;
+  /**
+   * Check globals assigned to `window`. Defaults to `false`.
+   */
+  window?: boolean;
 }
 export interface RequireOptions {
   /**

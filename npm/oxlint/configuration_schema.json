@@ -18787,6 +18787,46 @@
         "$ref": "#/definitions/PropertyDetails"
       }
     },
+    "PublicOnly": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/definitions/PublicOnlyOptions"
+        }
+      ]
+    },
+    "PublicOnlyOptions": {
+      "type": "object",
+      "properties": {
+        "ancestorsOnly": {
+          "description": "Only check the node's ancestors to find out whether it is exported.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Only check the node's ancestors to find out whether it is exported."
+        },
+        "cjs": {
+          "description": "Check CommonJS exports (`module.exports`, `exports.foo`). Defaults to `true`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check CommonJS exports (`module.exports`, `exports.foo`). Defaults to `true`."
+        },
+        "esm": {
+          "description": "Check ESM exports. Defaults to `true`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check ESM exports. Defaults to `true`."
+        },
+        "window": {
+          "description": "Check globals assigned to `window`. Defaults to `false`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check globals assigned to `window`. Defaults to `false`."
+        }
+      },
+      "additionalProperties": false
+    },
     "RadixType": {
       "oneOf": [
         {
@@ -19072,6 +19112,15 @@
           "format": "uint32",
           "minimum": 0.0,
           "markdownDescription": "The minimum number of lines a node needs before it is checked."
+        },
+        "publicOnly": {
+          "description": "Only report exported nodes. `true` or an object with `ancestorsOnly`, `cjs`, `esm` and\n`window`.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/PublicOnly"
+            }
+          ],
+          "markdownDescription": "Only report exported nodes. `true` or an object with `ancestorsOnly`, `cjs`, `esm` and\n`window`."
         },
         "require": {
           "description": "The node types to check.",
