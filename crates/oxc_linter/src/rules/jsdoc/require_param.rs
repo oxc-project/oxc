@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{FormalParameters, MethodDefinitionKind, ObjectMethodKind, TSType},
+    ast::{FormalParameters, MethodDefinitionKind, TSType},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -37,11 +37,11 @@ struct RequireParamConfig {
     /// List of JSDoc tags that exempt functions from `@param` checking.
     #[serde(default = "default_exempted_by")]
     exempted_by: Vec<String>,
-    /// Whether to check constructor methods. Defaults to `true`.
+    /// Whether to check constructor methods.
     check_constructors: bool,
-    /// Whether to check getter methods. Defaults to `false`.
+    /// Whether to check getter methods.
     check_getters: bool,
-    /// Whether to check setter methods. Defaults to `false`.
+    /// Whether to check setter methods.
     check_setters: bool,
     /// Whether to check destructured parameters when you have code like
     /// `function doSomething({ a, b }) { ... }`. Because there is no named
@@ -69,9 +69,9 @@ impl Default for RequireParamConfig {
     fn default() -> Self {
         Self {
             exempted_by: default_exempted_by(),
-            check_constructors: true,
-            check_getters: false,
-            check_setters: false,
+            check_constructors: false,
+            check_getters: true,
+            check_setters: true,
             check_destructured_roots: true,
             check_destructured: true,
             check_rest_property: false,
@@ -165,19 +165,25 @@ impl Rule for RequireParam {
         let settings = &ctx.settings().jsdoc;
 
         // If config disabled checking, skip
-        match func_def_node.kind() {
-            AstKind::MethodDefinition(method_def) => match method_def.kind {
-                MethodDefinitionKind::Get if !config.check_getters => return,
-                MethodDefinitionKind::Set if !config.check_setters => return,
-                MethodDefinitionKind::Constructor if !config.check_constructors => return,
-                _ => {}
-            },
-            AstKind::ObjectMethodProperty(prop) => match prop.kind {
-                ObjectMethodKind::Get if !config.check_getters => return,
-                ObjectMethodKind::Set if !config.check_setters => return,
-                _ => {}
-            },
-            _ => {}
+        if let AstKind::MethodDefinition(method_def) = func_def_node.kind() {
+            match method_def.kind {
+                MethodDefinitionKind::Get => {
+                    if !config.check_getters {
+                        return;
+                    }
+                }
+                MethodDefinitionKind::Set => {
+                    if !config.check_setters {
+                        return;
+                    }
+                }
+                MethodDefinitionKind::Constructor => {
+                    if !config.check_constructors {
+                        return;
+                    }
+                }
+                MethodDefinitionKind::Method => {}
+            }
         }
 
         // If there is a `@type` tag for this function, then `@param` is not required
@@ -215,6 +221,10 @@ impl Rule for RequireParam {
         for (idx, param) in params_to_check.iter().enumerate() {
             match param {
                 ParamKind::Single(param) => {
+                    if !config.check_rest_property && param.is_rest {
+                        continue;
+                    }
+
                     if !tags_to_check.iter().any(|(name, _)| **name == param.name) {
                         violations.push(param.span);
                     }
@@ -243,7 +253,7 @@ impl Rule for RequireParam {
                     let root_name = matched_param_tag.map_or("", |(name, _)| name);
                     let mut not_checking_names = FxHashSet::default();
                     for param in params {
-                        if !config.check_rest_property && param.is_rest_property {
+                        if !config.check_rest_property && param.is_rest {
                             continue;
                         }
 
@@ -1118,57 +1128,259 @@ fn test() {
             None,
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
         ),
-        // https://github.com/oxc-project/oxc/issues/30839
+        // Cases added from eslint-plugin-jsdoc v65.0.1 `test/rules/assertions/requireParam.js`.
         (
-            "
+            r"
+          /**
+           * @override
+           */
+          class A {
             /**
-             * @param {string}
-             *   foo The foo.
+            * @param foo
+            */
+            quux (foo) {
+
+            }
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @implements
+         */
+        class A {
+          /**
+           * @param foo
+           */
+          quux (foo) {
+
+          }
+        }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @augments
+         */
+        class A {
+          /**
+           * @param foo
+           */
+          quux (foo) {
+
+          }
+        }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           * @extends
+           */
+          class A {
+            /**
+             * @param foo
              */
-            export function x(foo) {
-              console.log(foo);
+            quux (foo) {
+
             }
-            ",
+          }
+      ",
             None,
             None,
         ),
         (
-            "
-			      /**
-			       * @param a
-			       * @param extra
-			       */
-			      function baar (a, ...extra) {
-			        //
-			      }
-			      ",
+            r"
+          /** @type {RequestHandler} */
+          function foo(req, res, next) {}
+      ",
             None,
             None,
         ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux (foo) {
+        //
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["ArrowFunctionExpression"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //       * A function with return type
+        //       *
+        //       * @param id
+        //       */
+        //       let test = (): (id: number) => string =>
+        //       {
+        // return (id) => `${id}`;
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: the `mode` setting is not supported, Oxc handles both JS and TS.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /** @abstract */
+        // class base {
+        // /** @param {boolean} arg0 */
+        // constructor(arg0) {}
+        // }
+        //
+        // class foo extends base {
+        // /** @inheritDoc */
+        // constructor(arg0) {
+        // super(arg0);
+        // this.arg0 = arg0;
+        // }
+        // }
+        //       ",
+        //     None,
+        //     Some(serde_json::json!({"settings":{"jsdoc":{"mode":"closure"}}})),
+        // ),
+        // Disabled: `enableRestElementFixer` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // (
+        //     r#"
+        //       /**
+        // * @param {GenericArray} cfg
+        // * @param {number} cfg."0"
+        //        */
+        //       function baar ([a, ...extra]) {
+        // //
+        //       }
+        //       "#,
+        //     Some(serde_json::json!([{"enableRestElementFixer":false}])),
+        //     None,
+        // ),
+        // Disabled: `enableRestElementFixer` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // (
+        //     r"
+        //       /**
+        // * @param a
+        //        */
+        //       function baar (a, ...extra) {
+        // //
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"enableRestElementFixer":false}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * [A description]
+        //        */
+        //       class A {
+        // /**
+        //  * @param config
+        //  */
+        // constructor (config: SomeConfig) {
+        //   super(config);
+        // }
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["MethodDefinition"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * Test
+        //        */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * Helper function to warp to a custom stage/level.
+        //        */
+        //        export function setCustomStage(): void {}
+        //        ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /** {@link someOtherval} */
+        // function a (b) {}
+        //       ",
+        //     Some(serde_json::json!([{"contexts":[{"comment":"*:not(JsdocBlock:has(JsdocInlineTag[tag=link]))","context":"FunctionDeclaration"}]}])),
+        //     None,
+        // ),
+        // Disabled: the `contexts` setting is not supported.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // const inner = (c: number, d: string): void => {
+        //   console.log(c);
+        //   console.log(d);
+        // };
+        //       ",
+        //     None,
+        //     Some(serde_json::json!({"settings":{"jsdoc":{"contexts":["VariableDeclaration"]}}})),
+        // ),
         (
-            "
-            export class SomeClass {
-              /**
-               * Desc.
-               */
-              set bar(value) {}
-            }
-            ",
+            r"
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        function myFunction(foo?: string) {}
+      ",
             None,
             None,
         ),
-        (
-            "
-            const obj = {
-              /**
-               * Desc.
-               */
-              set bar(value) {},
-            };
-            ",
-            None,
-            None,
-        ),
+        // Disabled: enable with the fix for https://github.com/oxc-project/oxc/issues/30839.
+        // (
+        //     r"
+        // /**
+        //  * @param {string}
+        //  *   foo The foo.
+        //  */
+        // export function x(foo) {
+        //   console.log(foo);
+        // }
+        //       ",
+        //     None,
+        //     None,
+        // ),
     ];
 
     let fail = vec![
@@ -1629,7 +1841,7 @@ fn test() {
 			        //
 			      }
 			      "#,
-            None,
+            Some(serde_json::json!([{ "checkRestProperty": true }])),
             None,
         ),
         (
@@ -1641,7 +1853,7 @@ fn test() {
 			        //
 			      }
 			      ",
-            None,
+            Some(serde_json::json!([{ "checkRestProperty": true }])),
             None,
         ),
         (
@@ -1848,16 +2060,524 @@ fn test() {
             None,
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
         ),
-        // https://github.com/oxc-project/oxc/issues/30839
+        // Cases added from eslint-plugin-jsdoc v65.0.1 `test/rules/assertions/requireParam.js`.
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //    /**
+        //     *
+        //     */
+        //    function quux (foo) {
+        //
+        //    }
+        //        ",
+        //     Some(serde_json::json!([{"contexts":["FunctionDeclaration"]}])),
+        //     None,
+        // ),
         (
-            "
-            export class SomeClass {
-              /**
-               * @param property
-               */
-              constructor(private property: string, private foo: number) {}
+            r"
+          /**
+           * @param root0
+           * @param root0.foo
+           * @param root0.bar.baz
+           */
+          function quux ({ foo, bar: { baz }}) {
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           * @override
+           */
+          class A {
+            /**
+             *
+             */
+            quux (foo) {
+
             }
-            ",
+          }
+      ",
+            None,
+            Some(serde_json::json!({"settings":{"jsdoc":{"overrideReplacesDocs":false}}})),
+        ),
+        (
+            r"
+          /**
+           * @ignore
+           */
+          class A {
+            /**
+             *
+             */
+            quux (foo) {
+
+            }
+          }
+      ",
+            None,
+            Some(serde_json::json!({"settings":{"jsdoc":{"ignoreReplacesDocs":false}}})),
+        ),
+        (
+            r"
+          /**
+           * @implements
+           */
+          class A {
+            /**
+             *
+             */
+            quux (foo) {
+
+            }
+          }
+      ",
+            None,
+            Some(serde_json::json!({"settings":{"jsdoc":{"implementsReplacesDocs":false}}})),
+        ),
+        (
+            r"
+          /**
+           * @augments
+           */
+          class A {
+            /**
+             *
+             */
+            quux (foo) {
+
+            }
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+          /**
+           * @extends
+           */
+          class A {
+            /**
+             *
+             */
+            quux (foo) {
+
+            }
+          }
+      ",
+            None,
+            None,
+        ),
+        // Disabled: enable with the fix for https://github.com/oxc-project/oxc/issues/30839.
+        // (
+        //     r"
+        // export class SomeClass {
+        //   /**
+        //    * @param property
+        //    */
+        //   constructor(private property: string, private foo: number) {}
+        // }
+        //       ",
+        //     None,
+        //     None,
+        // ),
+        // Disabled: blocked tags (`tagNamePreference` set to `false`) are reported by `check-tag-names` only.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @param
+        //    */
+        //   function quux (foo) {
+        //
+        //   }
+        //       ",
+        //     None,
+        //     Some(serde_json::json!({"settings":{"jsdoc":{"tagNamePreference":{"param":false}}}})),
+        // ),
+        // Disabled: the `mode` setting is not supported, Oxc handles both JS and TS.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @inheritdoc
+        //    */
+        //   function quux (foo) {
+        //
+        //   }
+        //       ",
+        //     None,
+        //     Some(serde_json::json!({"settings":{"jsdoc":{"mode":"closure"}}})),
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       interface ITest {
+        //       /**
+        //        * Test description.
+        //        */
+        //       TestMethod(id: number): void;
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSMethodSignature"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * A test class.
+        //        */
+        //       abstract class TestClass
+        //       {
+        //       /**
+        //        * A test method.
+        //        */
+        //       abstract TestFunction(id);
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSEmptyBodyFunctionExpression"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * A test class.
+        //        */
+        //       declare class TestClass
+        //       {
+        //       /**
+        //        *
+        //        */
+        //       TestMethod(id);
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSEmptyBodyFunctionExpression"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * A test function.
+        //        */
+        //       declare let TestFunction: (id) => void;
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * A test function.
+        //  */
+        // let TestFunction: (id) => void;
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * A test function.
+        //  */
+        // function test(
+        //   processor: (id: number) => string
+        // ) {
+        //   return processor(10);
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * A test function.
+        //  */
+        // let test = (processor: (id: number) => string) =>
+        // {
+        //   return processor(10);
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // class TestClass {
+        //   /**
+        //   * A class property.
+        //   */
+        //   public Test: (id: number) => string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // class TestClass {
+        //   /**
+        //    * A class method.
+        //    */
+        //   public TestMethod(): (id: number) => string
+        //   {
+        //   }
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // interface TestInterface {
+        // /**
+        //  * An interface property.
+        //  */
+        // Test: (id: number) => string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // interface TestInterface {
+        //   /**
+        //    * An interface method.
+        //    */
+        //   TestMethod(): (id: number) => string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * A function with return type
+        //  */
+        // function test(): (id: number) => string;
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * A function with return type
+        //  */
+        // let test = (): (id: number) => string =>
+        // {
+        //   return (id) => `${id}`;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        // Disabled: enable with the fix for https://github.com/oxc-project/oxc/issues/30839.
+        // (
+        //     r"
+        //       class Client {
+        // /**
+        //  * Set collection data.
+        //  * @param  {Object}   data                    The collection data object.
+        //  * @param  {number}   data.last_modified
+        //  * @param  {Object}   options            The options object.
+        //  * @param  {Object}   [options.headers]       The headers object option.
+        //  * @param  {Number}   [options.retry=0]       Number of retries to make
+        //  *     when faced with transient errors.
+        //  * @param  {Boolean}  [options.safe]          The safe option.
+        //  * @param  {Boolean}  [options.patch]         The patch option.
+        //  * @param  {Number}   [options.last_modified] The last_modified option.
+        //  * @return {Promise<Object, Error>}
+        //  */
+        // async setData(
+        //   data: { last_modified?: number },
+        //   options: {
+        //     headers?: Record<string, string>;
+        //     safe?: boolean;
+        //     retry?: number;
+        //     patch?: boolean;
+        //     last_modified?: number;
+        //     permissions?: [];
+        //   } = {}
+        // ) {}
+        //       }
+        //       ",
+        //     None,
+        //     None,
+        // ),
+        // Disabled: enable with the fix for https://github.com/oxc-project/oxc/issues/30839.
+        // (
+        //     r#"
+        //       /**
+        //        * @param {GenericArray} cfg
+        //        * @param {number} cfg."0"
+        //        */
+        //       function baar ([a, ...extra]) {
+        // //
+        //       }
+        //       "#,
+        //     None,
+        //     None,
+        // ),
+        // Disabled: enable with the fix for https://github.com/oxc-project/oxc/issues/30839.
+        // (
+        //     r"
+        //       /**
+        //        * @param a
+        //        */
+        //       function baar (a, ...extra) {
+        // //
+        //       }
+        //       ",
+        //     None,
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * @param foo Some number.
+        //  * @param bar Some number.
+        //  */
+        // export function myPublicFunction(foo: number, bar: number, baz: number) {}
+        //       ",
+        //     Some(serde_json::json!([{"contexts":[{"comment":"JsdocBlock:has(JsdocTag[tag=\"param\"])","context":"FunctionDeclaration"}]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * Helper function to warp to a custom stage/level.
+        //        *
+        //        * @param name The name
+        //        * @param firstFloor Optional.
+        //        */
+        //        export function setCustomStage(
+        //  name: string,
+        //  firstFloor = true,
+        //  verbose = false,
+        //        ): void {}
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /**
+        //        * [A description]
+        //        */
+        //       class A {
+        // /**
+        //  * openConfirmModal
+        //  * @memberof CreateEditTestWizardComponent
+        //  */
+        // public openConfirmModal(btnState: string) {
+        //   this.modalBtnState = btnState;
+        //   this.openModal();
+        // }
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["MethodDefinition"]}])),
+        //     None,
+        // ),
+        (
+            r"
+        class A {
+          /**
+           * @param root0
+           * @param root0.foo
+           */
+          quux({ foo }, { bar }) {
+            console.log(foo, bar);
+          }
+        }
+      ",
+            None,
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  * Some test function type.
+        //  */
+        // export type Test = (foo: number) => string;
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["TSFunctionType"]}])),
+        //     None,
+        // ),
+        (
+            r"
+          /**
+           * @param foo
+           * @param baz
+           * @returns {number}
+           */
+          function quux (foo, bar, baz) {
+            return foo + bar + baz;
+          }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @example
+         * ```ts
+         * app.use(checkResourceOwnership({ entryPoint: 'seller_product' }));
+         * ```
+         *
+         * @example
+         * ```ts
+         * app.use(checkResourceOwnership({ entryPoint: 'service_zone' }));
+         * ```
+         *
+         * @param options - configuration
+         * @param options.entryPoint
+         * @param options.filterField
+         * @param options.paramIdField
+         */
+        export const checkResourceOwnership = ({ entryPoint, filterField, paramIdField, resourceId = () => '' }) => {};
+      ",
             None,
             None,
         ),

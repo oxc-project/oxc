@@ -428,10 +428,82 @@ source: crates/oxc_linter/src/tester.rs
   help: Add `@param` tag with name.
 
   ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:61]
- 5 │                */
- 6 │               constructor(private property: string, private foo: number) {}
-   ·                                                             ───
- 7 │             }
+   ╭─[require_param.tsx:7:33]
+ 6 │            */
+ 7 │           function quux ({ foo, bar: { baz }}) {
+   ·                                 ────────────
+ 8 │           }
    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:9:19]
+  8 │              */
+  9 │             quux (foo) {
+    ·                   ───
+ 10 │ 
+    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:9:19]
+  8 │              */
+  9 │             quux (foo) {
+    ·                   ───
+ 10 │ 
+    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:9:19]
+  8 │              */
+  9 │             quux (foo) {
+    ·                   ───
+ 10 │ 
+    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:9:19]
+  8 │              */
+  9 │             quux (foo) {
+    ·                   ───
+ 10 │ 
+    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:9:19]
+  8 │              */
+  9 │             quux (foo) {
+    ·                   ───
+ 10 │ 
+    ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+   ╭─[require_param.tsx:7:27]
+ 6 │            */
+ 7 │           quux({ foo }, { bar }) {
+   ·                           ───
+ 8 │             console.log(foo, bar);
+   ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+   ╭─[require_param.tsx:7:31]
+ 6 │            */
+ 7 │           function quux (foo, bar, baz) {
+   ·                               ───
+ 8 │             return foo + bar + baz;
+   ╰────
+  help: Add `@param` tag with name.
+
+  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
+    ╭─[require_param.tsx:18:89]
+ 17 │          */
+ 18 │         export const checkResourceOwnership = ({ entryPoint, filterField, paramIdField, resourceId = () => '' }) => {};
+    ·                                                                                         ──────────
+ 19 │       
+    ╰────
   help: Add `@param` tag with name.

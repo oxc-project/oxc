@@ -1347,6 +1347,167 @@ fn test() {
             None,
             None,
         ),
+        // Cases added from eslint-plugin-jsdoc v65.0.1 `test/rules/assertions/requireReturns.js`.
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @returns Foo.
+        //    */
+        //   function quux () {
+        //
+        //     return foo;
+        //   }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    *
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @async
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"]}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @function
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @callback
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        (
+            r"
+      class TestClass {
+        /**
+         *
+         */
+        get Test() {
+          return 0;
+        }
+      }
+      ",
+            Some(serde_json::json!([{"checkGetters":false}])),
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       /** Enumerates possible genders for a product's target demographic. */
+        //       enum Gender {
+        // Unisex,
+        // Mens,
+        // Women
+        //       }
+        //
+        //       export default Gender;
+        //       ",
+        //     Some(serde_json::json!([{"contexts":[":not(:matches(VariableDeclarator))"]}])),
+        //     None,
+        // ),
+        // Disabled: enable with https://github.com/oxc-project/oxc/pull/30848.
+        // (
+        //     r"
+        // /**
+        //  * @param ms time in millis
+        //  */
+        // export const sleep = (ms: number) =>
+        //   new Promise<void>((res) => setTimeout(res, ms));
+        //       ",
+        //     None,
+        //     None,
+        // ),
+        // Disabled: enable with https://github.com/oxc-project/oxc/pull/30848.
+        // (
+        //     r"
+        // /**
+        //  * @param ms time in millis
+        //  */
+        // export const sleep = (ms: number) => {
+        //   return new Promise<void>((res) => setTimeout(res, ms));
+        // };
+        //       ",
+        //     None,
+        //     None,
+        // ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       *
+       * @returns The file contents as buffer.
+       */
+      export function readFixture(path: string): Promise<Buffer>;
+      ",
+            None,
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux () {}
+        //
+        // class Test {
+        //   /**
+        //    * @returns {string} The test value
+        //    */
+        //   abstract Test(): string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["FunctionDeclaration",{"context":"TSEmptyBodyFunctionExpression","forceRequireReturn":true}]}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux (foo) {
+        //
+        //   return foo;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":true}])),
+        //     None,
+        // ),
     ];
 
     let fail = vec![
@@ -2533,6 +2694,339 @@ fn test() {
             None,
             None,
         ),
+        // Cases added from eslint-plugin-jsdoc v65.0.1 `test/rules/assertions/requireReturns.js`.
+        (
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+            return foo;
+          }
+      ",
+            None,
+            None,
+        ),
+        // Disabled: `enableFixer` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux (foo) {
+        //
+        //   return foo;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"enableFixer":true}])),
+        //     None,
+        // ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux() {
+          }
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+          /**
+           *
+           */
+          const quux = async () => {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+           /**
+            *
+            */
+           async function quux () {}
+      ",
+            Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    *
+        //    */
+        //   function quux () {
+        //   }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @function
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @callback
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        (
+            r"
+          /**
+           *
+           */
+          async function quux () {
+          }
+      ",
+            Some(serde_json::json!([{"forceReturnsWithAsync":true}])),
+            None,
+        ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @function
+        //    * @async
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @callback
+        //    * @async
+        //    */
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceReturnsWithAsync":true}])),
+        //     None,
+        // ),
+        // Disabled: blocked tags (`tagNamePreference` set to `false`) are reported by `check-tag-names` only.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //   /**
+        //    * @returns
+        //    */
+        //   function quux () {
+        //
+        //   }
+        //       ",
+        //     None,
+        //     Some(serde_json::json!({"settings":{"jsdoc":{"tagNamePreference":{"returns":false}}}})),
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        //       class quux {
+        // /**
+        //  *
+        //  */
+        // quux () {
+        // }
+        //       }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["any"],"forceRequireReturn":true}])),
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r#"
+        // export class A {
+        //   /**
+        //    * Description.
+        //    */
+        //   public f(): string {
+        //     return "";
+        //   }
+        // }
+        //
+        // export interface B {
+        //   /**
+        //    * Description.
+        //    */
+        //   f(): string;
+        //
+        //   /**
+        //    * Description.
+        //    */
+        //   g: () => string;
+        //
+        //   /**
+        //    * Description.
+        //    */
+        //   h(): void;
+        //
+        //   /**
+        //    * Description.
+        //    */
+        //   i: () => void;
+        // }
+        //
+        // /**
+        //  * Description.
+        //  */
+        // export function f(): string {
+        //   return "";
+        // }
+        //       "#,
+        //     Some(serde_json::json!([{"contexts":[":not(BlockStatement) > FunctionDeclaration","MethodDefinition","TSMethodSignature","TSPropertySignature > TSTypeAnnotation > TSFunctionType"]}])),
+        //     None,
+        // ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) =>
+          new Promise<string>((res) => setTimeout(res, ms));
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @param ms time in millis
+         */
+        export const sleep = (ms: number) => {
+          return new Promise<string>((res) => setTimeout(res, ms));
+        };
+      ",
+            None,
+            None,
+        ),
+        // Disabled: enable with https://github.com/oxc-project/oxc/pull/30848.
+        // (
+        //     r"
+        //       /**
+        //        * Reads a test fixture.
+        //        */
+        //       export function readFixture(path: string): Promise<Buffer>;
+        //       ",
+        //     None,
+        //     None,
+        // ),
+        // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // function quux () {}
+        //
+        // class Test {
+        //   /**
+        //    *
+        //    */
+        //   abstract Test(): string;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"contexts":["FunctionDeclaration",{"context":"TSEmptyBodyFunctionExpression","forceRequireReturn":true}]}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // module.exports = function quux (foo) {
+        //
+        //   return foo;
+        // }
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":true}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // const a = function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //
+        // export default a;
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":true}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // export default function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":{"ancestorsOnly":true,"esm":true}}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // exports.quux = function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":{"cjs":true}}])),
+        //     None,
+        // ),
+        // Disabled: `publicOnly` is not implemented by this rule, and `deny_unknown_fields` rejects it.
+        // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
+        // (
+        //     r"
+        // /**
+        //  *
+        //  */
+        // window.quux = function quux (foo) {
+        //
+        //   return foo;
+        // };
+        //       ",
+        //     Some(serde_json::json!([{"publicOnly":{"window":true}}])),
+        //     None,
+        // ),
     ];
 
     Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail).test_and_snapshot();

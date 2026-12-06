@@ -932,3 +932,69 @@ source: crates/oxc_linter/src/tester.rs
  8 │                       
    ╰────
   help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:11]
+ 4 │                */
+ 5 │ ╭─▶           function quux (foo) {
+ 6 │ │   
+ 7 │ │               return foo;
+ 8 │ ╰─▶           }
+ 9 │           
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:11]
+ 4 │                */
+ 5 │ ╭─▶           async function quux() {
+ 6 │ ╰─▶           }
+ 7 │           
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:24]
+ 4 │            */
+ 5 │           const quux = async () => {}
+   ·                        ──────────────
+ 6 │       
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:12]
+ 4 │             */
+ 5 │            async function quux () {}
+   ·            ─────────────────────────
+ 6 │       
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:11]
+ 4 │                */
+ 5 │ ╭─▶           async function quux () {
+ 6 │ ╰─▶           }
+ 7 │           
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:30]
+ 4 │              */
+ 5 │ ╭─▶         export const sleep = (ms: number) =>
+ 6 │ ╰─▶           new Promise<string>((res) => setTimeout(res, ms));
+ 7 │           
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:30]
+ 4 │              */
+ 5 │ ╭─▶         export const sleep = (ms: number) => {
+ 6 │ │             return new Promise<string>((res) => setTimeout(res, ms));
+ 7 │ ╰─▶         };
+ 8 │           
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
