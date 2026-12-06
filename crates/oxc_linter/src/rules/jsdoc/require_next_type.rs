@@ -127,7 +127,7 @@ fn test() {
         ("/** @next{number} */", None, None),
         ("/**\n * @next\n * {number}\n */", None, None),
         ("/**\n * @next\n *\n * {number}\n */", None, None),
-        // Upstream reports types its type parser rejects; without a JSDoc type parser, any non-empty `{...}` counts.
+        // eslint-plugin-jsdoc reports types its type parser rejects; without a JSDoc type parser, any non-empty `{...}` counts.
         ("/** @next {%} */", None, None),
         (
             "/**\n * @private\n * @next\n */",
