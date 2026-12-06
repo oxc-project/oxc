@@ -394,11 +394,24 @@ impl<'a, 'b> AssertionVisitor<'a, 'b> {
         let Some(node) = get_declaration_of_variable(ident, self.ctx) else {
             return;
         };
-        let AstKind::Function(function) = node.kind() else {
-            return;
-        };
-        if let Some(body) = &function.body {
-            self.visit_function_body(body);
+        match node.kind() {
+            AstKind::Function(function) => {
+                if let Some(body) = &function.body {
+                    self.visit_function_body(body);
+                }
+            }
+            AstKind::VariableDeclarator(declarator) => match declarator.init.as_ref() {
+                Some(Expression::ArrowFunctionExpression(arrow_expr)) => {
+                    self.visit_arrow_function_body(&arrow_expr.body);
+                }
+                Some(Expression::FunctionExpression(fn_expr)) => {
+                    if let Some(body) = &fn_expr.body {
+                        self.visit_function_body(body);
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
         }
     }
 }
