@@ -3960,6 +3960,26 @@
         "jsdoc/require-yields-type": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/sort-tags": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/SortTagsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsx-a11y/alt-text": {
           "anyOf": [
             {
@@ -19570,6 +19590,55 @@
       ],
       "markdownDescription": "Sorting order for keys. Accepts \"asc\" for ascending or \"desc\" for descending."
     },
+    "SortTagsConfig": {
+      "type": "object",
+      "properties": {
+        "alphabetizeExtras": {
+          "description": "Alphabetizes any tags not within `tagSequence` after the tags within\n`tagSequence` (or in place of the special `-other` pseudo-tag) are sorted.\n\nTo alphabetize all tags, set `tagSequence` to an empty array and this option to `true`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Alphabetizes any tags not within `tagSequence` after the tags within\n`tagSequence` (or in place of the special `-other` pseudo-tag) are sorted.\n\nTo alphabetize all tags, set `tagSequence` to an empty array and this option to `true`."
+        },
+        "linesBetween": {
+          "description": "The number of lines expected between tag groups.",
+          "default": 1,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The number of lines expected between tag groups."
+        },
+        "reportIntraTagGroupSpacing": {
+          "description": "Whether to report and fix line breaks within the tags of a group.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report and fix line breaks within the tags of a group."
+        },
+        "reportTagGroupSpacing": {
+          "description": "Whether to report and fix line breaks between tag groups, as set by `linesBetween`.\nThe very last tag is never checked.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report and fix line breaks between tag groups, as set by `linesBetween`.\nThe very last tag is never checked."
+        },
+        "tagExceptions": {
+          "description": "The maximum number of lines allowed after specific tags within a group.\nKeys are tag names and values are the maximum number of lines.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "format": "double"
+          },
+          "markdownDescription": "The maximum number of lines allowed after specific tags within a group.\nKeys are tag names and values are the maximum number of lines."
+        },
+        "tagSequence": {
+          "description": "Groups of tag names in their preferred order. Tags not in the list are\nplaced at the end, or where the `-other` pseudo-tag appears.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/TagGroup"
+          },
+          "markdownDescription": "Groups of tag names in their preferred order. Tags not in the list are\nplaced at the end, or where the `-other` pseudo-tag appears."
+        }
+      },
+      "additionalProperties": false
+    },
     "SortVars": {
       "type": "object",
       "properties": {
@@ -19731,6 +19800,21 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Whether to require default cases on switches over union types that are not exhaustive.\nWhen true, switches with non-exhaustive union types must have a default case."
+        }
+      },
+      "additionalProperties": false
+    },
+    "TagGroup": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "description": "Tag names in this group, in their preferred order.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Tag names in this group, in their preferred order."
         }
       },
       "additionalProperties": false
