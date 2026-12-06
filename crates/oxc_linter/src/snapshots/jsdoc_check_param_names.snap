@@ -336,7 +336,7 @@ source: crates/oxc_linter/src/tester.rs
  7 │            */
    ╰────
 
-  ⚠ jsdoc(check-param-names): Unexpected tag `@param`.
+  ⚠ jsdoc(check-param-names): Unexpected tag `@param`
    ╭─[check_param_names.tsx:3:14]
  2 │           /**
  3 │            * @param foo

@@ -229,9 +229,15 @@ impl Rule for CheckParamNames {
         }
 
         if let Some(message) = settings.check_blocked_tag_name("param") {
+            // Upstream's default message for a `false` preference has no trailing period, unlike the
+            // shared `check-tag-names` wording; a custom message (borrowed) is used as is.
+            let message = match message {
+                std::borrow::Cow::Owned(_) => "Unexpected tag `@param`".to_string(),
+                std::borrow::Cow::Borrowed(message) => message.to_string(),
+            };
             if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == "param") {
                 ctx.diagnostic(
-                    OxcDiagnostic::warn(message.into_owned())
+                    OxcDiagnostic::warn(message)
                         .with_help(
                             "Remove the tag, or allow it in `settings.jsdoc.tagNamePreference`.",
                         )
