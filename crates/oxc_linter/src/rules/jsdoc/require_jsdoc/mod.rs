@@ -1,0 +1,2479 @@
+use std::ops::Deref;
+
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use oxc_ast::{AstKind, ast::*};
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_macros::declare_oxc_lint;
+use oxc_semantic::NodeId;
+use oxc_span::Span;
+
+use crate::{
+    context::LintContext,
+    rule::{DefaultRuleConfig, Rule},
+};
+
+mod comment;
+mod estree;
+
+use comment::CommentSettings;
+use estree::{Tree, Value};
+
+fn missing_jsdoc_diagnostic(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("Missing JSDoc comment.")
+        .with_help("Add a JSDoc comment above this declaration.")
+        .with_label(span)
+}
+
+#[derive(Debug, Default, Clone, Deserialize)]
+pub struct RequireJsdoc(Box<RequireJsdocConfig>);
+
+impl Deref for RequireJsdoc {
+    type Target = RequireJsdocConfig;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+/// `true`, `false`, or a string such as `"no-setter"`.
+#[derive(Debug, Clone, Deserialize, JsonSchema, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum AccessorCheck {
+    Bool(bool),
+    Str(String),
+}
+
+impl Default for AccessorCheck {
+    fn default() -> Self {
+        Self::Bool(true)
+    }
+}
+
+#[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+#[expect(non_snake_case)]
+pub struct RequireOptions {
+    /// Check arrow functions such as `const a = () => {}`. Defaults to `false`.
+    ArrowFunctionExpression: Option<bool>,
+    /// Check class declarations such as `class A {}`. Defaults to `false`.
+    ClassDeclaration: Option<bool>,
+    /// Check class expressions such as `const A = class {}`. Defaults to `false`.
+    ClassExpression: Option<bool>,
+    /// Check function declarations such as `function a() {}`. Defaults to `true`.
+    FunctionDeclaration: Option<bool>,
+    /// Check function expressions such as `const a = function () {}`. Defaults to `false`.
+    FunctionExpression: Option<bool>,
+    /// Check class methods such as `class A { b() {} }`. Defaults to `false`.
+    MethodDefinition: Option<bool>,
+}
+
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct RequireJsdocConfig {
+    /// Check every function expression, not only those assigned to a variable, a property or
+    /// a default export.
+    check_all_function_expressions: bool,
+    /// Check constructors. `exemptEmptyConstructors` can still skip empty ones.
+    check_constructors: bool,
+    /// Check getters. `"no-setter"` checks a getter only when it has no setter.
+    check_getters: AccessorCheck,
+    /// Check setters. `"no-getter"` checks a setter only when it has no getter.
+    check_setters: AccessorCheck,
+    /// Insert an empty JSDoc block when fixing.
+    enable_fixer: bool,
+    /// Skip constructors without parameters or return values. As in eslint-plugin-jsdoc, this is
+    /// `true` only when no options object is given; an options object without it sets it to
+    /// `false`.
+    #[serde(default)]
+    exempt_empty_constructors: bool,
+    /// Skip functions without parameters or return values.
+    exempt_empty_functions: bool,
+    /// Skip the implementation of an overloaded function.
+    exempt_overloaded_implementations: bool,
+    /// Text to put inside the inserted JSDoc block.
+    fixer_message: String,
+    /// The minimum number of lines a node needs before it is checked.
+    min_line_count: Option<u32>,
+    /// The node types to check.
+    require: RequireOptions,
+    /// Look for a JSDoc block above the overload signatures of a function.
+    skip_intervening_overloaded_declarations: bool,
+}
+
+impl Default for RequireJsdocConfig {
+    fn default() -> Self {
+        Self {
+            check_all_function_expressions: false,
+            check_constructors: true,
+            check_getters: AccessorCheck::Bool(true),
+            check_setters: AccessorCheck::Bool(true),
+            enable_fixer: true,
+            exempt_empty_constructors: true,
+            exempt_empty_functions: false,
+            exempt_overloaded_implementations: false,
+            fixer_message: String::new(),
+            min_line_count: None,
+            require: RequireOptions::default(),
+            skip_intervening_overloaded_declarations: true,
+        }
+    }
+}
+
+declare_oxc_lint!(
+    /// ### What it does
+    ///
+    /// Requires a JSDoc block on function declarations by default. The `require` option
+    /// adds arrow functions, classes, function expressions and methods.
+    ///
+    /// ### Why is this bad?
+    ///
+    /// Undocumented functions and classes are harder to use correctly, and their intent is
+    /// easy to lose.
+    ///
+    /// ### Examples
+    ///
+    /// Examples of **incorrect** code for this rule:
+    /// ```javascript
+    /// function quux(foo) {}
+    /// ```
+    ///
+    /// Examples of **correct** code for this rule:
+    /// ```javascript
+    /// /**
+    ///  * Does something with foo.
+    ///  */
+    /// function quux(foo) {}
+    /// ```
+    RequireJsdoc,
+    jsdoc,
+    pedantic,
+    fix,
+    config = RequireJsdocConfig,
+    version = "next",
+    short_description = "Requires a JSDoc block on functions, classes and other configured nodes.",
+);
+
+struct CheckInfo {
+    is_function_context: bool,
+}
+
+struct Runner<'r, 'a, 'c> {
+    rule: &'r RequireJsdocConfig,
+    ctx: &'c LintContext<'a>,
+    tree: Tree<'a, 'c>,
+    comment_settings: CommentSettings,
+}
+
+impl Rule for RequireJsdoc {
+    fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::Error> {
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
+    }
+
+    fn run_once(&self, ctx: &LintContext) {
+        let settings = &ctx.settings().jsdoc;
+        let runner = Runner {
+            rule: self,
+            ctx,
+            tree: Tree::new(ctx.nodes(), ctx.source_text(), ctx.comments()),
+            comment_settings: CommentSettings {
+                min_lines: settings.min_lines,
+                max_lines: settings.max_lines,
+                skip_invoked_expressions: settings.skip_invoked_expressions_for_comment_finding,
+            },
+        };
+        for node in ctx.nodes().iter() {
+            if runner.tree.is_estree_node(node.id()) {
+                runner.run_builtin(node.id());
+            }
+        }
+    }
+}
+
+impl<'a> Runner<'_, 'a, '_> {
+    fn has_option(&self, name: &str) -> bool {
+        match name {
+            "ArrowFunctionExpression" => self.rule.require.ArrowFunctionExpression.unwrap_or(false),
+            "ClassDeclaration" => self.rule.require.ClassDeclaration.unwrap_or(false),
+            "ClassExpression" => self.rule.require.ClassExpression.unwrap_or(false),
+            "FunctionDeclaration" => self.rule.require.FunctionDeclaration.unwrap_or(true),
+            "FunctionExpression" => self.rule.require.FunctionExpression.unwrap_or(false),
+            "MethodDefinition" => self.rule.require.MethodDefinition.unwrap_or(false),
+            _ => false,
+        }
+    }
+
+    /// Whether the function or arrow is assigned, default-exported, or a property value.
+    fn is_assigned_function(&self, id: NodeId) -> bool {
+        let Some(parent) = self.tree.parent(id) else { return false };
+        match self.tree.type_name(parent).as_ref() {
+            "AssignmentExpression" | "ExportDefaultDeclaration" | "VariableDeclarator" => true,
+            "ClassProperty" | "ObjectProperty" | "Property" | "PropertyDefinition" => {
+                matches!(self.tree.field(parent, "value"), Value::Node(value) if value == id)
+            }
+            _ => false,
+        }
+    }
+
+    fn run_builtin(&self, id: NodeId) {
+        let function_context = CheckInfo { is_function_context: true };
+        let class_context = CheckInfo { is_function_context: false };
+        match self.tree.type_name(id).as_ref() {
+            "ArrowFunctionExpression" => {
+                if self.has_option("ArrowFunctionExpression") && self.is_assigned_function(id) {
+                    self.check(&function_context, id);
+                }
+            }
+            "ClassDeclaration" => {
+                if self.has_option("ClassDeclaration") {
+                    self.check(&class_context, id);
+                }
+            }
+            "ClassExpression" => {
+                if self.has_option("ClassExpression") {
+                    self.check(&class_context, id);
+                }
+            }
+            "FunctionDeclaration" => {
+                if self.has_option("FunctionDeclaration") {
+                    self.check(&function_context, id);
+                }
+            }
+            "FunctionExpression" => {
+                if self.has_option("FunctionExpression")
+                    && (self.rule.check_all_function_expressions || self.is_assigned_function(id))
+                {
+                    self.check(&function_context, id);
+                }
+            }
+            "MethodDefinition" => {
+                if self.has_option("MethodDefinition")
+                    && let Value::Node(value) = self.tree.field(id, "value")
+                {
+                    self.check(&function_context, value);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn line_count(&self, id: NodeId) -> u32 {
+        let text = self.tree.text(self.tree.span(id));
+        u32::try_from(text.matches('\n').count()).unwrap_or(u32::MAX).saturating_add(1)
+    }
+
+    /// `checkJsDoc`
+    fn check(&self, info: &CheckInfo, id: NodeId) {
+        if let Some(min_line_count) = self.rule.min_line_count
+            && min_line_count > self.line_count(id)
+        {
+            return;
+        }
+
+        if self.rule.exempt_overloaded_implementations && self.is_function_with_overload(id) {
+            return;
+        }
+
+        if self
+            .tree
+            .get_jsdoc_comment(
+                id,
+                self.comment_settings,
+                self.rule.skip_intervening_overloaded_declarations,
+            )
+            .is_some()
+        {
+            return;
+        }
+
+        if self.exempt_special_methods(id) {
+            return;
+        }
+
+        if ((self.rule.exempt_empty_functions && info.is_function_context)
+            || (self.rule.exempt_empty_constructors && self.is_constructor(id)))
+            && self.parameter_count(id) == 0
+            && !self.has_return_value(id)
+        {
+            return;
+        }
+
+        if self.is_exempted_implementer(id) {
+            return;
+        }
+
+        self.report(id);
+    }
+
+    fn report(&self, id: NodeId) {
+        let span = self.tree.span(id);
+        // eslint-plugin-jsdoc reports from the node's start to column 0 of the next line. The
+        // label covers the same first line but ends at its last character.
+        let line_end = self.tree.source_text[span.start as usize..]
+            .find(['\n', '\r'])
+            .map_or(span.end, |offset| span.start + u32::try_from(offset).unwrap_or(0));
+        let label = Span::new(span.start, line_end.min(span.end).max(span.start));
+        let diagnostic = missing_jsdoc_diagnostic(label);
+        if !self.rule.enable_fixer {
+            self.ctx.diagnostic(diagnostic);
+            return;
+        }
+        let settings = &self.ctx.settings().jsdoc;
+        let lines = if settings.min_lines == 0 && settings.max_lines >= 1 {
+            1
+        } else {
+            settings.min_lines as usize
+        };
+        let mut base = self.tree.reduced_node(id, false);
+        if let Some(decorator) = self.tree.decorator(base) {
+            base = decorator;
+        }
+        let base_start = self.tree.span(base).start;
+        let line_start = self.tree.line_start(base_start);
+        let prefix = &self.tree.source_text[line_start as usize..base_start as usize];
+        let leading: String = prefix.chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+        let indent = format!("{leading} ");
+        let message = &self.rule.fixer_message;
+        let mut insertion = format!("/**\n{indent}*{message}\n{indent}*/");
+        insertion.push_str(&"\n".repeat(lines));
+        insertion.push_str(&indent[..indent.len() - 1]);
+        self.ctx.diagnostic_with_fix(diagnostic, |fixer| {
+            fixer.insert_text_before_range(Span::empty(base_start), insertion)
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Exemptions
+    // -------------------------------------------------------------------------
+
+    fn parent_kind_value(&self, id: NodeId) -> Option<String> {
+        let parent = self.tree.parent(id)?;
+        match self.tree.field(parent, "kind") {
+            Value::Str(kind) => Some(kind.into_owned()),
+            _ => None,
+        }
+    }
+
+    fn is_constructor(&self, id: NodeId) -> bool {
+        (self.tree.type_name(id) == "MethodDefinition"
+            && matches!(self.tree.field(id, "kind"), Value::Str(kind) if kind == "constructor"))
+            || self.parent_kind_value(id).as_deref() == Some("constructor")
+    }
+
+    fn key_name(&self, id: NodeId) -> Option<String> {
+        match self.tree.field(id, "key") {
+            Value::Node(key) => match self.tree.field(key, "name") {
+                Value::Str(name) => Some(name.into_owned()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `hasAccessorPair`
+    fn has_accessor_pair(&self, accessor: NodeId) -> bool {
+        let Value::Str(kind) = self.tree.field(accessor, "kind") else { return false };
+        let opposite = if kind == "get" { "set" } else { "get" };
+        let name = self.key_name(accessor);
+        let Some(container) = self.tree.parent(accessor) else { return false };
+        self.tree.children(container).iter().any(|sibling| {
+            matches!(self.tree.field(*sibling, "kind"), Value::Str(k) if k == opposite)
+                && self.key_name(*sibling) == name
+        })
+    }
+
+    /// `exemptSpeciaMethods` with an empty JSDoc block.
+    fn exempt_special_methods(&self, id: NodeId) -> bool {
+        if !self.rule.check_constructors && self.is_constructor(id) {
+            return true;
+        }
+        let parent_kind = self.parent_kind_value(id);
+        let exempt_accessor = |check: &AccessorCheck, pair_option: &str| match check {
+            AccessorCheck::Bool(false) => true,
+            AccessorCheck::Str(value) if value.is_empty() => true,
+            AccessorCheck::Str(value) if value == pair_option => {
+                self.tree.parent(id).is_some_and(|parent| self.has_accessor_pair(parent))
+            }
+            _ => false,
+        };
+        match parent_kind.as_deref() {
+            Some("get") => exempt_accessor(&self.rule.check_getters, "no-setter"),
+            Some("set") => exempt_accessor(&self.rule.check_setters, "no-getter"),
+            _ => false,
+        }
+    }
+
+    fn formal_parameters(&self, id: NodeId) -> Option<(usize, bool)> {
+        let count = |params: &FormalParameters, this_param: bool| {
+            params.items.len() + usize::from(params.rest.is_some()) + usize::from(this_param)
+        };
+        match self.tree.kind(id) {
+            AstKind::Function(func) => Some((count(&func.params, func.this_param.is_some()), true)),
+            AstKind::ArrowFunctionExpression(arrow) => Some((count(&arrow.params, false), true)),
+            AstKind::TSMethodSignature(sig) => {
+                Some((count(&sig.params, sig.this_param.is_some()), true))
+            }
+            AstKind::TSFunctionType(func) => {
+                Some((count(&func.params, func.this_param.is_some()), true))
+            }
+            AstKind::TSCallSignatureDeclaration(sig) => {
+                Some((count(&sig.params, sig.this_param.is_some()), true))
+            }
+            AstKind::TSConstructSignatureDeclaration(sig) => {
+                Some((count(&sig.params, false), true))
+            }
+            _ => None,
+        }
+    }
+
+    /// `getFunctionParameterNames(node).length`
+    fn parameter_count(&self, id: NodeId) -> usize {
+        if let AstKind::TSPropertySignature(sig) = self.tree.kind(id)
+            && let Some(annotation) = &sig.type_annotation
+            && let TSType::TSFunctionType(func) = &annotation.type_annotation
+        {
+            return func.params.items.len()
+                + usize::from(func.params.rest.is_some())
+                + usize::from(func.this_param.is_some());
+        }
+        if let Some((count, _)) = self.formal_parameters(id) {
+            return count;
+        }
+        if let Value::Node(value) = self.tree.field(id, "value")
+            && let Some((count, _)) = self.formal_parameters(value)
+        {
+            return count;
+        }
+        0
+    }
+
+    fn has_return_value(&self, id: NodeId) -> bool {
+        match self.tree.kind(id) {
+            AstKind::MethodDefinition(method) => function_has_return_value(&method.value),
+            AstKind::Function(func) => function_has_return_value(func),
+            AstKind::ArrowFunctionExpression(arrow) => match &arrow.body {
+                ArrowFunctionBody::FunctionBody(body) => statements_have_return(&body.statements),
+                expression => {
+                    let is_void_promise = matches!(
+                        expression,
+                        ArrowFunctionBody::NewExpression(new_expr)
+                            if matches!(&new_expr.callee, Expression::Identifier(ident) if ident.name == "Promise")
+                                && new_expr.type_arguments.as_ref().is_some_and(|args| {
+                                    matches!(args.params.first(), Some(TSType::TSVoidKeyword(_)))
+                                })
+                    );
+                    !is_void_promise
+                }
+            },
+            AstKind::TSMethodSignature(sig) => return_type_has_value(sig.return_type.as_deref()),
+            AstKind::TSFunctionType(func) => return_type_has_value(Some(&func.return_type)),
+            _ => false,
+        }
+    }
+
+    /// `isFunctionWithOverload`
+    fn is_function_with_overload(&self, id: NodeId) -> bool {
+        let AstKind::Function(func) = self.tree.kind(id) else { return false };
+        if func.r#type != FunctionType::FunctionDeclaration {
+            return false;
+        }
+        let Some(parent) = self.tree.parent(id) else { return false };
+        let child = match self.tree.kind(parent) {
+            AstKind::Program(_) => id,
+            AstKind::ExportDeclaration(_)
+                if self
+                    .tree
+                    .parent(parent)
+                    .is_some_and(|p| matches!(self.tree.kind(p), AstKind::Program(_))) =>
+            {
+                parent
+            }
+            _ => return false,
+        };
+        let name = func.id.as_ref().map(|id| id.name.as_str());
+        let Some(prev) = self.tree.prev_sibling(child) else { return false };
+        let declare_name = |kind: AstKind<'a>| match kind {
+            AstKind::Function(prev_func) if prev_func.r#type == FunctionType::TSDeclareFunction => {
+                Some(prev_func.id.as_ref().map(|id| id.name.as_str()))
+            }
+            _ => None,
+        };
+        match self.tree.kind(prev) {
+            AstKind::ExportDeclaration(export) => match &export.declaration {
+                Declaration::FunctionDeclaration(prev_func)
+                    if prev_func.r#type == FunctionType::TSDeclareFunction =>
+                {
+                    prev_func.id.as_ref().map(|id| id.name.as_str()) == name
+                }
+                _ => false,
+            },
+            kind => declare_name(kind).is_some_and(|prev_name| prev_name == name),
+        }
+    }
+
+    /// `isExemptedImplementer`: a class method whose interface method is documented.
+    fn is_exempted_implementer(&self, id: NodeId) -> bool {
+        if self.tree.type_name(id) != "FunctionExpression" {
+            return false;
+        }
+        let Some(method) = self.tree.parent(id) else { return false };
+        let AstKind::MethodDefinition(method_def) = self.tree.kind(method) else { return false };
+        let Some(class_body) = self.tree.parent(method) else { return false };
+        let Some(class) = self.tree.parent(class_body) else { return false };
+        let AstKind::Class(class_node) = self.tree.kind(class) else { return false };
+        if class_node.r#type != ClassType::ClassDeclaration
+            || !self.ctx.source_type().is_typescript()
+        {
+            return false;
+        }
+        let PropertyKey::StaticIdentifier(method_name) = &method_def.key else { return false };
+        let scoping = self.ctx.scoping();
+        let scope_id = self.ctx.nodes().get_node(id).scope_id();
+        for implement in &class_node.implements {
+            let TSTypeName::IdentifierReference(interface_name) = &implement.expression else {
+                continue;
+            };
+            let Some(symbol_id) = scoping.find_binding(scope_id, interface_name.name) else {
+                continue;
+            };
+            for declaration in scoping.symbol_declarations(symbol_id) {
+                let AstKind::TSInterfaceDeclaration(interface) = self.ctx.nodes().kind(declaration)
+                else {
+                    continue;
+                };
+                let member = interface.body.body.iter().find(|member| {
+                    let key = match member {
+                        TSSignature::TSMethodSignature(sig) => &sig.key,
+                        TSSignature::TSPropertySignature(sig) => &sig.key,
+                        _ => return false,
+                    };
+                    matches!(key, PropertyKey::StaticIdentifier(key) if key.name == method_name.name)
+                });
+                if let Some(member) = member
+                    && self
+                        .tree
+                        .get_jsdoc_comment(
+                            oxc_syntax::node::GetNodeId::node_id(member),
+                            self.comment_settings,
+                            false,
+                        )
+                        .is_some()
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+fn return_type_has_value(return_type: Option<&TSTypeAnnotation>) -> bool {
+    return_type.is_some_and(|annotation| {
+        !matches!(
+            annotation.type_annotation,
+            TSType::TSNeverKeyword(_) | TSType::TSUndefinedKeyword(_) | TSType::TSVoidKeyword(_)
+        )
+    })
+}
+
+/// `hasReturnValue` for functions.
+fn function_has_return_value(func: &Function) -> bool {
+    match func.r#type {
+        FunctionType::TSDeclareFunction => return_type_has_value(func.return_type.as_deref()),
+        _ => func.body.as_ref().is_some_and(|body| statements_have_return(&body.statements)),
+    }
+}
+
+fn statements_have_return(statements: &[Statement]) -> bool {
+    statements.iter().any(|statement| {
+        !matches!(statement, Statement::FunctionDeclaration(_)) && statement_has_return(statement)
+    })
+}
+
+/// `hasReturnValue` for statements.
+fn statement_has_return(statement: &Statement) -> bool {
+    match statement {
+        Statement::BlockStatement(block) => statements_have_return(&block.body),
+        Statement::DoWhileStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::ForInStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::ForOfStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::ForStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::LabeledStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::WhileStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::WithStatement(stmt) => statement_has_return(&stmt.body),
+        Statement::IfStatement(stmt) => {
+            statement_has_return(&stmt.consequent)
+                || stmt.alternate.as_ref().is_some_and(statement_has_return)
+        }
+        Statement::ReturnStatement(stmt) => stmt.argument.is_some(),
+        Statement::SwitchStatement(stmt) => {
+            stmt.cases.iter().any(|case| case.consequent.iter().any(statement_has_return))
+        }
+        Statement::TryStatement(stmt) => {
+            statements_have_return(&stmt.block.body)
+                || stmt
+                    .handler
+                    .as_ref()
+                    .is_some_and(|handler| statements_have_return(&handler.body.body))
+                || stmt
+                    .finalizer
+                    .as_ref()
+                    .is_some_and(|finalizer| statements_have_return(&finalizer.body))
+        }
+        _ => false,
+    }
+}
+
+#[test]
+fn test() {
+    use crate::tester::Tester;
+
+    let pass = vec![
+        (
+            r"
+        /**
+         *
+         */
+    ",
+            None,
+            None,
+        ),
+        (
+            r"
+       /**
+        * @func myFunction
+        */
+
+       function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 2, "minLines": 0}}})),
+        ),
+        (
+            r"
+     /**
+      * @func myFunction
+      */
+
+
+     function myFunction() {
+
+     }
+     ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 3, "minLines": 0}}})),
+        ),
+        (
+            r"
+        /** @func myFunction */  function myFunction() {
+
+        }
+   ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 0, "minLines": 0}}})),
+        ),
+        (
+            r"
+        /**
+         * @func myFunction
+         */
+
+        function myFunction() {
+
+        }
+    ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 3, "minLines": 2}}})),
+        ),
+        (
+            r"function myFunction() {}",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "FunctionDeclaration": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"var myFunction = function() {}",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "FunctionDeclaration": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Description for A.
+       */
+      class A {
+          /**
+           * Description for constructor.
+           * @param {object[]} xs - xs
+           */
+          constructor(xs) {
+              this.a = xs;
+          }
+      }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"/**
+        * Description for A.
+        */
+       class App extends Component {
+           /**
+            * Description for constructor.
+            * @param {object[]} xs - xs
+            */
+           constructor(xs) {
+               this.a = xs;
+           }
+       }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"/**
+       * Description for A.
+       */
+      export default class App extends Component {
+          /**
+           * Description for constructor.
+           * @param {object[]} xs - xs
+           */
+          constructor(xs) {
+              this.a = xs;
+          }
+      }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"/**
+         * Description for A.
+         */
+        export class App extends Component {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"class A {
+          constructor(xs) {
+              this.a = xs;
+          }
+      }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": false, "MethodDefinition": false}}]),
+            ),
+            None,
+        ),
+        (
+            r"/**
+       * Function doing something
+       */
+       var myFunction = () => {}",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"/**
+       * Function doing something
+       */
+       var myFunction = function () {}",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"/**
+       * Function doing something
+       */
+       var myFunction = () => {}",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": false}}])),
+            None,
+        ),
+        (
+            r"/**
+        Function doing something
+       */
+       var myFunction = () => () => {}",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"setTimeout(() => {}, 10);",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"/**
+       JSDoc Block
+       */
+       var foo = function() {}",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"const foo = {/**
+       JSDoc Block
+       */
+       bar() {}}",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"var foo = {/**
+       JSDoc Block
+       */
+       bar: function() {}}",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r" var foo = { [function() {}]: 1 };",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      function foo () {}
+    ",
+            Some(serde_json::json!([{"exemptEmptyFunctions": true}])),
+            None,
+        ),
+        (
+            r"
+      function foo () {
+        return;
+      }
+    ",
+            Some(serde_json::json!([{"exemptEmptyFunctions": true}])),
+            None,
+        ),
+        (
+            r"
+    /**
+     * Class documentation
+     */
+     @logged
+    export default class Foo {
+     // ....
+    }
+    ",
+            Some(
+                serde_json::json!([{"exemptEmptyFunctions": false, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    /**
+     * Basic application controller.
+     */
+    @Controller()
+    export class AppController {
+      /**
+       * Returns the application information.
+       *
+       * @returns ...
+       */
+      @Get('/info')
+      public getInfo(): string {
+        return 'OK';
+      }
+    }
+    ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": false, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    /**
+     * Entity to represent a user in the system.
+     */
+    @Entity('users')
+    export class User {
+    }
+    ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": false, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    /**
+     * Entity to represent a user in the system.
+     */
+    @Entity('users', getVal())
+    export class User {
+    }
+    ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": false, "ClassDeclaration": true, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      class Foo {
+          constructor() {}
+      }
+    ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": true, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      class Foo {
+          constructor() {}
+      }
+    ",
+            Some(
+                serde_json::json!([{"checkConstructors": false, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+    /** Defines the current user's settings. */
+    @Injectable({
+      providedIn: 'root',
+    })
+    @State<Partial<UserSettingsStateModel>>
+    ({
+      name: 'userSettings',
+      defaults: {
+        isDev: !environment.production,
+      },
+    })
+    export class UserSettingsState { }
+    ",
+            Some(serde_json::json!([{"require": {"ClassDeclaration": true}}])),
+            None,
+        ),
+        (
+            r"
+          function quux () {
+          return 3;
+        }
+
+        function b () {}
+      ",
+            Some(serde_json::json!([{"minLineCount": 4}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Array map function with overload for NonEmptyArray
+         * @example
+         * const data = [{value: 'value'}] as const;
+         * const result1: NonEmptyReadonlyArray<'value'> = arrayMap(data, (value) => value.value); // pick type from data
+         * const result2: NonEmptyReadonlyArray<'value'> = arrayMap<'value', typeof data>(data, (value) => value.value); // enforce output type
+         * @template Target - The type of the array to map to
+         * @template Source - The type of the array to map from
+         * @param {Source} data - The array to map
+         * @param {MapCallback<Target, Source>} callback - Callback function to map data from the array
+         * @returns {AnyArrayType<Target>} Mapped array
+         * @since v0.2.0
+         */
+        export function arrayMap<Target, Source extends NonEmptyArray<unknown> | NonEmptyReadonlyArray<unknown>>(
+          data: Source,
+          callback: MapCallback<Target, Source>,
+        ): NonEmptyArray<Target>;
+        export function arrayMap<Target, Source extends Array<unknown>>(data: Source, callback: MapCallback<Target, Source>): Array<Target>;
+        export function arrayMap<Target, Source extends AnyArrayType>(data: Source, callback: MapCallback<Target, Source>): AnyArrayType<Target> {
+          return data.map(callback);
+        }
+      ",
+            Some(serde_json::json!([{"skipInterveningOverloadedDeclarations": true}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        function myFunction(foo?: string) {}
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        const quux = () => {
+          /**
+           *
+           */
+          function myFunction(foo?: string) {}
+        };
+      ",
+            Some(
+                serde_json::json!([{"exemptOverloadedImplementations": true, "require": {"ArrowFunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Description for myFunction
+         */
+        function myFunction(foo: string): string
+        function myFunction(foo: number): string
+        function myFunction(...args: any[]) {
+          return ''
+        }
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class Foo {
+          /**
+           * Description for bar
+           */
+          bar(foo: string): string
+          bar(foo: number): string
+          bar(...args: any[]) {
+            return ''
+          }
+        }
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+    ];
+
+    let fail = vec![
+        (
+            r"
+function quux (foo) {
+
+}",
+            None,
+            None,
+        ),
+        (
+            r"
+       /**
+        * @func myFunction
+        */
+       function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 3, "minLines": 2}}})),
+        ),
+        (
+            r"
+       /**
+        * @func myFunction
+        */
+
+
+       function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 2}}})),
+        ),
+        (
+            r"
+       /** @func myFunction */ function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"minLines": 1}}})),
+        ),
+        (
+            r"
+       function myFunction() {
+
+       }
+       ",
+            Some(serde_json::json!([{"enableFixer": false}])),
+            None,
+        ),
+        (
+            r"
+          function quux (foo) {
+
+          }",
+            None,
+            None,
+        ),
+        (
+            r"
+        function quux (foo) {
+
+        }",
+            Some(serde_json::json!([{"exemptEmptyFunctions": true}])),
+            None,
+        ),
+        (
+            r"
+        function quux (foo) {
+
+        }",
+            Some(serde_json::json!([{"exemptEmptyFunctions": true}])),
+            Some(serde_json::json!({"settings": {"jsdoc": {"minLines": 2}}})),
+        ),
+        (
+            r"
+      function myFunction() {}
+      ",
+            None,
+            None,
+        ),
+        (
+            r"/**
+          * Description for A.
+          */
+         class A {
+            constructor(xs) {
+                 this.a = xs;
+            }
+         }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class A {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export default class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      var myFunction = () => {}
+      ",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      var myFunction = () => () => {}
+      ",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      var foo = function() {}
+      ",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      const foo = {bar() {}}
+      ",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      var foo = {bar: function() {}}
+      ",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+        function foo (abc) {}
+      ",
+            Some(serde_json::json!([{"exemptEmptyFunctions": false}])),
+            None,
+        ),
+        (
+            r"
+        function foo () {
+          return true;
+        }
+      ",
+            Some(serde_json::json!([{"exemptEmptyFunctions": false}])),
+            None,
+        ),
+        (
+            r"
+      class MyClass {
+        someProperty: boolean; // Flow type annotation.
+      }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyFunctions": true, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      e = function () {
+      };
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": false, "FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export class Class {
+          test = 1;
+
+          foo() {
+              this.test = 2;
+          }
+      }
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      class Dog {
+        eat() {
+
+        }
+      }
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r#"
+      const hello = name => {
+        document.body.textContent = "Hello, " + name + "!";
+      };
+      "#,
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": true, "FunctionDeclaration": false}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export const loginSuccessAction = (): BaseActionPayload => ({ type: LOGIN_SUCCESSFUL });
+      ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": true, "FunctionDeclaration": false}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      @Entity('users')
+      export class User {}
+      ",
+            Some(serde_json::json!([{"require": {"ClassDeclaration": true}}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        class Foo {
+            constructor() {}
+        }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": false, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        class Foo {
+            constructor(notEmpty) {}
+        }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": true, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        class Foo {
+            constructor() {
+                const notEmpty = true;
+                return notEmpty;
+            }
+        }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": true, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        // Disabled: eslint-plugin-jsdoc reports the invalid `structuredTags` setting, which Oxlint
+        // does not validate.
+        // (
+        //     r"
+        //   /**
+        //    *
+        //    */
+        //   function quux() {
+        //
+        //   }
+        // ",
+        //     None,
+        //     Some(
+        //         serde_json::json!({"settings": {"jsdoc": {"structuredTags": {"see": {"name": false, "required": ["name"]}}}}}),
+        //     ),
+        // ),
+        (
+            r"
+      class Test {
+        aFunc() {}
+      }
+      ",
+            Some(
+                serde_json::json!([{"checkConstructors": false, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": false, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      class Test {
+        aFunc = () => {}
+        anotherFunc() {}
+      }
+      ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": true, "ClassDeclaration": false, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      requestAnimationFrame(draw)
+
+      function bench() {
+      }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      function commandFinished () {
+        return new Promise((resolve) => {
+          client.on('ev', () => {
+            resolve();
+          });
+        });
+      }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyFunctions": true, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r#"
+      function comment () {
+        return "comment";
+      }
+      "#,
+            Some(serde_json::json!([{"enableFixer": true, "fixerMessage": " TODO: add comment"}])),
+            None,
+        ),
+        (
+            r#"
+      function comment () {
+        return "comment";
+      }
+      "#,
+            Some(serde_json::json!([{"enableFixer": false, "fixerMessage": " TODO: add comment"}])),
+            None,
+        ),
+        (
+            r"
+        function quux () {
+          return 3;
+        }
+
+        function b () {}
+      ",
+            Some(serde_json::json!([{"minLineCount": 2}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        function myFunction(foo?: string) {}
+      ",
+            Some(serde_json::json!([{"skipInterveningOverloadedDeclarations": false}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        function myFunction(foo?: string) {}
+      ",
+            Some(serde_json::json!([{"skipInterveningOverloadedDeclarations": false}])),
+            None,
+        ),
+    ];
+
+    let fix = vec![
+        (
+            r"
+function quux (foo) {
+
+}",
+            r"
+/**
+ *
+ */
+function quux (foo) {
+
+}",
+            None,
+            None,
+        ),
+        (
+            r"
+       /**
+        * @func myFunction
+        */
+       function myFunction() {
+
+       }
+       ",
+            r"
+       /**
+        * @func myFunction
+        */
+       /**
+        *
+        */
+
+       function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 3, "minLines": 2}}})),
+        ),
+        (
+            r"
+       /**
+        * @func myFunction
+        */
+
+
+       function myFunction() {
+
+       }
+       ",
+            r"
+       /**
+        * @func myFunction
+        */
+
+
+       /**
+        *
+        */
+       function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"maxLines": 2}}})),
+        ),
+        (
+            r"
+       /** @func myFunction */ function myFunction() {
+
+       }
+       ",
+            r"
+       /** @func myFunction */ /**
+        *
+        */
+       function myFunction() {
+
+       }
+       ",
+            None,
+            Some(serde_json::json!({"settings": {"jsdoc": {"minLines": 1}}})),
+        ),
+        // Reported without a fix, so the output is the input.
+        (
+            r"
+       function myFunction() {
+
+       }
+       ",
+            r"
+       function myFunction() {
+
+       }
+       ",
+            Some(serde_json::json!([{"enableFixer": false}])),
+            None,
+        ),
+        (
+            r"
+          function quux (foo) {
+
+          }",
+            r"
+          /**
+           *
+           */
+          function quux (foo) {
+
+          }",
+            None,
+            None,
+        ),
+        (
+            r"
+        function quux (foo) {
+
+        }",
+            r"
+        /**
+         *
+         */
+        function quux (foo) {
+
+        }",
+            Some(serde_json::json!([{"exemptEmptyFunctions": true}])),
+            None,
+        ),
+        (
+            r"
+        function quux (foo) {
+
+        }",
+            r"
+        /**
+         *
+         */
+
+        function quux (foo) {
+
+        }",
+            Some(serde_json::json!([{"exemptEmptyFunctions": true}])),
+            Some(serde_json::json!({"settings": {"jsdoc": {"minLines": 2}}})),
+        ),
+        (
+            r"
+      function myFunction() {}
+      ",
+            r"
+      /**
+       *
+       */
+      function myFunction() {}
+      ",
+            None,
+            None,
+        ),
+        (
+            r"/**
+          * Description for A.
+          */
+         class A {
+            constructor(xs) {
+                 this.a = xs;
+            }
+         }",
+            r"/**
+          * Description for A.
+          */
+         class A {
+            /**
+             *
+             */
+            constructor(xs) {
+                 this.a = xs;
+            }
+         }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class A {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            r"
+        /**
+         *
+         */
+        class A {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            r"
+        /**
+         *
+         */
+        class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            r"
+        /**
+         *
+         */
+        export class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        export default class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            r"
+        /**
+         *
+         */
+        export default class A extends B {
+            /**
+             * Description for constructor.
+             * @param {object[]} xs - xs
+             */
+            constructor(xs) {
+                this.a = xs;
+            }
+        }",
+            Some(
+                serde_json::json!([{"require": {"ClassDeclaration": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      var myFunction = () => {}
+      ",
+            r"
+      /**
+       *
+       */
+      var myFunction = () => {}
+      ",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      var myFunction = () => () => {}
+      ",
+            r"
+      /**
+       *
+       */
+      var myFunction = () => () => {}
+      ",
+            Some(serde_json::json!([{"require": {"ArrowFunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      var foo = function() {}
+      ",
+            r"
+      /**
+       *
+       */
+      var foo = function() {}
+      ",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      const foo = {bar() {}}
+      ",
+            r"
+      const foo = {/**
+       *
+       */
+      bar() {}}
+      ",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+      var foo = {bar: function() {}}
+      ",
+            r"
+      var foo = {/**
+       *
+       */
+      bar: function() {}}
+      ",
+            Some(serde_json::json!([{"require": {"FunctionExpression": true}}])),
+            None,
+        ),
+        (
+            r"
+        function foo (abc) {}
+      ",
+            r"
+        /**
+         *
+         */
+        function foo (abc) {}
+      ",
+            Some(serde_json::json!([{"exemptEmptyFunctions": false}])),
+            None,
+        ),
+        (
+            r"
+        function foo () {
+          return true;
+        }
+      ",
+            r"
+        /**
+         *
+         */
+        function foo () {
+          return true;
+        }
+      ",
+            Some(serde_json::json!([{"exemptEmptyFunctions": false}])),
+            None,
+        ),
+        (
+            r"
+      class MyClass {
+        someProperty: boolean; // Flow type annotation.
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      class MyClass {
+        someProperty: boolean; // Flow type annotation.
+      }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyFunctions": true, "require": {"ClassDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      e = function () {
+      };
+      ",
+            r"
+      /**
+       *
+       */
+      e = function () {
+      };
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": false, "FunctionExpression": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      /**
+       *
+       */
+      export class Class {
+          test = 1;
+
+          foo() {
+              this.test = 2;
+          }
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      export class Class {
+          test = 1;
+
+          /**
+           *
+           */
+          foo() {
+              this.test = 2;
+          }
+      }
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      class Dog {
+        eat() {
+
+        }
+      }
+      ",
+            r"
+      class Dog {
+        /**
+         *
+         */
+        eat() {
+
+        }
+      }
+      ",
+            Some(
+                serde_json::json!([{"require": {"FunctionDeclaration": false, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r#"
+      const hello = name => {
+        document.body.textContent = "Hello, " + name + "!";
+      };
+      "#,
+            r#"
+      /**
+       *
+       */
+      const hello = name => {
+        document.body.textContent = "Hello, " + name + "!";
+      };
+      "#,
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": true, "FunctionDeclaration": false}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      export const loginSuccessAction = (): BaseActionPayload => ({ type: LOGIN_SUCCESSFUL });
+      ",
+            r"
+      /**
+       *
+       */
+      export const loginSuccessAction = (): BaseActionPayload => ({ type: LOGIN_SUCCESSFUL });
+      ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": true, "FunctionDeclaration": false}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      @Entity('users')
+      export class User {}
+      ",
+            r"
+      /**
+       *
+       */
+      @Entity('users')
+      export class User {}
+      ",
+            Some(serde_json::json!([{"require": {"ClassDeclaration": true}}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        class Foo {
+            constructor() {}
+        }
+      ",
+            r"
+        /**
+         *
+         */
+        class Foo {
+            /**
+             *
+             */
+            constructor() {}
+        }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": false, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        class Foo {
+            constructor(notEmpty) {}
+        }
+      ",
+            r"
+        /**
+         *
+         */
+        class Foo {
+            /**
+             *
+             */
+            constructor(notEmpty) {}
+        }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": true, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+        /**
+         *
+         */
+        class Foo {
+            constructor() {
+                const notEmpty = true;
+                return notEmpty;
+            }
+        }
+      ",
+            r"
+        /**
+         *
+         */
+        class Foo {
+            /**
+             *
+             */
+            constructor() {
+                const notEmpty = true;
+                return notEmpty;
+            }
+        }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyConstructors": true, "require": {"MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      class Test {
+        aFunc() {}
+      }
+      ",
+            r"
+      class Test {
+        /**
+         *
+         */
+        aFunc() {}
+      }
+      ",
+            Some(
+                serde_json::json!([{"checkConstructors": false, "require": {"ArrowFunctionExpression": true, "ClassDeclaration": false, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      class Test {
+        aFunc = () => {}
+        anotherFunc() {}
+      }
+      ",
+            r"
+      class Test {
+        /**
+         *
+         */
+        aFunc = () => {}
+        /**
+         *
+         */
+        anotherFunc() {}
+      }
+      ",
+            Some(
+                serde_json::json!([{"require": {"ArrowFunctionExpression": true, "ClassDeclaration": false, "ClassExpression": true, "FunctionDeclaration": true, "FunctionExpression": true, "MethodDefinition": true}}]),
+            ),
+            None,
+        ),
+        (
+            r"
+      requestAnimationFrame(draw)
+
+      function bench() {
+      }
+      ",
+            r"
+      requestAnimationFrame(draw)
+
+      /**
+       *
+       */
+      function bench() {
+      }
+      ",
+            None,
+            None,
+        ),
+        (
+            r"
+      function commandFinished () {
+        return new Promise((resolve) => {
+          client.on('ev', () => {
+            resolve();
+          });
+        });
+      }
+      ",
+            r"
+      /**
+       *
+       */
+      function commandFinished () {
+        return new Promise((resolve) => {
+          client.on('ev', () => {
+            resolve();
+          });
+        });
+      }
+      ",
+            Some(
+                serde_json::json!([{"exemptEmptyFunctions": true, "require": {"FunctionDeclaration": true}}]),
+            ),
+            None,
+        ),
+        (
+            r#"
+      function comment () {
+        return "comment";
+      }
+      "#,
+            r#"
+      /**
+       * TODO: add comment
+       */
+      function comment () {
+        return "comment";
+      }
+      "#,
+            Some(serde_json::json!([{"enableFixer": true, "fixerMessage": " TODO: add comment"}])),
+            None,
+        ),
+        // Reported without a fix, so the output is the input.
+        (
+            r#"
+      function comment () {
+        return "comment";
+      }
+      "#,
+            r#"
+      function comment () {
+        return "comment";
+      }
+      "#,
+            Some(serde_json::json!([{"enableFixer": false, "fixerMessage": " TODO: add comment"}])),
+            None,
+        ),
+        (
+            r"
+        function quux () {
+          return 3;
+        }
+
+        function b () {}
+      ",
+            r"
+        /**
+         *
+         */
+        function quux () {
+          return 3;
+        }
+
+        function b () {}
+      ",
+            Some(serde_json::json!([{"minLineCount": 2}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        function myFunction(foo?: string) {}
+      ",
+            r"
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        /**
+         *
+         */
+        function myFunction(foo?: string) {}
+      ",
+            Some(serde_json::json!([{"skipInterveningOverloadedDeclarations": false}])),
+            None,
+        ),
+        (
+            r"
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        function myFunction(foo?: string) {}
+      ",
+            r"
+        /**
+         * Test function without param.
+         */
+        function myFunction(): void;
+        /**
+         * Test function with param.
+         * @param foo - Test param.
+         */
+        function myFunction(foo: string): void;
+        /**
+         *
+         */
+        function myFunction(foo?: string) {}
+      ",
+            Some(serde_json::json!([{"skipInterveningOverloadedDeclarations": false}])),
+            None,
+        ),
+    ];
+
+    // eslint-plugin-jsdoc parses this case as a script, where a function may be declared twice.
+    let pass_script = vec![(
+        r"
+      var array = [1,2,3];
+      array.forEach(function() {});
+
+      /**
+       * @class MyClass
+       **/
+      function MyClass() {}
+
+      /**
+       Function doing something
+       */
+      function myFunction() {}
+      /**
+       Function doing something
+       */
+      var myFunction = function() {};
+      /**
+       Function doing something
+       */
+      Object.myFunction = function () {};
+      var obj = {
+         /**
+          *  Function doing something
+          **/
+          myFunction: function () {} };
+
+      /**
+       @func myFunction
+       */
+      function myFunction() {}
+      /**
+       @method myFunction
+       */
+      function myFunction() {}
+      /**
+       @function myFunction
+       */
+      function myFunction() {}
+
+      /**
+       @func myFunction
+       */
+      var myFunction = function () {}
+      /**
+       @method myFunction
+       */
+      var myFunction = function () {}
+      /**
+       @function myFunction
+       */
+      var myFunction = function () {}
+
+      /**
+       @func myFunction
+       */
+      Object.myFunction = function() {}
+      /**
+       @method myFunction
+       */
+      Object.myFunction = function() {}
+      /**
+       @function myFunction
+       */
+      Object.myFunction = function() {}
+      (function(){})();
+
+      var object = {
+        /**
+         *  @func myFunction - Some function
+         */
+        myFunction: function() {} }
+      var object = {
+        /**
+         *  @method myFunction - Some function
+         */
+        myFunction: function() {} }
+      var object = {
+        /**
+         *  @function myFunction - Some function
+         */
+        myFunction: function() {} }
+
+      var array = [1,2,3];
+      array.filter(function() {});
+      Object.keys(this.options.rules || {}).forEach(function(name) {}.bind(this));
+      var object = { name: 'key'};
+      Object.keys(object).forEach(function() {})
+    ",
+        None,
+        None,
+    )];
+
+    Tester::new(RequireJsdoc::NAME, RequireJsdoc::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
+    Tester::new(RequireJsdoc::NAME, RequireJsdoc::PLUGIN, pass_script, vec![])
+        .change_rule_path_extension("js")
+        .intentionally_allow_no_fix_tests()
+        .test();
+}

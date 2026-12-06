@@ -39,9 +39,23 @@ pub struct JSDocPluginSettings {
 
     #[serde(default, rename = "tagNamePreference")]
     tag_name_preference: FxHashMap<String, TagNamePreference>,
+
+    /// The minimum number of lines between a JSDoc block and the code it documents.
+    /// Only for `require-jsdoc` rule
+    #[serde(default, rename = "minLines")]
+    pub min_lines: u32,
+
+    /// The maximum number of lines between a JSDoc block and the code it documents.
+    /// Only for `require-jsdoc` rule
+    #[serde(default = "default_max_lines", rename = "maxLines")]
+    pub max_lines: u32,
+
+    /// Look for a JSDoc block above the call that receives a function or class expression,
+    /// such as `/** Doc */ foo(function () {})`, instead of only above the expression.
+    /// Only for `require-jsdoc` rule
+    #[serde(default, rename = "skipInvokedExpressionsForCommentFinding")]
+    pub skip_invoked_expressions_for_comment_finding: bool,
     // Not planning to support for now
-    // min_lines: number
-    // max_lines: number
     // mode: string("typescript" | "closure" | "jsdoc")
     //
     // TODO: Need more investigation to understand these usage...
@@ -92,6 +106,9 @@ impl Default for JSDocPluginSettings {
             implements_replaces_docs: false,
             exempt_destructured_roots_from_checks: false,
             tag_name_preference: FxHashMap::default(),
+            min_lines: 0,
+            max_lines: default_max_lines(),
+            skip_invoked_expressions_for_comment_finding: false,
         }
     }
 }
@@ -180,6 +197,10 @@ fn default_preferred_tag_name(original_name: &str) -> &str {
         "yield" => "yields",
         _ => original_name,
     }
+}
+
+fn default_max_lines() -> u32 {
+    1
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]

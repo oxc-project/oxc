@@ -116,6 +116,10 @@ export type HyphenTags =
     }
   | HyphenTagKeyword;
 export type HyphenTagKeyword = "any";
+/**
+ * `true`, `false`, or a string such as `"no-setter"`.
+ */
+export type AccessorCheck = boolean | string;
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -1046,6 +1050,7 @@ export interface DummyRuleMap {
     RuleNoConfig | [AllowWarnDeny, AsteriskPrefixStyle] | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions];
   "jsdoc/require-hyphen-before-param-description"?:
     RuleNoConfig | [AllowWarnDeny, AlwaysNever] | [AllowWarnDeny, AlwaysNever, HyphenTagOptions];
+  "jsdoc/require-jsdoc"?: RuleNoConfig | [AllowWarnDeny, RequireJsdocConfig];
   "jsdoc/require-param"?: RuleNoConfig | [AllowWarnDeny, RequireParamConfig];
   "jsdoc/require-param-description"?: RuleNoConfig | [AllowWarnDeny, RequireParamDescriptionConfig];
   "jsdoc/require-param-name"?: RuleNoConfig;
@@ -1903,6 +1908,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, AsteriskPrefixStyle, AsteriskPrefixOptions]
     | [AllowWarnDeny, AlwaysNever]
     | [AllowWarnDeny, AlwaysNever, HyphenTagOptions]
+    | [AllowWarnDeny, RequireJsdocConfig]
     | [AllowWarnDeny, RequireParamConfig]
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
@@ -3017,6 +3023,85 @@ export interface HyphenTagOptions {
    * Map tag names to `"always"` or `"never"`. Use `"*"` as a fallback for other tags.
    */
   tags?: HyphenTags;
+}
+export interface RequireJsdocConfig {
+  /**
+   * Check every function expression, not only those assigned to a variable, a property or
+   * a default export.
+   */
+  checkAllFunctionExpressions?: boolean;
+  /**
+   * Check constructors. `exemptEmptyConstructors` can still skip empty ones.
+   */
+  checkConstructors?: boolean;
+  /**
+   * Check getters. `"no-setter"` checks a getter only when it has no setter.
+   */
+  checkGetters?: AccessorCheck;
+  /**
+   * Check setters. `"no-getter"` checks a setter only when it has no getter.
+   */
+  checkSetters?: AccessorCheck;
+  /**
+   * Insert an empty JSDoc block when fixing.
+   */
+  enableFixer?: boolean;
+  /**
+   * Skip constructors without parameters or return values. As in eslint-plugin-jsdoc, this is
+   * `true` only when no options object is given; an options object without it sets it to
+   * `false`.
+   */
+  exemptEmptyConstructors?: boolean;
+  /**
+   * Skip functions without parameters or return values.
+   */
+  exemptEmptyFunctions?: boolean;
+  /**
+   * Skip the implementation of an overloaded function.
+   */
+  exemptOverloadedImplementations?: boolean;
+  /**
+   * Text to put inside the inserted JSDoc block.
+   */
+  fixerMessage?: string;
+  /**
+   * The minimum number of lines a node needs before it is checked.
+   */
+  minLineCount?: number;
+  /**
+   * The node types to check.
+   */
+  require?: RequireOptions;
+  /**
+   * Look for a JSDoc block above the overload signatures of a function.
+   */
+  skipInterveningOverloadedDeclarations?: boolean;
+}
+export interface RequireOptions {
+  /**
+   * Check arrow functions such as `const a = () => {}`. Defaults to `false`.
+   */
+  ArrowFunctionExpression?: boolean;
+  /**
+   * Check class declarations such as `class A {}`. Defaults to `false`.
+   */
+  ClassDeclaration?: boolean;
+  /**
+   * Check class expressions such as `const A = class {}`. Defaults to `false`.
+   */
+  ClassExpression?: boolean;
+  /**
+   * Check function declarations such as `function a() {}`. Defaults to `true`.
+   */
+  FunctionDeclaration?: boolean;
+  /**
+   * Check function expressions such as `const a = function () {}`. Defaults to `false`.
+   */
+  FunctionExpression?: boolean;
+  /**
+   * Check class methods such as `class A { b() {} }`. Defaults to `false`.
+   */
+  MethodDefinition?: boolean;
 }
 export interface RequireParamConfig {
   /**
@@ -7400,9 +7485,25 @@ export interface JSDocPluginSettings {
    */
   implementsReplacesDocs?: boolean;
   /**
+   * The maximum number of lines between a JSDoc block and the code it documents.
+   * Only for `require-jsdoc` rule
+   */
+  maxLines?: number;
+  /**
+   * The minimum number of lines between a JSDoc block and the code it documents.
+   * Only for `require-jsdoc` rule
+   */
+  minLines?: number;
+  /**
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   overrideReplacesDocs?: boolean;
+  /**
+   * Look for a JSDoc block above the call that receives a function or class expression,
+   * such as `/** Doc * / foo(function () {})`, instead of only above the expression.
+   * Only for `require-jsdoc` rule
+   */
+  skipInvokedExpressionsForCommentFinding?: boolean;
   tagNamePreference?: {
     [k: string]: TagNamePreference | undefined;
   };

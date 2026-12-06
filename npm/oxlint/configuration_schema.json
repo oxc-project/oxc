@@ -135,7 +135,10 @@
           "augmentsExtendsReplacesDocs": false,
           "implementsReplacesDocs": false,
           "exemptDestructuredRootsFromChecks": false,
-          "tagNamePreference": {}
+          "tagNamePreference": {},
+          "minLines": 0,
+          "maxLines": 1,
+          "skipInvokedExpressionsForCommentFinding": false
         },
         "vitest": {
           "typecheck": false
@@ -254,6 +257,18 @@
         }
       },
       "additionalProperties": false
+    },
+    "AccessorCheck": {
+      "description": "`true`, `false`, or a string such as `\"no-setter\"`.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "markdownDescription": "`true`, `false`, or a string such as `\"no-setter\"`."
     },
     "AccessorPairsConfig": {
       "type": "object",
@@ -3820,6 +3835,26 @@
                 }
               ],
               "maxItems": 3,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/require-jsdoc": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireJsdocConfig"
+                }
+              ],
+              "maxItems": 2,
               "minItems": 2
             }
           ]
@@ -12439,11 +12474,33 @@
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
+        "maxLines": {
+          "description": "The maximum number of lines between a JSDoc block and the code it documents.\nOnly for `require-jsdoc` rule",
+          "default": 1,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0,
+          "markdownDescription": "The maximum number of lines between a JSDoc block and the code it documents.\nOnly for `require-jsdoc` rule"
+        },
+        "minLines": {
+          "description": "The minimum number of lines between a JSDoc block and the code it documents.\nOnly for `require-jsdoc` rule",
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0,
+          "markdownDescription": "The minimum number of lines between a JSDoc block and the code it documents.\nOnly for `require-jsdoc` rule"
+        },
         "overrideReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
           "default": true,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "skipInvokedExpressionsForCommentFinding": {
+          "description": "Look for a JSDoc block above the call that receives a function or class expression,\nsuch as `/** Doc */ foo(function () {})`, instead of only above the expression.\nOnly for `require-jsdoc` rule",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Look for a JSDoc block above the call that receives a function or class expression,\nsuch as `/** Doc */ foo(function () {})`, instead of only above the expression.\nOnly for `require-jsdoc` rule"
         },
         "tagNamePreference": {
           "default": {},
@@ -17609,7 +17666,10 @@
             "augmentsExtendsReplacesDocs": false,
             "implementsReplacesDocs": false,
             "exemptDestructuredRootsFromChecks": false,
-            "tagNamePreference": {}
+            "tagNamePreference": {},
+            "minLines": 0,
+            "maxLines": 1,
+            "skipInvokedExpressionsForCommentFinding": false
           },
           "allOf": [
             {
@@ -18889,6 +18949,95 @@
       "minItems": 2,
       "markdownDescription": "The first option controls hyphens for parameter descriptions (default: `\"always\"`).\nThe second configures additional tags."
     },
+    "RequireJsdocConfig": {
+      "type": "object",
+      "properties": {
+        "checkAllFunctionExpressions": {
+          "description": "Check every function expression, not only those assigned to a variable, a property or\na default export.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Check every function expression, not only those assigned to a variable, a property or\na default export."
+        },
+        "checkConstructors": {
+          "description": "Check constructors. `exemptEmptyConstructors` can still skip empty ones.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Check constructors. `exemptEmptyConstructors` can still skip empty ones."
+        },
+        "checkGetters": {
+          "description": "Check getters. `\"no-setter\"` checks a getter only when it has no setter.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AccessorCheck"
+            }
+          ],
+          "markdownDescription": "Check getters. `\"no-setter\"` checks a getter only when it has no setter."
+        },
+        "checkSetters": {
+          "description": "Check setters. `\"no-getter\"` checks a setter only when it has no getter.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/AccessorCheck"
+            }
+          ],
+          "markdownDescription": "Check setters. `\"no-getter\"` checks a setter only when it has no getter."
+        },
+        "enableFixer": {
+          "description": "Insert an empty JSDoc block when fixing.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Insert an empty JSDoc block when fixing."
+        },
+        "exemptEmptyConstructors": {
+          "description": "Skip constructors without parameters or return values. As in eslint-plugin-jsdoc, this is\n`true` only when no options object is given; an options object without it sets it to\n`false`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Skip constructors without parameters or return values. As in eslint-plugin-jsdoc, this is\n`true` only when no options object is given; an options object without it sets it to\n`false`."
+        },
+        "exemptEmptyFunctions": {
+          "description": "Skip functions without parameters or return values.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Skip functions without parameters or return values."
+        },
+        "exemptOverloadedImplementations": {
+          "description": "Skip the implementation of an overloaded function.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Skip the implementation of an overloaded function."
+        },
+        "fixerMessage": {
+          "description": "Text to put inside the inserted JSDoc block.",
+          "default": "",
+          "type": "string",
+          "markdownDescription": "Text to put inside the inserted JSDoc block."
+        },
+        "minLineCount": {
+          "description": "The minimum number of lines a node needs before it is checked.",
+          "default": null,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0,
+          "markdownDescription": "The minimum number of lines a node needs before it is checked."
+        },
+        "require": {
+          "description": "The node types to check.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/RequireOptions"
+            }
+          ],
+          "markdownDescription": "The node types to check."
+        },
+        "skipInterveningOverloadedDeclarations": {
+          "description": "Look for a JSDoc block above the overload signatures of a function.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Look for a JSDoc block above the overload signatures of a function."
+        }
+      },
+      "additionalProperties": false
+    },
     "RequireMockTypeParametersConfig": {
       "type": "object",
       "properties": {
@@ -18897,6 +19046,48 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Also require type parameters for `importActual` and `importMock`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "RequireOptions": {
+      "type": "object",
+      "properties": {
+        "ArrowFunctionExpression": {
+          "description": "Check arrow functions such as `const a = () => {}`. Defaults to `false`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check arrow functions such as `const a = () => {}`. Defaults to `false`."
+        },
+        "ClassDeclaration": {
+          "description": "Check class declarations such as `class A {}`. Defaults to `false`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check class declarations such as `class A {}`. Defaults to `false`."
+        },
+        "ClassExpression": {
+          "description": "Check class expressions such as `const A = class {}`. Defaults to `false`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check class expressions such as `const A = class {}`. Defaults to `false`."
+        },
+        "FunctionDeclaration": {
+          "description": "Check function declarations such as `function a() {}`. Defaults to `true`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check function declarations such as `function a() {}`. Defaults to `true`."
+        },
+        "FunctionExpression": {
+          "description": "Check function expressions such as `const a = function () {}`. Defaults to `false`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check function expressions such as `const a = function () {}`. Defaults to `false`."
+        },
+        "MethodDefinition": {
+          "description": "Check class methods such as `class A { b() {} }`. Defaults to `false`.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Check class methods such as `class A { b() {} }`. Defaults to `false`."
         }
       },
       "additionalProperties": false
