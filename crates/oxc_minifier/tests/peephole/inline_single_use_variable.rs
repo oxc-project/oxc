@@ -718,8 +718,6 @@ fn pure_comment_for_pure_global_constructors_after_inline() {
 
 #[test]
 fn inline_single_use_variable_past_function_declarations() {
-    // Single and multiple function declarations in a function body run nothing
-    // at their syntactic position.
     test(
         "export function lib(exports, props) {
             var group = { props, beforeMount: function () { return 1; } };
@@ -742,23 +740,23 @@ fn inline_single_use_variable_past_function_declarations() {
         }",
     );
 
-    // Multiple declarations separated by function declarations both inline.
     test(
         "export function f(p) {
             var a = { x: p };
             function h1() { return 1; }
-            var b = { y: p };
             function h2() { return 2; }
-            return [a, b, h1, h1, h2, h2];
+            var b = { y: p };
+            function h3() { return 3; }
+            return [a, b, h1, h1, h2, h2, h3, h3];
         }",
         "export function f(p) {
             function h1() { return 1; }
             function h2() { return 2; }
-            return [{ x: p }, { y: p }, h1, h1, h2, h2];
+            function h3() { return 3; }
+            return [{ x: p }, { y: p }, h1, h1, h2, h2, h3, h3];
         }",
     );
 
-    // Partial declarator removal before a function declaration.
     test(
         "export function f(p) {
             var keep = sideEffect(), a = { x: p };
@@ -772,7 +770,6 @@ fn inline_single_use_variable_past_function_declarations() {
         }",
     );
 
-    // Module top-level and CommonJS top-level.
     test(
         "var a = { x: 1 }; function h() { return 1; } use(a, h, h);",
         "function h() { return 1; } use({ x: 1 }, h, h);",
@@ -782,6 +779,18 @@ fn inline_single_use_variable_past_function_declarations() {
         "function h() { return 1; } use({ x: 1 }, h, h);",
         SourceType::cjs(),
         &default_options(),
+    );
+
+    test_script(
+        "function f(p) {
+            var a = { x: p };
+            function h() { return 1; }
+            return [a, h, h];
+        }",
+        "function f(p) {
+            function h() { return 1; }
+            return [{ x: p }, h, h];
+        }",
     );
 
     // Strict-mode block scope: block function declarations have no Annex B copy.
@@ -809,7 +818,7 @@ fn inline_single_use_variable_past_function_declarations() {
             if (cond) {
                 var x = readF();
                 function f() {}
-                use(x);
+                return x;
             }
         }
         outer(true);",
@@ -818,7 +827,7 @@ fn inline_single_use_variable_past_function_declarations() {
             if (cond) {
                 var x = readF();
                 function f() {}
-                use(x);
+                return x;
             }
         }
         outer(!0);",
@@ -826,6 +835,5 @@ fn inline_single_use_variable_past_function_declarations() {
         &default_options(),
     );
 
-    // Script top-level stays untouched.
     test_script_same("var a = { x: 1 }; function h() { return 1; } use(a, h);");
 }

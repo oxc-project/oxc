@@ -1295,28 +1295,35 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
         non_scoped_literal_only: bool,
     ) -> bool {
-        if Self::is_script_root_scope(ctx) || ctx.current_scope_flags().contains_direct_eval() {
+        if Self::is_script_root_scope(ctx)
+            || ctx.current_scope_flags().contains_direct_eval()
+            || expr_in_stmt.is_literal()
+        {
             return false;
         }
 
+        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
+        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
         let skip_fn_decls = {
             let flags = ctx.current_scope_flags();
             flags.is_function() || flags.is_top() || flags.is_strict_mode()
         };
 
         let mut inlined = false;
+        let mut read = stmts.len();
+        let mut write = read;
         loop {
-            let mut idx = stmts.len();
+            let mut next = read;
             while skip_fn_decls
-                && idx > 0
-                && matches!(stmts[idx - 1], Statement::FunctionDeclaration(_))
+                && next > 0
+                && matches!(stmts[next - 1], Statement::FunctionDeclaration(_))
             {
-                idx -= 1;
+                next -= 1;
             }
-            if idx == 0 {
+            if next == 0 {
                 break;
             }
-            let Statement::VariableDeclaration(prev_var_decl) = &mut stmts[idx - 1] else {
+            let Statement::VariableDeclaration(prev_var_decl) = &mut stmts[next - 1] else {
                 break;
             };
             if prev_var_decl.kind.is_using() {
@@ -1335,8 +1342,16 @@ impl<'a> PeepholeOptimizations {
             // references (computed keys in a type literal).
             if new_len == 0 {
                 inlined = true;
-                let dropped = stmts.remove(idx - 1);
-                ctx.drop_statement(&dropped);
+                if read == write {
+                    write = next;
+                } else {
+                    for index in (next..read).rev() {
+                        write -= 1;
+                        stmts.swap(index, write);
+                    }
+                }
+                ctx.drop_statement(&stmts[next - 1]);
+                read = next - 1;
             } else if old_len != new_len {
                 inlined = true;
                 for decl in prev_var_decl.declarations.drain(new_len..) {
@@ -1346,6 +1361,9 @@ impl<'a> PeepholeOptimizations {
             } else {
                 break;
             }
+        }
+        if read < write {
+            stmts.drain(read..write);
         }
         inlined
     }
