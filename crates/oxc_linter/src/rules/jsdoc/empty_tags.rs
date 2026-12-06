@@ -120,15 +120,25 @@ impl Rule for EmptyTags {
         // `ignorePrivate` setting does not apply to `empty-tags` rule,
         // so iterate over all JSDoc comments unfiltered.
         for jsdoc in ctx.jsdoc().iter_all() {
-            for tag in jsdoc.tags() {
+            // Collect the block's empty tags first so that the last one can be
+            // exempted from reporting when its content is only the asterisks
+            // of the closing `**/` delimiter (e.g. `@private **/`).
+            let empty_tags: Vec<_> =
+                jsdoc.tags().iter().filter(|tag| is_empty_tag_kind(tag.kind.parsed())).collect();
+
+            let last_index = empty_tags.len().saturating_sub(1);
+            for (index, tag) in empty_tags.iter().enumerate() {
                 let tag_name = tag.kind.parsed();
 
-                if !is_empty_tag_kind(tag_name) {
+                let comment = tag.comment();
+                let content = comment.parsed();
+                if content.is_empty() {
                     continue;
                 }
 
-                let comment = tag.comment();
-                if comment.parsed().is_empty() {
+                // Allow for JSDoc-block final asterisks
+                // (only the last empty tag can abut the closing delimiter).
+                if index == last_index && content.chars().all(|c| c == '*') {
                     continue;
                 }
 
@@ -245,6 +255,41 @@ fn test() {
 			       * @returns {string[]} The array of nodes.
 			       */
 			      function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        // https://github.com/oxc-project/oxc/issues/30842
+        // The extra `*` in a `**/` terminator is delimiter decoration,
+        // not content of the void tag (upstream valid 8).
+        (
+            "
+			          /** Boot function.
+			          @async
+			          @private **/
+			          export function boot() {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @private
+			           * */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        // The last empty tag is exempt even when a non-empty tag follows.
+        (
+            "
+			          /**
+			           * @private **
+			           * @param x
+			           */
+			          function quux (x) {}
 			      ",
             None,
             None,
@@ -366,6 +411,30 @@ fn test() {
                     },
                 }
             })),
+        ),
+        // Not the last empty tag: no final-asterisk exemption.
+        (
+            "
+			          /**
+			           * @private **
+			           * @async
+			           */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        // Content is not only asterisks: no final-asterisk exemption.
+        (
+            "
+			          /**
+			           * @private x*
+			           * @async
+			           */
+			          function quux () {}
+			      ",
+            None,
+            None,
         ),
     ];
 
