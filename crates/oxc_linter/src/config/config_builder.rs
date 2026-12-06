@@ -358,6 +358,11 @@ impl ConfigStoreBuilder {
         self.config.plugins
     }
 
+    /// `options.typeCheck` from the resolved config, before applying option overrides.
+    pub fn type_check(&self) -> Option<bool> {
+        self.config.options.type_check
+    }
+
     /// Applies option overrides, preserving configured values for unspecified options.
     pub fn with_options(mut self, options: &OxlintOptions) -> Self {
         self.config.options = options.merge(&self.config.options);
