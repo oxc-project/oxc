@@ -3960,6 +3960,29 @@
         "jsdoc/require-yields-type": {
           "$ref": "#/definitions/RuleNoConfig"
         },
+        "jsdoc/tag-lines": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/LinesMode"
+                },
+                {
+                  "$ref": "#/definitions/TagLinesOptions"
+                }
+              ],
+              "maxItems": 3,
+              "minItems": 2
+            }
+          ]
+        },
         "jsx-a11y/alt-text": {
           "anyOf": [
             {
@@ -13094,6 +13117,34 @@
       "additionalProperties": false,
       "markdownDescription": "Describes specific types or values declared in TypeScript's built-in lib.*.d.ts types."
     },
+    "LinesMode": {
+      "oneOf": [
+        {
+          "description": "Require `count` empty lines after each tag.",
+          "type": "string",
+          "enum": [
+            "always"
+          ],
+          "markdownDescription": "Require `count` empty lines after each tag."
+        },
+        {
+          "description": "Don't enforce lines between tags. Useful with `tags`, `startLines`,\n`startLinesWithNoTags`, `endLines` or `maxBlockLines`, or with the line options\nof `jsdoc/sort-tags`.",
+          "type": "string",
+          "enum": [
+            "any"
+          ],
+          "markdownDescription": "Don't enforce lines between tags. Useful with `tags`, `startLines`,\n`startLinesWithNoTags`, `endLines` or `maxBlockLines`, or with the line options\nof `jsdoc/sort-tags`."
+        },
+        {
+          "description": "Forbid empty lines between tags.",
+          "type": "string",
+          "enum": [
+            "never"
+          ],
+          "markdownDescription": "Forbid empty lines between tags."
+        }
+      ]
+    },
     "LintPluginOptionsSchema": {
       "type": "string",
       "enum": [
@@ -19735,6 +19786,76 @@
       },
       "additionalProperties": false
     },
+    "TagLinesConfig": {
+      "description": "Whether lines are required, forbidden or allowed between tags, followed by the options.",
+      "type": "array",
+      "items": [
+        {
+          "$ref": "#/definitions/LinesMode"
+        },
+        {
+          "$ref": "#/definitions/TagLinesOptions"
+        }
+      ],
+      "maxItems": 2,
+      "minItems": 2,
+      "markdownDescription": "Whether lines are required, forbidden or allowed between tags, followed by the options."
+    },
+    "TagLinesOptions": {
+      "type": "object",
+      "properties": {
+        "applyToEndTag": {
+          "description": "Set to `false` with `\"always\"` to not require lines after the last tag.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Set to `false` with `\"always\"` to not require lines after the last tag."
+        },
+        "count": {
+          "description": "The number of lines to require with `\"always\"`.",
+          "default": 1,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The number of lines to require with `\"always\"`."
+        },
+        "endLines": {
+          "description": "The number of empty lines to require after the last tag. Set to `null` to not\nenforce it.",
+          "default": 0,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The number of empty lines to require after the last tag. Set to `null` to not\nenforce it."
+        },
+        "maxBlockLines": {
+          "description": "The maximum number of consecutive empty lines in the block description. Set to\n`null` to not enforce it. If set, it must be greater than or equal to `startLines`.",
+          "default": null,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The maximum number of consecutive empty lines in the block description. Set to\n`null` to not enforce it. If set, it must be greater than or equal to `startLines`."
+        },
+        "startLines": {
+          "description": "The number of empty lines to require between the block description and the first\ntag. Set to `null` to not enforce it. Blocks whose description is only whitespace\nare skipped.",
+          "default": 0,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The number of empty lines to require between the block description and the first\ntag. Set to `null` to not enforce it. Blocks whose description is only whitespace\nare skipped."
+        },
+        "startLinesWithNoTags": {
+          "description": "The number of empty lines to require after the block description when the block\nhas no tags.",
+          "default": null,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The number of empty lines to require after the block description when the block\nhas no tags."
+        },
+        "tags": {
+          "description": "Override the behavior for tags, keyed by tag name without `@`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/TagOverride"
+          },
+          "markdownDescription": "Override the behavior for tags, keyed by tag name without `@`."
+        }
+      },
+      "additionalProperties": false
+    },
     "TagNamePreference": {
       "anyOf": [
         {
@@ -19770,6 +19891,28 @@
           "type": "boolean"
         }
       ]
+    },
+    "TagOverride": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "description": "Overrides `count` for this tag with `\"always\"`.",
+          "default": null,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "Overrides `count` for this tag with `\"always\"`."
+        },
+        "lines": {
+          "description": "Overrides the first option for this tag.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/LinesMode"
+            }
+          ],
+          "markdownDescription": "Overrides the first option for this tag."
+        }
+      },
+      "additionalProperties": false
     },
     "Target": {
       "oneOf": [
