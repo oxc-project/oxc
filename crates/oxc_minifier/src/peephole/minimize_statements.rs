@@ -1299,8 +1299,26 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
+        let skip_fn_decls = {
+            let flags = ctx.current_scope_flags();
+            flags.is_function() || flags.is_top() || flags.is_strict_mode()
+        };
+
         let mut inlined = false;
-        while let Some(Statement::VariableDeclaration(prev_var_decl)) = stmts.last_mut() {
+        loop {
+            let mut idx = stmts.len();
+            while skip_fn_decls
+                && idx > 0
+                && matches!(stmts[idx - 1], Statement::FunctionDeclaration(_))
+            {
+                idx -= 1;
+            }
+            if idx == 0 {
+                break;
+            }
+            let Statement::VariableDeclaration(prev_var_decl) = &mut stmts[idx - 1] else {
+                break;
+            };
             if prev_var_decl.kind.is_using() {
                 break;
             }
@@ -1317,7 +1335,7 @@ impl<'a> PeepholeOptimizations {
             // references (computed keys in a type literal).
             if new_len == 0 {
                 inlined = true;
-                let dropped = stmts.pop().unwrap();
+                let dropped = stmts.remove(idx - 1);
                 ctx.drop_statement(&dropped);
             } else if old_len != new_len {
                 inlined = true;
