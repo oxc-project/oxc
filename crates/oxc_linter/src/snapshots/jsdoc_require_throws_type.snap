@@ -3,37 +3,52 @@ source: crates/oxc_linter/src/tester.rs
 ---
 
   ⚠ jsdoc(require-throws-type): Missing JSDoc `@throws` type.
-   ╭─[require_throws_type.tsx:3:24]
- 2 │                     /**
- 3 │                      * @throws
-   ·                        ───────
- 4 │                      */
+   ╭─[require_throws_type.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * @throws
+ 4 │ ╰─▶                      */
+ 5 │                       
    ╰────
   help: Add {type} to `@throws` tag.
 
   ⚠ jsdoc(require-throws-type): Missing JSDoc `@throws` type.
-   ╭─[require_throws_type.tsx:3:24]
- 2 │                     /**
- 3 │                      * @exception
-   ·                        ──────────
- 4 │                      */
+   ╭─[require_throws_type.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * @exception
+ 4 │ ╰─▶                      */
+ 5 │                       
    ╰────
   help: Add {type} to `@throws` tag.
 
   ⚠ jsdoc(require-throws-type): Missing JSDoc `@throws` type.
-   ╭─[require_throws_type.tsx:3:25]
- 2 │                      /**
- 3 │                       * @throws Foo.
-   ·                         ───────
- 4 │                       */
+   ╭─[require_throws_type.tsx:2:22]
+ 1 │     
+ 2 │ ╭─▶                      /**
+ 3 │ │                         * @throws Foo.
+ 4 │ ╰─▶                       */
+ 5 │                        
    ╰────
   help: Add {type} to `@throws` tag.
 
   ⚠ jsdoc(require-throws-type): Missing JSDoc `@throws` type.
-   ╭─[require_throws_type.tsx:3:25]
- 2 │                      /**
- 3 │                       * @exception Foo.
-   ·                         ──────────
- 4 │                       */
+   ╭─[require_throws_type.tsx:2:22]
+ 1 │     
+ 2 │ ╭─▶                      /**
+ 3 │ │                         * @exception Foo.
+ 4 │ ╰─▶                       */
+ 5 │                        
+   ╰────
+  help: Add {type} to `@throws` tag.
+
+  ⚠ jsdoc(require-throws-type): Missing JSDoc `@throws` type.
+   ╭─[require_throws_type.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * @throws
+ 4 │ │                        * @exception
+ 5 │ ╰─▶                      */
+ 6 │                       
    ╰────
   help: Add {type} to `@throws` tag.

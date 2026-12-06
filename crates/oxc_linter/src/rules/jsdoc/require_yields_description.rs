@@ -64,18 +64,14 @@ impl Rule for RequireYieldsDescription {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
-            for tag in jsdoc.tags() {
-                let tag_name = tag.kind;
-
-                if !matches!(tag_name.parsed(), "yield" | "yields") {
-                    continue;
-                }
-
-                let (_, comment_part) = tag.type_comment();
-
-                if comment_part.parsed().is_empty() {
-                    ctx.diagnostic(require_yields_description_diagnostic(tag_name.span));
-                }
+            if jsdoc.tags().iter().any(|tag| {
+                matches!(tag.kind.parsed(), "yield" | "yields")
+                    && tag.type_comment().1.parsed().is_empty()
+            }) {
+                // Report the whole JSDoc block, including `/**` and `*/`.
+                ctx.diagnostic(require_yields_description_diagnostic(
+                    jsdoc.span.expand_left(3).expand_right(2),
+                ));
             }
         }
     }
@@ -113,6 +109,13 @@ fn test() {
                      */
                     export function *test1(): IterableIterator<string> { yield "hello"; }
                   "#, // { "parser": typescriptEslintParser, }
+        "
+                    // oxlint-disable-next-line jsdoc/require-yields-description
+                    /**
+                     * @yields {SomeType}
+                     */
+                    function quux () {}
+                  ",
     ];
 
     let fail = vec![
@@ -139,6 +142,12 @@ fn test() {
         "
                     /**
                      * @yields {T}   
+                     */
+                  ",
+        "
+                    /**
+                     * @yields
+                     * @yield {SomeType}
                      */
                   ",
     ];

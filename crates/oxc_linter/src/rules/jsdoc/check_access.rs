@@ -12,12 +12,24 @@ fn invalid_access_level(span: Span) -> OxcDiagnostic {
         .with_label(span)
 }
 
-fn redundant_access_tags(span: Span) -> OxcDiagnostic {
+fn blocked_access_tag(span: Span, message: &str) -> OxcDiagnostic {
+    OxcDiagnostic::warn(message.to_string())
+        .with_help("Remove the `@access` tag or allow it in `settings.jsdoc.tagNamePreference`.")
+        .with_label(span)
+}
+
+fn mixed_access_tags(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(
-        "Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.",
+        "The `@access` tag may not be used with specific access-control tags (`@package`, `@private`, `@protected`, or `@public`).",
     )
-    .with_help("There should be only one instance of access tag in a JSDoc comment.")
+    .with_help("Use either `@access` or one of the specific access-control tags.")
     .with_label(span)
+}
+
+fn multiple_access_tags(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("At most one access-control tag may be present on a JSDoc block.")
+        .with_help("Remove the redundant access-control tags.")
+        .with_label(span)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -32,6 +44,7 @@ declare_oxc_lint!(
     /// Also reports:
     /// - Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
     /// - Use of multiple instances of `@access` (or the `@public`, etc) on the same doc block.
+    /// - Use of `@access` when it is blocked in `settings.jsdoc.tagNamePreference`.
     ///
     /// ### Why is this bad?
     ///
@@ -70,36 +83,51 @@ impl Rule for CheckAccess {
     fn run_once(&self, ctx: &LintContext) {
         let settings = &ctx.settings().jsdoc;
         let resolved_access_tag_name = settings.resolve_tag_name("access");
+        let blocked_access_message = settings.check_blocked_tag_name("access");
 
-        let mut access_related_tag_names = FxHashSet::default();
-        access_related_tag_names.insert(resolved_access_tag_name);
-        for level in &ACCESS_LEVELS {
-            access_related_tag_names.insert(settings.resolve_tag_name(level));
-        }
+        let level_tag_names: FxHashSet<&str> =
+            ACCESS_LEVELS.iter().map(|level| settings.resolve_tag_name(level)).collect();
 
         for jsdoc in
             ctx.jsdoc().iter_all().filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
         {
-            let mut access_related_tags_count = 0;
+            let mut access_tags_count = 0;
+            let mut level_tags_count = 0;
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
 
-                if access_related_tag_names.contains(tag_name) {
-                    access_related_tags_count += 1;
+                if level_tag_names.contains(tag_name) {
+                    level_tags_count += 1;
+                    continue;
+                }
+                if tag_name != resolved_access_tag_name {
+                    continue;
+                }
+                access_tags_count += 1;
+
+                // Is `@access` blocked? eslint-plugin-jsdoc reports the first one
+                // and skips the access level check.
+                if let Some(message) = &blocked_access_message {
+                    if access_tags_count == 1 {
+                        ctx.diagnostic(blocked_access_tag(tag.kind.span, message));
+                    }
+                    continue;
                 }
 
                 // Has valid access level?
                 let comment = tag.comment();
-                if tag_name == resolved_access_tag_name
-                    && !ACCESS_LEVELS.contains(&comment.parsed().as_str())
-                {
+                if !ACCESS_LEVELS.contains(&comment.parsed().as_str()) {
                     ctx.diagnostic(invalid_access_level(comment.span_trimmed_first_line()));
                 }
+            }
 
-                // Has redundant access level?
-                if 1 < access_related_tags_count {
-                    ctx.diagnostic(redundant_access_tags(tag.kind.span));
-                }
+            // Report the whole JSDoc block, including `/**` and `*/`.
+            let block_span = jsdoc.span.expand_left(3).expand_right(2);
+            if 0 < access_tags_count && 0 < level_tags_count {
+                ctx.diagnostic(mixed_access_tags(block_span));
+            }
+            if 1 < access_tags_count || 1 < level_tags_count {
+                ctx.diagnostic(multiple_access_tags(block_span));
             }
         }
     }
@@ -197,6 +225,18 @@ fn test() {
                   (function(exports, require, module, __filename, __dirname) {
                   // Module code actually lives in here
                   });
+                  ",
+            None,
+            None,
+        ),
+        (
+            "
+                    // oxlint-disable-next-line jsdoc/check-access
+                    /**
+                     * @access public
+                     * @public
+                     */
+                    function quux () {}
                   ",
             None,
             None,
@@ -358,6 +398,59 @@ fn test() {
                       /**
                        * @public
                        * @public
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            None,
+        ),
+        (
+            r"
+                      /**
+                       * @access public
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "access": false,
+                },
+              } },
+            })),
+        ),
+        (
+            r"
+                      /**
+                       * @access foo
+                       * @access private
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "access": {
+                    "message": "Use `@public`, `@private`, `@protected`, or `@package` instead.",
+                  },
+                },
+              } },
+            })),
+        ),
+        (
+            r"
+                      /**
+                       * @access public
+                       * @public
+                       * @private
                        */
                       function quux (foo) {
 
