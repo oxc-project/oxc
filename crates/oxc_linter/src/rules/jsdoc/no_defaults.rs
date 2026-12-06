@@ -5,6 +5,7 @@ use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
+use oxc_syntax::line_terminator::is_line_terminator;
 
 use crate::{
     AstNode,
@@ -51,7 +52,7 @@ declare_oxc_lint!(
     jsdoc,
     correctness,
     recommended,
-    pending,
+    fix,
     config = NoDefaultsConfig,
     version = "0.3.2",
     short_description = "Reports defaults being used on `@param` or `@default` tags.",
@@ -98,11 +99,21 @@ impl Rule for NoDefaults {
                 // so `@defaultValue` is not reported.
                 if matches!(tag_name, "default" | "defaultvalue") {
                     let comment = tag.comment();
-                    if !comment.parsed().is_empty() {
-                        ctx.diagnostic(no_defaults_diagnostic(
-                            comment.span_trimmed_first_line(),
-                            &format!("Default values are not permitted on `@{tag_name}` tag."),
-                        ));
+                    if comment.parsed().is_empty() {
+                        continue;
+                    }
+                    let value_span = comment.span_trimmed_first_line();
+                    let diagnostic = no_defaults_diagnostic(
+                        value_span,
+                        &format!("Default values are not permitted on `@{tag_name}` tag."),
+                    );
+                    // Remove the value on the tag line, as eslint-plugin-jsdoc does.
+                    // A value that starts on a later line is reported without a fix.
+                    let fix_span = Span::new(tag.kind.span.end, value_span.end);
+                    if ctx.source_range(fix_span).contains(is_line_terminator) {
+                        ctx.diagnostic(diagnostic);
+                    } else {
+                        ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete_range(fix_span));
                     }
                     continue;
                 }
@@ -118,15 +129,24 @@ impl Rule for NoDefaults {
                     continue;
                 }
 
+                let name = name_part.parsed();
                 match (config.no_optional_param_names, name_part.default) {
-                    (true, _) => ctx.diagnostic(no_defaults_diagnostic(
-                        name_part.span,
-                        &format!("Optional param names are not permitted on `@{tag_name}` tag."),
-                    )),
-                    (false, true) => ctx.diagnostic(no_defaults_diagnostic(
-                        name_part.span,
-                        &format!("Defaults are not permitted on `@{tag_name}` tag."),
-                    )),
+                    (true, _) => ctx.diagnostic_with_fix(
+                        no_defaults_diagnostic(
+                            name_part.span,
+                            &format!(
+                                "Optional param names are not permitted on `@{tag_name}` tag."
+                            ),
+                        ),
+                        |fixer| fixer.replace(name_part.span, name.to_string()),
+                    ),
+                    (false, true) => ctx.diagnostic_with_fix(
+                        no_defaults_diagnostic(
+                            name_part.span,
+                            &format!("Defaults are not permitted on `@{tag_name}` tag."),
+                        ),
+                        |fixer| fixer.replace(name_part.span, format!("[{name}]")),
+                    ),
                     (false, false) => {}
                 }
             }
@@ -492,5 +512,45 @@ fn test() {
         //   ),
     ];
 
-    Tester::new(NoDefaults::NAME, NoDefaults::PLUGIN, pass, fail).test_and_snapshot();
+    let fix = vec![
+        (
+            "/**\n * @param {number} [foo=\"7\"]\n */\nfunction quux (foo) {}",
+            "/**\n * @param {number} [foo]\n */\nfunction quux (foo) {}",
+            None,
+        ),
+        (
+            "/**\n * @param {number} [foo = 1]\n */\nconst quux = (foo = 1) => {}",
+            "/**\n * @param {number} [foo]\n */\nconst quux = (foo = 1) => {}",
+            None,
+        ),
+        (
+            "/**\n * @param {number} [foo=\"7\"]\n */\nfunction quux (foo) {}",
+            "/**\n * @param {number} foo\n */\nfunction quux (foo) {}",
+            Some(serde_json::json!([{ "noOptionalParamNames": true }])),
+        ),
+        (
+            "/**\n * @param {number} [foo]\n */\nfunction quux (foo) {}",
+            "/**\n * @param {number} foo\n */\nfunction quux (foo) {}",
+            Some(serde_json::json!([{ "noOptionalParamNames": true }])),
+        ),
+        (
+            "/**\n * @default {}\n */\nfunction quux () {}",
+            "/**\n * @default\n */\nfunction quux () {}",
+            None,
+        ),
+        (
+            "/**\n * @defaultvalue 1000\n */\nconst quux = () => {};",
+            "/**\n * @defaultvalue\n */\nconst quux = () => {};",
+            None,
+        ),
+        (
+            "/**\n * @default\n * 1000\n */\nfunction quux () {}",
+            "/**\n * @default\n * 1000\n */\nfunction quux () {}",
+            None,
+        ),
+    ];
+
+    Tester::new(NoDefaults::NAME, NoDefaults::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
 }
