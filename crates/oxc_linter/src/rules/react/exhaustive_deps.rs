@@ -595,7 +595,7 @@ impl Rule for ExhaustiveDeps {
                 }
             }
 
-            if !ctx.disable_directives().contains(ExhaustiveDeps::NAME, dependency.span) {
+            if !ctx.is_rule_disabled(ExhaustiveDeps::NAME, dependency.span) {
                 unnecessary_dependencies.push(dependency);
             }
         }

@@ -109,10 +109,22 @@ impl<'a> LintContext<'a> {
         unsafe { self.parent.semantic().cfg().unwrap_unchecked() }
     }
 
-    /// List of all disable directives in the file being linted.
+    /// List of all disable directives in the current script block.
+    ///
+    /// To check whether a directive turns off a rule at a span, use
+    /// [`LintContext::is_rule_disabled`].
     #[inline]
     pub fn disable_directives(&self) -> &DisableDirectives {
         self.parent.disable_directives()
+    }
+
+    /// Whether a disable directive turns off `rule_name` at `span`. Marks the matching
+    /// directives as used.
+    ///
+    /// In Vue and Svelte files, this also checks the directives of earlier script blocks.
+    #[inline]
+    pub fn is_rule_disabled(&self, rule_name: &str, span: Span) -> bool {
+        self.parent.is_rule_disabled(rule_name, span)
     }
 
     /// Get a snippet of source text covered by the given [`Span`]. For details,
@@ -264,7 +276,7 @@ impl<'a> LintContext<'a> {
     /// Add a diagnostic message to the list of diagnostics. Outputs a diagnostic with the current rule
     /// name, severity, and a link to the rule's documentation URL.
     fn add_diagnostic(&self, mut message: Message) {
-        if self.parent.disable_directives().contains(self.current_rule_name, message.span) {
+        if self.parent.is_rule_disabled(self.current_rule_name, message.span) {
             return;
         }
         message.error = message
