@@ -37,7 +37,7 @@ struct RequireParamConfig {
     /// List of JSDoc tags that exempt functions from `@param` checking.
     #[serde(default = "default_exempted_by")]
     exempted_by: Vec<String>,
-    /// Whether to check constructor methods.
+    /// Whether to check constructor methods. Defaults to `true`.
     check_constructors: bool,
     /// Whether to check getter methods.
     check_getters: bool,
@@ -52,6 +52,25 @@ struct RequireParamConfig {
     check_destructured: bool,
     /// Whether to check rest properties.
     check_rest_property: bool,
+    /// Set to `false` to skip a rest parameter and any destructured parameter that contains a
+    /// rest element. Defaults to `true`.
+    enable_rest_element_fixer: bool,
+    /// Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,
+    /// so this option has no effect. Defaults to `true`.
+    enable_fixer: bool,
+    /// Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,
+    /// so this option has no effect. Defaults to `true`.
+    enable_root_fixer: bool,
+    /// Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented
+    /// destructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this
+    /// option has no effect. Defaults to `["root"]`.
+    #[serde(default = "default_unnamed_root_base")]
+    #[expect(dead_code, reason = "accepted for compatibility until the rule has a fixer")]
+    unnamed_root_base: Vec<String>,
+    /// Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that
+    /// `unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has
+    /// no effect. Defaults to `0`.
+    auto_increment_base: u32,
     /// Regex pattern to match types that exempt parameters from checking.
     #[serde(default = "default_check_types_pattern", deserialize_with = "deserialize_regex")]
     #[schemars(with = "String", default = "default_check_types_pattern_str")]
@@ -69,12 +88,17 @@ impl Default for RequireParamConfig {
     fn default() -> Self {
         Self {
             exempted_by: default_exempted_by(),
-            check_constructors: false,
+            check_constructors: true,
             check_getters: true,
             check_setters: true,
             check_destructured_roots: true,
             check_destructured: true,
             check_rest_property: false,
+            enable_rest_element_fixer: true,
+            enable_fixer: true,
+            enable_root_fixer: true,
+            unnamed_root_base: default_unnamed_root_base(),
+            auto_increment_base: 0,
             check_types_pattern: default_check_types_pattern(),
             ignore_when_all_params_missing: false,
             interface_exempts_params_check: false,
@@ -221,7 +245,7 @@ impl Rule for RequireParam {
         for (idx, param) in params_to_check.iter().enumerate() {
             match param {
                 ParamKind::Single(param) => {
-                    if !config.check_rest_property && param.is_rest {
+                    if !config.enable_rest_element_fixer && param.is_rest {
                         continue;
                     }
 
@@ -230,6 +254,11 @@ impl Rule for RequireParam {
                     }
                 }
                 ParamKind::Nested(params) => {
+                    if !config.enable_rest_element_fixer && params.iter().any(|param| param.is_rest)
+                    {
+                        continue;
+                    }
+
                     // If false, skip nested root
                     if !config.check_destructured_roots {
                         continue;
@@ -253,7 +282,7 @@ impl Rule for RequireParam {
                     let root_name = matched_param_tag.map_or("", |(name, _)| name);
                     let mut not_checking_names = FxHashSet::default();
                     for param in params {
-                        if !config.check_rest_property && param.is_rest {
+                        if !config.check_rest_property && param.is_rest_property {
                             continue;
                         }
 
@@ -292,6 +321,10 @@ impl Rule for RequireParam {
             ctx.diagnostic(require_param_diagnostic(violations));
         }
     }
+}
+
+fn default_unnamed_root_base() -> Vec<String> {
+    vec!["root".to_string()]
 }
 
 fn default_exempted_by() -> Vec<String> {
@@ -1841,7 +1874,7 @@ fn test() {
 			        //
 			      }
 			      "#,
-            Some(serde_json::json!([{ "checkRestProperty": true }])),
+            None,
             None,
         ),
         (
@@ -1853,7 +1886,19 @@ fn test() {
 			        //
 			      }
 			      ",
-            Some(serde_json::json!([{ "checkRestProperty": true }])),
+            None,
+            None,
+        ),
+        (
+            "
+			        export class SomeClass {
+			          /**
+			           * @param property
+			           */
+			          constructor(private property: string, private foo: number) {}
+			        }
+			      ",
+            None,
             None,
         ),
         (

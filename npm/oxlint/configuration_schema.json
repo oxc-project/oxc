@@ -18904,6 +18904,14 @@
     "RequireParamConfig": {
       "type": "object",
       "properties": {
+        "autoIncrementBase": {
+          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that\n`unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has\nno effect. Defaults to `0`.",
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0,
+          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that\n`unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has\nno effect. Defaults to `0`."
+        },
         "checkConstructors": {
           "description": "Whether to check constructor methods. Defaults to `true`.",
           "default": true,
@@ -18946,6 +18954,24 @@
           "type": "string",
           "markdownDescription": "Regex pattern to match types that exempt parameters from checking."
         },
+        "enableFixer": {
+          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`."
+        },
+        "enableRestElementFixer": {
+          "description": "Set to `false` to skip a rest parameter and any destructured parameter that contains a\nrest element. Defaults to `true`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Set to `false` to skip a rest parameter and any destructured parameter that contains a\nrest element. Defaults to `true`."
+        },
+        "enableRootFixer": {
+          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`."
+        },
         "exemptedBy": {
           "description": "List of JSDoc tags that exempt functions from `@param` checking.",
           "default": [
@@ -18969,6 +18995,17 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Set if you wish TypeScript interfaces to exempt checks for the existence of `@param`'s.\nWill check for a type defining the function itself (on a variable declaration) or if there is a single destructured object with a type. Defaults to `false`."
+        },
+        "unnamedRootBase": {
+          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented\ndestructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this\noption has no effect. Defaults to `[\"root\"]`.",
+          "default": [
+            "root"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented\ndestructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this\noption has no effect. Defaults to `[\"root\"]`."
         },
         "useDefaultObjectProperties": {
           "description": "Set to `true` if you wish to expect documentation of properties on objects supplied as default values. Defaults to `false`.",

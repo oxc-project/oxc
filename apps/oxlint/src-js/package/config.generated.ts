@@ -3020,6 +3020,12 @@ export interface HyphenTagOptions {
 }
 export interface RequireParamConfig {
   /**
+   * Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that
+   * `unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has
+   * no effect. Defaults to `0`.
+   */
+  autoIncrementBase?: number;
+  /**
    * Whether to check constructor methods. Defaults to `true`.
    */
   checkConstructors?: boolean;
@@ -3051,6 +3057,21 @@ export interface RequireParamConfig {
    */
   checkTypesPattern?: string;
   /**
+   * Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,
+   * so this option has no effect. Defaults to `true`.
+   */
+  enableFixer?: boolean;
+  /**
+   * Set to `false` to skip a rest parameter and any destructured parameter that contains a
+   * rest element. Defaults to `true`.
+   */
+  enableRestElementFixer?: boolean;
+  /**
+   * Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,
+   * so this option has no effect. Defaults to `true`.
+   */
+  enableRootFixer?: boolean;
+  /**
    * List of JSDoc tags that exempt functions from `@param` checking.
    */
   exemptedBy?: string[];
@@ -3063,6 +3084,12 @@ export interface RequireParamConfig {
    * Will check for a type defining the function itself (on a variable declaration) or if there is a single destructured object with a type. Defaults to `false`.
    */
   interfaceExemptsParamsCheck?: boolean;
+  /**
+   * Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented
+   * destructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this
+   * option has no effect. Defaults to `["root"]`.
+   */
+  unnamedRootBase?: string[];
   /**
    * Set to `true` if you wish to expect documentation of properties on objects supplied as default values. Defaults to `false`.
    */
