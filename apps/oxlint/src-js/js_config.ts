@@ -8,6 +8,8 @@ interface JsConfigResult {
 
 const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 
+const isPromiseLike = (v: object): boolean => typeof (v as { then?: unknown }).then === "function";
+
 type LoadJsConfigsResult =
   | { Success: JsConfigResult[] }
   | { Failures: { path: string; error: string }[] }
@@ -80,12 +82,49 @@ function validateConfigExtends(root: object): void {
 }
 
 /**
+ * Walk the config object and throw when any value is a Promise.
+ *
+ * `JSON.stringify` serializes a `Promise` as `{}`, silently dropping the configured
+ * value (e.g. `rules: Promise.resolve({...})` would become `rules: {}`), and `{}` is
+ * a valid value for most fields. Rejecting promises up front gives the user a
+ * precise error naming the field instead.
+ */
+function validateConfigNoPromises(root: object): void {
+  const visited = new WeakSet<object>();
+
+  const visit = (value: unknown, path: string): void => {
+    if (typeof value !== "object" || value === null) return;
+    if (isPromiseLike(value)) {
+      throw new Error(`\`${path}\` must not be a Promise (\`await\` it first).`);
+    }
+    if (visited.has(value)) return;
+    visited.add(value);
+
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        visit(value[i], `${path}[${i}]`);
+      }
+      return;
+    }
+
+    for (const key of Object.keys(value)) {
+      visit((value as Record<string, unknown>)[key], `${path}.${key}`);
+    }
+  };
+
+  for (const key of Object.keys(root)) {
+    visit((root as Record<string, unknown>)[key], key);
+  }
+}
+
+/**
  * Resolve a single config path to a `JsConfigResult`.
  * Standard mode: default export must be a plain object.
  */
 async function resolveJsConfig(path: string, cacheKey: number): Promise<JsConfigResult> {
   const config = await importJsConfig(path, cacheKey);
   validateConfigExtends(config);
+  validateConfigNoPromises(config);
   return { path, config };
 }
 
@@ -97,6 +136,7 @@ async function resolveVitePlusConfig(path: string): Promise<JsConfigResult> {
   const lintConfig = await loadViteConfigField(path, "lint");
   if (lintConfig === null) return { path, config: null };
   validateConfigExtends(lintConfig);
+  validateConfigNoPromises(lintConfig);
   return { path, config: lintConfig };
 }
 
