@@ -715,3 +715,117 @@ fn pure_comment_for_pure_global_constructors_after_inline() {
         "export function f() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); foo(dv); }",
     );
 }
+
+#[test]
+fn inline_single_use_variable_past_function_declarations() {
+    // Single and multiple function declarations in a function body run nothing
+    // at their syntactic position.
+    test(
+        "export function lib(exports, props) {
+            var group = { props, beforeMount: function () { return 1; } };
+            function record(c) { return c * 2; }
+            function helper(c) { return c + 1; }
+            var components = { group };
+            exports.a = record;
+            exports.b = record;
+            exports.c = helper;
+            exports.d = helper;
+            exports.components = components;
+        }",
+        "export function lib(exports, props) {
+            function record(c) { return c * 2; }
+            function helper(c) { return c + 1; }
+            var components = {
+                group: { props, beforeMount: function () { return 1; } }
+            };
+            exports.a = record, exports.b = record, exports.c = helper, exports.d = helper, exports.components = components;
+        }",
+    );
+
+    // Multiple declarations separated by function declarations both inline.
+    test(
+        "export function f(p) {
+            var a = { x: p };
+            function h1() { return 1; }
+            var b = { y: p };
+            function h2() { return 2; }
+            return [a, b, h1, h1, h2, h2];
+        }",
+        "export function f(p) {
+            function h1() { return 1; }
+            function h2() { return 2; }
+            return [{ x: p }, { y: p }, h1, h1, h2, h2];
+        }",
+    );
+
+    // Partial declarator removal before a function declaration.
+    test(
+        "export function f(p) {
+            var keep = sideEffect(), a = { x: p };
+            function h() { return 1; }
+            return [a, keep, h, h];
+        }",
+        "export function f(p) {
+            var keep = sideEffect();
+            function h() { return 1; }
+            return [{ x: p }, keep, h, h];
+        }",
+    );
+
+    // Module top-level and CommonJS top-level.
+    test(
+        "var a = { x: 1 }; function h() { return 1; } use(a, h, h);",
+        "function h() { return 1; } use({ x: 1 }, h, h);",
+    );
+    test_options_source_type(
+        "var a = { x: 1 }; function h() { return 1; } use(a, h, h);",
+        "function h() { return 1; } use({ x: 1 }, h, h);",
+        SourceType::cjs(),
+        &default_options(),
+    );
+
+    // Strict-mode block scope: block function declarations have no Annex B copy.
+    test(
+        "export function f(cond) {
+            if (cond) {
+                const a = { x: 1 };
+                function h() { return 1; }
+                use(a, h, h);
+            }
+        }",
+        "export function f(cond) {
+            if (cond) {
+                function h() { return 1; }
+                use({ x: 1 }, h, h);
+            }
+        }",
+    );
+
+    // Sloppy-mode block scope: Annex B copies block `f` to outer `var f` when
+    // execution reaches the declaration, so `readF()` must stay before `function f`.
+    test_options_source_type(
+        "function outer(cond) {
+            function readF() { return f; }
+            if (cond) {
+                var x = readF();
+                function f() {}
+                use(x);
+            }
+        }
+        outer(true);",
+        "function outer(cond) {
+            function readF() { return f; }
+            if (cond) {
+                var x = readF();
+                function f() {}
+                use(x);
+            }
+        }
+        outer(!0);",
+        SourceType::cjs(),
+        &default_options(),
+    );
+
+    // Script top-level stays untouched.
+    test_script_same("var a = { x: 1 }; function h() { return 1; } use(a, h);");
+}
