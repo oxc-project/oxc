@@ -733,9 +733,11 @@ jobs:
     # the CPU supports. So the "Test Linux" and "Conformance" jobs cover AVX2 and generic.
     # Lexer conformance fails if their outputs differ.
     #
-    # "Test Linux ARM64" covers Neon, but only runs on `main`. This job runs `oxc_lexer`'s and
-    # `oxc_simd`'s tests, and lexer conformance, on aarch64 for PRs which change the lexer,
-    # so a PR which breaks Neon fails before it's merged. Lexer conformance on Neon only runs here.
+    # "Test Linux ARM64" covers Neon, but only runs on `main`. This job runs `oxc_lexer`'s,
+    # `oxc_simd`'s, and `oxc_diagnostics`'s tests, and lexer conformance, on aarch64 for PRs which
+    # change the lexer, so a PR which breaks Neon fails before it's merged.
+    # `oxc_diagnostics` counts UTF-16 code units with `oxc_simd`.
+    # Lexer conformance on Neon only runs here.
     #
     # Only Neon runs on aarch64, so conformance can't compare Neon's output with AVX2's and
     # generic's, as it compares those 2 on x86_64. It compares Neon's token spans, comments and
@@ -762,7 +764,7 @@ jobs:
         id: filter
         uses: $/.github/actions/check-changes
         with:
-          packages: oxc_lexer,oxc_simd,oxc_simd_macros,oxc_coverage
+          packages: oxc_lexer,oxc_simd,oxc_simd_macros,oxc_diagnostics,oxc_coverage
           paths: crates/oxc_lexer/,crates/oxc_simd/,crates/oxc_simd_macros/,tasks/coverage/,.github/workflows/ci.yml
           token: ${{ secrets.GITHUB_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
@@ -783,7 +785,7 @@ jobs:
 
       - name: Test
         if: steps.filter.outputs.changed == 'true'
-        run: cargo test --all-features -p oxc_lexer -p oxc_simd
+        run: cargo test --all-features -p oxc_lexer -p oxc_simd -p oxc_diagnostics
 
       - wait: lexer-fixtures
 
@@ -803,6 +805,11 @@ jobs:
     # wasmtime runs it with SIMD disabled, so it also fails if that build contains any SIMD
     # instruction, which would stop it loading on an engine without SIMD support.
     #
+    # The first run also runs the `utf16` tests of `oxc_diagnostics`, which counts UTF-16 code
+    # units with `oxc_simd`. Some of its other tests need snapshot files, which wasmtime can't
+    # read without `--dir`. The second run can't test `oxc_diagnostics`, because its dependency
+    # `bytecount` always contains SIMD128 instructions on wasm32.
+    #
     # Lexer conformance doesn't run on wasm32, so only the tests check SIMD128's output.
     # wasm32 tests abort on panic, so `#[should_panic]` tests are skipped there, and the first
     # failing test ends the run.
@@ -816,7 +823,7 @@ jobs:
         id: filter
         uses: $/.github/actions/check-changes
         with:
-          packages: oxc_lexer,oxc_simd,oxc_simd_macros
+          packages: oxc_lexer,oxc_simd,oxc_simd_macros,oxc_diagnostics
           paths: crates/oxc_lexer/,crates/oxc_simd/,crates/oxc_simd_macros/,.cargo/config.toml,.github/workflows/ci.yml
           token: ${{ secrets.GITHUB_TOKEN }}
           pr-number: ${{ github.event.pull_request.number }}
@@ -843,6 +850,7 @@ jobs:
         run: |
           rustup target add wasm32-wasip1
           cargo test --all-features -p oxc_lexer -p oxc_simd --target wasm32-wasip1
+          cargo test --all-features -p oxc_diagnostics --target wasm32-wasip1 utf16
 
       - name: Test without SIMD128
         if: steps.filter.outputs.changed == 'true'

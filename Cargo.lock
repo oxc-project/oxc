@@ -1999,6 +1999,7 @@ dependencies = [
  "insta",
  "itoa",
  "memchr",
+ "oxc_simd",
  "oxc_span",
  "percent-encoding",
  "smallvec",

@@ -358,6 +358,28 @@ mod tests {
     }
 
     #[test]
+    fn location_column_counts_utf16_code_units() {
+        let handler = GraphicalReportHandler::new_themed(GraphicalTheme::none()).with_links(false);
+        let render = |source: &str, target: &str| {
+            let start = u32::try_from(source.find(target).unwrap()).unwrap();
+            let len = u32::try_from(target.len()).unwrap();
+            let diagnostic = OxcDiagnostic::error("Something went wrong")
+                .with_label(Span::sized(start, len))
+                .with_source_code(NamedSource::new("file.js", source.to_string()));
+            let mut output = String::new();
+            handler.render_report(&mut output, diagnostic.as_ref()).unwrap();
+            output
+        };
+
+        assert!(render("const s = \"ねこ\"; debugger;", "debugger").contains("[file.js:1:17]"));
+        assert!(render("const s = \"😀\"; debugger;", "debugger").contains("[file.js:1:17]"));
+        assert!(
+            render("// 😀\nconst s = \"😀\"; debugger;", "debugger").contains("[file.js:2:17]")
+        );
+        assert!(render("\u{feff}debugger;", "debugger").contains("[file.js:1:1]"));
+    }
+
+    #[test]
     #[cfg_attr(
         miri,
         ignore = "exhaustive equivalence check over safe text wrapping code; interpreting every \

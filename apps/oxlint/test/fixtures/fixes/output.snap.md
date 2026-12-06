@@ -4,14 +4,14 @@
 # stdout
 ```
   x fixes-plugin(fixes): Replace "a" with "daddy"
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ﻿a = c;
    : ^
  2 | g = b
    `----
 
   x fixes-plugin(fixes): Prefix "c" with "magi"
-   ,-[files/bom.js:1:8]
+   ,-[files/bom.js:1:5]
  1 | ﻿a = c;
    :     ^
  2 | g = b
@@ -32,14 +32,14 @@
    `----
 
   x fixes-plugin(fixes): Replace "a" with "daddy"
-   ,-[files/bom_and_unicode.js:1:4]
+   ,-[files/bom_and_unicode.js:1:1]
  1 | ﻿a = c;
    : ^
  2 | // 😀🤪😆😎🤮
    `----
 
   x fixes-plugin(fixes): Prefix "c" with "magi"
-   ,-[files/bom_and_unicode.js:1:8]
+   ,-[files/bom_and_unicode.js:1:5]
  1 | ﻿a = c;
    :     ^
  2 | // 😀🤪😆😎🤮
@@ -60,20 +60,20 @@
    `----
 
   x fixes-plugin(fixes): Replace "a" with "daddy"
-   ,-[files/bom_remove.js:1:4]
+   ,-[files/bom_remove.js:1:1]
  1 | ﻿a = c;
    : ^
  2 | d = b
    `----
 
   x fixes-plugin(fixes): Remove BOM
-   ,-[files/bom_remove.js:1:4]
+   ,-[files/bom_remove.js:1:1]
  1 | ,-> ﻿a = c;
  2 | `-> d = b
    `----
 
   x fixes-plugin(fixes): Prefix "c" with "magi"
-   ,-[files/bom_remove.js:1:8]
+   ,-[files/bom_remove.js:1:5]
  1 | ﻿a = c;
    :     ^
  2 | d = b
@@ -94,20 +94,20 @@
    `----
 
   x fixes-plugin(fixes): Replace "a" with "daddy"
-   ,-[files/bom_remove2.js:1:4]
+   ,-[files/bom_remove2.js:1:1]
  1 | ﻿a = c;
    : ^
  2 | d = b
    `----
 
   x fixes-plugin(fixes): Remove BOM multiple
-   ,-[files/bom_remove2.js:1:4]
+   ,-[files/bom_remove2.js:1:1]
  1 | ,-> ﻿a = c;
  2 | `-> d = b
    `----
 
   x fixes-plugin(fixes): Prefix "c" with "magi"
-   ,-[files/bom_remove2.js:1:8]
+   ,-[files/bom_remove2.js:1:5]
  1 | ﻿a = c;
    :     ^
  2 | d = b

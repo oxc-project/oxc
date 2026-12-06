@@ -20937,7 +20937,7 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Unexpected token
-    ╭─[test262/test/language/expressions/postfix-decrement/line-terminator-line-separator.js:17:7]
+    ╭─[test262/test/language/expressions/postfix-decrement/line-terminator-line-separator.js:17:5]
  16 │ 
  17 │ x --;
     ·     ─
@@ -20945,7 +20945,7 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Unexpected token
-    ╭─[test262/test/language/expressions/postfix-decrement/line-terminator-paragraph-separator.js:17:7]
+    ╭─[test262/test/language/expressions/postfix-decrement/line-terminator-paragraph-separator.js:17:5]
  16 │ 
  17 │ x --;
     ·     ─
@@ -21023,7 +21023,7 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Unexpected token
-    ╭─[test262/test/language/expressions/postfix-increment/line-terminator-line-separator.js:17:7]
+    ╭─[test262/test/language/expressions/postfix-increment/line-terminator-line-separator.js:17:5]
  16 │ 
  17 │ x ++;
     ·     ─
@@ -21031,7 +21031,7 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × Unexpected token
-    ╭─[test262/test/language/expressions/postfix-increment/line-terminator-paragraph-separator.js:17:7]
+    ╭─[test262/test/language/expressions/postfix-increment/line-terminator-paragraph-separator.js:17:5]
  16 │ 
  17 │ x ++;
     ·     ─
@@ -22829,14 +22829,14 @@ Negative Passed: 4669/4669 (100.00%)
   help: Try inserting a semicolon here
 
   × Unexpected token
-    ╭─[test262/test/language/line-terminators/invalid-comment-single-ls.js:18:22]
+    ╭─[test262/test/language/line-terminators/invalid-comment-single-ls.js:18:20]
  17 │ 
  18 │ // single line LS> ??? (invalid)
     ·                    ──
     ╰────
 
   × Unexpected token
-    ╭─[test262/test/language/line-terminators/invalid-comment-single-ps.js:16:22]
+    ╭─[test262/test/language/line-terminators/invalid-comment-single-ps.js:16:20]
  15 │ 
  16 │ // single line PS> ??? (invalid)
     ·                    ──
@@ -25895,7 +25895,7 @@ Negative Passed: 4669/4669 (100.00%)
     ╰────
 
   × An export name cannot include a unicode lone surrogate
-    ╭─[test262/test/language/module-code/export-expname-from-as-unpaired-surrogate.js:21:19]
+    ╭─[test262/test/language/module-code/export-expname-from-as-unpaired-surrogate.js:21:17]
  20 │ 
  21 │ export { "☿" as "\uD83D" } from "./export-expname_FIXTURE.js";
     ·                 ────────

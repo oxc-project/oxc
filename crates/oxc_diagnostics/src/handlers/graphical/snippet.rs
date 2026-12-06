@@ -20,7 +20,7 @@ use super::{
 use crate::{
     Diagnostic, LabeledSpan,
     handlers::theme::DiagnosticColorize,
-    source_impls::{SpanContents, SpanScanner},
+    source_impls::{SpanContents, SpanScanner, utf16_column},
 };
 
 const MIN_COLLAPSED_LINES: usize = 3;
@@ -39,11 +39,12 @@ impl GraphicalReportHandler {
             return Ok(());
         }
 
+        let source = scanner.input();
         let mut read = |span| scanner.read_span(span);
 
         if let [label] = labels {
             let contents = read(label.span()).ok_or(fmt::Error)?;
-            return self.render_context(f, label, &contents, &[label], source_name);
+            return self.render_context(f, label, &contents, &[label], source, source_name);
         }
 
         let mut inline_labels = [&labels[0], &labels[1]];
@@ -87,7 +88,7 @@ impl GraphicalReportHandler {
             contexts.push((Cow::Borrowed(right), right_conts));
         }
         for (ctx, conts) in contexts {
-            self.render_context(f, &ctx, &conts, labels, source_name)?;
+            self.render_context(f, &ctx, &conts, labels, source, source_name)?;
         }
 
         Ok(())
@@ -99,6 +100,7 @@ impl GraphicalReportHandler {
         context: &LabeledSpan,
         contents: &SpanContents<'_>,
         labels: &[&LabeledSpan],
+        source: &[u8],
         source_name: Option<&str>,
     ) -> fmt::Result {
         let lines = Self::get_lines(contents);
@@ -142,12 +144,15 @@ impl GraphicalReportHandler {
         // Derive the primary label location from `contents`: its data begins
         // at a line boundary at `contents.line()`, and the primary label always
         // lies within it, so only the short prefix needs to be walked.
-        let (primary_line, primary_column) = match primary_label {
+        let (primary_offset, (primary_line, primary_byte_column)) = match primary_label {
             Some(label) => {
-                contents.line_column_at(label.span().start as usize).ok_or(fmt::Error)?
+                let offset = label.span().start as usize;
+                (offset, contents.line_column_at(offset).ok_or(fmt::Error)?)
             }
-            None => (contents.line(), contents.column()),
+            None => (contents.span().start as usize, (contents.line(), contents.column())),
         };
+        // Show the column in UTF-16 code units, as ESLint and LSP do.
+        let primary_column = utf16_column(source, primary_offset, primary_byte_column);
 
         match source_name {
             Some(source_name) => {
@@ -394,7 +399,14 @@ mod tests {
         let contents = scanner.read_span(span).unwrap();
         let mut output = String::new();
         GraphicalReportHandler::new_themed(GraphicalTheme::none())
-            .render_context(&mut output, &context, &contents, &[&first, &last], None)
+            .render_context(
+                &mut output,
+                &context,
+                &contents,
+                &[&first, &last],
+                source.as_bytes(),
+                None,
+            )
             .unwrap();
         assert_eq!(output.matches("...").count(), 1);
         assert!(output.contains("first"));
