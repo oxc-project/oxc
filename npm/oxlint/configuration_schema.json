@@ -19030,6 +19030,12 @@
           "type": "boolean",
           "markdownDescription": "Whether to check getter methods."
         },
+        "enableFixer": {
+          "description": "Whether to enable the fixer, which adds an empty `@returns` tag.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to enable the fixer, which adds an empty `@returns` tag."
+        },
         "exemptedBy": {
           "description": "Tags that exempt functions from requiring `@returns`.",
           "default": [

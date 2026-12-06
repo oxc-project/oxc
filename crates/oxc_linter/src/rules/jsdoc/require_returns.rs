@@ -11,6 +11,7 @@ use oxc_ast::{
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
+use oxc_semantic::JSDoc;
 use oxc_span::Span;
 
 use crate::{
@@ -23,15 +24,15 @@ use crate::{
     },
 };
 
-fn missing_returns_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Missing JSDoc `@returns` declaration for function.")
-        .with_help("Add a `@returns` tag to the JSDoc comment.")
+fn missing_returns_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Missing JSDoc @{tag_name} declaration."))
+        .with_help(format!("Add a `@{tag_name}` tag to the JSDoc comment."))
         .with_label(span)
 }
 
-fn duplicate_returns_diagnostic(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Duplicate `@returns` tags.")
-        .with_help("Remove the redundant `@returns` tag.")
+fn duplicate_returns_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Found more than one @{tag_name} declaration."))
+        .with_help(format!("Remove the redundant `@{tag_name}` tag."))
         .with_label(span)
 }
 
@@ -51,6 +52,8 @@ struct RequireReturnsConfig {
     force_require_return: bool,
     /// Whether to require a `@returns` tag for async functions.
     force_returns_with_async: bool,
+    /// Whether to enable the fixer, which adds an empty `@returns` tag.
+    enable_fixer: bool,
 }
 
 impl Default for RequireReturnsConfig {
@@ -61,6 +64,7 @@ impl Default for RequireReturnsConfig {
             check_getters: true,
             force_require_return: false,
             force_returns_with_async: false,
+            enable_fixer: false,
         }
     }
 }
@@ -98,7 +102,7 @@ declare_oxc_lint!(
     jsdoc,
     pedantic,
     recommended,
-    pending,
+    conditional_fix,
     config = RequireReturnsConfig,
     version = "0.4.0",
     short_description = "Requires that return statements are documented with `@returns`.",
@@ -115,7 +119,7 @@ impl Rule for RequireReturns {
         // Search `ReturnStatement` when visiting `Function` requires a lot of work.
         // Instead, we collect all functions and their attributes first.
 
-        // Value of map: (AstNode, Span, Attrs: (isAsync, hasReturnValue))
+        // Value of map: (AstNode, Attrs: (isAsync, hasReturnValue))
         let mut functions_to_check = FxHashMap::default();
         'visit_node: for node in ctx.nodes() {
             match node.kind() {
@@ -125,14 +129,13 @@ impl Rule for RequireReturns {
                     } else {
                         (func.r#async, false)
                     };
-                    functions_to_check.insert(node.id(), (node, func.span, attrs));
+                    functions_to_check.insert(node.id(), (node, attrs));
                 }
                 AstKind::ArrowFunctionExpression(arrow_func) => {
                     functions_to_check.insert(
                         node.id(),
                         (
                             node,
-                            arrow_func.span,
                             if let Some(expr) = arrow_func.get_expression() {
                                 is_promise_resolve_with_value(expr, ctx)
                                     .map_or((arrow_func.r#async, true), |v| (true, v))
@@ -167,8 +170,8 @@ impl Rule for RequireReturns {
                                 functions_to_check.entry(parent_node.id()).and_modify(|e| {
                                     // If `return somePromise` is found, treat this function as async
                                     match is_promise_resolve_with_value(argument, ctx) {
-                                        Some(v) => e.2 = (true, v),
-                                        None => e.2 = (e.2.0, true),
+                                        Some(v) => e.1 = (true, v),
+                                        None => e.1 = (e.1.0, true),
                                     }
                                 });
                                 continue 'visit_node;
@@ -184,7 +187,7 @@ impl Rule for RequireReturns {
         }
 
         // Step 2. Check collected functions
-        for (node, func_span, (is_async, has_return_value)) in functions_to_check.values() {
+        for (node, (is_async, has_return_value)) in functions_to_check.values() {
             let Some(func_def_node) = get_function_nearest_jsdoc_node(node, ctx) else {
                 continue;
             };
@@ -218,6 +221,17 @@ impl Rule for RequireReturns {
                 }
             }
 
+            let resolved_returns_tag_name = settings.resolve_tag_name("returns");
+            // The span of the whole JSDoc comment, including `/**` and `*/`.
+            let comment_span = Span::new(jsdoc.span.start - 3, jsdoc.span.end + 2);
+
+            if is_duplicated_special_tag(jsdoc.tags(), resolved_returns_tag_name).is_some() {
+                ctx.diagnostic(duplicate_returns_diagnostic(
+                    resolved_returns_tag_name,
+                    comment_span,
+                ));
+            }
+
             if !config.force_require_return &&
             // If sync, no return value, skip
             (!has_return_value && !is_async)
@@ -231,18 +245,62 @@ impl Rule for RequireReturns {
                 continue;
             }
 
-            let resolved_returns_tag_name = settings.resolve_tag_name("returns");
-
             if is_missing_special_tag(jsdoc.tags(), resolved_returns_tag_name) {
-                ctx.diagnostic(missing_returns_diagnostic(*func_span));
-                continue;
-            }
-
-            if let Some(span) = is_duplicated_special_tag(jsdoc.tags(), resolved_returns_tag_name) {
-                ctx.diagnostic(duplicate_returns_diagnostic(span));
+                let diagnostic =
+                    missing_returns_diagnostic(resolved_returns_tag_name, comment_span);
+                match config
+                    .enable_fixer
+                    .then(|| add_tag_fix(jsdoc, comment_span, resolved_returns_tag_name, ctx))
+                    .flatten()
+                {
+                    Some((offset, text)) => ctx.diagnostic_with_fix(diagnostic, |fixer| {
+                        fixer.insert_text_before_range(Span::empty(offset), text)
+                    }),
+                    None => ctx.diagnostic(diagnostic),
+                }
             }
         }
     }
+}
+
+/// Inserts ` * @{tag_name}` as a new line after the line of the last tag,
+/// or before the closing `*/` line when there are no tags.
+/// Returns `None` for a single-line JSDoc block.
+fn add_tag_fix(
+    jsdoc: &JSDoc,
+    comment_span: Span,
+    tag_name: &str,
+    ctx: &LintContext,
+) -> Option<(u32, String)> {
+    let source_text = ctx.source_text();
+    let comment = comment_span.source_text(source_text);
+    if !comment.contains('\n') {
+        return None;
+    }
+
+    let line_start = source_text[..comment_span.start as usize].rfind('\n').map_or(0, |i| i + 1);
+    let column = comment_span.start as usize - line_start;
+    let indent_char = match source_text.as_bytes()[line_start] {
+        b'\t' => '\t',
+        _ => ' ',
+    };
+    let indent = indent_char.to_string().repeat(column);
+
+    let offset = match jsdoc.tags().last() {
+        Some(tag) => {
+            // After the line where the last tag starts
+            let from = tag.kind.span.end as usize;
+            from + source_text[from..].find('\n')?
+        }
+        // Before the line of the closing `*/`
+        None => line_start_of(source_text, comment_span.end as usize - 2) - 1,
+    };
+
+    Some((u32::try_from(offset).ok()?, format!("\n{indent} * @{tag_name}")))
+}
+
+fn line_start_of(source_text: &str, offset: usize) -> usize {
+    source_text[..offset].rfind('\n').map_or(0, |i| i + 1)
 }
 
 fn default_exempted_by() -> Vec<String> {
@@ -2708,20 +2766,19 @@ fn test() {
             None,
             None,
         ),
-        // Disabled: `enableFixer` is not implemented by this rule, and `deny_unknown_fields` rejects it.
-        // (
-        //     r"
-        // /**
-        //  *
-        //  */
-        // function quux (foo) {
-        //
-        //   return foo;
-        // }
-        //       ",
-        //     Some(serde_json::json!([{"enableFixer":true}])),
-        //     None,
-        // ),
+        (
+            r"
+        /**
+         *
+         */
+        function quux (foo) {
+
+          return foo;
+        }
+      ",
+            Some(serde_json::json!([{"enableFixer":true}])),
+            None,
+        ),
         (
             r"
           /**
@@ -3029,5 +3086,30 @@ fn test() {
         // ),
     ];
 
-    Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail).test_and_snapshot();
+    let fix = vec![(
+        r"
+        /**
+         *
+         */
+        function quux (foo) {
+
+          return foo;
+        }
+      ",
+        r"
+        /**
+         *
+         * @returns
+         */
+        function quux (foo) {
+
+          return foo;
+        }
+      ",
+        Some(serde_json::json!([{ "enableFixer": true }])),
+    )];
+
+    Tester::new(RequireReturns::NAME, RequireReturns::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
 }

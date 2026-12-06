@@ -3100,6 +3100,10 @@ export interface RequireReturnsConfig {
    */
   checkGetters?: boolean;
   /**
+   * Whether to enable the fixer, which adds an empty `@returns` tag.
+   */
+  enableFixer?: boolean;
+  /**
    * Tags that exempt functions from requiring `@returns`.
    */
   exemptedBy?: string[];

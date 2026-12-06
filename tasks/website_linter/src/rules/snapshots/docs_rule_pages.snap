@@ -1843,7 +1843,7 @@ category: "Pedantic"
 version: "0.4.0"
 default: false
 type_aware: false
-fix: "pending"
+fix: "conditional_fix"
 upstream: "https://github.com/gajus/eslint-plugin-jsdoc/blob/main/docs/rules/requireReturns.md"
 ---
 
@@ -1906,6 +1906,15 @@ type: `boolean`
 default: `true`
 
 Whether to check getter methods.
+
+
+### enableFixer
+
+type: `boolean`
+
+default: `false`
+
+Whether to enable the fixer, which adds an empty `@returns` tag.
 
 
 ### exemptedBy
