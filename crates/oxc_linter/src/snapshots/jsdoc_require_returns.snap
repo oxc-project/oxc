@@ -860,6 +860,15 @@ source: crates/oxc_linter/src/tester.rs
   help: Add a `@returns` tag to the JSDoc comment.
 
   ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
+   ╭─[require_returns.tsx:5:17]
+ 4 │                    */
+ 5 │                   export function readFixture(path: string): Promise<Buffer>;
+   ·                          ────────────────────────────────────────────────────
+ 6 │                   
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc `@returns` declaration for function.
    ╭─[require_returns.tsx:5:10]
  4 │                        */
  5 │ ╭─▶                   async function foo(a) {

@@ -4,7 +4,9 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, Expression, MethodDefinitionKind},
+    ast::{
+        BindingPattern, Expression, FunctionType, MethodDefinitionKind, TSType, TSTypeAnnotation,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -117,7 +119,13 @@ impl Rule for RequireReturns {
         'visit_node: for node in ctx.nodes() {
             match node.kind() {
                 AstKind::Function(func) => {
-                    functions_to_check.insert(node.id(), (node, func.span, (func.r#async, false)));
+                    // A `TSDeclareFunction` (overload signature) has no body, so
+                    // whether it "returns a value" can only be determined from
+                    // its declared return type.
+                    let has_return_value = func.r#type == FunctionType::TSDeclareFunction
+                        && has_non_void_declared_return_type(func.return_type.as_deref());
+                    functions_to_check
+                        .insert(node.id(), (node, func.span, (func.r#async, has_return_value)));
                 }
                 AstKind::ArrowFunctionExpression(arrow_func) => {
                     functions_to_check.insert(
@@ -248,6 +256,12 @@ fn is_promise_resolve_with_value(expr: &Expression, ctx: &LintContext) -> Option
     if let Expression::NewExpression(new_expr) = expr
         && new_expr.callee.is_specific_id("Promise")
     {
+        // `new Promise<void>(...)` resolves without a value, regardless of the executor.
+        if let Some(type_arguments) = &new_expr.type_arguments
+            && matches!(type_arguments.params.first(), Some(TSType::TSVoidKeyword(_)))
+        {
+            return Some(false);
+        }
         return new_expr
             .arguments
             // Get `new Promise(HERE, ...)`
@@ -292,6 +306,20 @@ fn is_promise_resolve_with_value(expr: &Expression, ctx: &LintContext) -> Option
     // Tests do not cover `return Promise.xxx()`, but should be...?
 
     None
+}
+
+/// Whether a bodyless function's declared return type indicates that it returns a value.
+///
+/// Mirrors upstream's `hasReturnValue` for `TSDeclareFunction`: a missing
+/// annotation, or `void`, `undefined`, or `never` does not count.
+fn has_non_void_declared_return_type(return_type: Option<&TSTypeAnnotation<'_>>) -> bool {
+    match return_type {
+        Some(annotation) => !matches!(
+            annotation.type_annotation,
+            TSType::TSVoidKeyword(_) | TSType::TSUndefinedKeyword(_) | TSType::TSNeverKeyword(_)
+        ),
+        None => false,
+    }
 }
 
 #[test]
@@ -1169,6 +1197,29 @@ fn test() {
 			       * Reads a test fixture.
 			       */
 			      export function readFixture(path: string);
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param ms time in millis
+			       */
+			      export const sleep = (ms: number) =>
+			        new Promise<void>((res) => setTimeout(res, ms));
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param ms time in millis
+			       */
+			      export const sleep = (ms: number) => {
+			        return new Promise<void>((res) => setTimeout(res, ms));
+			      };
 			      ",
             None,
             None,
@@ -2273,6 +2324,16 @@ fn test() {
                 "forceRequireReturn": true,
               },
             ])),
+            None,
+        ),
+        (
+            "
+			      /**
+			       * Reads a test fixture.
+			       */
+			      export function readFixture(path: string): Promise<Buffer>;
+			      ",
+            None,
             None,
         ),
         (
