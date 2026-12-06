@@ -418,6 +418,7 @@ export type CaseType2 = "camelCase" | "snake_case";
 export type AllowYoda = "never" | "always";
 export type OxlintOverrides = OxlintOverride[];
 export type JestVersionSchema = number | string;
+export type JSDocPluginMode = "typescript" | "closure" | "jsdoc" | "permissive";
 export type TagNamePreference =
   | string
   | {
@@ -1055,6 +1056,7 @@ export interface DummyRuleMap {
   "jsdoc/require-property-name"?: RuleNoConfig;
   "jsdoc/require-property-type"?: RuleNoConfig;
   "jsdoc/require-returns"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsConfig];
+  "jsdoc/require-returns-check"?: RuleNoConfig | [AllowWarnDeny, RequireReturnsCheckConfig];
   "jsdoc/require-returns-description"?: RuleNoConfig;
   "jsdoc/require-returns-type"?: RuleNoConfig;
   "jsdoc/require-template-description"?: RuleNoConfig;
@@ -1907,6 +1909,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamDescriptionConfig]
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
+    | [AllowWarnDeny, RequireReturnsCheckConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
@@ -3111,6 +3114,34 @@ export interface RequireReturnsConfig {
    * Whether to require a `@returns` tag for async functions.
    */
   forceReturnsWithAsync?: boolean;
+}
+export interface RequireReturnsCheckConfig {
+  /**
+   * Whether to skip `async` functions and functions that return a `Promise`
+   * without a resolved value.
+   *
+   * Set it to `false` to report `async` functions that lack an explicit
+   * (non-`undefined`) `return` when a `@returns` tag is present.
+   */
+  exemptAsync?: boolean;
+  /**
+   * Whether to skip generators, which may document an `IterableIterator`
+   * with `@returns` without a `return` statement.
+   *
+   * Defaults to `true` when `settings.jsdoc.mode` is `"typescript"` (the
+   * default), and `false` otherwise.
+   */
+  exemptGenerators?: boolean;
+  /**
+   * Whether to report `async` functions whose `@returns` type is a native
+   * type such as `number` instead of a `Promise`.
+   */
+  noNativeTypes?: boolean;
+  /**
+   * Whether to report a missing return value even when the `@returns` type is
+   * `void` or `undefined` (including as a union member).
+   */
+  reportMissingReturnForUndefinedTypes?: boolean;
 }
 export interface RequireYieldsConfig {
   /**
@@ -7399,6 +7430,12 @@ export interface JSDocPluginSettings {
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
   implementsReplacesDocs?: boolean;
+  /**
+   * The JSDoc dialect to assume.
+   *
+   * Currently only used by the `require-returns-check` rule.
+   */
+  mode?: JSDocPluginMode;
   /**
    * Only for `require-(yields|returns|description|example|param|throws)` rule
    */
