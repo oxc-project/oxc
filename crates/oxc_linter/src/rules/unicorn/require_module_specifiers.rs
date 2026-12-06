@@ -1,10 +1,13 @@
 use oxc_ast::{
     AstKind,
-    ast::{ExportNamedDeclaration, ImportDeclaration, ImportDeclarationSpecifier},
+    ast::{
+        ExportNamedDeclaration, ExportSpecifier, ImportDeclaration, ImportDeclarationSpecifier,
+        ModuleDeclaration,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_span::Span;
+use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
@@ -32,6 +35,10 @@ declare_oxc_lint!(
     /// Empty `import`/`export` specifiers add no value and can be confusing.
     /// If you want to import a module for side effects, use `import 'module'` instead.
     ///
+    /// A single bare `export {}` is allowed when the file has no runtime import/export
+    /// declarations. TypeScript uses it to distinguish modules from scripts.
+    /// This exception ignores explicit type-only imports and exports.
+    ///
     /// ### Examples
     ///
     /// Examples of **incorrect** code for this rule:
@@ -39,6 +46,8 @@ declare_oxc_lint!(
     /// import {} from 'foo';
     /// import foo, {} from 'foo';
     /// export {} from 'foo';
+    ///
+    /// import 'foo';
     /// export {};
     /// ```
     ///
@@ -46,6 +55,8 @@ declare_oxc_lint!(
     /// ```js
     /// import 'foo';
     /// import foo from 'foo';
+    ///
+    /// export {};
     /// ```
     RequireModuleSpecifiers,
     unicorn,
@@ -69,6 +80,11 @@ impl Rule for RequireModuleSpecifiers {
                 );
             }
             AstKind::ExportNamedDeclaration(export_decl) if export_decl.specifiers.is_empty() => {
+                if export_decl.export_kind.is_value()
+                    && !has_conflicting_module_marker(ctx, node, export_decl)
+                {
+                    return;
+                }
                 let span =
                     find_empty_braces_in_export(ctx, export_decl).unwrap_or(export_decl.span);
                 ctx.diagnostic_with_fix(
@@ -84,6 +100,66 @@ impl Rule for RequireModuleSpecifiers {
             _ => {}
         }
     }
+}
+
+fn is_bare_module_marker(decl: &ModuleDeclaration<'_>) -> bool {
+    matches!(decl, ModuleDeclaration::ExportNamedDeclaration(e)
+        if e.specifiers.is_empty() && e.export_kind.is_value())
+}
+
+fn is_runtime_export_specifiers(specifiers: &[ExportSpecifier<'_>]) -> bool {
+    specifiers.iter().any(|specifier| specifier.export_kind.is_value())
+}
+
+fn is_runtime_module_declaration(decl: &ModuleDeclaration<'_>) -> bool {
+    match decl {
+        ModuleDeclaration::ImportDeclaration(import) => {
+            import.import_kind.is_value()
+                && import.specifiers.as_ref().is_none_or(|specifiers| {
+                    specifiers.is_empty()
+                        || specifiers.iter().any(|specifier| match specifier {
+                            ImportDeclarationSpecifier::ImportSpecifier(s) => {
+                                s.import_kind.is_value()
+                            }
+                            _ => true,
+                        })
+                })
+        }
+        ModuleDeclaration::ExportAllDeclaration(e) => e.export_kind.is_value(),
+        ModuleDeclaration::ExportDefaultDeclaration(_) => true,
+        ModuleDeclaration::ExportDeclaration(e) => e.export_kind().is_value(),
+        ModuleDeclaration::ExportNamedDeclaration(e) => {
+            e.export_kind.is_value() && is_runtime_export_specifiers(&e.specifiers)
+        }
+        ModuleDeclaration::ExportFromDeclaration(e) => {
+            e.export_kind.is_value()
+                && (e.specifiers.is_empty() || is_runtime_export_specifiers(&e.specifiers))
+        }
+        ModuleDeclaration::TSExportAssignment(_)
+        | ModuleDeclaration::TSNamespaceExportDeclaration(_) => false,
+    }
+}
+
+/// A bare `export {}` is a module marker, unless a runtime import/export in the same
+/// statement list (the program or a module block) already makes it a module or an earlier
+/// bare `export {}` already is the marker.
+fn has_conflicting_module_marker(
+    ctx: &LintContext<'_>,
+    node: &AstNode<'_>,
+    marker: &ExportNamedDeclaration<'_>,
+) -> bool {
+    let body = match ctx.nodes().parent_kind(node.id()) {
+        AstKind::Program(program) => &program.body,
+        AstKind::TSModuleBlock(block) => &block.body,
+        _ => return false,
+    };
+    body.iter().filter_map(|stmt| stmt.as_module_declaration()).any(|decl| {
+        if is_bare_module_marker(decl) {
+            decl.span().start < marker.span.start
+        } else {
+            is_runtime_module_declaration(decl)
+        }
+    })
 }
 
 /// Finds empty braces `{}` within `span` and returns their span
@@ -175,6 +251,19 @@ fn test() {
         "export class foo {}",
         "export const {} = foo",
         "export const [] = foo",
+        "export {}",
+        "export {};",
+        "import type foo from \"foo\";\nexport type bar = foo;\nexport {}",
+        "import {type foo} from \"foo\";\nexport {}",
+        "export {type foo} from \"foo\";\nexport {}",
+        "export type * from \"foo\";\nexport {}",
+        "export type * as foo from \"foo\";\nexport {}",
+        "export {};\nimport type foo from \"foo\";\nexport type bar = foo;",
+        // a module block is scanned on its own, apart from the top level
+        "import \"x\";\ndeclare module \"m\" { export {} }",
+        "export {};\ndeclare module \"m\" { export {} }",
+        "import \"x\";\ndeclare global { export {} }",
+        "export {};\ndeclare module \"m\" { import \"x\"; }",
     ];
 
     let fail = vec![
@@ -194,7 +283,18 @@ fn test() {
         // Invalid TS (1363)
         // r#"import type foo, {} from "foo""#,
         // r#"import type foo,{}from "foo""#,
-        "export {}",
+        "import \"foo\";\nexport {}",
+        "import foo from \"foo\";\nexport {}",
+        "export const foo = 1;\nexport {}",
+        "export * from \"foo\";\nexport {}",
+        "export default 1;\nexport {}",
+        "export {foo} from \"foo\";\nexport {}",
+        "export {};\nimport \"foo\";",
+        "export {};\nexport const foo = 1;",
+        "import {type foo, bar} from \"foo\";\nexport {}",
+        "export {type foo, bar} from \"foo\";\nexport {}",
+        "export {};\nexport {};",
+        "declare module \"m\" { import \"x\"; export {} }",
         r#"export {} from "foo";"#,
         r#"export{}from"foo";"#,
         r#"export {
@@ -211,8 +311,8 @@ fn test() {
         (r#"import foo, {} /* from */ from "foo";"#, r#"import foo from "foo";"#),
         (r#"import foo, {} from "foo";"#, r#"import foo from "foo";"#),
         (r#"import foo,{} from "foo";"#, r#"import foo from "foo";"#),
-        ("export {}", ""),
-        ("export {};", ""),
+        ("import \"foo\";\nexport {}", "import \"foo\";\n"),
+        ("export {};\nexport {};", "export {};\n"),
     ];
 
     Tester::new(RequireModuleSpecifiers::NAME, RequireModuleSpecifiers::PLUGIN, pass, fail)
