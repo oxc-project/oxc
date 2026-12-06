@@ -171,8 +171,8 @@ impl Rule for RequireYieldsCheck {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let func = match node.kind() {
-            // Overload signatures and abstract methods are not checked, as upstream does not visit
-            // `TSEmptyBodyFunctionExpression`.
+            // Overload signatures and abstract methods are not checked, as
+            // eslint-plugin-jsdoc does not visit `TSEmptyBodyFunctionExpression`.
             AstKind::Function(func)
                 if func.r#type == FunctionType::TSEmptyBodyFunctionExpression =>
             {
@@ -288,7 +288,7 @@ where
     let settings = &ctx.settings().jsdoc;
     if let Some(message) = settings.check_blocked_tag_name(tag_name) {
         if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == tag_name) {
-            // Match the upstream default message, which has no trailing period.
+            // Match the eslint-plugin-jsdoc default message, which has no trailing period.
             let default_message = format!("Unexpected tag `@{tag_name}`");
             let message = if message.strip_suffix('.') == Some(default_message.as_str()) {
                 default_message
@@ -378,8 +378,8 @@ fn has_yield_value(func: Option<&Function>, check_return_value: bool) -> bool {
 
 /// Port of `hasNonFunctionYield` from eslint-plugin-jsdoc.
 ///
-/// This visits the same nodes as upstream, so a `yield` under other nodes (for example
-/// `await`, `new`, `throw` or a loop condition) is not found, as upstream does not find it.
+/// This visits the same nodes as eslint-plugin-jsdoc, so a `yield` under other nodes (for
+/// example `await`, `new`, `throw` or a loop condition) is not found.
 /// Nested functions and classes are not visited.
 struct YieldFinder {
     check_return_value: bool,
@@ -1382,7 +1382,7 @@ fn test() {
         ),
         // Additional cases
         ("/** @yields {Promise<void>} */ function * quux () {}", None, None),
-        // Like upstream, `yield` under these nodes is not found.
+        // Like eslint-plugin-jsdoc, `yield` under these nodes is not found.
         ("/** @yields {string} */ async function * quux () { await (yield 'a'); }", None, None),
         ("/** @yields {string} */ function * quux () { throw yield 'a'; }", None, None),
         ("/** @yields {string} */ function * quux () { new Foo(yield 'a'); }", None, None),
