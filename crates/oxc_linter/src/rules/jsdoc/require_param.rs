@@ -17,7 +17,8 @@ use crate::{
     rule::Rule,
     utils::{
         ParamKind, collect_params, deserialize_regex, get_function_nearest_jsdoc_node,
-        should_ignore_as_avoid, should_ignore_as_internal, should_ignore_as_private,
+        should_ignore_as_avoid, should_ignore_as_class_avoid, should_ignore_as_internal,
+        should_ignore_as_private,
     },
 };
 
@@ -198,6 +199,7 @@ impl Rule for RequireParam {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .count()
             == 0
+            || should_ignore_as_class_avoid(func_def_node, ctx, settings)
         {
             return;
         }
@@ -293,7 +295,7 @@ impl Rule for RequireParam {
 }
 
 fn default_exempted_by() -> Vec<String> {
-    vec!["inheritdoc".to_string()]
+    vec!["inheritDoc".to_string(), "inheritdoc".to_string()]
 }
 
 const DEFAULT_CHECK_TYPES_PATTERN: &str =
@@ -522,6 +524,74 @@ fn test() {
 			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "implementsReplacesDocs": true } } }))),
 ("
 			          /**
+			           * @inheritDoc
+			           */
+			          function quux (foo) {
+
+			          }
+			      ", None, None),
+("
+			          /**
+			           * @override
+			           */
+			          class A {
+			            /**
+			              *
+			              */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, None),
+("
+			          /**
+			           * @implements
+			           */
+			          class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, None),
+("
+			          /**
+			           * @implements
+			           */
+			          function quux (foo) {
+
+			          }
+			      ", None, None),
+("
+			          /**
+			           * @override
+			           */
+			          var A = class {
+			            /**
+			              *
+			              */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, None),
+("
+			          /**
+			           * @override
+			           */
+			          export class A {
+			            /**
+			              *
+			              */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, None),
+("
+			          /**
 			           * @implements
 			           * @param foo
 			           */
@@ -552,6 +622,71 @@ fn test() {
 			           */
 			          function quux (foo) {
 
+			          }
+			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "augmentsExtendsReplacesDocs": true } } }))),
+("
+			          /**
+			           * @override
+			           */
+			          class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "overrideReplacesDocs": true } } }))),
+("
+			          /**
+			           * @ignore
+			           */
+			          class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "ignoreReplacesDocs": true } } }))),
+("
+			          /**
+			           * @implements
+			           */
+			          class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "implementsReplacesDocs": true } } }))),
+("
+			          /**
+			           * @augments
+			           */
+			          class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+
+			            }
+			          }
+			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "augmentsExtendsReplacesDocs": true } } }))),
+("
+			          /**
+			           * @extends
+			           */
+			          class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+
+			            }
 			          }
 			      ", None, Some(serde_json::json!({ "settings": { "jsdoc": { "augmentsExtendsReplacesDocs": true } } }))),
 ("

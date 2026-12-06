@@ -1912,7 +1912,7 @@ Whether to check getter methods.
 
 type: `string[]`
 
-default: `["inheritdoc"]`
+default: `["inheritDoc", "inheritdoc"]`
 
 Tags that exempt functions from requiring `@returns`.
 

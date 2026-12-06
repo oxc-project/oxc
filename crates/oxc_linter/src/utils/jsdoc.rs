@@ -171,6 +171,36 @@ pub fn should_ignore_as_avoid(
     jsdoc.tags().iter().any(|tag| ignore_tag_names.contains(tag.kind.parsed()))
 }
 
+/// Whether the JSDoc of the class enclosing `node` has a tag that replaces docs,
+/// such as `@ignore`, `@override` or `@implements`.
+///
+/// ```js
+/// /** @override */
+/// class A {
+///   /** Docs of this method are replaced by the class. */
+///   method(foo) {}
+/// }
+/// ```
+///
+/// `exemptedBy` tags only apply to the block itself, not to the class.
+pub fn should_ignore_as_class_avoid<'a>(
+    node: &AstNode<'a>,
+    semantic: &Semantic<'a>,
+    settings: &JSDocPluginSettings,
+) -> bool {
+    let Some(class_node) =
+        semantic.nodes().ancestors(node.id()).find(|node| matches!(node.kind(), AstKind::Class(_)))
+    else {
+        return false;
+    };
+
+    // A class's JSDoc can also be attached on its parent node,
+    // e.g. `export class A {}` or `const A = class {}`.
+    get_function_nearest_jsdoc_node(class_node, semantic)
+        .and_then(|node| semantic.jsdoc().get_one_by_node(semantic.nodes(), node))
+        .is_some_and(|jsdoc| should_ignore_as_avoid(jsdoc, settings, &[]))
+}
+
 #[derive(Debug, Clone)]
 pub struct Param {
     pub span: Span,
