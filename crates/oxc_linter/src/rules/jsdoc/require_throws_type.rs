@@ -61,20 +61,14 @@ impl Rule for RequireThrowsType {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
-            for tag in jsdoc.tags() {
-                let tag_name = tag.kind;
-
-                if !matches!(tag_name.parsed(), "throws" | "exception") {
-                    continue;
-                }
-
-                let (type_part, _) = tag.type_comment();
-
-                if type_part.is_some() {
-                    continue;
-                }
-
-                ctx.diagnostic(require_throws_type_diagnostic(tag_name.span));
+            if jsdoc.tags().iter().any(|tag| {
+                matches!(tag.kind.parsed(), "throws" | "exception")
+                    && tag.type_comment().0.is_none()
+            }) {
+                // Report the whole JSDoc block, including `/**` and `*/`.
+                ctx.diagnostic(require_throws_type_diagnostic(
+                    jsdoc.span.expand_left(3).expand_right(2),
+                ));
             }
         }
     }
@@ -118,6 +112,12 @@ fn test() {
                       * @exception Foo.
                       */
                    ",
+        "
+                    /**
+                     * @throws
+                     * @exception
+                     */
+                  ",
     ];
 
     Tester::new(RequireThrowsType::NAME, RequireThrowsType::PLUGIN, pass, fail).test_and_snapshot();
