@@ -18905,10 +18905,10 @@
       "type": "object",
       "properties": {
         "checkConstructors": {
-          "description": "Whether to check constructor methods.",
-          "default": false,
+          "description": "Whether to check constructor methods. Defaults to `true`.",
+          "default": true,
           "type": "boolean",
-          "markdownDescription": "Whether to check constructor methods."
+          "markdownDescription": "Whether to check constructor methods. Defaults to `true`."
         },
         "checkDestructured": {
           "description": "Whether to check destructured parameters.",
@@ -18923,10 +18923,10 @@
           "markdownDescription": "Whether to check destructured parameters when you have code like\n`function doSomething({ a, b }) { ... }`. Because there is no named\nparameter in this example, when this option is `true` you must\nhave a `@param` tag that corresponds to `{a, b}`."
         },
         "checkGetters": {
-          "description": "Whether to check getter methods.",
-          "default": true,
+          "description": "Whether to check getter methods. Defaults to `false`.",
+          "default": false,
           "type": "boolean",
-          "markdownDescription": "Whether to check getter methods."
+          "markdownDescription": "Whether to check getter methods. Defaults to `false`."
         },
         "checkRestProperty": {
           "description": "Whether to check rest properties.",
@@ -18935,10 +18935,10 @@
           "markdownDescription": "Whether to check rest properties."
         },
         "checkSetters": {
-          "description": "Whether to check setter methods.",
-          "default": true,
+          "description": "Whether to check setter methods. Defaults to `false`.",
+          "default": false,
           "type": "boolean",
-          "markdownDescription": "Whether to check setter methods."
+          "markdownDescription": "Whether to check setter methods. Defaults to `false`."
         },
         "checkTypesPattern": {
           "description": "Regex pattern to match types that exempt parameters from checking.",
