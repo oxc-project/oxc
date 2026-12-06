@@ -1,0 +1,348 @@
+---
+source: crates/oxc_linter/src/tester.rs
+assertion_line: 527
+---
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** the  */
+   ·         ───────────
+ 3 │         let myValue = 3;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** The user id. */
+   ·         ───────────────────
+ 3 │         let userId: string;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** the my value */
+   ·         ───────────────────
+ 3 │         let myValue = 3;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** value **/
+   ·         ─────────────
+ 3 │         let myValue,
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         let myValue,
+ 3 │           /** count **/
+   ·           ─────────────
+ 4 │           count = 3;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * the foo.
+ 4 │ ╰─▶          */
+ 5 │             function foo() {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * the value foo.
+ 4 │ ╰─▶          */
+ 5 │             const value = function foo() {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │             const value = {
+ 3 │ ╭─▶           /**
+ 4 │ │              * the  prop.
+ 5 │ ╰─▶            */
+ 6 │               prop: true,
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * name
+ 4 │ ╰─▶          */
+ 5 │             class Name {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * abc def
+ 4 │ ╰─▶          */
+ 5 │             const abc = class Def {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         class Abc {
+ 3 │           /** the abc def! */
+   ·           ───────────────────
+ 4 │           def;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         const _ = class Abc {
+ 3 │           /** the abc def! */
+   ·           ───────────────────
+ 4 │           def;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         class Abc {
+ 3 │           /** the abc def! */
+   ·           ───────────────────
+ 4 │           def() {};
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         class Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           accessor def;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         class Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           def() {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         abstract class Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           abstract accessor def;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         abstract class Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           abstract def();
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         abstract class Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           abstract def;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** abc */
+   ·         ──────────
+ 3 │         namespace Abc {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         class Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           def();
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** abc */
+   ·         ──────────
+ 3 │         declare function abc();
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** abc */
+   ·         ──────────
+ 3 │         enum Abc {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         enum Abc {
+ 3 │           /** def */
+   ·           ──────────
+ 4 │           def,
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** def */
+   ·         ──────────
+ 3 │         interface Def {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** def */
+   ·         ──────────
+ 3 │         type Def = {};
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:5:12]
+ 4 │          *
+ 5 │          * @description the value
+   ·            ──────────────────────
+ 6 │          */
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:13]
+ 1 │ 
+ 2 │         /** @param {number} param - the param */
+   ·             ─────────────────────────────────
+ 3 │         function takesOne(param) {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:13]
+ 1 │ 
+ 2 │         /** @other param - takes one */
+   ·             ────────────────────────
+ 3 │         function takesOne(param) {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * takes one
+ 4 │ │            * @other param - takes one
+ 5 │ ╰─▶          */
+ 6 │             function takesOne(param) {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:4:12]
+ 3 │          * takes one
+ 4 │          * @other param - takes one
+   ·            ────────────────────────
+ 5 │          */
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * - takes one
+ 4 │ │            * @other param - takes one
+ 5 │ ╰─▶          */
+ 6 │             function takesOne(param) {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:4:12]
+ 3 │          * - takes one
+ 4 │          * @other param - takes one
+   ·            ────────────────────────
+ 5 │          */
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │ 
+ 2 │         /** A smiley/winkey. */
+   ·         ───────────────────────
+ 3 │         let emoji;
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * package name from path
+ 4 │ ╰─▶          */
+ 5 │             export function packageNameFromPath(path) {
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * package name from path
+ 4 │ ╰─▶          */
+ 5 │             export default function packageNameFromPath(path) {
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:11]
+ 2 │         const value = {
+ 3 │           /** the handler */
+   ·           ──────────────────
+ 4 │           handler() {},
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:13]
+ 1 │ 
+ 2 │         /** @param foo - */
+   ·             ────────────
+ 3 │         function bar(foo) {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
