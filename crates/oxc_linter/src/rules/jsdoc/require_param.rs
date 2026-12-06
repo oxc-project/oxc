@@ -226,6 +226,10 @@ impl Rule for RequireParam {
             return;
         }
 
+        // Like eslint-plugin-jsdoc, skip the check when `@param` is blocked by `tagNamePreference`.
+        if settings.check_blocked_tag_name("param").is_some() {
+            return;
+        }
         let param_tag_name = settings.resolve_tag_name("param");
         // Collected JSDoc `@param` tags
         let jsdoc_params = collect_tags(jsdocs, param_tag_name);
