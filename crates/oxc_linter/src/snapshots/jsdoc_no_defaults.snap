@@ -2,110 +2,110 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Defaults are not permitted on `@param`.
    ╭─[no_defaults.tsx:3:33]
  2 │                       /**
  3 │                        * @param {number} [foo="7"]
    ·                                          ─────────
  4 │                        */
    ╰────
-  help: Defaults are not permitted on `@param` tag.
+  help: Remove the default value; use an ES2015 default parameter instead.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Defaults are not permitted on `@param`.
    ╭─[no_defaults.tsx:4:33]
  3 │                        * @param {number} foo
  4 │                        * @param {number} [bar = 1]
    ·                                          ─────────
  5 │                        */
    ╰────
-  help: Defaults are not permitted on `@param` tag.
+  help: Remove the default value; use an ES2015 default parameter instead.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Defaults are not permitted on `@param`.
    ╭─[no_defaults.tsx:4:33]
  3 │                       /**
  4 │                        * @param {number} [foo="7"]
    ·                                          ─────────
  5 │                        */
    ╰────
-  help: Defaults are not permitted on `@param` tag.
+  help: Remove the default value; use an ES2015 default parameter instead.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Optional param names are not permitted on `@param`.
    ╭─[no_defaults.tsx:3:33]
  2 │                       /**
  3 │                        * @param {number} [foo="7"]
    ·                                          ─────────
  4 │                        */
    ╰────
-  help: Optional param names are not permitted on `@param` tag.
+  help: Remove the square brackets from the param name.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Optional param names are not permitted on `@param`.
    ╭─[no_defaults.tsx:3:33]
  2 │                       /**
  3 │                        * @param {number} [foo]
    ·                                          ─────
  4 │                        */
    ╰────
-  help: Optional param names are not permitted on `@param` tag.
+  help: Remove the square brackets from the param name.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Defaults are not permitted on `@arg`.
    ╭─[no_defaults.tsx:3:31]
  2 │                       /**
  3 │                        * @arg {number} [foo="7"]
    ·                                        ─────────
  4 │                        */
    ╰────
-  help: Defaults are not permitted on `@arg` tag.
+  help: Remove the default value; use an ES2015 default parameter instead.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Defaults are not permitted on `@argument`.
    ╭─[no_defaults.tsx:3:36]
  2 │                       /**
  3 │                        * @argument {number} [foo="7"]
    ·                                             ─────────
  4 │                        */
    ╰────
-  help: Defaults are not permitted on `@argument` tag.
+  help: Remove the default value; use an ES2015 default parameter instead.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Default values are not permitted on `@default`.
    ╭─[no_defaults.tsx:3:26]
  2 │                       /**
  3 │                        * @default {}
    ·                                   ──
  4 │                        */
    ╰────
-  help: Default values are not permitted on `@default` tag.
+  help: Remove the value from the tag.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Default values are not permitted on `@defaultvalue`.
    ╭─[no_defaults.tsx:3:31]
  2 │                       /**
  3 │                        * @defaultvalue {}
    ·                                        ──
  4 │                        */
    ╰────
-  help: Default values are not permitted on `@defaultvalue` tag.
+  help: Remove the value from the tag.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Default values are not permitted on `@default`.
    ╭─[no_defaults.tsx:4:26]
  3 │                        * @param {number} [delay]
  4 │                        * @default 1000
    ·                                   ────
  5 │                        */
    ╰────
-  help: Default values are not permitted on `@default` tag.
+  help: Remove the value from the tag.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Default values are not permitted on `@defaultvalue`.
    ╭─[no_defaults.tsx:3:31]
  2 │                       /**
  3 │                        * @defaultvalue 1000
    ·                                        ────
  4 │                        */
    ╰────
-  help: Default values are not permitted on `@defaultvalue` tag.
+  help: Remove the value from the tag.
 
-  ⚠ jsdoc(no-defaults): Defaults are not permitted.
+  ⚠ jsdoc(no-defaults): Default values are not permitted on `@default`.
    ╭─[no_defaults.tsx:3:17]
  2 │                       /**
  3 │                        * @default
    ·                          ────────
  4 │                        * 1000
    ╰────
-  help: Default values are not permitted on `@default` tag.
+  help: Remove the value from the tag.

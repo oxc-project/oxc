@@ -14,8 +14,8 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, should_ignore_as_internal, should_ignore_as_private},
 };
 
-fn no_defaults_diagnostic(span: Span, x1: &str) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Defaults are not permitted.").with_help(x1.to_string()).with_label(span)
+fn no_defaults_diagnostic(span: Span, message: String, help: &'static str) -> OxcDiagnostic {
+    OxcDiagnostic::warn(message).with_help(help).with_label(span)
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -102,15 +102,16 @@ impl Rule for NoDefaults {
                         continue;
                     }
                     let value_span = comment.span_trimmed_first_line();
-                    let help = format!("Default values are not permitted on `@{tag_name}` tag.");
+                    let message = format!("Default values are not permitted on `@{tag_name}`.");
+                    let help = "Remove the value from the tag.";
                     // Remove the value on the tag line, as eslint-plugin-jsdoc does.
                     // A value that starts on a later line is reported on the tag without a fix.
                     let fix_span = Span::new(tag.kind.span.end, value_span.end);
                     if ctx.source_range(fix_span).contains(is_line_terminator) {
-                        ctx.diagnostic(no_defaults_diagnostic(tag.kind.span, &help));
+                        ctx.diagnostic(no_defaults_diagnostic(tag.kind.span, message, help));
                     } else {
                         ctx.diagnostic_with_fix(
-                            no_defaults_diagnostic(value_span, &help),
+                            no_defaults_diagnostic(value_span, message, help),
                             |fixer| fixer.delete_range(fix_span),
                         );
                     }
@@ -134,16 +135,16 @@ impl Rule for NoDefaults {
                     (true, _) => ctx.diagnostic_with_fix(
                         no_defaults_diagnostic(
                             name_part.span,
-                            &format!(
-                                "Optional param names are not permitted on `@{tag_name}` tag."
-                            ),
+                            format!("Optional param names are not permitted on `@{tag_name}`."),
+                            "Remove the square brackets from the param name.",
                         ),
                         |fixer| fixer.replace(name_part.span, name.to_string()),
                     ),
                     (false, true) => ctx.diagnostic_with_fix(
                         no_defaults_diagnostic(
                             name_part.span,
-                            &format!("Defaults are not permitted on `@{tag_name}` tag."),
+                            format!("Defaults are not permitted on `@{tag_name}`."),
+                            "Remove the default value; use an ES2015 default parameter instead.",
                         ),
                         |fixer| fixer.replace(name_part.span, format!("[{name}]")),
                     ),
