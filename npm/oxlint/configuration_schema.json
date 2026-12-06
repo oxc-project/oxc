@@ -18905,12 +18905,12 @@
       "type": "object",
       "properties": {
         "autoIncrementBase": {
-          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that\n`unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has\nno effect. Defaults to `0`.",
+          "description": "The number that `unnamedRootBase` names start from. Defaults to `0`.",
           "default": 0,
           "type": "integer",
           "format": "uint32",
           "minimum": 0.0,
-          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that\n`unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has\nno effect. Defaults to `0`."
+          "markdownDescription": "The number that `unnamedRootBase` names start from. Defaults to `0`."
         },
         "checkConstructors": {
           "description": "Whether to check constructor methods. Defaults to `true`.",
@@ -18955,10 +18955,10 @@
           "markdownDescription": "Regex pattern to match types that exempt parameters from checking."
         },
         "enableFixer": {
-          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`.",
+          "description": "Whether to add the missing `@param` tags when fixing. Defaults to `true`.",
           "default": true,
           "type": "boolean",
-          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`."
+          "markdownDescription": "Whether to add the missing `@param` tags when fixing. Defaults to `true`."
         },
         "enableRestElementFixer": {
           "description": "Set to `false` to skip a rest parameter and any destructured parameter that contains a\nrest element. Defaults to `true`.",
@@ -18967,10 +18967,10 @@
           "markdownDescription": "Set to `false` to skip a rest parameter and any destructured parameter that contains a\nrest element. Defaults to `true`."
         },
         "enableRootFixer": {
-          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`.",
+          "description": "Whether to add the missing `@param` tags of destructured roots that were named\nautomatically from `unnamedRootBase`. Defaults to `true`.",
           "default": true,
           "type": "boolean",
-          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,\nso this option has no effect. Defaults to `true`."
+          "markdownDescription": "Whether to add the missing `@param` tags of destructured roots that were named\nautomatically from `unnamedRootBase`. Defaults to `true`."
         },
         "exemptedBy": {
           "description": "List of JSDoc tags that exempt functions from `@param` checking.",
@@ -18997,7 +18997,7 @@
           "markdownDescription": "Set if you wish TypeScript interfaces to exempt checks for the existence of `@param`'s.\nWill check for a type defining the function itself (on a variable declaration) or if there is a single destructured object with a type. Defaults to `false`."
         },
         "unnamedRootBase": {
-          "description": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented\ndestructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this\noption has no effect. Defaults to `[\"root\"]`.",
+          "description": "Names for undocumented destructured roots, used in messages and fixes. With a single name,\nroots are numbered from `autoIncrementBase` (`root0`, `root1`, ...). With several names, they\nare used in order and the last one is numbered. Defaults to `[\"root\"]`.",
           "default": [
             "root"
           ],
@@ -19005,7 +19005,7 @@
           "items": {
             "type": "string"
           },
-          "markdownDescription": "Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented\ndestructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this\noption has no effect. Defaults to `[\"root\"]`."
+          "markdownDescription": "Names for undocumented destructured roots, used in messages and fixes. With a single name,\nroots are numbered from `autoIncrementBase` (`root0`, `root1`, ...). With several names, they\nare used in order and the last one is numbered. Defaults to `[\"root\"]`."
         },
         "useDefaultObjectProperties": {
           "description": "Set to `true` if you wish to expect documentation of properties on objects supplied as default values. Defaults to `false`.",

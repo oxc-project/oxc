@@ -3020,9 +3020,7 @@ export interface HyphenTagOptions {
 }
 export interface RequireParamConfig {
   /**
-   * Accepted for compatibility with `eslint-plugin-jsdoc`, where it is the number that
-   * `unnamedRootBase` names start from. Oxlint has no fixer for this rule yet, so this option has
-   * no effect. Defaults to `0`.
+   * The number that `unnamedRootBase` names start from. Defaults to `0`.
    */
   autoIncrementBase?: number;
   /**
@@ -3057,8 +3055,7 @@ export interface RequireParamConfig {
    */
   checkTypesPattern?: string;
   /**
-   * Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,
-   * so this option has no effect. Defaults to `true`.
+   * Whether to add the missing `@param` tags when fixing. Defaults to `true`.
    */
   enableFixer?: boolean;
   /**
@@ -3067,8 +3064,8 @@ export interface RequireParamConfig {
    */
   enableRestElementFixer?: boolean;
   /**
-   * Accepted for compatibility with `eslint-plugin-jsdoc`. Oxlint has no fixer for this rule yet,
-   * so this option has no effect. Defaults to `true`.
+   * Whether to add the missing `@param` tags of destructured roots that were named
+   * automatically from `unnamedRootBase`. Defaults to `true`.
    */
   enableRootFixer?: boolean;
   /**
@@ -3085,9 +3082,9 @@ export interface RequireParamConfig {
    */
   interfaceExemptsParamsCheck?: boolean;
   /**
-   * Accepted for compatibility with `eslint-plugin-jsdoc`, where it names undocumented
-   * destructured roots in fixes and messages. Oxlint has no fixer for this rule yet, so this
-   * option has no effect. Defaults to `["root"]`.
+   * Names for undocumented destructured roots, used in messages and fixes. With a single name,
+   * roots are numbered from `autoIncrementBase` (`root0`, `root1`, ...). With several names, they
+   * are used in order and the last one is numbered. Defaults to `["root"]`.
    */
   unnamedRootBase?: string[];
   /**

@@ -2,517 +2,1164 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:30]
- 4 │                        */
- 5 │                       function quux ({foo}) {
-   ·                                       ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:34]
- 4 │                        */
- 5 │                       function quux (foo, bar, {baz}) {
-   ·                                           ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:34]
- 4 │                        */
- 5 │                       function quux (foo, bar, {baz}) {
-   ·                                           ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bar" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param foo
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, {baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:35]
- 4 │                        */
- 5 │                       function quux ({foo: bar = 5} = {}) {
-   ·                                            ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param foo
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, {baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:30]
- 4 │                        */
- 5 │                       function quux ({foo}) {
-   ·                                       ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bar" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param foo
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, {baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:30]
- 4 │                        */
- 5 │                       function quux ({foo}) {
-   ·                                       ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo: bar = 5} = {}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:31]
- 4 │                        */
- 5 │                       function quux ({ foo, bar: { baz }}) {
-   ·                                        ───  ─────────────
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo: bar = 5} = {}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo, bar) {
-   ·                                      ───  ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:34]
- 4 │                        */
- 5 │                       function quux (foo, bar) {
-   ·                                           ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo, bar, baz) {
-   ·                                      ───       ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param options
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({foo}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param options.foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:39]
- 5 │                        */
- 6 │                       function quux (foo, bar, baz) {
-   ·                                                ───
- 7 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({ foo, bar: { baz }}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo, bar, baz) {
-   ·                                      ───  ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({ foo, bar: { baz }}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.bar" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({ foo, bar: { baz }}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.bar.baz" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux ({ foo, bar: { baz }}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.bar.baz` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bar" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bar" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param foo
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param bar
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, baz) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:26]
- 4 │                    */
- 5 │                   function quux ({bar, baz}, foo) {
-   ·                                   ───  ───   ───
- 6 │                   }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "baz" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param bar
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, baz) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param baz` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:25]
- 4 │                    */
- 5 │                   function quux (foo, {bar, baz}) {
-   ·                                  ───   ───  ───
- 6 │                   }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "baz" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param foo
+ 4 │ │                          * @param bar
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo, bar, baz) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param baz` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:26]
- 4 │                    */
- 5 │                   function quux ([bar, baz], foo) {
-   ·                                   ───  ───   ───
- 6 │                   }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param baz
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, baz) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │                       }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bar" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param baz
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo, bar, baz) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:29]
- 4 │                        */
- 5 │                       function quux (foo) {
-   ·                                      ───
- 6 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @arg "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@arg foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:8:42]
- 7 │                        */
- 8 │                       function assign (employees, name) {
-   ·                                                   ────
- 9 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @override
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:40]
- 5 │                        */
- 6 │                       function quux (baz, {foo: bar}) {
-   ·                                                 ───
- 7 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @ignore
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:8:14]
- 7 │                     async setData(
- 8 │                       data: { last_modified?: number }
-   ·                       ────    ─────────────
- 9 │                     ) {}
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @implements
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:34]
- 5 │                    */
- 6 │                   function quux ({num, ...extra}) {
-   ·                                           ─────
- 7 │                   }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @augments
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:41]
- 6 │                    */
- 7 │                   function quux ({opts: {num, ...extra}}) {
-   ·                                                  ─────
- 8 │                   }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @extends
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:32]
- 5 │                    */
- 6 │                   function baar ([a, ...extra]) {
-   ·                                         ─────
- 7 │                     //
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ({bar, baz}, foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:31]
- 4 │                    */
- 5 │                   function baar (a, ...extra) {
-   ·                                        ─────
- 6 │                     //
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.bar" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ({bar, baz}, foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:39]
- 5 │                    */
- 6 │                   const bboxToObj = function ({x, y, width, height}) {
-   ·                                                ─  ─  ─────  ──────
- 7 │                     return {x, y, width, height};
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.baz" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ({bar, baz}, foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.baz` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:39]
- 5 │                    */
- 6 │                   const bboxToObj = function ({x, y, width, height}) {
-   ·                                                ─  ─  ─────  ──────
- 7 │                     return {x, y, width, height};
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ({bar, baz}, foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:23]
- 6 │                      */
- 7 │                     fetch = ({ url, ...options }, cacheKey) => {
-   ·                                ───     ───────
- 8 │                     }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux (foo, {bar, baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:16]
- 5 │                  */
- 6 │                 function f(param) {
-   ·                            ─────
- 7 │                     return !param;
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux (foo, {bar, baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:34]
- 6 │                    */
- 7 │                   function quux ({ foo: { bar } }) {}
-   ·                                           ───
- 8 │                   
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.bar" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux (foo, {bar, baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.bar` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:34]
- 6 │                    */
- 7 │                   function quux ({ foo: { bar } }) {}
-   ·                                           ───
- 8 │                   
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.baz" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux (foo, {bar, baz}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0.baz` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:27]
- 6 │                    */
- 7 │                   function quux ({ foo: { bar } }) {}
-   ·                                    ─────────────
- 8 │                   
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ([bar, baz], foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:34]
- 6 │                    */
- 7 │                   function quux ({ foo: { bar } }) {}
-   ·                                           ───
- 8 │                   
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0."0"" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ([bar, baz], foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0."0"` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:8:39]
- 7 │                    */
- 8 │                   function foo({ foo: { bar: { baz } }}) {}
-   ·                                                ───
- 9 │                   
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0."1"" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ([bar, baz], foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0."1"` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:8:37]
- 7 │                   */
- 8 │                   export function testFn1 ({ prop = { a: 1, b: 2 } }) {
-   ·                                              ────     ─     ─
- 9 │                   }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      *
+ 4 │ ╰─▶                    */
+ 5 │                       function quux ([bar, baz], foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:3:25]
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          *
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @inheritdoc
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "name" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * Assign the project to a list of employees.
+ 4 │ │                          * @param {object[]} employees - The employees who are responsible for the project.
+ 5 │ │                          * @param {string} employees[].name - The name of an employee.
+ 6 │ │                          * @param {string} employees[].department - The employee's department.
+ 7 │ ╰─▶                        */
+ 8 │                           function assign (employees, name) {
+   ╰────
+  help: Add a `@param name` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo" declaration.
+   ╭─[require_param.tsx:2:14]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @param baz
+ 4 │ │                          * @param options
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (baz, {foo: bar}) {
+   ╰────
+  help: Add a `@param options.foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "data" declaration.
+   ╭─[require_param.tsx:3:12]
+ 2 │                       class Client {
+ 3 │ ╭─▶                     /**
+ 4 │ │                        * Set collection data.
+ 5 │ │                        * @return {Promise<Object, Error>}
+ 6 │ ╰─▶                      */
+ 7 │                         async setData(
+   ╰────
+  help: Add a `@param data` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "data.last_modified" declaration.
+   ╭─[require_param.tsx:3:12]
+ 2 │                       class Client {
+ 3 │ ╭─▶                     /**
+ 4 │ │                        * Set collection data.
+ 5 │ │                        * @return {Promise<Object, Error>}
+ 6 │ ╰─▶                      */
+ 7 │                         async setData(
+   ╰────
+  help: Add a `@param data.last_modified` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "cfg.extra" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @param cfg
+ 4 │ │                      * @param cfg.num
+ 5 │ ╰─▶                    */
+ 6 │                       function quux ({num, ...extra}) {
+   ╰────
+  help: Add a `@param cfg.extra` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "cfg.opts.extra" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @param cfg
+ 4 │ │                      * @param cfg.opts
+ 5 │ │                      * @param cfg.opts.num
+ 6 │ ╰─▶                    */
+ 7 │                       function quux ({opts: {num, ...extra}}) {
+   ╰────
+  help: Add a `@param cfg.opts.extra` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "cfg."1"" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @param {GenericArray} cfg
+ 4 │ │                      * @param {number} cfg."0"
+ 5 │ ╰─▶                    */
+ 6 │                       function baar ([a, ...extra]) {
+   ╰────
+  help: Add a `@param cfg."1"` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "extra" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @param a
+ 4 │ ╰─▶                    */
+ 5 │                       function baar (a, ...extra) {
+   ╰────
+  help: Add a `@param extra` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:3:14]
+ 2 │                         export class SomeClass {
+ 3 │ ╭─▶                       /**
+ 4 │ │                          * @param property
+ 5 │ ╰─▶                        */
+ 6 │                           constructor(private property: string, private foo: number) {}
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.x" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {SVGRect} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.x` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.y" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {SVGRect} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.y` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.width" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {SVGRect} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.width` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.height" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {SVGRect} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.height` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.x" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {object} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.x` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.y" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {object} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.y` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.width" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {object} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.width` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bbox.height" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Converts an SVGRect into an object.
+ 4 │ │                      * @param {object} bbox - a SVGRect
+ 5 │ ╰─▶                    */
+ 6 │                       const bboxToObj = function ({x, y, width, height}) {
+   ╰────
+  help: Add a `@param bbox.height` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "fetchOptions.url" declaration.
+   ╭─[require_param.tsx:3:12]
+ 2 │                       module.exports = class GraphQL {
+ 3 │ ╭─▶                     /**
+ 4 │ │                        * @param fetchOptions
+ 5 │ │                        * @param cacheKey
+ 6 │ ╰─▶                      */
+ 7 │                         fetch = ({ url, ...options }, cacheKey) => {
+   ╰────
+  help: Add a `@param fetchOptions.url` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "fetchOptions.options" declaration.
+   ╭─[require_param.tsx:3:12]
+ 2 │                       module.exports = class GraphQL {
+ 3 │ ╭─▶                     /**
+ 4 │ │                        * @param fetchOptions
+ 5 │ │                        * @param cacheKey
+ 6 │ ╰─▶                      */
+ 7 │                         fetch = ({ url, ...options }, cacheKey) => {
+   ╰────
+  help: Add a `@param fetchOptions.options` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "param" declaration.
+   ╭─[require_param.tsx:3:5]
+ 2 │                 (function() {
+ 3 │ ╭─▶                 /**
+ 4 │ │                    * A function.
+ 5 │ ╰─▶                  */
+ 6 │                     function f(param) {
+   ╰────
+  help: Add a `@param param` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo.bar" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Description.
+ 4 │ │                      * @param {Object} options
+ 5 │ │                      * @param {Object} options.foo
+ 6 │ ╰─▶                    */
+ 7 │                       function quux ({ foo: { bar } }) {}
+   ╰────
+  help: Add a `@param options.foo.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo.bar" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Description.
+ 4 │ │                      * @param {FooBar} options
+ 5 │ │                      * @param {FooBar} options.foo
+ 6 │ ╰─▶                    */
+ 7 │                       function quux ({ foo: { bar } }) {}
+   ╰────
+  help: Add a `@param options.foo.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Description.
+ 4 │ │                      * @param {Object} options
+ 5 │ │                      * @param {FooBar} foo
+ 6 │ ╰─▶                    */
+ 7 │                       function quux ({ foo: { bar } }) {}
+   ╰────
+  help: Add a `@param options.foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo.bar" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Description.
+ 4 │ │                      * @param {Object} options
+ 5 │ │                      * @param {FooBar} foo
+ 6 │ ╰─▶                    */
+ 7 │                       function quux ({ foo: { bar } }) {}
+   ╰────
+  help: Add a `@param options.foo.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo.bar" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Description.
+ 4 │ │                      * @param {Object} options
+ 5 │ │                      * @param options.foo
+ 6 │ ╰─▶                    */
+ 7 │                       function quux ({ foo: { bar } }) {}
+   ╰────
+  help: Add a `@param options.foo.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.foo.bar.baz" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Description.
+ 4 │ │                      * @param {object} options Options.
+ 5 │ │                      * @param {object} options.foo A description.
+ 6 │ │                      * @param {object} options.foo.bar
+ 7 │ ╰─▶                    */
+ 8 │                       function foo({ foo: { bar: { baz } }}) {}
+   ╰────
+  help: Add a `@param options.foo.bar.baz` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "props.prop.a" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                     * Returns a number.
+ 4 │ │                     * @param {Object} props Props.
+ 5 │ │                     * @param {Object} props.prop Prop.
+ 6 │ │                     * @return {number} A number.
+ 7 │ ╰─▶                   */
+ 8 │                       export function testFn1 ({ prop = { a: 1, b: 2 } }) {
+   ╰────
+  help: Add a `@param props.prop.a` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "props.prop.b" declaration.
+   ╭─[require_param.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                     * Returns a number.
+ 4 │ │                     * @param {Object} props Props.
+ 5 │ │                     * @param {Object} props.prop Prop.
+ 6 │ │                     * @return {number} A number.
+ 7 │ ╰─▶                   */
+ 8 │                       export function testFn1 ({ prop = { a: 1, b: 2 } }) {
+   ╰────
+  help: Add a `@param props.prop.b` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "a" declaration.
+   ╭─[require_param.tsx:2:12]
+ 1 │ 
  2 │                     /** Foo. */
+   ·                     ───────────
  3 │                     function foo(a, b, c) {}
-   ·                                  ─  ─  ─
- 4 │                   
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param a` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:19]
- 6 │                  */
- 7 │                     tokens(tokens) {
-   ·                            ──────
- 8 │                     }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "b" declaration.
+   ╭─[require_param.tsx:2:12]
+ 1 │ 
+ 2 │                     /** Foo. */
+   ·                     ───────────
+ 3 │                     function foo(a, b, c) {}
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param b` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:33]
- 5 │                            */
- 6 │                           function quux (a, b) {}
-   ·                                             ─
- 7 │                       
+  ⚠ jsdoc(require-param): Missing JSDoc @param "c" declaration.
+   ╭─[require_param.tsx:2:12]
+ 1 │ 
+ 2 │                     /** Foo. */
+   ·                     ───────────
+ 3 │                     function foo(a, b, c) {}
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param c` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:5:43]
- 4 │                            */
- 5 │                           const quux = function quux (foo) {
-   ·                                                       ───
- 6 │                           };
+  ⚠ jsdoc(require-param): Missing JSDoc @param "tokens" declaration.
+   ╭─[require_param.tsx:4:5]
+ 3 │                     name: "example",
+ 4 │ ╭─▶                 /**
+ 5 │ │                    * A shiki transformer.
+ 6 │ ╰─▶                  */
+ 7 │                         tokens(tokens) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param tokens` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:6:17]
- 5 │                           function quux ({
- 6 │                             abc,
-   ·                             ───
- 7 │                             def
-   ·                             ───
- 8 │                           }) {
+  ⚠ jsdoc(require-param): Missing JSDoc @param "b" declaration.
+   ╭─[require_param.tsx:2:15]
+ 1 │     
+ 2 │ ╭─▶                           /**
+ 3 │ │                              * Some desc.
+ 4 │ │                              * @param a
+ 5 │ ╰─▶                            */
+ 6 │                               function quux (a, b) {}
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param b` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:42]
- 6 │              */
- 7 │             export function f(p: string, q: string): void {
-   ·                                          ─
- 8 │                 void p;
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:15]
+ 1 │     
+ 2 │ ╭─▶                           /**
+ 3 │ │                              *
+ 4 │ ╰─▶                            */
+ 5 │                               const quux = function quux (foo) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:33]
- 6 │            */
- 7 │           function quux ({ foo, bar: { baz }}) {
-   ·                                 ────────────
- 8 │           }
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:15]
+ 1 │     
+ 2 │ ╭─▶                           /**
+ 3 │ │                              *
+ 4 │ ╰─▶                            */
+ 5 │                               function quux ({
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:9:19]
-  8 │              */
-  9 │             quux (foo) {
-    ·                   ───
- 10 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.abc" declaration.
+   ╭─[require_param.tsx:2:15]
+ 1 │     
+ 2 │ ╭─▶                           /**
+ 3 │ │                              *
+ 4 │ ╰─▶                            */
+ 5 │                               function quux ({
+   ╰────
+  help: Add a `@param root0.abc` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.def" declaration.
+   ╭─[require_param.tsx:2:15]
+ 1 │     
+ 2 │ ╭─▶                           /**
+ 3 │ │                              *
+ 4 │ ╰─▶                            */
+ 5 │                               function quux ({
+   ╰────
+  help: Add a `@param root0.def` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "q" declaration.
+   ╭─[require_param.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * Example { a
+ 4 │ │                *
+ 5 │ │                * @param p the param
+ 6 │ ╰─▶              */
+ 7 │                 export function f(p: string, q: string): void {
+   ╰────
+  help: Add a `@param q` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.bar" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @param root0
+ 4 │ │              * @param root0.foo
+ 5 │ │              * @param root0.bar.baz
+ 6 │ ╰─▶            */
+ 7 │               function quux ({ foo, bar: { baz }}) {
+   ╰────
+  help: Add a `@param root0.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:6:13]
+ 5 │               class A {
+ 6 │ ╭─▶             /**
+ 7 │ │                *
+ 8 │ ╰─▶              */
+ 9 │                 quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:6:13]
+ 5 │               class A {
+ 6 │ ╭─▶             /**
+ 7 │ │                *
+ 8 │ ╰─▶              */
+ 9 │                 quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:6:13]
+ 5 │               class A {
+ 6 │ ╭─▶             /**
+ 7 │ │                *
+ 8 │ ╰─▶              */
+ 9 │                 quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:6:13]
+ 5 │               class A {
+ 6 │ ╭─▶             /**
+ 7 │ │                *
+ 8 │ ╰─▶              */
+ 9 │                 quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:6:13]
+ 5 │               class A {
+ 6 │ ╭─▶             /**
+ 7 │ │                *
+ 8 │ ╰─▶              */
+ 9 │                 quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root1" declaration.
+   ╭─[require_param.tsx:3:11]
+ 2 │             class A {
+ 3 │ ╭─▶           /**
+ 4 │ │              * @param root0
+ 5 │ │              * @param root0.foo
+ 6 │ ╰─▶            */
+ 7 │               quux({ foo }, { bar }) {
+   ╰────
+  help: Add a `@param root1` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root1.bar" declaration.
+   ╭─[require_param.tsx:3:11]
+ 2 │             class A {
+ 3 │ ╭─▶           /**
+ 4 │ │              * @param root0
+ 5 │ │              * @param root0.foo
+ 6 │ ╰─▶            */
+ 7 │               quux({ foo }, { bar }) {
+   ╰────
+  help: Add a `@param root1.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "bar" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @param foo
+ 4 │ │              * @param baz
+ 5 │ │              * @returns {number}
+ 6 │ ╰─▶            */
+ 7 │               function quux (foo, bar, baz) {
+   ╰────
+  help: Add a `@param bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.resourceId" declaration.
+    ╭─[require_param.tsx:2:9]
+  1 │     
+  2 │ ╭─▶         /**
+  3 │ │            * @example
+  4 │ │            * ```ts
+  5 │ │            * app.use(checkResourceOwnership({ entryPoint: 'seller_product' }));
+  6 │ │            * ```
+... · │   
+ 13 │ │            * @param options - configuration
+ 14 │ │            * @param options.entryPoint
+ 15 │ │            * @param options.filterField
+ 16 │ │            * @param options.paramIdField
+ 17 │ ╰─▶          */
+ 18 │             export const checkResourceOwnership = ({ entryPoint, filterField, paramIdField, resourceId = () => '' }) => {};
     ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param options.resourceId` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:9:19]
-  8 │              */
-  9 │             quux (foo) {
-    ·                   ───
- 10 │ 
+  ⚠ jsdoc(require-param): Missing JSDoc @param "options.permissions" declaration.
+    ╭─[require_param.tsx:3:9]
+  2 │           class Client {
+  3 │ ╭─▶         /**
+  4 │ │            * Set collection data.
+  5 │ │            * @param  {Object}   data                    The collection data object.
+  6 │ │            * @param  {number}   data.last_modified
+  7 │ │            * @param  {Object}   options            The options object.
+... · │   
+ 11 │ │            * @param  {Boolean}  [options.safe]          The safe option.
+ 12 │ │            * @param  {Boolean}  [options.patch]         The patch option.
+ 13 │ │            * @param  {Number}   [options.last_modified] The last_modified option.
+ 14 │ │            * @return {Promise<Object, Error>}
+ 15 │ ╰─▶          */
+ 16 │             async setData(
     ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param options.permissions` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:9:19]
-  8 │              */
-  9 │             quux (foo) {
-    ·                   ───
- 10 │ 
-    ╰────
-  help: Add `@param` tag with name.
-
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:9:19]
-  8 │              */
-  9 │             quux (foo) {
-    ·                   ───
- 10 │ 
-    ╰────
-  help: Add `@param` tag with name.
-
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:9:19]
-  8 │              */
-  9 │             quux (foo) {
-    ·                   ───
- 10 │ 
-    ╰────
-  help: Add `@param` tag with name.
-
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:27]
- 6 │            */
- 7 │           quux({ foo }, { bar }) {
-   ·                           ───
- 8 │             console.log(foo, bar);
+  ⚠ jsdoc(require-param): Missing JSDoc @param "value" declaration.
+   ╭─[require_param.tsx:3:12]
+ 2 │                       class SomeClass {
+ 3 │ ╭─▶                     /**
+ 4 │ │                        * Desc.
+ 5 │ ╰─▶                      */
+ 6 │                         set foo(value) {}
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param value` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-   ╭─[require_param.tsx:7:31]
- 6 │            */
- 7 │           function quux (foo, bar, baz) {
-   ·                               ───
- 8 │             return foo + bar + baz;
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}) {
    ╰────
-  help: Add `@param` tag with name.
+  help: Add a `@param root0` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:18:89]
- 17 │          */
- 18 │         export const checkResourceOwnership = ({ entryPoint, filterField, paramIdField, resourceId = () => '' }) => {};
-    ·                                                                                         ──────────
- 19 │       
-    ╰────
-  help: Add `@param` tag with name.
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root0.foo" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}) {
+   ╰────
+  help: Add a `@param root0.foo` tag.
 
-  ⚠ jsdoc(require-param): Missing JSDoc `@param` declaration for function parameters.
-    ╭─[require_param.tsx:24:13]
- 23 │             last_modified?: number;
- 24 │             permissions?: [];
-    ·             ───────────
- 25 │           } = {}
-    ╰────
-  help: Add `@param` tag with name.
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root1" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @param
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}) {
+   ╰────
+  help: Add a `@param root1` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "root1.foo" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @param
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}) {
+   ╰────
+  help: Add a `@param root1.foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg0" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg0` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg0.foo" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg0.foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg1" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg1` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg1.bar" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg1.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg.foo" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg.foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "config0" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param config0` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "config0.bar" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param config0.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "arg.foo" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param arg.foo` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "config0" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param config0` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "config0.bar" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux ({foo}, {bar}) {
+   ╰────
+  help: Add a `@param config0.bar` tag.
+
+  ⚠ jsdoc(require-param): Missing JSDoc @param "foo" declaration.
+   ╭─[require_param.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              *
+ 4 │ ╰─▶            */
+ 5 │               function quux (foo) {
+   ╰────
+  help: Add a `@param foo` tag.
