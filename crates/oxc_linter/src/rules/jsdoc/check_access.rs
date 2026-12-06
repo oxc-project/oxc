@@ -95,11 +95,12 @@ impl Rule for CheckAccess {
                 {
                     ctx.diagnostic(invalid_access_level(comment.span_trimmed_first_line()));
                 }
+            }
 
-                // Has redundant access level?
-                if 1 < access_related_tags_count {
-                    ctx.diagnostic(redundant_access_tags(tag.kind.span));
-                }
+            // Has redundant access level?
+            if 1 < access_related_tags_count {
+                // Report the whole JSDoc block, including `/**` and `*/`.
+                ctx.diagnostic(redundant_access_tags(jsdoc.span.expand_left(3).expand_right(2)));
             }
         }
     }

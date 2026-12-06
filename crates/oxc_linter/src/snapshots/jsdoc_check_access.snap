@@ -48,55 +48,67 @@ source: crates/oxc_linter/src/tester.rs
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
   ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
-   ╭─[check_access.tsx:4:26]
- 3 │                        * @access public
- 4 │                        * @public
-   ·                          ───────
- 5 │                        */
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @public
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.
 
   ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
-   ╭─[check_access.tsx:4:26]
- 3 │                        * @access public
- 4 │                        * @access private
-   ·                          ───────
- 5 │                        */
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @access private
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.
 
   ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
-   ╭─[check_access.tsx:4:26]
- 3 │                        * @access public
- 4 │                        * @access private
-   ·                          ───────
- 5 │                        */
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @access private
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.
 
   ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
-   ╭─[check_access.tsx:4:26]
- 3 │                        * @public
- 4 │                        * @private
-   ·                          ────────
- 5 │                        */
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @public
+ 4 │ │                          * @private
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.
 
   ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
-   ╭─[check_access.tsx:4:26]
- 3 │                        * @public
- 4 │                        * @private
-   ·                          ────────
- 5 │                        */
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @public
+ 4 │ │                          * @private
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.
 
   ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
-   ╭─[check_access.tsx:4:26]
- 3 │                        * @public
- 4 │                        * @public
-   ·                          ───────
- 5 │                        */
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @public
+ 4 │ │                          * @public
+ 5 │ ╰─▶                        */
+ 6 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.
