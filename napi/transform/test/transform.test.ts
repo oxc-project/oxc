@@ -173,6 +173,39 @@ console.log(bar)
 describe("jsx", () => {
   const code = `const foo: Foo = <div/>`;
 
+  it("omits source and self when developmentSourceSelf is disabled", () => {
+    const ret = transformSync("test.tsx", code, {
+      sourceType: "module",
+      jsx: { development: true, developmentSourceSelf: false },
+    });
+    expect(ret.errors).toEqual([]);
+    expect(ret.code).toMatchInlineSnapshot(`
+      "import { jsxDEV as _jsxDEV } from "react/jsx-dev-runtime";
+      const foo = /* @__PURE__ */ _jsxDEV("div", {}, void 0, false);
+      "
+    `);
+  });
+
+  it("omits source and self in development mode by default", () => {
+    const ret = transformSync("test.tsx", code, {
+      sourceType: "module",
+      jsx: { development: true },
+    });
+    expect(ret.errors).toEqual([]);
+    expect(ret.code).toContain('_jsxDEV("div", {}, void 0, false)');
+  });
+
+  it("includes source and self when developmentSourceSelf is enabled", () => {
+    const ret = transformSync("test.tsx", code, {
+      sourceType: "module",
+      jsx: { development: true, developmentSourceSelf: true },
+    });
+    expect(ret.errors).toEqual([]);
+    expect(ret.code).toContain('from "react/jsx-dev-runtime"');
+    expect(ret.code).toContain("_jsxFileName");
+    expect(ret.code).toContain("this");
+  });
+
   it("enables jsx transform by default", () => {
     const ret = transformSync("test.tsx", code, { sourceType: "module" });
     expect(ret.code).toMatchInlineSnapshot(`

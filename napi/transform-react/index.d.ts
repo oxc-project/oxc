@@ -137,11 +137,19 @@ export interface JsxOptions {
    */
   runtime?: 'classic' | 'automatic'
   /**
-   * Emit development-specific information, such as `__source` and `__self`.
+   * Enable JSX development mode. The automatic runtime uses `jsxDEV`.
    *
    * @default false
    */
   development?: boolean
+  /**
+   * Add source location and `this` metadata to development JSX output.
+   *
+   * Only used when `development` is `true`.
+   *
+   * @default false
+   */
+  developmentSourceSelf?: boolean
   /**
    * Toggles whether or not to throw an error if an XML namespaced tag name
    * is used.
