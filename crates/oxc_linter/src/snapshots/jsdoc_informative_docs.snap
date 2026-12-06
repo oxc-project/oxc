@@ -260,15 +260,6 @@ assertion_line: 527
    ╰────
   help: Describe what the name means or does instead of restating it.
 
-  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:4:12]
- 3 │          * takes one
- 4 │          * @other param - takes one
-   ·            ────────────────────────
- 5 │          */
-   ╰────
-  help: Describe what the name means or does instead of restating it.
-
   ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
    ╭─[informative_docs.tsx:2:9]
  1 │     
@@ -282,7 +273,7 @@ assertion_line: 527
 
   ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
    ╭─[informative_docs.tsx:4:12]
- 3 │          * - takes one
+ 3 │          * takes one
  4 │          * @other param - takes one
    ·            ────────────────────────
  5 │          */
@@ -297,6 +288,15 @@ assertion_line: 527
  4 │ │            * @other param - takes one
  5 │ ╰─▶          */
  6 │             function takesOne(param) {}
+   ╰────
+  help: Describe what the name means or does instead of restating it.
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:4:12]
+ 3 │          * - takes one
+ 4 │          * @other param - takes one
+   ·            ────────────────────────
+ 5 │          */
    ╰────
   help: Describe what the name means or does instead of restating it.
 

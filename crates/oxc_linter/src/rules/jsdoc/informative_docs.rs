@@ -166,6 +166,11 @@ impl Rule for InformativeDocs {
                 words
             });
 
+            // Block first, then tags, matching the location order ESLint reports in.
+            if self.is_redundant(&jsdoc.comment().parsed(), "", &node_words) {
+                ctx.diagnostic(informative_docs_diagnostic(*comment_span));
+            }
+
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
                 if config.excluded_tags.iter().any(|excluded| excluded == tag_name) {
@@ -178,10 +183,6 @@ impl Rule for InformativeDocs {
                         tag.kind.span.merge(first_line),
                     ));
                 }
-            }
-
-            if self.is_redundant(&jsdoc.comment().parsed(), "", &node_words) {
-                ctx.diagnostic(informative_docs_diagnostic(*comment_span));
             }
         }
     }
