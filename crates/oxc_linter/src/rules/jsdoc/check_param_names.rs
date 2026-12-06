@@ -229,8 +229,8 @@ impl Rule for CheckParamNames {
         }
 
         if let Some(message) = settings.check_blocked_tag_name("param") {
-            // Upstream's default message for a `false` preference has no trailing period, unlike the
-            // shared `check-tag-names` wording; a custom message (borrowed) is used as is.
+            // `eslint-plugin-jsdoc` reports a `false` preference without a trailing period, unlike
+            // the shared `check-tag-names` wording; a custom message (borrowed) is used as is.
             let message = match message {
                 std::borrow::Cow::Owned(_) => "Unexpected tag `@param`".to_string(),
                 std::borrow::Cow::Borrowed(message) => message.to_string(),
@@ -2096,7 +2096,7 @@ fn test() {
         ),
     ];
 
-    // Upstream invalid cases without `output`: no autofix may change the code.
+    // `eslint-plugin-jsdoc` invalid cases without `output`: no autofix may change the code.
     let no_fix = vec![
         (
             "\n          /**\n           * @param foo\n           * @param extra\n           */\n          function quux (foo) {\n\n          }\n      ",
@@ -2503,8 +2503,9 @@ fn test() {
     ];
 
     let suggestions = vec![
-        // Disabled: upstream also offers a suggestion when `extraParams`/`badParamNames` make the
-        // change a fix; oxlint attaches one fix kind per diagnostic, and `fix` covers this output.
+        // Disabled: `eslint-plugin-jsdoc` also offers a suggestion when `extraParams`/
+        // `badParamNames` make the change a fix; oxlint attaches one fix kind per diagnostic, and
+        // `fix` covers this output.
         // (
         //     "\n          /**\n           * @param foo\n           * @param extra\n           */\n          function quux (foo) {\n\n          }\n      ",
         //     "\n          /**\n           * @param foo\n           */\n          function quux (foo) {\n\n          }\n      ",
