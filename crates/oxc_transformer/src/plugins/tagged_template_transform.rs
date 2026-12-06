@@ -40,8 +40,8 @@
 
 use std::iter;
 
-use oxc_allocator::{ArenaVec, TakeIn};
-use oxc_ast::{ast::*, builder::NONE};
+use oxc_allocator::{ArenaVec, ReplaceWith};
+use oxc_ast::ast::*;
 use oxc_semantic::SymbolFlags;
 use oxc_span::SPAN;
 use oxc_traverse::{BoundIdentifier, Traverse};
@@ -83,16 +83,18 @@ impl<'a> TaggedTemplateTransform {
             return;
         }
 
-        let Expression::TaggedTemplateExpression(tagged) = expr.take_in(ctx) else {
-            unreachable!();
-        };
+        expr.replace_with(|expr| {
+            let Expression::TaggedTemplateExpression(tagged) = expr else {
+                unreachable!();
+            };
 
-        let TaggedTemplateExpression { span, tag, quasi: template_lit, type_arguments, .. } =
-            tagged.unbox();
+            let TaggedTemplateExpression { span, tag, quasi: template_lit, type_arguments, .. } =
+                tagged.unbox();
 
-        let binding = self.create_top_level_binding(ctx);
-        let arguments = self.transform_template_literal(&binding, template_lit, ctx);
-        *expr = Expression::new_call_expression(span, tag, type_arguments, arguments, false, ctx);
+            let binding = self.create_top_level_binding(ctx);
+            let arguments = self.transform_template_literal(&binding, template_lit, ctx);
+            Expression::new_call_expression(span, tag, type_arguments, arguments, false, ctx)
+        });
     }
 
     /// Check if the template literal contains a `</script` tag; note it is case-insensitive.
@@ -155,7 +157,7 @@ impl<'a> TaggedTemplateTransform {
         let cooked_elements = ArenaVec::from_iter_in(
             template_lit.quasis.iter().map(|quasi| {
                 let expr = if let Some(cooked) = &quasi.value.cooked {
-                    if cooked.as_str() != quasi.value.raw.as_str() {
+                    if *cooked != quasi.value.raw.as_str() {
                         needs_raw_array = true;
                     }
                     Expression::new_string_literal(SPAN, *cooked, None, ctx)
@@ -229,9 +231,8 @@ impl<'a> TaggedTemplateTransform {
 
         let variable = VariableDeclarator::new(
             SPAN,
-            VariableDeclarationKind::Var,
             binding.create_binding_pattern(ctx),
-            NONE,
+            None,
             None,
             false,
             ctx,
@@ -240,7 +241,7 @@ impl<'a> TaggedTemplateTransform {
         let stmt = Statement::new_variable_declaration(
             SPAN,
             VariableDeclarationKind::Var,
-            ArenaVec::from_value_in(variable, ctx),
+            [variable],
             false,
             ctx,
         );

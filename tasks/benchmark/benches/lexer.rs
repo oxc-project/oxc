@@ -7,7 +7,7 @@ use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
 use oxc_benchmark::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use oxc_parser::{
-    Parser,
+    ParseOptions, Source,
     config::{LexerConfig, NoTokensLexerConfig},
     lexer::{Kind, Lexer},
 };
@@ -17,20 +17,47 @@ use oxc_tasks_common::{TestFile, TestFiles};
 fn bench_lexer(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("lexer");
 
-    // Lexer lacks awareness of JS grammar, so it gets confused by a few things without the parser
-    // driving it. So simplify the input for it, by replacing these syntaxes with plain strings.
-    // This ensures lexing completes without generating any errors, which is more realistic.
-    //
-    // It's unfortunate that this benchmark doesn't exercise the code paths for these syntaxes,
-    // but this is the closest we can get to a realistic benchmark of lexer in isolation.
+    for file in cleaned_test_files() {
+        let id = BenchmarkId::from_parameter(&file.file_name);
+        let source_text = file.source_text.as_str();
+        let source_type = file.source_type;
+        group.bench_function(id, |b| {
+            // Do not include initializing allocator in benchmark.
+            // User code would likely reuse the same allocator over and over to parse multiple files,
+            // so we do the same here.
+            let mut allocator = Allocator::default();
+            b.iter_with_setup_wrapper(|runner| {
+                allocator.reset();
+
+                // Do not include copying source text into arena in benchmark
+                let source = Source::from_str(source_text, source_type, &allocator);
+
+                runner.run(|| lex_whole_file(source, NoTokensLexerConfig));
+            });
+        });
+    }
+    group.finish();
+}
+
+/// Get the test files, with source text cleaned.
+///
+/// The lexer lacks awareness of JS grammar, so it gets confused by a few things
+/// without the parser driving it. So simplify the input for it, by replacing these syntaxes
+/// with plain strings. This ensures lexing completes without generating any errors,
+/// which is more realistic.
+///
+/// It's unfortunate that the benchmark doesn't exercise the code paths for these syntaxes,
+/// but this is the closest we can get to a realistic benchmark of the lexer in isolation.
+fn cleaned_test_files() -> Vec<TestFile> {
     let mut allocator = Allocator::default();
-    let files = TestFiles::minimal()
+
+    TestFiles::minimal()
         .files()
         .iter()
         .map(|file| {
-            let source_type = SourceType::from_path(&file.file_name).unwrap();
-
+            let source_type = file.source_type;
             let source_text = clean(&file.source_text, source_type, &allocator);
+
             allocator.reset();
 
             TestFile {
@@ -40,47 +67,26 @@ fn bench_lexer(criterion: &mut Criterion) {
                 source_type,
             }
         })
-        .collect::<Vec<_>>();
-
-    for file in files {
-        let id = BenchmarkId::from_parameter(&file.file_name);
-        let source_text = file.source_text.as_str();
-        let source_type = file.source_type;
-        group.bench_function(id, |b| {
-            // Do not include initializing allocator in benchmark.
-            // User code would likely reuse the same allocator over and over to parse multiple files,
-            // so we do the same here.
-            let mut allocator = Allocator::default();
-            b.iter(|| {
-                lex_whole_file(&allocator, source_text, source_type, NoTokensLexerConfig);
-                allocator.reset();
-            });
-        });
-    }
-    group.finish();
+        .collect()
 }
 
-criterion_group!(lexer, bench_lexer);
-criterion_main!(lexer);
-
+/// Lex the whole of `source`. Returns the number of errors.
+//
 // `#[inline(always)]` to ensure this is inlined into benchmark.
 // It's also used in `SourceCleaner` below.
 #[expect(clippy::inline_always)]
 #[inline(always)]
-fn lex_whole_file<'a, C: LexerConfig>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-    config: C,
-) -> Lexer<'a, C> {
-    let mut lexer = Lexer::new_for_benchmarks(allocator, source_text, source_type, config);
-    if lexer.first_token().kind() != Kind::Eof {
-        // Use `next_token_for_benchmarks` instead of `next_token`, to work around problem
-        // where `next_token` wasn't inlined here.
-        // `next_token_for_benchmarks` is identical to `next_token`, but is marked `#[inline(always)]`.
-        while lexer.next_token_for_benchmarks().kind() != Kind::Eof {}
-    }
-    lexer
+fn lex_whole_file<C: LexerConfig>(source: Source<'_>, config: C) -> usize {
+    Lexer::scope(source, config, |mut lexer| {
+        if lexer.first_token().kind() != Kind::Eof {
+            // Use `next_token_for_benchmarks` instead of `next_token`, to work around problem
+            // where `next_token` wasn't inlined here.
+            // `next_token_for_benchmarks` is identical to `next_token`,
+            // but is marked `#[inline(always)]`.
+            while lexer.next_token_for_benchmarks().kind() != Kind::Eof {}
+        }
+        lexer.errors().len()
+    })
 }
 
 /// Clean source text.
@@ -99,9 +105,11 @@ fn lex_whole_file<'a, C: LexerConfig>(
 /// * `TSTemplateLiteralType` (TypeScript type-level template literal, lexically identical
 ///   to `TemplateLiteral` so the lexer cannot tell them apart without parser context)
 /// * `JSXText`
-fn clean<'a>(source_text: &'a str, source_type: SourceType, allocator: &'a Allocator) -> String {
+fn clean(source_text: &str, source_type: SourceType, allocator: &Allocator) -> String {
     // Parse
-    let parser_ret = Parser::new(allocator, source_text, source_type).parse();
+    let source = Source::from_str(source_text, source_type, allocator);
+    let options = ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() };
+    let parser_ret = source.parse_with_options(options);
     assert!(parser_ret.diagnostics.is_empty());
     let program = parser_ret.program;
 
@@ -123,8 +131,9 @@ fn clean<'a>(source_text: &'a str, source_type: SourceType, allocator: &'a Alloc
     clean_source_text.push_str(&source_text[last_index..]);
 
     // Check lexer can lex it without any errors
-    let lexer = lex_whole_file(allocator, &clean_source_text, source_type, NoTokensLexerConfig);
-    assert!(lexer.errors().is_empty());
+    let source = Source::from_str(&clean_source_text, source_type, allocator);
+    let error_count = lex_whole_file(source, NoTokensLexerConfig);
+    assert_eq!(error_count, 0);
 
     clean_source_text
 }
@@ -203,3 +212,6 @@ fn convert_to_string(text: &str) -> String {
 
     format!("{quote}{text}{quote}")
 }
+
+criterion_group!(lexer, bench_lexer);
+criterion_main!(lexer);

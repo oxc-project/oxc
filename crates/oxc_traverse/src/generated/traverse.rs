@@ -174,6 +174,21 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
+    fn enter_object_method_property(
+        &mut self,
+        node: &mut ObjectMethodProperty<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_object_method_property(
+        &mut self,
+        node: &mut ObjectMethodProperty<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
     fn enter_property_key(&mut self, node: &mut PropertyKey<'a>, ctx: &mut TraverseCtx<'a, State>) {
     }
     #[inline]
@@ -315,19 +330,14 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
-    fn enter_meta_property(
-        &mut self,
-        node: &mut MetaProperty<'a>,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) {
-    }
+    fn enter_import_meta(&mut self, node: &mut ImportMeta, ctx: &mut TraverseCtx<'a, State>) {}
     #[inline]
-    fn exit_meta_property(
-        &mut self,
-        node: &mut MetaProperty<'a>,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) {
-    }
+    fn exit_import_meta(&mut self, node: &mut ImportMeta, ctx: &mut TraverseCtx<'a, State>) {}
+
+    #[inline]
+    fn enter_new_target(&mut self, node: &mut NewTarget, ctx: &mut TraverseCtx<'a, State>) {}
+    #[inline]
+    fn exit_new_target(&mut self, node: &mut NewTarget, ctx: &mut TraverseCtx<'a, State>) {}
 
     #[inline]
     fn enter_spread_element(
@@ -540,6 +550,21 @@ pub trait Traverse<'a, State> {
     fn exit_assignment_target_rest(
         &mut self,
         node: &mut AssignmentTargetRest<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
+    fn enter_array_assignment_target_element(
+        &mut self,
+        node: &mut ArrayAssignmentTargetElement<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_array_assignment_target_element(
+        &mut self,
+        node: &mut ArrayAssignmentTargetElement<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }
@@ -1142,6 +1167,21 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
+    fn enter_array_pattern_element(
+        &mut self,
+        node: &mut ArrayPatternElement<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_array_pattern_element(
+        &mut self,
+        node: &mut ArrayPatternElement<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
     fn enter_binding_rest_element(
         &mut self,
         node: &mut BindingRestElement<'a>,
@@ -1222,6 +1262,21 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
+    fn enter_arrow_function_body(
+        &mut self,
+        node: &mut ArrowFunctionBody<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_arrow_function_body(
+        &mut self,
+        node: &mut ArrowFunctionBody<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
     fn enter_arrow_function_expression(
         &mut self,
         node: &mut ArrowFunctionExpression<'a>,
@@ -1255,6 +1310,21 @@ pub trait Traverse<'a, State> {
     fn enter_class(&mut self, node: &mut Class<'a>, ctx: &mut TraverseCtx<'a, State>) {}
     #[inline]
     fn exit_class(&mut self, node: &mut Class<'a>, ctx: &mut TraverseCtx<'a, State>) {}
+
+    #[inline]
+    fn enter_class_heritage(
+        &mut self,
+        node: &mut ClassHeritage<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_class_heritage(
+        &mut self,
+        node: &mut ClassHeritage<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
 
     #[inline]
     fn enter_class_body(&mut self, node: &mut ClassBody<'a>, ctx: &mut TraverseCtx<'a, State>) {}
@@ -1483,6 +1553,21 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
+    fn enter_export_declaration(
+        &mut self,
+        node: &mut ExportDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_export_declaration(
+        &mut self,
+        node: &mut ExportDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
     fn enter_export_named_declaration(
         &mut self,
         node: &mut ExportNamedDeclaration<'a>,
@@ -1493,6 +1578,21 @@ pub trait Traverse<'a, State> {
     fn exit_export_named_declaration(
         &mut self,
         node: &mut ExportNamedDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
+    fn enter_export_from_declaration(
+        &mut self,
+        node: &mut ExportFromDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_export_from_declaration(
+        &mut self,
+        node: &mut ExportFromDeclaration<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }
@@ -2685,46 +2785,46 @@ pub trait Traverse<'a, State> {
     }
 
     #[inline]
-    fn enter_ts_module_declaration(
+    fn enter_ts_external_module_declaration(
         &mut self,
-        node: &mut TSModuleDeclaration<'a>,
+        node: &mut TSExternalModuleDeclaration<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }
     #[inline]
-    fn exit_ts_module_declaration(
+    fn exit_ts_external_module_declaration(
         &mut self,
-        node: &mut TSModuleDeclaration<'a>,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) {
-    }
-
-    #[inline]
-    fn enter_ts_module_declaration_name(
-        &mut self,
-        node: &mut TSModuleDeclarationName<'a>,
-        ctx: &mut TraverseCtx<'a, State>,
-    ) {
-    }
-    #[inline]
-    fn exit_ts_module_declaration_name(
-        &mut self,
-        node: &mut TSModuleDeclarationName<'a>,
+        node: &mut TSExternalModuleDeclaration<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }
 
     #[inline]
-    fn enter_ts_module_declaration_body(
+    fn enter_ts_namespace_declaration(
         &mut self,
-        node: &mut TSModuleDeclarationBody<'a>,
+        node: &mut TSNamespaceDeclaration<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }
     #[inline]
-    fn exit_ts_module_declaration_body(
+    fn exit_ts_namespace_declaration(
         &mut self,
-        node: &mut TSModuleDeclarationBody<'a>,
+        node: &mut TSNamespaceDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+
+    #[inline]
+    fn enter_ts_namespace_declaration_body(
+        &mut self,
+        node: &mut TSNamespaceDeclarationBody<'a>,
+        ctx: &mut TraverseCtx<'a, State>,
+    ) {
+    }
+    #[inline]
+    fn exit_ts_namespace_declaration_body(
+        &mut self,
+        node: &mut TSNamespaceDeclarationBody<'a>,
         ctx: &mut TraverseCtx<'a, State>,
     ) {
     }

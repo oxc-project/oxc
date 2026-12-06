@@ -14,38 +14,38 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::react_compiler_diagnostics::{
-    CompilerDiagnostic, CompilerDiagnosticDetail, CompilerError, ErrorCategory,
-};
+use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
+use oxc_index::IndexSlice;
+
+use crate::diagnostics;
 use crate::react_compiler_hir::ArrayPatternElement;
 use crate::react_compiler_hir::ObjectPropertyOrSpread;
 use crate::react_compiler_hir::Pattern;
-use crate::react_compiler_hir::dominator::{compute_post_dominator_tree, post_dominator_frontier};
+use crate::react_compiler_hir::dominator::compute_post_dominator_frontiers;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
-    BlockId, HirFunction, Identifier, IdentifierId, IdentifierName, InstructionValue,
-    PlaceOrSpread, PropertyLiteral, SourceLocation, Terminal, Type, is_ref_value_type,
-    is_set_state_type, is_use_effect_event_type, is_use_effect_hook_type,
-    is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type, is_use_ref_type, visitors,
+    BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue, PlaceOrSpread,
+    Terminal, Type, TypeId, is_ref_value_type, is_set_state_type, is_use_effect_event_type,
+    is_use_effect_hook_type, is_use_insertion_effect_hook_type, is_use_layout_effect_hook_type,
+    is_use_ref_type, visitors,
 };
+use oxc_span::Span;
 
 pub fn validate_no_set_state_in_effects(
     func: &HirFunction,
     env: &Environment,
-) -> Result<CompilerError, CompilerDiagnostic> {
+) -> Result<Diagnostics, OxcDiagnostic> {
     let identifiers = &env.identifiers;
     let types = &env.types;
     let functions = &env.functions;
-    let enable_verbose = env.config.enable_verbose_no_set_state_in_effect;
-    let enable_allow_set_state_from_refs = env.config.enable_allow_set_state_from_refs_in_effects;
 
     // Map from IdentifierId to the Place where the setState originated
     let mut set_state_functions: FxHashMap<IdentifierId, SetStateInfo> = FxHashMap::default();
-    let mut errors = CompilerError::new();
+    let mut errors = Diagnostics::new();
 
     for (_block_id, block) in &func.body.blocks {
         for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             match &instr.value {
                 InstructionValue::LoadLocal { place, .. } => {
                     if set_state_functions.contains_key(&place.identifier) {
@@ -62,7 +62,7 @@ pub fn validate_no_set_state_in_effects(
                 }
                 InstructionValue::FunctionExpression { lowered_func, .. } => {
                     // Check if any context capture references a setState
-                    let inner_func = &functions[lowered_func.func.0 as usize];
+                    let inner_func = &functions[lowered_func.func];
                     let has_set_state_operand = inner_func.context.iter().any(|ctx_place| {
                         is_set_state_type_by_id(ctx_place.identifier, identifiers, types)
                             || set_state_functions.contains_key(&ctx_place.identifier)
@@ -75,9 +75,8 @@ pub fn validate_no_set_state_in_effects(
                             identifiers,
                             types,
                             functions,
-                            enable_allow_set_state_from_refs,
+                            env.config.enable_allow_set_state_from_refs_in_effects,
                             env.next_block_id_counter,
-                            env.code.as_deref(),
                         )?;
                         if let Some(info) = callee {
                             set_state_functions.insert(instr.lvalue.identifier, info);
@@ -85,53 +84,47 @@ pub fn validate_no_set_state_in_effects(
                     }
                 }
                 InstructionValue::MethodCall { property, args, .. } => {
-                    let prop_type =
-                        &types[identifiers[property.identifier.0 as usize].type_.0 as usize];
+                    let prop_type = &types[identifiers[property.identifier].type_];
                     if is_use_effect_event_type(prop_type) {
-                        if let Some(first_arg) = args.first() {
-                            if let PlaceOrSpread::Place(arg_place) = first_arg {
-                                if let Some(info) = set_state_functions.get(&arg_place.identifier) {
-                                    set_state_functions
-                                        .insert(instr.lvalue.identifier, info.clone());
-                                }
-                            }
+                        if let Some(PlaceOrSpread::Place(arg_place)) = args.first()
+                            && let Some(info) = set_state_functions.get(&arg_place.identifier)
+                        {
+                            set_state_functions.insert(instr.lvalue.identifier, info.clone());
                         }
-                    } else if is_use_effect_hook_type(prop_type)
+                    } else if (is_use_effect_hook_type(prop_type)
                         || is_use_layout_effect_hook_type(prop_type)
-                        || is_use_insertion_effect_hook_type(prop_type)
+                        || is_use_insertion_effect_hook_type(prop_type))
+                        && let Some(PlaceOrSpread::Place(arg_place)) = args.first()
+                        && let Some(info) = set_state_functions.get(&arg_place.identifier)
                     {
-                        if let Some(first_arg) = args.first() {
-                            if let PlaceOrSpread::Place(arg_place) = first_arg {
-                                if let Some(info) = set_state_functions.get(&arg_place.identifier) {
-                                    push_error(&mut errors, info, enable_verbose);
-                                }
-                            }
-                        }
+                        push_error(
+                            &mut errors,
+                            info,
+                            property.span,
+                            env.config.enable_verbose_no_set_state_in_effect,
+                        );
                     }
                 }
                 InstructionValue::CallExpression { callee, args, .. } => {
-                    let callee_type =
-                        &types[identifiers[callee.identifier.0 as usize].type_.0 as usize];
+                    let callee_type = &types[identifiers[callee.identifier].type_];
                     if is_use_effect_event_type(callee_type) {
-                        if let Some(first_arg) = args.first() {
-                            if let PlaceOrSpread::Place(arg_place) = first_arg {
-                                if let Some(info) = set_state_functions.get(&arg_place.identifier) {
-                                    set_state_functions
-                                        .insert(instr.lvalue.identifier, info.clone());
-                                }
-                            }
+                        if let Some(PlaceOrSpread::Place(arg_place)) = args.first()
+                            && let Some(info) = set_state_functions.get(&arg_place.identifier)
+                        {
+                            set_state_functions.insert(instr.lvalue.identifier, info.clone());
                         }
-                    } else if is_use_effect_hook_type(callee_type)
+                    } else if (is_use_effect_hook_type(callee_type)
                         || is_use_layout_effect_hook_type(callee_type)
-                        || is_use_insertion_effect_hook_type(callee_type)
+                        || is_use_insertion_effect_hook_type(callee_type))
+                        && let Some(PlaceOrSpread::Place(arg_place)) = args.first()
+                        && let Some(info) = set_state_functions.get(&arg_place.identifier)
                     {
-                        if let Some(first_arg) = args.first() {
-                            if let PlaceOrSpread::Place(arg_place) = first_arg {
-                                if let Some(info) = set_state_functions.get(&arg_place.identifier) {
-                                    push_error(&mut errors, info, enable_verbose);
-                                }
-                            }
-                        }
+                        push_error(
+                            &mut errors,
+                            info,
+                            callee.span,
+                            env.config.enable_verbose_no_set_state_in_effect,
+                        );
                     }
                 }
                 _ => {}
@@ -144,103 +137,29 @@ pub fn validate_no_set_state_in_effects(
 
 #[derive(Debug, Clone)]
 struct SetStateInfo {
-    loc: Option<SourceLocation>,
-    identifier_name: Option<String>,
-}
-
-/// Get the user-visible name for an identifier, matching Babel's
-/// loc.identifierName behavior. First checks the identifier's own name,
-/// then falls back to extracting the name from the source code at the
-/// given source location (the callee's loc). This handles SSA identifiers
-/// whose names were lost during compiler passes.
-fn get_identifier_name_with_loc(
-    id: IdentifierId,
-    identifiers: &[Identifier],
-    loc: &Option<SourceLocation>,
-    source_code: Option<&str>,
-) -> Option<String> {
-    let ident = &identifiers[id.0 as usize];
-    if let Some(IdentifierName::Named(name)) = &ident.name {
-        return Some(name.clone());
-    }
-    // Fall back to extracting from source code
-    if let (Some(loc), Some(code)) = (loc, source_code) {
-        let start_idx = loc.start.index? as usize;
-        let end_idx = loc.end.index? as usize;
-        if start_idx < code.len() && end_idx <= code.len() && start_idx < end_idx {
-            let slice = &code[start_idx..end_idx];
-            if !slice.is_empty()
-                && slice.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')
-            {
-                return Some(slice.to_string());
-            }
-        }
-    }
-    None
+    span: Option<Span>,
 }
 
 fn is_set_state_type_by_id(
     identifier_id: IdentifierId,
-    identifiers: &[Identifier],
-    types: &[Type],
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
 ) -> bool {
-    let ident = &identifiers[identifier_id.0 as usize];
-    let ty = &types[ident.type_.0 as usize];
+    let ident = &identifiers[identifier_id];
+    let ty = &types[ident.type_];
     is_set_state_type(ty)
 }
 
-fn push_error(errors: &mut CompilerError, info: &SetStateInfo, enable_verbose: bool) {
+fn push_error(
+    errors: &mut Diagnostics,
+    info: &SetStateInfo,
+    effect_span: Option<Span>,
+    enable_verbose: bool,
+) {
     if enable_verbose {
-        errors.push_diagnostic(
-            CompilerDiagnostic::new(
-                ErrorCategory::EffectSetState,
-                "Calling setState synchronously within an effect can trigger cascading renders",
-                Some(
-                    "Effects are intended to synchronize state between React and external systems. \
-                     Calling setState synchronously causes cascading renders that hurt performance.\n\n\
-                     This pattern may indicate one of several issues:\n\n\
-                     **1. Non-local derived data**: If the value being set could be computed from props/state \
-                     but requires data from a parent component, consider restructuring state ownership so the \
-                     derivation can happen during render in the component that owns the relevant state.\n\n\
-                     **2. Derived event pattern**: If you're detecting when a prop changes (e.g., `isPlaying` \
-                     transitioning from false to true), this often indicates the parent should provide an event \
-                     callback (like `onPlay`) instead of just the current state. Request access to the original event.\n\n\
-                     **3. Force update / external sync**: If you're forcing a re-render to sync with an external \
-                     data source (mutable values outside React), use `useSyncExternalStore` to properly subscribe \
-                     to external state changes.\n\n\
-                     See: https://react.dev/learn/you-might-not-need-an-effect".to_string(),
-                ),
-            )
-            .with_detail(CompilerDiagnosticDetail::Error {
-                loc: info.loc,
-                message: Some(
-                    "Avoid calling setState() directly within an effect".to_string(),
-                ),
-                identifier_name: info.identifier_name.clone(),
-            }),
-        );
+        errors.push(diagnostics::set_state_in_effect(info.span, effect_span, true));
     } else {
-        errors.push_diagnostic(
-            CompilerDiagnostic::new(
-                ErrorCategory::EffectSetState,
-                "Calling setState synchronously within an effect can trigger cascading renders",
-                Some(
-                    "Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. \
-                     In general, the body of an effect should do one or both of the following:\n\
-                     * Update external systems with the latest state from React.\n\
-                     * Subscribe for updates from some external system, calling setState in a callback function when external state changes.\n\n\
-                     Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. \
-                     (https://react.dev/learn/you-might-not-need-an-effect)".to_string(),
-                ),
-            )
-            .with_detail(CompilerDiagnosticDetail::Error {
-                loc: info.loc,
-                message: Some(
-                    "Avoid calling setState() directly within an effect".to_string(),
-                ),
-                identifier_name: info.identifier_name.clone(),
-            }),
-        );
+        errors.push(diagnostics::set_state_in_effect(info.span, effect_span, false));
     }
 }
 
@@ -278,20 +197,23 @@ fn collect_destructure_places(pattern: &Pattern, ref_derived_values: &mut FxHash
 fn is_derived_from_ref(
     id: IdentifierId,
     ref_derived_values: &FxHashSet<IdentifierId>,
-    identifiers: &[Identifier],
-    types: &[Type],
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
 ) -> bool {
     if ref_derived_values.contains(&id) {
         return true;
     }
-    let ident = &identifiers[id.0 as usize];
-    let ty = &types[ident.type_.0 as usize];
+    let ident = &identifiers[id];
+    let ty = &types[ident.type_];
     is_use_ref_type(ty) || is_ref_value_type(ty)
 }
 
 /// Collects all operand IdentifierIds from an instruction value.
 /// Uses the canonical `each_instruction_value_operand_with_functions` from visitors.
-fn collect_operands(value: &InstructionValue, functions: &[HirFunction]) -> Vec<IdentifierId> {
+fn collect_operands(
+    value: &InstructionValue,
+    functions: &IndexSlice<FunctionId, [HirFunction]>,
+) -> Vec<IdentifierId> {
     visitors::each_instruction_value_operand_with_functions(value, functions)
         .into_iter()
         .map(|p| p.identifier)
@@ -305,18 +227,17 @@ fn create_ref_controlled_block_checker(
     func: &HirFunction,
     next_block_id_counter: u32,
     ref_derived_values: &FxHashSet<IdentifierId>,
-    identifiers: &[Identifier],
-    types: &[Type],
-) -> Result<FxHashMap<BlockId, bool>, CompilerDiagnostic> {
-    let post_dominators = compute_post_dominator_tree(func, next_block_id_counter, false)?;
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
+) -> Result<FxHashMap<BlockId, bool>, OxcDiagnostic> {
+    let frontiers = compute_post_dominator_frontiers(func, next_block_id_counter, false)?;
     let mut cache: FxHashMap<BlockId, bool> = FxHashMap::default();
 
     for (block_id, _block) in &func.body.blocks {
-        let frontier = post_dominator_frontier(func, &post_dominators, *block_id);
         let mut is_controlled = false;
 
-        for frontier_block_id in &frontier {
-            let control_block = &func.body.blocks[frontier_block_id];
+        for frontier_block_id in frontiers.iter(*block_id) {
+            let control_block = &func.body.blocks[&frontier_block_id];
             match &control_block.terminal {
                 Terminal::If { test, .. } | Terminal::Branch { test, .. } => {
                     if is_derived_from_ref(test.identifier, ref_derived_values, identifiers, types)
@@ -332,16 +253,16 @@ fn create_ref_controlled_block_checker(
                         break;
                     }
                     for case in cases {
-                        if let Some(case_test) = &case.test {
-                            if is_derived_from_ref(
+                        if let Some(case_test) = &case.test
+                            && is_derived_from_ref(
                                 case_test.identifier,
                                 ref_derived_values,
                                 identifiers,
                                 types,
-                            ) {
-                                is_controlled = true;
-                                break;
-                            }
+                            )
+                        {
+                            is_controlled = true;
+                            break;
                         }
                     }
                     if is_controlled {
@@ -361,16 +282,16 @@ fn create_ref_controlled_block_checker(
 /// Checks inner function body for direct setState calls. Returns the callee Place info
 /// if a setState call is found in the function body.
 /// Tracks ref-derived values to allow setState when the value being set comes from a ref.
+#[allow(clippy::too_many_arguments)]
 fn get_set_state_call(
     func: &HirFunction,
     set_state_functions: &mut FxHashMap<IdentifierId, SetStateInfo>,
-    identifiers: &[Identifier],
-    types: &[Type],
-    functions: &[HirFunction],
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
+    functions: &IndexSlice<FunctionId, [HirFunction]>,
     enable_allow_set_state_from_refs: bool,
     next_block_id_counter: u32,
-    source_code: Option<&str>,
-) -> Result<Option<SetStateInfo>, CompilerDiagnostic> {
+) -> Result<Option<SetStateInfo>, OxcDiagnostic> {
     let mut ref_derived_values: FxHashSet<IdentifierId> = FxHashSet::default();
 
     // First pass: collect ref-derived values (needed before building control dominator checker)
@@ -387,7 +308,7 @@ fn get_set_state_call(
             }
 
             for &instr_id in &block.instructions {
-                let instr = &func.instructions[instr_id.0 as usize];
+                let instr = &func.instructions[instr_id.index()];
 
                 let operands = collect_operands(&instr.value, functions);
                 let has_ref_operand = operands.iter().any(|op_id| {
@@ -404,13 +325,13 @@ fn get_set_state_call(
                     }
                 }
 
-                if let InstructionValue::PropertyLoad { object, property, .. } = &instr.value {
-                    if *property == PropertyLiteral::String("current".to_string()) {
-                        let obj_ident = &identifiers[object.identifier.0 as usize];
-                        let obj_ty = &types[obj_ident.type_.0 as usize];
-                        if is_use_ref_type(obj_ty) || is_ref_value_type(obj_ty) {
-                            ref_derived_values.insert(instr.lvalue.identifier);
-                        }
+                if let InstructionValue::PropertyLoad { object, property, .. } = &instr.value
+                    && property.is_string("current")
+                {
+                    let obj_ident = &identifiers[object.identifier];
+                    let obj_ty = &types[obj_ident.type_];
+                    if is_use_ref_type(obj_ty) || is_ref_value_type(obj_ty) {
+                        ref_derived_values.insert(instr.lvalue.identifier);
                     }
                 }
             }
@@ -472,7 +393,7 @@ fn get_set_state_call(
         }
 
         for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
 
             // Track ref-derived values through instructions
             if enable_allow_set_state_from_refs {
@@ -494,13 +415,13 @@ fn get_set_state_call(
                 }
 
                 // Special case: PropertyLoad of .current on ref/refValue
-                if let InstructionValue::PropertyLoad { object, property, .. } = &instr.value {
-                    if *property == PropertyLiteral::String("current".to_string()) {
-                        let obj_ident = &identifiers[object.identifier.0 as usize];
-                        let obj_ty = &types[obj_ident.type_.0 as usize];
-                        if is_use_ref_type(obj_ty) || is_ref_value_type(obj_ty) {
-                            ref_derived_values.insert(instr.lvalue.identifier);
-                        }
+                if let InstructionValue::PropertyLoad { object, property, .. } = &instr.value
+                    && property.is_string("current")
+                {
+                    let obj_ident = &identifiers[object.identifier];
+                    let obj_ty = &types[obj_ident.type_];
+                    if is_use_ref_type(obj_ty) || is_ref_value_type(obj_ty) {
+                        ref_derived_values.insert(instr.lvalue.identifier);
                     }
                 }
             }
@@ -519,44 +440,29 @@ fn get_set_state_call(
                         set_state_functions.insert(instr.lvalue.identifier, info);
                     }
                 }
-                InstructionValue::CallExpression { callee, args, .. } => {
-                    if is_set_state_type_by_id(callee.identifier, identifiers, types)
-                        || set_state_functions.contains_key(&callee.identifier)
-                    {
-                        if enable_allow_set_state_from_refs {
-                            // Check if the first argument is ref-derived
-                            if let Some(first_arg) = args.first() {
-                                if let PlaceOrSpread::Place(arg_place) = first_arg {
-                                    if is_derived_from_ref(
-                                        arg_place.identifier,
-                                        &ref_derived_values,
-                                        identifiers,
-                                        types,
-                                    ) {
-                                        // Allow setState when value is derived from ref
-                                        return Ok(None);
-                                    }
-                                }
-                            }
-                            // Check if the current block is controlled by a ref-derived condition
-                            if is_ref_controlled_block(block.id) {
-                                continue;
-                            }
+                InstructionValue::CallExpression { callee, args, .. }
+                    if (is_set_state_type_by_id(callee.identifier, identifiers, types)
+                        || set_state_functions.contains_key(&callee.identifier)) =>
+                {
+                    if enable_allow_set_state_from_refs {
+                        // Check if the first argument is ref-derived
+                        if let Some(PlaceOrSpread::Place(arg_place)) = args.first()
+                            && is_derived_from_ref(
+                                arg_place.identifier,
+                                &ref_derived_values,
+                                identifiers,
+                                types,
+                            )
+                        {
+                            // Allow setState when value is derived from ref
+                            return Ok(None);
                         }
-                        // Get the user-visible identifier name, matching Babel's
-                        // loc.identifierName behavior. Uses declaration_id to find
-                        // the original named identifier when SSA creates unnamed copies.
-                        let callee_name = get_identifier_name_with_loc(
-                            callee.identifier,
-                            identifiers,
-                            &callee.loc,
-                            source_code,
-                        );
-                        return Ok(Some(SetStateInfo {
-                            loc: callee.loc,
-                            identifier_name: callee_name,
-                        }));
+                        // Check if the current block is controlled by a ref-derived condition
+                        if is_ref_controlled_block(block.id) {
+                            continue;
+                        }
                     }
+                    return Ok(Some(SetStateInfo { span: callee.span }));
                 }
                 _ => {}
             }

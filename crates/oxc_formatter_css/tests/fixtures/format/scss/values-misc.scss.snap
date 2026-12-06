@@ -36,12 +36,7 @@ div {
   border-left: 1px solid
     mix($warningBackgroundColors, $warningBorderColors, 50%);
   $fontFamily:
-    "Lato",
-    -apple-system,
-    "Helvetica Neue",
-    Helvetica,
-    Arial,
-    sans-serif;
+    "Lato", -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 $colours: (
   "text": $light-100,
@@ -50,8 +45,8 @@ $colours: (
   "background-secondary": $dark-200,
 );
 a {
-  prop19: ($width/2) ($width / 2) ($width/ 2) ($width / 2);
-  prop20: (2 / $width) (2 / $width) (2 / $width) (2 / $width);
+  prop19: ($width/2) ($width / 2) ($width / 2) ($width / 2);
+  prop20: (2/$width) (2 / $width) (2 / $width) (2 / $width);
 }
 body {
   test: foo(return-list($list)...);
@@ -68,13 +63,7 @@ body {
 -------------------
 div {
   border-left: 1px solid mix($warningBackgroundColors, $warningBorderColors, 50%);
-  $fontFamily:
-    "Lato",
-    -apple-system,
-    "Helvetica Neue",
-    Helvetica,
-    Arial,
-    sans-serif;
+  $fontFamily: "Lato", -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 $colours: (
   "text": $light-100,
@@ -83,8 +72,8 @@ $colours: (
   "background-secondary": $dark-200,
 );
 a {
-  prop19: ($width/2) ($width / 2) ($width/ 2) ($width / 2);
-  prop20: (2 / $width) (2 / $width) (2 / $width) (2 / $width);
+  prop19: ($width/2) ($width / 2) ($width / 2) ($width / 2);
+  prop20: (2/$width) (2 / $width) (2 / $width) (2 / $width);
 }
 body {
   test: foo(return-list($list)...);

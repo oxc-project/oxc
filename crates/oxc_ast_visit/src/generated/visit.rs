@@ -106,6 +106,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_object_method_property(&mut self, it: &ObjectMethodProperty<'a>) {
+        walk_object_method_property(self, it);
+    }
+
+    #[inline]
     fn visit_property_key(&mut self, it: &PropertyKey<'a>) {
         walk_property_key(self, it);
     }
@@ -156,8 +161,13 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
-    fn visit_meta_property(&mut self, it: &MetaProperty<'a>) {
-        walk_meta_property(self, it);
+    fn visit_import_meta(&mut self, it: &ImportMeta) {
+        walk_import_meta(self, it);
+    }
+
+    #[inline]
+    fn visit_new_target(&mut self, it: &NewTarget) {
+        walk_new_target(self, it);
     }
 
     #[inline]
@@ -233,6 +243,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_assignment_target_rest(&mut self, it: &AssignmentTargetRest<'a>) {
         walk_assignment_target_rest(self, it);
+    }
+
+    #[inline]
+    fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
+        walk_array_assignment_target_element(self, it);
     }
 
     #[inline]
@@ -467,6 +482,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
+        walk_array_pattern_element(self, it);
+    }
+
+    #[inline]
     fn visit_binding_rest_element(&mut self, it: &BindingRestElement<'a>) {
         walk_binding_rest_element(self, it);
     }
@@ -497,6 +517,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_arrow_function_body(&mut self, it: &ArrowFunctionBody<'a>) {
+        walk_arrow_function_body(self, it);
+    }
+
+    #[inline]
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
         walk_arrow_function_expression(self, it);
     }
@@ -509,6 +534,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_class(&mut self, it: &Class<'a>) {
         walk_class(self, it);
+    }
+
+    #[inline]
+    fn visit_class_heritage(&mut self, it: &ClassHeritage<'a>) {
+        walk_class_heritage(self, it);
     }
 
     #[inline]
@@ -597,8 +627,18 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_export_declaration(&mut self, it: &ExportDeclaration<'a>) {
+        walk_export_declaration(self, it);
+    }
+
+    #[inline]
     fn visit_export_named_declaration(&mut self, it: &ExportNamedDeclaration<'a>) {
         walk_export_named_declaration(self, it);
+    }
+
+    #[inline]
+    fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
+        walk_export_from_declaration(self, it);
     }
 
     #[inline]
@@ -1050,18 +1090,18 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_module_declaration(&mut self, it: &TSModuleDeclaration<'a>) {
-        walk_ts_module_declaration(self, it);
+    fn visit_ts_external_module_declaration(&mut self, it: &TSExternalModuleDeclaration<'a>) {
+        walk_ts_external_module_declaration(self, it);
     }
 
     #[inline]
-    fn visit_ts_module_declaration_name(&mut self, it: &TSModuleDeclarationName<'a>) {
-        walk_ts_module_declaration_name(self, it);
+    fn visit_ts_namespace_declaration(&mut self, it: &TSNamespaceDeclaration<'a>) {
+        walk_ts_namespace_declaration(self, it);
     }
 
     #[inline]
-    fn visit_ts_module_declaration_body(&mut self, it: &TSModuleDeclarationBody<'a>) {
-        walk_ts_module_declaration_body(self, it);
+    fn visit_ts_namespace_declaration_body(&mut self, it: &TSNamespaceDeclarationBody<'a>) {
+        walk_ts_namespace_declaration_body(self, it);
     }
 
     #[inline]
@@ -1240,6 +1280,14 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_elements(
+        &mut self,
+        it: &ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        walk_array_assignment_target_elements(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_properties(
         &mut self,
         it: &ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -1260,6 +1308,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_binding_properties(&mut self, it: &ArenaVec<'a, BindingProperty<'a>>) {
         walk_binding_properties(self, it);
+    }
+
+    #[inline]
+    fn visit_array_pattern_elements(&mut self, it: &ArenaVec<'a, ArrayPatternElement<'a>>) {
+        walk_array_pattern_elements(self, it);
     }
 
     #[inline]
@@ -1341,11 +1394,6 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
-    fn visit_ts_index_signature_names(&mut self, it: &ArenaVec<'a, TSIndexSignatureName<'a>>) {
-        walk_ts_index_signature_names(self, it);
-    }
-
-    #[inline]
     fn visit_spans(&mut self, it: &ArenaVec<'a, Span>) {
         walk_spans(self, it);
     }
@@ -1389,7 +1437,6 @@ pub mod walk {
             Expression::StringLiteral(it) => visitor.visit_string_literal(it),
             Expression::TemplateLiteral(it) => visitor.visit_template_literal(it),
             Expression::Identifier(it) => visitor.visit_identifier_reference(it),
-            Expression::MetaProperty(it) => visitor.visit_meta_property(it),
             Expression::Super(it) => visitor.visit_super(it),
             Expression::ArrayExpression(it) => visitor.visit_array_expression(it),
             Expression::ArrowFunctionExpression(it) => visitor.visit_arrow_function_expression(it),
@@ -1418,6 +1465,8 @@ pub mod walk {
             Expression::UpdateExpression(it) => visitor.visit_update_expression(it),
             Expression::YieldExpression(it) => visitor.visit_yield_expression(it),
             Expression::PrivateInExpression(it) => visitor.visit_private_in_expression(it),
+            Expression::ImportMeta(it) => visitor.visit_import_meta(it),
+            Expression::NewTarget(it) => visitor.visit_new_target(it),
             Expression::JSXElement(it) => visitor.visit_jsx_element(it),
             Expression::JSXFragment(it) => visitor.visit_jsx_fragment(it),
             Expression::TSAsExpression(it) => visitor.visit_ts_as_expression(it),
@@ -1526,6 +1575,7 @@ pub mod walk {
         // No `AstKind` for this type
         match it {
             ObjectPropertyKind::ObjectProperty(it) => visitor.visit_object_property(it),
+            ObjectPropertyKind::MethodProperty(it) => visitor.visit_object_method_property(it),
             ObjectPropertyKind::SpreadProperty(it) => visitor.visit_spread_element(it),
         }
     }
@@ -1541,10 +1591,28 @@ pub mod walk {
     }
 
     #[inline]
+    pub fn walk_object_method_property<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ObjectMethodProperty<'a>,
+    ) {
+        let kind = AstKind::ObjectMethodProperty(visitor.alloc(it));
+        visitor.enter_node(kind);
+        visitor.visit_span(&it.span);
+        visitor.visit_property_key(&it.key);
+        {
+            let flags = ScopeFlags::Function;
+            visitor.visit_function(&it.value, flags);
+        }
+        visitor.leave_node(kind);
+    }
+
     pub fn walk_property_key<'a, V: Visit<'a>>(visitor: &mut V, it: &PropertyKey<'a>) {
         // No `AstKind` for this type
         match it {
             PropertyKey::StaticIdentifier(it) => visitor.visit_identifier_name(it),
+            PropertyKey::StaticStringLiteral(it) => visitor.visit_string_literal(it),
+            PropertyKey::StaticNumericLiteral(it) => visitor.visit_numeric_literal(it),
+            PropertyKey::StaticBigIntLiteral(it) => visitor.visit_big_int_literal(it),
             PropertyKey::PrivateIdentifier(it) => visitor.visit_private_identifier(it),
             match_expression!(PropertyKey) => visitor.visit_expression(it.to_expression()),
         }
@@ -1666,12 +1734,18 @@ pub mod walk {
     }
 
     #[inline]
-    pub fn walk_meta_property<'a, V: Visit<'a>>(visitor: &mut V, it: &MetaProperty<'a>) {
-        let kind = AstKind::MetaProperty(visitor.alloc(it));
+    pub fn walk_import_meta<'a, V: Visit<'a>>(visitor: &mut V, it: &ImportMeta) {
+        let kind = AstKind::ImportMeta(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        visitor.visit_identifier_name(&it.meta);
-        visitor.visit_identifier_name(&it.property);
+        visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_new_target<'a, V: Visit<'a>>(visitor: &mut V, it: &NewTarget) {
+        let kind = AstKind::NewTarget(visitor.alloc(it));
+        visitor.enter_node(kind);
+        visitor.visit_span(&it.span);
         visitor.leave_node(kind);
     }
 
@@ -1831,9 +1905,7 @@ pub mod walk {
         let kind = AstKind::ArrayAssignmentTarget(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        for el in it.elements.iter().flatten() {
-            visitor.visit_assignment_target_maybe_default(el);
-        }
+        visitor.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
             visitor.visit_assignment_target_rest(rest);
         }
@@ -1865,6 +1937,19 @@ pub mod walk {
         visitor.visit_span(&it.span);
         visitor.visit_assignment_target(&it.target);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_element<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArrayAssignmentTargetElement<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            ArrayAssignmentTargetElement::Elision(it) => visitor.visit_elision(it),
+            match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => visitor
+                .visit_assignment_target_maybe_default(it.to_assignment_target_maybe_default()),
+        }
     }
 
     #[inline]
@@ -2070,7 +2155,10 @@ pub mod walk {
             Declaration::TSTypeAliasDeclaration(it) => visitor.visit_ts_type_alias_declaration(it),
             Declaration::TSInterfaceDeclaration(it) => visitor.visit_ts_interface_declaration(it),
             Declaration::TSEnumDeclaration(it) => visitor.visit_ts_enum_declaration(it),
-            Declaration::TSModuleDeclaration(it) => visitor.visit_ts_module_declaration(it),
+            Declaration::TSExternalModuleDeclaration(it) => {
+                visitor.visit_ts_external_module_declaration(it)
+            }
+            Declaration::TSNamespaceDeclaration(it) => visitor.visit_ts_namespace_declaration(it),
             Declaration::TSGlobalDeclaration(it) => visitor.visit_ts_global_declaration(it),
             Declaration::TSImportEqualsDeclaration(it) => {
                 visitor.visit_ts_import_equals_declaration(it)
@@ -2412,13 +2500,25 @@ pub mod walk {
         let kind = AstKind::ArrayPattern(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        for el in it.elements.iter().flatten() {
-            visitor.visit_binding_pattern(el);
-        }
+        visitor.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
             visitor.visit_binding_rest_element(rest);
         }
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_element<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArrayPatternElement<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            ArrayPatternElement::Elision(it) => visitor.visit_elision(it),
+            match_binding_pattern!(ArrayPatternElement) => {
+                visitor.visit_binding_pattern(it.to_binding_pattern())
+            }
+        }
     }
 
     #[inline]
@@ -2522,6 +2622,15 @@ pub mod walk {
     }
 
     #[inline]
+    pub fn walk_arrow_function_body<'a, V: Visit<'a>>(visitor: &mut V, it: &ArrowFunctionBody<'a>) {
+        // No `AstKind` for this type
+        match it {
+            ArrowFunctionBody::FunctionBody(it) => visitor.visit_function_body(it),
+            match_expression!(ArrowFunctionBody) => visitor.visit_expression(it.to_expression()),
+        }
+    }
+
+    #[inline]
     pub fn walk_arrow_function_expression<'a, V: Visit<'a>>(
         visitor: &mut V,
         it: &ArrowFunctionExpression<'a>,
@@ -2546,7 +2655,7 @@ pub mod walk {
         if let Some(return_type) = &it.return_type {
             visitor.visit_ts_type_annotation(return_type);
         }
-        visitor.visit_function_body(&it.body);
+        visitor.visit_arrow_function_body(&it.body);
         visitor.leave_scope();
         visitor.leave_node(kind);
     }
@@ -2574,16 +2683,22 @@ pub mod walk {
         if let Some(type_parameters) = &it.type_parameters {
             visitor.visit_ts_type_parameter_declaration(type_parameters);
         }
-        if let Some(super_class) = &it.super_class {
-            visitor.visit_expression(super_class);
-        }
-        if let Some(super_type_arguments) = &it.super_type_arguments {
-            visitor.visit_ts_type_parameter_instantiation(super_type_arguments);
+        if let Some(heritage) = &it.heritage {
+            visitor.visit_class_heritage(heritage);
         }
         visitor.visit_ts_class_implements_list(&it.implements);
         visitor.visit_class_body(&it.body);
         visitor.leave_scope();
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_class_heritage<'a, V: Visit<'a>>(visitor: &mut V, it: &ClassHeritage<'a>) {
+        // No `AstKind` for this type
+        visitor.visit_expression(&it.expression);
+        if let Some(type_arguments) = &it.type_arguments {
+            visitor.visit_ts_type_parameter_instantiation(type_arguments);
+        }
     }
 
     #[inline]
@@ -2615,12 +2730,7 @@ pub mod walk {
         visitor.visit_decorators(&it.decorators);
         visitor.visit_property_key(&it.key);
         {
-            let flags = match it.kind {
-                MethodDefinitionKind::Get => ScopeFlags::Function | ScopeFlags::GetAccessor,
-                MethodDefinitionKind::Set => ScopeFlags::Function | ScopeFlags::SetAccessor,
-                MethodDefinitionKind::Constructor => ScopeFlags::Function | ScopeFlags::Constructor,
-                MethodDefinitionKind::Method => ScopeFlags::Function,
-            };
+            let flags = it.kind.scope_flags();
             visitor.visit_function(&it.value, flags);
         }
         visitor.leave_node(kind);
@@ -2672,8 +2782,12 @@ pub mod walk {
             ModuleDeclaration::ExportDefaultDeclaration(it) => {
                 visitor.visit_export_default_declaration(it)
             }
+            ModuleDeclaration::ExportDeclaration(it) => visitor.visit_export_declaration(it),
             ModuleDeclaration::ExportNamedDeclaration(it) => {
                 visitor.visit_export_named_declaration(it)
+            }
+            ModuleDeclaration::ExportFromDeclaration(it) => {
+                visitor.visit_export_from_declaration(it)
             }
             ModuleDeclaration::TSExportAssignment(it) => visitor.visit_ts_export_assignment(it),
             ModuleDeclaration::TSNamespaceExportDeclaration(it) => {
@@ -2808,6 +2922,15 @@ pub mod walk {
     }
 
     #[inline]
+    pub fn walk_export_declaration<'a, V: Visit<'a>>(visitor: &mut V, it: &ExportDeclaration<'a>) {
+        let kind = AstKind::ExportDeclaration(visitor.alloc(it));
+        visitor.enter_node(kind);
+        visitor.visit_span(&it.span);
+        visitor.visit_declaration(&it.declaration);
+        visitor.leave_node(kind);
+    }
+
+    #[inline]
     pub fn walk_export_named_declaration<'a, V: Visit<'a>>(
         visitor: &mut V,
         it: &ExportNamedDeclaration<'a>,
@@ -2815,13 +2938,20 @@ pub mod walk {
         let kind = AstKind::ExportNamedDeclaration(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        if let Some(declaration) = &it.declaration {
-            visitor.visit_declaration(declaration);
-        }
         visitor.visit_export_specifiers(&it.specifiers);
-        if let Some(source) = &it.source {
-            visitor.visit_string_literal(source);
-        }
+        visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_export_from_declaration<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ExportFromDeclaration<'a>,
+    ) {
+        let kind = AstKind::ExportFromDeclaration(visitor.alloc(it));
+        visitor.enter_node(kind);
+        visitor.visit_span(&it.span);
+        visitor.visit_export_specifiers(&it.specifiers);
+        visitor.visit_string_literal(&it.source);
         if let Some(with_clause) = &it.with_clause {
             visitor.visit_with_clause(with_clause);
         }
@@ -3729,7 +3859,7 @@ pub mod walk {
         let kind = AstKind::TSIndexSignature(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        visitor.visit_ts_index_signature_names(&it.parameters);
+        visitor.visit_ts_index_signature_name(&it.parameter);
         visitor.visit_ts_type_annotation(&it.type_annotation);
         visitor.leave_node(kind);
     }
@@ -3760,9 +3890,9 @@ pub mod walk {
     pub fn walk_ts_method_signature<'a, V: Visit<'a>>(visitor: &mut V, it: &TSMethodSignature<'a>) {
         let kind = AstKind::TSMethodSignature(visitor.alloc(it));
         visitor.enter_node(kind);
-        visitor.enter_scope(ScopeFlags::empty(), &it.scope_id);
         visitor.visit_span(&it.span);
         visitor.visit_property_key(&it.key);
+        visitor.enter_scope(ScopeFlags::empty(), &it.scope_id);
         if let Some(type_parameters) = &it.type_parameters {
             visitor.visit_ts_type_parameter_declaration(type_parameters);
         }
@@ -3817,7 +3947,7 @@ pub mod walk {
         let kind = AstKind::TSInterfaceHeritage(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        visitor.visit_expression(&it.expression);
+        visitor.visit_ts_type_name(&it.type_name);
         if let Some(type_arguments) = &it.type_arguments {
             visitor.visit_ts_type_parameter_instantiation(type_arguments);
         }
@@ -3849,18 +3979,21 @@ pub mod walk {
     }
 
     #[inline]
-    pub fn walk_ts_module_declaration<'a, V: Visit<'a>>(
+    pub fn walk_ts_external_module_declaration<'a, V: Visit<'a>>(
         visitor: &mut V,
-        it: &TSModuleDeclaration<'a>,
+        it: &TSExternalModuleDeclaration<'a>,
     ) {
-        let kind = AstKind::TSModuleDeclaration(visitor.alloc(it));
+        let kind = AstKind::TSExternalModuleDeclaration(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        visitor.visit_ts_module_declaration_name(&it.id);
+        visitor.visit_string_literal(&it.id);
+        if let Some(attributes) = &it.attributes {
+            visitor.visit_with_clause(attributes);
+        }
         visitor.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
-                if it.body.as_ref().is_some_and(TSModuleDeclarationBody::has_use_strict_directive) {
+                if it.body.as_ref().is_some_and(|body| body.has_use_strict_directive()) {
                     flags |= ScopeFlags::StrictMode;
                 }
                 flags
@@ -3868,35 +4001,47 @@ pub mod walk {
             &it.scope_id,
         );
         if let Some(body) = &it.body {
-            visitor.visit_ts_module_declaration_body(body);
+            visitor.visit_ts_module_block(body);
         }
         visitor.leave_scope();
         visitor.leave_node(kind);
     }
 
     #[inline]
-    pub fn walk_ts_module_declaration_name<'a, V: Visit<'a>>(
+    pub fn walk_ts_namespace_declaration<'a, V: Visit<'a>>(
         visitor: &mut V,
-        it: &TSModuleDeclarationName<'a>,
+        it: &TSNamespaceDeclaration<'a>,
     ) {
-        // No `AstKind` for this type
-        match it {
-            TSModuleDeclarationName::Identifier(it) => visitor.visit_binding_identifier(it),
-            TSModuleDeclarationName::StringLiteral(it) => visitor.visit_string_literal(it),
-        }
+        let kind = AstKind::TSNamespaceDeclaration(visitor.alloc(it));
+        visitor.enter_node(kind);
+        visitor.visit_span(&it.span);
+        visitor.visit_binding_identifier(&it.id);
+        visitor.enter_scope(
+            {
+                let mut flags = ScopeFlags::TsModuleBlock;
+                if it.body.has_use_strict_directive() {
+                    flags |= ScopeFlags::StrictMode;
+                }
+                flags
+            },
+            &it.scope_id,
+        );
+        visitor.visit_ts_namespace_declaration_body(&it.body);
+        visitor.leave_scope();
+        visitor.leave_node(kind);
     }
 
     #[inline]
-    pub fn walk_ts_module_declaration_body<'a, V: Visit<'a>>(
+    pub fn walk_ts_namespace_declaration_body<'a, V: Visit<'a>>(
         visitor: &mut V,
-        it: &TSModuleDeclarationBody<'a>,
+        it: &TSNamespaceDeclarationBody<'a>,
     ) {
         // No `AstKind` for this type
         match it {
-            TSModuleDeclarationBody::TSModuleDeclaration(it) => {
-                visitor.visit_ts_module_declaration(it)
+            TSNamespaceDeclarationBody::TSNamespaceDeclaration(it) => {
+                visitor.visit_ts_namespace_declaration(it)
             }
-            TSModuleDeclarationBody::TSModuleBlock(it) => visitor.visit_ts_module_block(it),
+            TSNamespaceDeclarationBody::TSModuleBlock(it) => visitor.visit_ts_module_block(it),
         }
     }
 
@@ -4309,6 +4454,16 @@ pub mod walk {
     }
 
     #[inline]
+    pub fn walk_array_assignment_target_elements<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_assignment_target_element(el);
+        }
+    }
+
+    #[inline]
     pub fn walk_assignment_target_properties<'a, V: Visit<'a>>(
         visitor: &mut V,
         it: &ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -4342,6 +4497,16 @@ pub mod walk {
     ) {
         for el in it {
             visitor.visit_binding_property(el);
+        }
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_elements<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArenaVec<'a, ArrayPatternElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_pattern_element(el);
         }
     }
 
@@ -4483,16 +4648,6 @@ pub mod walk {
     ) {
         for el in it {
             visitor.visit_ts_signature(el);
-        }
-    }
-
-    #[inline]
-    pub fn walk_ts_index_signature_names<'a, V: Visit<'a>>(
-        visitor: &mut V,
-        it: &ArenaVec<'a, TSIndexSignatureName<'a>>,
-    ) {
-        for el in it {
-            visitor.visit_ts_index_signature_name(el);
         }
     }
 

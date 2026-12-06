@@ -10,7 +10,10 @@ use crate::{
     AstNode,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
-    utils::{JestFnKind, JestGeneralFnKind, PossibleJestNode, parse_general_jest_fn_call},
+    utils::{
+        JestFnKind, JestGeneralFnKind, PossibleJestNode, is_vitest_import_source,
+        parse_general_jest_fn_call,
+    },
 };
 
 fn consistent_vitest_vi_diagnostic(span: Span, fn_value: &VitestFnName) -> OxcDiagnostic {
@@ -102,13 +105,13 @@ declare_oxc_lint!(
 
 impl Rule for ConsistentVitestVi {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
             AstKind::ImportDeclaration(import) => {
-                if import.source.value != "vitest" {
+                if !import.source.value.as_str().is_some_and(is_vitest_import_source) {
                     return;
                 }
 
@@ -124,17 +127,14 @@ impl Rule for ConsistentVitestVi {
                 ctx.diagnostic_with_fix(
                     consistent_vitest_vi_diagnostic(vitest_import.span(), &self.function),
                     |fixer| {
-                        let mut specifiers_without_opposite_accessor: Vec<&str> = import
-                            .specifiers
-                            .as_ref()
-                            .map(|specs| {
+                        let mut specifiers_without_opposite_accessor: Vec<&str> =
+                            import.specifiers.as_ref().map_or_default(|specs| {
                                 specs
                                     .iter()
                                     .filter(|spec| spec.name() != opposite.as_str())
                                     .map(|spec| fixer.source_range(spec.span()))
                                     .collect()
-                            })
-                            .unwrap_or_default();
+                            });
 
                         if specifiers_without_opposite_accessor.is_empty() {
                             fixer.replace(vitest_import.local().span, self.function.as_str())
@@ -213,6 +213,8 @@ fn test() {
     let pass = vec![
         (r#"import { expect, it } from "vitest";"#, None),
         (r#"import { vi } from "vitest";"#, None),
+        (r#"import { vi } from "vite-plus/test";"#, None),
+        (r#"import { vi } from "@effect/vitest";"#, None),
         (r#"import { vitest } from "vitest";"#, Some(serde_json::json!([{ "fn": "vitest" }]))),
         (
             r#"import { vi } from "vitest";
@@ -224,9 +226,16 @@ fn test() {
 
     let fail = vec![
         (r#"import { vitest } from "vitest";"#, None),
+        (r#"import { vitest } from "vite-plus/test";"#, None),
+        (r#"import { vitest } from "@effect/vitest";"#, None),
         (r#"import { expect, vi, vitest } from "vitest";"#, None),
         (
             r#"import { vitest } from "vitest";
+			vitest.stubEnv("NODE_ENV", "production");"#,
+            None,
+        ),
+        (
+            r#"import { vitest } from "vite-plus/test";
 			vitest.stubEnv("NODE_ENV", "production");"#,
             None,
         ),
@@ -240,6 +249,16 @@ fn test() {
     let fix = vec![
         (r#"import { vitest } from "vitest";"#, r#"import { vi } from "vitest";"#, None), // WORKING
         (
+            r#"import { vitest } from "vite-plus/test";"#,
+            r#"import { vi } from "vite-plus/test";"#,
+            None,
+        ),
+        (
+            r#"import { vitest } from "@effect/vitest";"#,
+            r#"import { vi } from "@effect/vitest";"#,
+            None,
+        ),
+        (
             r#"import { expect, vi, vitest } from "vitest";"#,
             r#"import { expect, vi } from "vitest";"#,
             None,
@@ -248,6 +267,13 @@ fn test() {
             r#"import { vitest } from "vitest";
 			vitest.stubEnv("NODE_ENV", "production");"#,
             r#"import { vi } from "vitest";
+			vi.stubEnv("NODE_ENV", "production");"#,
+            None,
+        ),
+        (
+            r#"import { vitest } from "vite-plus/test";
+			vitest.stubEnv("NODE_ENV", "production");"#,
+            r#"import { vi } from "vite-plus/test";
 			vi.stubEnv("NODE_ENV", "production");"#,
             None,
         ),

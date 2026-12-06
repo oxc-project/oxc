@@ -50,12 +50,12 @@ use std::iter;
 use itoa::Buffer as ItoaBuffer;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, TakeIn};
-use oxc_ast::{ast::*, builder::NONE};
+use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
+use oxc_ast::ast::*;
 use oxc_ecmascript::BoundNames;
 use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping, SymbolFlags, SymbolId};
 use oxc_span::SPAN;
-use oxc_str::{Ident, static_ident};
+use oxc_str::{Ident, JSStr, static_ident};
 use oxc_syntax::identifier::is_identifier_name;
 use oxc_traverse::{Ancestor, BoundIdentifier, Traverse, traverse_mut};
 
@@ -71,8 +71,8 @@ pub struct ModuleRunnerTransform<'a> {
     import_bindings: FxHashMap<SymbolId, (BoundIdentifier<'a>, Option<Str<'a>>)>,
 
     // Collect deps and dynamic deps for Vite
-    deps: FxHashSet<String>,
-    dynamic_deps: FxHashSet<String>,
+    deps: FxHashSet<JSStr<'a>>,
+    dynamic_deps: FxHashSet<JSStr<'a>>,
 }
 
 impl<'a> ModuleRunnerTransform<'a> {
@@ -91,7 +91,7 @@ impl<'a> ModuleRunnerTransform<'a> {
         allocator: &'a Allocator,
         program: &mut Program<'a>,
         scoping: Scoping,
-    ) -> (FxHashSet<String>, FxHashSet<String>) {
+    ) -> (FxHashSet<JSStr<'a>>, FxHashSet<JSStr<'a>>) {
         traverse_mut(&mut self, allocator, program, scoping, ());
         (self.deps, self.dynamic_deps)
     }
@@ -107,7 +107,7 @@ impl<'a> Traverse<'a, ()> for ModuleRunnerTransform<'a> {
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         match expr {
             Expression::Identifier(_) => self.transform_identifier(expr, ctx),
-            Expression::MetaProperty(_) => Self::transform_meta_property(expr, ctx),
+            Expression::ImportMeta(_) => Self::transform_import_meta(expr, ctx),
             Expression::ImportExpression(_) => self.transform_dynamic_import(expr, ctx),
             _ => {}
         }
@@ -149,9 +149,19 @@ impl<'a> ModuleRunnerTransform<'a> {
                     );
                 }
                 Statement::ExportNamedDeclaration(export) => {
-                    self.transform_export_named_declaration(
-                        &mut new_stmts,
+                    self.transform_export_named_declaration(&mut hoist_exports, export, ctx);
+                }
+                Statement::ExportFromDeclaration(export) => {
+                    self.transform_export_from_declaration(
                         &mut hoist_imports,
+                        &mut hoist_exports,
+                        export,
+                        ctx,
+                    );
+                }
+                Statement::ExportDeclaration(export) => {
+                    Self::transform_export_declaration(
+                        &mut new_stmts,
                         &mut hoist_exports,
                         export,
                         ctx,
@@ -230,10 +240,8 @@ impl<'a> ModuleRunnerTransform<'a> {
             if matches!(ctx.parent(), Ancestor::CallExpressionCallee(_)) {
                 // wrap with (0, ...) to avoid method binding `this`
                 // <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Property_accessors#method_binding>
-                let zero =
-                    Expression::new_numeric_literal(SPAN, 0f64, None, NumberBase::Decimal, ctx);
-                let expressions = ArenaVec::from_array_in([zero, expr], ctx);
-                Expression::new_sequence_expression(ident.span, expressions, ctx)
+                let zero = Expression::new_numeric_literal(SPAN, 0f64, None, ctx);
+                Expression::new_sequence_expression(ident.span, [zero, expr], ctx)
             } else {
                 expr
             }
@@ -245,37 +253,39 @@ impl<'a> ModuleRunnerTransform<'a> {
     /// Transform `import(source, ...arguments)` to `__vite_ssr_dynamic_import__(source, ...arguments)`.
     #[inline]
     fn transform_dynamic_import(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::ImportExpression(import_expr) = expr.take_in(ctx) else {
-            unreachable!();
-        };
+        expr.replace_with(|expr| {
+            let Expression::ImportExpression(import_expr) = expr else {
+                unreachable!();
+            };
 
-        let ImportExpression { span, source, options, .. } = import_expr.unbox();
+            let ImportExpression { span, source, options, .. } = import_expr.unbox();
 
-        if let Expression::StringLiteral(source) = &source {
-            self.dynamic_deps.insert(source.value.to_string());
-        }
+            if let Expression::StringLiteral(source) = &source {
+                self.dynamic_deps.insert(source.value);
+            }
 
-        let flags = ReferenceFlags::Read;
-        let callee = ctx.create_unbound_ident_expr(
-            SPAN,
-            static_ident!("__vite_ssr_dynamic_import__"),
-            flags,
-        );
-        let arguments = options.into_iter().map(Argument::from);
-        let arguments =
-            ArenaVec::from_iter_in(iter::once(Argument::from(source)).chain(arguments), ctx);
-        *expr = Expression::new_call_expression(span, callee, NONE, arguments, false, ctx);
+            let flags = ReferenceFlags::Read;
+            let callee = ctx.create_unbound_ident_expr(
+                SPAN,
+                static_ident!("__vite_ssr_dynamic_import__"),
+                flags,
+            );
+            let arguments = options.into_iter().map(Argument::from);
+            let arguments =
+                ArenaVec::from_iter_in(iter::once(Argument::from(source)).chain(arguments), ctx);
+            Expression::new_call_expression(span, callee, None, arguments, false, ctx)
+        });
     }
 
     /// Transform `import.meta` to `__vite_ssr_import_meta__`.
     #[inline]
-    fn transform_meta_property(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::MetaProperty(meta) = expr else {
+    fn transform_import_meta(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
+        let Expression::ImportMeta(import_meta) = expr else {
             unreachable!();
         };
 
         *expr = ctx.create_unbound_ident_expr(
-            meta.span,
+            import_meta.span,
             static_ident!("__vite_ssr_import_meta__"),
             ReferenceFlags::Read,
         );
@@ -310,7 +320,7 @@ impl<'a> ModuleRunnerTransform<'a> {
         specifiers: Option<ArenaVec<'a, ImportDeclarationSpecifier<'a>>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
-        self.deps.insert(source.value.to_string());
+        self.deps.insert(source.value);
 
         // ['vue', { importedNames: ['foo'] }]`
         let mut arguments = ArenaVec::with_capacity_in(1 + usize::from(specifiers.is_some()), ctx);
@@ -381,97 +391,119 @@ impl<'a> ModuleRunnerTransform<'a> {
     /// // to
     /// Object.defineProperty(__vite_ssr_exports__, 'bar', { enumerable: true, configurable: true, get() { return foo; }});
     /// ```
+    fn transform_export_declaration(
+        new_stmts: &mut ArenaVec<'a, Statement<'a>>,
+        hoist_exports: &mut Vec<Statement<'a>>,
+        export: ArenaBox<'a, ExportDeclaration<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let ExportDeclaration { span, declaration, .. } = export.unbox();
+        let export_expression = match &declaration {
+            // `export const [foo, bar] = [1, 2];`
+            Declaration::VariableDeclaration(variable) => {
+                let new_stmts_index = new_stmts.len();
+                variable.bound_names(&mut |ident| {
+                    let binding = BoundIdentifier::from_binding_ident(ident);
+                    let ident = binding.create_read_expression(ctx);
+                    hoist_exports.push(Self::create_export(span, ident, binding.name, ctx));
+                });
+                new_stmts.insert(new_stmts_index, Statement::from(declaration));
+                return;
+            }
+            Declaration::FunctionDeclaration(func) => {
+                let binding = BoundIdentifier::from_binding_ident(func.id.as_ref().unwrap());
+                let ident = binding.create_read_expression(ctx);
+                Self::create_export(span, ident, binding.name, ctx)
+            }
+            Declaration::ClassDeclaration(class) => {
+                let binding = BoundIdentifier::from_binding_ident(class.id.as_ref().unwrap());
+                let ident = binding.create_read_expression(ctx);
+                Self::create_export(span, ident, binding.name, ctx)
+            }
+            _ => unreachable!("Unsupported TypeScript declaration in exported declaration"),
+        };
+        new_stmts.push(Statement::from(declaration));
+        hoist_exports.push(export_expression);
+    }
+
     fn transform_export_named_declaration(
         &mut self,
-        new_stmts: &mut ArenaVec<'a, Statement<'a>>,
-        hoist_imports: &mut Vec<Statement<'a>>,
         hoist_exports: &mut Vec<Statement<'a>>,
         export: ArenaBox<'a, ExportNamedDeclaration<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let ExportNamedDeclaration { span, source, specifiers, declaration, .. } = export.unbox();
+        let ExportNamedDeclaration { specifiers, .. } = export.unbox();
+        let mut no_imports = vec![];
+        self.transform_export_specifiers(None, specifiers, &mut no_imports, hoist_exports, ctx);
+    }
 
-        if let Some(declaration) = declaration {
-            let export_expression = match &declaration {
-                // `export const [foo, bar] = [1, 2];`
-                Declaration::VariableDeclaration(variable) => {
-                    let new_stmts_index = new_stmts.len();
-                    variable.bound_names(&mut |ident| {
-                        let binding = BoundIdentifier::from_binding_ident(ident);
-                        let ident = binding.create_read_expression(ctx);
-                        hoist_exports.push(Self::create_export(span, ident, binding.name, ctx));
-                    });
-                    // Should be inserted before the exports
-                    new_stmts.insert(new_stmts_index, Statement::from(declaration));
-                    return;
-                }
-                // `export function foo() {}`
-                Declaration::FunctionDeclaration(func) => {
-                    let binding = BoundIdentifier::from_binding_ident(func.id.as_ref().unwrap());
-                    let ident = binding.create_read_expression(ctx);
-                    Self::create_export(span, ident, binding.name, ctx)
-                }
-                // `export class Foo {}`
-                Declaration::ClassDeclaration(class) => {
-                    let binding = BoundIdentifier::from_binding_ident(class.id.as_ref().unwrap());
-                    let ident = binding.create_read_expression(ctx);
-                    Self::create_export(span, ident, binding.name, ctx)
-                }
-                _ => {
-                    unreachable!(
-                        "Unsupported for transforming typescript declaration in named export"
-                    );
-                }
-            };
-            new_stmts.push(Statement::from(declaration));
-            hoist_exports.push(export_expression);
-        } else {
-            // If the source is Some, then we need to import the module first and then export them.
-            let import_binding = source.map(|source| {
-                self.deps.insert(source.value.to_string());
-                let binding = self.generate_import_binding(ctx);
-                let pattern = binding.create_binding_pattern(ctx);
-                let imported_names = ArenaVec::from_iter_in(
-                    specifiers.iter().map(|specifier| {
-                        let local_name = specifier.local.name();
-                        let local_name_expr =
-                            Expression::new_string_literal(SPAN, local_name, None, ctx);
-                        ArrayExpressionElement::from(local_name_expr)
-                    }),
-                    ctx,
-                );
-                let arguments = ArenaVec::from_array_in(
-                    [
-                        Argument::StringLiteral(ArenaBox::new_in(source, ctx)),
-                        Self::create_imported_names_object(imported_names, ctx),
-                    ],
-                    ctx,
-                );
-                hoist_imports.push(Self::create_import(SPAN, pattern, arguments, ctx));
-                binding
-            });
+    fn transform_export_from_declaration(
+        &mut self,
+        hoist_imports: &mut Vec<Statement<'a>>,
+        hoist_exports: &mut Vec<Statement<'a>>,
+        export: ArenaBox<'a, ExportFromDeclaration<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let ExportFromDeclaration { source, specifiers, .. } = export.unbox();
+        self.transform_export_specifiers(
+            Some(source),
+            specifiers,
+            hoist_imports,
+            hoist_exports,
+            ctx,
+        );
+    }
 
-            hoist_exports.extend(specifiers.into_iter().map(|specifier| {
-                let ExportSpecifier { span, exported, local, .. } = specifier;
-                let expr = if let Some(import_binding) = &import_binding {
-                    let object = import_binding.create_read_expression(ctx);
-                    let property = local.name();
-                    // TODO(improvement): It looks like here could always return a computed member expression,
-                    //                    so that we don't need to check if it's an identifier name.
-                    if is_identifier_name(&property) {
-                        create_property_access(SPAN, object, &property, ctx)
-                    } else {
-                        create_compute_property_access(SPAN, object, &property, ctx)
-                    }
+    fn transform_export_specifiers(
+        &mut self,
+        source: Option<StringLiteral<'a>>,
+        specifiers: ArenaVec<'a, ExportSpecifier<'a>>,
+        hoist_imports: &mut Vec<Statement<'a>>,
+        hoist_exports: &mut Vec<Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        let import_binding = source.map(|source| {
+            self.deps.insert(source.value);
+            let binding = self.generate_import_binding(ctx);
+            let pattern = binding.create_binding_pattern(ctx);
+            let imported_names = ArenaVec::from_iter_in(
+                specifiers.iter().map(|specifier| {
+                    let local_name = specifier.local.name();
+                    let local_name_expr =
+                        Expression::new_string_literal(SPAN, local_name, None, ctx);
+                    ArrayExpressionElement::from(local_name_expr)
+                }),
+                ctx,
+            );
+            let arguments = ArenaVec::from_array_in(
+                [
+                    Argument::StringLiteral(ArenaBox::new_in(source, ctx)),
+                    Self::create_imported_names_object(imported_names, ctx),
+                ],
+                ctx,
+            );
+            hoist_imports.push(Self::create_import(SPAN, pattern, arguments, ctx));
+            binding
+        });
+
+        hoist_exports.extend(specifiers.into_iter().map(|specifier| {
+            let ExportSpecifier { span, exported, local, .. } = specifier;
+            let expr = if let Some(import_binding) = &import_binding {
+                let object = import_binding.create_read_expression(ctx);
+                let property = local.name();
+                // TODO(improvement): It looks like here could always return a computed member expression,
+                //                    so that we don't need to check if it's an identifier name.
+                if is_identifier_name(&property) {
+                    create_property_access(SPAN, object, &property, ctx)
                 } else {
-                    let ModuleExportName::IdentifierReference(ident) = local else {
-                        unreachable!()
-                    };
-                    Expression::Identifier(ArenaBox::new_in(ident, ctx))
-                };
-                Self::create_export(span, expr, exported.name().into(), ctx)
-            }));
-        }
+                    create_compute_property_access(SPAN, object, &property, ctx)
+                }
+            } else {
+                let ModuleExportName::IdentifierReference(ident) = local else { unreachable!() };
+                Expression::Identifier(ArenaBox::new_in(ident, ctx))
+            };
+            Self::create_export(span, expr, exported.name().into(), ctx)
+        }));
     }
 
     /// Transform export all declaration (`export * from 'vue'`).
@@ -499,7 +531,7 @@ impl<'a> ModuleRunnerTransform<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let ExportAllDeclaration { span, source, exported, .. } = export.unbox();
-        self.deps.insert(source.value.to_string());
+        self.deps.insert(source.value);
         let binding = self.generate_import_binding(ctx);
         let pattern = binding.create_binding_pattern(ctx);
         let arguments = ArenaVec::from_value_in(
@@ -519,9 +551,9 @@ impl<'a> ModuleRunnerTransform<'a> {
         } else {
             let callee =
                 Expression::new_identifier(SPAN, static_ident!("__vite_ssr_exportAll__"), ctx);
-            let arguments = ArenaVec::from_value_in(Argument::from(ident), ctx);
+            let ident = Argument::from(ident);
             // `export * from 'vue'` -> `__vite_ssr_exportAll__(__vite_ssr_import_0__);`
-            let call = Expression::new_call_expression(SPAN, callee, NONE, arguments, false, ctx);
+            let call = Expression::new_call_expression(SPAN, callee, None, [ident], false, ctx);
             let export = Statement::new_expression_statement(span, call, ctx);
             // names from `export *` cannot be known, so add it right after the import.
             hoist_imports.extend([import, export]);
@@ -672,7 +704,9 @@ impl<'a> ModuleRunnerTransform<'a> {
             statement,
             Statement::ImportDeclaration(_)
                 | Statement::ExportAllDeclaration(_)
+                | Statement::ExportDeclaration(_)
                 | Statement::ExportNamedDeclaration(_)
+                | Statement::ExportFromDeclaration(_)
                 | Statement::ExportDefaultDeclaration(_)
         )
     }
@@ -699,17 +733,8 @@ impl<'a> ModuleRunnerTransform<'a> {
     ) -> Argument<'a> {
         let value = Expression::new_array_expression(SPAN, elements, ctx);
         let key = PropertyKey::new_static_identifier(SPAN, Str::from("importedNames"), ctx);
-        let imported_names = ObjectPropertyKind::new_object_property(
-            SPAN,
-            PropertyKind::Init,
-            key,
-            value,
-            false,
-            false,
-            false,
-            ctx,
-        );
-        Argument::new_object_expression(SPAN, ArenaVec::from_value_in(imported_names, ctx), ctx)
+        let imported_names = ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx);
+        Argument::new_object_expression(SPAN, [imported_names], ctx)
     }
 
     // `const __vite_ssr_import_0__ = await __vite_ssr_import__('vue', { importedNames: ['foo'] });`
@@ -724,18 +749,13 @@ impl<'a> ModuleRunnerTransform<'a> {
             static_ident!("__vite_ssr_import__"),
             ReferenceFlags::Read,
         );
-        let call = Expression::new_call_expression(SPAN, callee, NONE, arguments, false, ctx);
+        let call = Expression::new_call_expression(SPAN, callee, None, arguments, false, ctx);
         let init = Expression::new_await_expression(SPAN, call, ctx);
 
         let kind = VariableDeclarationKind::Const;
-        let declarator = VariableDeclarator::new(SPAN, kind, pattern, NONE, Some(init), false, ctx);
-        let declaration = Declaration::new_variable_declaration(
-            span,
-            kind,
-            ArenaVec::from_value_in(declarator, ctx),
-            false,
-            ctx,
-        );
+        let declarator = VariableDeclarator::new(SPAN, pattern, None, Some(init), false, ctx);
+        let declaration =
+            Declaration::new_variable_declaration(span, kind, [declarator], false, ctx);
         Statement::from(declaration)
     }
 
@@ -747,55 +767,56 @@ impl<'a> ModuleRunnerTransform<'a> {
         let object =
             ctx.create_unbound_ident_expr(SPAN, static_ident!("Object"), ReferenceFlags::Read);
         let member = create_member_callee(object, static_ident!("defineProperty"), ctx);
-        Expression::new_call_expression(SPAN, member, NONE, arguments, false, ctx)
+        Expression::new_call_expression(SPAN, member, None, arguments, false, ctx)
     }
 
-    // `key: value` or `key() {}`
+    // `key: true` or `key() {}`
     fn create_object_property(
         key: &'static str,
-        value: Option<Expression<'a>>,
+        method: Option<ArenaBox<'a, Function<'a>>>,
         ctx: &TraverseCtx<'a>,
     ) -> ObjectPropertyKind<'a> {
-        let is_method = value.is_some();
-        ObjectPropertyKind::new_object_property(
-            SPAN,
-            PropertyKind::Init,
-            PropertyKey::new_static_identifier(SPAN, key, ctx),
-            value.unwrap_or_else(|| Expression::new_boolean_literal(SPAN, true, ctx)),
-            is_method,
-            false,
-            false,
-            ctx,
-        )
+        let key = PropertyKey::new_static_identifier(SPAN, key, ctx);
+        match method {
+            Some(function) => ObjectPropertyKind::new_method_property(
+                SPAN,
+                ObjectMethodKind::Method,
+                key,
+                function,
+                ctx,
+            ),
+            None => ObjectPropertyKind::new_object_property(
+                SPAN,
+                key,
+                Expression::new_boolean_literal(SPAN, true, ctx),
+                false,
+                ctx,
+            ),
+        }
     }
 
     /// `{ enumerable: true, configurable: true, get(){ return expr } }`
     fn create_function_with_return_statement(
         expr: Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
-    ) -> Expression<'a> {
+    ) -> ArenaBox<'a, Function<'a>> {
         let kind = FormalParameterKind::FormalParameter;
-        let params = FormalParameters::new(SPAN, kind, ArenaVec::new_in(ctx), NONE, ctx);
+        let params = FormalParameters::boxed(SPAN, kind, [], None, ctx);
         let statement = Statement::new_return_statement(SPAN, Some(expr), ctx);
-        let body = FunctionBody::new(
-            SPAN,
-            ArenaVec::new_in(ctx),
-            ArenaVec::from_value_in(statement, ctx),
-            ctx,
-        );
+        let body = FunctionBody::boxed(SPAN, [], [statement], ctx);
         let r#type = FunctionType::FunctionExpression;
         let scope_id = ctx.create_child_scope(ctx.scoping().root_scope_id(), ScopeFlags::Function);
-        Expression::new_function_expression_with_scope_id_and_pure_and_pife(
+        Function::boxed_with_scope_id_and_pure_and_pife(
             SPAN,
             r#type,
             None,
             false,
             false,
             false,
-            NONE,
-            NONE,
+            None,
+            None,
             params,
-            NONE,
+            None,
             Some(body),
             scope_id,
             false,
@@ -814,14 +835,11 @@ impl<'a> ModuleRunnerTransform<'a> {
         let getter = Self::create_function_with_return_statement(expr, ctx);
         let object = Expression::new_object_expression(
             SPAN,
-            ArenaVec::from_array_in(
-                [
-                    Self::create_object_property("enumerable", None, ctx),
-                    Self::create_object_property("configurable", None, ctx),
-                    Self::create_object_property("get", Some(getter), ctx),
-                ],
-                ctx,
-            ),
+            [
+                Self::create_object_property("enumerable", None, ctx),
+                Self::create_object_property("configurable", None, ctx),
+                Self::create_object_property("get", Some(getter), ctx),
+            ],
             ctx,
         );
 
@@ -866,15 +884,9 @@ impl<'a> ModuleRunnerTransform<'a> {
         );
         let pattern = binding.create_binding_pattern(ctx);
         let kind = VariableDeclarationKind::Const;
-        let declarator =
-            VariableDeclarator::new(SPAN, kind, pattern, NONE, Some(right), false, ctx);
-        let declaration = Declaration::new_variable_declaration(
-            span,
-            kind,
-            ArenaVec::from_value_in(declarator, ctx),
-            false,
-            ctx,
-        );
+        let declarator = VariableDeclarator::new(SPAN, pattern, None, Some(right), false, ctx);
+        let declaration =
+            Declaration::new_variable_declaration(span, kind, [declarator], false, ctx);
         Statement::from(declaration)
     }
 }
@@ -921,7 +933,7 @@ mod test {
     use oxc_allocator::Allocator;
     use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
     use oxc_diagnostics::Diagnostics;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
     use oxc_tasks_common::print_diff_in_terminal;
@@ -938,7 +950,7 @@ mod test {
     fn transform(source_text: &str, is_jsx: bool) -> Result<TransformReturn, Diagnostics> {
         let source_type = SourceType::default().with_jsx(is_jsx);
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, source_text, source_type).parse();
+        let ret = Source::from_str(source_text, source_type, &allocator).parse();
         let mut program = ret.program;
         let mut scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
         if is_jsx {
@@ -963,13 +975,23 @@ mod test {
             .build(&program)
             .code;
 
-        Ok(TransformReturn { code, deps, dynamic_deps })
+        Ok(TransformReturn {
+            code,
+            deps: deps
+                .into_iter()
+                .map(|value| value.as_str().expect("test dependency is UTF-8").to_owned())
+                .collect(),
+            dynamic_deps: dynamic_deps
+                .into_iter()
+                .map(|value| value.as_str().expect("test dependency is UTF-8").to_owned())
+                .collect(),
+        })
     }
 
     fn format_expected_code(source_text: &str) -> String {
         let source_type = SourceType::default();
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, source_text, source_type).parse();
+        let ret = Source::from_str(source_text, source_type, &allocator).parse();
         assert!(ret.diagnostics.is_empty());
 
         Codegen::new()

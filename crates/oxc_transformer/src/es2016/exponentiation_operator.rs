@@ -32,16 +32,17 @@
 //! * Exponentiation operator TC39 proposal: <https://github.com/tc39/proposal-exponentiation-operator>
 //! * Exponentiation operator specification: <https://tc39.es/ecma262/#sec-exp-operator>
 
-use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, TakeIn};
-use oxc_ast::{ast::*, builder::NONE};
+use oxc_allocator::{ArenaVec, CloneIn, GetAllocator, ReplaceWith, TakeIn};
+use oxc_ast::ast::*;
 use oxc_semantic::ReferenceFlags;
 use oxc_span::{SPAN, Span};
 use oxc_str::static_ident;
 use oxc_syntax::operator::{AssignmentOperator, BinaryOperator};
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
 
 use crate::{
     common::var_declarations::VarDeclarationsStore, context::TraverseCtx, state::TransformState,
+    utils::ast_builder::wrap_expression_in_arrow_function_iife,
 };
 
 pub struct ExponentiationOperator<'a> {
@@ -77,6 +78,11 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExponentiationOperator<'a> {
                     return;
                 }
 
+                if Self::needs_parameter_scope(assign_expr, ctx) {
+                    *expr = wrap_expression_in_arrow_function_iife(expr.take_in(ctx), ctx);
+                    return;
+                }
+
                 match &assign_expr.left {
                     AssignmentTarget::AssignmentTargetIdentifier(_) => {
                         self.convert_identifier_assignment(expr, ctx);
@@ -102,6 +108,57 @@ impl<'a> Traverse<'a, TransformState<'a>> for ExponentiationOperator<'a> {
 }
 
 impl<'a> ExponentiationOperator<'a> {
+    fn needs_parameter_scope(assignment: &AssignmentExpression<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        let in_parameters = ctx.ancestors().find_map(|ancestor| match ancestor {
+            Ancestor::FormalParametersItems(_) | Ancestor::FormalParametersRest(_) => Some(true),
+            Ancestor::FunctionBody(_)
+            | Ancestor::ArrowFunctionExpressionBody(_)
+            | Ancestor::BlockStatementBody(_)
+            | Ancestor::StaticBlockBody(_)
+            | Ancestor::ProgramBody(_) => Some(false),
+            _ => None,
+        }) == Some(true);
+        if !in_parameters {
+            return false;
+        }
+
+        // Sloppy direct eval can introduce bindings used by later parameters and the body.
+        // A wrapper would hide those bindings in its own function scope.
+        if ctx.scoping().scope_flags(ctx.current_scope_id()).contains_direct_eval() {
+            return false;
+        }
+
+        let can_duplicate_object = |object: &Expression<'a>| match object {
+            Expression::Super(_) => true,
+            Expression::Identifier(ident) => {
+                ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some()
+            }
+            _ => false,
+        };
+        match &assignment.left {
+            AssignmentTarget::AssignmentTargetIdentifier(ident) => {
+                ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_none()
+            }
+            AssignmentTarget::StaticMemberExpression(member) => {
+                !can_duplicate_object(&member.object)
+            }
+            AssignmentTarget::PrivateFieldExpression(member) => {
+                !can_duplicate_object(&member.object)
+            }
+            AssignmentTarget::ComputedMemberExpression(member) => {
+                !matches!(
+                    member.expression,
+                    Expression::BooleanLiteral(_)
+                        | Expression::NullLiteral(_)
+                        | Expression::NumericLiteral(_)
+                        | Expression::BigIntLiteral(_)
+                        | Expression::StringLiteral(_)
+                ) || !can_duplicate_object(&member.object)
+            }
+            _ => false,
+        }
+    }
+
     /// Convert `BinaryExpression`.
     ///
     /// `left ** right` -> `Math.pow(left, right)`
@@ -109,11 +166,13 @@ impl<'a> ExponentiationOperator<'a> {
     // `#[inline]` so compiler knows `expr` is a `BinaryExpression`
     #[inline]
     fn convert_binary_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let binary_expr = match expr.take_in(ctx) {
-            Expression::BinaryExpression(binary_expr) => binary_expr.unbox(),
-            _ => unreachable!(),
-        };
-        *expr = Self::math_pow(binary_expr.span, binary_expr.left, binary_expr.right, ctx);
+        expr.replace_with(|expr| {
+            let binary_expr = match expr {
+                Expression::BinaryExpression(binary_expr) => binary_expr.unbox(),
+                _ => unreachable!(),
+            };
+            Self::math_pow(binary_expr.span, binary_expr.left, binary_expr.right, ctx)
+        });
     }
 
     /// Convert `AssignmentExpression` where assignee is an identifier.
@@ -235,6 +294,7 @@ impl<'a> ExponentiationOperator<'a> {
         let mut temp_var_inits = ArenaVec::new_in(ctx);
         let obj = self.get_second_member_expression_object(
             &mut member_expr.object,
+            true,
             &mut temp_var_inits,
             ctx,
         );
@@ -273,11 +333,9 @@ impl<'a> ExponentiationOperator<'a> {
 
     /// Convert `AssignmentExpression` where assignee is a computed member expression.
     ///
-    /// `obj[prop] **= right` transformed to:
-    /// * If `obj` is a bound symbol:
-    ///   -> `var _prop; _prop = prop, obj[_prop] = Math.pow(obj[_prop], 2)`
-    /// * If `obj` is unbound:
-    ///   -> `var _obj, _prop; _obj = obj, _prop = prop, _obj[_prop] = Math.pow(_obj[_prop], 2)`
+    /// `obj[prop] **= right` is transformed to:
+    /// `var _obj, _prop; _obj = obj, _prop = prop, _obj[_prop] = Math.pow(_obj[_prop], right)`.
+    /// Primitive literal keys can be duplicated without capturing a bound object.
     ///
     /// `obj.foo.bar[qux] **= right` transformed to:
     /// ```js
@@ -288,8 +346,7 @@ impl<'a> ExponentiationOperator<'a> {
     /// Temporary variables are to avoid side-effects of getting `obj` / `obj.foo.bar` or `prop` being run twice.
     ///
     /// TODO(improve-on-babel):
-    /// 1. If `prop` is bound, it doesn't need a temp variable `_prop`.
-    /// 2. Temp var initializations could be inlined:
+    /// Temp var initializations could be inlined:
     ///    * Current: `(_obj = obj, _prop = prop, _obj[_prop] = Math.pow(_obj[_prop], 2))`
     ///    * Could be: `(_obj = obj)[_prop = prop] = Math.pow(_obj[_prop], 2)`
     //
@@ -330,6 +387,14 @@ impl<'a> ExponentiationOperator<'a> {
         let mut temp_var_inits = ArenaVec::new_in(ctx);
         let obj = self.get_second_member_expression_object(
             &mut member_expr.object,
+            matches!(
+                member_expr.expression,
+                Expression::BooleanLiteral(_)
+                    | Expression::NullLiteral(_)
+                    | Expression::NumericLiteral(_)
+                    | Expression::BigIntLiteral(_)
+                    | Expression::StringLiteral(_)
+            ),
             &mut temp_var_inits,
             ctx,
         );
@@ -413,6 +478,7 @@ impl<'a> ExponentiationOperator<'a> {
         let mut temp_var_inits = ArenaVec::new_in(ctx);
         let obj = self.get_second_member_expression_object(
             &mut field_expr.object,
+            true,
             &mut temp_var_inits,
             ctx,
         );
@@ -446,13 +512,13 @@ impl<'a> ExponentiationOperator<'a> {
     ///
     /// is transformed to:
     ///
-    /// If `obj` is a bound symbol:
+    /// If `obj` is a bound symbol and identifier duplication is allowed:
     /// ```js
     /// obj["prop"] = Math.pow(obj["prop"], 2)
     /// ^^^ not updated        ^^^ returned
     /// ```
     ///
-    /// If `obj` is unbound:
+    /// If `obj` is unbound or identifier duplication is disallowed:
     /// ```js
     /// var _obj;
     /// _obj = obj, _obj["prop"] = Math.pow(_obj["prop"], 2)
@@ -475,19 +541,15 @@ impl<'a> ExponentiationOperator<'a> {
     fn get_second_member_expression_object(
         &self,
         obj: &mut Expression<'a>,
+        can_duplicate_identifier: bool,
         temp_var_inits: &mut ArenaVec<'a, Expression<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
-        // If the object reference that we need to save is locally declared, evaluating it multiple times
-        // will not trigger getters or setters. `super` cannot be directly assigned, so use it directly too.
-        // TODO(improve-on-babel): We could also skip creating a temp var for `this.x **= 2`.
         match obj {
             Expression::Super(super_) => return Expression::new_super(super_.span, ctx),
-            Expression::Identifier(ident) => {
+            Expression::Identifier(ident) if can_duplicate_identifier => {
                 let symbol_id = ctx.scoping().get_reference(ident.reference_id()).symbol_id();
                 if let Some(symbol_id) = symbol_id {
-                    // This variable is declared in scope so evaluating it multiple times can't trigger a getter.
-                    // No need for a temp var.
                     return ctx.create_bound_ident_expr(
                         SPAN,
                         ident.name,
@@ -495,12 +557,8 @@ impl<'a> ExponentiationOperator<'a> {
                         ReferenceFlags::Read,
                     );
                 }
-                // Unbound reference. Could possibly trigger a getter so we need to only evaluate it once.
-                // Assign to a temp var.
             }
-            _ => {
-                // Other expression. Assign to a temp var.
-            }
+            _ => {}
         }
 
         let binding = self.create_temp_var(obj.take_in(ctx), temp_var_inits, ctx);
@@ -515,8 +573,7 @@ impl<'a> ExponentiationOperator<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) {
         let span = assign_expr.span;
-        let pow_right = assign_expr.right.take_in(ctx);
-        assign_expr.right = Self::math_pow(span, pow_left, pow_right, ctx);
+        assign_expr.right.replace_with(|pow_right| Self::math_pow(span, pow_left, pow_right, ctx));
         assign_expr.operator = AssignmentOperator::Assign;
     }
 
@@ -529,8 +586,10 @@ impl<'a> ExponentiationOperator<'a> {
     ) {
         if !temp_var_inits.is_empty() {
             temp_var_inits.reserve_exact(1);
-            temp_var_inits.push(expr.take_in(ctx));
-            *expr = Expression::new_sequence_expression(span, temp_var_inits, ctx);
+            expr.replace_with(|expr| {
+                temp_var_inits.push(expr);
+                Expression::new_sequence_expression(span, temp_var_inits, ctx)
+            });
         }
     }
 
@@ -547,7 +606,7 @@ impl<'a> ExponentiationOperator<'a> {
         let property = IdentifierName::new(SPAN, "pow", ctx);
         let callee = Expression::new_static_member_expression(span, object, property, false, ctx);
         let arguments = ArenaVec::from_array_in([Argument::from(left), Argument::from(right)], ctx);
-        Expression::new_call_expression(span, callee, NONE, arguments, false, ctx)
+        Expression::new_call_expression(span, callee, None, arguments, false, ctx)
     }
 
     /// Create a temporary variable.

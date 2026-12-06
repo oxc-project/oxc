@@ -1,9 +1,12 @@
 use std::{fmt::Debug, num::NonZeroU8};
 
-use crate::{IndentStyle, InvalidDocumentError, PrintError, PrintMode, PrintResult, TagKind};
+use crate::{
+    IndentStyle, InvalidDocumentError, PrintError, PrintMode, PrintResult, TagKind,
+    format_element::tag::Prefix,
+};
 
 use super::{
-    Indention,
+    Indention, PrefixNode,
     stack::{Stack, StackedStack},
 };
 
@@ -21,10 +24,10 @@ pub(super) struct StackFrame {
 
 /// Stores arguments passed to `print_element` call, holding the state specific to printing an element.
 /// E.g. the `indent` depends on the token the Printer's currently processing. That's why
-/// it must be stored outside of the [PrinterState] that stores the state common to all elements.
+/// it must be stored outside of the [`PrinterState`](super::PrinterState) that stores the state common to all elements.
 ///
 /// The state is passed by value, which is why it's important that it isn't storing any heavy
-/// data structures. Such structures should be stored on the [PrinterState] instead.
+/// data structures. Such structures should be stored on the [`PrinterState`](super::PrinterState) instead.
 #[derive(Debug, Copy, Clone, Eq, PartialEq)]
 pub(super) struct PrintElementArgs {
     mode: PrintMode,
@@ -51,10 +54,10 @@ impl Default for PrintElementArgs {
     }
 }
 
-/// Call stack that stores the [PrintElementCallArgs].
+/// Call stack that stores the [`PrintElementArgs`].
 ///
-/// New [PrintElementCallArgs] are pushed onto the stack for every [`start`](Tag::is_start) [`Tag`](FormatElement::Tag)
-/// and popped when reaching the corresponding [`end`](Tag::is_end) [`Tag`](FormatElement::Tag).
+/// New [`PrintElementArgs`] are pushed onto the stack for every [`start`](crate::Tag::is_start) [`Tag`](crate::FormatElement::Tag)
+/// and popped when reaching the corresponding [`end`](crate::Tag::is_end) [`Tag`](crate::FormatElement::Tag).
 pub(super) trait CallStack {
     type Stack: Stack<StackFrame> + Debug;
 
@@ -118,13 +121,13 @@ pub(super) trait CallStack {
         }
     }
 
-    /// Creates a new stack frame for a [FormatElement::Tag] of `kind` with `args` as the call arguments.
+    /// Creates a new stack frame for a [`FormatElement::Tag`](crate::FormatElement::Tag) of `kind` with `args` as the call arguments.
     fn push(&mut self, kind: TagKind, args: PrintElementArgs) {
         self.stack_mut().push(StackFrame { kind: StackFrameKind::Tag(kind), args });
     }
 }
 
-/// Call stack used for printing the [FormatElement]s
+/// Call stack used for printing the [`FormatElement`](crate::FormatElement)s
 #[derive(Debug, Clone)]
 pub(super) struct PrintCallStack(Vec<StackFrame>);
 
@@ -180,7 +183,7 @@ impl<'a> CallStack for FitsCallStack<'a> {
 
 /// Suffix stack that stores the indention.
 ///
-/// When ElementKind is [suffix], push the current indention onto the SuffixStack.
+/// When ElementKind is `suffix`, push the current indention onto the SuffixStack.
 pub(super) trait SuffixStack {
     type SuffixStack: Stack<Indention> + Debug;
     fn suffix_stack_mut(&mut self) -> &mut Self::SuffixStack;
@@ -191,9 +194,9 @@ pub(super) trait SuffixStack {
 
 /// Indent stack that stores the history of indention.
 ///
-/// When the element kind is [indent] or [align], push the current indentation onto the stack of indentations.
-/// When the element kind is [dedent], pop the last item from the indentations stack and push it onto the temp_indentations stack.
-/// When the element kind is [end_dedent], pop the last item from the temp_indentations stack and push it onto the indentations stack.
+/// When the element kind is `indent` or `align`, push the current indentation onto the stack of indentations.
+/// When the element kind is `dedent`, pop the last item from the indentations stack and push it onto the temp_indentations stack.
+/// When the element kind is `end_dedent`, pop the last item from the temp_indentations stack and push it onto the indentations stack.
 pub(super) trait IndentStack {
     type Stack: Stack<Indention> + Debug;
     type HistoryStack: Stack<Indention> + Debug;
@@ -247,9 +250,14 @@ pub(super) trait IndentStack {
         let next_indent = self.indention().set_align(count);
         self.current_stack_mut().push(next_indent);
     }
+    /// `Tag::StartPrefix`; `nodes` is the printer's prefix arena.
+    fn prefix(&mut self, prefix: Prefix, nodes: &mut Vec<PrefixNode>, indent_style: IndentStyle) {
+        let next_indent = self.indention().set_prefix(prefix, nodes, indent_style);
+        self.current_stack_mut().push(next_indent);
+    }
 }
 
-/// Indent stack used for storing indetion history when printing the [FormatElement]s
+/// Indent stack used for storing indention history when printing the [`FormatElement`](crate::FormatElement)s
 #[derive(Debug, Clone)]
 pub(super) struct PrintIndentStack {
     indentions: Vec<Indention>,
@@ -301,63 +309,5 @@ impl SuffixStack for PrintIndentStack {
 
     fn suffix_stack_mut(&mut self) -> &mut Self::SuffixStack {
         &mut self.suffix_indentions
-    }
-}
-/// Indent stack used for storing the history of indention when measuring fits on the line.
-///
-/// The stack is a view on top of the [PrintIndentStack] because the stack frames are still necessary when printing.
-pub(super) struct FitsIndentStack<'print> {
-    indentions: StackedStack<'print, Indention>,
-    history_indentions: StackedStack<'print, Indention>,
-    root_indentions: StackedStack<'print, Indention>,
-}
-
-impl<'print> FitsIndentStack<'print> {
-    pub(super) fn new(
-        print: &'print PrintIndentStack,
-        saved_indent_stack: Vec<Indention>,
-        saved_history_indent_stack: Vec<Indention>,
-        saved_root_indent_stack: Vec<Indention>,
-    ) -> Self {
-        let indentions = StackedStack::with_vec(&print.indentions, saved_indent_stack);
-        let history_indentions =
-            StackedStack::with_vec(&print.history_indentions, saved_history_indent_stack);
-        let root_indentions =
-            StackedStack::with_vec(&print.root_indentions, saved_root_indent_stack);
-
-        Self { indentions, history_indentions, root_indentions }
-    }
-
-    pub(super) fn finish(self) -> (Vec<Indention>, Vec<Indention>, Vec<Indention>) {
-        (
-            self.indentions.into_vec(),
-            self.history_indentions.into_vec(),
-            self.root_indentions.into_vec(),
-        )
-    }
-}
-
-impl<'a> IndentStack for FitsIndentStack<'a> {
-    type HistoryStack = StackedStack<'a, Indention>;
-    type Stack = StackedStack<'a, Indention>;
-
-    fn current_stack(&self) -> &Self::Stack {
-        &self.indentions
-    }
-
-    fn current_stack_mut(&mut self) -> &mut Self::Stack {
-        &mut self.indentions
-    }
-
-    fn history_stack_mut(&mut self) -> &mut Self::HistoryStack {
-        &mut self.history_indentions
-    }
-
-    fn root_stack(&self) -> &Self::Stack {
-        &self.root_indentions
-    }
-
-    fn root_stack_mut(&mut self) -> &mut Self::Stack {
-        &mut self.root_indentions
     }
 }

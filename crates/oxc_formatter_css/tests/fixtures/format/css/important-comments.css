@@ -1,0 +1,12 @@
+/* `!important` is a unit: a comment between `!` and `important` prints after it, once,
+   and the keyword is still normalized; Prettier keeps such a run verbatim (DIVERGENCES.md#important-comment-run). */
+a {
+  color: red ! /* typed declaration */ important;
+  x: .foo > bar ! /* raw declaration */ important;
+  y: red ! /* a */ /* b */ IMPORTANT;
+  v: red !/* glued */important;
+  z: red /* before */ ! /* inside */ important /* after */;
+  w: red   !   important;
+}
+
+$var: red ! /* postcss-simple-vars */ important;

@@ -1,0 +1,201 @@
+# Known divergences
+
+Admission reasons and rules: see `crates/oxc_formatter_core/FORMATTER_POLICY.md` "Known divergences".
+
+## comment-after-keyword
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/graphql/comments-inside-node-spans.graphql`
+
+```graphql
+# input
+"d" type # c
+A {
+  f: String
+}
+
+# ours
+"d"
+type # c
+A {
+  f: String
+}
+
+# prettier
+"d" # c
+type A {
+  f: String
+}
+```
+
+Prettier's attachment pulls the comment backwards across the `type` keyword (user content) onto the description's line.
+
+## own-line-comment-after-description
+
+- Why: invariant
+- Pin: `tests/fixtures/graphql/comments-inside-node-spans.graphql`
+
+```graphql
+# input
+"d"
+# c
+type A {
+  f: String
+}
+
+# ours
+"d"
+# c
+type A {
+  f: String
+}
+
+# prettier
+"d"
+type # c
+A {
+  f: String
+}
+```
+
+Prettier's attachment pushes the comment forward onto the `type` keyword's line, so `type` no longer starts the line after it (a `-next-line` target lost).
+
+## fields-block-opener-comment
+
+- Why: uniform-rule (opener rule)
+- Pin: `tests/fixtures/graphql/comment-after-opening-delimiter.graphql`
+
+```graphql
+# input
+type B implements I @d { # c
+  f: Int
+}
+
+# ours
+type B implements I @d {
+  # c
+  f: Int
+}
+
+# prettier
+type B implements I
+  @d { # c
+  f: Int
+}
+```
+
+A comment right after an opening `{` leads the first item, as in a selection set or `schema` block (Prettier agrees there: no node precedes the comment inside the parent).
+In a `type` / `interface` / `input` / `enum` / `extend` block the comment follows the name, an interface or a directive,
+so Prettier's attachment makes it that node's trailing comment and `lineSuffix` carries it to the line end past `{`;
+the `breakParent` it adds pushes a preceding directive onto its own line.
+
+## argument-list-opener-comment
+
+- Why: uniform-rule (opener rule)
+- Pin: `tests/fixtures/graphql/comment-after-opening-delimiter.graphql`
+
+```graphql
+# input
+query T { a( # c
+  x: 1) }
+
+# ours
+query T {
+  a(
+    # c
+    x: 1
+  )
+}
+
+# prettier
+query T {
+  a(x: 1) # c
+}
+```
+
+Prettier's attachment makes the comment a trailing of the field name and `lineSuffix` carries it past `(x: 1)`; ours follows the opener rule.
+Same class: `query R( # c` -> `query R($a: Int) { # c`, `directive @d( # c` -> `directive @d(a: Int) on FIELD # c`.
+
+## trailing-comment-before-continuation
+
+- Why: uniform-rule (comment position kept)
+- Pin: `tests/fixtures/graphql/comments-inside-node-spans.graphql`
+
+```graphql
+# input
+type A # c
+implements B {
+  f: String
+}
+
+# ours
+type A # c
+implements B {
+  f: String
+}
+
+# prettier
+type A implements B { # c
+  f: String
+}
+```
+
+Prettier's attachment scatters the comment to the line end, across `implements B {`; same class: `f(x) # c` + break + `: T` is pulled inside the parens (`x # c` before the `)`); ours keeps the position in both.
+
+## type-inner-comment-merge
+
+- Why: invariant
+- Pin: `tests/fixtures/graphql/type-inner-comments.graphql`
+
+```graphql
+# input
+type T {
+  merged: String
+    # a
+    ! # b
+}
+
+# ours
+type T {
+  merged: String!
+  # a
+  # b
+}
+
+# prettier
+type T {
+  merged: String!
+  # a # b
+}
+```
+
+Prettier's output merges the two comments into one (`# a # b` re-parses as a single comment), which loses a comment.
+Both print after the type, as every comment inside a type does (the policy's unit rule); ours starts the trailing one on its own line.
+
+## type-opener-comment
+
+- Why: uniform-rule (unit rule)
+- Pin: `tests/fixtures/graphql/type-inner-comments.graphql`
+
+```graphql
+# input
+type T {
+  a: [ # c
+    String]
+}
+
+# ours
+type T {
+  a: [String] # c
+}
+
+# prettier
+type T {
+  a: [# c
+  String]
+}
+```
+
+A type is a unit (AGENTS.md "Comments"): a comment after a list type's `[` prints after the whole type, as one before a closer does,
+keeping its line relation to the `[`.
+Prettier's attachment makes it the name's leading comment, glued to the `[`, with the name and closers on the next line.

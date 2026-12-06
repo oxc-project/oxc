@@ -4,6 +4,7 @@ import {
   BLOCK_ALIGN,
   BUFFER_SIZE,
   ACTIVE_SIZE,
+  SOURCE_PADDING,
   IS_TS_FLAG_POS,
 } from "../generated/constants.js";
 import {
@@ -19,9 +20,9 @@ import { rawTransferSupported } from "./supported.js";
 // `experimentalRawTransfer` or `experimentalLazy` options, or calls `experimentalGetLazyVisitor`.
 if (!rawTransferSupported()) {
   throw new Error(
-    "`experimentalRawTransfer` and `experimentalLazy` options are not supported " +
-      "on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, " +
-      "versions of Deno prior to v2.0.0, or other runtimes",
+    "`experimentalRawTransfer` and `experimentalLazy` options are not supported "
+      + "on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
+      + "versions of Deno prior to v2.0.0, or other runtimes",
   );
 }
 
@@ -110,7 +111,7 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
   // happen repeatedly, with the number of tasks running simultaneously ever-increasing.
   if (availableCores === 0) {
     // All CPU cores are busy. Put this task in queue and wait for capacity to become available.
-    await new Promise((resolve, _) => {
+    await new Promise((resolve, _reject) => {
       queue.push(resolve);
     });
   } else {
@@ -213,9 +214,11 @@ export function prepareRaw(sourceText) {
   // We can't predict how many bytes will be needed exactly in advance of encoding, so we reserve
   // the maximum theoretically possible number of bytes required.
   // `TextEncoder` cannot write into a `Uint8Array` larger than 1 GiB, so size is capped at 1 GiB.
+  // Leave `SOURCE_PADDING` bytes free after the source text. Rust side writes zero padding there,
+  // which the lexer relies on.
   const maxSourceByteLen = sourceText.length * 3;
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
-  const sourceStartPos = ACTIVE_SIZE - maxSourceByteLen;
+  const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
 
   const sourceBuffer = new Uint8Array(
     buffer.buffer,

@@ -1,9 +1,13 @@
 use oxc_allocator::{ArenaBox, CloneIn, GetAllocator};
-use oxc_ast::ast::{
-    ArrowFunctionExpression, Expression, FormalParameter, Function, Statement, TSType,
-    TSTypeAnnotation, UnaryExpression,
+use oxc_ast::{
+    ast::{
+        ArrowFunctionBody, ArrowFunctionExpression, Expression, FormalParameter, Function, TSType,
+        TSTypeAnnotation, UnaryExpression,
+    },
+    match_expression,
 };
 use oxc_span::SPAN;
+use oxc_syntax::operator::UnaryOperator;
 
 use crate::{
     IsolatedDeclarations,
@@ -116,26 +120,40 @@ impl<'a> IsolatedDeclarations<'a> {
             return None;
         }
 
-        if function.expression
-            && let Some(Statement::ExpressionStatement(stmt)) = function.body.statements.first()
-        {
-            return self
-                .infer_type_from_expression(&stmt.expression)
-                .map(|type_annotation| TSTypeAnnotation::boxed(SPAN, type_annotation, self));
+        match &function.body {
+            ArrowFunctionBody::FunctionBody(function_body) => {
+                FunctionReturnType::infer(self, function_body)
+                    .map(|type_annotation| TSTypeAnnotation::boxed(SPAN, type_annotation, self))
+            }
+            expression @ match_expression!(ArrowFunctionBody) => self
+                .infer_type_from_expression(expression.to_expression())
+                .map(|type_annotation| TSTypeAnnotation::boxed(SPAN, type_annotation, self)),
         }
-
-        FunctionReturnType::infer(self, &function.body)
-            .map(|type_annotation| TSTypeAnnotation::boxed(SPAN, type_annotation, self))
     }
 
-    pub(crate) fn is_need_to_infer_type_from_expression(expr: &Expression<'a>) -> bool {
+    pub(crate) fn get_literal_initializer_without_const_assertion(
+        &self,
+        expr: &Expression<'a>,
+    ) -> Option<Expression<'a>> {
         match expr {
-            Expression::NumericLiteral(_)
+            Expression::BooleanLiteral(_)
+            | Expression::NumericLiteral(_)
             | Expression::BigIntLiteral(_)
-            | Expression::StringLiteral(_) => false,
-            Expression::TemplateLiteral(lit) => !lit.expressions.is_empty(),
-            Expression::UnaryExpression(expr) => !Self::can_infer_unary_expression(expr),
-            _ => true,
+            | Expression::StringLiteral(_) => Some(expr.clone_in(self.allocator())),
+            Expression::TemplateLiteral(lit) if lit.expressions.is_empty() => {
+                self.transform_template_to_string(lit).map(Expression::StringLiteral)
+            }
+            Expression::UnaryExpression(expr) if Self::can_infer_unary_expression(expr) => {
+                if expr.operator == UnaryOperator::UnaryPlus {
+                    Some(expr.argument.clone_in(self.allocator()))
+                } else {
+                    Some(Expression::UnaryExpression(expr.clone_in(self.allocator())))
+                }
+            }
+            Expression::ParenthesizedExpression(expr) => {
+                self.get_literal_initializer_without_const_assertion(&expr.expression)
+            }
+            _ => None,
         }
     }
 }

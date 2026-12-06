@@ -33,11 +33,10 @@
 //!
 //! * Babel plugin implementation: <https://github.com/babel/babel/blob/v7.26.2/packages/babel-plugin-transform-react-jsx-source/src/index.ts>
 
-use oxc_allocator::ArenaVec;
-use oxc_ast::{ast::*, builder::NONE};
+use oxc_ast::ast::*;
 use oxc_data_structures::rope::{Rope, get_line_column};
 use oxc_span::SPAN;
-use oxc_syntax::{number::NumberBase, symbol::SymbolFlags};
+use oxc_syntax::symbol::SymbolFlags;
 use oxc_traverse::{BoundIdentifier, Traverse};
 
 use crate::{context::TraverseCtx, state::TransformState};
@@ -93,10 +92,9 @@ impl<'a> JsxSource<'a> {
         column: u32,
         ctx: &mut TraverseCtx<'a>,
     ) -> ObjectPropertyKind<'a> {
-        let kind = PropertyKind::Init;
         let key = PropertyKey::new_static_identifier(SPAN, SOURCE, ctx);
         let value = self.get_source_object(line, column, ctx);
-        ObjectPropertyKind::new_object_property(SPAN, kind, key, value, false, false, false, ctx)
+        ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
     }
 
     /// `<sometag __source={ { fileName: 'this/file.js', lineNumber: 10, columnNumber: 1 } } />`
@@ -138,41 +136,25 @@ impl<'a> JsxSource<'a> {
         column: u32,
         ctx: &mut TraverseCtx<'a>,
     ) -> Expression<'a> {
-        let kind = PropertyKind::Init;
-
         let filename = {
             let key = PropertyKey::new_static_identifier(SPAN, "fileName", ctx);
             let value = self.get_filename_var(ctx).create_read_expression(ctx);
-            ObjectPropertyKind::new_object_property(
-                SPAN, kind, key, value, false, false, false, ctx,
-            )
+            ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
         };
 
         let line_number = {
             let key = PropertyKey::new_static_identifier(SPAN, "lineNumber", ctx);
-            let value =
-                Expression::new_numeric_literal(SPAN, line as f64, None, NumberBase::Decimal, ctx);
-            ObjectPropertyKind::new_object_property(
-                SPAN, kind, key, value, false, false, false, ctx,
-            )
+            let value = Expression::new_numeric_literal(SPAN, line as f64, None, ctx);
+            ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
         };
 
         let column_number = {
             let key = PropertyKey::new_static_identifier(SPAN, "columnNumber", ctx);
-            let value = Expression::new_numeric_literal(
-                SPAN,
-                column as f64,
-                None,
-                NumberBase::Decimal,
-                ctx,
-            );
-            ObjectPropertyKind::new_object_property(
-                SPAN, kind, key, value, false, false, false, ctx,
-            )
+            let value = Expression::new_numeric_literal(SPAN, column as f64, None, ctx);
+            ObjectPropertyKind::new_object_property(SPAN, key, value, false, ctx)
         };
 
-        let properties = ArenaVec::from_array_in([filename, line_number, column_number], ctx);
-        Expression::new_object_expression(SPAN, properties, ctx)
+        Expression::new_object_expression(SPAN, [filename, line_number, column_number], ctx)
     }
 
     pub fn get_filename_var_statement(&self, ctx: &TraverseCtx<'a>) -> Option<Statement<'a>> {
@@ -181,7 +163,7 @@ impl<'a> JsxSource<'a> {
         let var_decl = Statement::new_variable_declaration(
             SPAN,
             VariableDeclarationKind::Var,
-            ArenaVec::from_value_in(decl, ctx),
+            [decl],
             false,
             ctx,
         );
@@ -197,15 +179,7 @@ impl<'a> JsxSource<'a> {
         let id = filename_var.create_binding_pattern(ctx);
         let source_path = Str::from_str_in(&ctx.state.source_path.to_string_lossy(), ctx);
         let init = Expression::new_string_literal(SPAN, source_path, None, ctx);
-        let decl = VariableDeclarator::new(
-            SPAN,
-            VariableDeclarationKind::Var,
-            id,
-            NONE,
-            Some(init),
-            false,
-            ctx,
-        );
+        let decl = VariableDeclarator::new(SPAN, id, None, Some(init), false, ctx);
         Some(decl)
     }
 

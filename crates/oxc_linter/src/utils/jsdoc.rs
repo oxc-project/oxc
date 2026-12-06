@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, Expression, FormalParameters},
+    ast::{BindingPattern, Expression, FormalParameters, PropertyKey},
 };
 use oxc_semantic::{JSDoc, JSDocTag, Semantic};
 use oxc_span::Span;
@@ -70,19 +70,21 @@ pub fn get_function_nearest_jsdoc_node<'a, 'b>(
 ) -> Option<&'b AstNode<'a>> {
     let mut current_node = node;
     let source_function_id = node.id();
-    // Whether the node has attached JSDoc or not is determined by `JSDocBuilder`
-    while semantic.jsdoc().get_all_by_node(semantic.nodes(), current_node).is_none() {
-        // Tie-breaker, otherwise every loop will end at `Program` node!
-        // Maybe more checks should be added
+    loop {
+        if current_node.id() != source_function_id
+            && matches!(
+                current_node.kind(),
+                AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
+            )
+        {
+            return None;
+        }
+
+        if semantic.jsdoc().get_all_by_node(semantic.nodes(), current_node).is_some() {
+            return Some(current_node);
+        }
+
         match current_node.kind() {
-            // Do not leak an outer function's JSDoc into nested function expressions.
-            // Keep walking only for the source function node itself, because function
-            // JSDoc can be attached on wrapper nodes like `VariableDeclaration`.
-            AstKind::Function(_) | AstKind::ArrowFunctionExpression(_)
-                if current_node.id() != source_function_id =>
-            {
-                return None;
-            }
             // Do not apply object-level docs to functions nested in object literals.
             // e.g. `const x = /** ... */ { method(arg) {} }`
             AstKind::ObjectExpression(_) |
@@ -104,15 +106,13 @@ pub fn get_function_nearest_jsdoc_node<'a, 'b>(
                 // export const foo = () => {}
                 let parent_node = semantic.nodes().parent_node(current_node.id());
                 match parent_node.kind() {
-                    AstKind::ExportDefaultDeclaration(_) | AstKind::ExportNamedDeclaration(_) => return Some(parent_node),
+                    AstKind::ExportDefaultDeclaration(_) | AstKind::ExportDeclaration(_) => return Some(parent_node),
                     _ => return None
                 }
             },
             _ => current_node = semantic.nodes().parent_node(current_node.id()),
         }
     }
-
-    Some(current_node)
 }
 
 pub fn should_ignore_as_internal(jsdoc: &JSDoc, settings: &JSDocPluginSettings) -> bool {
@@ -184,7 +184,10 @@ pub enum ParamKind {
     Nested(Vec<Param>),
 }
 
-pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
+pub fn collect_params(
+    params: &FormalParameters,
+    use_default_object_properties: bool,
+) -> Vec<ParamKind> {
     // NOTE: Property level `is_rest` is implemented.
     //   - fn(a, { b1, ...b2 })
     //                 ^^^^^
@@ -192,7 +195,11 @@ pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
     //   - fn(a, ...{ b })
     //           ^^^^   ^
     // Tests are not covering these cases...
-    fn get_param_name(pattern: &BindingPattern, is_rest: bool) -> ParamKind {
+    fn get_param_name(
+        pattern: &BindingPattern,
+        is_rest: bool,
+        use_default_object_properties: bool,
+    ) -> ParamKind {
         match &pattern {
             BindingPattern::BindingIdentifier(ident) => {
                 ParamKind::Single(Param { span: ident.span, name: ident.name.to_string(), is_rest })
@@ -203,20 +210,20 @@ pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
                 for prop in &obj_pat.properties {
                     let Some(name) = prop.key.name() else { continue };
 
-                    match get_param_name(&prop.value, false) {
+                    match get_param_name(&prop.value, false, use_default_object_properties) {
                         ParamKind::Single(param) => {
-                            collected.push(Param { name: format!("{name}"), ..param });
+                            collected.push(Param { name: name.display().to_string(), ..param });
                         }
                         ParamKind::Nested(params) => {
                             collected.push(Param {
                                 span: prop.span,
-                                name: format!("{name}"),
+                                name: name.display().to_string(),
                                 is_rest: false,
                             });
 
                             for param in params {
                                 collected.push(Param {
-                                    name: format!("{name}.{}", param.name),
+                                    name: format!("{}.{}", name.display(), param.name),
                                     ..param
                                 });
                             }
@@ -225,7 +232,7 @@ pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
                 }
 
                 if let Some(rest) = &obj_pat.rest {
-                    match get_param_name(&rest.argument, true) {
+                    match get_param_name(&rest.argument, true, use_default_object_properties) {
                         ParamKind::Single(param) => collected.push(param),
                         ParamKind::Nested(params) => collected.extend(params),
                     }
@@ -239,8 +246,8 @@ pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
                 for (idx, elm) in arr_pat.elements.iter().enumerate() {
                     let name = format!("\"{idx}\"");
 
-                    if let Some(pat) = elm {
-                        match get_param_name(pat, false) {
+                    if let Some(pat) = elm.as_binding_pattern() {
+                        match get_param_name(pat, false, use_default_object_properties) {
                             ParamKind::Single(param) => collected.push(Param { name, ..param }),
                             ParamKind::Nested(params) => collected.extend(params),
                         }
@@ -248,7 +255,7 @@ pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
                 }
 
                 if let Some(rest) = &arr_pat.rest {
-                    match get_param_name(&rest.argument, true) {
+                    match get_param_name(&rest.argument, true, use_default_object_properties) {
                         ParamKind::Single(param) => collected.push(param),
                         ParamKind::Nested(params) => collected.extend(params),
                     }
@@ -257,24 +264,46 @@ pub fn collect_params(params: &FormalParameters) -> Vec<ParamKind> {
                 ParamKind::Nested(collected)
             }
             BindingPattern::AssignmentPattern(assign_pat) => match &assign_pat.right {
-                Expression::Identifier(_) => get_param_name(&assign_pat.left, false),
-                _ => {
-                    // TODO: If `config.useDefaultObjectProperties` = true,
-                    // collect default parameters from `assign_pat.right` like:
-                    // { prop = { a: 1, b: 2 }} => [prop, prop.a, prop.b]
-                    //     get_param_name(&assign_pat.left, false)
-                    // }
-                    get_param_name(&assign_pat.left, false)
+                Expression::Identifier(_) => {
+                    get_param_name(&assign_pat.left, false, use_default_object_properties)
                 }
+                Expression::ObjectExpression(obj) if use_default_object_properties => {
+                    let mut collected = match get_param_name(
+                        &assign_pat.left,
+                        false,
+                        use_default_object_properties,
+                    ) {
+                        ParamKind::Single(param) => vec![param],
+                        ParamKind::Nested(params) => params,
+                    };
+
+                    collected.extend(obj.properties.iter().filter_map(|prop| {
+                        let PropertyKey::StaticIdentifier(ident) = prop.key()? else {
+                            return None;
+                        };
+
+                        Some(Param {
+                            name: ident.name.to_string(),
+                            is_rest: false,
+                            span: ident.span,
+                        })
+                    }));
+
+                    ParamKind::Nested(collected)
+                }
+                _ => get_param_name(&assign_pat.left, false, use_default_object_properties),
             },
         }
     }
 
-    let mut collected =
-        params.items.iter().map(|param| get_param_name(&param.pattern, false)).collect::<Vec<_>>();
+    let mut collected = params
+        .items
+        .iter()
+        .map(|param| get_param_name(&param.pattern, false, use_default_object_properties))
+        .collect::<Vec<_>>();
 
     if let Some(rest) = &params.rest {
-        match get_param_name(&rest.rest.argument, true) {
+        match get_param_name(&rest.rest.argument, true, use_default_object_properties) {
             ParamKind::Single(param) => collected.push(ParamKind::Single(param)),
             ParamKind::Nested(params) => collected.push(ParamKind::Nested(params)),
         }

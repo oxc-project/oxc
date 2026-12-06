@@ -1,14 +1,19 @@
 use crate::generated::ancestor::Ancestor;
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_ecmascript::{
-    constant_evaluation::{DetermineValueType, ValueType},
-    side_effects::{is_typed_array_constructor, is_valid_regexp},
+    constant_evaluation::{ConstantValue, DetermineValueType, ValueType},
+    side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
 use oxc_semantic::IsGlobalReference;
+use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
-use crate::{ReusableTraverseCtx, Traverse, TraverseCtx, minifier_traverse::traverse_mut_with_ctx};
+use super::PeepholeOptimizations;
+use crate::{
+    ReusableTraverseCtx, Traverse, TraverseCtx, minifier_traverse::traverse_mut_with_ctx,
+    symbol_liveness, symbol_metadata::MemberWriteEffect,
+};
 
 #[derive(Default)]
 pub struct NormalizeOptions {
@@ -50,22 +55,58 @@ impl<'a> Normalize {
 impl<'a> Traverse<'a> for Normalize {
     fn exit_program(&mut self, node: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {
         if self.options.remove_unnecessary_use_strict && node.source_type.is_module() {
-            node.directives.drain_filter(|d| d.directive.as_str() == "use strict");
+            node.directives.drain_filter(|d| d.is_use_strict());
         }
+    }
+
+    // Normalize is the only traversal that builds stable liveness metadata:
+    // registered function declarations and implicitly observable bindings.
+    // Each post-flush analysis derives ownership and reachability from the
+    // current semantic references.
+    fn enter_function(&mut self, node: &mut Function<'a>, ctx: &mut TraverseCtx<'a>) {
+        symbol_liveness::register_function(node, ctx);
+    }
+
+    fn enter_variable_declaration(
+        &mut self,
+        node: &mut VariableDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        symbol_liveness::register_using_declaration(node, ctx);
+    }
+
+    fn enter_export_named_declaration(
+        &mut self,
+        node: &mut ExportNamedDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        symbol_liveness::register_named_export(node, ctx);
+    }
+
+    fn enter_export_declaration(
+        &mut self,
+        node: &mut ExportDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        symbol_liveness::register_export_declaration(node, ctx);
+    }
+
+    fn enter_export_default_declaration(
+        &mut self,
+        node: &mut ExportDefaultDeclaration<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        symbol_liveness::register_default_export(node, ctx);
     }
 
     fn exit_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
+        _ctx: &mut TraverseCtx<'a>,
     ) {
         // No console handling here: `exit_expression` has already rewritten
         // every console call (statement position included) to `void 0`.
-        stmts.retain(|stmt| match stmt {
-            Statement::EmptyStatement(_) => false,
-            Statement::DebuggerStatement(_) if ctx.state.options.drop_debugger => false,
-            _ => true,
-        });
+        stmts.retain(|stmt| !matches!(stmt, Statement::EmptyStatement(_)));
     }
 
     fn exit_variable_declaration(
@@ -80,6 +121,10 @@ impl<'a> Traverse<'a> for Normalize {
 
     fn exit_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         match stmt {
+            Statement::DebuggerStatement(debugger) if ctx.options().drop_debugger => {
+                let new_stmt = Statement::new_empty_statement(debugger.span, ctx);
+                ctx.replace_statement(stmt, new_stmt);
+            }
             Statement::WhileStatement(_) if self.options.convert_while_to_fors => {
                 Self::convert_while_to_for(stmt, ctx);
             }
@@ -88,18 +133,27 @@ impl<'a> Traverse<'a> for Normalize {
     }
 
     fn exit_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if let Expression::ParenthesizedExpression(paren_expr) = expr {
-            *expr = paren_expr.expression.take_in(ctx);
+        if matches!(expr, Expression::ParenthesizedExpression(_)) {
+            expr.replace_with(|expr| {
+                let Expression::ParenthesizedExpression(paren_expr) = expr else { unreachable!() };
+                paren_expr.unbox().expression
+            });
         }
         // Handled outside the match below so the replacement can go through
         // `ctx.replace_expression`, which walks the dropped call (its
-        // argument subtrees may contain resolved references) into `PassDirty`.
-        if ctx.state.options.drop_console
+        // argument subtrees may contain resolved references) into `PassChanges`.
+        if ctx.options().drop_console
             && let Expression::CallExpression(call_expr) = &*expr
-            && Self::is_console_call_expression(call_expr)
+            && Self::is_console_call_expression(call_expr, ctx)
         {
             let new_expr = Expression::new_void_0(call_expr.span, ctx);
             ctx.replace_expression(expr, new_expr);
+            return;
+        }
+        if ctx.options().drop_console
+            && let Expression::CallExpression(call_expr) = &mut *expr
+            && Self::replace_bound_console_method(call_expr, ctx)
+        {
             return;
         }
         if let Some(e) = match expr {
@@ -107,6 +161,15 @@ impl<'a> Traverse<'a> for Normalize {
             Expression::UnaryExpression(e) if e.operator.is_void() => {
                 Self::fold_void_ident(e, ctx);
                 None
+            }
+            // `-1` parses as unary negation of `1`. Collapsing it into a negative
+            // literal does not change the output, so do it here instead of letting
+            // the loop count it as compression progress on every run.
+            Expression::UnaryExpression(e)
+                if e.operator == UnaryOperator::UnaryNegation
+                    && let Expression::NumericLiteral(lit) = &e.argument =>
+            {
+                Some(ctx.value_to_expr(e.span, ConstantValue::Number(-lit.value)))
             }
             Expression::StaticMemberExpression(e) => Self::fold_number_nan_to_nan(e, ctx),
             _ => None,
@@ -117,6 +180,64 @@ impl<'a> Traverse<'a> for Normalize {
 
     fn exit_call_expression(&mut self, e: &mut CallExpression<'a>, ctx: &mut TraverseCtx<'a>) {
         Self::set_no_side_effects_to_call_expr(e, ctx);
+    }
+
+    // The three hooks below seed persistent metadata with a program-wide,
+    // execution-order-independent view of member writes before the fixed-point
+    // loop runs. `MinifierState::should_track_member_write_effects` says when
+    // any consumer is live.
+
+    /// Covers `=` / compound / logical assignment lefts, destructuring member
+    /// targets (`[o.x] = arr`), and for-in/of lefts (`for (o.x in y)`).
+    fn exit_assignment_target(
+        &mut self,
+        node: &mut AssignmentTarget<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !ctx.should_track_member_write_effects() {
+            return;
+        }
+        let Some(target) = node.as_simple_assignment_target() else { return };
+        // Compound and logical assignments (`o.x += 1`, `o.y ||= 2`) READ the
+        // property before writing; every other position is a plain write.
+        let is_read_modify = matches!(
+            ctx.parent(),
+            Ancestor::AssignmentExpressionLeft(e) if *e.operator() != AssignmentOperator::Assign
+        );
+        Self::record_simple_target_member_write_hazard(target, is_read_modify, ctx);
+    }
+
+    /// `o.x++` / `--o.x` read the property before writing.
+    fn exit_update_expression(&mut self, e: &mut UpdateExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if !ctx.should_track_member_write_effects() {
+            return;
+        }
+        Self::record_simple_target_member_write_hazard(
+            &e.argument,
+            /* is_read_modify */ true,
+            ctx,
+        );
+    }
+
+    /// `delete o.x` neither reads the property nor can trigger setters, so a
+    /// single-level delete is harmless — but a CHAINED delete (`delete a.b.c`)
+    /// reads the intermediate object `a.b`, hazarding the base `a`.
+    fn exit_unary_expression(&mut self, e: &mut UnaryExpression<'a>, ctx: &mut TraverseCtx<'a>) {
+        if !ctx.should_track_member_write_effects() {
+            return;
+        }
+        if e.operator.is_delete()
+            && let Some(member) = e.argument.get_inner_expression().as_member_expression()
+        {
+            // Both flags false: `delete` installs no setter, so the hazard applies
+            // only when depth > 1 (the chained intermediate object).
+            Self::record_member_write_hazard(
+                member.object(),
+                /* key_is_unsafe */ false,
+                /* is_read_modify */ false,
+                ctx,
+            );
+        }
     }
 
     fn exit_new_expression(&mut self, e: &mut NewExpression<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -135,26 +256,67 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>) -> bool {
+    fn is_console_call_expression(call_expr: &CallExpression<'_>, ctx: &TraverseCtx<'a>) -> bool {
         let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
         let obj = member_expr.object();
         let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console"
+        ident.name == "console" && ident.is_global_reference(ctx.scoping())
+    }
+
+    fn replace_bound_console_method(
+        call_expr: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let Some(bind_member) = call_expr.callee.as_member_expression_mut() else {
+            return false;
+        };
+        if !bind_member.static_property_name().is_some_and(|name| name == "bind") {
+            return false;
+        }
+        let bound_method = bind_member.object_mut();
+        let Some(console_member) = bound_method.as_member_expression() else {
+            return false;
+        };
+        let Some(console) = console_member.object().get_identifier_reference() else {
+            return false;
+        };
+        if console.name != "console" || !console.is_global_reference(ctx.scoping()) {
+            return false;
+        }
+
+        let span = bound_method.span();
+        let params = FormalParameters::boxed(
+            span,
+            FormalParameterKind::ArrowFormalParameters,
+            [],
+            None,
+            ctx,
+        );
+        let body = ArrowFunctionBody::new_function_body(span, [], [], ctx);
+        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function);
+        let empty_function =
+            Expression::new_arrow_function_expression_with_scope_id_and_pure_and_pife(
+                span, false, None, params, None, body, scope_id, true, false, ctx,
+            );
+        ctx.replace_expression(bound_method, empty_function);
+        true
     }
 
     fn convert_while_to_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Statement::WhileStatement(while_stmt) = stmt.take_in(ctx) else { return };
-        let while_stmt = while_stmt.unbox();
-        let for_stmt = ForStatement::boxed_with_scope_id(
-            while_stmt.span,
-            None,
-            Some(while_stmt.test),
-            None,
-            while_stmt.body,
-            ctx.create_child_scope_of_current(ScopeFlags::empty()),
-            ctx,
-        );
-        *stmt = Statement::ForStatement(for_stmt);
+        // Caller (`exit_statement`) only calls this for a `WhileStatement`, so the `else` is dead.
+        stmt.replace_with(|stmt| {
+            let Statement::WhileStatement(while_stmt) = stmt else { unreachable!() };
+            let while_stmt = while_stmt.unbox();
+            Statement::new_for_statement_with_scope_id(
+                while_stmt.span,
+                None,
+                Some(while_stmt.test),
+                None,
+                while_stmt.body,
+                ctx.create_child_scope_of_current(ScopeFlags::empty()),
+                ctx,
+            )
+        });
     }
 
     fn convert_const_to_let(decl: &mut VariableDeclaration<'a>, ctx: &TraverseCtx<'a>) {
@@ -175,9 +337,6 @@ impl<'a> Normalize {
             if all_declarations_are_only_read {
                 // mark all declarations as `let`
                 decl.kind = VariableDeclarationKind::Let;
-                for decl in &mut decl.declarations {
-                    decl.kind = VariableDeclarationKind::Let;
-                }
             }
         }
     }
@@ -203,13 +362,7 @@ impl<'a> Normalize {
                 if Self::is_unary_delete_ancestor(ctx.ancestors()) {
                     return None;
                 }
-                Some(Expression::new_numeric_literal(
-                    ident.span,
-                    f64::INFINITY,
-                    None,
-                    NumberBase::Decimal,
-                    ctx,
-                ))
+                Some(Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx))
             }
             "NaN" if ident.is_global_reference(ctx.scoping()) => {
                 // `delete NaN` returns `false`
@@ -243,12 +396,10 @@ impl<'a> Normalize {
         if ident.is_global_reference(ctx.scoping()) {
             return;
         }
-        // `replace_expression` walks the dropped ident into `PassDirty`, so
-        // its resolved reference is pruned by the driver's pre-loop
-        // `flush_pass_dirty`, before pass 1 — otherwise the symbol would
-        // look referenced forever.
-        let new_arg =
-            Expression::new_numeric_literal(ident.span, 0.0, None, NumberBase::Decimal, ctx);
+        // `replace_expression` walks the dropped ident into `PassChanges`, so
+        // its resolved reference is pruned by `finish_normalize_pass`,
+        // before pass 1 — otherwise the symbol would look referenced forever.
+        let new_arg = Expression::new_number_0(ident.span, ctx);
         ctx.replace_expression(&mut e.argument, new_arg);
     }
 
@@ -266,6 +417,10 @@ impl<'a> Normalize {
         if !ctx.is_global_reference(ident) {
             return None;
         }
+        // `delete Number.NaN` is false (or throws in strict mode), but `delete NaN` is true.
+        if Self::is_unary_delete_ancestor(ctx.ancestors()) {
+            return None;
+        }
         Some(Expression::new_nan(ident.span, ctx))
     }
 
@@ -281,7 +436,11 @@ impl<'a> Normalize {
         };
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            if ctx.scoping().no_side_effects().contains(&symbol_id) {
+            // The annotation only describes the function value at declaration, so a call
+            // cannot be treated as pure when the binding is reassigned to another value.
+            if ctx.scoping().no_side_effects().contains(&symbol_id)
+                && !ctx.scoping().symbol_is_mutated(symbol_id)
+            {
                 call_expr.pure = true;
             }
         }
@@ -301,7 +460,10 @@ impl<'a> Normalize {
         };
         if let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id() {
             // Apply `/* #__NO_SIDE_EFFECTS__ */`
-            if ctx.scoping().no_side_effects().contains(&symbol_id) {
+            // Same as calls: the annotation is invalid once the binding is reassigned.
+            if ctx.scoping().no_side_effects().contains(&symbol_id)
+                && !ctx.scoping().symbol_is_mutated(symbol_id)
+            {
                 new_expr.pure = true;
             }
             return;
@@ -361,14 +523,22 @@ impl<'a> Normalize {
                     ValueType::Object,
                 ],
             ),
-            "ArrayBuffer" | "Date" => (false, false, &[ValueType::BigInt]),
+            "Date" => (false, false, &[ValueType::BigInt]),
             "Boolean" | "Error" | "EvalError" | "RangeError" | "ReferenceError" | "SyntaxError"
             | "TypeError" | "URIError" | "Number" | "Object" | "String" => (false, false, &[]),
-            // RegExp needs special validation using the regex parser
-            "RegExp" => {
-                if Self::can_set_pure(ident, ctx) && is_valid_regexp(&new_expr.arguments) {
-                    new_expr.pure = true;
+            "ArrayBuffer" | "RegExp" => {
+                if !Self::can_set_pure(ident, ctx) {
+                    return;
                 }
+                // Preserve ArrayBuffer's conservative flagging: unlike RegExp,
+                // it previously required argument evaluation to be effect-free too.
+                if ident.name == "ArrayBuffer"
+                    && new_expr.arguments.iter().any(|arg| arg.may_have_side_effects(ctx))
+                {
+                    return;
+                }
+                new_expr.pure =
+                    is_pure_global_constructor(ident.name.as_str(), &new_expr.arguments, ctx);
                 return;
             }
             // Typed arrays allocate a zeroed buffer and run no user code when the
@@ -470,6 +640,93 @@ impl<'a> Normalize {
             && !matches!(ctx.parent(), Ancestor::ThrowStatementArgument(_))
     }
 
+    /// Extract the member-write parts of a (simple) assignment target and
+    /// record a hazard for its base symbol when one applies.
+    fn record_simple_target_member_write_hazard(
+        target: &SimpleAssignmentTarget<'a>,
+        is_read_modify: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        // Direct member targets, or the inner member of TS wrappers
+        // (`(o.x as any) = 1`); plain identifier targets have no member write.
+        let Some(member) = target.as_member_expression().or_else(|| {
+            target
+                .get_expression()
+                .map(Expression::get_inner_expression)
+                .and_then(Expression::as_member_expression)
+        }) else {
+            return;
+        };
+        let key_is_unsafe = match member {
+            MemberExpression::StaticMemberExpression(e) => e.property.name == "__proto__",
+            MemberExpression::ComputedMemberExpression(e) => {
+                !PeepholeOptimizations::member_key_is_safe(&e.expression)
+            }
+            // Private fields can't be `__proto__` and aren't affected by the
+            // prototype chain.
+            MemberExpression::PrivateFieldExpression(_) => false,
+        };
+        Self::record_member_write_hazard(member.object(), key_is_unsafe, is_read_modify, ctx);
+    }
+
+    /// Record the base symbol of a hazardous member write in
+    /// persistent symbol metadata. `object` is the member expression's object;
+    /// walking it to the base identifier determines the chain depth.
+    ///
+    /// Records a member-write hazard iff the op reads the property
+    /// (`is_read_modify`), the write is chained (`a.b.c = 1` — dropping the
+    /// intermediate `a.b = {}` would throw), or the key may be `"__proto__"` or a
+    /// non-literal computed value (`key_is_unsafe` — the write may install
+    /// setters).
+    ///
+    /// Unsafe keys record the stronger `MayMutatePrototype` state — a purely
+    /// syntactic effect. The sole-reference exemption is applied at the
+    /// consumer (`is_member_assign_to_unused_binding`), where the reference
+    /// count is current rather than frozen at seed time.
+    fn record_member_write_hazard(
+        object: &Expression<'a>,
+        key_is_unsafe: bool,
+        is_read_modify: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        // In tree-shake-only mode only possible prototype mutation has a live
+        // consumer (the opt-in drop); the default hazard reader is full-minify
+        // only.
+        // Skip hazard-only work (safe-key read-modify ops, chained writes,
+        // chained deletes) before walking the chain.
+        if ctx.is_tree_shake_only() && !key_is_unsafe {
+            return;
+        }
+        let mut depth = 1u32;
+        let mut object = object;
+        let base = loop {
+            let inner = object.get_inner_expression();
+            if let Expression::Identifier(ident) = inner {
+                break ident;
+            }
+            let Some(member) = inner.as_member_expression() else {
+                // No identifier base (`f().x`, `(a?.b).c`, `this.x`, …) —
+                // nothing droppable resolves through these, so no hazard to
+                // record.
+                return;
+            };
+            depth += 1;
+            object = member.object();
+        };
+        if !(is_read_modify || depth > 1 || key_is_unsafe) {
+            return;
+        }
+        let Some(symbol_id) = ctx.scoping().get_reference(base.reference_id()).symbol_id() else {
+            return;
+        };
+        let effect = if key_is_unsafe {
+            MemberWriteEffect::MayMutatePrototype
+        } else {
+            MemberWriteEffect::Hazard
+        };
+        ctx.state.symbols.record_member_write_effect(symbol_id, effect);
+    }
+
     fn remove_unused_use_strict_directive(body: &mut FunctionBody<'a>, ctx: &TraverseCtx<'a>) {
         if !body.directives.is_empty()
             && ctx
@@ -478,7 +735,7 @@ impl<'a> Normalize {
                 .map(|scope_id| ctx.scoping().scope_flags(scope_id))
                 .is_some_and(ScopeFlags::is_strict_mode)
         {
-            body.directives.drain_filter(|d| d.directive.as_str() == "use strict");
+            body.directives.drain_filter(|d| d.is_use_strict());
         }
     }
 }

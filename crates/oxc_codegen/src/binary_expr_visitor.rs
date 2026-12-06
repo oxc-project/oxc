@@ -85,12 +85,30 @@ impl GetPrecedence for BinaryishOperator {
     }
 }
 
-impl BinaryishOperator {
-    pub fn lower_precedence(self) -> Precedence {
-        match self {
-            Self::Binary(op) => op.lower_precedence(),
-            Self::Logical(op) => op.lower_precedence(),
-        }
+fn lower_precedence(precedence: Precedence) -> Precedence {
+    match precedence {
+        Precedence::Lowest | Precedence::Comma => Precedence::Lowest,
+        Precedence::Spread => Precedence::Comma,
+        Precedence::Yield => Precedence::Spread,
+        Precedence::Assign => Precedence::Yield,
+        Precedence::Conditional => Precedence::Assign,
+        Precedence::NullishCoalescing => Precedence::Conditional,
+        Precedence::LogicalOr => Precedence::NullishCoalescing,
+        Precedence::LogicalAnd => Precedence::LogicalOr,
+        Precedence::BitwiseOr => Precedence::LogicalAnd,
+        Precedence::BitwiseXor => Precedence::BitwiseOr,
+        Precedence::BitwiseAnd => Precedence::BitwiseXor,
+        Precedence::Equals => Precedence::BitwiseAnd,
+        Precedence::Compare => Precedence::Equals,
+        Precedence::Shift => Precedence::Compare,
+        Precedence::Add => Precedence::Shift,
+        Precedence::Multiply => Precedence::Add,
+        Precedence::Exponentiation => Precedence::Multiply,
+        Precedence::Prefix => Precedence::Exponentiation,
+        Precedence::Postfix => Precedence::Prefix,
+        Precedence::New => Precedence::Postfix,
+        Precedence::Call => Precedence::New,
+        Precedence::Member => Precedence::Call,
     }
 }
 
@@ -155,14 +173,16 @@ impl<'a> BinaryExpressionVisitor<'a> {
 
     pub fn check_and_prepare(&mut self, p: &mut Codegen) -> bool {
         let e = self.e;
+        let operator = e.operator();
+        let operator_precedence = operator.precedence();
 
         // We don't need to print parentheses if both sides use the same logical operator
         // For example: `(a     &&     b)         && c` should be printed as `a && b && c`
         //                      ^^  e.operator()  ^^ self.operator
-        let precedence_check = self.precedence >= e.operator().precedence()
+        let precedence_check = self.precedence >= operator_precedence
             && (self.operator.is_binary() || self.precedence != self.operator.precedence());
 
-        self.operator = e.operator();
+        self.operator = operator;
         self.wrap = precedence_check
             || (self.operator == BinaryishOperator::Binary(BinaryOperator::In)
                 && self.ctx.intersects(Context::FORBID_IN));
@@ -175,18 +195,11 @@ impl<'a> BinaryExpressionVisitor<'a> {
             self.ctx &= Context::FORBID_IN.not();
         }
 
-        self.left_precedence = self.operator.lower_precedence();
-        self.right_precedence = self.operator.lower_precedence();
+        let lower_precedence = lower_precedence(operator_precedence);
+        self.left_precedence = lower_precedence;
+        self.right_precedence = operator_precedence;
 
-        if self.operator.precedence().is_right_associative() {
-            self.left_precedence = self.operator.precedence();
-        }
-
-        if self.operator.precedence().is_left_associative() {
-            self.right_precedence = self.operator.precedence();
-        }
-
-        match self.operator {
+        match operator {
             BinaryishOperator::Logical(LogicalOperator::Coalesce) => {
                 if let Expression::LogicalExpression(logical_expr) = e.left()
                     && matches!(logical_expr.operator, LogicalOperator::And | LogicalOperator::Or)
@@ -201,15 +214,27 @@ impl<'a> BinaryExpressionVisitor<'a> {
             }
             BinaryishOperator::Binary(BinaryOperator::Exponential) => {
                 // The base of `**` must be an `UpdateExpression`, so a unary/await base
-                // must be parenthesized. Negative numbers print as a unary operator.
-                if matches!(
+                // must be parenthesized. Negative numbers and BigInts print with a
+                // leading `-`, i.e. as a unary operator.
+                self.left_precedence = if matches!(
                     e.left(),
                     Expression::UnaryExpression(_)
                         | Expression::AwaitExpression(_)
                         | Expression::TSTypeAssertion(_)
                         | Expression::NumericLiteral(_)
+                        | Expression::BigIntLiteral(_)
                 ) {
-                    self.left_precedence = Precedence::Call;
+                    Precedence::Call
+                } else {
+                    operator_precedence
+                };
+                self.right_precedence = lower_precedence;
+            }
+            BinaryishOperator::Binary(BinaryOperator::BitwiseOR | BinaryOperator::BitwiseAnd) => {
+                // Without parentheses, `|` or `&` becomes part of the type in
+                // `(value satisfies Type) | other` or `(value satisfies Type) & other`.
+                if matches!(e.left(), Expression::TSSatisfiesExpression(_)) {
+                    self.left_precedence = Precedence::Compare;
                 }
             }
 
@@ -217,7 +242,7 @@ impl<'a> BinaryExpressionVisitor<'a> {
         }
 
         if let Expression::PrivateInExpression(e) = self.e.left() {
-            e.gen_expr(p, Precedence::Lowest, Context::empty());
+            e.gen_expr(p, self.left_precedence, self.ctx);
             self.visit_right_and_finish(p);
             return false;
         }
@@ -230,6 +255,13 @@ impl<'a> BinaryExpressionVisitor<'a> {
         self.operator.r#gen(p);
         p.print_soft_space();
         let right = self.e.right();
+        if let Binaryish::Logical(e) = self.e {
+            // Annotation-gated (see the helper's doc): statements get merged
+            // into logical RHS positions on mutated ASTs. Pass the unstripped
+            // right — `Binaryish::right()` removes the paren layers the helper
+            // needs to probe.
+            p.print_annotation_comments_before_expression(&e.right);
+        }
         if !cjs_module_lexer::try_print_equality_string(p, self.operator, right) {
             right.gen_expr(p, self.right_precedence, self.ctx);
         }

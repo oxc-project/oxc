@@ -1,28 +1,22 @@
-commit: de8e621c
+commit: d23f81a2
 
 runtime Summary:
-AST Parsed     : 18277/18277 (100.00%)
-Positive Passed: 17279/18277 (94.54%)
-minify Error: tasks/coverage/test262/test/language/computed-property-names/class/static/generator-prototype.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/computed-property-names/class/static/getter-prototype.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/computed-property-names/class/static/method-prototype.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/computed-property-names/class/static/setter-prototype.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
+AST Parsed     : 18403/18403 (100.00%)
+Positive Passed: 17429/18403 (94.71%)
 codegen Error: tasks/coverage/test262/test/language/eval-code/direct/var-env-func-init-global-update-configurable.js
 Test262Error: f descriptor should be enumerable; f descriptor should be writable
+
+codegen Error: tasks/coverage/test262/test/language/eval-code/direct/var-env-func-init-global-update-non-configurable.js
+TypeError: Identifier 'f' has already been declared
 
 codegen Error: tasks/coverage/test262/test/language/eval-code/direct/var-env-var-init-global-exstng.js
 Test262Error: x descriptor should not be configurable
 
 codegen Error: tasks/coverage/test262/test/language/eval-code/indirect/var-env-func-init-global-update-configurable.js
 Test262Error: f descriptor should be enumerable; f descriptor should be writable
+
+codegen Error: tasks/coverage/test262/test/language/eval-code/indirect/var-env-func-init-global-update-non-configurable.js
+TypeError: Identifier 'f' has already been declared
 
 codegen Error: tasks/coverage/test262/test/language/eval-code/indirect/var-env-var-init-global-exstng.js
 Test262Error: x descriptor should not be configurable
@@ -81,9 +75,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 minify Error: tasks/coverage/test262/test/language/expressions/assignment/dstr/obj-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
-minify Error: tasks/coverage/test262/test/language/expressions/assignment/dstr/obj-prop-elem-init-evaluation.js
-Test262Error: value of `x` Expected SameValue(«undefined», «true») to be true
-
 minify Error: tasks/coverage/test262/test/language/expressions/assignment/dstr/obj-prop-elem-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
 
@@ -92,12 +83,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 
 minify Error: tasks/coverage/test262/test/language/expressions/assignment/dstr/obj-prop-elem-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
-
-minify Error: tasks/coverage/test262/test/language/expressions/assignment/dstr/obj-prop-elem-init-let.js
-Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/expressions/assignment/dstr/obj-prop-elem-init-yield-expr.js
-Test262Error: Expected SameValue(«true», «false») to be true
 
 minify Error: tasks/coverage/test262/test/language/expressions/assignment/fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
@@ -111,26 +96,8 @@ Test262Error: Expected true but got false
 codegen Error: tasks/coverage/test262/test/language/expressions/assignment/fn-name-lhs-cover.js
 Test262Error: name descriptor value should be ; name value should be 
 
-transform Error: tasks/coverage/test262/test/language/expressions/async-arrow-function/forbidden-ext/b1/async-arrow-function-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-arrow-function/forbidden-ext/b1/async-arrow-function-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
 transform Error: tasks/coverage/test262/test/language/expressions/async-arrow-function/prototype.js
 Test262Error: Expected SameValue(«function () { [native code] }», «[object AsyncFunction]») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-function/forbidden-ext/b1/async-func-expr-named-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-function/forbidden-ext/b1/async-func-expr-named-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-function/forbidden-ext/b1/async-func-expr-nameless-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-function/forbidden-ext/b1/async-func-expr-nameless-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
 
 minify Error: tasks/coverage/test262/test/language/expressions/async-function/name.js
 Test262Error: name descriptor value should be func; name value should be func
@@ -234,21 +201,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 minify Error: tasks/coverage/test262/test/language/expressions/async-generator/dstr/obj-ptrn-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
-transform Error: tasks/coverage/test262/test/language/expressions/async-generator/forbidden-ext/b1/async-gen-func-expr-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-generator/forbidden-ext/b1/async-gen-func-expr-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-generator/forbidden-ext/b1/async-gen-named-func-expr-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/async-generator/forbidden-ext/b1/async-gen-named-func-expr-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-codegen Error: tasks/coverage/test262/test/language/expressions/async-generator/generator-created-after-decl-inst.js
-Test262Error: Expected SameValue(«[object AsyncGenerator]», «[object AsyncGenerator]») to be false
-
 minify Error: tasks/coverage/test262/test/language/expressions/async-generator/name.js
 Test262Error: name descriptor value should be func; name value should be func
 
@@ -339,9 +291,6 @@ throw-arg-1
 transform Error: tasks/coverage/test262/test/language/expressions/await/await-monkey-patched-promise.js
 Test262Error: Monkey-patched "then" on native promises should not be called. Expected SameValue(«1», «0») to be true
 
-codegen Error: tasks/coverage/test262/test/language/expressions/call/eval-spread.js
-Test262Error: Expected SameValue(«"local"», «1») to be true
-
 minify Error: tasks/coverage/test262/test/language/expressions/class/accessor-name-inst/computed-err-to-prop-key.js
 Test262Error: `get` accessor Expected a TypeError to be thrown but no exception was thrown at all
 
@@ -407,6 +356,30 @@ Test262Error: reject reason Expected SameValue(«TypeError: The iterator does no
 
 transform Error: tasks/coverage/test262/test/language/expressions/class/async-gen-method-static/yield-star-sync-throw.js
 throw-arg-1
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/class-valid/decorator-member-expr-private-identifier.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-call-expr-identifier-reference-yield.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-call-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-member-expr-decorator-member-expr.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-member-expr-identifier-reference-yield.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-member-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-parenthesized-expr-identifier-reference-yield.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/expressions/class/decorator/syntax/valid/decorator-parenthesized-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
 
 minify Error: tasks/coverage/test262/test/language/expressions/class/dstr/async-gen-meth-ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
@@ -931,12 +904,6 @@ Test262Error: reject reason Expected SameValue(«TypeError: The iterator does no
 transform Error: tasks/coverage/test262/test/language/expressions/class/elements/async-gen-private-method-static/yield-star-sync-throw.js
 throw-arg-1
 
-transform Error: tasks/coverage/test262/test/language/expressions/class/elements/class-name-static-initializer-anonymous.js
-Test262Error: Expected SameValue(«"_Class"», «"C"») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/class/elements/class-name-static-initializer-default-export.js
-Test262Error: Expected SameValue(«"_Class"», «"default"») to be true
-
 minify Error: tasks/coverage/test262/test/language/expressions/class/elements/class-name-static-initializer-expr.js
 Test262Error: Expected SameValue(«"expr"», «"C"») to be true
 
@@ -1062,47 +1029,50 @@ Test262Error: Expected SameValue(«"_"», «"#field"») to be true
 transform Error: tasks/coverage/test262/test/language/expressions/class/elements/static-field-init-with-this.js
 Test262Error: Expected SameValue(«"undefinedtest"», «"test262test"») to be true
 
+transform Error: tasks/coverage/test262/test/language/expressions/class/elements/syntax/valid/grammar-field-accessor.js
+SyntaxError: Unexpected identifier '$'
+
 transform Error: tasks/coverage/test262/test/language/expressions/class/heritage-async-arrow-function.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
 
 minify Error: tasks/coverage/test262/test/language/expressions/class/name.js
 Test262Error: name descriptor value should be cls; name value should be cls
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-add.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «3») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-add.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-bitand.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «0») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-bitand.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-bitor.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «15») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-bitor.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-bitxor.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «257») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-bitxor.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-div.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «0.5») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-div.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-exp.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «1000») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-exp.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-lshift.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «96») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-lshift.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-mod.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «1») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-mod.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-mult.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «6») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-mult.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-rshift.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «3») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-rshift.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-srshift.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «3») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-srshift.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-private-reference-accessor-property-sub.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «1») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/compound-assignment/left-hand-side-property-reference-topropertykey-once-sub.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
 minify Error: tasks/coverage/test262/test/language/expressions/does-not-equals/S11.9.2_A7.8.js
 Test262Error: #7: (1 != {valueOf: function() {throw "error"}, toString: function() {return 1}}) throw "error"
@@ -1197,9 +1167,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 minify Error: tasks/coverage/test262/test/language/expressions/generators/dstr/obj-ptrn-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
-codegen Error: tasks/coverage/test262/test/language/expressions/generators/generator-created-after-decl-inst.js
-Test262Error: Expected SameValue(«[object Generator]», «[object Generator]») to be false
-
 minify Error: tasks/coverage/test262/test/language/expressions/generators/name.js
 Test262Error: name descriptor value should be func; name value should be func
 
@@ -1215,23 +1182,14 @@ Test262Error: 3n < Symbol("2") throws TypeError Expected a TypeError to be throw
 minify Error: tasks/coverage/test262/test/language/expressions/less-than-or-equal/S11.8.3_A2.3_T1.js
 Test262Error: #1.3: Failed with: Test262Error: #1.1: Should have thrown
 
-transform Error: tasks/coverage/test262/test/language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-and.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «false») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/logical-assignment/lgcl-and-assignment-operator-topropertykey-once.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-nullish.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «1») to be true
+codegen Error: tasks/coverage/test262/test/language/expressions/logical-assignment/lgcl-nullish-assignment-operator-topropertykey-once.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
-transform Error: tasks/coverage/test262/test/language/expressions/logical-assignment/left-hand-side-private-reference-accessor-property-or.js
-Test262Error: The expression should evaluate to the result Expected SameValue(«undefined», «true») to be true
-
-transform Error: tasks/coverage/test262/test/language/expressions/logical-assignment/left-hand-side-private-reference-method-and.js
-Test262Error: PutValue throws when storing the result in a method private reference Expected a TypeError to be thrown but no exception was thrown at all
-
-transform Error: tasks/coverage/test262/test/language/expressions/logical-assignment/left-hand-side-private-reference-method-short-circuit-nullish.js
-Test262Error: The right-hand side should not be evaluated
-
-transform Error: tasks/coverage/test262/test/language/expressions/logical-assignment/left-hand-side-private-reference-method-short-circuit-or.js
-Test262Error: The right-hand side should not be evaluated
+codegen Error: tasks/coverage/test262/test/language/expressions/logical-assignment/lgcl-or-assignment-operator-topropertykey-once.js
+Test262Error: ToPropertyKey(prop) is performed once Expected SameValue(«2», «1») to be true
 
 codegen Error: tasks/coverage/test262/test/language/expressions/object/__proto__-permitted-dup-shorthand.js
 Test262Error: Expected SameValue(«[object Object]», «2») to be true
@@ -1401,18 +1359,6 @@ TypeError: Cannot read properties of undefined (reading 'enumerable')
 minify Error: tasks/coverage/test262/test/language/expressions/optional-chaining/member-expression.js
 Test262Error: Expected SameValue(«"a"», «""») to be true
 
-codegen Error: tasks/coverage/test262/test/language/expressions/super/prop-expr-getsuperbase-before-topropertykey-getvalue.js
-Test262Error: Expected SameValue(«"bad"», «"ok"») to be true
-
-codegen Error: tasks/coverage/test262/test/language/expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js
-Test262Error: Expected SameValue(«0», «2») to be true
-
-codegen Error: tasks/coverage/test262/test/language/expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue-increment.js
-Test262Error: Expected SameValue(«0», «2») to be true
-
-codegen Error: tasks/coverage/test262/test/language/expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue.js
-Test262Error: Expected SameValue(«"bad"», «"ok"») to be true
-
 minify Error: tasks/coverage/test262/test/language/function-code/block-decl-onlystrict.js
 TypeError: Cannot read properties of undefined (reading 'constructor')
 
@@ -1461,12 +1407,6 @@ SyntaxError: Invalid or unexpected token
 codegen Error: tasks/coverage/test262/test/language/import/import-bytes/bytes-from-txt.js
 SyntaxError: Unexpected identifier 'World'
 
-transform Error: tasks/coverage/test262/test/language/statements/async-function/forbidden-ext/b1/async-func-decl-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/statements/async-function/forbidden-ext/b1/async-func-decl-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
 minify Error: tasks/coverage/test262/test/language/statements/async-generator/dstr/ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
 
@@ -1502,15 +1442,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 
 minify Error: tasks/coverage/test262/test/language/statements/async-generator/dstr/obj-ptrn-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
-
-transform Error: tasks/coverage/test262/test/language/statements/async-generator/forbidden-ext/b1/async-gen-func-decl-forbidden-ext-direct-access-prop-arguments.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-transform Error: tasks/coverage/test262/test/language/statements/async-generator/forbidden-ext/b1/async-gen-func-decl-forbidden-ext-direct-access-prop-caller.js
-Test262Error: Expected SameValue(«true», «false») to be true
-
-codegen Error: tasks/coverage/test262/test/language/statements/async-generator/generator-created-after-decl-inst.js
-Test262Error: Expected SameValue(«[object AsyncGenerator]», «[object AsyncGenerator]») to be false
 
 transform Error: tasks/coverage/test262/test/language/statements/async-generator/return-undefined-implicit-and-explicit.js
 Test262Error: Actual [tick 1, tick 2, g1 ret, g2 ret, g3 ret, g4 ret] and expected [tick 1, g1 ret, g2 ret, tick 2, g3 ret, g4 ret] should have the same contents. Ticks for implicit and explicit return undefined
@@ -1629,22 +1560,43 @@ Test262Error: reject reason Expected SameValue(«TypeError: The iterator does no
 transform Error: tasks/coverage/test262/test/language/statements/class/async-gen-method-static/yield-star-sync-throw.js
 throw-arg-1
 
-minify Error: tasks/coverage/test262/test/language/statements/class/definition/constructable-but-no-prototype.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/class-valid/decorator-member-expr-private-identifier.js
+SyntaxError: Invalid or unexpected token
 
-minify Error: tasks/coverage/test262/test/language/statements/class/definition/getters-non-configurable-err.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/class-element-decorator-call-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/class-element-decorator-member-expr-decorator-member-expr.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/class-element-decorator-member-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/class-element-decorator-parenthesized-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-call-expr-identifier-reference-yield.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-call-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-member-expr-decorator-member-expr.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-member-expr-identifier-reference-yield.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-member-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-parenthesized-expr-identifier-reference-yield.js
+SyntaxError: Invalid or unexpected token
+
+transform Error: tasks/coverage/test262/test/language/statements/class/decorator/syntax/valid/decorator-parenthesized-expr-identifier-reference.js
+SyntaxError: Invalid or unexpected token
 
 minify Error: tasks/coverage/test262/test/language/statements/class/definition/invalid-extends.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/definition/prototype-getter.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/definition/prototype-setter.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/definition/setters-non-configurable-err.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
 
 minify Error: tasks/coverage/test262/test/language/statements/class/dstr/async-gen-meth-ary-ptrn-elem-id-init-fn-name-class.js
@@ -2079,6 +2031,12 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 minify Error: tasks/coverage/test262/test/language/statements/class/dstr/private-meth-static-obj-ptrn-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
+minify Error: tasks/coverage/test262/test/language/statements/class/elements/after-same-line-static-method-rs-private-method.js
+timeout: global
+
+codegen Error: tasks/coverage/test262/test/language/statements/class/elements/arrow-body-arguments-label.js
+SyntaxError: 'arguments' is not allowed in class field initializer or static initialization block
+
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/arrow-body-derived-cls-direct-eval-err-contains-supercall-1.js
 Test262Error: Expected a SyntaxError but got a ReferenceError
 
@@ -2213,9 +2171,6 @@ Test262Error: Expected a Test262Error to be thrown but no exception was thrown a
 minify Error: tasks/coverage/test262/test/language/statements/class/elements/fields-computed-name-static-computed-var-propname-prototype.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
 
-minify Error: tasks/coverage/test262/test/language/statements/class/elements/fields-computed-name-static-propname-prototype.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/nested-derived-cls-direct-eval-err-contains-supercall-1.js
 Test262Error: Expected a SyntaxError but got a ReferenceError
 
@@ -2322,31 +2277,25 @@ Test262Error: Expected SameValue(«"_method"», «"#method"») to be true
 minify Error: tasks/coverage/test262/test/language/statements/class/elements/privatefieldadd-typeerror.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
 
+codegen Error: tasks/coverage/test262/test/language/statements/class/elements/same-line-gen-rs-static-async-generator-method-privatename-identifier-alt.js
+timeout: global
+
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/static-field-anonymous-function-name.js
 Test262Error: Expected SameValue(«"_"», «"#field"») to be true
 
 transform Error: tasks/coverage/test262/test/language/statements/class/elements/static-field-init-with-this.js
 Test262Error: Expected SameValue(«"undefinedtest"», «"test262test"») to be true
 
-minify Error: tasks/coverage/test262/test/language/statements/class/name-binding/in-extends-expression-assigned.js
-Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all
+transform Error: tasks/coverage/test262/test/language/statements/class/elements/syntax/valid/grammar-field-accessor.js
+SyntaxError: Unexpected identifier '$'
 
-minify Error: tasks/coverage/test262/test/language/statements/class/name-binding/in-extends-expression-grouped.js
-Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/static-method-gen-non-configurable-err.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/static-method-non-configurable-err.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
+codegen Error: tasks/coverage/test262/test/language/statements/class/static-init-arguments-label.js
+SyntaxError: 'arguments' is not allowed in class field initializer or static initialization block
 
 minify Error: tasks/coverage/test262/test/language/statements/class/subclass/builtin-objects/Proxy/no-prototype-throws.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
 
 codegen Error: tasks/coverage/test262/test/language/statements/class/subclass/private-class-field-on-nonextensible-return-override.js
-Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/class/subclass/superclass-arrow-function.js
 Test262Error: Expected a TypeError to be thrown but no exception was thrown at all
 
 transform Error: tasks/coverage/test262/test/language/statements/class/subclass/superclass-async-function.js
@@ -2489,9 +2438,6 @@ Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
 transform Error: tasks/coverage/test262/test/language/statements/for-await-of/async-func-decl-dstr-obj-id-init-yield-ident-valid.js
 Test262Error: Expected SameValue(«undefined», «3») to be true
-
-minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-func-decl-dstr-obj-prop-elem-init-evaluation.js
-Test262Error: value of `x` Expected SameValue(«undefined», «true») to be true
 
 minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-func-decl-dstr-obj-prop-elem-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
@@ -2640,9 +2586,6 @@ Test262Error: Expected SameValue(«"xFnexp"», «"xFnexp"») to be false
 minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-gen-decl-dstr-obj-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
-minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-gen-decl-dstr-obj-prop-elem-init-evaluation.js
-Test262Error: value of `x` Expected SameValue(«undefined», «true») to be true
-
 minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-gen-decl-dstr-obj-prop-elem-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
 
@@ -2651,9 +2594,6 @@ Test262Error: Expected SameValue(«"xFnexp"», «"xFnexp"») to be false
 
 minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-gen-decl-dstr-obj-prop-elem-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
-
-minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-gen-decl-dstr-obj-prop-elem-init-yield-expr.js
-Timed out.
 
 minify Error: tasks/coverage/test262/test/language/statements/for-await-of/async-gen-dstr-const-ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
@@ -2835,9 +2775,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/obj-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
 
-minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/obj-prop-elem-init-evaluation.js
-Test262Error: value of `x` Expected SameValue(«undefined», «true») to be true
-
 minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/obj-prop-elem-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
 
@@ -2846,12 +2783,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 
 minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/obj-prop-elem-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
-
-minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/obj-prop-elem-init-let.js
-Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all
-
-minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/obj-prop-elem-init-yield-expr.js
-Test262Error: Expected SameValue(«true», «false») to be true
 
 minify Error: tasks/coverage/test262/test/language/statements/for-of/dstr/var-ary-ptrn-elem-id-init-fn-name-class.js
 Test262Error: Expected SameValue(«"xCls"», «"xCls"») to be false
@@ -2951,9 +2882,6 @@ Test262Error: Expected SameValue(«"xFn"», «"xFn"») to be false
 
 minify Error: tasks/coverage/test262/test/language/statements/generators/dstr/obj-ptrn-id-init-fn-name-gen.js
 Test262Error: Expected SameValue(«"xGen"», «"xGen"») to be false
-
-codegen Error: tasks/coverage/test262/test/language/statements/generators/generator-created-after-decl-inst.js
-Test262Error: Expected SameValue(«[object Generator]», «[object Generator]») to be false
 
 minify Error: tasks/coverage/test262/test/language/statements/let/block-local-use-before-initialization-in-prior-statement.js
 Test262Error: Expected a ReferenceError to be thrown but no exception was thrown at all

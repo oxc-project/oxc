@@ -44,6 +44,7 @@ declare_oxc_lint!(
     NoExportInScriptSetup,
     vue,
     correctness,
+    recommended,
     version = "1.20.0",
     short_description = "Disallow `export` in `<script setup>`.",
 );
@@ -87,8 +88,9 @@ impl Rule for NoExportInScriptSetup {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (

@@ -1,11 +1,12 @@
+use rustc_hash::FxHashSet;
+
 use oxc_ast::{
     AstKind,
-    ast::{Expression, JSXAttributeItem, JSXAttributeName, ObjectPropertyKind, PropertyKey},
+    ast::{Expression, JSXAttributeItem, JSXAttributeName, PropertyKey},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use rustc_hash::FxHashSet;
 
 use crate::{AstNode, context::LintContext, rule::Rule};
 
@@ -92,6 +93,7 @@ declare_oxc_lint!(
     InlineScriptId,
     nextjs,
     correctness,
+    recommended,
     version = "0.2.0",
     short_description = "Enforces that all `next/script` components with inline content or `dangerouslySetInnerHTML` must have an `id` prop.",
 );
@@ -105,7 +107,7 @@ impl Rule for InlineScriptId {
             return;
         };
 
-        if import_decl.source.value.as_str() != "next/script" {
+        if import_decl.source.value != "next/script" {
             return;
         }
 
@@ -135,9 +137,7 @@ impl Rule for InlineScriptId {
                             spread_attr.argument.without_parentheses()
                         {
                             for prop in &obj_expr.properties {
-                                if let ObjectPropertyKind::ObjectProperty(obj_prop) = prop
-                                    && let PropertyKey::StaticIdentifier(ident) = &obj_prop.key
-                                {
+                                if let Some(PropertyKey::StaticIdentifier(ident)) = prop.key() {
                                     prop_names_hash_set.insert(ident.name.into());
                                 }
                             }

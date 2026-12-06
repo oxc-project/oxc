@@ -1,6 +1,6 @@
 [package]
 name = "oxc_napi"
-version = "0.138.0"
+version = "0.161.0"
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -22,23 +22,17 @@ doctest = false
 crate-type = ["lib", "cdylib"]
 
 [dependencies]
+oxc_allocator = { workspace = true }
 oxc_ast = { workspace = true }
 oxc_ast_visit = { workspace = true, features = ["serialize"] }
+oxc_data_structures = { workspace = true, features = ["types"] }
 oxc_diagnostics = { workspace = true }
+oxc_parser = { workspace = true }
 oxc_span = { workspace = true }
 oxc_syntax = { workspace = true }
 
 napi = { workspace = true }
 napi-derive = { workspace = true }
 
-[dev-dependencies]
-# Catch usage of old `AstBuilder` APIs in tests, without affecting downstream consumers.
-# If we enabled `disable_old_builder` feature in main dependency, feature unification would
-# cause it to be activated for `oxc_ast` for the user too.
-oxc_ast = { workspace = true, features = ["disable_old_builder"] }
-
 [build-dependencies]
 napi-build = { workspace = true }
-
-[package.metadata.cargo-shear]
-ignored = ["napi"]

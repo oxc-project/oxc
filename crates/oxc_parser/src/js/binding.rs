@@ -9,25 +9,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///     `SingleNameBinding`
     ///     `BindingPattern`[?Yield, ?Await] `Initializer`[+In, ?Yield, ?Await]opt
     pub(super) fn parse_binding_pattern_with_initializer(&mut self) -> BindingPattern<'a> {
-        let span = self.start_span();
+        let start = self.cur_start();
         let pattern = self.parse_binding_pattern();
-        self.context_add(Context::In, |p| p.parse_initializer(span, pattern))
-    }
-
-    pub(super) fn parse_binding_pattern(&mut self) -> BindingPattern<'a> {
-        self.parse_binding_pattern_kind()
+        self.context_add(Context::In, |p| p.parse_initializer(start, pattern))
     }
 
     pub(super) fn parse_binding_pattern_with_type_annotation(
         &mut self,
     ) -> (BindingPattern<'a>, Option<ArenaBox<'a, TSTypeAnnotation<'a>>>) {
-        let pattern = self.parse_binding_pattern_kind();
+        let pattern = self.parse_binding_pattern();
         let type_annotation = self.parse_ts_type_annotation();
         (pattern, type_annotation)
     }
 
-    pub(crate) fn parse_binding_pattern_kind(&mut self) -> BindingPattern<'a> {
+    pub(crate) fn parse_binding_pattern(&mut self) -> BindingPattern<'a> {
         match self.cur_kind() {
+            Kind::Ident => {
+                let ident = self.parse_plain_binding_identifier();
+                BindingPattern::BindingIdentifier(self.alloc(ident))
+            }
             Kind::LCurly => self.parse_object_binding_pattern(),
             Kind::LBrack => self.parse_array_binding_pattern(),
             _ => self.parse_binding_pattern_identifier(),
@@ -41,9 +41,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Section 14.3.3 Object Binding Pattern
     fn parse_object_binding_pattern(&mut self) -> BindingPattern<'a> {
-        let span = self.start_span();
+        debug_assert!(self.at(Kind::LCurly));
+        let start = self.cur_start();
         let opening_span = self.cur_token().span();
-        self.expect(Kind::LCurly);
+        self.advance(Kind::LCurly);
         let (list, rest) = self.parse_delimited_list_with_rest(
             Kind::RCurly,
             opening_span,
@@ -59,14 +60,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
 
         self.expect(Kind::RCurly);
-        BindingPattern::new_object_pattern(self.end_span(span), list, rest, self)
+        BindingPattern::new_object_pattern(self.end_span(start), list, rest, self)
     }
 
     /// Section 14.3.3 Array Binding Pattern
     fn parse_array_binding_pattern(&mut self) -> BindingPattern<'a> {
-        let span = self.start_span();
+        debug_assert!(self.at(Kind::LBrack));
+        let start = self.cur_start();
         let opening_span = self.cur_token().span();
-        self.expect(Kind::LBrack);
+        self.advance(Kind::LBrack);
         let (list, rest) = self.parse_delimited_list_with_rest(
             Kind::RBrack,
             opening_span,
@@ -75,89 +77,76 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             diagnostics::binding_rest_element_last,
         );
         self.expect(Kind::RBrack);
-        BindingPattern::new_array_pattern(self.end_span(span), list, rest, self)
+        BindingPattern::new_array_pattern(self.end_span(start), list, rest, self)
     }
 
-    fn parse_array_binding_element(&mut self) -> Option<BindingPattern<'a>> {
+    fn parse_array_binding_element(&mut self) -> ArrayPatternElement<'a> {
         if self.at(Kind::Comma) {
-            None
+            ArrayPatternElement::new_elision(self.cur_token().span(), self)
         } else {
-            Some(self.parse_binding_pattern_with_initializer())
+            ArrayPatternElement::from(self.parse_binding_pattern_with_initializer())
         }
     }
 
     /// Section 14.3.3 Binding Rest Property
     pub(crate) fn parse_rest_element(&mut self) -> ArenaBox<'a, BindingRestElement<'a>> {
-        let span = self.start_span();
-        self.bump_any(); // advance `...`
-        let init_span = self.start_span();
-
-        let pattern = self.parse_binding_pattern_kind();
-        // Rest element does not allow `?`, checked in checker/typescript.rs
-        if self.at(Kind::Question) && self.is_ts {
-            let span = self.cur_token().span();
-            self.bump_any();
-            self.error(diagnostics::a_rest_parameter_cannot_be_optional(span));
-        }
-        // In binding patterns, type annotation syntax is invalid (looks like property name)
-        // Example: const { ...a: b } = {}; // Error: rest element cannot have property name
-        if self.is_ts && self.at(Kind::Colon) {
-            let type_annotation = self.parse_ts_type_annotation();
-            if let Some(ty) = type_annotation {
-                self.error(diagnostics::rest_element_property_name(ty.span));
-            }
-        }
-
-        // Rest element does not allow `= initializer`
-        // function foo([...x = []]) { }
-        //                    ^^^^ A rest element cannot have an initializer
-        let argument = self.context_add(Context::In, |p| p.parse_initializer(init_span, pattern));
-        if let BindingPattern::AssignmentPattern(pat) = &argument {
-            self.error(diagnostics::a_rest_element_cannot_have_an_initializer(pat.span));
-        }
-
-        BindingRestElement::boxed(self.end_span(span), argument, self)
+        let rest = self.parse_rest_element_impl(/* is_formal_parameter */ false);
+        self.alloc(rest)
     }
 
-    /// Parse rest element for function parameters (type annotation NOT consumed)
-    /// The type annotation will be parsed by the caller and stored on FormalParameterRest
-    /// We don't consume it here so the caller can access it
+    /// Parse rest element for function parameters (type annotation NOT consumed).
+    /// The type annotation will be parsed by the caller and stored on `FormalParameterRest`.
     pub(crate) fn parse_rest_element_for_formal_parameter(&mut self) -> BindingRestElement<'a> {
-        let span = self.start_span();
-        self.bump_any(); // advance `...`
-        let init_span = self.start_span();
+        self.parse_rest_element_impl(/* is_formal_parameter */ true)
+    }
 
-        let pattern = self.parse_binding_pattern_kind();
+    fn parse_rest_element_impl(&mut self, is_formal_parameter: bool) -> BindingRestElement<'a> {
+        let start = self.cur_start();
+        self.bump_any(); // advance `...`
+        let init_start = self.cur_start();
+
+        let pattern = self.parse_binding_pattern();
         // Rest element does not allow `?`, checked in checker/typescript.rs
         if self.at(Kind::Question) && self.is_ts {
             let span = self.cur_token().span();
             self.bump_any();
             self.error(diagnostics::a_rest_parameter_cannot_be_optional(span));
         }
-        // For formal parameters, type annotation is NOT consumed here
-        // It will be parsed by the caller (parse_formal_parameters_list) and attached to FormalParameterRest
-
-        // Rest parameter does not allow `= initializer`
-        // function foo(...x = []) { }
-        //                 ^^^^^^ A rest parameter cannot have an initializer
-        let argument = self.context_add(Context::In, |p| p.parse_initializer(init_span, pattern));
-        if let BindingPattern::AssignmentPattern(pat) = &argument {
-            self.error(diagnostics::a_rest_parameter_cannot_have_an_initializer(pat.span));
+        // In binding patterns, type annotation syntax is invalid (looks like property name).
+        // Example: const { ...a: b } = {}; // Error: rest element cannot have property name
+        // For formal parameters, type annotation is parsed by the caller and attached to `FormalParameterRest`.
+        if !is_formal_parameter && let Some(ty) = self.parse_ts_type_annotation() {
+            self.error(diagnostics::rest_element_property_name(ty.span));
         }
 
-        BindingRestElement::new(self.end_span(span), argument, self)
+        // Rest element / parameter does not allow `= initializer`
+        // function foo([...x = []]) { }
+        //                    ^^^^ A rest element cannot have an initializer
+        // function foo(...x = []) { }
+        //                 ^^^^^^ A rest parameter cannot have an initializer
+        let argument = self.context_add(Context::In, |p| p.parse_initializer(init_start, pattern));
+        if let BindingPattern::AssignmentPattern(pat) = &argument {
+            let error = if is_formal_parameter {
+                diagnostics::a_rest_parameter_cannot_have_an_initializer(pat.span)
+            } else {
+                diagnostics::a_rest_element_cannot_have_an_initializer(pat.span)
+            };
+            self.error(error);
+        }
+
+        BindingRestElement::new(self.end_span(start), argument, self)
     }
 
     /// `BindingProperty`[Yield, Await] :
     ///     `SingleNameBinding`[?Yield, ?Await]
     ///     `PropertyName`[?Yield, ?Await] : `BindingElement`[?Yield, ?Await]
     pub(super) fn parse_binding_property(&mut self) -> BindingProperty<'a> {
-        let span = self.start_span();
+        let start = self.cur_start();
 
         let mut shorthand = false;
         let is_binding_identifier = self.cur_kind().is_binding_identifier();
         let key_cur_kind = self.cur_kind();
-        let (key, computed) = self.parse_property_name();
+        let key = self.parse_property_name();
 
         let value = if is_binding_identifier && !self.at(Kind::Colon) {
             // let { a = b } = c
@@ -168,7 +157,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.check_identifier_with_span(key_cur_kind, self.ctx, ident.span);
                 let identifier =
                     BindingPattern::new_binding_identifier(ident.span, ident.name, self);
-                self.context_add(Context::In, |p| p.parse_initializer(span, identifier))
+                self.context_add(Context::In, |p| p.parse_initializer(start, identifier))
             } else {
                 return self.unexpected();
             }
@@ -179,15 +168,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.parse_binding_pattern_with_initializer()
         };
 
-        BindingProperty::new(self.end_span(span), key, value, shorthand, computed, self)
+        BindingProperty::new(self.end_span(start), key, value, shorthand, self)
     }
 
     /// Initializer[In, Yield, Await] :
     ///   = `AssignmentExpression`[?In, ?Yield, ?Await]
-    fn parse_initializer(&mut self, span: u32, left: BindingPattern<'a>) -> BindingPattern<'a> {
+    fn parse_initializer(&mut self, start: u32, left: BindingPattern<'a>) -> BindingPattern<'a> {
         if self.eat(Kind::Eq) {
             let expr = self.parse_assignment_expression_or_higher();
-            BindingPattern::new_assignment_pattern(self.end_span(span), left, expr, self)
+            BindingPattern::new_assignment_pattern(self.end_span(start), left, expr, self)
         } else {
             left
         }

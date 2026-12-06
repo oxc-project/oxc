@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{Expression, JSXAttributeItem, JSXAttributeValue, JSXOpeningElement},
@@ -5,8 +8,6 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -71,6 +72,7 @@ declare_oxc_lint!(
     NoAutofocus,
     jsx_a11y,
     correctness,
+    recommended,
     suggestion,
     config = NoAutofocus,
     version = "0.0.19",
@@ -79,7 +81,7 @@ declare_oxc_lint!(
 
 impl Rule for NoAutofocus {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -149,13 +151,7 @@ fn is_false_attribute_value(value: &JSXAttributeValue) -> bool {
                 Expression::BooleanLiteral(bool_lit) => !bool_lit.value,
                 Expression::StringLiteral(string_lit) => string_lit.value == "false",
                 Expression::TemplateLiteral(template_lit) => {
-                    template_lit.quasis.len() == 1
-                        && template_lit.expressions.is_empty()
-                        && template_lit.quasis[0]
-                            .value
-                            .cooked
-                            .as_ref()
-                            .is_some_and(|cooked| cooked == "false")
+                    template_lit.single_quasi().is_some_and(|cooked| cooked == "false")
                 }
                 _ => false,
             }

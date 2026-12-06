@@ -30,6 +30,40 @@ debugger;
 --------------------"
 `;
 
+exports[`LSP code actions > basic code actions > should handle js-plugin-fix/non-zero-offset.js 1`] = `
+"--- FILE -----------
+js-plugin-fix/non-zero-offset.js
+--- Original Content ---------
+const value = 1;
+debugger;
+
+--- Code Actions ---------
+
+Title : Fix fixes-plugin/fixes problem
+Preferred: Yes
+Resulting Content:
+const value = 1;
+
+######
+
+Title : Disable fixes-plugin/fixes for this line
+Preferred: No
+Resulting Content:
+const value = 1;
+// oxlint-disable-next-line fixes-plugin/fixes
+debugger;
+######
+
+Title : Disable fixes-plugin/fixes for this whole file
+Preferred: No
+Resulting Content:
+// oxlint-disable fixes-plugin/fixes
+const value = 1;
+debugger;
+
+--------------------"
+`;
+
 exports[`LSP code actions > basic code actions > should handle js-plugin-fix/test.js 1`] = `
 "--- FILE -----------
 js-plugin-fix/test.js
@@ -38,7 +72,7 @@ debugger;
 
 --- Code Actions ---------
 
-Title : Fix this Remove debugger statement problem
+Title : Fix fixes-plugin/fixes problem
 Preferred: Yes
 Resulting Content:
 
@@ -183,49 +217,56 @@ exports[`LSP code actions > with code action only context > should handle quickf
 "--- FILE -----------
 context_only/test.ts
 --- Original Content ---------
-if (foo == NaN) {}
-if (bar == NaN) {}
+if (foo > -0) {}
+if (bar > -0) {}
+
 --- Code Actions ---------
 
-Title : Replace \`foo == NaN\` with \`isNaN(foo)\`.
+Title : Delete this code.
 Preferred: Yes
 Resulting Content:
-if (isNaN(foo)) {}
-if (bar == NaN) {}######
+if (foo > 0) {}
+if (bar > -0) {}
+######
 
-Title : Disable use-isnan for this line
+Title : Disable no-compare-neg-zero for this line
 Preferred: No
 Resulting Content:
-// oxlint-disable-next-line use-isnan
-if (foo == NaN) {}
-if (bar == NaN) {}######
+// oxlint-disable-next-line no-compare-neg-zero
+if (foo > -0) {}
+if (bar > -0) {}
+######
 
-Title : Disable use-isnan for this whole file
+Title : Disable no-compare-neg-zero for this whole file
 Preferred: No
 Resulting Content:
-// oxlint-disable use-isnan
-if (foo == NaN) {}
-if (bar == NaN) {}######
+// oxlint-disable no-compare-neg-zero
+if (foo > -0) {}
+if (bar > -0) {}
+######
 
-Title : Replace \`bar == NaN\` with \`isNaN(bar)\`.
+Title : Delete this code.
 Preferred: Yes
 Resulting Content:
-if (foo == NaN) {}
-if (isNaN(bar)) {}######
+if (foo > -0) {}
+if (bar > 0) {}
+######
 
-Title : Disable use-isnan for this line
+Title : Disable no-compare-neg-zero for this line
 Preferred: No
 Resulting Content:
-if (foo == NaN) {}
-// oxlint-disable-next-line use-isnan
-if (bar == NaN) {}######
+if (foo > -0) {}
+// oxlint-disable-next-line no-compare-neg-zero
+if (bar > -0) {}
+######
 
-Title : Disable use-isnan for this whole file
+Title : Disable no-compare-neg-zero for this whole file
 Preferred: No
 Resulting Content:
-// oxlint-disable use-isnan
-if (foo == NaN) {}
-if (bar == NaN) {}
+// oxlint-disable no-compare-neg-zero
+if (foo > -0) {}
+if (bar > -0) {}
+
 --------------------"
 `;
 
@@ -233,15 +274,17 @@ exports[`LSP code actions > with code action only context > should handle source
 "--- FILE -----------
 context_only/test.ts
 --- Original Content ---------
-if (foo == NaN) {}
-if (bar == NaN) {}
+if (foo > -0) {}
+if (bar > -0) {}
+
 --- Code Actions ---------
 
 Title : fix all safe fixable oxlint issues
 Preferred: Yes
 Resulting Content:
-if (isNaN(foo)) {}
-if (isNaN(bar)) {}
+if (foo > 0) {}
+if (bar > 0) {}
+
 --------------------"
 `;
 
@@ -249,15 +292,17 @@ exports[`LSP code actions > with code action only context > should handle source
 "--- FILE -----------
 context_only/test.ts
 --- Original Content ---------
-if (foo == NaN) {}
-if (bar == NaN) {}
+if (foo > -0) {}
+if (bar > -0) {}
+
 --- Code Actions ---------
 
 Title : fix all safe fixable oxlint issues
 Preferred: Yes
 Resulting Content:
-if (isNaN(foo)) {}
-if (isNaN(bar)) {}
+if (foo > 0) {}
+if (bar > 0) {}
+
 --------------------"
 `;
 
@@ -265,14 +310,16 @@ exports[`LSP code actions > with code action only context > should handle source
 "--- FILE -----------
 context_only/test.ts
 --- Original Content ---------
-if (foo == NaN) {}
-if (bar == NaN) {}
+if (foo > -0) {}
+if (bar > -0) {}
+
 --- Code Actions ---------
 
 Title : fix all fixable oxlint issues
 Preferred: Yes
 Resulting Content:
-if (isNaN(foo)) {}
-if (isNaN(bar)) {}
+if (foo > 0) {}
+if (bar > 0) {}
+
 --------------------"
 `;

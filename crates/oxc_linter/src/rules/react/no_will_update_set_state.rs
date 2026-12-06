@@ -1,8 +1,9 @@
+use serde::Deserialize;
+
 use oxc_ast::{AstKind, ast::Expression};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -69,7 +70,7 @@ declare_oxc_lint!(
 
 impl Rule for NoWillUpdateSetState {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -115,6 +116,14 @@ impl Rule for NoWillUpdateSetState {
                         }
                         key == "componentWillUpdate" || key == "UNSAFE_componentWillUpdate"
                     }),
+                    AstKind::ObjectMethodProperty(prop) => {
+                        prop.key.static_name().is_some_and(|key| {
+                            if key == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {
+                                return false;
+                            }
+                            key == "componentWillUpdate" || key == "UNSAFE_componentWillUpdate"
+                        })
+                    }
                     AstKind::MethodDefinition(method) => {
                         method.key.static_name().is_some_and(|name| {
                             if name == "UNSAFE_componentWillUpdate" && !check_unsafe_prefix {

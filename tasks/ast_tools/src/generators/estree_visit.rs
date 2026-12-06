@@ -25,6 +25,7 @@ use super::define_generator;
 
 define_index_type! {
     pub struct NodeId = u32;
+    MAX_INDEX = u32::MAX as usize;
 }
 
 impl Display for NodeId {
@@ -167,6 +168,12 @@ fn generate(codegen: &Codegen) -> Codes {
         name: name.to_string(),
         keys: keys.iter().map(|&key| key.to_string()).collect(),
     }));
+
+    // Ambient module attributes are not yet present in the upstream visitor keys.
+    let keys = &mut nodes.iter_mut().find(|node| node.name == "TSModuleDeclaration").unwrap().keys;
+    if !keys.iter().any(|key| key == "attributes") {
+        keys.insert(1, "attributes".to_string());
+    }
 
     // Sort by:
     // * Leaf nodes before non-leaf nodes.
@@ -343,6 +350,7 @@ fn generate(codegen: &Codegen) -> Codes {
             ]),
             "Property" => Some(&[
                 "ObjectProperty",
+                "ObjectMethodProperty",
                 "AssignmentTargetProperty",
                 "AssignmentTargetPropertyProperty",
                 "BindingProperty",

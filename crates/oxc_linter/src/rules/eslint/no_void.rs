@@ -1,10 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use oxc_syntax::operator::UnaryOperator;
-use schemars::JsonSchema;
-use serde::Deserialize;
+use oxc_str::static_ident;
 
 use crate::{
     AstNode,
@@ -61,7 +62,7 @@ declare_oxc_lint!(
 
 impl Rule for NoVoid {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -76,10 +77,17 @@ impl Rule for NoVoid {
             return;
         }
 
-        if unary_expr.operator == UnaryOperator::Void {
-            ctx.diagnostic_with_suggestion(no_void_diagnostic(unary_expr.span), |fixer| {
-                fixer.replace(unary_expr.span, "undefined")
-            });
+        if unary_expr.operator.is_void() {
+            let diagnostic = no_void_diagnostic(unary_expr.span);
+            if unary_expr.argument.without_parentheses().is_literal()
+                && ctx.scoping().find_binding(node.scope_id(), static_ident!("undefined")).is_none()
+            {
+                ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
+                    fixer.replace(unary_expr.span, "undefined")
+                });
+            } else {
+                ctx.diagnostic(diagnostic);
+            }
         }
     }
 }
@@ -105,6 +113,7 @@ fn test() {
         ("void(0)", None),
         ("var foo = void 0", None),
         ("var foo = void 0", Some(serde_json::json!([{ "allowAsStatement": true }]))),
+        ("function discard(callback) { return void callback(); }", None),
     ];
 
     let fix = vec![
@@ -117,6 +126,18 @@ fn test() {
             "var foo = void 0",
             "var foo = undefined",
             Some(serde_json::json!([{ "allowAsStatement": true }])),
+        ),
+        ("var foo = void (0)", "var foo = undefined", None),
+        (
+            "function discard(callback) { return void callback(); }",
+            "function discard(callback) { return void callback(); }",
+            None,
+        ),
+        ("var foo = void bar", "var foo = void bar", None),
+        (
+            "function f(undefined) { return void 0; }",
+            "function f(undefined) { return void 0; }",
+            None,
         ),
     ];
 

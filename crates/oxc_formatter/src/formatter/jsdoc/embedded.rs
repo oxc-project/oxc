@@ -1,38 +1,51 @@
-use oxc_allocator::Allocator;
-use oxc_formatter_core::LineWidth;
+use oxc_formatter_core::{FormatSession, LineEnding, LineWidth};
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 use crate::options::TrailingCommas;
-use crate::{JsFormatOptions, format_program, parse_for_format};
+use crate::{JsFormatOptions, format_with_session};
 
 /// Helper for:
-/// - Parse a snippet
+/// - Parse a snippet ([`format_with_session`]'s gate: any parse diagnostic rejects)
 /// - and format it to a string with trailing whitespace trimmed
-/// - (no external callbacks)
 ///
-/// Returns `None` if parsing fails (panic or any error), the gate every embedded site uses.
+/// Formats on the parent session (same arena; embeds inside the snippet
+/// dispatch through the parent's services).
 ///
 /// # Panics
 /// Panics if the formatted IR is invalid or unbalanced, indicating a formatter bug.
 fn parse_and_build<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
+    session: &FormatSession<'a>,
+    source: Source<'a>,
     options: JsFormatOptions,
 ) -> Option<String> {
-    let ret = parse_for_format(allocator, source_text, source_type);
-    if ret.panicked || !ret.diagnostics.is_empty() {
-        return None;
-    }
-    let mut code =
-        format_program(allocator, &ret.program, options, None).print().unwrap().into_code();
+    let (formatted, _) = format_with_session(session, source, options).ok()?;
+    let mut code = formatted.print().unwrap().into_code();
     code.truncate(code.trim_end().len());
     Some(code)
 }
 
-/// Returns `true` if the fenced code block language is JS/TS/JSX/TSX.
+/// Options for a JS/TS snippet formatted to a string and re-embedded into the comment text.
+///
+/// - `line_ending` is `Lf`: the comment is IR text which only takes `\n`, the host converts once at the end
+/// - `jsdoc` / `sort_imports` / `sort_tailwindcss` are disabled (top-level concerns)
+pub(super) fn snippet_options(format_options: &JsFormatOptions, width: usize) -> JsFormatOptions {
+    let width = u16::try_from(width).unwrap_or(80).clamp(1, LineWidth::MAX);
+    JsFormatOptions {
+        line_ending: LineEnding::Lf,
+        line_width: LineWidth::try_from(width).unwrap(),
+        jsdoc: None,
+        sort_imports: None,
+        sort_tailwindcss: None,
+        ..format_options.clone()
+    }
+}
+
+/// Returns `true` if the fenced code block language is JS/TS/JSX/TSX (case-insensitive).
 pub(super) fn is_js_ts_lang(lang: &str) -> bool {
-    matches!(lang, "js" | "javascript" | "jsx" | "ts" | "typescript" | "tsx")
+    ["js", "javascript", "jsx", "ts", "typescript", "tsx"]
+        .iter()
+        .any(|name| lang.eq_ignore_ascii_case(name))
 }
 
 /// Count unescaped backticks on a line and update template literal depth.
@@ -92,10 +105,15 @@ pub(super) fn update_template_depth(line: &str, mut depth: u32) -> u32 {
 
 /// Format a JS/TS/JSX snippet extracted from a JSDoc comment.
 ///
-/// For now, this is JSDoc-specific helper, NOT a generic embedded-language formatter.
-/// JSDoc snippets are standalone comment fragments rather than parent-integrated IR,
-/// so they go through `format_program` directly (no orchestrator round trip)
-/// and return a string for line-by-line splicing into the surrounding comment.
+/// This is a JSDoc-specific helper, NOT a generic embedded-language formatter.
+/// JSDoc snippets are standalone comment fragments rather than parent-integrated IR:
+/// the snippet itself formats in-crate on the parent session (no dispatcher round trip)
+/// and returns a string for line-by-line splicing into the surrounding comment,
+/// while embeds INSIDE the snippet (css-in-js, …) dispatch through the session normally.
+///
+/// The snippet inherits the parent session's `InputKind` and dispatch depth AS-IS
+/// (the fence boundary is not a dispatch; the same interim shape as the string
+/// channel's fresh-session reset on the oxfmt side).
 ///
 /// JSDoc-specific behaviour (inline comments below give the full rationale):
 /// - object-literal wrap for `{`-leading snippets
@@ -107,22 +125,14 @@ pub(super) fn format_jsdoc_js_snippet(
     code: &str,
     print_width: usize,
     format_options: &JsFormatOptions,
-    allocator: &Allocator,
+    session: &FormatSession<'_>,
 ) -> Option<String> {
-    let width = u16::try_from(print_width).unwrap_or(80).clamp(1, 320);
-    let line_width = LineWidth::try_from(width).unwrap();
-
-    let base_options = JsFormatOptions {
-        line_width,
-        jsdoc: None,
-        sort_imports: None,
-        sort_tailwindcss: None,
-        ..format_options.clone()
-    };
+    let base_options = snippet_options(format_options, print_width);
 
     // Try to parse and format with the given source type
     let try_format = |code: &str, source_type: SourceType| {
-        parse_and_build(allocator, code, source_type, base_options.clone())
+        let source = Source::from_str(code, source_type, session.allocator());
+        parse_and_build(session, source, base_options.clone())
     };
 
     // If code starts with `{`, try expression wrapping FIRST to handle object
@@ -130,14 +140,14 @@ pub(super) fn format_jsdoc_js_snippet(
     // with labels. The upstream plugin uses `parser: "json"` for this case.
     let trimmed = code.trim();
     if trimmed.starts_with('{') {
-        let wrapped = allocator.alloc_concat_strs_array(["(", trimmed, ")"]);
         // Use TrailingCommas::None for object literals since JSON-like code
         // shouldn't have trailing commas
         let obj_options =
             JsFormatOptions { trailing_commas: TrailingCommas::None, ..base_options.clone() };
 
-        let try_format_obj = |code: &str, source_type: SourceType| -> Option<String> {
-            let formatted = parse_and_build(allocator, code, source_type, obj_options.clone())?;
+        let try_format_obj = |source_type: SourceType| -> Option<String> {
+            let wrapped = Source::from_strs(["(", trimmed, ")"], source_type, session.allocator());
+            let formatted = parse_and_build(session, wrapped, obj_options.clone())?;
             // Remove the wrapping parens and trailing semicolon
             if let Some(inner) = formatted.strip_prefix('(')
                 && let Some(inner) = inner.strip_suffix(");")
@@ -161,10 +171,10 @@ pub(super) fn format_jsdoc_js_snippet(
         // which preserves quoted keys; we don't have a JSON formatter.
         let has_quoted_keys = trimmed.contains('"') && trimmed.find('"') < trimmed.find('}');
         if !has_quoted_keys {
-            if let Some(result) = try_format_obj(wrapped, SourceType::jsx()) {
+            if let Some(result) = try_format_obj(SourceType::jsx()) {
                 return Some(result);
             }
-            if let Some(result) = try_format_obj(wrapped, SourceType::tsx()) {
+            if let Some(result) = try_format_obj(SourceType::tsx()) {
                 return Some(result);
             }
         }
@@ -193,8 +203,8 @@ pub(super) fn format_jsdoc_js_snippet(
 /// Format a JSDoc type expression using the formatter (simulating upstream's `formatType()`).
 ///
 /// Wraps the type as `type __t = {type_str};`, parses as TSX, formats, then extracts
-/// the formatted type. Handles `...Type` rest params by formatting the inner type
-/// separately. Returns `None` on parse/format failure.
+/// the formatted type. Handles `...Type` rest params by formatting the inner type separately.
+/// Returns `None` on parse/format failure, or if formatting does not change the type.
 /// `type_options` must already have `jsdoc: None` to prevent recursive formatting.
 ///
 /// String literals (`"..."` and `'...'`) are protected from the formatter by replacing
@@ -204,66 +214,113 @@ pub(super) fn format_jsdoc_js_snippet(
 pub(super) fn format_type_via_formatter(
     type_str: &str,
     type_options: &JsFormatOptions,
-    allocator: &Allocator,
+    session: &FormatSession<'_>,
 ) -> Option<String> {
     if type_str.is_empty() {
         return None;
     }
 
+    let allocator = session.allocator();
+
     // Handle rest/spread prefix: convert `...Type` to `(Type)[]`, format, then strip
     // the trailing `[]` and prepend `...`. Same approach as upstream's `formatType()`.
-    if let Some(rest) = type_str.strip_prefix("...") {
+    //
+    // As in upstream, a type which needs parentheses to be an array element keeps them
+    // (e.g. `...A | B` -> `...(A | B)`). The formatter removes them when they're not needed.
+    let formatted = if let Some(rest) = type_str.strip_prefix("...") {
         let rest = rest.trim_start();
         if rest.is_empty() {
             return None;
         }
-        let wrapped = allocator.alloc_concat_strs_array(["(", rest, ")[]"]);
-        let formatted = format_type_via_formatter(wrapped, type_options, allocator)?;
-        let inner = formatted.strip_suffix("[]")?;
-        let mut result = String::with_capacity(inner.len() + 3);
-        result.push_str("...");
-        result.push_str(inner);
-        return Some(result);
-    }
 
-    // Fast path: skip the expensive parse+format cycle for types that the TS
-    // formatter won't change. Types without union/intersection operators, object
-    // literals, function arrows, or parenthesized expressions are already in
-    // their final form after normalize_type().
-    if !needs_formatter_pass(type_str) {
+        let source =
+            Source::from_strs(["type __t = (", rest, ")[];"], SourceType::tsx(), allocator);
+        let mut formatted =
+            format_type_via_formatter_impl(source, type_options, session, "...".len())?;
+        formatted.replace_range(..3, "...");
+
+        let inner = formatted.strip_suffix("[]")?;
+        formatted.truncate(inner.len());
+
+        formatted
+    } else {
+        // Fast path: skip the expensive parse+format cycle for types that the TS
+        // formatter won't change. Types without union/intersection operators, object
+        // literals, function arrows, or parenthesized expressions are already in
+        // their final form after `normalize_type()`.
+        if !needs_formatter_pass(type_str) {
+            return None;
+        }
+
+        // Let the TS formatter handle quote conversion naturally, matching Prettier's
+        // TS parser which uses the configured quote style (double by default).
+        // No string literal protection needed — the formatter should convert quotes.
+        let source =
+            Source::from_strs(["type __t = ", type_str, ";"], SourceType::tsx(), allocator);
+        format_type_via_formatter_impl(source, type_options, session, 0)?
+    };
+
+    if formatted == type_str {
         return None;
     }
 
-    // Let the TS formatter handle quote conversion naturally, matching Prettier's
-    // TS parser which uses the configured quote style (double by default).
-    // No string literal protection needed — the formatter should convert quotes.
-    let input = allocator.alloc_concat_strs_array(["type __t = ", type_str, ";"]);
+    Some(formatted)
+}
 
-    let formatted = parse_and_build(allocator, input, SourceType::tsx(), type_options.clone())?;
+/// Format a type which has been wrapped as `type __t = TYPE;`, and extract the formatted type.
+///
+/// `source` is the wrapped type. Returns the formatted type, without the `type __t = ` prefix
+/// and the trailing `;`.
+///
+/// `keep_start` is the number of bytes to keep untrimmed from the start.
+/// Useful for prepending `...` without shuffling the bytes again.
+///
+/// Returns `None` on parse/format failure.
+fn format_type_via_formatter_impl(
+    source: Source<'_>,
+    type_options: &JsFormatOptions,
+    session: &FormatSession<'_>,
+    keep_start: usize,
+) -> Option<String> {
+    let mut formatted = parse_and_build(session, source, type_options.clone())?;
 
-    // Strip the `type __t = ` prefix (11 chars) using slice, matching upstream's
-    // `pretty.slice(TYPE_START.length)` approach. This handles both same-line and
-    // wrapped output (e.g. `type __t =\n  | ...`).
-    let result = formatted.get("type __t = ".len()..)?;
-
-    // Upstream cleanup: strip leading whitespace, trailing `;` and newlines,
-    // leading `|`, then trim. Matches upstream's regex:
+    // Upstream cleanup:
+    // Strip leading whitespace, trailing `;` and newlines, leading `|`, then trim.
+    //
+    // Matches upstream's regex:
     //   .replace(/^\s*/g, "")     — strip leading whitespace
     //   .replace(/[;\n]*$/g, "")  — strip trailing `;` and newlines
     //   .replace(/^\|/g, "")      — strip leading pipe
     //   .trim()
+    //
     // Interior newlines are preserved — the TS formatter's multi-line output
     // for complex types (object literals, function types) is kept as-is.
-    let result = result.trim_start();
-    let result = result.trim_end_matches([';', '\n']);
-    let result = result.strip_prefix('|').unwrap_or(result);
-    let result = String::from(result.trim());
+    //
+    // `formatted` is trimmed in place, to avoid allocating a new `String`.
+    // Cut off the end first, then work out how much to cut off the start.
+    let end = formatted.trim_end_matches([';', '\n']).trim_end().len();
+    formatted.truncate(end);
 
-    if result.is_empty() || result == type_str {
-        return None;
+    // Strip the `type __t = ` prefix (11 chars) using slice, matching upstream's
+    // `pretty.slice(TYPE_START.length)` approach. This handles both same-line and
+    // wrapped output (e.g. `type __t =\n  | ...`).
+    debug_assert!(formatted.starts_with("type __t = ") || formatted.starts_with("type __t =\n"));
+    let result = formatted.get("type __t = ".len()..)?;
+
+    // `trim_ascii_start` is equivalent to `trim_start` here as the formatter
+    // doesn't produce Unicode whitespace in this position, and it's faster
+    let mut result = result.trim_ascii_start();
+    if let Some(stripped) = result.strip_prefix('|') {
+        result = stripped.trim_ascii_start();
     }
 
-    Some(result)
+    // Can't be empty, as it successfully parsed and printed as a type
+    debug_assert_ne!(result, "");
+
+    let start = formatted.len() - result.len() - keep_start;
+    formatted.drain(..start);
+
+    Some(formatted)
 }
 
 /// Collapse a multi-line TS-formatted type back to a single-line JSDoc type.

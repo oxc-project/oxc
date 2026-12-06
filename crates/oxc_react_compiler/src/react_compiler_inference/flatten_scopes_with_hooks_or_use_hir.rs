@@ -19,27 +19,38 @@
 //! reasoning is slightly different for each, the result is that we can't memoize scopes that call
 //! hooks or use since this would make them called conditionally in the output.
 //!
-//! The pass finds and removes any scopes that transitively contain a hook or use call. By running all
-//! the reactive scope inference first, agnostic of hooks, we know that the reactive scopes accurately
+//! Opaque tagged templates also have to execute unconditionally. A tag is an arbitrary function
+//! call that may have side effects or return a fresh value or stable alias. Inferred result types
+//! cannot prove otherwise because consumers such as coercive binary operators may constrain an
+//! opaque result to `Primitive`. A configured read-only, pure signature with a known safe return is
+//! sufficient evidence to retain memoization.
+//!
+//! The pass finds and removes any scopes that transitively contain one of these instructions. By
+//! running all the reactive scope inference first, we know that the reactive scopes accurately
 //! describe the set of values which "construct together", and remove _all_ that memoization in order
-//! to ensure the hook call does not inadvertently become conditional.
+//! to ensure the instruction does not inadvertently become conditional.
 //!
 //! Analogous to TS `ReactiveScopes/FlattenScopesWithHooksOrUseHIR.ts`.
 
-use crate::react_compiler_diagnostics::{CompilerDiagnostic, ErrorCategory};
+use oxc_diagnostics::OxcDiagnostic;
+
+use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::{
     BlockId, HirFunction, InstructionValue, Terminal, Type, is_use_operator_type,
 };
+use crate::react_compiler_inference::is_known_pure_tagged_template;
 
-/// Flattens reactive scopes that contain hook calls or `use()` calls.
+/// Flattens reactive scopes that contain hook calls, `use()` calls, or tagged templates.
 ///
-/// Hooks and `use` must be called unconditionally, so any reactive scope containing
-/// such a call must be flattened to avoid making the call conditional.
+/// Hooks and `use` must be called unconditionally. Tagged templates without a known pure signature
+/// must also be recomputed because their inferred result type cannot establish that the call is pure
+/// or that its result is stable. Any reactive scope containing such an instruction must therefore
+/// be flattened to avoid making its evaluation conditional.
 pub fn flatten_scopes_with_hooks_or_use_hir(
     func: &mut HirFunction,
     env: &Environment,
-) -> Result<(), CompilerDiagnostic> {
+) -> Result<(), OxcDiagnostic> {
     let mut active_scopes: Vec<ActiveScope> = Vec::new();
     let mut prune: Vec<BlockId> = Vec::new();
 
@@ -52,22 +63,26 @@ pub fn flatten_scopes_with_hooks_or_use_hir(
 
         let block = &func.body.blocks[block_id];
 
-        // Check instructions for hook or use calls
+        // Check instructions that must execute unconditionally.
         for instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             match &instr.value {
                 InstructionValue::CallExpression { callee, .. } => {
-                    let callee_ty =
-                        &env.types[env.identifiers[callee.identifier.0 as usize].type_.0 as usize];
+                    let callee_ty = &env.types[env.identifiers[callee.identifier].type_];
                     if is_hook_or_use(env, callee_ty)? {
                         // All active scopes must be pruned
                         prune.extend(active_scopes.iter().map(|s| s.block));
                         active_scopes.clear();
                     }
                 }
+                InstructionValue::TaggedTemplateExpression { tag, subexprs, .. } => {
+                    if !is_known_pure_tagged_template(env, tag, subexprs.len()) {
+                        prune.extend(active_scopes.iter().map(|s| s.block));
+                        active_scopes.clear();
+                    }
+                }
                 InstructionValue::MethodCall { property, .. } => {
-                    let property_ty = &env.types
-                        [env.identifiers[property.identifier.0 as usize].type_.0 as usize];
+                    let property_ty = &env.types[env.identifiers[property.identifier].type_];
                     if is_hook_or_use(env, property_ty)? {
                         prune.extend(active_scopes.iter().map(|s| s.block));
                         active_scopes.clear();
@@ -88,16 +103,12 @@ pub fn flatten_scopes_with_hooks_or_use_hir(
         let block = &func.body.blocks[&id];
         let terminal = &block.terminal;
 
-        let (scope_block, fallthrough, eval_id, loc, scope) = match terminal {
-            Terminal::Scope { block, fallthrough, id, loc, scope } => {
-                (*block, *fallthrough, *id, *loc, *scope)
+        let (scope_block, fallthrough, eval_id, span, scope) = match terminal {
+            Terminal::Scope { block, fallthrough, id, span, scope } => {
+                (*block, *fallthrough, *id, *span, *scope)
             }
             _ => {
-                return Err(CompilerDiagnostic::new(
-                    ErrorCategory::Invariant,
-                    format!("Expected block bb{} to end in a scope terminal", id.0),
-                    None,
-                ));
+                return Err(diagnostics::expected_scope_terminal(id.index()));
             }
         };
 
@@ -109,9 +120,9 @@ pub fn flatten_scopes_with_hooks_or_use_hir(
         {
             // This was a scope just for a hook call, which doesn't need memoization.
             // Flatten it away. We rely on PruneUnusedLabels to do the actual flattening.
-            Terminal::Label { block: scope_block, fallthrough, id: eval_id, loc }
+            Terminal::Label { block: scope_block, block_span: None, fallthrough, id: eval_id, span }
         } else {
-            Terminal::PrunedScope { block: scope_block, fallthrough, scope, id: eval_id, loc }
+            Terminal::PrunedScope { block: scope_block, fallthrough, scope, id: eval_id, span }
         };
 
         let block_mut = func.body.blocks.get_mut(&id).unwrap();
@@ -125,6 +136,6 @@ struct ActiveScope {
     fallthrough: BlockId,
 }
 
-fn is_hook_or_use(env: &Environment, ty: &Type) -> Result<bool, CompilerDiagnostic> {
+fn is_hook_or_use(env: &Environment, ty: &Type) -> Result<bool, OxcDiagnostic> {
     Ok(env.get_hook_kind_for_type(ty)?.is_some() || is_use_operator_type(ty))
 }

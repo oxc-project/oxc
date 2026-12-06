@@ -83,15 +83,19 @@ declare_oxc_lint!(
 
 impl Rule for RequireParamType {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<RequireParamTypeConfig>>(value)
+        DefaultRuleConfig::<RequireParamTypeConfig>::from_value(value)
             .map(|config| Self(Box::new(config.into_inner())))
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         // Collected targets from `FormalParameters`
         let params_to_check = match node.kind() {
-            AstKind::Function(func) if !func.is_typescript_syntax() => collect_params(&func.params),
-            AstKind::ArrowFunctionExpression(arrow_func) => collect_params(&arrow_func.params),
+            AstKind::Function(func) if !func.is_typescript_syntax() => {
+                collect_params(&func.params, self.0.set_default_destructured_root_type)
+            }
+            AstKind::ArrowFunctionExpression(arrow_func) => {
+                collect_params(&arrow_func.params, self.0.set_default_destructured_root_type)
+            }
             // If not a function, skip
             _ => return,
         };

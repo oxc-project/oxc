@@ -1,0 +1,42 @@
+---
+source: crates/oxc_formatter_css/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// in the value positions Sass adds to the declaration form.
+a {
+  mid: red ! /* mid-value */ important blue;
+  fn: call(red ! /* function argument */ important);
+}
+
+$var: red ! /* Sass variable */ important;
+$flags: red ! /* c */ important !default;
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// in the value positions Sass adds to the declaration form.
+a {
+  mid: red !important /* mid-value */ blue;
+  fn: call(red !important /* function argument */);
+}
+
+$var: red !important /* Sass variable */;
+$flags: red !important /* c */ !default;
+
+-------------------
+{ printWidth: 100 }
+-------------------
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// in the value positions Sass adds to the declaration form.
+a {
+  mid: red !important /* mid-value */ blue;
+  fn: call(red !important /* function argument */);
+}
+
+$var: red !important /* Sass variable */;
+$flags: red !important /* c */ !default;
+
+===================== End =====================

@@ -4,7 +4,7 @@ use oxc_compat::ESFeature;
 use oxc_semantic::ReferenceFlags;
 use oxc_span::{ContentEq, GetSpan, SPAN};
 
-use crate::TraverseCtx;
+use crate::{TraverseCtx, symbol_metadata::MemberWriteEffect};
 
 use super::PeepholeOptimizations;
 
@@ -203,6 +203,26 @@ impl<'a> PeepholeOptimizations {
         false
     }
 
+    /// Returns `true` if `read_expr <op> (target = value)` can be compressed to
+    /// `target <op>= value`, where `<op>` is `||`, `&&`, or `??`.
+    ///
+    /// On top of [`Self::has_no_side_effect_for_evaluation_same_target`], this
+    /// requires that `target`'s object binding cannot be mutated. Unlike the
+    /// `a = a + b` -> `a += b` compression (where the target is captured *before*
+    /// the right-hand side runs), the logical form reads `target` first and only
+    /// then evaluates the write target, so `<op>=` — which captures the object
+    /// once — would write to a different object if reading `target` reassigns its
+    /// object (e.g. `x.y || (x.y = 3)` where the getter of `x.y` sets `x`).
+    /// <https://github.com/oxc-project/oxc/issues/16647>
+    pub fn can_compress_to_logical_assignment(
+        assignment_target: &AssignmentTarget<'a>,
+        read_expr: &Expression,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        Self::has_no_side_effect_for_evaluation_same_target(assignment_target, read_expr, ctx)
+            && !Self::member_object_may_be_mutated(assignment_target, ctx)
+    }
+
     /// Compress `a || (a = b)` to `a ||= b`
     ///
     /// Also `a || (foo, bar, a = b)` to `a ||= (foo, bar, b)`
@@ -216,43 +236,32 @@ impl<'a> PeepholeOptimizations {
         let Expression::LogicalExpression(e) = expr else { return };
         if let Expression::SequenceExpression(sequence_expr) = &e.right {
             let Some(Expression::AssignmentExpression(assignment_expr)) =
-                sequence_expr.expressions.last()
+                Self::last_expression_in_sequence(sequence_expr)
             else {
                 return;
             };
             if assignment_expr.operator != AssignmentOperator::Assign {
                 return;
             }
-            if !Self::has_no_side_effect_for_evaluation_same_target(
-                &assignment_expr.left,
-                &e.left,
-                ctx,
-            ) {
-                return;
-            }
-
-            // Don't transform `x.y || (x = {}, x.y = 3)` to `x.y ||= (x = {}, 3)` because
-            // `||=` evaluates `x.y` (capturing `x`) before the RHS reassigns `x`.
-            // https://github.com/oxc-project/oxc/issues/16647
-            if Self::member_object_may_be_mutated(&assignment_expr.left, ctx) {
+            if !Self::can_compress_to_logical_assignment(&assignment_expr.left, &e.left, ctx) {
                 return;
             }
 
             let Expression::SequenceExpression(sequence_expr) = &mut e.right else { return };
-            let Some(Expression::AssignmentExpression(mut assignment_expr)) =
-                sequence_expr.expressions.pop()
+            let Some(Expression::AssignmentExpression(assignment_expr)) =
+                Self::pop_expression_from_sequence(sequence_expr)
             else {
                 unreachable!()
             };
 
-            Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
+            let AssignmentExpression { left, right, .. } = assignment_expr.unbox();
+            Self::mark_assignment_target_as_read(&left, ctx);
 
-            let assign_value = assignment_expr.right.take_in(ctx);
-            sequence_expr.expressions.push(assign_value);
+            sequence_expr.expressions.push(right);
             let new_expr = Expression::new_assignment_expression(
                 e.span,
                 e.operator.to_assignment_operator(),
-                assignment_expr.left.take_in(ctx),
+                left,
                 e.right.take_in(ctx),
                 ctx,
             );
@@ -267,8 +276,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let new_op = e.operator.to_assignment_operator();
-        if !Self::has_no_side_effect_for_evaluation_same_target(&assignment_expr.left, &e.left, ctx)
-        {
+        if !Self::can_compress_to_logical_assignment(&assignment_expr.left, &e.left, ctx) {
             return;
         }
 
@@ -288,13 +296,34 @@ impl<'a> PeepholeOptimizations {
     ///
     /// When creating AssignmentTargetIdentifier from normal expressions, the identifier only has ReferenceFlags::Write.
     /// But assignment expressions changes the value, so we should add ReferenceFlags::Read.
+    ///
+    /// This is the single choke point where the fixed-point loop FORMS new
+    /// compound/logical assignments (`o.x = o.x + 1` → `o.x += 1`,
+    /// `o.x = o.x || y` → `o.x ||= y`). For member targets, the formed
+    /// operator READS the property, so the base symbol is also inserted into
+    /// the program-wide member-write hazard set — Normalize only saw the
+    /// plain-`=` source shape (whose blocking RHS read this rewrite consumes),
+    /// and the default-mode drop of write-only property assignments must not
+    /// remove a sibling plain write whose value the formed read observes.
     pub fn mark_assignment_target_as_read(
         assign_target: &AssignmentTarget,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if let AssignmentTarget::AssignmentTargetIdentifier(id) = assign_target {
-            let reference = ctx.scoping_mut().get_reference_mut(id.reference_id());
-            reference.flags_mut().insert(ReferenceFlags::Read);
+        let object = match assign_target {
+            AssignmentTarget::AssignmentTargetIdentifier(id) => {
+                let reference = ctx.scoping_mut().get_reference_mut(id.reference_id());
+                reference.flags_mut().insert(ReferenceFlags::Read);
+                return;
+            }
+            AssignmentTarget::StaticMemberExpression(e) => &e.object,
+            AssignmentTarget::ComputedMemberExpression(e) => &e.object,
+            AssignmentTarget::PrivateFieldExpression(e) => &e.object,
+            _ => return,
+        };
+        if let Expression::Identifier(ident) = object
+            && let Some(symbol_id) = ctx.scoping().get_reference(ident.reference_id()).symbol_id()
+        {
+            ctx.state.symbols.record_member_write_effect(symbol_id, MemberWriteEffect::Hazard);
         }
     }
 }

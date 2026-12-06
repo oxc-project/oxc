@@ -1,7 +1,8 @@
+use rustc_hash::FxHashSet;
+
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use rustc_hash::FxHashSet;
 
 use crate::{context::LintContext, rule::Rule, utils::should_ignore_as_internal};
 
@@ -58,6 +59,7 @@ declare_oxc_lint!(
     CheckAccess,
     jsdoc,
     restriction,
+    recommended,
     version = "0.2.16",
     short_description = "Checks that `@access` tags use one of the allowed values.",
 );

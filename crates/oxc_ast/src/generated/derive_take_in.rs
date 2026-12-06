@@ -36,6 +36,8 @@ impl<'a> TakeIn<'a> for ObjectPropertyKind<'a> {}
 
 impl<'a> TakeIn<'a> for ObjectProperty<'a> {}
 
+impl<'a> TakeIn<'a> for ObjectMethodProperty<'a> {}
+
 impl<'a> TakeIn<'a> for PropertyKey<'a> {}
 
 impl<'a> TakeIn<'a> for TemplateLiteral<'a> {}
@@ -58,7 +60,9 @@ impl<'a> TakeIn<'a> for CallExpression<'a> {}
 
 impl<'a> TakeIn<'a> for NewExpression<'a> {}
 
-impl<'a> TakeIn<'a> for MetaProperty<'a> {}
+impl<'a> TakeIn<'a> for ImportMeta {}
+
+impl<'a> TakeIn<'a> for NewTarget {}
 
 impl<'a> TakeIn<'a> for SpreadElement<'a> {}
 
@@ -89,6 +93,8 @@ impl<'a> TakeIn<'a> for ArrayAssignmentTarget<'a> {}
 impl<'a> TakeIn<'a> for ObjectAssignmentTarget<'a> {}
 
 impl<'a> TakeIn<'a> for AssignmentTargetRest<'a> {}
+
+impl<'a> TakeIn<'a> for ArrayAssignmentTargetElement<'a> {}
 
 impl<'a> TakeIn<'a> for AssignmentTargetMaybeDefault<'a> {}
 
@@ -180,6 +186,8 @@ impl<'a> TakeIn<'a> for BindingProperty<'a> {}
 
 impl<'a> TakeIn<'a> for ArrayPattern<'a> {}
 
+impl<'a> TakeIn<'a> for ArrayPatternElement<'a> {}
+
 impl<'a> TakeIn<'a> for BindingRestElement<'a> {}
 
 impl<'a> TakeIn<'a> for Function<'a> {}
@@ -192,11 +200,15 @@ impl<'a> TakeIn<'a> for FormalParameterRest<'a> {}
 
 impl<'a> TakeIn<'a> for FunctionBody<'a> {}
 
+impl<'a> TakeIn<'a> for ArrowFunctionBody<'a> {}
+
 impl<'a> TakeIn<'a> for ArrowFunctionExpression<'a> {}
 
 impl<'a> TakeIn<'a> for YieldExpression<'a> {}
 
 impl<'a> TakeIn<'a> for Class<'a> {}
+
+impl<'a> TakeIn<'a> for ClassHeritage<'a> {}
 
 impl<'a> TakeIn<'a> for ClassBody<'a> {}
 
@@ -232,7 +244,11 @@ impl<'a> TakeIn<'a> for ImportAttribute<'a> {}
 
 impl<'a> TakeIn<'a> for ImportAttributeKey<'a> {}
 
+impl<'a> TakeIn<'a> for ExportDeclaration<'a> {}
+
 impl<'a> TakeIn<'a> for ExportNamedDeclaration<'a> {}
+
+impl<'a> TakeIn<'a> for ExportFromDeclaration<'a> {}
 
 impl<'a> TakeIn<'a> for ExportDefaultDeclaration<'a> {}
 
@@ -416,11 +432,11 @@ impl<'a> TakeIn<'a> for TSTypePredicate<'a> {}
 
 impl<'a> TakeIn<'a> for TSTypePredicateName<'a> {}
 
-impl<'a> TakeIn<'a> for TSModuleDeclaration<'a> {}
+impl<'a> TakeIn<'a> for TSExternalModuleDeclaration<'a> {}
 
-impl<'a> TakeIn<'a> for TSModuleDeclarationName<'a> {}
+impl<'a> TakeIn<'a> for TSNamespaceDeclaration<'a> {}
 
-impl<'a> TakeIn<'a> for TSModuleDeclarationBody<'a> {}
+impl<'a> TakeIn<'a> for TSNamespaceDeclarationBody<'a> {}
 
 impl<'a> TakeIn<'a> for TSGlobalDeclaration<'a> {}
 

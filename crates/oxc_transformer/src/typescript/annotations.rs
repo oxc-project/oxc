@@ -1,4 +1,4 @@
-use oxc_allocator::{ArenaVec, TakeIn};
+use oxc_allocator::{ArenaVec, ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_semantic::{Reference, SymbolFlags};
@@ -61,8 +61,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
 
         program.body.retain_mut(|stmt| {
             let need_retain = match stmt {
-                Statement::ExportNamedDeclaration(decl) if decl.declaration.is_some() => {
-                    decl.declaration.as_ref().is_some_and(|decl| !decl.is_typescript_syntax())
+                Statement::ExportDeclaration(decl) => {
+                    !decl.declaration.is_typescript_syntax()
                 }
                 Statement::ExportNamedDeclaration(decl) => {
                     if decl.export_kind.is_type() {
@@ -78,6 +78,17 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                         !decl.specifiers.is_empty()
                     }
                 }
+                Statement::ExportFromDeclaration(decl) => {
+                    if decl.export_kind.is_type() {
+                        false
+                    } else if decl.specifiers.is_empty() {
+                        true
+                    } else {
+                        decl.specifiers
+                            .retain(|specifier| Self::can_retain_export_specifier(specifier, ctx));
+                        !decl.specifiers.is_empty()
+                    }
+                }
                 Statement::ExportAllDeclaration(decl) => !decl.export_kind.is_type(),
                 Statement::ExportDefaultDeclaration(decl) => {
                     !decl.is_typescript_syntax()
@@ -88,6 +99,7 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                 }
                 Statement::ImportDeclaration(decl) => {
                     if decl.import_kind.is_type() {
+                        Self::remove_import_declaration_bindings(decl, ctx);
                         false
                     } else if let Some(specifiers) = &mut decl.specifiers {
                         if specifiers.is_empty() {
@@ -96,26 +108,20 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                             true
                         } else {
                             specifiers.retain(|specifier| {
-                                let id = match specifier {
-                                    ImportDeclarationSpecifier::ImportSpecifier(s) => {
-                                        if s.import_kind.is_type() {
-                                            return false;
-                                        }
-                                        &s.local
-                                    }
-                                    ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => {
-                                        &s.local
-                                    }
-                                    ImportDeclarationSpecifier::ImportNamespaceSpecifier(s) => {
-                                        &s.local
-                                    }
-                                };
+                                if let ImportDeclarationSpecifier::ImportSpecifier(s) = specifier
+                                    && s.import_kind.is_type()
+                                {
+                                    Self::remove_binding(&s.local, ctx);
+                                    return false;
+                                }
+                                let id = specifier.local();
                                 // If `only_remove_type_imports` is true, then we can return `true` to keep it because
                                 // it is not a type import, otherwise we need to check if the identifier is referenced
-                                if self.only_remove_type_imports {
+                                if self.only_remove_type_imports || self.has_value_reference(id, ctx) {
                                     true
                                 } else {
-                                    self.has_value_reference(id, ctx)
+                                    Self::remove_binding(id, ctx);
+                                    false
                                 }
                             });
 
@@ -159,9 +165,12 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         // need to inject an empty statement (`export {}`) so that the file is
         // still considered a module
         if no_modules_remaining && some_modules_deleted && ctx.state.module_imports.is_empty() {
-            let export_decl = Statement::ExportNamedDeclaration(
-                ExportNamedDeclaration::boxed_plain(SPAN, ArenaVec::new_in(ctx), None, ctx),
-            );
+            let export_decl = Statement::ExportNamedDeclaration(ExportNamedDeclaration::boxed(
+                SPAN,
+                [],
+                ImportOrExportKind::Value,
+                ctx,
+            ));
             program.body.push(export_decl);
         }
     }
@@ -215,7 +224,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
         // Remove TypeScript annotations from class declarations
         // Note: declare flag is preserved for exit_statements to handle declaration removal
         class.type_parameters = None;
-        class.super_type_arguments = None;
+        if let Some(heritage) = &mut class.heritage {
+            heritage.type_arguments = None;
+        }
         class.implements.clear();
         class.r#abstract = false;
 
@@ -248,8 +259,19 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
 
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         if expr.is_typescript_syntax() {
-            let inner_expr = expr.get_inner_expression_mut();
-            *expr = inner_expr.take_in(ctx);
+            expr.replace_with(Expression::into_inner_expression);
+        }
+        match expr {
+            Expression::AssignmentExpression(assignment) => {
+                if let Some(target) = assignment.left.as_simple_assignment_target_mut() {
+                    self.enter_simple_assignment_target(target, ctx);
+                }
+            }
+            Expression::ChainExpression(chain) => {
+                // Other transforms inspect the chain before traversal reaches `enter_chain_element`.
+                self.enter_chain_element(&mut chain.expression, ctx);
+            }
+            _ => {}
         }
     }
 
@@ -412,8 +434,9 @@ impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
                 _ => None,
             };
             if let Some(span) = consequent_span {
-                let consequent = stmt.consequent.take_in(ctx);
-                stmt.consequent = Self::create_block_with_statement(consequent, span, ctx);
+                stmt.consequent.replace_with(|consequent| {
+                    Self::create_block_with_statement(consequent, span, ctx)
+                });
             }
 
             let alternate_span = match &stmt.alternate {
@@ -501,10 +524,11 @@ impl<'a> TypeScriptAnnotations<'a> {
     #[inline]
     fn should_keep_declaration(&self, decl: &Declaration<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         match decl {
-            // Remove type aliases, interfaces, and `declare global {}`
+            // Remove type aliases, interfaces, global declarations, and external modules.
             Declaration::TSTypeAliasDeclaration(_)
             | Declaration::TSInterfaceDeclaration(_)
-            | Declaration::TSGlobalDeclaration(_) => false,
+            | Declaration::TSGlobalDeclaration(_)
+            | Declaration::TSExternalModuleDeclaration(_) => false,
             // Remove `declare var/let/const`
             Declaration::VariableDeclaration(var_decl) => !var_decl.declare,
             // Remove `declare function` and function overload signatures (no body)
@@ -513,16 +537,15 @@ impl<'a> TypeScriptAnnotations<'a> {
             }
             // Remove `declare class`
             Declaration::ClassDeclaration(class_decl) => !class_decl.declare,
-            // Remove `declare module` or uninstantiated namespace declarations.
+            // Remove declared or uninstantiated namespace declarations.
             // Keep instantiated `module` declarations — they have runtime
             // representation and need to be transformed.
-            Declaration::TSModuleDeclaration(module_decl) => {
-                !module_decl.declare
-                    && !matches!(
-                        &module_decl.id,
-                        TSModuleDeclarationName::Identifier(ident)
-                            if ctx.scoping().symbol_flags(ident.symbol_id()).is_namespace_module()
-                    )
+            Declaration::TSNamespaceDeclaration(namespace_decl) => {
+                !namespace_decl.declare
+                    && !ctx
+                        .scoping()
+                        .symbol_flags(namespace_decl.id.symbol_id())
+                        .is_namespace_module()
             }
             // Remove `declare enum`
             Declaration::TSEnumDeclaration(enum_decl) => !enum_decl.declare,
@@ -543,6 +566,26 @@ impl<'a> TypeScriptAnnotations<'a> {
         }
     }
 
+    fn remove_import_declaration_bindings(decl: &ImportDeclaration<'a>, ctx: &mut TraverseCtx<'a>) {
+        if let Some(specifiers) = &decl.specifiers {
+            for specifier in specifiers {
+                Self::remove_binding(specifier.local(), ctx);
+            }
+        }
+    }
+
+    fn remove_binding(ident: &BindingIdentifier<'a>, ctx: &mut TraverseCtx<'a>) {
+        let symbol_id = ident.symbol_id();
+        let flags = ctx.scoping().symbol_flags(symbol_id);
+        if (flags - SymbolFlags::Import - SymbolFlags::TypeImport).is_value() {
+            ctx.scoping_mut().remove_symbol_declaration(symbol_id, ident.span);
+            return;
+        }
+
+        let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
+        ctx.scoping_mut().remove_binding(scope_id, ident.name);
+    }
+
     /// Check if the given name is a JSX pragma or fragment pragma import
     /// and if the file contains JSX elements or fragments
     fn is_jsx_imports(&self, name: &str) -> bool {
@@ -556,12 +599,7 @@ impl<'a> TypeScriptAnnotations<'a> {
         ctx: &mut TraverseCtx<'a>,
     ) -> Statement<'a> {
         let scope_id = ctx.insert_scope_below_statement(&stmt, ScopeFlags::empty());
-        Statement::new_block_statement_with_scope_id(
-            span,
-            ArenaVec::from_value_in(stmt, ctx),
-            scope_id,
-            ctx,
-        )
+        Statement::new_block_statement_with_scope_id(span, [stmt], scope_id, ctx)
     }
 
     fn replace_for_statement_body_with_empty_block_if_ts(
@@ -579,12 +617,7 @@ impl<'a> TypeScriptAnnotations<'a> {
     ) {
         if stmt.is_typescript_syntax() {
             let scope_id = ctx.create_child_scope(parent_scope_id, ScopeFlags::empty());
-            *stmt = Statement::new_block_statement_with_scope_id(
-                stmt.span(),
-                ArenaVec::new_in(ctx),
-                scope_id,
-                ctx,
-            );
+            *stmt = Statement::new_block_statement_with_scope_id(stmt.span(), [], scope_id, ctx);
         }
     }
 

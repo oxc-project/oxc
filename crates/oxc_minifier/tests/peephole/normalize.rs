@@ -1,5 +1,6 @@
 use crate::{
     CompressOptions, default_options, test, test_options, test_options_source_type, test_same,
+    test_same_options,
 };
 
 #[test]
@@ -35,9 +36,9 @@ fn test_void_ident() {
 }
 
 // Leak regression: Normalize runs before the peephole fixed-point loop, but
-// `PassDirty` is live from `MinifierState::new`, so Normalize's typed-helper
-// drops are recorded like any pass's and consumed by the driver's pre-loop
-// `flush_pass_dirty`. A leaked read makes `x` look referenced, blocking
+// `PassChanges` is live from `MinifierState::new`, so Normalize's typed-helper
+// drops are recorded like any pass's and consumed by
+// `finish_normalize_pass`. A leaked read makes `x` look referenced, blocking
 // unused-declaration removal.
 #[test]
 fn test_void_ident_does_not_leak_reference() {
@@ -61,6 +62,25 @@ fn drop_console() {
     // return-position `console.*` call was dropped (otherwise the call would
     // keep the IIFE alive).
     test_options("(() => { try { return console.log() } catch {} })()", "", &options);
+    // Keep the bind call and its arguments, while replacing the console method with a no-op.
+    test_options(
+        "const log = console.log.bind(console); log('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        &options,
+    );
+    test_options(
+        "const error = console['error'].bind(console); error('hello');",
+        "/* @__NO_SIDE_EFFECTS__ */ (() => {}).bind(console)('hello');",
+        &options,
+    );
+    // A shadowed `console` is not the global console.
+    test_same_options("function f(console) { console.log('x') }", &options);
+    test_options(
+        "{ let console = { log() {} }; console.log('x') }",
+        "({ log() {} }).log('x');",
+        &options,
+    );
+    test_same_options("const console = foo(); console.log.bind(console)", &options);
 }
 
 // Same leak class as `test_void_ident_does_not_leak_reference`: dropped
@@ -78,7 +98,34 @@ fn drop_console_does_not_leak_references() {
 #[test]
 fn drop_debugger() {
     let options = CompressOptions { drop_debugger: true, ..default_options() };
+
     test_options("debugger", "", &options);
+    test_options(
+        "export function f(x) { debugger; if (x) debugger; return x }",
+        "export function f(x) { return x }",
+        &options,
+    );
+    test_options(
+        "export function f(x) { debugger; if (x) { debugger; } return x }",
+        "export function f(x) { return x }",
+        &options,
+    );
+    test_options("if (foo()) debugger", "foo()", &options);
+    test_options("if (x) debugger; else foo()", "x || foo()", &options);
+    test_options("if (x) foo(); else debugger", "x && foo()", &options);
+    test_options("while (foo()) debugger", "for (; foo(););", &options);
+    test_options("do debugger; while (foo())", "do; while (foo());", &options);
+    test_options("for (foo(); bar(); baz()) debugger", "for (foo(); bar(); baz());", &options);
+    test_options("for (var x in foo()) debugger", "for (var x in foo());", &options);
+    test_options("for (var x of foo()) debugger", "for (var x of foo());", &options);
+    test_options("label: debugger", "", &options);
+}
+
+#[test]
+fn keep_debugger() {
+    test_same("export function f(x) { debugger; if (x) debugger; return x }");
+    test_same("if (x) debugger; else debugger;");
+    test_same("for (; foo();) debugger;");
 }
 
 #[test]
@@ -310,11 +357,11 @@ fn remove_unused_use_strict_directive() {
 }
 
 // Legal comments anchored to a removed `"use strict"` directive are rescued
-// by the same `print_legal_orphans_before` flush used for #19750: the
+// by the same preserved-comment orphan flush used for #19750: the
 // directive's `span.start` is gone, but the orphan re-anchors at the next
 // surviving statement. Pin that for the legal-comment subset of #19748.
-// Non-legal comments above a removed directive are not covered:
-// `print_legal_orphans_before` is gated on `Comment::is_legal()` by design.
+// Normal comments above a removed directive are not covered; only comments
+// with file-level meaning are preserved when their anchor is removed.
 
 #[test]
 fn preserve_legal_comment_above_removed_use_strict() {
@@ -337,4 +384,53 @@ fn preserve_legal_comment_above_removed_inner_function_use_strict() {
         "//! outer\n'use strict';\nexport function f() {\n  //! inner\n  'use strict';\n  bar();\n}",
         "//! outer\nexport function f() {\n\t//! inner\n\tbar();\n}",
     );
+}
+
+#[test]
+fn preserve_throwing_buffer_lengths_and_uri_arguments() {
+    for expression in [
+        "new ArrayBuffer(-1)",
+        "new ArrayBuffer('-1')",
+        "new ArrayBuffer(Infinity)",
+        "new ArrayBuffer(9007199254740992)",
+        "new ArrayBuffer(0, { get maxByteLength() { foo(); } })",
+        "decodeURI('%')",
+        "decodeURIComponent('%')",
+        "decodeURIComponent('%C0%AF')",
+        "decodeURIComponent('%ED%A0%80')",
+        r#"encodeURI("\uD800")"#,
+        r#"encodeURIComponent("\uDC00")"#,
+        "decodeURIComponent(x)",
+        "encodeURI(x)",
+    ] {
+        let expected = if expression == "new ArrayBuffer(Infinity)" {
+            "new ArrayBuffer(1e400)"
+        } else {
+            expression
+        };
+        test(expression, expected);
+        test_options(
+            &format!("try {{ const unused = {expression}; after(); }} catch (e) {{ caught(e); }}"),
+            &format!("try {{ {expected}, after(); }} catch (e) {{ caught(e); }}"),
+            &CompressOptions::smallest(),
+        );
+    }
+    for expression in [
+        "new ArrayBuffer(-0.5)",
+        "new ArrayBuffer(NaN)",
+        "decodeURI('%23')",
+        "decodeURIComponent('%F0%9F%98%80')",
+        r#"encodeURI("\uD83D\uDE00")"#,
+        "encodeURIComponent(123)",
+    ] {
+        test(expression, "");
+    }
+}
+
+#[test]
+fn builtin_purity_preserves_argument_evaluation() {
+    // Preserve the existing conservative ArrayBuffer flagging and the RegExp
+    // handler's ability to discard the invocation while keeping argument effects.
+    test_same("new ArrayBuffer(void foo())");
+    test("new RegExp('x', 'g', foo())", "foo()");
 }

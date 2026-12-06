@@ -80,9 +80,7 @@
     clippy::semicolon_if_nothing_returned,
     clippy::needless_pass_by_ref_mut,
     clippy::needless_for_each,
-    clippy::cloned_instead_of_copied,
     clippy::checked_conversions,
-    clippy::legacy_numeric_constants,
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap,
     clippy::swap_ptr_to_ref,
@@ -220,7 +218,7 @@ where
     T: Sized,
 {
     let pointee_size = size_of::<T>();
-    assert!(0 < pointee_size && pointee_size <= isize::max_value() as usize);
+    assert!(0 < pointee_size && pointee_size <= isize::MAX as usize);
 
     // This is the same sequence that Clang emits for pointer subtraction.
     // It can be neither `nsw` nor `nuw` because the input is treated as
@@ -552,6 +550,7 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     /// # Examples
     ///
     /// ```ignore
+    /// use std::ptr::NonNull;
     /// use bumpalo::{Bump, collections::Vec};
     ///
     /// use std::ptr;
@@ -562,7 +561,7 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     /// let mut v = Vec::from_iter_in([1, 2, 3], &b);
     ///
     /// // Pull out the various important pieces of information about `v`
-    /// let p = v.as_mut_ptr();
+    /// let p = NonNull::new(v.as_mut_ptr()).unwrap();
     /// let len = v.len();
     /// let cap = v.capacity();
     ///
@@ -572,8 +571,8 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     ///     mem::forget(v);
     ///
     ///     // Overwrite memory with 4, 5, 6
-    ///     for i in 0..len as isize {
-    ///         ptr::write(p.offset(i), 4 + i);
+    ///     for i in 0..len {
+    ///         p.add(i).write(4 + i);
     ///     }
     ///
     ///     // Put everything back together into a Vec
@@ -582,12 +581,14 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     /// }
     /// ```
     pub unsafe fn from_raw_parts_in(
-        ptr: *mut T,
+        ptr: NonNull<T>,
         length: usize,
         capacity: usize,
         alloc: &'a A,
     ) -> Vec<'a, T, A> {
-        Vec { buf: RawVec::from_raw_parts_in(ptr, length, capacity, alloc) }
+        // SAFETY: Caller guarantees `from_raw_parts_in`'s requirements
+        let buf = unsafe { RawVec::from_raw_parts_in(ptr, length, capacity, alloc) };
+        Vec { buf }
     }
 
     /// Returns the number of elements in the vector, also referred to as its 'length'.
@@ -1458,7 +1459,7 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
 
     /// Appends an element to the back of a vector.
     ///
-    /// See also [`push_fast`].
+    /// See also [`push_fast`] and [`push_mut`].
     ///
     /// # Panics
     ///
@@ -1477,6 +1478,7 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     /// ```
     ///
     /// [`push_fast`]: Self::push_fast
+    /// [`push_mut`]: Self::push_mut
     #[inline]
     pub fn push(&mut self, value: T) {
         // This will panic or abort if we would allocate > isize::MAX bytes
@@ -1491,12 +1493,58 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
         }
     }
 
+    /// Appends an element to the back of a vector, and returns a mutable reference to it.
+    ///
+    /// See also [`push_fast_mut`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the number of elements in the vector overflows a `u32`.
+    ///
+    /// # Examples
+    ///
+    /// ```ignore
+    /// use bumpalo::{Bump, collections::Vec};
+    ///
+    /// let b = Bump::new();
+    ///
+    /// let mut vec = Vec::from_iter_in([1, 2], &b);
+    ///
+    /// let last = vec.push_mut(3);
+    /// assert_eq!(*last, 3);
+    /// *last += 10;
+    ///
+    /// assert_eq!(vec, [1, 2, 13]);
+    /// ```
+    ///
+    /// [`push_fast_mut`]: Self::push_fast_mut
+    #[inline]
+    #[must_use = "if you don't need a reference to the value, use `push` instead"]
+    pub fn push_mut(&mut self, value: T) -> &mut T {
+        // This will panic or abort if we would allocate > isize::MAX bytes
+        // or if the length increment would overflow for zero-sized types.
+        if self.len_u32() == self.capacity_u32() {
+            self.buf.grow_one();
+        }
+        unsafe {
+            let end = self.buf.ptr().add(self.len_usize());
+            ptr::write(end, value);
+            self.buf.increase_len(1);
+            // `end` points to the value just written, which is now within the vector's length.
+            // The returned reference borrows `self` for its whole lifetime, so the vector cannot be
+            // mutated (and therefore cannot reallocate) while the reference is alive.
+            &mut *end
+        }
+    }
+
     /// Appends an element to the back of a vector, when it's likely that there's sufficient capacity.
     ///
     /// This method is equivalent to [`push`] except that it is optimized for the case where there's
     /// capacity for at least one more element, without needing to grow.
     ///
     /// When you're dealing with a large `Vec` which grows infrequently, this method can be faster.
+    ///
+    /// See also [`push_fast_mut`].
     ///
     /// # Panics
     ///
@@ -1516,6 +1564,7 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
     /// ```
     ///
     /// [`push`]: Self::push
+    /// [`push_fast_mut`]: Self::push_fast_mut
     #[inline]
     pub fn push_fast(&mut self, value: T) {
         #[expect(clippy::if_not_else)]
@@ -1544,6 +1593,73 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
             }
 
             push_slow(self, value);
+        }
+    }
+
+    /// Appends an element to the back of a vector and returns a mutable reference to it,
+    /// when it's likely that there's sufficient capacity.
+    ///
+    /// This method is equivalent to [`push_mut`] except that it is optimized for the case where
+    /// there's capacity for at least one more element, without needing to grow.
+    ///
+    /// When you're dealing with a large `Vec` which grows infrequently, this method can be faster.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the number of elements in the vector overflows a `u32`.
+    ///
+    /// # Examples
+    ///
+    /// ```ignore
+    /// use bumpalo::{Bump, collections::Vec};
+    ///
+    /// let b = Bump::new();
+    ///
+    /// let mut vec = Vec::from_iter_in([1, 2, 3], &b);
+    /// vec.pop();
+    ///
+    /// let last = vec.push_fast_mut(4);
+    /// assert_eq!(*last, 4);
+    /// *last += 10;
+    ///
+    /// assert_eq!(vec, [1, 2, 14]);
+    /// ```
+    ///
+    /// [`push_mut`]: Self::push_mut
+    #[inline]
+    #[must_use = "if you don't need a reference to the value, use `push_fast` instead"]
+    pub fn push_fast_mut(&mut self, value: T) -> &mut T {
+        #[expect(clippy::if_not_else)]
+        if self.len_u32() != self.capacity_u32() {
+            // Capacity for at least 1 more element. Write it.
+            unsafe {
+                let end = self.buf.ptr().add(self.len_usize());
+                ptr::write(end, value);
+                self.buf.increase_len(1);
+                // `end` points to the value just written, which is now within the vector's length.
+                // The returned reference borrows `self` for its whole lifetime, so the vector cannot
+                // be mutated (and therefore cannot reallocate) while the reference is alive.
+                &mut *end
+            }
+        } else {
+            // At capacity. Grow.
+            // This branch is rarely taken, so marked as `#[cold]` and `#[inline(never)]`.
+            #[cold]
+            #[inline(never)]
+            fn push_slow<'v, T, A: Alloc>(v: &'v mut Vec<'_, T, A>, value: T) -> &'v mut T {
+                // This will panic or abort if we would allocate > `isize::MAX` bytes
+                // or if the length increment would overflow for zero-sized types.
+                v.buf.grow_one();
+
+                unsafe {
+                    let end = v.buf.ptr().add(v.len_usize());
+                    ptr::write(end, value);
+                    v.buf.increase_len(1);
+                    &mut *end
+                }
+            }
+
+            push_slow(self, value)
         }
     }
 
@@ -1887,7 +2003,38 @@ impl<'a, T: 'a + Clone, A: Alloc> Vec<'a, T, A> {
     ///
     /// [`extend`]: #method.extend
     pub fn extend_from_slice(&mut self, other: &[T]) {
-        self.extend(other.iter().cloned())
+        // Keep the clone loop in a separate helper taking slice parameters so LLVM emits
+        // `noalias` metadata on `src` and `dst`, allowing trivial `Clone` impls to lower
+        // to `memcpy` and non-trivial ones to vectorize without an overlap check.
+        #[expect(clippy::inline_always)]
+        #[inline(always)]
+        fn clone_between_slices<T: Clone>(src: &[T], dst: &mut [mem::MaybeUninit<T>]) {
+            for (src_item, dst_item) in src.iter().zip(dst.iter_mut()) {
+                dst_item.write(src_item.clone());
+            }
+        }
+
+        let count = other.len();
+        self.reserve(count);
+
+        let old_len = self.len_usize();
+        // SAFETY: `self.reserve(count)` guarantees `old_len + count <= self.capacity()`,
+        // so `self.as_mut_ptr().add(old_len)` is valid for writes of `count` elements.
+        // `MaybeUninit<T>` has the same layout as `T` and no validity invariant.
+        let dst = unsafe {
+            slice::from_raw_parts_mut(
+                self.as_mut_ptr().add(old_len).cast::<mem::MaybeUninit<T>>(),
+                count,
+            )
+        };
+
+        // No drop guard is needed on panic because `oxc_allocator::Vec` forbids `Drop` elements.
+        clone_between_slices(other, dst);
+
+        // `count` and `old_len + count` are both `<= u32::MAX` (checked by `self.reserve(count)`).
+        #[expect(clippy::cast_possible_truncation)]
+        let count = count as u32;
+        self.buf.increase_len(count);
     }
 }
 
@@ -2227,30 +2374,40 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
         //      for item in iterator {
         //          self.push(item);
         //      }
+        //
+        // Keep `ptr`, `len`, and `cap` in locals and only sync `self.len` before reallocating
+        // and on loop exit. Unlike `std::vec::Vec`, `oxc_allocator::Vec` forbids `Drop` elements
+        // at compile time, so a panic in `iterator.next()` cannot leak elements written so far.
+        let mut ptr = self.as_mut_ptr();
+        let mut len = self.len_usize();
+        let mut cap = self.capacity_u32() as usize;
+
         while let Some(element) = iterator.next() {
-            let len = self.len_usize();
-            if len == self.capacity_usize() {
+            if len == cap {
                 // This reallocation path is rarely taken, especially with prior reservation,
                 // so mark it `#[cold]` and `#[inline(never)]` helps the compiler optimize the
                 // common case, and prevents this cold path from being inlined to the `while` loop,
                 // which increases the execution instructions and hits the performance.
                 #[cold]
                 #[inline(never)]
-                fn reserve_slow<T, A: Alloc>(v: &mut Vec<T, A>, iterator: &impl Iterator) {
-                    let (lower, _) = iterator.size_hint();
-                    v.reserve(lower.saturating_add(1));
+                fn reserve_slow<T, A: Alloc>(v: &mut Vec<T, A>, len: usize, additional: usize) {
+                    unsafe { v.set_len(len) };
+                    v.reserve(additional);
                 }
 
-                reserve_slow(self, &iterator);
+                let (lower, _) = iterator.size_hint();
+                reserve_slow(self, len, lower.saturating_add(1));
+                ptr = self.as_mut_ptr();
+                cap = self.capacity_u32() as usize;
             }
             unsafe {
-                ptr::write(self.as_mut_ptr().add(len), element);
-                // Since next() executes user code which can panic we have to bump the length
-                // after each step.
-                // NB can't overflow since we would have had to alloc the address space
-                self.set_len(len + 1);
+                ptr::write(ptr.add(len), element);
             }
+            len += 1;
         }
+
+        // SAFETY: `len <= cap <= u32::MAX` and all elements in `0..len` are initialized.
+        unsafe { self.set_len(len) };
     }
 }
 
@@ -2306,13 +2463,75 @@ impl<'a, T: 'a, A: Alloc> Vec<'a, T, A> {
 
 /// Extend implementation that copies elements out of references before pushing them onto the Vec.
 ///
-/// This implementation is specialized for slice iterators, where it uses [`copy_from_slice`] to
-/// append the entire slice at once.
-///
-/// [`copy_from_slice`]: https://doc.rust-lang.org/std/primitive.slice.html#method.copy_from_slice
+/// Reserves `size_hint().0` upfront and copies into a `MaybeUninit` slice so LLVM can
+/// vectorize slice iterators without per-element capacity or overlap checks.
 impl<'a, T: 'a + Copy, A: Alloc> Extend<&'a T> for Vec<'_, T, A> {
+    #[inline]
     fn extend<I: IntoIterator<Item = &'a T>>(&mut self, iter: I) {
-        self.extend(iter.into_iter().cloned())
+        // Keep the copy loop in a separate helper taking a destination slice parameter so LLVM
+        // emits `noalias` metadata on `dst`, allowing slice iterators to vectorize without an
+        // overlap check.
+        #[expect(clippy::inline_always)]
+        #[inline(always)]
+        fn copy_from_ref_iter<'a, T: 'a + Copy, I: Iterator<Item = &'a T>>(
+            mut iterator: I,
+            dst: &mut [mem::MaybeUninit<T>],
+        ) -> (I, usize) {
+            let mut written = 0;
+            for slot in dst {
+                let Some(&item) = iterator.next() else {
+                    break;
+                };
+                slot.write(item);
+                written += 1;
+            }
+            (iterator, written)
+        }
+
+        #[cold]
+        #[inline(never)]
+        fn extend_tail<'a, T: 'a + Copy, A: Alloc>(
+            v: &mut Vec<'_, T, A>,
+            extra: T,
+            iterator: impl Iterator<Item = &'a T>,
+        ) {
+            v.push(extra);
+            v.extend_desugared(iterator.copied());
+        }
+
+        let iterator = iter.into_iter();
+        let (lower, upper) = iterator.size_hint();
+        if lower > 0 && size_of::<T>() > 0 {
+            self.reserve(lower);
+            let old_len = self.len_usize();
+            // SAFETY: `self.reserve(lower)` guarantees `old_len + lower <= self.capacity()`,
+            // so `dst` is valid for writes of `lower` elements.
+            let dst = unsafe {
+                slice::from_raw_parts_mut(
+                    self.as_mut_ptr().add(old_len).cast::<mem::MaybeUninit<T>>(),
+                    lower,
+                )
+            };
+            let (mut iterator, written) = copy_from_ref_iter(iterator, dst);
+            // `written <= lower`, and `old_len + lower <= u32::MAX` (checked by `self.reserve(lower)`).
+            #[expect(clippy::cast_possible_truncation)]
+            let written_u32 = written as u32;
+            self.buf.increase_len(written_u32);
+            if written < lower {
+                return;
+            }
+            if upper == Some(lower) {
+                // Exact-size iterators (e.g. `slice::Iter`) are already exhausted here; keep the
+                // fallback for inaccurate `size_hint` implementations out-of-line.
+                if let Some(&extra) = iterator.next() {
+                    extend_tail(self, extra, iterator);
+                }
+                return;
+            }
+            self.extend_desugared(iterator.copied());
+        } else {
+            self.extend_desugared(iterator.copied());
+        }
     }
 }
 
@@ -2633,9 +2852,11 @@ impl<'a, 's, T: 'a + 's + fmt::Debug, A: Alloc> fmt::Debug for Drain<'a, 's, T, 
     }
 }
 
-// TODO: Should these also require `A: Send` / `A: Sync` bounds?
+// SAFETY: Shared access to a `Drain` only provides shared access to its remaining `T`s.
 unsafe impl<T: Sync, A: Alloc> Sync for Drain<'_, '_, T, A> {}
-unsafe impl<T: Send, A: Alloc> Send for Drain<'_, '_, T, A> {}
+// SAFETY: `Drain` holds exclusive access to the source `Vec`. `T: Send` permits moving its
+// remaining items, and `A: Sync` permits accessing the referenced allocator from another thread.
+unsafe impl<T: Send, A: Alloc + Sync> Send for Drain<'_, '_, T, A> {}
 
 impl<T, A: Alloc> Iterator for Drain<'_, '_, T, A> {
     type Item = T;
@@ -2911,3 +3132,326 @@ mod serialize {
     }
 }
 */
+
+#[cfg(test)]
+mod tests {
+    use crate::arena::Arena;
+
+    use super::*;
+
+    #[test]
+    fn push_mut_returns_reference_to_value() {
+        let arena = Arena::new();
+        let mut vec = Vec::from_iter_in([1, 2], &arena);
+
+        let last = vec.push_mut(3);
+        assert_eq!(*last, 3);
+        *last += 10;
+
+        assert_eq!(vec, [1, 2, 13]);
+    }
+
+    #[test]
+    fn push_mut_returns_reference_to_last_element() {
+        let arena = Arena::new();
+        let mut vec = Vec::with_capacity_in(4, &arena);
+
+        // Vector is empty
+        let last: *const u32 = vec.push_mut(1);
+        assert!(ptr::eq(last, vec.last().unwrap()));
+
+        // Does not grow
+        let last: *const u32 = vec.push_mut(2);
+        assert_eq!(vec.capacity(), 4);
+        assert!(ptr::eq(last, vec.last().unwrap()));
+
+        vec.push(3);
+        vec.push(4);
+
+        // Grows
+        let last: *const u32 = vec.push_mut(5);
+        assert!(vec.capacity() > 4);
+        assert!(ptr::eq(last, vec.last().unwrap()));
+
+        assert_eq!(vec, [1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn push_mut_zst() {
+        let arena = Arena::new();
+        let mut vec: Vec<(), _> = Vec::new_in(&arena);
+
+        for _ in 0..10 {
+            let value = vec.push_mut(());
+            *value = ();
+        }
+
+        assert_eq!(vec.len(), 10);
+        assert_eq!(vec, [(); 10]);
+    }
+
+    #[test]
+    fn push_fast_mut_returns_reference_to_value() {
+        let arena = Arena::new();
+        let mut vec = Vec::from_iter_in([1, 2, 3], &arena);
+        vec.pop();
+
+        let last = vec.push_fast_mut(4);
+        assert_eq!(*last, 4);
+        *last += 10;
+
+        assert_eq!(vec, [1, 2, 14]);
+    }
+
+    #[test]
+    fn push_fast_mut_returns_reference_to_last_element() {
+        let arena = Arena::new();
+        let mut vec = Vec::with_capacity_in(4, &arena);
+
+        // Vector is empty
+        let last: *const u32 = vec.push_fast_mut(1);
+        assert!(ptr::eq(last, vec.last().unwrap()));
+
+        // Does not grow
+        let last: *const u32 = vec.push_fast_mut(2);
+        assert_eq!(vec.capacity(), 4);
+        assert!(ptr::eq(last, vec.last().unwrap()));
+
+        vec.push(3);
+        vec.push(4);
+
+        // Grows, via the `#[cold]` slow path
+        let last: *const u32 = vec.push_fast_mut(5);
+        assert!(vec.capacity() > 4);
+        assert!(ptr::eq(last, vec.last().unwrap()));
+
+        assert_eq!(vec, [1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn push_fast_mut_zst() {
+        let arena = Arena::new();
+        let mut vec: Vec<(), _> = Vec::new_in(&arena);
+
+        for _ in 0..10 {
+            let value = vec.push_fast_mut(());
+            *value = ();
+        }
+
+        assert_eq!(vec.len(), 10);
+        assert_eq!(vec, [(); 10]);
+    }
+
+    struct BadHintIter<I> {
+        inner: I,
+        hint: (usize, Option<usize>),
+    }
+
+    impl<I: Iterator> Iterator for BadHintIter<I> {
+        type Item = I::Item;
+
+        fn next(&mut self) -> Option<Self::Item> {
+            self.inner.next()
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            self.hint
+        }
+    }
+
+    #[test]
+    fn extend_desugared_empty_growth_and_prereserved() {
+        let arena = Arena::new();
+        let mut vec: Vec<u32, _> = Vec::new_in(&arena);
+
+        vec.extend(core::iter::empty::<u32>());
+        assert!(vec.is_empty());
+
+        vec.extend((0..100).filter(|value| value % 2 == 0));
+        assert_eq!(vec.len(), 50);
+        assert_eq!(vec[0], 0);
+        assert_eq!(vec[49], 98);
+
+        let mut reserved: Vec<u32, _> = Vec::with_capacity_in(16, &arena);
+        let ptr_before = reserved.as_ptr();
+        reserved.extend(0..16);
+        assert_eq!(reserved.as_ptr(), ptr_before);
+        assert_eq!(reserved.capacity(), 16);
+        assert_eq!(reserved, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    }
+
+    #[test]
+    fn extend_desugared_zst_and_bad_size_hints() {
+        let arena = Arena::new();
+
+        let mut zst_vec: Vec<(), _> = Vec::new_in(&arena);
+        zst_vec.extend(core::iter::repeat_n((), 25));
+        assert_eq!(zst_vec.len(), 25);
+        assert_eq!(zst_vec, [(); 25]);
+
+        let mut under_vec: Vec<u32, _> = Vec::new_in(&arena);
+        under_vec.extend(BadHintIter { inner: 0..40u32, hint: (0, Some(2)) });
+        assert_eq!(under_vec.len(), 40);
+        assert_eq!(under_vec[39], 39);
+
+        let mut over_vec: Vec<u32, _> = Vec::new_in(&arena);
+        over_vec.extend(BadHintIter { inner: 0..5u32, hint: (64, Some(64)) });
+        assert_eq!(over_vec, [0, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn extend_desugared_panic_preserves_valid_prefix() {
+        let arena = Arena::new();
+        let mut vec = Vec::from_iter_in([10u32, 20], &arena);
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            vec.extend((0..10u32).map(|value| {
+                assert!(value != 5, "boom");
+                value + 100
+            }));
+        }));
+        assert!(result.is_err());
+        assert!(vec.starts_with(&[10, 20]));
+        assert!(vec.len() <= 7);
+        for &item in &vec[2..] {
+            assert!((100..105).contains(&item));
+        }
+    }
+
+    #[test]
+    fn extend_from_slice_non_copy_clone_and_empty() {
+        #[derive(Debug, PartialEq, Eq)]
+        struct NonCopy(u32);
+
+        impl Clone for NonCopy {
+            fn clone(&self) -> Self {
+                Self(self.0)
+            }
+        }
+
+        let arena = Arena::new();
+        let mut vec: Vec<NonCopy, _> = Vec::new_in(&arena);
+
+        vec.extend_from_slice(&[]);
+        assert!(vec.is_empty());
+
+        let first = [NonCopy(1), NonCopy(2), NonCopy(3)];
+        vec.extend_from_slice(&first);
+        assert_eq!(vec, [NonCopy(1), NonCopy(2), NonCopy(3)]);
+
+        let second = [NonCopy(4), NonCopy(5)];
+        vec.extend_from_slice(&second);
+        assert_eq!(vec, [NonCopy(1), NonCopy(2), NonCopy(3), NonCopy(4), NonCopy(5)]);
+    }
+
+    #[test]
+    fn extend_from_slice_zst_calls_clone() {
+        use core::cell::Cell;
+
+        struct CountingZst<'c>(&'c Cell<usize>);
+
+        impl Clone for CountingZst<'_> {
+            fn clone(&self) -> Self {
+                self.0.set(self.0.get() + 1);
+                Self(self.0)
+            }
+        }
+
+        struct PureZst;
+        static CLONE_COUNT: core::sync::atomic::AtomicUsize =
+            core::sync::atomic::AtomicUsize::new(0);
+
+        impl Clone for PureZst {
+            fn clone(&self) -> Self {
+                CLONE_COUNT.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                Self
+            }
+        }
+
+        let arena = Arena::new();
+        let count = Cell::new(0);
+        let mut ref_vec = Vec::new_in(&arena);
+        ref_vec.extend_from_slice(&[CountingZst(&count), CountingZst(&count), CountingZst(&count)]);
+        assert_eq!(ref_vec.len(), 3);
+        assert_eq!(count.get(), 3);
+
+        CLONE_COUNT.store(0, core::sync::atomic::Ordering::Relaxed);
+        let mut zst_vec = Vec::new_in(&arena);
+        zst_vec.extend_from_slice(&[PureZst, PureZst, PureZst, PureZst]);
+        assert_eq!(zst_vec.len(), 4);
+        assert_eq!(CLONE_COUNT.load(core::sync::atomic::Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn extend_from_slice_panic_keeps_old_len() {
+        struct PanicOnThird(u32);
+
+        impl Clone for PanicOnThird {
+            fn clone(&self) -> Self {
+                assert!(self.0 != 3, "clone boom");
+                Self(self.0)
+            }
+        }
+
+        let arena = Arena::new();
+        let mut vec = Vec::from_iter_in([PanicOnThird(10), PanicOnThird(20)], &arena);
+        let source = [PanicOnThird(1), PanicOnThird(2), PanicOnThird(3), PanicOnThird(4)];
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            vec.extend_from_slice(&source);
+        }));
+        assert!(result.is_err());
+        assert_eq!(vec.len(), 2);
+        assert_eq!(vec[0].0, 10);
+        assert_eq!(vec[1].0, 20);
+    }
+
+    #[test]
+    fn extend_from_ref_slice_and_filter() {
+        let arena = Arena::new();
+        let mut vec: Vec<u32, _> = Vec::new_in(&arena);
+
+        let empty: &[u32] = &[];
+        vec.extend(empty);
+        assert!(vec.is_empty());
+
+        let large: std::vec::Vec<u32> = (0..137).collect();
+        vec.extend(&large);
+        assert_eq!(vec.as_slice(), large.as_slice());
+
+        let extra = [200u32, 201, 202, 203, 204];
+        vec.extend(extra.iter().filter(|&&value| value % 2 == 0));
+        assert_eq!(vec.len(), 140);
+        assert_eq!(&vec[137..], &[200, 202, 204]);
+    }
+
+    #[test]
+    fn extend_from_ref_bad_size_hints_and_zst() {
+        let arena = Arena::new();
+        let data = [1u32, 2, 3, 4, 5, 6, 7, 8];
+
+        // `upper == Some(lower)` but iterator yields fewer items than `lower`.
+        let mut fewer = Vec::from_iter_in([99u32], &arena);
+        fewer.extend(BadHintIter { inner: data[..3].iter(), hint: (6, Some(6)) });
+        assert_eq!(fewer, [99, 1, 2, 3]);
+
+        // `upper == Some(lower)` but iterator yields more items than `lower`.
+        let mut more_exact = Vec::from_iter_in([99u32], &arena);
+        more_exact.extend(BadHintIter { inner: data.iter(), hint: (3, Some(3)) });
+        assert_eq!(more_exact, [99, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+        // `upper == None` with `lower > 0` and iterator yields more items than `lower`.
+        let mut more_unbounded = Vec::from_iter_in([99u32], &arena);
+        more_unbounded.extend(BadHintIter { inner: data.iter(), hint: (3, None) });
+        assert_eq!(more_unbounded, [99, 1, 2, 3, 4, 5, 6, 7, 8]);
+
+        // Zero-sized type slice and lying hint.
+        let zst_slice = [(); 12];
+        let mut zst_vec: Vec<(), _> = Vec::new_in(&arena);
+        zst_vec.extend(&zst_slice);
+        assert_eq!(zst_vec.len(), 12);
+        zst_vec
+            .extend(BadHintIter { inner: zst_slice.iter(), hint: (usize::MAX, Some(usize::MAX)) });
+        assert_eq!(zst_vec.len(), 24);
+    }
+}

@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{CallExpression, Expression},
@@ -6,8 +9,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::GetSpan;
 use oxc_str::CompactStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -83,7 +84,7 @@ declare_oxc_lint!(
 
 impl Rule for NoExtendNative {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run_once(&self, ctx: &LintContext) {
@@ -174,7 +175,8 @@ fn is_define_property_call(call_expr: &CallExpression) -> bool {
             me.object()
                 .get_identifier_reference()
                 .is_some_and(|ident_ref| ident_ref.name == "Object")
-                && (prop_name == Some("defineProperty") || prop_name == Some("defineProperties"))
+                && prop_name
+                    .is_some_and(|name| name == "defineProperty" || name == "defineProperties")
         }
         _ => false,
     }
@@ -194,9 +196,10 @@ fn get_property_assignment<'a>(
                 return Some(parent);
             }
             AstKind::ArrayAssignmentTarget(assign_target)
-                if assign_target.elements.iter().any(|e| {
-                    e.as_ref().is_some_and(|e| e.span().contains_inclusive(node.span()))
-                }) =>
+                if assign_target
+                    .elements
+                    .iter()
+                    .any(|e| !e.is_elision() && e.span().contains_inclusive(node.span())) =>
             {
                 return Some(parent);
             }

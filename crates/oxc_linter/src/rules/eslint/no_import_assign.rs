@@ -1,14 +1,18 @@
 use oxc_ast::{
     AstKind,
-    ast::{AssignmentTarget, AssignmentTargetMaybeDefault, Expression, ImportDeclarationSpecifier},
+    ast::{
+        ArrayAssignmentTargetElement, AssignmentTarget, AssignmentTargetMaybeDefault, Expression,
+        ImportDeclarationSpecifier,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{AstNode, NodeId, Reference};
 use oxc_span::{GetSpan, Span};
+use oxc_str::JSStr;
 use oxc_syntax::operator::UnaryOperator;
 
-use crate::{context::LintContext, rule::Rule};
+use crate::{ast_util::outermost_paren, context::LintContext, rule::Rule};
 
 fn no_import_assign_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("Do not assign to imported bindings")
@@ -50,6 +54,7 @@ declare_oxc_lint!(
     NoImportAssign,
     eslint,
     correctness,
+    recommended,
     version = "0.0.5",
     short_description = "Disallow assigning to imported bindings.",
 );
@@ -67,7 +72,7 @@ impl Rule for NoImportAssign {
         let symbol_table = ctx.scoping();
         if let Some(specifiers) = &import_decl.specifiers {
             for specifier in specifiers {
-                let symbol_id = specifier.local().symbol_id();
+                let symbol_id = specifier.symbol_id();
                 let is_namespace_specifier =
                     matches!(specifier, ImportDeclarationSpecifier::ImportNamespaceSpecifier(_));
                 for reference in symbol_table.get_resolved_references(symbol_id) {
@@ -98,7 +103,8 @@ impl Rule for NoImportAssign {
                                 }
                                 && span != ctx.semantic().reference_span(reference)
                             {
-                                return ctx.diagnostic(no_import_assign_diagnostic(expr.span()));
+                                ctx.diagnostic(no_import_assign_diagnostic(expr.span()));
+                                continue;
                             }
                             // Check for assignment to namespace property
                             match expr {
@@ -163,8 +169,8 @@ impl Rule for NoImportAssign {
 /// - `Reflect.set`
 /// - `Reflect.setPrototypeOf`
 fn is_argument_of_well_known_mutation_function(node_id: NodeId, ctx: &LintContext<'_>) -> bool {
-    let current_node = ctx.nodes().get_node(node_id);
-    let call_expression_node = ctx.nodes().parent_kind(node_id);
+    let argument_node = outermost_paren(ctx.nodes().get_node(node_id), ctx.semantic());
+    let call_expression_node = ctx.nodes().parent_kind(argument_node.id());
 
     let AstKind::CallExpression(expr) = call_expression_node else {
         return false;
@@ -175,7 +181,7 @@ fn is_argument_of_well_known_mutation_function(node_id: NodeId, ctx: &LintContex
     };
 
     if let Expression::Identifier(ident) = member_expr.object() {
-        let Some(property_name) = member_expr.static_property_name() else {
+        let Some(property_name) = member_expr.static_property_name().and_then(JSStr::as_str) else {
             return false;
         };
 
@@ -186,7 +192,7 @@ fn is_argument_of_well_known_mutation_function(node_id: NodeId, ctx: &LintContex
             return expr
                 .arguments
                 .first()
-                .is_some_and(|argument| argument.span() == current_node.kind().span());
+                .is_some_and(|argument| argument.span() == argument_node.kind().span());
         }
     }
 
@@ -227,13 +233,11 @@ fn is_assignment_condition_met(
         AstKind::ForInStatement(for_in) => for_in.left.span() == parent_node_span,
         AstKind::ForOfStatement(for_of) => for_of.left.span() == parent_node_span,
         AstKind::ArrayAssignmentTarget(array_target) => {
-            array_target.elements.iter().any(|el| match el.as_ref() {
-                Some(AssignmentTargetMaybeDefault::StaticMemberExpression(expr)) if is_static => {
+            array_target.elements.iter().any(|el| match el {
+                ArrayAssignmentTargetElement::StaticMemberExpression(expr) if is_static => {
                     expr.span == parent_node_span
                 }
-                Some(AssignmentTargetMaybeDefault::ComputedMemberExpression(expr))
-                    if !is_static =>
-                {
+                ArrayAssignmentTargetElement::ComputedMemberExpression(expr) if !is_static => {
                     expr.span == parent_node_span
                 }
                 _ => false,
@@ -324,6 +328,7 @@ fn test() {
         "import {named} from 'mod'; Object.assign(named, obj);",
         "import * as mod from 'mod'; Object.assign(mod.prop, obj);",
         "import * as mod from 'mod'; Object.assign(obj, mod, other);",
+        "import * as ns from 'mod'; Object.assign({}, (ns));",
         "import * as mod from 'mod'; Object[assign](mod, obj);",
         "import * as mod from 'mod'; Object.getPrototypeOf(mod);",
         "import * as mod from 'mod'; Reflect.set(obj, key, mod);",
@@ -394,6 +399,10 @@ fn test() {
         "import * as mod from 'mod'; Object?.defineProperty(mod, key, d)", // { "ecmaVersion": 2020 },
         "import * as mod from 'mod'; (Object?.defineProperty)(mod, key, d)", // { "ecmaVersion": 2020 },
         "import * as mod from 'mod'; delete mod?.prop", // { "ecmaVersion": 2020 }
+        "import * as ns from 'mod'; delete ns.a; delete ns.b;",
+        "import * as ns from 'mod'; delete ns.a; ns.b = 1;",
+        "import * as ns from 'mod'; Object.assign((ns), { value: 1 });",
+        "import * as ns from 'mod'; Reflect.set(((ns)), 'a', 1);",
     ];
 
     Tester::new(NoImportAssign::NAME, NoImportAssign::PLUGIN, pass, fail).test_and_snapshot();

@@ -2,6 +2,7 @@ use std::{
     env,
     ffi::OsStr,
     fmt::Write,
+    io,
     path::{Path, PathBuf},
     sync::Arc,
     sync::mpsc,
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 
 use oxc_allocator::Allocator;
 use oxc_diagnostics::{GraphicalReportHandler, GraphicalTheme, NamedSource};
+use oxc_parser::Source;
 
 use crate::{
     AllowWarnDeny, ConfigStore, ConfigStoreBuilder, LintPlugins, LintService, LintServiceOptions,
@@ -24,7 +26,6 @@ use crate::{
     options::LintOptions,
     rules::RULES,
     service::RuntimeFileSystem,
-    utils::read_to_arena_str,
 };
 
 #[derive(Eq, PartialEq)]
@@ -182,6 +183,21 @@ impl<S: Into<String>> From<(S, (S, S))> for ExpectFixTestCase {
     }
 }
 
+impl<S: Into<String>> From<(S, (S, S), Option<Value>)> for ExpectFixTestCase {
+    fn from(value: (S, (S, S), Option<Value>)) -> Self {
+        Self {
+            source: value.0.into(),
+            expected: vec![
+                ExpectFix { expected: value.1.0.into(), kind: ExpectFixKind::Any },
+                ExpectFix { expected: value.1.1.into(), kind: ExpectFixKind::Any },
+            ],
+            rule_config: value.2,
+            path: None,
+            eslint_config: None,
+        }
+    }
+}
+
 impl<S: Into<String>> From<(S, (S, S, S))> for ExpectFixTestCase {
     fn from(value: (S, (S, S, S))) -> Self {
         Self {
@@ -190,6 +206,23 @@ impl<S: Into<String>> From<(S, (S, S, S))> for ExpectFixTestCase {
                 ExpectFix { expected: value.1.0.into(), kind: ExpectFixKind::Any },
                 ExpectFix { expected: value.1.1.into(), kind: ExpectFixKind::Any },
                 ExpectFix { expected: value.1.2.into(), kind: ExpectFixKind::Any },
+            ],
+            rule_config: None,
+            path: None,
+            eslint_config: None,
+        }
+    }
+}
+
+impl<S: Into<String>> From<(S, (S, S, S, S))> for ExpectFixTestCase {
+    fn from(value: (S, (S, S, S, S))) -> Self {
+        Self {
+            source: value.0.into(),
+            expected: vec![
+                ExpectFix { expected: value.1.0.into(), kind: ExpectFixKind::Any },
+                ExpectFix { expected: value.1.1.into(), kind: ExpectFixKind::Any },
+                ExpectFix { expected: value.1.2.into(), kind: ExpectFixKind::Any },
+                ExpectFix { expected: value.1.3.into(), kind: ExpectFixKind::Any },
             ],
             rule_config: None,
             path: None,
@@ -277,15 +310,19 @@ impl TesterFileSystem {
 }
 
 impl RuntimeFileSystem for TesterFileSystem {
-    fn read_to_arena_str<'a>(
+    /// Read the file at `path` into `allocator`, as a [`Source`].
+    ///
+    /// The file being tested is copied from memory. Other files are read from disk.
+    fn read_source<'a>(
         &self,
         path: &Path,
+        source_type: SourceType,
         allocator: &'a Allocator,
-    ) -> Result<&'a str, std::io::Error> {
+    ) -> io::Result<Source<'a>> {
         if path == self.path_to_lint {
-            return Ok(allocator.alloc_str(&self.source_text));
+            return Ok(Source::from_str(&self.source_text, source_type, allocator));
         }
-        read_to_arena_str(path, allocator)
+        Source::read_from_file_with_source_type(path, source_type, allocator)
     }
 
     fn write_file(&self, _path: &Path, _content: &str) -> Result<(), std::io::Error> {
@@ -707,11 +744,9 @@ impl Tester {
         let handler = GraphicalReportHandler::new()
             .with_links(false)
             .with_theme(GraphicalTheme::unicode_nocolor());
+        let named_source = NamedSource::new(diagnostic_path, source_text);
         for diagnostic in result {
-            let diagnostic = diagnostic.error.with_source_code(NamedSource::new(
-                diagnostic_path.clone(),
-                source_text.to_string(),
-            ));
+            let diagnostic = diagnostic.error.with_source_code(&named_source);
             handler.render_report(&mut self.snapshot, diagnostic.as_ref()).unwrap();
         }
         TestResult::Failed
@@ -722,7 +757,7 @@ impl Tester {
             .iter()
             .find(|rule| rule.plugin_name() == self.plugin_name && rule.name() == self.rule_name)
             .unwrap_or_else(|| {
-                panic!("Rule in plugin {} not found: {}", &self.plugin_name, &self.rule_name)
+                panic!("Rule in plugin {} not found: {}", self.plugin_name, self.rule_name)
             })
     }
 }

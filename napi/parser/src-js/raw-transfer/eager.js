@@ -26,7 +26,8 @@ export function parseSyncRaw(filename, sourceText, options) {
  *
  * i.e. the majority of the workload cannot be parallelized by using this method.
  *
- * Generally `parseSyncRaw` is preferable to use as it does not have the overhead of spawning a thread.
+ * Generally `parseSyncRaw` is preferable to use,
+ * as it does not have the overhead of running on another thread.
  * If you need to parallelize parsing multiple files, it is recommended to use worker threads.
  *
  * @param {string} filename - Filename
@@ -210,7 +211,6 @@ function deserializeToken(pos, int32, sourceText, isJs) {
   // `Kind` is byte at index 8 in `Token`.
   // `Kind` has 12 variants numbered from 0 to 11.
   // We have to mask the bottom byte (`& 0xFF`), so may as well mask off bits which can't be set in `Kind` at same time.
-  // This may allow V8 to generate more efficient code for `TOKEN_TYPES[kind]`.
   const kind = kindAndFlags & TOKEN_KIND_MASK;
 
   if (kind === REGEXP_KIND) {

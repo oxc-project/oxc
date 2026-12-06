@@ -1,15 +1,17 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use oxc_ast::{AstKind, ast::BindingPattern};
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_macros::declare_oxc_lint;
+use oxc_span::{GetSpan, Span};
+
 use crate::{
     AstNode,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
     utils::is_react_function_call,
 };
-use oxc_ast::{AstKind, ast::BindingPattern};
-use oxc_diagnostics::OxcDiagnostic;
-use oxc_macros::declare_oxc_lint;
-use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 fn require_to_destruct(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("useState call is not destructured into value + setter pair")
@@ -82,12 +84,13 @@ declare_oxc_lint!(
     pending,
     config = HookUseState,
     version = "1.59.0",
-    short_description = "Ensure destructuring and symmetric naming of useState hook value and setter variables.",
+    short_description =
+        "Ensure destructuring and symmetric naming of useState hook value and setter variables.",
 );
 
 impl Rule for HookUseState {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -119,11 +122,11 @@ impl Rule for HookUseState {
             return;
         }
 
-        let Some(value_node) = &array_pattern.elements[0] else {
+        let Some(value_node) = array_pattern.elements[0].as_binding_pattern() else {
             return;
         };
 
-        let Some(setter_node) = &array_pattern.elements[1] else {
+        let Some(setter_node) = array_pattern.elements[1].as_binding_pattern() else {
             return;
         };
 

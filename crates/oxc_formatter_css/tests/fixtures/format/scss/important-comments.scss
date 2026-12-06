@@ -1,0 +1,9 @@
+// `!important` is a unit: a comment between `!` and `important` prints after it, once,
+// in the value positions Sass adds to the declaration form.
+a {
+  mid: red ! /* mid-value */ important blue;
+  fn: call(red ! /* function argument */ important);
+}
+
+$var: red ! /* Sass variable */ important;
+$flags: red ! /* c */ important !default;

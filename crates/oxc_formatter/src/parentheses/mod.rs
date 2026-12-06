@@ -44,7 +44,7 @@
 mod expression;
 mod ts_type;
 
-pub use expression::chain_expression_needs_parens;
+pub use expression::is_parenthesized_in_source;
 
 use crate::formatter::JsFormatter;
 

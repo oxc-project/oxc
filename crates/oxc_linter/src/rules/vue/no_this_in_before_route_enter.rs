@@ -1,18 +1,13 @@
 use oxc_ast::{
     AstKind,
-    ast::{ExportDefaultDeclarationKind, Expression},
+    ast::{ExportDefaultDeclarationKind, Expression, ObjectPropertyKind},
 };
-use oxc_ast_visit::Visit;
+use oxc_ast_visit::VisitJs;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
-use crate::{
-    AstNode,
-    context::LintContext,
-    rule::Rule,
-    utils::{ThisExpressionFinder, find_property},
-};
+use crate::{AstNode, context::LintContext, rule::Rule, utils::ThisExpressionFinder};
 
 fn no_this_in_before_route_enter_diagnostic(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("`beforeRouteEnter` does NOT have access to `this` component instance.")
@@ -74,10 +69,14 @@ impl Rule for NoThisInBeforeRouteEnter {
             return;
         };
 
-        if let Some(before_route_enter_prop) = find_property(obj_expr, "beforeRouteEnter") {
-            let function_body = match &before_route_enter_prop.value {
-                Expression::FunctionExpression(func_expr) => func_expr.body.as_ref(),
-                _ => return,
+        if let Some(before_route_enter_prop) = obj_expr.find_property("beforeRouteEnter") {
+            let function_body = match before_route_enter_prop {
+                ObjectPropertyKind::ObjectProperty(prop) => match &prop.value {
+                    Expression::FunctionExpression(func_expr) => func_expr.body.as_ref(),
+                    _ => return,
+                },
+                ObjectPropertyKind::MethodProperty(prop) => prop.value.body.as_ref(),
+                ObjectPropertyKind::SpreadProperty(_) => return,
             };
 
             let Some(function_body) = function_body else {
@@ -99,8 +98,9 @@ impl Rule for NoThisInBeforeRouteEnter {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (

@@ -136,17 +136,23 @@ impl<'a> GatherNodeParts<'a> for ExportAllDeclaration<'a> {
     }
 }
 
+impl<'a> GatherNodeParts<'a> for ExportDeclaration<'a> {
+    fn gather<F: FnMut(&str)>(&self, f: &mut F) {
+        self.declaration.gather(f);
+    }
+}
+
 impl<'a> GatherNodeParts<'a> for ExportNamedDeclaration<'a> {
     fn gather<F: FnMut(&str)>(&self, f: &mut F) {
-        if let Some(source) = &self.source {
-            source.gather(f);
-        } else if let Some(declaration) = &self.declaration {
-            declaration.gather(f);
-        } else {
-            for specifier in &self.specifiers {
-                specifier.gather(f);
-            }
+        for specifier in &self.specifiers {
+            specifier.gather(f);
         }
+    }
+}
+
+impl<'a> GatherNodeParts<'a> for ExportFromDeclaration<'a> {
+    fn gather<F: FnMut(&str)>(&self, f: &mut F) {
+        self.source.gather(f);
     }
 }
 
@@ -287,7 +293,8 @@ impl<'a> GatherNodeParts<'a> for Expression<'a> {
             Self::UnaryExpression(expr) => expr.gather(f),
             Self::UpdateExpression(expr) => expr.gather(f),
             Self::ChainExpression(expr) => expr.gather(f),
-            Self::MetaProperty(expr) => expr.gather(f),
+            Self::ImportMeta(expr) => expr.gather(f),
+            Self::NewTarget(expr) => expr.gather(f),
             Self::JSXElement(expr) => expr.gather(f),
             Self::JSXFragment(expr) => expr.gather(f),
             Self::StringLiteral(expr) => expr.gather(f),
@@ -430,10 +437,17 @@ impl<'a> GatherNodeParts<'a> for UpdateExpression<'a> {
     }
 }
 
-impl<'a> GatherNodeParts<'a> for MetaProperty<'a> {
+impl GatherNodeParts<'_> for ImportMeta {
     fn gather<F: FnMut(&str)>(&self, f: &mut F) {
-        self.meta.gather(f);
-        self.property.gather(f);
+        f("import");
+        f("meta");
+    }
+}
+
+impl GatherNodeParts<'_> for NewTarget {
+    fn gather<F: FnMut(&str)>(&self, f: &mut F) {
+        f("new");
+        f("target");
     }
 }
 
@@ -504,6 +518,7 @@ impl<'a> GatherNodeParts<'a> for ObjectPropertyKind<'a> {
     fn gather<F: FnMut(&str)>(&self, f: &mut F) {
         match self {
             ObjectPropertyKind::ObjectProperty(prop) => prop.gather(f),
+            ObjectPropertyKind::MethodProperty(prop) => prop.key.gather(f),
             ObjectPropertyKind::SpreadProperty(prop) => prop.gather(f),
         }
     }
@@ -519,6 +534,9 @@ impl<'a> GatherNodeParts<'a> for PropertyKey<'a> {
     fn gather<F: FnMut(&str)>(&self, f: &mut F) {
         match self {
             PropertyKey::StaticIdentifier(ident) => ident.gather(f),
+            PropertyKey::StaticStringLiteral(lit) => lit.gather(f),
+            PropertyKey::StaticNumericLiteral(lit) => lit.gather(f),
+            PropertyKey::StaticBigIntLiteral(lit) => lit.gather(f),
             PropertyKey::PrivateIdentifier(ident) => ident.gather(f),
             match_expression!(Self) => self.to_expression().gather(f),
         }
@@ -561,7 +579,10 @@ impl<'a> GatherNodeParts<'a> for PrivateIdentifier<'a> {
 
 impl<'a> GatherNodeParts<'a> for StringLiteral<'a> {
     fn gather<F: FnMut(&str)>(&self, f: &mut F) {
-        f(self.value.as_str());
+        // Only UTF-8 text can contribute to a generated identifier name.
+        if let Some(value) = self.value.as_str() {
+            f(value);
+        }
     }
 }
 

@@ -16,7 +16,7 @@ const COMMENT_START: &str = "<!--";
 const COMMENT_END: &str = "-->";
 
 /// File extensions that can contain JS/TS code in certain parts, such as in `<script>` tags, and can
-/// be loaded using the [`PartialLoader`].
+/// be loaded using a [`PartialLoader`].
 pub const LINT_PARTIAL_LOADER_EXTENSIONS: &[&str] = &["vue", "astro", "svelte"];
 
 /// All valid JavaScript/TypeScript extensions, plus additional framework files that
@@ -24,19 +24,56 @@ pub const LINT_PARTIAL_LOADER_EXTENSIONS: &[&str] = &["vue", "astro", "svelte"];
 pub const LINTABLE_EXTENSIONS: &[&str] =
     constcat::concat_slices!([&str]: VALID_EXTENSIONS, LINT_PARTIAL_LOADER_EXTENSIONS);
 
-pub struct PartialLoader;
+/// Loader for a type of file which contains JS/TS code in certain parts.
+pub enum PartialLoader {
+    Vue,
+    Astro,
+    Svelte,
+}
 
 impl PartialLoader {
-    /// Extract js section of special files.
-    /// Returns `None` if the special file does not have a js section.
-    pub fn parse<'a>(ext: &str, source_text: &'a str) -> Option<Vec<JavaScriptSource<'a>>> {
+    /// Get the [`PartialLoader`] for a file extension.
+    /// Returns `None` if `ext` is not one of [`LINT_PARTIAL_LOADER_EXTENSIONS`].
+    pub fn from_ext(ext: &str) -> Option<Self> {
         match ext {
-            "vue" => Some(VuePartialLoader::new(source_text).parse()),
-            "astro" => Some(AstroPartialLoader::new(source_text).parse()),
-            "svelte" => Some(SveltePartialLoader::new(source_text).parse()),
+            "vue" => Some(Self::Vue),
+            "astro" => Some(Self::Astro),
+            "svelte" => Some(Self::Svelte),
             _ => None,
         }
     }
+
+    /// Find the JS/TS sections of a file whose text is `source_text`.
+    ///
+    /// The sections are returned in the order they appear in the file, and do not overlap.
+    /// The linter parses them in place with `Source::parse_section`, which requires that.
+    pub fn parse(self, source_text: &str) -> Vec<JavaScriptSource> {
+        let sections = match self {
+            Self::Vue => VuePartialLoader::new(source_text).parse(),
+            Self::Astro => AstroPartialLoader::new(source_text).parse(),
+            Self::Svelte => SveltePartialLoader::new(source_text).parse(),
+        };
+
+        debug_assert!(
+            sections_are_in_order(&sections, source_text.len()),
+            "Sections are out of order, or overlap"
+        );
+
+        sections
+    }
+}
+
+/// Check that `sections` are in the order they appear in a file which is `file_len` bytes long,
+/// do not overlap, and are within the file.
+fn sections_are_in_order(sections: &[JavaScriptSource], file_len: usize) -> bool {
+    let mut prev_end = 0;
+    sections.iter().all(|section| {
+        let is_in_order = section.start >= prev_end
+            && section.start <= section.end
+            && section.end as usize <= file_len;
+        prev_end = section.end;
+        is_in_order
+    })
 }
 
 /// Find closing angle for situations where there is another `>` in between.
@@ -165,6 +202,50 @@ fn find_attribute<'a>(content: &'a str, target: &str) -> Option<AttributeValue<'
 
         if name.eq_ignore_ascii_case(target) {
             return Some(value);
+        }
+    }
+}
+
+#[cfg(test)]
+mod test_utils {
+    use oxc_span::SourceType;
+
+    use crate::loader::JavaScriptSource;
+
+    use super::sections_are_in_order;
+
+    /// A JS/TS section of a file, with its text.
+    ///
+    /// Tests of the partial loaders use this to check the text of the sections which a loader found.
+    #[derive(Clone, Copy)]
+    pub struct SourcePart<'a> {
+        /// Text of the JS/TS code.
+        pub source_text: &'a str,
+        pub source_type: SourceType,
+        /// Offset of start of the JS/TS code within the file.
+        pub start: u32,
+    }
+
+    impl<'a> SourcePart<'a> {
+        /// Collect a [`SourcePart`] for each of `sources`, into a `Vec`.
+        /// `sources` must be the sections of a file whose text is `file_source_text`.
+        ///
+        /// # Panics
+        /// Panics if `sources` are not in the order they appear in the file, or overlap.
+        pub fn collect(sources: Vec<JavaScriptSource>, file_source_text: &'a str) -> Vec<Self> {
+            assert!(
+                sections_are_in_order(&sources, file_source_text.len()),
+                "Sections are out of order, or overlap"
+            );
+
+            sources
+                .into_iter()
+                .map(|source| Self {
+                    source_text: &file_source_text[source.start as usize..source.end as usize],
+                    source_type: source.source_type,
+                    start: source.start,
+                })
+                .collect()
         }
     }
 }

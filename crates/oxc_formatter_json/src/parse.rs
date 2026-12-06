@@ -1,18 +1,19 @@
-use oxc_allocator::{Allocator, ArenaVec};
+use oxc_allocator::Allocator;
 use oxc_ast::{
     Comment,
     ast::{Expression, Statement},
 };
 use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
-use oxc_parser::{ParseOptions, Parser};
-use oxc_span::SourceType;
+use oxc_parser::{ParseOptions, Source};
+use oxc_span::{GetSpan, SourceType};
 
 use crate::options::JsonVariant;
 
-/// Result of [`parse_json`].
+/// Result of [`parse_json`]: the root expression and comments in wrapped-source coordinates.
+/// `crate::ParsedJson` adds the file envelope on top.
 /// All borrows are arena-lifetime,
 /// so the parser's `Program` does not need to be kept alive by the caller.
-pub struct ParsedJson<'a> {
+pub struct ParsedExpression<'a> {
     /// `None` when `source` contains only comments and whitespace.
     pub expression: Option<&'a Expression<'a>>,
     /// Sorted comments. Spans are in [`Self::wrapped_source`] coordinates.
@@ -38,31 +39,35 @@ pub struct ParsedJson<'a> {
 ///   - see [`validate_comments_for_variant`])
 pub fn parse_json<'a>(
     allocator: &'a Allocator,
-    source: &str,
+    source_text: &str,
     variant: JsonVariant,
-) -> Result<ParsedJson<'a>, OxcDiagnostic> {
+) -> Result<ParsedExpression<'a>, OxcDiagnostic> {
     // JSON object literals like `{"a":1}` are syntax errors when parsed as a JS program
     // (the leading `{` starts a `BlockStatement`),
     // so we wrap the source in `(...)` to force expression context.
     // `preserve_parens: false` keeps the wrapping `ParenthesizedExpression` out of the AST.
     // The trailing `\n` before `)` prevents a closing paren
     // from being swallowed by a trailing line comment in `source`.
-    let wrapped_source: &'a str = allocator.alloc_concat_strs_array(["(", source, "\n)"]);
+    let wrapped_source =
+        Source::from_strs(["(", source_text, "\n)"], SourceType::default(), allocator);
 
     // NOTE: We use `oxc_parser` which parses according to JavaScript rules, not JSON.
     // So the JS lexer rules apply uniformly regardless of `variant`.
     // e.g. line terminators (incl. U+2028 / U+2029), trailing commas, single quotes
     // Downstream newline scans must therefore be LS/PS-aware for all variants, not just JSON5.
-    let options = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
-    let ret =
-        Parser::new(allocator, wrapped_source, SourceType::default()).with_options(options).parse();
+    let options = ParseOptions {
+        preserve_parens: false,
+        enable_ident_hashes: false, // the JSON formatter does not use `Ident` hashes
+        ..ParseOptions::default()
+    };
+    let ret = wrapped_source.parse_with_options(options);
 
     // If the wrapped parse fails,
-    // we retry without the wrap and accept the result only when it contains no statements.
+    // we retry without the wrap and accept the result only when it contains no code.
     // i.e. `source` is comments / whitespace only.
     // This lets comment-only JSON files round-trip without changing the normal path's cost.
-    if !ret.diagnostics.is_empty() || ret.panicked {
-        if let Some(parsed) = try_parse_comments_only(allocator, source, options) {
+    if !ret.diagnostics.is_empty() || ret.fatal_error {
+        if let Some(parsed) = try_parse_comments_only(allocator, source_text, options) {
             validate_comments_for_variant(variant, parsed.comments, false)?;
             return Ok(parsed);
         }
@@ -73,13 +78,13 @@ pub fn parse_json<'a>(
             // Remap them back to user-source coordinates so the diagnostic renders against the original `source`
             // without going out of bounds.
             // Out-of-bounds spans would otherwise make the graphical reporter fail to render.
-            let source_len = u32::try_from(source.len()).unwrap_or(u32::MAX);
+            let source_len = u32::try_from(source_text.len()).unwrap_or(u32::MAX);
             return Err(remap_error_to_user_source(err, source_len));
         }
         return Err(OxcDiagnostic::error("Failed to parse JSON source"));
     }
 
-    let mut program = ret.program;
+    let program = ret.program;
 
     validate_comments_for_variant(variant, &program.comments, true)?;
 
@@ -87,21 +92,23 @@ pub fn parse_json<'a>(
     // exposes its arena-resident storage as `&'a [_]`.
     // This is needed so neither the returned expression reference
     // nor the comments slice borrow from the local `program`.
-    let comments =
-        std::mem::replace(&mut program.comments, ArenaVec::new_in(&allocator)).into_arena_slice();
-    let body: &'a [Statement<'a>] =
-        std::mem::replace(&mut program.body, ArenaVec::new_in(&allocator)).into_arena_slice();
+    let comments = program.comments.into_arena_slice();
+    let body = program.body.into_arena_slice();
 
-    // The wrap source guarantees exactly one top-level `ExpressionStatement`
-    let stmt = body.first().ok_or_else(|| OxcDiagnostic::error("Empty JSON source"))?;
-    let Statement::ExpressionStatement(expr_stmt) = stmt else {
-        return Err(OxcDiagnostic::error("Expected a single expression at the top level"));
+    // The wrap can still yield several statements: `{"a":1});({"b":2}` closes it early
+    let [Statement::ExpressionStatement(expr_stmt)] = body else {
+        let mut err = OxcDiagnostic::error("Expected a single expression at the top level");
+        if let Some(extra) = body.get(1) {
+            err = err.with_label(extra.span());
+        }
+        let source_len = u32::try_from(source_text.len()).unwrap_or(u32::MAX);
+        return Err(remap_error_to_user_source(err, source_len));
     };
 
-    Ok(ParsedJson {
+    Ok(ParsedExpression {
         expression: Some(&expr_stmt.expression),
         comments,
-        wrapped_source,
+        wrapped_source: program.source_text,
         source_offset: 1,
     })
 }
@@ -129,28 +136,34 @@ fn remap_error_to_user_source(mut err: OxcDiagnostic, source_len: u32) -> OxcDia
 }
 
 /// Fallback path for the wrapped-parse failure:
-/// try parsing `source` as-is and accept it only when there are no statements.
-/// (i.e. comments / whitespace only)
+/// try parsing `source_text` as-is and accept it only when there is no code.
+/// (comments / whitespace only; a directive or hashbang counts as code)
 fn try_parse_comments_only<'a>(
     allocator: &'a Allocator,
-    source: &str,
+    source_text: &str,
     options: ParseOptions,
-) -> Option<ParsedJson<'a>> {
-    // `Parser::new` ties `source_text` to the arena lifetime;
-    // Copy `source` into the arena so the resulting comment spans index into a string that outlives `ret`.
-    let bare_source: &'a str = allocator.alloc_str(source);
-
-    let ret =
-        Parser::new(allocator, bare_source, SourceType::default()).with_options(options).parse();
-    if !ret.diagnostics.is_empty() || ret.panicked || !ret.program.body.is_empty() {
+) -> Option<ParsedExpression<'a>> {
+    // `Source::from_str` copies `source_text` into the arena,
+    // so the resulting comment spans index into a string that outlives `ret`
+    let source = Source::from_str(source_text, SourceType::default(), allocator);
+    let ret = source.parse_with_options(options);
+    let program = ret.program;
+    if !ret.diagnostics.is_empty()
+        || ret.fatal_error
+        || !program.is_empty()
+        || program.hashbang.is_some()
+    {
         return None;
     }
 
-    let mut program = ret.program;
-    let comments =
-        std::mem::replace(&mut program.comments, ArenaVec::new_in(&allocator)).into_arena_slice();
+    let comments = program.comments.into_arena_slice();
 
-    Some(ParsedJson { expression: None, comments, wrapped_source: bare_source, source_offset: 0 })
+    Some(ParsedExpression {
+        expression: None,
+        comments,
+        wrapped_source: program.source_text,
+        source_offset: 0,
+    })
 }
 
 /// Reject comments according to Prettier's per-variant rules.
@@ -216,6 +229,11 @@ mod tests {
             (r#"{"a":1}//c"#, Jsonc, true),
             (r#"{"a":1}//c"#, Json5, true),
             (r#"{"a":1}//c"#, JsonStringify, false),
+            // code that the fallback or the wrap would drop
+            (r#""hello";"#, Jsonc, false),
+            ("#!/usr/bin/env node", Jsonc, false),
+            (r#"/* c */"s";"#, Jsonc, false),
+            (r#"{"a":1});({"b":2}"#, Json, false),
         ];
 
         for (src, variant, should_succeed) in cases {
@@ -228,7 +246,7 @@ mod tests {
     #[test]
     fn parse_error_spans_stay_within_source() {
         // Unterminated / truncated inputs whose error naturally lands at end-of-input.
-        let cases = ["{", "{\n", "[1,", "{\n  \"test\":\n}\n"];
+        let cases = ["{", "{\n", "[1,", "{\n  \"test\":\n}\n", r#"{"a":1});({"b":2}"#];
 
         for src in cases {
             let allocator = Allocator::default();

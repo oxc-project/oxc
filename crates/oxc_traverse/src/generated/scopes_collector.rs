@@ -86,9 +86,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -196,9 +197,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -217,6 +219,15 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     fn visit_object_property(&mut self, it: &ObjectProperty<'a>) {
         self.visit_property_key(&it.key);
         self.visit_expression(&it.value);
+    }
+
+    #[inline]
+    fn visit_object_method_property(&mut self, it: &ObjectMethodProperty<'a>) {
+        self.visit_property_key(&it.key);
+        {
+            let flags = ScopeFlags::Function;
+            self.visit_function(&it.value, flags);
+        }
     }
 
     fn visit_property_key(&mut self, it: &PropertyKey<'a>) {
@@ -262,6 +273,9 @@ impl<'a> Visit<'a> for ChildScopeCollector {
             _ => {
                 // Remaining variants do not contain scopes:
                 // `StaticIdentifier`
+                // `StaticStringLiteral`
+                // `StaticNumericLiteral`
+                // `StaticBigIntLiteral`
                 // `PrivateIdentifier`
                 // `BooleanLiteral`
                 // `NullLiteral`
@@ -270,9 +284,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -331,7 +346,12 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     }
 
     #[inline(always)]
-    fn visit_meta_property(&mut self, it: &MetaProperty<'a>) {
+    fn visit_import_meta(&mut self, it: &ImportMeta) {
+        // Struct does not contain a scope. Halt traversal.
+    }
+
+    #[inline(always)]
+    fn visit_new_target(&mut self, it: &NewTarget) {
         // Struct does not contain a scope. Halt traversal.
     }
 
@@ -388,9 +408,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -483,9 +504,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_array_assignment_target(&mut self, it: &ArrayAssignmentTarget<'a>) {
-        for el in it.elements.iter().flatten() {
-            self.visit_assignment_target_maybe_default(el);
-        }
+        self.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
             self.visit_assignment_target_rest(rest);
         }
@@ -502,6 +521,42 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     #[inline]
     fn visit_assignment_target_rest(&mut self, it: &AssignmentTargetRest<'a>) {
         self.visit_assignment_target(&it.target);
+    }
+
+    fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
+        match it {
+            ArrayAssignmentTargetElement::AssignmentTargetWithDefault(it) => {
+                self.visit_assignment_target_with_default(it)
+            }
+            ArrayAssignmentTargetElement::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ArrayAssignmentTargetElement::TSSatisfiesExpression(it) => {
+                self.visit_ts_satisfies_expression(it)
+            }
+            ArrayAssignmentTargetElement::TSNonNullExpression(it) => {
+                self.visit_ts_non_null_expression(it)
+            }
+            ArrayAssignmentTargetElement::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ArrayAssignmentTargetElement::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(it)
+            }
+            ArrayAssignmentTargetElement::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(it)
+            }
+            ArrayAssignmentTargetElement::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(it)
+            }
+            ArrayAssignmentTargetElement::ArrayAssignmentTarget(it) => {
+                self.visit_array_assignment_target(it)
+            }
+            ArrayAssignmentTargetElement::ObjectAssignmentTarget(it) => {
+                self.visit_object_assignment_target(it)
+            }
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `Elision`
+                // `AssignmentTargetIdentifier`
+            }
+        }
     }
 
     fn visit_assignment_target_maybe_default(&mut self, it: &AssignmentTargetMaybeDefault<'a>) {
@@ -614,10 +669,13 @@ impl<'a> Visit<'a> for ChildScopeCollector {
             Statement::TSTypeAliasDeclaration(it) => self.visit_ts_type_alias_declaration(it),
             Statement::TSInterfaceDeclaration(it) => self.visit_ts_interface_declaration(it),
             Statement::TSEnumDeclaration(it) => self.visit_ts_enum_declaration(it),
-            Statement::TSModuleDeclaration(it) => self.visit_ts_module_declaration(it),
+            Statement::TSExternalModuleDeclaration(it) => {
+                self.visit_ts_external_module_declaration(it)
+            }
+            Statement::TSNamespaceDeclaration(it) => self.visit_ts_namespace_declaration(it),
             Statement::TSGlobalDeclaration(it) => self.visit_ts_global_declaration(it),
             Statement::ExportDefaultDeclaration(it) => self.visit_export_default_declaration(it),
-            Statement::ExportNamedDeclaration(it) => self.visit_export_named_declaration(it),
+            Statement::ExportDeclaration(it) => self.visit_export_declaration(it),
             Statement::TSExportAssignment(it) => self.visit_ts_export_assignment(it),
             _ => {
                 // Remaining variants do not contain scopes:
@@ -628,6 +686,8 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `TSImportEqualsDeclaration`
                 // `ImportDeclaration`
                 // `ExportAllDeclaration`
+                // `ExportNamedDeclaration`
+                // `ExportFromDeclaration`
                 // `TSNamespaceExportDeclaration`
             }
         }
@@ -659,7 +719,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
             Declaration::TSTypeAliasDeclaration(it) => self.visit_ts_type_alias_declaration(it),
             Declaration::TSInterfaceDeclaration(it) => self.visit_ts_interface_declaration(it),
             Declaration::TSEnumDeclaration(it) => self.visit_ts_enum_declaration(it),
-            Declaration::TSModuleDeclaration(it) => self.visit_ts_module_declaration(it),
+            Declaration::TSExternalModuleDeclaration(it) => {
+                self.visit_ts_external_module_declaration(it)
+            }
+            Declaration::TSNamespaceDeclaration(it) => self.visit_ts_namespace_declaration(it),
             Declaration::TSGlobalDeclaration(it) => self.visit_ts_global_declaration(it),
             _ => {
                 // Remaining variants do not contain scopes:
@@ -778,9 +841,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -927,11 +991,23 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_array_pattern(&mut self, it: &ArrayPattern<'a>) {
-        for el in it.elements.iter().flatten() {
-            self.visit_binding_pattern(el);
-        }
+        self.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
             self.visit_binding_rest_element(rest);
+        }
+    }
+
+    #[inline]
+    fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
+        match it {
+            ArrayPatternElement::ObjectPattern(it) => self.visit_object_pattern(it),
+            ArrayPatternElement::ArrayPattern(it) => self.visit_array_pattern(it),
+            ArrayPatternElement::AssignmentPattern(it) => self.visit_assignment_pattern(it),
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `Elision`
+                // `BindingIdentifier`
+            }
         }
     }
 
@@ -979,6 +1055,76 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_statements(&it.statements);
     }
 
+    fn visit_arrow_function_body(&mut self, it: &ArrowFunctionBody<'a>) {
+        match it {
+            ArrowFunctionBody::FunctionBody(it) => self.visit_function_body(it),
+            ArrowFunctionBody::TemplateLiteral(it) => self.visit_template_literal(it),
+            ArrowFunctionBody::ArrayExpression(it) => self.visit_array_expression(it),
+            ArrowFunctionBody::ArrowFunctionExpression(it) => {
+                self.visit_arrow_function_expression(it)
+            }
+            ArrowFunctionBody::AssignmentExpression(it) => self.visit_assignment_expression(it),
+            ArrowFunctionBody::AwaitExpression(it) => self.visit_await_expression(it),
+            ArrowFunctionBody::BinaryExpression(it) => self.visit_binary_expression(it),
+            ArrowFunctionBody::CallExpression(it) => self.visit_call_expression(it),
+            ArrowFunctionBody::ChainExpression(it) => self.visit_chain_expression(it),
+            ArrowFunctionBody::ClassExpression(it) => self.visit_class(it),
+            ArrowFunctionBody::ConditionalExpression(it) => self.visit_conditional_expression(it),
+            ArrowFunctionBody::FunctionExpression(it) => {
+                let flags = ScopeFlags::Function;
+                self.visit_function(it, flags)
+            }
+            ArrowFunctionBody::ImportExpression(it) => self.visit_import_expression(it),
+            ArrowFunctionBody::LogicalExpression(it) => self.visit_logical_expression(it),
+            ArrowFunctionBody::NewExpression(it) => self.visit_new_expression(it),
+            ArrowFunctionBody::ObjectExpression(it) => self.visit_object_expression(it),
+            ArrowFunctionBody::ParenthesizedExpression(it) => {
+                self.visit_parenthesized_expression(it)
+            }
+            ArrowFunctionBody::SequenceExpression(it) => self.visit_sequence_expression(it),
+            ArrowFunctionBody::TaggedTemplateExpression(it) => {
+                self.visit_tagged_template_expression(it)
+            }
+            ArrowFunctionBody::UnaryExpression(it) => self.visit_unary_expression(it),
+            ArrowFunctionBody::UpdateExpression(it) => self.visit_update_expression(it),
+            ArrowFunctionBody::YieldExpression(it) => self.visit_yield_expression(it),
+            ArrowFunctionBody::PrivateInExpression(it) => self.visit_private_in_expression(it),
+            ArrowFunctionBody::JSXElement(it) => self.visit_jsx_element(it),
+            ArrowFunctionBody::JSXFragment(it) => self.visit_jsx_fragment(it),
+            ArrowFunctionBody::TSAsExpression(it) => self.visit_ts_as_expression(it),
+            ArrowFunctionBody::TSSatisfiesExpression(it) => self.visit_ts_satisfies_expression(it),
+            ArrowFunctionBody::TSTypeAssertion(it) => self.visit_ts_type_assertion(it),
+            ArrowFunctionBody::TSNonNullExpression(it) => self.visit_ts_non_null_expression(it),
+            ArrowFunctionBody::TSInstantiationExpression(it) => {
+                self.visit_ts_instantiation_expression(it)
+            }
+            ArrowFunctionBody::V8IntrinsicExpression(it) => self.visit_v8_intrinsic_expression(it),
+            ArrowFunctionBody::ComputedMemberExpression(it) => {
+                self.visit_computed_member_expression(it)
+            }
+            ArrowFunctionBody::StaticMemberExpression(it) => {
+                self.visit_static_member_expression(it)
+            }
+            ArrowFunctionBody::PrivateFieldExpression(it) => {
+                self.visit_private_field_expression(it)
+            }
+            _ => {
+                // Remaining variants do not contain scopes:
+                // `BooleanLiteral`
+                // `NullLiteral`
+                // `NumericLiteral`
+                // `BigIntLiteral`
+                // `RegExpLiteral`
+                // `StringLiteral`
+                // `Identifier`
+                // `Super`
+                // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
+            }
+        }
+    }
+
     #[inline]
     fn visit_arrow_function_expression(&mut self, it: &ArrowFunctionExpression<'a>) {
         self.add_scope(&it.scope_id);
@@ -1007,12 +1153,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
         self.visit_decorators(&it.decorators);
         self.visit_property_key(&it.key);
         {
-            let flags = match it.kind {
-                MethodDefinitionKind::Get => ScopeFlags::Function | ScopeFlags::GetAccessor,
-                MethodDefinitionKind::Set => ScopeFlags::Function | ScopeFlags::SetAccessor,
-                MethodDefinitionKind::Constructor => ScopeFlags::Function | ScopeFlags::Constructor,
-                MethodDefinitionKind::Method => ScopeFlags::Function,
-            };
+            let flags = it.kind.scope_flags();
             self.visit_function(&it.value, flags);
         }
     }
@@ -1045,14 +1186,14 @@ impl<'a> Visit<'a> for ChildScopeCollector {
             ModuleDeclaration::ExportDefaultDeclaration(it) => {
                 self.visit_export_default_declaration(it)
             }
-            ModuleDeclaration::ExportNamedDeclaration(it) => {
-                self.visit_export_named_declaration(it)
-            }
+            ModuleDeclaration::ExportDeclaration(it) => self.visit_export_declaration(it),
             ModuleDeclaration::TSExportAssignment(it) => self.visit_ts_export_assignment(it),
             _ => {
                 // Remaining variants do not contain scopes:
                 // `ImportDeclaration`
                 // `ExportAllDeclaration`
+                // `ExportNamedDeclaration`
+                // `ExportFromDeclaration`
                 // `TSNamespaceExportDeclaration`
             }
         }
@@ -1119,10 +1260,18 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     }
 
     #[inline]
+    fn visit_export_declaration(&mut self, it: &ExportDeclaration<'a>) {
+        self.visit_declaration(&it.declaration);
+    }
+
+    #[inline(always)]
     fn visit_export_named_declaration(&mut self, it: &ExportNamedDeclaration<'a>) {
-        if let Some(declaration) = &it.declaration {
-            self.visit_declaration(declaration);
-        }
+        // Struct does not contain a scope. Halt traversal.
+    }
+
+    #[inline(always)]
+    fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
+        // Struct does not contain a scope. Halt traversal.
     }
 
     #[inline]
@@ -1225,9 +1374,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -1385,9 +1535,10 @@ impl<'a> Visit<'a> for ChildScopeCollector {
                 // `RegExpLiteral`
                 // `StringLiteral`
                 // `Identifier`
-                // `MetaProperty`
                 // `Super`
                 // `ThisExpression`
+                // `ImportMeta`
+                // `NewTarget`
             }
         }
     }
@@ -1808,7 +1959,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_ts_index_signature(&mut self, it: &TSIndexSignature<'a>) {
-        self.visit_ts_index_signature_names(&it.parameters);
+        self.visit_ts_index_signature_name(&it.parameter);
         self.visit_ts_type_annotation(&it.type_annotation);
     }
 
@@ -1819,6 +1970,7 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_ts_method_signature(&mut self, it: &TSMethodSignature<'a>) {
+        self.visit_property_key(&it.key);
         self.add_scope(&it.scope_id);
     }
 
@@ -1837,7 +1989,6 @@ impl<'a> Visit<'a> for ChildScopeCollector {
 
     #[inline]
     fn visit_ts_interface_heritage(&mut self, it: &TSInterfaceHeritage<'a>) {
-        self.visit_expression(&it.expression);
         if let Some(type_arguments) = &it.type_arguments {
             self.visit_ts_type_parameter_instantiation(type_arguments);
         }
@@ -1856,13 +2007,13 @@ impl<'a> Visit<'a> for ChildScopeCollector {
     }
 
     #[inline]
-    fn visit_ts_module_declaration(&mut self, it: &TSModuleDeclaration<'a>) {
+    fn visit_ts_external_module_declaration(&mut self, it: &TSExternalModuleDeclaration<'a>) {
         self.add_scope(&it.scope_id);
     }
 
-    #[inline(always)]
-    fn visit_ts_module_declaration_name(&mut self, it: &TSModuleDeclarationName<'a>) {
-        // Enum does not contain a scope. Halt traversal.
+    #[inline]
+    fn visit_ts_namespace_declaration(&mut self, it: &TSNamespaceDeclaration<'a>) {
+        self.add_scope(&it.scope_id);
     }
 
     #[inline]

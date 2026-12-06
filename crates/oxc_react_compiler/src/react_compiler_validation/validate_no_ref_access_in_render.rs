@@ -2,9 +2,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::react_compiler_diagnostics::{
-    CompilerDiagnostic, CompilerDiagnosticDetail, ErrorCategory, SourceLocation,
-};
+use oxc_diagnostics::{OxcDiagnostic, Severity};
+use oxc_index::IndexSlice;
+use smallvec::SmallVec;
+
+use crate::diagnostics;
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::object_shape::HookKind;
 use crate::react_compiler_hir::visitors::{
@@ -12,23 +14,22 @@ use crate::react_compiler_hir::visitors::{
     each_pattern_operand, each_terminal_operand,
 };
 use crate::react_compiler_hir::{
-    AliasingEffect, BlockId, HirFunction, Identifier, IdentifierId, InstructionValue, ParamPattern,
-    Place, PrimitiveValue, PropertyLiteral, Terminal, Type, UnaryOperator, is_use_ref_type,
+    AliasingEffect, BlockId, FunctionId, HirFunction, Identifier, IdentifierId, InstructionValue,
+    ParamPattern, Place, PrimitiveValue, Terminal, Type, TypeId, UnaryOperator, is_use_ref_type,
 };
-
-const ERROR_DESCRIPTION: &str = "React refs are values that are not needed for rendering. \
-    Refs should only be accessed outside of render, such as in event handlers or effects. \
-    Accessing a ref value (the `current` property) during render can cause your component \
-    not to update as expected (https://react.dev/reference/react/useRef)";
+use oxc_ast::ast::LogicalOperator;
+use oxc_span::Span;
 
 // --- RefId ---
 
-type RefId = u32;
+oxc_index::define_nonmax_u32_index_type! {
+    struct RefId;
+}
 
 static REF_ID_COUNTER: AtomicU32 = AtomicU32::new(0);
 
 fn next_ref_id() -> RefId {
-    REF_ID_COUNTER.fetch_add(1, Ordering::Relaxed)
+    RefId::from_usize(REF_ID_COUNTER.fetch_add(1, Ordering::Relaxed) as usize)
 }
 
 // --- RefAccessType / RefAccessRefType / RefFnType ---
@@ -36,7 +37,7 @@ fn next_ref_id() -> RefId {
 /// Corresponds to TS `RefAccessType`.
 ///
 /// PartialEq matches the TS `tyEqual` semantics: Ref ignores ref_id,
-/// RefValue compares loc but ignores ref_id. This is critical for fixpoint
+/// RefValue compares its access span but ignores ref origin and ref_id. This is critical for fixpoint
 /// convergence — join creates fresh ref_ids, and comparing them would
 /// prevent the environment from stabilizing.
 #[derive(Debug, Clone)]
@@ -45,7 +46,7 @@ enum RefAccessType {
     Nullable,
     Guard { ref_id: RefId },
     Ref { ref_id: RefId },
-    RefValue { loc: Option<SourceLocation>, ref_id: Option<RefId> },
+    RefValue { span: Option<Span>, ref_span: Option<Span>, ref_id: Option<RefId> },
     Structure { value: Option<Box<RefAccessRefType>>, fn_type: Option<RefFnType> },
 }
 
@@ -56,7 +57,7 @@ impl PartialEq for RefAccessType {
             (RefAccessType::Nullable, RefAccessType::Nullable) => true,
             (RefAccessType::Guard { ref_id: a }, RefAccessType::Guard { ref_id: b }) => a == b,
             (RefAccessType::Ref { .. }, RefAccessType::Ref { .. }) => true,
-            (RefAccessType::RefValue { loc: a, .. }, RefAccessType::RefValue { loc: b, .. }) => {
+            (RefAccessType::RefValue { span: a, .. }, RefAccessType::RefValue { span: b, .. }) => {
                 a == b
             }
             (
@@ -71,12 +72,12 @@ impl PartialEq for RefAccessType {
 /// Corresponds to TS `RefAccessRefType` — the subset of `RefAccessType` that can appear
 /// inside `Structure.value` and be joined via `join_ref_access_ref_types`.
 ///
-/// PartialEq mirrors RefAccessType: Ref ignores ref_id, RefValue compares
-/// loc only.
+/// PartialEq mirrors RefAccessType: Ref ignores ref_id, while RefValue compares
+/// its access span but ignores ref origin and ref_id.
 #[derive(Debug, Clone)]
 enum RefAccessRefType {
     Ref { ref_id: RefId },
-    RefValue { loc: Option<SourceLocation>, ref_id: Option<RefId> },
+    RefValue { span: Option<Span>, ref_span: Option<Span>, ref_id: Option<RefId> },
     Structure { value: Option<Box<RefAccessRefType>>, fn_type: Option<RefFnType> },
 }
 
@@ -85,8 +86,8 @@ impl PartialEq for RefAccessRefType {
         match (self, other) {
             (RefAccessRefType::Ref { .. }, RefAccessRefType::Ref { .. }) => true,
             (
-                RefAccessRefType::RefValue { loc: a, .. },
-                RefAccessRefType::RefValue { loc: b, .. },
+                RefAccessRefType::RefValue { span: a, .. },
+                RefAccessRefType::RefValue { span: b, .. },
             ) => a == b,
             (
                 RefAccessRefType::Structure { value: a_val, fn_type: a_fn },
@@ -97,19 +98,64 @@ impl PartialEq for RefAccessRefType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// PartialEq matches the TS `tyEqual` semantics and ignores `ref_access_span`, which is only
+/// diagnostic metadata. Comparing it would prevent the environment from stabilizing when joins
+/// alternate between functions that access refs at different locations.
+#[derive(Debug, Clone)]
 struct RefFnType {
     read_ref_effect: bool,
+    ref_access_span: Option<Span>,
     return_type: Box<RefAccessType>,
 }
 
+impl PartialEq for RefFnType {
+    fn eq(&self, other: &Self) -> bool {
+        self.read_ref_effect == other.read_ref_effect && self.return_type == other.return_type
+    }
+}
+
 impl RefAccessType {
+    // Unlike the TS implementation, ignore growth of ref-free structures for
+    // convergence while retaining their nullable return types for ref guards.
+    fn is_ref_free_structure(&self) -> bool {
+        let Self::Structure { value, fn_type } = self else {
+            return false;
+        };
+        let mut pending: SmallVec<[_; 4]> = smallvec::smallvec![(value, fn_type)];
+        while let Some((value, fn_type)) = pending.pop() {
+            if let Some(fn_type) = fn_type {
+                if fn_type.read_ref_effect {
+                    return false;
+                }
+                match &*fn_type.return_type {
+                    Self::None | Self::Nullable => {}
+                    Self::Structure { value, fn_type } => pending.push((value, fn_type)),
+                    Self::Guard { .. } | Self::Ref { .. } | Self::RefValue { .. } => return false,
+                }
+            }
+            match value.as_deref() {
+                None => {}
+                Some(RefAccessRefType::Structure { value, fn_type }) => {
+                    pending.push((value, fn_type));
+                }
+                Some(RefAccessRefType::Ref { .. } | RefAccessRefType::RefValue { .. }) => {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// Try to convert a `RefAccessType` to a `RefAccessRefType` (the Ref/RefValue/Structure subset).
     fn to_ref_type(&self) -> Option<RefAccessRefType> {
         match self {
             RefAccessType::Ref { ref_id } => Some(RefAccessRefType::Ref { ref_id: *ref_id }),
-            RefAccessType::RefValue { loc, ref_id } => {
-                Some(RefAccessRefType::RefValue { loc: *loc, ref_id: *ref_id })
+            RefAccessType::RefValue { span, ref_span, ref_id } => {
+                Some(RefAccessRefType::RefValue {
+                    span: *span,
+                    ref_span: *ref_span,
+                    ref_id: *ref_id,
+                })
             }
             RefAccessType::Structure { value, fn_type } => {
                 Some(RefAccessRefType::Structure { value: value.clone(), fn_type: fn_type.clone() })
@@ -122,8 +168,8 @@ impl RefAccessType {
     fn from_ref_type(ref_type: &RefAccessRefType) -> Self {
         match ref_type {
             RefAccessRefType::Ref { ref_id } => RefAccessType::Ref { ref_id: *ref_id },
-            RefAccessRefType::RefValue { loc, ref_id } => {
-                RefAccessType::RefValue { loc: *loc, ref_id: *ref_id }
+            RefAccessRefType::RefValue { span, ref_span, ref_id } => {
+                RefAccessType::RefValue { span: *span, ref_span: *ref_span, ref_id: *ref_id }
             }
             RefAccessRefType::Structure { value, fn_type } => {
                 RefAccessType::Structure { value: value.clone(), fn_type: fn_type.clone() }
@@ -143,15 +189,11 @@ fn join_ref_access_ref_types(a: &RefAccessRefType, b: &RefAccessRefType) -> RefA
             if a_id == b_id {
                 a.clone()
             } else {
-                RefAccessRefType::RefValue { loc: None, ref_id: None }
+                RefAccessRefType::RefValue { span: None, ref_span: None, ref_id: None }
             }
         }
-        (RefAccessRefType::RefValue { .. }, _) => {
-            RefAccessRefType::RefValue { loc: None, ref_id: None }
-        }
-        (_, RefAccessRefType::RefValue { .. }) => {
-            RefAccessRefType::RefValue { loc: None, ref_id: None }
-        }
+        (RefAccessRefType::RefValue { .. }, _) => a.clone(),
+        (_, RefAccessRefType::RefValue { .. }) => b.clone(),
         (RefAccessRefType::Ref { ref_id: a_id }, RefAccessRefType::Ref { ref_id: b_id }) => {
             if a_id == b_id { a.clone() } else { RefAccessRefType::Ref { ref_id: next_ref_id() } }
         }
@@ -166,6 +208,7 @@ fn join_ref_access_ref_types(a: &RefAccessRefType, b: &RefAccessRefType) -> RefA
                 (None, other) | (other, None) => other.clone(),
                 (Some(a_fn), Some(b_fn)) => Some(RefFnType {
                     read_ref_effect: a_fn.read_ref_effect || b_fn.read_ref_effect,
+                    ref_access_span: a_fn.ref_access_span.or(b_fn.ref_access_span),
                     return_type: Box::new(join_ref_access_types(
                         &a_fn.return_type,
                         &b_fn.return_type,
@@ -234,18 +277,24 @@ impl Env {
         self.changed
     }
 
+    fn operand_id(&self, key: IdentifierId) -> IdentifierId {
+        self.temporaries.get(&key).map(|p| p.identifier).unwrap_or(key)
+    }
+
     fn get(&self, key: IdentifierId) -> Option<&RefAccessType> {
-        let operand_id = self.temporaries.get(&key).map(|p| p.identifier).unwrap_or(key);
-        self.data.get(&operand_id)
+        self.data.get(&self.operand_id(key))
     }
 
     fn set(&mut self, key: IdentifierId, value: RefAccessType) {
-        let operand_id = self.temporaries.get(&key).map(|p| p.identifier).unwrap_or(key);
+        let operand_id = self.operand_id(key);
         let current = self.data.get(&operand_id);
         let widened_value = join_ref_access_types(&value, current.unwrap_or(&RefAccessType::None));
         if current.is_none() && widened_value == RefAccessType::None {
             // No change needed
-        } else if current.map_or(true, |c| c != &widened_value) {
+        } else if current != Some(&widened_value)
+            && !(current.is_some_and(RefAccessType::is_ref_free_structure)
+                && widened_value.is_ref_free_structure())
+        {
             self.changed = true;
         }
         self.data.insert(operand_id, widened_value);
@@ -254,11 +303,15 @@ impl Env {
 
 // --- Helper functions ---
 
-fn ref_type_of_type(id: IdentifierId, identifiers: &[Identifier], types: &[Type]) -> RefAccessType {
-    let identifier = &identifiers[id.0 as usize];
-    let ty = &types[identifier.type_.0 as usize];
+fn ref_type_of_type(
+    id: IdentifierId,
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
+) -> RefAccessType {
+    let identifier = &identifiers[id];
+    let ty = &types[identifier.type_];
     if crate::react_compiler_hir::is_ref_value_type(ty) {
-        RefAccessType::RefValue { loc: None, ref_id: None }
+        RefAccessType::RefValue { span: None, ref_span: None, ref_id: None }
     } else if is_use_ref_type(ty) {
         RefAccessType::Ref { ref_id: next_ref_id() }
     } else {
@@ -266,14 +319,22 @@ fn ref_type_of_type(id: IdentifierId, identifiers: &[Identifier], types: &[Type]
     }
 }
 
-fn is_ref_type(id: IdentifierId, identifiers: &[Identifier], types: &[Type]) -> bool {
-    let identifier = &identifiers[id.0 as usize];
-    is_use_ref_type(&types[identifier.type_.0 as usize])
+fn is_ref_type(
+    id: IdentifierId,
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
+) -> bool {
+    let identifier = &identifiers[id];
+    is_use_ref_type(&types[identifier.type_])
 }
 
-fn is_ref_value_type(id: IdentifierId, identifiers: &[Identifier], types: &[Type]) -> bool {
-    let identifier = &identifiers[id.0 as usize];
-    crate::react_compiler_hir::is_ref_value_type(&types[identifier.type_.0 as usize])
+fn is_ref_value_type(
+    id: IdentifierId,
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
+) -> bool {
+    let identifier = &identifiers[id];
+    crate::react_compiler_hir::is_ref_value_type(&types[identifier.type_])
 }
 
 fn destructure(ty: &RefAccessType) -> RefAccessType {
@@ -288,60 +349,27 @@ fn destructure(ty: &RefAccessType) -> RefAccessType {
 // --- Validation helpers ---
 
 fn validate_no_direct_ref_value_access(
-    errors: &mut Vec<CompilerDiagnostic>,
+    errors: &mut Vec<OxcDiagnostic>,
     operand: &Place,
     env: &Env,
 ) {
     if let Some(ty) = env.get(operand.identifier) {
         let ty = destructure(ty);
-        if let RefAccessType::RefValue { loc, .. } = &ty {
-            errors.push(
-                CompilerDiagnostic::new(
-                    ErrorCategory::Refs,
-                    "Cannot access refs during render",
-                    Some(ERROR_DESCRIPTION.to_string()),
-                )
-                .with_detail(CompilerDiagnosticDetail::Error {
-                    loc: loc.or(operand.loc),
-                    message: Some("Cannot access ref value during render".to_string()),
-                    identifier_name: None,
-                }),
-            );
+        if let RefAccessType::RefValue { span, .. } = &ty {
+            errors.push(diagnostics::ref_value_access(span.or(operand.span)));
         }
     }
 }
 
-fn validate_no_ref_value_access(errors: &mut Vec<CompilerDiagnostic>, env: &Env, operand: &Place) {
+fn validate_no_ref_value_access(errors: &mut Vec<OxcDiagnostic>, env: &Env, operand: &Place) {
     if let Some(ty) = env.get(operand.identifier) {
         let ty = destructure(ty);
         match &ty {
-            RefAccessType::RefValue { loc, .. } => {
-                errors.push(
-                    CompilerDiagnostic::new(
-                        ErrorCategory::Refs,
-                        "Cannot access refs during render",
-                        Some(ERROR_DESCRIPTION.to_string()),
-                    )
-                    .with_detail(CompilerDiagnosticDetail::Error {
-                        loc: loc.or(operand.loc),
-                        message: Some("Cannot access ref value during render".to_string()),
-                        identifier_name: None,
-                    }),
-                );
+            RefAccessType::RefValue { span, .. } => {
+                errors.push(diagnostics::ref_value_access(span.or(operand.span)));
             }
             RefAccessType::Structure { fn_type: Some(fn_type), .. } if fn_type.read_ref_effect => {
-                errors.push(
-                    CompilerDiagnostic::new(
-                        ErrorCategory::Refs,
-                        "Cannot access refs during render",
-                        Some(ERROR_DESCRIPTION.to_string()),
-                    )
-                    .with_detail(CompilerDiagnosticDetail::Error {
-                        loc: operand.loc,
-                        message: Some("Cannot access ref value during render".to_string()),
-                        identifier_name: None,
-                    }),
-                );
+                errors.push(diagnostics::ref_value_access(operand.span));
             }
             _ => {}
         }
@@ -349,52 +377,24 @@ fn validate_no_ref_value_access(errors: &mut Vec<CompilerDiagnostic>, env: &Env,
 }
 
 fn validate_no_ref_passed_to_function(
-    errors: &mut Vec<CompilerDiagnostic>,
+    errors: &mut Vec<OxcDiagnostic>,
     env: &Env,
     operand: &Place,
-    loc: Option<SourceLocation>,
+    span: Option<Span>,
 ) {
     if let Some(ty) = env.get(operand.identifier) {
         let ty = destructure(ty);
         match &ty {
             RefAccessType::Ref { .. } | RefAccessType::RefValue { .. } => {
-                let error_loc = if let RefAccessType::RefValue { loc: ref_loc, .. } = &ty {
-                    ref_loc.or(loc)
+                let error_span = if let RefAccessType::RefValue { span: ref_span, .. } = &ty {
+                    ref_span.or(span)
                 } else {
-                    loc
+                    span
                 };
-                errors.push(
-                    CompilerDiagnostic::new(
-                        ErrorCategory::Refs,
-                        "Cannot access refs during render",
-                        Some(ERROR_DESCRIPTION.to_string()),
-                    )
-                    .with_detail(CompilerDiagnosticDetail::Error {
-                        loc: error_loc,
-                        message: Some(
-                            "Passing a ref to a function may read its value during render"
-                                .to_string(),
-                        ),
-                        identifier_name: None,
-                    }),
-                );
+                errors.push(diagnostics::ref_passed_to_function(error_span));
             }
             RefAccessType::Structure { fn_type: Some(fn_type), .. } if fn_type.read_ref_effect => {
-                errors.push(
-                    CompilerDiagnostic::new(
-                        ErrorCategory::Refs,
-                        "Cannot access refs during render",
-                        Some(ERROR_DESCRIPTION.to_string()),
-                    )
-                    .with_detail(CompilerDiagnosticDetail::Error {
-                        loc,
-                        message: Some(
-                            "Passing a ref to a function may read its value during render"
-                                .to_string(),
-                        ),
-                        identifier_name: None,
-                    }),
-                );
+                errors.push(diagnostics::ref_passed_to_function(span));
             }
             _ => {}
         }
@@ -402,52 +402,111 @@ fn validate_no_ref_passed_to_function(
 }
 
 fn validate_no_ref_update(
-    errors: &mut Vec<CompilerDiagnostic>,
+    errors: &mut Vec<OxcDiagnostic>,
     env: &Env,
     operand: &Place,
-    loc: Option<SourceLocation>,
+    span: Option<Span>,
 ) {
     if let Some(ty) = env.get(operand.identifier) {
         let ty = destructure(ty);
         match &ty {
-            RefAccessType::Ref { .. } | RefAccessType::RefValue { .. } => {
-                let error_loc = if let RefAccessType::RefValue { loc: ref_loc, .. } = &ty {
-                    ref_loc.or(loc)
-                } else {
-                    loc
-                };
-                errors.push(
-                    CompilerDiagnostic::new(
-                        ErrorCategory::Refs,
-                        "Cannot access refs during render",
-                        Some(ERROR_DESCRIPTION.to_string()),
-                    )
-                    .with_detail(CompilerDiagnosticDetail::Error {
-                        loc: error_loc,
-                        message: Some("Cannot update ref during render".to_string()),
-                        identifier_name: None,
-                    }),
-                );
+            RefAccessType::Ref { .. } => {
+                errors.push(diagnostics::ref_update(span, operand.span));
+            }
+            RefAccessType::RefValue { span: value_span, ref_span, .. } => {
+                errors
+                    .push(diagnostics::ref_update(value_span.or(span), ref_span.or(operand.span)));
             }
             _ => {}
         }
     }
 }
 
-fn guard_check(errors: &mut Vec<CompilerDiagnostic>, operand: &Place, env: &Env) {
+fn guard_check(errors: &mut Vec<OxcDiagnostic>, operand: &Place, env: &Env) {
     if matches!(env.get(operand.identifier), Some(RefAccessType::Guard { .. })) {
-        errors.push(
-            CompilerDiagnostic::new(
-                ErrorCategory::Refs,
-                "Cannot access refs during render",
-                Some(ERROR_DESCRIPTION.to_string()),
-            )
-            .with_detail(CompilerDiagnosticDetail::Error {
-                loc: operand.loc,
-                message: Some("Cannot access ref value during render".to_string()),
-                identifier_name: None,
-            }),
-        );
+        errors.push(diagnostics::ref_value_access(operand.span));
+    }
+}
+
+/// `ref.current ??= init` (and the handwritten `ref.current ?? (ref.current = init)`)
+/// lowers as a nullish `Logical` whose alternate stores the same ref. That is the
+/// same lazy initialization the `if (ref.current == null)` guard already allows.
+///
+/// Returns the ref id when `block` is that logical's test block (the `Branch` on
+/// the loaded `current`) and the alternate writes the same ref.
+fn nullish_lazy_ref_init_ref_id(
+    func: &HirFunction,
+    coalesce_test_blocks: &FxHashSet<BlockId>,
+    block_id: BlockId,
+    terminal: &Terminal<'_>,
+    ref_env: &Env,
+) -> Option<RefId> {
+    if !coalesce_test_blocks.contains(&block_id) {
+        return None;
+    }
+    let Terminal::Branch { test, alternate, .. } = terminal else {
+        return None;
+    };
+    let RefAccessType::RefValue { ref_id: Some(ref_id), .. } = ref_env.get(test.identifier)? else {
+        return None;
+    };
+    let alternate_block = func.body.blocks.get(alternate)?;
+    let stores_same_ref = alternate_block.instructions.iter().any(|&instr_id| {
+        let instr = &func.instructions[instr_id.index()];
+        let InstructionValue::PropertyStore { object, .. } = &instr.value else {
+            return false;
+        };
+        matches!(
+            ref_env.get(object.identifier),
+            Some(RefAccessType::Ref { ref_id: store_ref }) if store_ref == ref_id
+        )
+    });
+    if stores_same_ref { Some(*ref_id) } else { None }
+}
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct DiagnosticLabelKey<'a> {
+    label: Option<&'a str>,
+    span: Span,
+    primary: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct DiagnosticKey<'a> {
+    message: &'a str,
+    labels: SmallVec<[DiagnosticLabelKey<'a>; 2]>,
+    help: Option<&'a str>,
+    note: Option<&'a str>,
+    severity: u8,
+    code_scope: Option<&'a str>,
+    code_number: Option<&'a str>,
+    url: Option<&'a str>,
+}
+
+impl<'a> From<&'a OxcDiagnostic> for DiagnosticKey<'a> {
+    fn from(diagnostic: &'a OxcDiagnostic) -> Self {
+        Self {
+            message: &diagnostic.message,
+            labels: diagnostic
+                .labels
+                .iter()
+                .map(|label| DiagnosticLabelKey {
+                    label: label.label(),
+                    span: label.span(),
+                    primary: label.primary(),
+                })
+                .collect(),
+            help: diagnostic.help.as_deref(),
+            note: diagnostic.note.as_deref(),
+            severity: match diagnostic.severity {
+                Severity::Advice => 0,
+                Severity::Warning => 1,
+                Severity::Error => 2,
+            },
+            code_scope: diagnostic.code.scope.as_deref(),
+            code_number: diagnostic.code.number.as_deref(),
+            url: diagnostic.url.as_deref(),
+        }
     }
 }
 
@@ -456,7 +515,7 @@ fn guard_check(errors: &mut Vec<CompilerDiagnostic>, operand: &Place, env: &Env)
 pub fn validate_no_ref_access_in_render(func: &HirFunction, env: &mut Environment) {
     let mut ref_env = Env::new();
     collect_temporaries_sidemap(func, &mut ref_env, &env.identifiers, &env.types);
-    let mut errors: Vec<CompilerDiagnostic> = Vec::new();
+    let mut errors: Vec<OxcDiagnostic> = Vec::new();
     validate_no_ref_access_in_render_impl(
         func,
         &env.identifiers,
@@ -466,49 +525,54 @@ pub fn validate_no_ref_access_in_render(func: &HirFunction, env: &mut Environmen
         &mut ref_env,
         &mut errors,
     );
-    for diagnostic in errors {
-        env.record_diagnostic(diagnostic);
+    let mut seen = FxHashSet::default();
+    let retain = errors
+        .iter()
+        .map(|diagnostic| seen.insert(DiagnosticKey::from(diagnostic)))
+        .collect::<Vec<_>>();
+    drop(seen);
+    for (diagnostic, retain) in errors.into_iter().zip(retain) {
+        if retain {
+            env.record_diagnostic(diagnostic);
+        }
     }
 }
 
 fn collect_temporaries_sidemap(
     func: &HirFunction,
     env: &mut Env,
-    identifiers: &[Identifier],
-    types: &[Type],
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
 ) {
     for (_, block) in &func.body.blocks {
         for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             match &instr.value {
                 InstructionValue::LoadLocal { place, .. } => {
-                    let temp = env
-                        .temporaries
-                        .get(&place.identifier)
-                        .cloned()
-                        .unwrap_or_else(|| place.clone());
+                    let temp = env.temporaries.get(&place.identifier).cloned().unwrap_or(*place);
                     env.define(instr.lvalue.identifier, temp);
                 }
                 InstructionValue::StoreLocal { lvalue, value, .. } => {
-                    let temp = env
-                        .temporaries
-                        .get(&value.identifier)
-                        .cloned()
-                        .unwrap_or_else(|| value.clone());
-                    env.define(instr.lvalue.identifier, temp.clone());
+                    let temp = env.temporaries.get(&value.identifier).cloned().unwrap_or(*value);
+                    env.define(instr.lvalue.identifier, temp);
                     env.define(lvalue.place.identifier, temp);
                 }
                 InstructionValue::PropertyLoad { object, property, .. } => {
                     if is_ref_type(object.identifier, identifiers, types)
-                        && *property == PropertyLiteral::String("current".to_string())
+                        && property.is_string("current")
                     {
                         continue;
                     }
-                    let temp = env
-                        .temporaries
-                        .get(&object.identifier)
-                        .cloned()
-                        .unwrap_or_else(|| object.clone());
+                    // Unlike the TS implementation, do not alias a ref-typed property result to
+                    // its receiver. The result of `props.inputRef` or `refs.setReference` is
+                    // inferred as a ref when it flows into a JSX `ref` attribute, and aliasing
+                    // would mark the whole receiver as that ref, so every other property read
+                    // from it (`props.value`, `refs.setFloating`) would be reported as a ref
+                    // value access. The result keeps its own ref type instead.
+                    if is_ref_type(instr.lvalue.identifier, identifiers, types) {
+                        continue;
+                    }
+                    let temp = env.temporaries.get(&object.identifier).cloned().unwrap_or(*object);
                     env.define(instr.lvalue.identifier, temp);
                 }
                 _ => {}
@@ -519,12 +583,12 @@ fn collect_temporaries_sidemap(
 
 fn validate_no_ref_access_in_render_impl(
     func: &HirFunction,
-    identifiers: &[Identifier],
-    types: &[Type],
-    functions: &[HirFunction],
+    identifiers: &IndexSlice<IdentifierId, [Identifier]>,
+    types: &IndexSlice<TypeId, [Type]>,
+    functions: &IndexSlice<FunctionId, [HirFunction]>,
     env: &Environment,
     ref_env: &mut Env,
-    errors: &mut Vec<CompilerDiagnostic>,
+    errors: &mut Vec<OxcDiagnostic>,
 ) -> RefAccessType {
     let mut return_values: Vec<RefAccessType> = Vec::new();
 
@@ -541,7 +605,7 @@ fn validate_no_ref_access_in_render_impl(
     let mut interpolated_as_jsx: FxHashSet<IdentifierId> = FxHashSet::default();
     for (_, block) in &func.body.blocks {
         for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             match &instr.value {
                 InstructionValue::JsxExpression { children: Some(children), .. } => {
                     for child in children {
@@ -557,6 +621,18 @@ fn validate_no_ref_access_in_render_impl(
             }
         }
     }
+
+    // Test blocks of `??` logicals. `ref.current ??= init` is one of these whose
+    // alternate stores the ref; see [`nullish_lazy_ref_init_ref_id`].
+    let coalesce_test_blocks: FxHashSet<BlockId> = func
+        .body
+        .blocks
+        .values()
+        .filter_map(|block| match &block.terminal {
+            Terminal::Logical { operator: LogicalOperator::Coalesce, test, .. } => Some(*test),
+            _ => None,
+        })
+        .collect();
 
     // Fixed-point iteration (up to 10 iterations)
     for iteration in 0..10 {
@@ -584,7 +660,7 @@ fn validate_no_ref_access_in_render_impl(
 
             // Process instructions
             for &instr_id in &block.instructions {
-                let instr = &func.instructions[instr_id.0 as usize];
+                let instr = &func.instructions[instr_id.index()];
                 match &instr.value {
                     InstructionValue::JsxExpression { .. }
                     | InstructionValue::JsxFragment { .. } => {
@@ -601,7 +677,8 @@ fn validate_no_ref_access_in_render_impl(
                                 Some(RefAccessType::from_ref_type(value))
                             }
                             Some(RefAccessType::Ref { ref_id }) => Some(RefAccessType::RefValue {
-                                loc: instr.loc,
+                                span: instr.span,
+                                ref_span: object.span,
                                 ref_id: Some(*ref_id),
                             }),
                             _ => None,
@@ -620,7 +697,8 @@ fn validate_no_ref_access_in_render_impl(
                                 Some(RefAccessType::from_ref_type(value))
                             }
                             Some(RefAccessType::Ref { ref_id }) => Some(RefAccessType::RefValue {
-                                loc: instr.loc,
+                                span: instr.span,
+                                ref_span: object.span,
                                 ref_id: Some(*ref_id),
                             }),
                             _ => None,
@@ -689,8 +767,8 @@ fn validate_no_ref_access_in_render_impl(
                     }
                     InstructionValue::ObjectMethod { lowered_func, .. }
                     | InstructionValue::FunctionExpression { lowered_func, .. } => {
-                        let inner = &functions[lowered_func.func.0 as usize];
-                        let mut inner_errors: Vec<CompilerDiagnostic> = Vec::new();
+                        let inner = &functions[lowered_func.func];
+                        let mut inner_errors: Vec<OxcDiagnostic> = Vec::new();
                         let result = validate_no_ref_access_in_render_impl(
                             inner,
                             identifiers,
@@ -700,17 +778,30 @@ fn validate_no_ref_access_in_render_impl(
                             ref_env,
                             &mut inner_errors,
                         );
-                        let (return_type, read_ref_effect) = if inner_errors.is_empty() {
-                            (result, false)
-                        } else {
-                            (RefAccessType::None, true)
-                        };
+                        let (return_type, read_ref_effect, ref_access_span) =
+                            if inner_errors.is_empty() {
+                                (result, false, None)
+                            } else {
+                                let ref_access_span = inner_errors
+                                    .iter()
+                                    .flat_map(|diagnostic| &diagnostic.labels)
+                                    .find(|label| label.primary())
+                                    .or_else(|| {
+                                        inner_errors
+                                            .iter()
+                                            .flat_map(|diagnostic| &diagnostic.labels)
+                                            .next()
+                                    })
+                                    .map(oxc_diagnostics::LabeledSpan::span);
+                                (RefAccessType::None, true, ref_access_span)
+                            };
                         ref_env.set(
                             instr.lvalue.identifier,
                             RefAccessType::Structure {
                                 value: None,
                                 fn_type: Some(RefFnType {
                                     read_ref_effect,
+                                    ref_access_span,
                                     return_type: Box::new(return_type),
                                 }),
                             },
@@ -729,22 +820,10 @@ fn validate_no_ref_access_in_render_impl(
                             return_type = *fn_ty.return_type.clone();
                             if fn_ty.read_ref_effect {
                                 did_error = true;
-                                errors.push(
-                                    CompilerDiagnostic::new(
-                                        ErrorCategory::Refs,
-                                        "Cannot access refs during render",
-                                        Some(ERROR_DESCRIPTION.to_string()),
-                                    )
-                                    .with_detail(
-                                        CompilerDiagnosticDetail::Error {
-                                            loc: callee.loc,
-                                            message: Some(
-                                                "This function accesses a ref value".to_string(),
-                                            ),
-                                            identifier_name: None,
-                                        },
-                                    ),
-                                );
+                                errors.push(diagnostics::function_accesses_ref(
+                                    callee.span,
+                                    fn_ty.ref_access_span,
+                                ));
                             }
                         }
 
@@ -755,8 +834,8 @@ fn validate_no_ref_access_in_render_impl(
                         if !did_error {
                             let is_ref_lvalue =
                                 is_ref_type(instr.lvalue.identifier, identifiers, types);
-                            let callee_identifier = &identifiers[callee.identifier.0 as usize];
-                            let callee_type = &types[callee_identifier.type_.0 as usize];
+                            let callee_identifier = &identifiers[callee.identifier];
+                            let callee_type = &types[callee_identifier.type_];
                             let hook_kind = env.get_hook_kind_for_type(callee_type).ok().flatten();
 
                             if is_ref_lvalue
@@ -787,9 +866,18 @@ fn validate_no_ref_access_in_render_impl(
                                 if let Some(ref effects) = instr.effects {
                                     /*
                                      * For non-hook functions with known aliasing effects,
-                                     * use the effects to determine what validation to apply.
+                                     * use the effects for actual call operands to determine
+                                     * what validation to apply. Oxc effects may also contain
+                                     * transitive captures that flow into a returned function;
+                                     * those values were not passed to the call and are safe to
+                                     * capture for later invocation.
                                      * Track visited id:kind pairs to avoid duplicate errors.
                                      */
+                                    let operand_ids: FxHashSet<IdentifierId> =
+                                        canonical_each_instruction_value_operand(&instr.value, env)
+                                            .iter()
+                                            .map(|place| ref_env.operand_id(place.identifier))
+                                            .collect();
                                     let mut visited_effects: FxHashSet<String> =
                                         FxHashSet::default();
                                     for effect in effects {
@@ -841,22 +929,25 @@ fn validate_no_ref_access_in_render_impl(
                                             }
                                             _ => (None, "none"),
                                         };
-                                        if let Some(place) = place {
-                                            if validation != "none" {
-                                                let key = format!(
-                                                    "{}:{}",
-                                                    place.identifier.0, validation
-                                                );
-                                                if visited_effects.insert(key) {
-                                                    if validation == "direct-ref" {
-                                                        validate_no_direct_ref_value_access(
-                                                            errors, place, ref_env,
-                                                        );
-                                                    } else {
-                                                        validate_no_ref_passed_to_function(
-                                                            errors, ref_env, place, place.loc,
-                                                        );
-                                                    }
+                                        if let Some(place) = place
+                                            && validation != "none"
+                                            && operand_ids
+                                                .contains(&ref_env.operand_id(place.identifier))
+                                        {
+                                            let key = format!(
+                                                "{}:{}",
+                                                place.identifier.index(),
+                                                validation
+                                            );
+                                            if visited_effects.insert(key) {
+                                                if validation == "direct-ref" {
+                                                    validate_no_direct_ref_value_access(
+                                                        errors, place, ref_env,
+                                                    );
+                                                } else {
+                                                    validate_no_ref_passed_to_function(
+                                                        errors, ref_env, place, place.span,
+                                                    );
                                                 }
                                             }
                                         }
@@ -869,7 +960,7 @@ fn validate_no_ref_access_in_render_impl(
                                             errors,
                                             ref_env,
                                             operand,
-                                            operand.loc,
+                                            operand.span,
                                         );
                                     }
                                 }
@@ -881,7 +972,7 @@ fn validate_no_ref_access_in_render_impl(
                                         errors,
                                         ref_env,
                                         operand,
-                                        operand.loc,
+                                        operand.span,
                                     );
                                 }
                             }
@@ -925,17 +1016,15 @@ fn validate_no_ref_access_in_render_impl(
                     | InstructionValue::ComputedStore { object, .. } => {
                         let target = ref_env.get(object.identifier).cloned();
                         let mut found_safe = false;
-                        if matches!(&instr.value, InstructionValue::PropertyStore { .. }) {
-                            if let Some(RefAccessType::Ref { ref_id }) = &target {
-                                if let Some(pos) = safe_blocks.iter().position(|(_, r)| r == ref_id)
-                                {
-                                    safe_blocks.remove(pos);
-                                    found_safe = true;
-                                }
-                            }
+                        if matches!(&instr.value, InstructionValue::PropertyStore { .. })
+                            && let Some(RefAccessType::Ref { ref_id }) = &target
+                            && let Some(pos) = safe_blocks.iter().position(|(_, r)| r == ref_id)
+                        {
+                            safe_blocks.remove(pos);
+                            found_safe = true;
                         }
                         if !found_safe {
-                            validate_no_ref_update(errors, ref_env, object, instr.loc);
+                            validate_no_ref_update(errors, ref_env, object, instr.span);
                         }
                         match &instr.value {
                             InstructionValue::ComputedDelete { property, .. }
@@ -986,24 +1075,7 @@ fn validate_no_ref_access_in_render_impl(
                                     instr.lvalue.identifier,
                                     RefAccessType::Guard { ref_id: *ref_id },
                                 );
-                                errors.push(
-                                    CompilerDiagnostic::new(
-                                        ErrorCategory::Refs,
-                                        "Cannot access refs during render",
-                                        Some(ERROR_DESCRIPTION.to_string()),
-                                    )
-                                    .with_detail(CompilerDiagnosticDetail::Error {
-                                        loc: value.loc,
-                                        message: Some(
-                                            "Cannot access ref value during render"
-                                                .to_string(),
-                                        ),
-                                        identifier_name: None,
-                                    })
-                                    .with_detail(CompilerDiagnosticDetail::Hint {
-                                        message: "To initialize a ref only once, check that the ref is null with the pattern `if (ref.current == null) { ref.current = ... }`".to_string(),
-                                    }),
-                                );
+                                errors.push(diagnostics::ref_value_access(value.span));
                             } else {
                                 validate_no_ref_value_access(errors, ref_env, value);
                             }
@@ -1025,9 +1097,9 @@ fn validate_no_ref_access_in_render_impl(
                             found_ref_id = Some(*id);
                         }
 
-                        if matches!(&left_type, Some(RefAccessType::Nullable)) {
-                            nullish = true;
-                        } else if matches!(&right_type, Some(RefAccessType::Nullable)) {
+                        if matches!(&left_type, Some(RefAccessType::Nullable))
+                            || matches!(&right_type, Some(RefAccessType::Nullable))
+                        {
                             nullish = true;
                         }
 
@@ -1090,23 +1162,51 @@ fn validate_no_ref_access_in_render_impl(
                         instr.lvalue.identifier,
                         join_ref_access_types(
                             &existing,
-                            &RefAccessType::RefValue { loc: instr.loc, ref_id: None },
+                            &RefAccessType::RefValue {
+                                span: instr.span,
+                                ref_span: None,
+                                ref_id: None,
+                            },
                         ),
                     );
                 }
             }
 
             // Check if terminal is an `if` — push safe block for guard
-            if let Terminal::If { test, fallthrough, .. } = &block.terminal {
-                if let Some(RefAccessType::Guard { ref_id }) = ref_env.get(test.identifier) {
-                    if !safe_blocks.iter().any(|(_, r)| r == ref_id) {
-                        safe_blocks.push((*fallthrough, *ref_id));
-                    }
-                }
+            if let Terminal::If { test, fallthrough, .. } = &block.terminal
+                && let Some(RefAccessType::Guard { ref_id }) = ref_env.get(test.identifier)
+                && !safe_blocks.iter().any(|(_, r)| r == ref_id)
+            {
+                safe_blocks.push((*fallthrough, *ref_id));
+            }
+
+            // `ref.current ?? (ref.current = init)` / `ref.current ??= init`:
+            // the branch test is the nullish check, not a render read, and the
+            // alternate store is the lazy initialization. Extend the same
+            // safe-block window the `if (ref.current == null)` guard uses.
+            // Registered here (the test block) rather than on the `Logical`
+            // terminal so the window starts after the shared fallthrough block,
+            // which is reserved — and therefore visited — before this block.
+            let lazy_ref_init = nullish_lazy_ref_init_ref_id(
+                func,
+                &coalesce_test_blocks,
+                block.id,
+                &block.terminal,
+                ref_env,
+            );
+            if let (Some(ref_id), Terminal::Branch { fallthrough, .. }) =
+                (lazy_ref_init, &block.terminal)
+                && !safe_blocks.iter().any(|(_, r)| r == &ref_id)
+            {
+                safe_blocks.push((*fallthrough, ref_id));
             }
 
             // Process terminal operands
             for operand in &each_terminal_operand(&block.terminal) {
+                if lazy_ref_init.is_some() && matches!(&block.terminal, Terminal::Branch { .. }) {
+                    // Nullish test of a lazy ref initialization; not an access.
+                    continue;
+                }
                 if !matches!(&block.terminal, Terminal::Return { .. }) {
                     validate_no_ref_value_access(errors, ref_env, operand);
                     if !matches!(&block.terminal, Terminal::If { .. }) {
@@ -1129,11 +1229,7 @@ fn validate_no_ref_access_in_render_impl(
     }
 
     if ref_env.has_changed() {
-        errors.push(CompilerDiagnostic::new(
-            ErrorCategory::Invariant,
-            "Ref type environment did not converge",
-            None,
-        ));
+        errors.push(diagnostics::invariant_ref_type_environment_did_not_converge());
         return RefAccessType::None;
     }
 

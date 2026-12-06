@@ -19,9 +19,10 @@ use oxc_ast::ast::{
     ObjectPropertyKind, Program, PropertyKey, Statement, StaticMemberExpression, StringLiteral,
     TaggedTemplateExpression, TemplateLiteral,
 };
-use oxc_ast_visit::Visit;
-use oxc_parser::Parser;
+use oxc_ast_visit::VisitJs;
+use oxc_parser::{ParseOptions, Source};
 use oxc_span::{GetSpan, SourceType, Span};
+use oxc_str::JSStr;
 use oxc_tasks_common::project_root;
 
 mod json;
@@ -128,38 +129,35 @@ impl TestCase {
     }
 
     fn code(&self, need_config: bool, need_settings: bool, need_filename: bool) -> String {
-        self.code
-            .as_ref()
-            .map(|code| {
-                let code_str = format_code_snippet(code);
-                let config = self.config.as_ref().map_or_else(
-                    || "None".to_string(),
-                    |config| format!("Some(serde_json::json!({config}))"),
-                );
-                let settings = self.settings.as_ref().map_or_else(
-                    || "None".to_string(),
-                    |settings| format!(r#"Some(serde_json::json!({{ "settings": {settings} }}))"#),
-                );
-                let filename = self.filename.as_ref().map_or_else(
-                    || "None".to_string(),
-                    |filename| format!(r#"Some(PathBuf::from("{filename}"))"#),
-                );
-                let code_str = if need_filename {
-                    format!("({code_str}, {config}, {settings}, {filename})")
-                } else if need_settings {
-                    format!("({code_str}, {config}, {settings})")
-                } else if need_config {
-                    format!("({code_str}, {config})")
-                } else {
-                    code_str
-                };
-                if let Some(language_options) = &self.language_options {
-                    format!("{code_str}, // {language_options}")
-                } else {
-                    code_str
-                }
-            })
-            .unwrap_or_default()
+        self.code.as_ref().map_or_default(|code| {
+            let code_str = format_code_snippet(code);
+            let config = self.config.as_ref().map_or_else(
+                || "None".to_string(),
+                |config| format!("Some(serde_json::json!({config}))"),
+            );
+            let settings = self.settings.as_ref().map_or_else(
+                || "None".to_string(),
+                |settings| format!(r#"Some(serde_json::json!({{ "settings": {settings} }}))"#),
+            );
+            let filename = self.filename.as_ref().map_or_else(
+                || "None".to_string(),
+                |filename| format!(r#"Some(PathBuf::from("{filename}"))"#),
+            );
+            let code_str = if need_filename {
+                format!("({code_str}, {config}, {settings}, {filename})")
+            } else if need_settings {
+                format!("({code_str}, {config}, {settings})")
+            } else if need_config {
+                format!("({code_str}, {config})")
+            } else {
+                code_str
+            };
+            if let Some(language_options) = &self.language_options {
+                format!("{code_str}, // {language_options}")
+            } else {
+                code_str
+            }
+        })
     }
 
     fn group_comment(&self) -> Option<&str> {
@@ -246,11 +244,11 @@ fn format_tagged_template_expression(tag_expr: &TaggedTemplateExpression) -> Opt
     } else if tag_expr.tag.is_specific_id("dedent") || tag_expr.tag.is_specific_id("outdent") {
         tag_expr.quasi.quasis.first().map(|quasi| util::dedent(&quasi.value.raw))
     } else {
-        tag_expr.quasi.single_quasi().map(|quasi| quasi.to_string())
+        tag_expr.quasi.single_quasi().and_then(JSStr::as_str).map(str::to_owned)
     }
 }
 
-impl<'a> Visit<'a> for TestCase {
+impl<'a> VisitJs<'a> for TestCase {
     fn visit_expression(&mut self, expr: &Expression<'a>) {
         match expr {
             Expression::StringLiteral(lit) => self.visit_string_literal(lit),
@@ -274,7 +272,7 @@ impl<'a> Visit<'a> for TestCase {
                 let ArrayExpressionElement::StringLiteral(lit) = arg else {
                     continue;
                 };
-                code.push_str(lit.value.as_str());
+                code.push_str(lit.value.as_str().expect("test source must be UTF-8"));
                 code.push('\n');
             }
             self.code = Some(code);
@@ -288,12 +286,12 @@ impl<'a> Visit<'a> for TestCase {
                 ObjectPropertyKind::ObjectProperty(prop) => match &prop.key {
                     PropertyKey::StaticIdentifier(ident) if ident.name == "code" => {
                         self.code = match &prop.value {
-                            Expression::StringLiteral(s) => Some(s.value.to_string()),
+                            Expression::StringLiteral(s) => s.value.as_str().map(str::to_owned),
                             Expression::TaggedTemplateExpression(tag_expr) => {
                                 format_tagged_template_expression(tag_expr)
                             }
                             Expression::TemplateLiteral(tag_expr) => {
-                                tag_expr.single_quasi().map(|quasi| quasi.to_string())
+                                tag_expr.single_quasi().and_then(JSStr::as_str).map(str::to_owned)
                             }
                             // handle code like ["{", "a: 1", "}"].join("\n")
                             Expression::CallExpression(call_expr) => {
@@ -315,9 +313,10 @@ impl<'a> Visit<'a> for TestCase {
                                         .elements
                                         .iter()
                                         .map(|arg| match arg {
-                                            ArrayExpressionElement::StringLiteral(string) => {
-                                                string.value.as_str()
-                                            }
+                                            ArrayExpressionElement::StringLiteral(string) => string
+                                                .value
+                                                .as_str()
+                                                .expect("test source must be UTF-8"),
                                             _ => "",
                                         })
                                         .collect::<Vec<_>>()
@@ -329,12 +328,12 @@ impl<'a> Visit<'a> for TestCase {
                     }
                     PropertyKey::StaticIdentifier(ident) if ident.name == "output" => {
                         self.output = match &prop.value {
-                            Expression::StringLiteral(s) => Some(s.value.to_string()),
+                            Expression::StringLiteral(s) => s.value.as_str().map(str::to_owned),
                             Expression::TaggedTemplateExpression(tag_expr) => {
                                 format_tagged_template_expression(tag_expr)
                             }
                             Expression::TemplateLiteral(tag_expr) => {
-                                tag_expr.single_quasi().map(|quasi| quasi.to_string())
+                                tag_expr.single_quasi().and_then(JSStr::as_str).map(str::to_owned)
                             }
                             _ => None,
                         }
@@ -365,7 +364,7 @@ impl<'a> Visit<'a> for TestCase {
                     }
                     _ => {}
                 },
-                ObjectPropertyKind::SpreadProperty(_) => {}
+                ObjectPropertyKind::MethodProperty(_) | ObjectPropertyKind::SpreadProperty(_) => {}
             }
         }
     }
@@ -374,13 +373,15 @@ impl<'a> Visit<'a> for TestCase {
         self.code = Some(
             lit.single_quasi()
                 .expect("Expected template literal to have a single quasi")
-                .to_string(),
+                .as_str()
+                .expect("test source must be UTF-8")
+                .to_owned(),
         );
         self.config = None;
     }
 
     fn visit_string_literal(&mut self, lit: &StringLiteral) {
-        self.code = Some(lit.value.to_string());
+        self.code = lit.value.as_str().map(str::to_owned);
         self.config = None;
     }
 
@@ -520,7 +521,7 @@ impl<'a> State<'a> {
     }
 }
 
-impl<'a> Visit<'a> for State<'a> {
+impl<'a> VisitJs<'a> for State<'a> {
     fn visit_program(&mut self, program: &Program<'a>) {
         for stmt in &program.body {
             self.visit_statement(stmt);
@@ -557,7 +558,10 @@ impl<'a> Visit<'a> for State<'a> {
                 && let Some(Argument::StringLiteral(lit)) = expr.arguments.first()
             {
                 pushed = true;
-                self.group_comment_stack.push(lit.value.to_string());
+                // Escape lone surrogates in generated comments.
+                self.group_comment_stack.push(
+                    lit.value.as_str().map_or_else(|| format!("{:?}", lit.value), str::to_owned),
+                );
             }
         }
         for arg in &expr.arguments {
@@ -983,14 +987,14 @@ impl<'a> RuleConfig<'a> {
 
     // Helper function to parse type string literals
     fn parse_type_string_literal(&mut self, lit: &StringLiteral) -> Option<RuleConfigElement> {
-        match lit.value.as_str() {
+        match lit.value.as_str()? {
             "string" => Some(RuleConfigElement::String),
             "boolean" => Some(RuleConfigElement::Boolean),
             "number" => Some(RuleConfigElement::Number),
             "integer" => Some(RuleConfigElement::Integer),
             "array" | "object" => None,
-            _ => {
-                self.log_error(&format!("Unhandled `type` value: {}", lit.value));
+            value => {
+                self.log_error(&format!("Unhandled `type` value: {value}"));
                 None
             }
         }
@@ -1096,9 +1100,10 @@ impl<'a> RuleConfig<'a> {
             .elements
             .iter()
             .filter_map(|arg| match arg {
-                ArrayExpressionElement::StringLiteral(string_literal) => {
-                    Some(RuleConfigElement::StringLiteral(string_literal.value.into()))
-                }
+                ArrayExpressionElement::StringLiteral(string_literal) => string_literal
+                    .value
+                    .as_str()
+                    .map(|value| RuleConfigElement::StringLiteral(value.into())),
                 ArrayExpressionElement::BooleanLiteral(boolean_literal) => {
                     if boolean_literal.value {
                         Some(RuleConfigElement::True)
@@ -1151,7 +1156,7 @@ impl<'a> RuleConfig<'a> {
     }
 }
 
-impl<'a> Visit<'a> for RuleConfig<'a> {
+impl<'a> VisitJs<'a> for RuleConfig<'a> {
     fn visit_program(&mut self, program: &Program<'a>) {
         for stmt in &program.body {
             self.visit_statement(stmt);
@@ -1516,7 +1521,11 @@ fn main() {
         Ok(Ok(body)) => {
             let allocator = Allocator::default();
             let source_type = SourceType::from_path(rule_test_path).unwrap();
-            let ret = Parser::new(&allocator, &body, source_type).parse();
+            let source = Source::from_str(&body, source_type, &allocator);
+            let ret = source.parse_with_options(ParseOptions {
+                enable_ident_hashes: false,
+                ..ParseOptions::default()
+            });
             if !ret.diagnostics.is_empty() {
                 let first_error = ret.diagnostics.first().map_or_else(
                     || "unknown parse error".to_string(),
@@ -1571,7 +1580,7 @@ fn main() {
                         last_comment = current_comment.to_string();
                         code = format!(
                             "// {}\n{}",
-                            &last_comment,
+                            last_comment,
                             case.code(has_config, has_settings, has_filename)
                         );
                     }
@@ -1616,7 +1625,11 @@ fn main() {
         Ok(Ok(body)) => {
             let allocator = Allocator::default();
             let source_type = SourceType::from_path(rule_src_path).unwrap();
-            let ret = Parser::new(&allocator, &body, source_type).parse();
+            let source = Source::from_str(&body, source_type, &allocator);
+            let ret = source.parse_with_options(ParseOptions {
+                enable_ident_hashes: false,
+                ..ParseOptions::default()
+            });
             if !ret.diagnostics.is_empty() {
                 eprintln!(
                     "Warning: {} parse error(s) in rule source file (possibly due to Flow types). Attempting to extract rule config anyway.",
@@ -2015,8 +2028,8 @@ mod tests {
         let res = find_unsupported_rule("no-dupe-args", RuleKind::ESLint);
         assert!(res.is_some());
         let (key, reason) = res.unwrap();
-        assert!(key == "eslint/no-dupe-args");
-        assert!(!reason.is_empty());
+        assert_eq!(key, "eslint/no-dupe-args");
+        assert_ne!(reason, "");
     }
 
     #[test]
@@ -2031,8 +2044,8 @@ mod tests {
         let res = find_unsupported_rule("no-hide-core-modules", RuleKind::Node);
         assert!(res.is_some());
         let (key, reason) = res.unwrap();
-        assert!(key == "n/no-hide-core-modules");
-        assert!(!reason.is_empty());
+        assert_eq!(key, "n/no-hide-core-modules");
+        assert_ne!(reason, "");
     }
 
     #[test]
@@ -2200,7 +2213,7 @@ mod tests {
     fn test_string_raw_backslash_uses_unhashed_raw_string() {
         let source_text = "String.raw`new RegExp('([\\\\q])', 'v')`";
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, source_text, SourceType::default()).parse();
+        let ret = Source::from_str(source_text, SourceType::default(), &allocator).parse();
         assert!(ret.diagnostics.is_empty(), "{:?}", ret.diagnostics);
 
         let Statement::ExpressionStatement(stmt) = ret.program.body.first().unwrap() else {

@@ -4,15 +4,10 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-/// Returns the value of the `VP_VERSION` environment variable, if set.
-pub fn vp_version() -> Option<std::ffi::OsString> {
-    std::env::var_os("VP_VERSION")
-}
-
 /// Initialize global tracing subscriber for `oxfmt`.
 ///
 /// Safe to call multiple times from different NAPI entry points
-/// (`run_cli()` or `format()` -> `js_text_to_doc()`) and worker processes.
+/// (`run_cli()` or `format()` -> `js_text_to_doc()`) and worker threads.
 ///
 /// To debug `oxc_formatter`:
 /// `OXC_LOG=oxc_formatter oxfmt`
@@ -61,7 +56,7 @@ pub fn read_to_string(path: &Path) -> io::Result<String> {
     Ok(unsafe { String::from_utf8_unchecked(bytes) })
 }
 
-pub fn print_and_flush(writer: &mut dyn Write, message: &str) {
+pub fn print_and_flush(writer: &mut dyn Write, message: &(impl AsRef<[u8]> + ?Sized)) {
     use std::io::{Error, ErrorKind};
     fn check_for_writer_error(error: Error) -> Result<(), Error> {
         // Do not panic when the process is killed (e.g. piping into `less`).
@@ -75,7 +70,7 @@ pub fn print_and_flush(writer: &mut dyn Write, message: &str) {
         }
     }
 
-    writer.write_all(message.as_bytes()).or_else(check_for_writer_error).unwrap();
+    writer.write_all(message.as_ref()).or_else(check_for_writer_error).unwrap();
     writer.flush().or_else(check_for_writer_error).unwrap();
 }
 

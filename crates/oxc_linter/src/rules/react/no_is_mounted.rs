@@ -47,6 +47,7 @@ declare_oxc_lint!(
     NoIsMounted,
     react,
     correctness,
+    recommended,
     version = "0.0.19",
     short_description = "This rule prevents using `isMounted` in class components.",
 );
@@ -67,7 +68,12 @@ impl Rule for NoIsMounted {
         }
 
         for ancestor_kind in ctx.nodes().ancestor_kinds(node.id()) {
-            if matches!(ancestor_kind, AstKind::ObjectProperty(_) | AstKind::MethodDefinition(_)) {
+            if matches!(
+                ancestor_kind,
+                AstKind::ObjectProperty(_)
+                    | AstKind::ObjectMethodProperty(_)
+                    | AstKind::MethodDefinition(_)
+            ) {
                 ctx.diagnostic(no_is_mounted_diagnostic(call_expr.span));
                 break;
             }

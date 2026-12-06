@@ -1,14 +1,15 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_allocator::ArenaVec;
 use oxc_ast::{
     AstKind,
-    ast::{Argument, Expression, Statement, VariableDeclarationKind},
+    ast::{Argument, Expression, Statement},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_semantic::AstNode;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     context::LintContext,
@@ -155,13 +156,20 @@ impl RequireHookConfig {
                 self.check_block_body(&program.body, ctx);
             }
             AstKind::CallExpression(call_expr) => {
+                if call_expr.arguments.len() < 2 {
+                    return;
+                }
+                let Some(possible_jest_node) =
+                    PossibleJestNode::from_call_expression(node, call_expr, ctx)
+                else {
+                    return;
+                };
                 if !is_type_of_jest_fn_call(
                     call_expr,
-                    &PossibleJestNode { node, original: None },
+                    &possible_jest_node,
                     ctx,
                     &[JestFnKind::General(JestGeneralFnKind::Describe)],
-                ) || call_expr.arguments.len() < 2
-                {
+                ) {
                     return;
                 }
 
@@ -172,9 +180,12 @@ impl RequireHookConfig {
                         }
                     }
                     Argument::ArrowFunctionExpression(arrow_func_expr)
-                        if !arrow_func_expr.expression =>
+                        if !arrow_func_expr.is_expression() =>
                     {
-                        self.check_block_body(&arrow_func_expr.body.statements, ctx);
+                        self.check_block_body(
+                            &arrow_func_expr.get_function_body().unwrap().statements,
+                            ctx,
+                        );
                     }
                     _ => (),
                 }
@@ -197,7 +208,7 @@ impl RequireHookConfig {
         if let Statement::ExpressionStatement(expr_stmt) = stmt {
             self.check_should_report_in_hook(&expr_stmt.expression, ctx);
         } else if let Statement::VariableDeclaration(var_decl) = stmt
-            && var_decl.kind != VariableDeclarationKind::Const
+            && !var_decl.kind.is_const()
             && var_decl.declarations.iter().any(|decl| {
                 let Some(init_call) = &decl.init else {
                     return false;
@@ -219,13 +230,35 @@ impl RequireHookConfig {
                 return;
             };
 
-            if !(is_valid_vitest_call(&[fn_type])
+            if is_valid_vitest_call(&[fn_type])
                 || name.starts_with("jest.")
                 || name.starts_with("vi.")
-                || self.allowed_function_calls.contains(&name))
+                || self.allowed_function_calls.contains(&name)
             {
-                ctx.diagnostic(use_hook(call_expr.span));
+                return;
             }
+
+            let node = ctx.nodes().get_node(call_expr.node_id.get());
+            if let Some(possible_jest_node) =
+                PossibleJestNode::from_call_expression(node, call_expr, ctx)
+                && is_type_of_jest_fn_call(
+                    call_expr,
+                    &possible_jest_node,
+                    ctx,
+                    &[
+                        JestFnKind::General(JestGeneralFnKind::Test),
+                        JestFnKind::General(JestGeneralFnKind::Describe),
+                        JestFnKind::General(JestGeneralFnKind::Hook),
+                        JestFnKind::General(JestGeneralFnKind::Bench),
+                        JestFnKind::General(JestGeneralFnKind::Jest),
+                        JestFnKind::General(JestGeneralFnKind::Vitest),
+                    ],
+                )
+            {
+                return;
+            }
+
+            ctx.diagnostic(use_hook(call_expr.span));
         }
     }
 }

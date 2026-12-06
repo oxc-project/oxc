@@ -14,11 +14,13 @@
 //!   vars, aliasing between params/context-vars/return-value)
 //! - The legacy `Effect` to store on each Place
 
+use oxc_allocator::CloneIn;
+use oxc_diagnostics::OxcDiagnostic;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::diagnostics;
 use crate::react_compiler_utils::FxIndexMap;
 
-use crate::react_compiler_diagnostics::{CompilerDiagnostic, ErrorCategory};
 use crate::react_compiler_hir::environment::Environment;
 use crate::react_compiler_hir::type_config::{ValueKind, ValueReason};
 use crate::react_compiler_hir::visitors::{
@@ -26,19 +28,18 @@ use crate::react_compiler_hir::visitors::{
     for_each_instruction_value_operand_mut, for_each_terminal_operand_mut,
 };
 use crate::react_compiler_hir::{
-    AliasingEffect, BlockId, Effect, EvaluationOrder, FunctionId, HirFunction, IdentifierId,
-    InstructionValue, MutationReason, ParamPattern, Place, SourceLocation, Terminal, is_jsx_type,
-    is_primitive_type,
+    AliasingEffect, BlockId, DeclarationId, Effect, EvaluationOrder, FunctionId, HirFunction,
+    IdentifierId, InstructionValue, MutationReason, ParamPattern, Place, Terminal, Type,
+    is_jsx_type, is_primitive_type,
 };
+use oxc_span::Span;
 
 // =============================================================================
 // MutationKind
 // =============================================================================
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[allow(dead_code)]
 enum MutationKind {
-    None = 0,
     Conditional = 1,
     Definite = 2,
 }
@@ -64,7 +65,7 @@ struct Edge {
 #[derive(Debug, Clone)]
 struct MutationInfo {
     kind: MutationKind,
-    loc: Option<SourceLocation>,
+    span: Option<Span>,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +88,10 @@ struct Node {
     last_mutated: usize,
     mutation_reason: Option<MutationReason>,
     value: NodeValue,
+    /// Whether a mutation that may call this value has reached it. A captured
+    /// callback is mutated along with the closure that captures it, but is only
+    /// called when that closure calls it directly.
+    called: bool,
 }
 
 impl Node {
@@ -103,17 +108,19 @@ impl Node {
             last_mutated: 0,
             mutation_reason: None,
             value,
+            called: false,
         }
     }
 }
 
 struct AliasingState {
-    nodes: FxIndexMap<IdentifierId, Node>,
+    nodes: FxHashMap<IdentifierId, Node>,
+    called_declarations: FxHashMap<FunctionId, FxHashSet<DeclarationId>>,
 }
 
 impl AliasingState {
     fn new() -> Self {
-        AliasingState { nodes: FxIndexMap::default() }
+        AliasingState { nodes: FxHashMap::default(), called_declarations: FxHashMap::default() }
     }
 
     fn create(&mut self, place: &Place, value: NodeValue) {
@@ -187,7 +194,7 @@ impl AliasingState {
                 Some(n) => n,
                 None => continue,
             };
-            if node.transitive.is_some() || node.local.is_some() {
+            if node.called {
                 continue;
             }
             if let NodeValue::Function { function_id } = &node.value {
@@ -214,6 +221,7 @@ impl AliasingState {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn mutate(
         &mut self,
         index: usize,
@@ -221,7 +229,7 @@ impl AliasingState {
         end: Option<EvaluationOrder>, // None for simulated mutations
         transitive: bool,
         start_kind: MutationKind,
-        loc: Option<SourceLocation>,
+        span: Option<Span>,
         reason: Option<MutationReason>,
         env: &mut Environment,
         should_record_errors: bool,
@@ -232,6 +240,7 @@ impl AliasingState {
             transitive: bool,
             direction: Direction,
             kind: MutationKind,
+            may_call: bool,
         }
         #[derive(Clone, Copy, PartialEq)]
         enum Direction {
@@ -239,23 +248,30 @@ impl AliasingState {
             Forwards,
         }
 
-        let mut seen: FxHashMap<IdentifierId, MutationKind> = FxHashMap::default();
+        let mut seen: FxHashMap<IdentifierId, (MutationKind, bool)> = FxHashMap::default();
         let mut queue: Vec<QueueEntry> = vec![QueueEntry {
             place: start,
             transitive,
             direction: Direction::Backwards,
             kind: start_kind,
+            may_call: true,
         }];
 
         while let Some(entry) = queue.pop() {
             let current = entry.place;
-            let previous_kind = seen.get(&current).copied();
-            if let Some(prev) = previous_kind {
-                if prev >= entry.kind {
-                    continue;
-                }
+            let previous = seen.get(&current).copied();
+            if let Some((prev_kind, prev_may_call)) = previous
+                && prev_kind >= entry.kind
+                && (prev_may_call || !entry.may_call)
+            {
+                continue;
             }
-            seen.insert(current, entry.kind);
+            seen.insert(
+                current,
+                previous.map_or((entry.kind, entry.may_call), |(prev_kind, prev_may_call)| {
+                    (prev_kind.max(entry.kind), prev_may_call || entry.may_call)
+                }),
+            );
 
             let node = match self.nodes.get_mut(&current) {
                 Some(n) => n,
@@ -263,40 +279,41 @@ impl AliasingState {
             };
 
             if node.mutation_reason.is_none() {
-                node.mutation_reason = reason.clone();
+                node.mutation_reason = reason;
             }
             node.last_mutated = node.last_mutated.max(index);
 
             if let Some(end_val) = end {
-                let ident = &mut env.identifiers[node.id.0 as usize];
-                ident.mutable_range.end = EvaluationOrder(ident.mutable_range.end.0.max(end_val.0));
+                let ident = &mut env.identifiers[node.id];
+                ident.mutable_range.end = ident.mutable_range.end.max(end_val);
             }
 
-            if let NodeValue::Function { function_id } = &node.value {
-                if node.transitive.is_none() && node.local.is_none() {
-                    if should_record_errors {
-                        append_function_errors(env, *function_id);
-                    }
-                }
+            if let NodeValue::Function { function_id } = &node.value
+                && entry.may_call
+                && !node.called
+                && should_record_errors
+            {
+                append_function_errors(env, *function_id);
             }
+            node.called |= entry.may_call;
 
             if entry.transitive {
                 match &node.transitive {
                     None => {
-                        node.transitive = Some(MutationInfo { kind: entry.kind, loc });
+                        node.transitive = Some(MutationInfo { kind: entry.kind, span });
                     }
                     Some(existing) if existing.kind < entry.kind => {
-                        node.transitive = Some(MutationInfo { kind: entry.kind, loc });
+                        node.transitive = Some(MutationInfo { kind: entry.kind, span });
                     }
                     _ => {}
                 }
             } else {
                 match &node.local {
                     None => {
-                        node.local = Some(MutationInfo { kind: entry.kind, loc });
+                        node.local = Some(MutationInfo { kind: entry.kind, span });
                     }
                     Some(existing) if existing.kind < entry.kind => {
-                        node.local = Some(MutationInfo { kind: entry.kind, loc });
+                        node.local = Some(MutationInfo { kind: entry.kind, span });
                     }
                     _ => {}
                 }
@@ -308,6 +325,10 @@ impl AliasingState {
             let node_value_kind = match &node.value {
                 NodeValue::Phi => "Phi",
                 _ => "Other",
+            };
+            let capturing_function = match &node.value {
+                NodeValue::Function { function_id } => Some(*function_id),
+                _ => None,
             };
             let node_aliases: Vec<(IdentifierId, usize)> =
                 node.aliases.iter().map(|(&k, &v)| (k, v)).collect();
@@ -332,6 +353,11 @@ impl AliasingState {
                     } else {
                         entry.kind
                     },
+                    // Mutating a value that a closure captured mutates the
+                    // closure's captured state, but does not call the closure.
+                    // Mirror the backward-capture rule above: reaching a
+                    // function node through a Capture edge must not infer a call.
+                    may_call: entry.may_call && edge.kind != EdgeKind::Capture,
                 });
             }
 
@@ -344,6 +370,7 @@ impl AliasingState {
                     transitive: true,
                     direction: Direction::Backwards,
                     kind: entry.kind,
+                    may_call: entry.may_call,
                 });
             }
 
@@ -358,6 +385,7 @@ impl AliasingState {
                         transitive: entry.transitive,
                         direction: Direction::Backwards,
                         kind: entry.kind,
+                        may_call: entry.may_call,
                     });
                 }
                 // MaybeAlias backward edges (downgrade to conditional)
@@ -370,6 +398,7 @@ impl AliasingState {
                         transitive: entry.transitive,
                         direction: Direction::Backwards,
                         kind: MutationKind::Conditional,
+                        may_call: entry.may_call,
                     });
                 }
             }
@@ -380,11 +409,25 @@ impl AliasingState {
                     if *when >= index {
                         continue;
                     }
+                    // Capturing a callback does not call it: an invoked closure (for
+                    // example a `map` callback) that only passes a captured `onClick`
+                    // handler along still mutates it, but does not run it.
+                    let may_call = entry.may_call
+                        && (!matches!(
+                            env.types[env.identifiers[*capture].type_],
+                            Type::Function { .. }
+                        ) || capturing_function.is_some_and(|function_id| {
+                            self.called_declarations
+                                .entry(function_id)
+                                .or_insert_with(|| directly_called_declarations(env, function_id))
+                                .contains(&env.identifiers[*capture].declaration_id)
+                        }));
                     queue.push(QueueEntry {
                         place: *capture,
                         transitive: entry.transitive,
                         direction: Direction::Backwards,
                         kind: entry.kind,
+                        may_call,
                     });
                 }
             }
@@ -392,26 +435,58 @@ impl AliasingState {
     }
 }
 
+/// Declarations that `function_id` calls directly. A call's callee is the temporary
+/// that loads the binding, so resolve it through `LoadLocal`/`LoadContext`.
+fn directly_called_declarations(
+    env: &Environment,
+    function_id: FunctionId,
+) -> FxHashSet<DeclarationId> {
+    let instructions = &env.functions[function_id].instructions;
+    let loaded: FxHashMap<IdentifierId, IdentifierId> = instructions
+        .iter()
+        .filter_map(|instr| match &instr.value {
+            InstructionValue::LoadLocal { place, .. }
+            | InstructionValue::LoadContext { place, .. } => {
+                Some((instr.lvalue.identifier, place.identifier))
+            }
+            _ => None,
+        })
+        .collect();
+    instructions
+        .iter()
+        .filter_map(|instr| match &instr.value {
+            InstructionValue::CallExpression { callee, .. } => {
+                let callee = loaded.get(&callee.identifier).copied().unwrap_or(callee.identifier);
+                Some(env.identifiers[callee].declaration_id)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 // =============================================================================
 // Helper: append function errors
 // =============================================================================
 
 fn append_function_errors(env: &mut Environment, function_id: FunctionId) {
-    let func = &env.functions[function_id.0 as usize];
-    if let Some(ref effects) = func.aliasing_effects {
-        // Collect errors first to avoid borrow conflict
-        let errors: Vec<_> = effects
+    let func = &env.functions[function_id];
+    // Collect diagnostic ids first to avoid borrow conflict, then resolve + record.
+    let ids: Vec<_> = if let Some(ref effects) = func.aliasing_effects {
+        effects
             .iter()
             .filter_map(|effect| match effect {
                 AliasingEffect::Impure { error, .. }
                 | AliasingEffect::MutateFrozen { error, .. }
-                | AliasingEffect::MutateGlobal { error, .. } => Some(error.clone()),
+                | AliasingEffect::MutateGlobal { error, .. } => Some(*error),
                 _ => None,
             })
-            .collect();
-        for error in errors {
-            env.record_diagnostic(error);
-        }
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for id in ids {
+        let diagnostic = env.aliasing_diagnostic(id);
+        env.record_diagnostic(diagnostic);
     }
 }
 
@@ -425,12 +500,12 @@ fn append_function_errors(env: &mut Environment, function_id: FunctionId) {
 /// params/context-vars, aliasing between params/context-vars/return).
 ///
 /// Corresponds to TS `inferMutationAliasingRanges(fn, {isFunctionExpression})`.
-pub fn infer_mutation_aliasing_ranges(
-    func: &mut HirFunction,
-    env: &mut Environment,
+pub fn infer_mutation_aliasing_ranges<'a>(
+    func: &mut HirFunction<'a>,
+    env: &mut Environment<'a>,
     is_function_expression: bool,
-) -> Result<Vec<AliasingEffect>, CompilerDiagnostic> {
-    let mut function_effects: Vec<AliasingEffect> = Vec::new();
+) -> Result<Vec<AliasingEffect<'a>>, OxcDiagnostic> {
+    let mut function_effects: Vec<AliasingEffect<'a>> = Vec::new();
 
     // =========================================================================
     // Part 1: Build data flow graph and infer mutable ranges
@@ -464,6 +539,15 @@ pub fn infer_mutation_aliasing_ranges(
 
     let should_record_errors = !is_function_expression && env.enable_validations();
 
+    // A named function expression's private name is an entry value just like
+    // its parameters and context. Keep it in the local graph so effects that
+    // capture or mutate the function through its recursive name are not lost.
+    // It is intentionally excluded from `function_effects` below because the
+    // private name is not an externally visible parameter or context value.
+    if let Some(self_binding) = &func.self_binding {
+        state.create(self_binding, NodeValue::Object);
+    }
+
     // Create nodes for params, context vars, and return
     for param in &func.params {
         let place = match param {
@@ -490,9 +574,9 @@ pub fn infer_mutation_aliasing_ranges(
             state.create(&phi.place, NodeValue::Phi);
             for (&pred, operand) in &phi.operands {
                 if !seen_blocks.contains(&pred) {
-                    pending_phis.entry(pred).or_insert_with(Vec::new).push(PendingPhiOperand {
-                        from: operand.clone(),
-                        into: phi.place.clone(),
+                    pending_phis.entry(pred).or_default().push(PendingPhiOperand {
+                        from: *operand,
+                        into: phi.place,
                         index,
                     });
                     index += 1;
@@ -505,12 +589,12 @@ pub fn infer_mutation_aliasing_ranges(
         seen_blocks.insert(block_id);
 
         // Process instruction effects
-        let instr_ids: Vec<_> = block.instructions.clone();
+        let instr_ids: Vec<_> = block.instructions.iter().copied().collect();
         for instr_id in &instr_ids {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             let instr_eval_order = instr.id;
-            let effects = match &instr.effects {
-                Some(e) => e.clone(),
+            let effects = match instr.effects.as_ref() {
+                Some(e) => e.clone_in(env.allocator),
                 None => continue,
             };
             for effect in &effects {
@@ -558,7 +642,7 @@ pub fn infer_mutation_aliasing_ranges(
                                 MutationKind::Definite
                             },
                             reason: None,
-                            place: value.clone(),
+                            place: *value,
                         });
                         index += 1;
                     }
@@ -568,8 +652,8 @@ pub fn infer_mutation_aliasing_ranges(
                             id: instr_eval_order,
                             transitive: false,
                             kind: MutationKind::Definite,
-                            reason: reason.clone(),
-                            place: value.clone(),
+                            reason: *reason,
+                            place: *value,
                         });
                         index += 1;
                     }
@@ -580,7 +664,7 @@ pub fn infer_mutation_aliasing_ranges(
                             transitive: false,
                             kind: MutationKind::Conditional,
                             reason: None,
-                            place: value.clone(),
+                            place: *value,
                         });
                         index += 1;
                     }
@@ -592,17 +676,18 @@ pub fn infer_mutation_aliasing_ranges(
                                 AliasingEffect::MutateFrozen { error, .. }
                                 | AliasingEffect::MutateGlobal { error, .. }
                                 | AliasingEffect::Impure { error, .. } => {
-                                    env.record_diagnostic(error.clone());
+                                    let diagnostic = env.aliasing_diagnostic(*error);
+                                    env.record_diagnostic(diagnostic);
                                 }
                                 _ => unreachable!(),
                             }
                         }
-                        function_effects.push(effect.clone());
+                        function_effects.push(effect.clone_in(env.allocator));
                     }
                     AliasingEffect::Render { place } => {
-                        renders.push(PendingRender { index, place: place.clone() });
+                        renders.push(PendingRender { index, place: *place });
                         index += 1;
-                        function_effects.push(effect.clone());
+                        function_effects.push(effect.clone_in(env.allocator));
                     }
                     // Other effects (Freeze, ImmutableCapture, Apply) are no-ops here
                     _ => {}
@@ -628,7 +713,7 @@ pub fn infer_mutation_aliasing_ranges(
         // Handle terminal effects (MaybeThrow and Return)
         let terminal_effects = match terminal {
             Terminal::MaybeThrow { effects, .. } | Terminal::Return { effects, .. } => {
-                effects.clone()
+                effects.as_ref().map(|v| v.clone_in(env.allocator))
             }
             _ => None,
         };
@@ -643,7 +728,7 @@ pub fn infer_mutation_aliasing_ranges(
                         // Expected for MaybeThrow terminals, skip
                     }
                     _ => {
-                        // TS: CompilerError.invariant(effect.kind === 'Freeze', ...)
+                        // TS: Diagnostics.invariant(effect.kind === 'Freeze', ...)
                         // We skip non-Alias, non-Freeze effects
                     }
                 }
@@ -656,11 +741,11 @@ pub fn infer_mutation_aliasing_ranges(
         state.mutate(
             mutation.index,
             mutation.place.identifier,
-            Some(EvaluationOrder(mutation.id.0 + 1)),
+            Some(mutation.id + 1),
             mutation.transitive,
             mutation.kind,
-            mutation.place.loc,
-            mutation.reason.clone(),
+            mutation.place.span,
+            mutation.reason,
             env,
             should_record_errors,
         );
@@ -695,17 +780,17 @@ pub fn infer_mutation_aliasing_ranges(
             ParamPattern::Place(p) => p,
             ParamPattern::Spread(s) => &s.place,
         };
-        if let Some(node) = state.nodes.get(&place.identifier) {
-            if node.local.is_some() || node.transitive.is_some() {
-                captured_params.insert(place.identifier);
-            }
+        if let Some(node) = state.nodes.get(&place.identifier)
+            && (node.local.is_some() || node.transitive.is_some())
+        {
+            captured_params.insert(place.identifier);
         }
     }
     for ctx in &func.context {
-        if let Some(node) = state.nodes.get(&ctx.identifier) {
-            if node.local.is_some() || node.transitive.is_some() {
-                captured_params.insert(ctx.identifier);
-            }
+        if let Some(node) = state.nodes.get(&ctx.identifier)
+            && (node.local.is_some() || node.transitive.is_some())
+        {
+            captured_params.insert(ctx.identifier);
         }
     }
 
@@ -741,12 +826,11 @@ pub fn infer_mutation_aliasing_ranges(
                 let first_instr_id = block
                     .instructions
                     .first()
-                    .map(|id| func.instructions[id.0 as usize].id)
+                    .map(|id| func.instructions[id.index()].id)
                     .unwrap_or_else(|| block.terminal.evaluation_order());
 
                 let is_mutated_after_creation =
-                    env.identifiers[phi.place.identifier.0 as usize].mutable_range.end
-                        > first_instr_id;
+                    env.identifiers[phi.place.identifier].mutable_range.end > first_instr_id;
 
                 (
                     phi.place.identifier,
@@ -773,53 +857,52 @@ pub fn infer_mutation_aliasing_ranges(
             }
 
             if *is_mutated_after_creation {
-                let ident = &mut env.identifiers[phi_id.0 as usize];
-                if ident.mutable_range.start == EvaluationOrder(0) {
-                    ident.mutable_range.start = EvaluationOrder(first_instr_id.0.saturating_sub(1));
+                let ident = &mut env.identifiers[*phi_id];
+                if ident.mutable_range.start == EvaluationOrder::UNSET {
+                    ident.mutable_range.start =
+                        EvaluationOrder::from_usize(first_instr_id.index().saturating_sub(1));
                 }
             }
         }
 
         let block = &func.body.blocks[&block_id];
-        let instr_ids: Vec<_> = block.instructions.clone();
+        let instr_ids: Vec<_> = block.instructions.iter().copied().collect();
 
         for instr_id in &instr_ids {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             let eval_order = instr.id;
 
             // Set lvalue effect to ConditionallyMutate and fix up mutable range
             // This covers the top-level lvalue
             let lvalue_id = instr.lvalue.identifier;
             {
-                let ident = &mut env.identifiers[lvalue_id.0 as usize];
-                if ident.mutable_range.start == EvaluationOrder(0) {
+                let ident = &mut env.identifiers[lvalue_id];
+                if ident.mutable_range.start == EvaluationOrder::UNSET {
                     ident.mutable_range.start = eval_order;
                 }
-                if ident.mutable_range.end == EvaluationOrder(0) {
-                    ident.mutable_range.end =
-                        EvaluationOrder((eval_order.0 + 1).max(ident.mutable_range.end.0));
+                if ident.mutable_range.end == EvaluationOrder::UNSET {
+                    ident.mutable_range.end = (eval_order + 1).max(ident.mutable_range.end);
                 }
             }
-            func.instructions[instr_id.0 as usize].lvalue.effect = Effect::ConditionallyMutate;
+            func.instructions[instr_id.index()].lvalue.effect = Effect::ConditionallyMutate;
 
             // Also handle value-level lvalues (DeclareLocal, StoreLocal, etc.)
             let value_lvalue_ids: Vec<IdentifierId> =
-                each_instruction_value_lvalue(&func.instructions[instr_id.0 as usize].value)
+                each_instruction_value_lvalue(&func.instructions[instr_id.index()].value)
                     .into_iter()
                     .map(|p| p.identifier)
                     .collect();
             for vlid in &value_lvalue_ids {
-                let ident = &mut env.identifiers[vlid.0 as usize];
-                if ident.mutable_range.start == EvaluationOrder(0) {
+                let ident = &mut env.identifiers[*vlid];
+                if ident.mutable_range.start == EvaluationOrder::UNSET {
                     ident.mutable_range.start = eval_order;
                 }
-                if ident.mutable_range.end == EvaluationOrder(0) {
-                    ident.mutable_range.end =
-                        EvaluationOrder((eval_order.0 + 1).max(ident.mutable_range.end.0));
+                if ident.mutable_range.end == EvaluationOrder::UNSET {
+                    ident.mutable_range.end = (eval_order + 1).max(ident.mutable_range.end);
                 }
             }
             for_each_instruction_value_lvalue_mut(
-                &mut func.instructions[instr_id.0 as usize].value,
+                &mut func.instructions[instr_id.index()].value,
                 &mut |place| {
                     place.effect = Effect::ConditionallyMutate;
                 },
@@ -827,19 +910,19 @@ pub fn infer_mutation_aliasing_ranges(
 
             // Set operand effects to Read
             for_each_instruction_value_operand_mut(
-                &mut func.instructions[instr_id.0 as usize].value,
+                &mut func.instructions[instr_id.index()].value,
                 &mut |place| {
                     place.effect = Effect::Read;
                 },
             );
 
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             if instr.effects.is_none() {
                 continue;
             }
 
             // Compute operand effects from instruction effects
-            let effects = instr.effects.as_ref().unwrap().clone();
+            let effects = instr.effects.as_ref().unwrap().clone_in(env.allocator);
             let mut operand_effects: FxHashMap<IdentifierId, Effect> = FxHashMap::default();
 
             for effect in &effects {
@@ -850,8 +933,7 @@ pub fn infer_mutation_aliasing_ranges(
                     | AliasingEffect::CreateFrom { from, into }
                     | AliasingEffect::MaybeAlias { from, into } => {
                         let is_mutated_or_reassigned =
-                            env.identifiers[into.identifier.0 as usize].mutable_range.end
-                                > eval_order;
+                            env.identifiers[into.identifier].mutable_range.end > eval_order;
                         if is_mutated_or_reassigned {
                             operand_effects.insert(from.identifier, Effect::Capture);
                             operand_effects.insert(into.identifier, Effect::Store);
@@ -867,11 +949,7 @@ pub fn infer_mutation_aliasing_ranges(
                         operand_effects.insert(value.identifier, Effect::Store);
                     }
                     AliasingEffect::Apply { .. } => {
-                        return Err(CompilerDiagnostic::new(
-                            ErrorCategory::Invariant,
-                            "[AnalyzeFunctions] Expected Apply effects to be replaced with more precise effects",
-                            None,
-                        ));
+                        return Err(diagnostics::invariant_analyze_functions_expected_apply_effects_replaced_more_precise_effects_2());
                     }
                     AliasingEffect::MutateTransitive { value, .. }
                     | AliasingEffect::MutateConditionally { value }
@@ -894,7 +972,7 @@ pub fn infer_mutation_aliasing_ranges(
             }
 
             // Apply operand effects to top-level lvalue
-            let instr = &mut func.instructions[instr_id.0 as usize];
+            let instr = &mut func.instructions[instr_id.index()];
             let lvalue_id = instr.lvalue.identifier;
             if let Some(&effect) = operand_effects.get(&lvalue_id) {
                 instr.lvalue.effect = effect;
@@ -910,12 +988,11 @@ pub fn infer_mutation_aliasing_ranges(
             {
                 let mut apply = |place: &mut Place| {
                     // Fix up mutable range start
-                    let ident = &env.identifiers[place.identifier.0 as usize];
+                    let ident = &env.identifiers[place.identifier];
                     if ident.mutable_range.end > eval_order
-                        && ident.mutable_range.start == EvaluationOrder(0)
+                        && ident.mutable_range.start == EvaluationOrder::UNSET
                     {
-                        env.identifiers[place.identifier.0 as usize].mutable_range.start =
-                            eval_order;
+                        env.identifiers[place.identifier].mutable_range.start = eval_order;
                     }
                     // Apply effect
                     if let Some(&effect) = operand_effects.get(&place.identifier) {
@@ -930,20 +1007,17 @@ pub fn infer_mutation_aliasing_ranges(
                 | InstructionValue::ObjectMethod { lowered_func, .. } = &instr.value
                 {
                     let func_id = lowered_func.func;
-                    let ctx_ids: Vec<IdentifierId> = env.functions[func_id.0 as usize]
-                        .context
-                        .iter()
-                        .map(|c| c.identifier)
-                        .collect();
+                    let ctx_ids: Vec<IdentifierId> =
+                        env.functions[func_id].context.iter().map(|c| c.identifier).collect();
                     for ctx_id in &ctx_ids {
-                        let ident = &env.identifiers[ctx_id.0 as usize];
+                        let ident = &env.identifiers[*ctx_id];
                         if ident.mutable_range.end > eval_order
-                            && ident.mutable_range.start == EvaluationOrder(0)
+                            && ident.mutable_range.start == EvaluationOrder::UNSET
                         {
-                            env.identifiers[ctx_id.0 as usize].mutable_range.start = eval_order;
+                            env.identifiers[*ctx_id].mutable_range.start = eval_order;
                         }
                         let effect = operand_effects.get(ctx_id).copied().unwrap_or(Effect::Read);
-                        let inner_func = &mut env.functions[func_id.0 as usize];
+                        let inner_func = &mut env.functions[func_id];
                         for ctx_place in &mut inner_func.context {
                             if ctx_place.identifier == *ctx_id {
                                 ctx_place.effect = effect;
@@ -954,13 +1028,12 @@ pub fn infer_mutation_aliasing_ranges(
             }
 
             // Handle StoreContext case: extend rvalue range if needed
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             if let InstructionValue::StoreContext { value, .. } = &instr.value {
                 let val_id = value.identifier;
-                let val_range_end = env.identifiers[val_id.0 as usize].mutable_range.end;
+                let val_range_end = env.identifiers[val_id].mutable_range.end;
                 if val_range_end <= eval_order {
-                    env.identifiers[val_id.0 as usize].mutable_range.end =
-                        EvaluationOrder(eval_order.0 + 1);
+                    env.identifiers[val_id].mutable_range.end = eval_order + 1;
                 }
             }
         }
@@ -983,8 +1056,8 @@ pub fn infer_mutation_aliasing_ranges(
     // Part 3: Finish populating the externally visible effects
     // =========================================================================
     let returns_id = func.returns.identifier;
-    let returns_type_id = env.identifiers[returns_id.0 as usize].type_;
-    let returns_type = &env.types[returns_type_id.0 as usize];
+    let returns_type_id = env.identifiers[returns_id].type_;
+    let returns_type = &env.types[returns_type_id];
     let return_value_kind = if is_primitive_type(returns_type) {
         ValueKind::Primitive
     } else if is_jsx_type(returns_type) {
@@ -994,7 +1067,7 @@ pub fn infer_mutation_aliasing_ranges(
     };
 
     function_effects.push(AliasingEffect::Create {
-        into: func.returns.clone(),
+        into: func.returns,
         value: return_value_kind,
         reason: ValueReason::KnownReturnSignature,
     });
@@ -1003,20 +1076,20 @@ pub fn infer_mutation_aliasing_ranges(
     let mut tracked: Vec<Place> = Vec::new();
     for param in &func.params {
         let place = match param {
-            ParamPattern::Place(p) => p.clone(),
-            ParamPattern::Spread(s) => s.place.clone(),
+            ParamPattern::Place(p) => *p,
+            ParamPattern::Spread(s) => s.place,
         };
         tracked.push(place);
     }
     for ctx in &func.context {
-        tracked.push(ctx.clone());
+        tracked.push(*ctx);
     }
-    tracked.push(func.returns.clone());
+    tracked.push(func.returns);
 
     let returns_identifier_id = func.returns.identifier;
 
     for i in 0..tracked.len() {
-        let into = tracked[i].clone();
+        let into = tracked[i];
         let mutation_index = index;
         index += 1;
 
@@ -1026,14 +1099,13 @@ pub fn infer_mutation_aliasing_ranges(
             None, // simulated mutation
             true,
             MutationKind::Conditional,
-            into.loc,
+            into.span,
             None,
             env,
             false, // never record errors for simulated mutations
         );
 
-        for j in 0..tracked.len() {
-            let from = &tracked[j];
+        for from in &tracked {
             if from.identifier == into.identifier || from.identifier == returns_identifier_id {
                 continue;
             }
@@ -1047,11 +1119,9 @@ pub fn infer_mutation_aliasing_ranges(
 
             if from_node.last_mutated == mutation_index {
                 if into.identifier == returns_identifier_id {
-                    function_effects
-                        .push(AliasingEffect::Alias { from: from.clone(), into: into.clone() });
+                    function_effects.push(AliasingEffect::Alias { from: *from, into });
                 } else {
-                    function_effects
-                        .push(AliasingEffect::Capture { from: from.clone(), into: into.clone() });
+                    function_effects.push(AliasingEffect::Capture { from: *from, into });
                 }
             }
         }
@@ -1064,10 +1134,10 @@ pub fn infer_mutation_aliasing_ranges(
 // Helper: collect param/context mutation effects
 // =============================================================================
 
-fn collect_param_effects(
+fn collect_param_effects<'a>(
     state: &AliasingState,
     place: &Place,
-    function_effects: &mut Vec<AliasingEffect>,
+    function_effects: &mut Vec<AliasingEffect<'a>>,
 ) {
     let node = match state.nodes.get(&place.identifier) {
         Some(n) => n,
@@ -1078,16 +1148,15 @@ fn collect_param_effects(
         match local.kind {
             MutationKind::Conditional => {
                 function_effects.push(AliasingEffect::MutateConditionally {
-                    value: Place { loc: local.loc, ..place.clone() },
+                    value: Place { span: local.span, ..*place },
                 });
             }
             MutationKind::Definite => {
                 function_effects.push(AliasingEffect::Mutate {
-                    value: Place { loc: local.loc, ..place.clone() },
-                    reason: node.mutation_reason.clone(),
+                    value: Place { span: local.span, ..*place },
+                    reason: node.mutation_reason,
                 });
             }
-            MutationKind::None => {}
         }
     }
 
@@ -1095,15 +1164,14 @@ fn collect_param_effects(
         match transitive.kind {
             MutationKind::Conditional => {
                 function_effects.push(AliasingEffect::MutateTransitiveConditionally {
-                    value: Place { loc: transitive.loc, ..place.clone() },
+                    value: Place { span: transitive.span, ..*place },
                 });
             }
             MutationKind::Definite => {
                 function_effects.push(AliasingEffect::MutateTransitive {
-                    value: Place { loc: transitive.loc, ..place.clone() },
+                    value: Place { span: transitive.span, ..*place },
                 });
             }
-            MutationKind::None => {}
         }
     }
 }

@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{ClassElement, FormalParameter},
@@ -5,11 +8,10 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
+    ast_util::next_token,
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
 };
@@ -116,16 +118,14 @@ fn only_constructor_no_extraneous_class_diagnostic(span: Span) -> OxcDiagnostic 
 
 impl Rule for NoExtraneousClass {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::Class(class) = node.kind() else {
             return;
         };
-        if class.super_class.is_some()
-            || (self.allow_with_decorator && !class.decorators.is_empty())
-        {
+        if class.heritage.is_some() || (self.allow_with_decorator && !class.decorators.is_empty()) {
             return;
         }
         let span = class.id.as_ref().map_or(class.span, |id| id.span);
@@ -134,30 +134,33 @@ impl Rule for NoExtraneousClass {
             [] => {
                 if !self.allow_empty {
                     let mut span = class.span;
-                    #[expect(clippy::checked_conversions, clippy::cast_possible_truncation)]
                     if let Some(decorator) = class.decorators.last() {
                         span = Span::new(decorator.span.end, span.end);
-                        // NOTE: there will always be a 'c' because of 'class' keyword.
-                        let start = ctx.source_range(span).find('c').unwrap();
-                        // SAFETY: source files are guaranteed to be less than
-                        // 2^32 characters, so conversion will never fail. Using
-                        // unchecked assert here removes a useless bounds check.
-                        unsafe { std::hint::assert_unchecked(start <= u32::MAX as usize) };
-                        span = span.shrink_left(start as u32);
+                        // NOTE: the `class` keyword always follows the decorators.
+                        if let Some(start) =
+                            ctx.find_next_token_within(span.start, span.end, "class")
+                        {
+                            span = span.shrink_left(start);
+                        }
                     }
                     let has_decorators = !class.decorators.is_empty();
-                    ctx.diagnostic_with_suggestion(
+                    ctx.diagnostic_with_dangerous_suggestion(
                         empty_class_diagnostic(span, has_decorators),
                         |fixer| {
-                            if has_decorators {
+                            if has_decorators || class.is_expression() {
                                 return fixer.noop();
                             }
-                            if let AstKind::ExportNamedDeclaration(decl) =
-                                ctx.nodes().parent_kind(node.id())
-                            {
-                                fixer.delete(decl)
+                            let span = match ctx.nodes().parent_kind(node.id()) {
+                                AstKind::ExportDeclaration(decl) => decl.span,
+                                AstKind::ExportDefaultDeclaration(decl) => decl.span,
+                                _ => class.span,
+                            };
+                            if next_token(span.end, ctx).is_some_and(|(_, c)| {
+                                matches!(c, '(' | '[' | '/' | '+' | '-' | '`' | '<')
+                            }) {
+                                fixer.replace(span, ";")
                             } else {
-                                fixer.delete(class)
+                                fixer.delete_range(span)
                             }
                         },
                     );
@@ -182,8 +185,9 @@ impl Rule for NoExtraneousClass {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use serde_json::json;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (
@@ -285,6 +289,8 @@ fn test() {
     ];
 
     let fail = vec![
+        // the `c` inside the comment is not the `class` keyword
+        ("@dec /* c */ class Foo {}", None),
         ("class Foo {}", None),
         (
             "
@@ -359,10 +365,31 @@ fn test() {
     let fix = vec![
         ("class Foo {}", "", None, FixKind::DangerousSuggestion),
         ("export class Foo {}", "", None, FixKind::DangerousSuggestion),
+        ("export default class {}", "", None, FixKind::DangerousSuggestion),
+        ("export default class Foo {}", "", None, FixKind::DangerousSuggestion),
+        ("export class Foo {}", "export class Foo {}", None, FixKind::Suggestion),
+        (
+            "const n = 1\nclass Empty {}\n/abc/.test('abc');",
+            "const n = 1\n;\n/abc/.test('abc');",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "foo()\nexport class Empty {}\n[1].map(bar);",
+            "foo()\n;\n[1].map(bar);",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
         (
             "@foo class Foo {}",
             "@foo class Foo {}",
             Some(json!([{ "allowWithDecorator": false }])),
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "const classes = { Foo: class Foo {} };",
+            "const classes = { Foo: class Foo {} };",
+            None,
             FixKind::DangerousSuggestion,
         ),
     ];

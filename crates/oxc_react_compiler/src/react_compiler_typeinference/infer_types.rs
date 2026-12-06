@@ -8,11 +8,19 @@
 //! Generates type equations from the HIR, unifies them, and applies the
 //! resolved types back to identifiers. Analogous to TS `InferTypes.ts`.
 
+use std::cell::RefCell;
 use std::mem::replace;
+use std::sync::Arc;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::react_compiler_diagnostics::{CompilerDiagnostic, ErrorCategory};
+use oxc_allocator::Allocator;
+use oxc_ast::ast::BinaryOperator;
+use oxc_diagnostics::OxcDiagnostic;
+use oxc_index::{IndexSlice, IndexVec};
+use oxc_str::{Ident, format_ident};
+
+use crate::diagnostics;
 use crate::react_compiler_hir::environment::{Environment, is_hook_name};
 use crate::react_compiler_hir::object_shape::{
     BUILT_IN_ARRAY_ID, BUILT_IN_FUNCTION_ID, BUILT_IN_JSX_ID, BUILT_IN_MIXED_READONLY_ID,
@@ -20,22 +28,23 @@ use crate::react_compiler_hir::object_shape::{
     BUILT_IN_USE_REF_ID, ShapeRegistry,
 };
 use crate::react_compiler_hir::{
-    ArrayElement, ArrayPatternElement, BinaryOperator, FunctionId, HirFunction, Identifier,
-    IdentifierId, IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue,
-    JsxAttribute, JsxTag, LoweredFunction, ManualMemoDependencyRoot, NonLocalBinding,
-    ObjectPropertyKey, ObjectPropertyOrSpread, ParamPattern, Pattern, PlaceOrSpread,
-    PropertyLiteral, PropertyNameKind, ReactFunctionType, SourceLocation, Terminal, Type, TypeId,
+    ArrayElement, ArrayPatternElement, FunctionId, HirFunction, Identifier, IdentifierId,
+    IdentifierName, Instruction, InstructionId, InstructionKind, InstructionValue, JsxAttribute,
+    JsxTag, LoweredFunction, ManualMemoDependencyRoot, NonLocalBinding, ObjectPropertyKey,
+    ObjectPropertyOrSpread, ParamPattern, Pattern, PlaceOrSpread, PropertyLiteral,
+    PropertyNameKind, ReactFunctionType, Terminal, Type, TypeId,
 };
 use crate::react_compiler_ssa::enter_ssa::placeholder_function;
+use oxc_span::Span;
 
 // =============================================================================
 // Public API
 // =============================================================================
 
-pub fn infer_types(
-    func: &mut HirFunction,
-    env: &mut Environment,
-) -> Result<(), CompilerDiagnostic> {
+pub fn infer_types<'a>(
+    func: &mut HirFunction<'a>,
+    env: &mut Environment<'a>,
+) -> Result<(), OxcDiagnostic> {
     let enable_treat_ref_like_identifiers_as_refs =
         env.config.enable_treat_ref_like_identifiers_as_refs;
     let enable_treat_set_identifiers_as_state_setters =
@@ -49,7 +58,8 @@ pub fn infer_types(
     );
     generate(func, env, &mut unifier)?;
 
-    apply_function(func, &env.functions, &mut env.identifiers, &mut env.types, &mut unifier);
+    unifier.finalize_binary_coerced_call_returns();
+    apply_function(func, &env.functions, &mut env.identifiers, &mut env.types, &unifier);
     Ok(())
 }
 
@@ -58,55 +68,61 @@ pub fn infer_types(
 // =============================================================================
 
 /// Get the type for an identifier as a TypeVar referencing its type slot.
-fn get_type(id: IdentifierId, identifiers: &[Identifier]) -> Type {
-    let type_id = identifiers[id.0 as usize].type_;
-    Type::TypeVar { id: type_id }
+fn get_type<'a>(
+    id: IdentifierId,
+    identifiers: &IndexSlice<IdentifierId, [Identifier<'a>]>,
+) -> Type<'a> {
+    let type_id = identifiers[id].type_;
+    Type::Var { id: type_id }
 }
 
 /// Allocate a new TypeVar in the types arena (standalone, no &mut Environment needed).
-fn make_type(types: &mut Vec<Type>) -> Type {
-    let id = TypeId(types.len() as u32);
-    types.push(Type::TypeVar { id });
-    Type::TypeVar { id }
+fn make_type_id<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> TypeId {
+    let id = TypeId::from_usize(types.len());
+    types.push(Type::Var { id });
+    id
+}
+
+fn make_type<'a>(types: &mut IndexVec<TypeId, Type<'a>>) -> Type<'a> {
+    Type::Var { id: make_type_id(types) }
 }
 
 /// Pre-resolve LoadGlobal types for a single function's instructions.
-fn pre_resolve_globals(
-    func: &HirFunction,
-    function_key: u32,
-    env: &mut Environment,
-    global_types: &mut FxHashMap<(u32, InstructionId), Type>,
+fn pre_resolve_globals<'a>(
+    func: &HirFunction<'a>,
+    function_key: Option<FunctionId>,
+    env: &mut Environment<'a>,
+    global_types: &mut FxHashMap<(Option<FunctionId>, InstructionId), Type<'a>>,
 ) {
     for &instr_id in func.body.blocks.values().flat_map(|b| &b.instructions) {
-        let instr = &func.instructions[instr_id.0 as usize];
-        if let InstructionValue::LoadGlobal { binding, loc, .. } = &instr.value {
-            if let Some(global_type) = env.get_global_declaration(binding, *loc).ok().flatten() {
-                global_types.insert((function_key, instr_id), global_type);
-            }
+        let instr = &func.instructions[instr_id.index()];
+        if let InstructionValue::LoadGlobal { binding, span, .. } = &instr.value
+            && let Some(global_type) = env.get_global_declaration(binding, *span).ok().flatten()
+        {
+            global_types.insert((function_key, instr_id), global_type);
         }
     }
 }
 
 /// Recursively pre-resolve LoadGlobal types for an inner function and its children.
-fn pre_resolve_globals_recursive(
+fn pre_resolve_globals_recursive<'a>(
     func_id: FunctionId,
-    env: &mut Environment,
-    global_types: &mut FxHashMap<(u32, InstructionId), Type>,
+    env: &mut Environment<'a>,
+    global_types: &mut FxHashMap<(Option<FunctionId>, InstructionId), Type<'a>>,
 ) {
     // Collect LoadGlobal bindings and child function IDs in one pass to avoid
     // borrow conflicts (we need &env.functions to read, then &mut env for
     // get_global_declaration).
-    let inner = &env.functions[func_id.0 as usize];
-    let mut load_globals: Vec<(InstructionId, NonLocalBinding, Option<SourceLocation>)> =
-        Vec::new();
+    let inner = &env.functions[func_id];
+    let mut load_globals: Vec<(InstructionId, NonLocalBinding, Option<Span>)> = Vec::new();
     let mut child_func_ids: Vec<FunctionId> = Vec::new();
 
     for block in inner.body.blocks.values() {
         for &instr_id in &block.instructions {
-            let instr = &inner.instructions[instr_id.0 as usize];
+            let instr = &inner.instructions[instr_id.index()];
             match &instr.value {
-                InstructionValue::LoadGlobal { binding, loc, .. } => {
-                    load_globals.push((instr_id, binding.clone(), *loc));
+                InstructionValue::LoadGlobal { binding, span, .. } => {
+                    load_globals.push((instr_id, *binding, *span));
                 }
                 InstructionValue::FunctionExpression {
                     lowered_func: LoweredFunction { func: fid },
@@ -124,9 +140,9 @@ fn pre_resolve_globals_recursive(
     }
 
     // Now resolve globals (no longer borrowing env.functions)
-    for (instr_id, binding, loc) in load_globals {
-        if let Some(global_type) = env.get_global_declaration(&binding, loc).ok().flatten() {
-            global_types.insert((func_id.0, instr_id), global_type);
+    for (instr_id, binding, span) in load_globals {
+        if let Some(global_type) = env.get_global_declaration(&binding, span).ok().flatten() {
+            global_types.insert((Some(func_id), instr_id), global_type);
         }
     }
 
@@ -139,21 +155,28 @@ fn pre_resolve_globals_recursive(
 fn is_primitive_binary_op(op: &BinaryOperator) -> bool {
     matches!(
         op,
-        BinaryOperator::Add
-            | BinaryOperator::Subtract
-            | BinaryOperator::Divide
-            | BinaryOperator::Modulo
-            | BinaryOperator::Multiply
-            | BinaryOperator::Exponent
+        BinaryOperator::Addition
+            | BinaryOperator::Subtraction
+            | BinaryOperator::Division
+            | BinaryOperator::Remainder
+            | BinaryOperator::Multiplication
+            | BinaryOperator::Exponential
             | BinaryOperator::BitwiseAnd
-            | BinaryOperator::BitwiseOr
+            | BinaryOperator::BitwiseOR
             | BinaryOperator::ShiftRight
+            // Unlike the TS implementation
+            // (`compiler/packages/babel-plugin-react-compiler/src/TypeInference/InferTypes.ts`
+            // and `compiler/crates/react_compiler_typeinference/src/infer_types.rs` at
+            // `facebook/react@d27a4db`), include `>>>` because it coerces operands to unsigned
+            // 32-bit integers just like `>>` and `<<`
+            // (`fixtures/date-now-in-unsigned-right-shift.js`).
+            | BinaryOperator::ShiftRightZeroFill
             | BinaryOperator::ShiftLeft
-            | BinaryOperator::BitwiseXor
+            | BinaryOperator::BitwiseXOR
             | BinaryOperator::GreaterThan
             | BinaryOperator::LessThan
-            | BinaryOperator::GreaterEqual
-            | BinaryOperator::LessEqual
+            | BinaryOperator::GreaterEqualThan
+            | BinaryOperator::LessEqualThan
     )
 }
 
@@ -161,24 +184,22 @@ fn is_primitive_binary_op(op: &BinaryOperator) -> bool {
 /// If `custom_hook_type` is provided and the property name looks like a hook,
 /// it will be used as a fallback when no matching property is found (matching
 /// TS `getPropertyType` behavior).
-fn resolve_property_type(
-    shapes: &ShapeRegistry,
-    resolved_object: &Type,
-    property_name: &PropertyNameKind,
-    custom_hook_type: Option<&Type>,
-) -> Option<Type> {
+fn resolve_property_type<'a>(
+    shapes: &ShapeRegistry<'a>,
+    resolved_object: &Type<'a>,
+    property_name: &PropertyNameKind<'a>,
+    custom_hook_type: Option<&Type<'a>>,
+) -> Option<Type<'a>> {
     let shape_id = match resolved_object {
         Type::Object { shape_id } | Type::Function { shape_id, .. } => shape_id.as_deref(),
         _ => {
             // No shape, but if property name is hook-like, return hook type
-            if let Some(hook_type) = custom_hook_type {
-                if let PropertyNameKind::Literal { value: PropertyLiteral::String(s) } =
+            if let Some(hook_type) = custom_hook_type
+                && let PropertyNameKind::Literal { value: PropertyLiteral::String(s) } =
                     property_name
-                {
-                    if is_hook_name(s) {
-                        return Some(hook_type.clone());
-                    }
-                }
+                && is_hook_name(s)
+            {
+                return Some(hook_type.clone());
             }
             return None;
         }
@@ -188,10 +209,10 @@ fn resolve_property_type(
         None => {
             // Object/Function with no shapeId: TS getPropertyType falls through
             // to hook-name check, TS getFallthroughPropertyType returns null
-            if let PropertyNameKind::Literal { value: PropertyLiteral::String(s) } = property_name {
-                if is_hook_name(s) {
-                    return custom_hook_type.cloned();
-                }
+            if let PropertyNameKind::Literal { value: PropertyLiteral::String(s) } = property_name
+                && is_hook_name(s)
+            {
+                return custom_hook_type.cloned();
             }
             return None;
         }
@@ -210,7 +231,7 @@ fn resolve_property_type(
                 .or_else(|| if is_hook_name(s) { custom_hook_type.cloned() } else { None }),
             PropertyLiteral::Number(_) => shape.properties.get("*").cloned(),
         },
-        PropertyNameKind::Computed { .. } => shape.properties.get("*").cloned(),
+        PropertyNameKind::Computed => shape.properties.get("*").cloned(),
     }
 }
 
@@ -230,7 +251,7 @@ fn is_ref_like_name(object_name: &str, property_name: &PropertyNameKind) -> bool
     object_name == "ref"
         || (object_name.len() > 3
             && object_name.ends_with("Ref")
-            && object_name[..1]
+            && object_name
                 .chars()
                 .next()
                 .is_some_and(|c| c.is_ascii_alphabetic() || c == '$' || c == '_'))
@@ -244,7 +265,7 @@ fn is_ref_like_name(object_name: &str, property_name: &PropertyNameKind) -> bool
 /// `if` block, so it unconditionally returns false.
 fn type_equals(a: &Type, b: &Type) -> bool {
     match (a, b) {
-        (Type::TypeVar { id: id_a }, Type::TypeVar { id: id_b }) => id_a == id_b,
+        (Type::Var { id: id_a }, Type::Var { id: id_b }) => id_a == id_b,
         (Type::Primitive, Type::Primitive) => true,
         (Type::Poly, Type::Poly) => true,
         (Type::ObjectMethod, Type::ObjectMethod) => true,
@@ -256,14 +277,18 @@ fn type_equals(a: &Type, b: &Type) -> bool {
     }
 }
 
-fn set_name(names: &mut FxHashMap<IdentifierId, String>, id: IdentifierId, source: &Identifier) {
-    if let Some(IdentifierName::Named(ref name)) = source.name {
-        names.insert(id, name.clone());
+fn set_name<'a>(
+    names: &mut FxHashMap<IdentifierId, Ident<'a>>,
+    id: IdentifierId,
+    source: &Identifier<'a>,
+) {
+    if let Some(IdentifierName::Named(name)) = source.name {
+        names.insert(id, name);
     }
 }
 
-fn get_name(names: &FxHashMap<IdentifierId, String>, id: IdentifierId) -> String {
-    names.get(&id).cloned().unwrap_or_default()
+fn get_name<'a>(names: &FxHashMap<IdentifierId, Ident<'a>>, id: IdentifierId) -> Ident<'a> {
+    names.get(&id).copied().unwrap_or(Ident::empty())
 }
 
 // =============================================================================
@@ -276,45 +301,34 @@ fn get_name(names: &FxHashMap<IdentifierId, String>, id: IdentifierId) -> String
 /// `generate_for_function_id` with split borrows instead, because the
 /// take/replace pattern on `env.functions` requires separate `&mut` access
 /// to different fields.
-fn generate(
-    func: &HirFunction,
-    env: &mut Environment,
-    unifier: &mut Unifier,
-) -> Result<(), CompilerDiagnostic> {
+fn generate<'a>(
+    func: &HirFunction<'a>,
+    env: &mut Environment<'a>,
+    unifier: &mut Unifier<'a>,
+) -> Result<(), OxcDiagnostic> {
     // Component params
     if func.fn_type == ReactFunctionType::Component {
-        if let Some(first) = func.params.first() {
-            if let ParamPattern::Place(place) = first {
-                let ty = get_type(place.identifier, &env.identifiers);
-                unifier.unify(
-                    ty,
-                    Type::Object { shape_id: Some(BUILT_IN_PROPS_ID.to_string()) },
-                    &env.shapes,
-                )?;
-            }
+        if let Some(ParamPattern::Place(place)) = func.params.first() {
+            let ty = get_type(place.identifier, &env.identifiers);
+            unifier.unify(ty, Type::Object { shape_id: Some(BUILT_IN_PROPS_ID) }, &env.shapes)?;
         }
-        if let Some(second) = func.params.get(1) {
-            if let ParamPattern::Place(place) = second {
-                let ty = get_type(place.identifier, &env.identifiers);
-                unifier.unify(
-                    ty,
-                    Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID.to_string()) },
-                    &env.shapes,
-                )?;
-            }
+        if let Some(ParamPattern::Place(place)) = func.params.get(1) {
+            let ty = get_type(place.identifier, &env.identifiers);
+            unifier.unify(ty, Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID) }, &env.shapes)?;
         }
     }
 
     // Pre-resolve LoadGlobal types for all functions (outer + inner). We do
     // this before the instruction loop because get_global_declaration needs
     // &mut env, but generate_instruction_types takes split borrows on env fields.
-    // The key is (function_key, InstructionId) where function_key is u32::MAX
-    // for the outer function and FunctionId.0 for inner functions.
-    let mut global_types: FxHashMap<(u32, InstructionId), Type> = FxHashMap::default();
-    pre_resolve_globals(func, u32::MAX, env, &mut global_types);
+    // The key is (function_key, InstructionId) where function_key is None for the
+    // outer function and Some(FunctionId) for inner functions.
+    let mut global_types: FxHashMap<(Option<FunctionId>, InstructionId), Type<'a>> =
+        FxHashMap::default();
+    pre_resolve_globals(func, None, env, &mut global_types);
     // Also pre-resolve inner functions recursively
     for &instr_id in func.body.blocks.values().flat_map(|b| &b.instructions) {
-        let instr = &func.instructions[instr_id.0 as usize];
+        let instr = &func.instructions[instr_id.index()];
         match &instr.value {
             InstructionValue::FunctionExpression {
                 lowered_func: LoweredFunction { func: func_id },
@@ -330,8 +344,8 @@ fn generate(
         }
     }
 
-    let mut names: FxHashMap<IdentifierId, String> = FxHashMap::default();
-    let mut return_types: Vec<Type> = Vec::new();
+    let mut names: FxHashMap<IdentifierId, Ident<'a>> = FxHashMap::default();
+    let mut return_types: Vec<Type<'a>> = Vec::new();
 
     for (_block_id, block) in &func.body.blocks {
         // Phis
@@ -339,17 +353,17 @@ fn generate(
             let left = get_type(phi.place.identifier, &env.identifiers);
             let operands: Vec<Type> =
                 phi.operands.values().map(|p| get_type(p.identifier, &env.identifiers)).collect();
-            unifier.unify(left, Type::Phi { operands }, &env.shapes)?;
+            unifier.unify(left, Type::Phi { operands: operands.into() }, &env.shapes)?;
         }
 
         // Instructions — use split borrows: &env.identifiers, &env.shapes
         // are immutable, while &mut env.types and &mut env.functions are mutable.
         for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
             generate_instruction_types(
                 instr,
                 instr_id,
-                u32::MAX,
+                None,
                 &env.identifiers,
                 &mut env.types,
                 &mut env.functions,
@@ -357,6 +371,7 @@ fn generate(
                 &global_types,
                 &env.shapes,
                 unifier,
+                env.allocator,
             )?;
         }
 
@@ -369,7 +384,7 @@ fn generate(
     // Unify return types
     let returns_type = get_type(func.returns.identifier, &env.identifiers);
     if return_types.len() > 1 {
-        unifier.unify(returns_type, Type::Phi { operands: return_types }, &env.shapes)?;
+        unifier.unify(returns_type, Type::Phi { operands: return_types.into() }, &env.shapes)?;
     } else if return_types.len() == 1 {
         unifier.unify(returns_type, return_types.into_iter().next().unwrap(), &env.shapes)?;
     }
@@ -377,61 +392,51 @@ fn generate(
 }
 
 /// Recursively generate equations for an inner function (accessed via FunctionId).
-fn generate_for_function_id(
+#[allow(clippy::too_many_arguments)]
+fn generate_for_function_id<'a>(
     func_id: FunctionId,
-    identifiers: &[Identifier],
-    types: &mut Vec<Type>,
-    functions: &mut Vec<HirFunction>,
-    global_types: &FxHashMap<(u32, InstructionId), Type>,
-    shapes: &ShapeRegistry,
-    unifier: &mut Unifier,
-) -> Result<(), CompilerDiagnostic> {
+    identifiers: &IndexSlice<IdentifierId, [Identifier<'a>]>,
+    types: &mut IndexVec<TypeId, Type<'a>>,
+    functions: &mut IndexVec<FunctionId, HirFunction<'a>>,
+    global_types: &FxHashMap<(Option<FunctionId>, InstructionId), Type<'a>>,
+    shapes: &ShapeRegistry<'a>,
+    unifier: &mut Unifier<'a>,
+    allocator: &'a Allocator,
+) -> Result<(), OxcDiagnostic> {
     // Take the function out temporarily to avoid borrow conflicts
-    let inner = replace(&mut functions[func_id.0 as usize], placeholder_function());
+    let inner = replace(&mut functions[func_id], placeholder_function(allocator));
 
     // Process params for component inner functions
     if inner.fn_type == ReactFunctionType::Component {
-        if let Some(first) = inner.params.first() {
-            if let ParamPattern::Place(place) = first {
-                let ty = get_type(place.identifier, identifiers);
-                unifier.unify(
-                    ty,
-                    Type::Object { shape_id: Some(BUILT_IN_PROPS_ID.to_string()) },
-                    shapes,
-                )?;
-            }
+        if let Some(ParamPattern::Place(place)) = inner.params.first() {
+            let ty = get_type(place.identifier, identifiers);
+            unifier.unify(ty, Type::Object { shape_id: Some(BUILT_IN_PROPS_ID) }, shapes)?;
         }
-        if let Some(second) = inner.params.get(1) {
-            if let ParamPattern::Place(place) = second {
-                let ty = get_type(place.identifier, identifiers);
-                unifier.unify(
-                    ty,
-                    Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID.to_string()) },
-                    shapes,
-                )?;
-            }
+        if let Some(ParamPattern::Place(place)) = inner.params.get(1) {
+            let ty = get_type(place.identifier, identifiers);
+            unifier.unify(ty, Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID) }, shapes)?;
         }
     }
 
     // TS creates a fresh `names` Map per recursive `generate` call, so inner
     // functions don't inherit or pollute the outer function's name mappings.
-    let mut inner_names: FxHashMap<IdentifierId, String> = FxHashMap::default();
-    let mut inner_return_types: Vec<Type> = Vec::new();
+    let mut inner_names: FxHashMap<IdentifierId, Ident<'a>> = FxHashMap::default();
+    let mut inner_return_types: Vec<Type<'a>> = Vec::new();
 
     for (_block_id, block) in &inner.body.blocks {
         for phi in &block.phis {
             let left = get_type(phi.place.identifier, identifiers);
             let operands: Vec<Type> =
                 phi.operands.values().map(|p| get_type(p.identifier, identifiers)).collect();
-            unifier.unify(left, Type::Phi { operands }, shapes)?;
+            unifier.unify(left, Type::Phi { operands: operands.into() }, shapes)?;
         }
 
         for &instr_id in &block.instructions {
-            let instr = &inner.instructions[instr_id.0 as usize];
+            let instr = &inner.instructions[instr_id.index()];
             generate_instruction_types(
                 instr,
                 instr_id,
-                func_id.0,
+                Some(func_id),
                 identifiers,
                 types,
                 functions,
@@ -439,6 +444,7 @@ fn generate_for_function_id(
                 global_types,
                 shapes,
                 unifier,
+                allocator,
             )?;
         }
 
@@ -449,28 +455,30 @@ fn generate_for_function_id(
 
     let returns_type = get_type(inner.returns.identifier, identifiers);
     if inner_return_types.len() > 1 {
-        unifier.unify(returns_type, Type::Phi { operands: inner_return_types }, shapes)?;
+        unifier.unify(returns_type, Type::Phi { operands: inner_return_types.into() }, shapes)?;
     } else if inner_return_types.len() == 1 {
         unifier.unify(returns_type, inner_return_types.into_iter().next().unwrap(), shapes)?;
     }
 
     // Put the function back
-    functions[func_id.0 as usize] = inner;
+    functions[func_id] = inner;
     Ok(())
 }
 
-fn generate_instruction_types(
-    instr: &Instruction,
+#[allow(clippy::too_many_arguments)]
+fn generate_instruction_types<'a>(
+    instr: &Instruction<'a>,
     instr_id: InstructionId,
-    function_key: u32,
-    identifiers: &[Identifier],
-    types: &mut Vec<Type>,
-    functions: &mut Vec<HirFunction>,
-    names: &mut FxHashMap<IdentifierId, String>,
-    global_types: &FxHashMap<(u32, InstructionId), Type>,
-    shapes: &ShapeRegistry,
-    unifier: &mut Unifier,
-) -> Result<(), CompilerDiagnostic> {
+    function_key: Option<FunctionId>,
+    identifiers: &IndexSlice<IdentifierId, [Identifier<'a>]>,
+    types: &mut IndexVec<TypeId, Type<'a>>,
+    functions: &mut IndexVec<FunctionId, HirFunction<'a>>,
+    names: &mut FxHashMap<IdentifierId, Ident<'a>>,
+    global_types: &FxHashMap<(Option<FunctionId>, InstructionId), Type<'a>>,
+    shapes: &ShapeRegistry<'a>,
+    unifier: &mut Unifier<'a>,
+    allocator: &'a Allocator,
+) -> Result<(), OxcDiagnostic> {
     let left = get_type(instr.lvalue.identifier, identifiers);
 
     match &instr.value {
@@ -485,7 +493,7 @@ fn generate_instruction_types(
         }
 
         InstructionValue::LoadLocal { place, .. } => {
-            set_name(names, instr.lvalue.identifier, &identifiers[place.identifier.0 as usize]);
+            set_name(names, instr.lvalue.identifier, &identifiers[place.identifier]);
             let place_type = get_type(place.identifier, identifiers);
             unifier.unify(left, place_type, shapes)?;
         }
@@ -518,16 +526,29 @@ fn generate_instruction_types(
             operator, left: bin_left, right: bin_right, ..
         } => {
             if is_primitive_binary_op(operator) {
-                let left_operand_type = get_type(bin_left.identifier, identifiers);
-                unifier.unify(left_operand_type, Type::Primitive, shapes)?;
-                let right_operand_type = get_type(bin_right.identifier, identifiers);
-                unifier.unify(right_operand_type, Type::Primitive, shapes)?;
+                // Unlike the TS implementation
+                // (`compiler/packages/babel-plugin-react-compiler/src/TypeInference/InferTypes.ts`
+                // and `compiler/crates/react_compiler_typeinference/src/infer_types.rs` at
+                // `facebook/react@d27a4db`), only infer `Primitive` for operands whose
+                // unresolved type variable originates from a call return. Unifying arbitrary
+                // operands from coercing operators can type a value used in arithmetic in one
+                // branch as `Primitive` globally, suppressing mutation tracking in other branches
+                // and reusing stale caches (`fixtures/sprout/arithmetic-coercion-mutable-branch.js`,
+                // `fixtures/bug-type-inference-control-flow.ts`). Call-result operands keep
+                // `Primitive` inference so calls such as `Date.now()` are not treated as
+                // allocating and memoized in their own reactive scope, while deferring
+                // coercion until type application and skipping `func.returns` so inner-function
+                // return signatures cannot lose mutation tracking.
+                unifier.record_binary_coerced_operand(identifiers[bin_left.identifier].type_);
+                unifier.record_binary_coerced_operand(identifiers[bin_right.identifier].type_);
             }
             unifier.unify(left, Type::Primitive, shapes)?;
         }
 
-        InstructionValue::PostfixUpdate { value, lvalue, .. }
-        | InstructionValue::PrefixUpdate { value, lvalue, .. } => {
+        InstructionValue::PostfixUpdateLocal { value, lvalue, .. }
+        | InstructionValue::PostfixUpdateContext { value, lvalue, .. }
+        | InstructionValue::PrefixUpdateLocal { value, lvalue, .. }
+        | InstructionValue::PrefixUpdateContext { value, lvalue, .. } => {
             let value_type = get_type(value.identifier, identifiers);
             unifier.unify(value_type, Type::Primitive, shapes)?;
             let lvalue_type = get_type(lvalue.identifier, identifiers);
@@ -543,64 +564,57 @@ fn generate_instruction_types(
         }
 
         InstructionValue::CallExpression { callee, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let mut shape_id = None;
-            if unifier.enable_treat_set_identifiers_as_state_setters {
-                let name = get_name(names, callee.identifier);
-                if name.starts_with("set") {
-                    shape_id = Some(BUILT_IN_SET_STATE_ID.to_string());
-                }
+            if unifier.enable_treat_set_identifiers_as_state_setters
+                && names.get(&callee.identifier).is_some_and(|name| name.starts_with("set"))
+            {
+                shape_id = Some(BUILT_IN_SET_STATE_ID);
             }
             let callee_type = get_type(callee.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&callee_type, return_type_id);
             unifier.unify(
                 callee_type,
                 Type::Function {
                     shape_id,
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::TaggedTemplateExpression { tag, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let tag_type = get_type(tag.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&tag_type, return_type_id);
             unifier.unify(
                 tag_type,
                 Type::Function {
                     shape_id: None,
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::ObjectExpression { properties, .. } => {
             for prop in properties {
-                if let ObjectPropertyOrSpread::Property(obj_prop) = prop {
-                    if let ObjectPropertyKey::Computed { name } = &obj_prop.key {
-                        let name_type = get_type(name.identifier, identifiers);
-                        unifier.unify(name_type, Type::Primitive, shapes)?;
-                    }
+                if let ObjectPropertyOrSpread::Property(obj_prop) = prop
+                    && let ObjectPropertyKey::Computed { name, .. } = &obj_prop.key
+                {
+                    let name_type = get_type(name.identifier, identifiers);
+                    unifier.unify(name_type, Type::Primitive, shapes)?;
                 }
             }
-            unifier.unify(
-                left,
-                Type::Object { shape_id: Some(BUILT_IN_OBJECT_ID.to_string()) },
-                shapes,
-            )?;
+            unifier.unify(left, Type::Object { shape_id: Some(BUILT_IN_OBJECT_ID) }, shapes)?;
         }
 
         InstructionValue::ArrayExpression { .. } => {
-            unifier.unify(
-                left,
-                Type::Object { shape_id: Some(BUILT_IN_ARRAY_ID.to_string()) },
-                shapes,
-            )?;
+            unifier.unify(left, Type::Object { shape_id: Some(BUILT_IN_ARRAY_ID) }, shapes)?;
         }
 
         InstructionValue::PropertyLoad { object, property, .. } => {
@@ -611,40 +625,40 @@ fn generate_instruction_types(
                 Type::Property {
                     object_type: Box::new(object_type),
                     object_name,
-                    property_name: PropertyNameKind::Literal { value: property.clone() },
+                    property_name: PropertyNameKind::Literal { value: *property },
                 },
                 shapes,
             )?;
         }
 
-        InstructionValue::ComputedLoad { object, property, .. } => {
+        InstructionValue::ComputedLoad { object, .. } => {
             let object_type = get_type(object.identifier, identifiers);
             let object_name = get_name(names, object.identifier);
-            let prop_type = get_type(property.identifier, identifiers);
             unifier.unify(
                 left,
                 Type::Property {
                     object_type: Box::new(object_type),
                     object_name,
-                    property_name: PropertyNameKind::Computed { value: Box::new(prop_type) },
+                    property_name: PropertyNameKind::Computed,
                 },
                 shapes,
             )?;
         }
 
         InstructionValue::MethodCall { property, .. } => {
-            let return_type = make_type(types);
+            let return_type_id = make_type_id(types);
             let prop_type = get_type(property.identifier, identifiers);
+            unifier.record_call_return_if_unifiable(&prop_type, return_type_id);
             unifier.unify(
                 prop_type,
                 Type::Function {
-                    return_type: Box::new(return_type.clone()),
+                    return_type: Box::new(Type::Var { id: return_type_id }),
                     shape_id: None,
                     is_constructor: false,
                 },
                 shapes,
             )?;
-            unifier.unify(left, return_type, shapes)?;
+            unifier.unify(left, Type::Var { id: return_type_id }, shapes)?;
         }
 
         InstructionValue::Destructure { lvalue, value, .. } => match &lvalue.pattern {
@@ -661,7 +675,9 @@ fn generate_instruction_types(
                                     object_type: Box::new(value_type),
                                     object_name,
                                     property_name: PropertyNameKind::Literal {
-                                        value: PropertyLiteral::String(i.to_string()),
+                                        value: PropertyLiteral::String(format_ident!(
+                                            allocator, "{i}"
+                                        )),
                                     },
                                 },
                                 shapes,
@@ -671,7 +687,7 @@ fn generate_instruction_types(
                             let spread_type = get_type(spread.place.identifier, identifiers);
                             unifier.unify(
                                 spread_type,
-                                Type::Object { shape_id: Some(BUILT_IN_ARRAY_ID.to_string()) },
+                                Type::Object { shape_id: Some(BUILT_IN_ARRAY_ID) },
                                 shapes,
                             )?;
                         }
@@ -685,8 +701,8 @@ fn generate_instruction_types(
                 for prop in &object_pattern.properties {
                     if let ObjectPropertyOrSpread::Property(obj_prop) = prop {
                         match &obj_prop.key {
-                            ObjectPropertyKey::Identifier { name }
-                            | ObjectPropertyKey::String { name } => {
+                            ObjectPropertyKey::Identifier { name, .. }
+                            | ObjectPropertyKey::String { name, .. } => {
                                 let prop_place_type =
                                     get_type(obj_prop.place.identifier, identifiers);
                                 let value_type = get_type(value.identifier, identifiers);
@@ -697,7 +713,7 @@ fn generate_instruction_types(
                                         object_type: Box::new(value_type),
                                         object_name,
                                         property_name: PropertyNameKind::Literal {
-                                            value: PropertyLiteral::String(name.clone()),
+                                            value: PropertyLiteral::String(*name),
                                         },
                                     },
                                     shapes,
@@ -732,14 +748,15 @@ fn generate_instruction_types(
                 global_types,
                 shapes,
                 unifier,
+                allocator,
             )?;
             // Get the inner function's return type
-            let inner_func = &functions[func_id.0 as usize];
+            let inner_func = &functions[*func_id];
             let inner_return_type = get_type(inner_func.returns.identifier, identifiers);
             unifier.unify(
                 left,
                 Type::Function {
-                    shape_id: Some(BUILT_IN_FUNCTION_ID.to_string()),
+                    shape_id: Some(BUILT_IN_FUNCTION_ID),
                     return_type: Box::new(inner_return_type),
                     is_constructor: false,
                 },
@@ -762,6 +779,7 @@ fn generate_instruction_types(
                 global_types,
                 shapes,
                 unifier,
+                allocator,
             )?;
             unifier.unify(left, Type::ObjectMethod, shapes)?;
         }
@@ -769,31 +787,23 @@ fn generate_instruction_types(
         InstructionValue::JsxExpression { props, .. } => {
             if unifier.enable_treat_ref_like_identifiers_as_refs {
                 for prop in props {
-                    if let JsxAttribute::Attribute { name, place } = prop {
-                        if name == "ref" {
-                            let ref_type = get_type(place.identifier, identifiers);
-                            unifier.unify(
-                                ref_type,
-                                Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID.to_string()) },
-                                shapes,
-                            )?;
-                        }
+                    if let JsxAttribute::Attribute { name, place, .. } = prop
+                        && name == "ref"
+                    {
+                        let ref_type = get_type(place.identifier, identifiers);
+                        unifier.unify(
+                            ref_type,
+                            Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID) },
+                            shapes,
+                        )?;
                     }
                 }
             }
-            unifier.unify(
-                left,
-                Type::Object { shape_id: Some(BUILT_IN_JSX_ID.to_string()) },
-                shapes,
-            )?;
+            unifier.unify(left, Type::Object { shape_id: Some(BUILT_IN_JSX_ID) }, shapes)?;
         }
 
         InstructionValue::JsxFragment { .. } => {
-            unifier.unify(
-                left,
-                Type::Object { shape_id: Some(BUILT_IN_JSX_ID.to_string()) },
-                shapes,
-            )?;
+            unifier.unify(left, Type::Object { shape_id: Some(BUILT_IN_JSX_ID) }, shapes)?;
         }
 
         InstructionValue::NewExpression { callee, .. } => {
@@ -820,7 +830,7 @@ fn generate_instruction_types(
                 Type::Property {
                     object_type: Box::new(object_type),
                     object_name,
-                    property_name: PropertyNameKind::Literal { value: property.clone() },
+                    property_name: PropertyNameKind::Literal { value: *property },
                 },
                 shapes,
             )?;
@@ -833,8 +843,8 @@ fn generate_instruction_types(
         | InstructionValue::Await { .. }
         | InstructionValue::GetIterator { .. }
         | InstructionValue::IteratorNext { .. }
-        | InstructionValue::UnsupportedNode { .. }
         | InstructionValue::Debugger { .. }
+        | InstructionValue::TSEnumDeclaration { .. }
         | InstructionValue::FinishMemoize { .. } => {
             // No type equations for these
         }
@@ -850,12 +860,12 @@ fn generate_instruction_types(
 // Apply resolved types
 // =============================================================================
 
-fn apply_function(
-    func: &HirFunction,
-    functions: &[HirFunction],
-    identifiers: &mut [Identifier],
-    types: &mut Vec<Type>,
-    unifier: &Unifier,
+fn apply_function<'a>(
+    func: &HirFunction<'a>,
+    functions: &IndexSlice<FunctionId, [HirFunction<'a>]>,
+    identifiers: &mut IndexSlice<IdentifierId, [Identifier<'a>]>,
+    types: &mut IndexSlice<TypeId, [Type<'a>]>,
+    unifier: &Unifier<'a>,
 ) {
     for (_block_id, block) in &func.body.blocks {
         // Phi places
@@ -864,7 +874,7 @@ fn apply_function(
         }
 
         for &instr_id in &block.instructions {
-            let instr = &func.instructions[instr_id.0 as usize];
+            let instr = &func.instructions[instr_id.index()];
 
             // Instruction lvalue
             resolve_identifier(instr.lvalue.identifier, identifiers, types, unifier);
@@ -885,7 +895,7 @@ fn apply_function(
                     lowered_func: LoweredFunction { func: func_id },
                     ..
                 } => {
-                    let inner_func = &functions[func_id.0 as usize];
+                    let inner_func = &functions[*func_id];
                     // Resolve types for captured context variable places (matching TS
                     // where eachInstructionValueOperand yields func.context places)
                     for ctx in &inner_func.context {
@@ -899,27 +909,29 @@ fn apply_function(
     }
 
     // Resolve return type
-    resolve_identifier(func.returns.identifier, identifiers, types, unifier);
+    let return_type_id = identifiers[func.returns.identifier].type_;
+    let current_return_type = types[return_type_id].clone();
+    types[return_type_id] = unifier.get(&current_return_type);
 }
 
-fn resolve_identifier(
+fn resolve_identifier<'a>(
     id: IdentifierId,
-    identifiers: &mut [Identifier],
-    types: &mut Vec<Type>,
-    unifier: &Unifier,
+    identifiers: &mut IndexSlice<IdentifierId, [Identifier<'a>]>,
+    types: &mut IndexSlice<TypeId, [Type<'a>]>,
+    unifier: &Unifier<'a>,
 ) {
-    let type_id = identifiers[id.0 as usize].type_;
-    let current_type = types[type_id.0 as usize].clone();
-    let resolved = unifier.get(&current_type);
-    types[type_id.0 as usize] = resolved;
+    let type_id = identifiers[id].type_;
+    let current_type = types[type_id].clone();
+    let resolved = unifier.get_applied(&current_type);
+    types[type_id] = resolved;
 }
 
 /// Resolve types for instruction lvalues (mirrors TS eachInstructionLValue).
-fn apply_instruction_lvalues(
-    value: &InstructionValue,
-    identifiers: &mut [Identifier],
-    types: &mut Vec<Type>,
-    unifier: &Unifier,
+fn apply_instruction_lvalues<'a>(
+    value: &InstructionValue<'a>,
+    identifiers: &mut IndexSlice<IdentifierId, [Identifier<'a>]>,
+    types: &mut IndexSlice<TypeId, [Type<'a>]>,
+    unifier: &Unifier<'a>,
 ) {
     match value {
         InstructionValue::StoreLocal { lvalue, .. }
@@ -977,11 +989,11 @@ fn apply_instruction_lvalues(
 }
 
 /// Resolve types for instruction operands (mirrors TS eachInstructionOperand).
-fn apply_instruction_operands(
-    value: &InstructionValue,
-    identifiers: &mut [Identifier],
-    types: &mut Vec<Type>,
-    unifier: &Unifier,
+fn apply_instruction_operands<'a>(
+    value: &InstructionValue<'a>,
+    identifiers: &mut IndexSlice<IdentifierId, [Identifier<'a>]>,
+    types: &mut IndexSlice<TypeId, [Type<'a>]>,
+    unifier: &Unifier<'a>,
 ) {
     match value {
         InstructionValue::LoadLocal { place, .. } | InstructionValue::LoadContext { place, .. } => {
@@ -1083,7 +1095,7 @@ fn apply_instruction_operands(
                 match prop {
                     ObjectPropertyOrSpread::Property(obj_prop) => {
                         resolve_identifier(obj_prop.place.identifier, identifiers, types, unifier);
-                        if let ObjectPropertyKey::Computed { name } = &obj_prop.key {
+                        if let ObjectPropertyKey::Computed { name, .. } = &obj_prop.key {
                             resolve_identifier(name.identifier, identifiers, types, unifier);
                         }
                     }
@@ -1115,7 +1127,7 @@ fn apply_instruction_operands(
                     JsxAttribute::Attribute { place, .. } => {
                         resolve_identifier(place.identifier, identifiers, types, unifier);
                     }
-                    JsxAttribute::SpreadAttribute { argument } => {
+                    JsxAttribute::SpreadAttribute { argument, .. } => {
                         resolve_identifier(argument.identifier, identifiers, types, unifier);
                     }
                 }
@@ -1139,8 +1151,10 @@ fn apply_instruction_operands(
                 resolve_identifier(sub.identifier, identifiers, types, unifier);
             }
         }
-        InstructionValue::PrefixUpdate { value: val, lvalue, .. }
-        | InstructionValue::PostfixUpdate { value: val, lvalue, .. } => {
+        InstructionValue::PrefixUpdateLocal { value: val, lvalue, .. }
+        | InstructionValue::PrefixUpdateContext { value: val, lvalue, .. }
+        | InstructionValue::PostfixUpdateLocal { value: val, lvalue, .. }
+        | InstructionValue::PostfixUpdateContext { value: val, lvalue, .. } => {
             resolve_identifier(val.identifier, identifiers, types, unifier);
             resolve_identifier(lvalue.identifier, identifiers, types, unifier);
         }
@@ -1178,8 +1192,8 @@ fn apply_instruction_operands(
         | InstructionValue::DeclareContext { .. }
         | InstructionValue::RegExpLiteral { .. }
         | InstructionValue::MetaProperty { .. }
-        | InstructionValue::Debugger { .. }
-        | InstructionValue::UnsupportedNode { .. } => {
+        | InstructionValue::TSEnumDeclaration { .. }
+        | InstructionValue::Debugger { .. } => {
             // No operand places
         }
     }
@@ -1189,58 +1203,112 @@ fn apply_instruction_operands(
 // Unifier
 // =============================================================================
 
-struct Unifier {
-    substitutions: FxHashMap<TypeId, Type>,
+struct Unifier<'a> {
+    substitutions: FxHashMap<TypeId, Type<'a>>,
+    /// Phi operand lists built while resolving, interned so equal lists share
+    /// one allocation. Path compression stores resolved copies; without
+    /// sharing, copies of copies grow exponentially (#27417).
+    phis: RefCell<PhiInterner<'a>>,
+    /// Return type variable IDs from call instructions eligible for primitive
+    /// binary-operand inference.
+    call_return_type_ids: FxHashSet<TypeId>,
+    /// Operand type slots seen in coercing binary expressions, resolved after
+    /// unification completes so `Type::Primitive` never flows into `substitutions`.
+    binary_coerced_type_ids: Vec<TypeId>,
+    /// Unbound root `call_return_type_ids` coerced by a primitive binary operator,
+    /// applied only when materializing non-return identifier types.
+    coerced_call_return_roots: FxHashSet<TypeId>,
     enable_treat_ref_like_identifiers_as_refs: bool,
     enable_treat_set_identifiers_as_state_setters: bool,
-    custom_hook_type: Option<Type>,
+    custom_hook_type: Option<Type<'a>>,
 }
 
-impl Unifier {
+impl<'a> Unifier<'a> {
     fn new(
         enable_treat_ref_like_identifiers_as_refs: bool,
-        custom_hook_type: Option<Type>,
+        custom_hook_type: Option<Type<'a>>,
         enable_treat_set_identifiers_as_state_setters: bool,
     ) -> Self {
         Unifier {
             substitutions: FxHashMap::default(),
+            phis: RefCell::default(),
+            call_return_type_ids: FxHashSet::default(),
+            binary_coerced_type_ids: Vec::new(),
+            coerced_call_return_roots: FxHashSet::default(),
             enable_treat_ref_like_identifiers_as_refs,
             enable_treat_set_identifiers_as_state_setters,
             custom_hook_type,
         }
     }
 
-    fn unify(
-        &mut self,
-        t_a: Type,
-        t_b: Type,
-        shapes: &ShapeRegistry,
-    ) -> Result<(), CompilerDiagnostic> {
-        self.unify_impl(t_a, t_b, shapes)
+    fn resolve_var<'b>(&'b self, mut ty: &'b Type<'a>) -> &'b Type<'a> {
+        while let Type::Var { id } = ty {
+            match self.substitutions.get(id) {
+                Some(substitution) => ty = substitution,
+                None => return ty,
+            }
+        }
+        ty
     }
 
-    fn unify_impl(
+    fn record_call_return_if_unifiable(&mut self, callee_type: &Type<'a>, return_type_id: TypeId) {
+        let is_unifiable = match self.resolve_var(callee_type) {
+            Type::Function { return_type: callee_ret, is_constructor: false, .. } => {
+                match self.resolve_var(callee_ret) {
+                    Type::Poly => true,
+                    Type::Var { id } => self.call_return_type_ids.contains(id),
+                    _ => false,
+                }
+            }
+            _ => true,
+        };
+        if is_unifiable {
+            self.call_return_type_ids.insert(return_type_id);
+        }
+    }
+
+    fn record_binary_coerced_operand(&mut self, type_id: TypeId) {
+        self.binary_coerced_type_ids.push(type_id);
+    }
+
+    fn finalize_binary_coerced_call_returns(&mut self) {
+        for &type_id in &self.binary_coerced_type_ids {
+            if let Type::Var { id } = self.resolve_var(&Type::Var { id: type_id })
+                && self.call_return_type_ids.contains(id)
+            {
+                self.coerced_call_return_roots.insert(*id);
+            }
+        }
+    }
+
+    fn get_applied(&self, ty: &Type<'a>) -> Type<'a> {
+        let resolved = self.get(ty);
+        if let Type::Var { id } = &resolved
+            && self.coerced_call_return_roots.contains(id)
+        {
+            return Type::Primitive;
+        }
+        resolved
+    }
+
+    fn unify(
         &mut self,
-        t_a: Type,
-        t_b: Type,
-        shapes: &ShapeRegistry,
-    ) -> Result<(), CompilerDiagnostic> {
+        t_a: Type<'a>,
+        t_b: Type<'a>,
+        shapes: &ShapeRegistry<'a>,
+    ) -> Result<(), OxcDiagnostic> {
         // Handle Property in the RHS position
         if let Type::Property { ref object_type, ref object_name, ref property_name } = t_b {
             // Check enableTreatRefLikeIdentifiersAsRefs
             if self.enable_treat_ref_like_identifiers_as_refs
                 && is_ref_like_name(object_name, property_name)
             {
-                self.unify_impl(
+                self.unify(
                     *object_type.clone(),
-                    Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID.to_string()) },
+                    Type::Object { shape_id: Some(BUILT_IN_USE_REF_ID) },
                     shapes,
                 )?;
-                self.unify_impl(
-                    t_a,
-                    Type::Object { shape_id: Some(BUILT_IN_REF_VALUE_ID.to_string()) },
-                    shapes,
-                )?;
+                self.unify(t_a, Type::Object { shape_id: Some(BUILT_IN_REF_VALUE_ID) }, shapes)?;
                 return Ok(());
             }
 
@@ -1253,7 +1321,7 @@ impl Unifier {
                 self.custom_hook_type.as_ref(),
             );
             if let Some(property_type) = property_type {
-                self.unify_impl(t_a, property_type, shapes)?;
+                self.unify(t_a, property_type, shapes)?;
             }
             return Ok(());
         }
@@ -1262,12 +1330,12 @@ impl Unifier {
             return Ok(());
         }
 
-        if let Type::TypeVar { .. } = &t_a {
+        if let Type::Var { .. } = &t_a {
             self.bind_variable_to(t_a, t_b, shapes)?;
             return Ok(());
         }
 
-        if let Type::TypeVar { .. } = &t_b {
+        if let Type::Var { .. } = &t_b {
             self.bind_variable_to(t_b, t_a, shapes)?;
             return Ok(());
         }
@@ -1276,22 +1344,21 @@ impl Unifier {
             Type::Function { return_type: ret_a, is_constructor: con_a, .. },
             Type::Function { return_type: ret_b, is_constructor: con_b, .. },
         ) = (&t_a, &t_b)
+            && con_a == con_b
         {
-            if con_a == con_b {
-                self.unify_impl(*ret_a.clone(), *ret_b.clone(), shapes)?;
-            }
+            self.unify(*ret_a.clone(), *ret_b.clone(), shapes)?;
         }
         Ok(())
     }
 
     fn bind_variable_to(
         &mut self,
-        v: Type,
-        ty: Type,
-        shapes: &ShapeRegistry,
-    ) -> Result<(), CompilerDiagnostic> {
+        v: Type<'a>,
+        ty: Type<'a>,
+        shapes: &ShapeRegistry<'a>,
+    ) -> Result<(), OxcDiagnostic> {
         let v_id = match &v {
-            Type::TypeVar { id } => *id,
+            Type::Var { id } => *id,
             _ => return Ok(()),
         };
 
@@ -1301,30 +1368,24 @@ impl Unifier {
         }
 
         if let Some(existing) = self.substitutions.get(&v_id).cloned() {
-            self.unify_impl(existing, ty, shapes)?;
+            self.unify(existing, ty, shapes)?;
             return Ok(());
         }
 
-        if let Type::TypeVar { id: ty_id } = &ty {
-            if let Some(existing) = self.substitutions.get(ty_id).cloned() {
-                self.unify_impl(v, existing, shapes)?;
-                return Ok(());
-            }
+        if let Type::Var { id: ty_id } = &ty
+            && let Some(existing) = self.substitutions.get(ty_id).cloned()
+        {
+            self.unify(v, existing, shapes)?;
+            return Ok(());
         }
 
         if let Type::Phi { ref operands } = ty {
             if operands.is_empty() {
-                return Err(CompilerDiagnostic {
-                    category: ErrorCategory::Invariant,
-                    reason: "there should be at least one operand".to_string(),
-                    description: None,
-                    details: vec![],
-                    suggestions: None,
-                });
+                return Err(diagnostics::invariant_there_should_at_least_one_operand());
             }
 
             let mut candidate_type: Option<Type> = None;
-            for operand in operands {
+            for operand in operands.iter() {
                 let resolved = self.get(operand);
                 match &candidate_type {
                     None => {
@@ -1346,7 +1407,7 @@ impl Unifier {
             }
 
             if let Some(candidate) = candidate_type {
-                self.unify_impl(v, candidate, shapes)?;
+                self.unify(v, candidate, shapes)?;
                 return Ok(());
             }
         }
@@ -1357,112 +1418,232 @@ impl Unifier {
                 self.substitutions.insert(v_id, resolved);
                 return Ok(());
             }
-            return Err(CompilerDiagnostic {
-                category: ErrorCategory::Invariant,
-                reason: "cycle detected".to_string(),
-                description: None,
-                details: vec![],
-                suggestions: None,
-            });
+            return Err(diagnostics::invariant_cycle_detected());
         }
 
         self.substitutions.insert(v_id, ty);
         Ok(())
     }
 
-    fn try_resolve_type(&mut self, v: &Type, ty: &Type) -> Option<Type> {
-        match ty {
+    fn try_resolve_type(&mut self, v: &Type<'a>, ty: &Type<'a>) -> Option<Type<'a>> {
+        self.try_resolve_type_cached(v, ty, &mut TypeCache::default())
+    }
+
+    fn try_resolve_type_cached(
+        &mut self,
+        v: &Type<'a>,
+        ty: &Type<'a>,
+        cache: &mut TypeCache<'a, Type<'a>>,
+    ) -> Option<Type<'a>> {
+        if let Some(resolved) = cache.get(ty) {
+            return Some(resolved);
+        }
+        let resolved = match ty {
             Type::Phi { operands } => {
                 let mut new_operands = Vec::new();
-                for operand in operands {
-                    if let Type::TypeVar { id } = operand {
-                        if let Type::TypeVar { id: v_id } = v {
-                            if id == v_id {
-                                continue; // skip self-reference
-                            }
-                        }
+                for operand in operands.iter() {
+                    if let Type::Var { id } = operand
+                        && let Type::Var { id: v_id } = v
+                        && id == v_id
+                    {
+                        continue; // skip self-reference
                     }
-                    let resolved = self.try_resolve_type(v, operand)?;
+                    let resolved = self.try_resolve_type_cached(v, operand, cache)?;
                     new_operands.push(resolved);
                 }
-                Some(Type::Phi { operands: new_operands })
+                self.make_phi(new_operands)
             }
-            Type::TypeVar { id } => {
+            Type::Var { id } => {
                 let substitution = self.get(ty);
-                if !type_equals(&substitution, ty) {
-                    let resolved = self.try_resolve_type(v, &substitution)?;
-                    self.substitutions.insert(*id, resolved.clone());
-                    Some(resolved)
+                if type_equals(&substitution, ty) {
+                    ty.clone()
                 } else {
-                    Some(ty.clone())
+                    let resolved = self.try_resolve_type_cached(v, &substitution, cache)?;
+                    self.substitutions.insert(*id, resolved.clone());
+                    resolved
                 }
             }
             Type::Property { object_type, object_name, property_name } => {
                 let resolved_obj = self.get(object_type);
-                let object_type = self.try_resolve_type(v, &resolved_obj)?;
-                Some(Type::Property {
+                let object_type = self.try_resolve_type_cached(v, &resolved_obj, cache)?;
+                Type::Property {
                     object_type: Box::new(object_type),
-                    object_name: object_name.clone(),
-                    property_name: property_name.clone(),
-                })
+                    object_name: *object_name,
+                    property_name: *property_name,
+                }
             }
             Type::Function { shape_id, return_type, is_constructor } => {
                 let resolved_ret = self.get(return_type);
-                let return_type = self.try_resolve_type(v, &resolved_ret)?;
-                Some(Type::Function {
-                    shape_id: shape_id.clone(),
+                let return_type = self.try_resolve_type_cached(v, &resolved_ret, cache)?;
+                Type::Function {
+                    shape_id: *shape_id,
                     return_type: Box::new(return_type),
                     is_constructor: *is_constructor,
-                })
+                }
             }
             Type::ObjectMethod | Type::Object { .. } | Type::Primitive | Type::Poly => {
-                Some(ty.clone())
+                return Some(ty.clone());
+            }
+        };
+        cache.insert(ty, resolved.clone());
+        Some(resolved)
+    }
+
+    fn occurs_check(&self, v: &Type<'a>, ty: &Type<'a>) -> bool {
+        let mut current = ty;
+        loop {
+            if type_equals(v, current) {
+                return true;
+            }
+            match current {
+                Type::Var { id } => match self.substitutions.get(id) {
+                    Some(substitution) => current = substitution,
+                    None => return false,
+                },
+                Type::Phi { .. } | Type::Function { .. } => {
+                    return self.occurs_check_cached(v, current, &mut TypeCache::default());
+                }
+                _ => return false,
             }
         }
     }
 
-    fn occurs_check(&self, v: &Type, ty: &Type) -> bool {
+    fn occurs_check_cached(
+        &self,
+        v: &Type<'a>,
+        ty: &Type<'a>,
+        cache: &mut TypeCache<'a, bool>,
+    ) -> bool {
         if type_equals(v, ty) {
             return true;
         }
-
-        if let Type::TypeVar { id } = ty {
-            if let Some(sub) = self.substitutions.get(id) {
-                return self.occurs_check(v, sub);
+        if let Some(occurs) = cache.get(ty) {
+            return occurs;
+        }
+        let occurs = match ty {
+            Type::Var { id } => self
+                .substitutions
+                .get(id)
+                .is_some_and(|substitution| self.occurs_check_cached(v, substitution, cache)),
+            Type::Phi { operands } => {
+                operands.iter().any(|operand| self.occurs_check_cached(v, operand, cache))
             }
-        }
-
-        if let Type::Phi { operands } = ty {
-            return operands.iter().any(|o| self.occurs_check(v, o));
-        }
-
-        if let Type::Function { return_type, .. } = ty {
-            return self.occurs_check(v, return_type);
-        }
-
-        false
+            Type::Function { return_type, .. } => {
+                return self.occurs_check_cached(v, return_type, cache);
+            }
+            _ => return false,
+        };
+        cache.insert(ty, occurs);
+        occurs
     }
 
-    fn get(&self, ty: &Type) -> Type {
-        if let Type::TypeVar { id } = ty {
-            if let Some(sub) = self.substitutions.get(id) {
-                return self.get(sub);
+    fn get(&self, ty: &Type<'a>) -> Type<'a> {
+        match self.resolve_var(ty) {
+            current @ (Type::Phi { .. } | Type::Function { .. }) => {
+                self.get_cached(current, &mut TypeCache::default())
             }
+            current => current.clone(),
         }
+    }
 
-        if let Type::Phi { operands } = ty {
-            return Type::Phi { operands: operands.iter().map(|o| self.get(o)).collect() };
+    fn make_phi(&self, operands: Vec<Type<'a>>) -> Type<'a> {
+        let Some(key) = operands.iter().map(OperandKey::new).collect::<Option<Box<[_]>>>() else {
+            return Type::Phi { operands: operands.into() };
+        };
+        let operands =
+            Arc::clone(self.phis.borrow_mut().entry(key).or_insert_with(|| operands.into()));
+        Type::Phi { operands }
+    }
+
+    fn get_cached(&self, ty: &Type<'a>, cache: &mut TypeCache<'a, Type<'a>>) -> Type<'a> {
+        if let Some(resolved) = cache.get(ty) {
+            return resolved;
         }
+        let resolved = match ty {
+            Type::Var { id } => match self.substitutions.get(id) {
+                Some(substitution) => self.get_cached(substitution, cache),
+                None => return ty.clone(),
+            },
+            Type::Phi { operands } => self
+                .make_phi(operands.iter().map(|operand| self.get_cached(operand, cache)).collect()),
+            Type::Function { is_constructor, shape_id, return_type } => {
+                return Type::Function {
+                    is_constructor: *is_constructor,
+                    shape_id: *shape_id,
+                    return_type: Box::new(self.get_cached(return_type, cache)),
+                };
+            }
+            _ => return ty.clone(),
+        };
+        cache.insert(ty, resolved.clone());
+        resolved
+    }
+}
 
-        if let Type::Function { is_constructor, shape_id, return_type } = ty {
-            return Type::Function {
-                is_constructor: *is_constructor,
-                shape_id: shape_id.clone(),
-                return_type: Box::new(self.get(return_type)),
-            };
+type PhiInterner<'a> = FxHashMap<Box<[OperandKey<'a>]>, Arc<[Type<'a>]>>;
+
+/// Identity of a phi operand for interning. Nested phis are identified by
+/// their interned list. Function and property types are not interned.
+#[derive(PartialEq, Eq, Hash)]
+enum OperandKey<'a> {
+    Var(TypeId),
+    Phi(*const Type<'a>),
+    Object(Option<Ident<'a>>),
+    Primitive,
+    Poly,
+    ObjectMethod,
+}
+
+impl<'a> OperandKey<'a> {
+    fn new(ty: &Type<'a>) -> Option<Self> {
+        Some(match ty {
+            Type::Var { id } => Self::Var(*id),
+            Type::Phi { operands } => Self::Phi(operands.as_ptr()),
+            Type::Object { shape_id } => Self::Object(*shape_id),
+            Type::Primitive => Self::Primitive,
+            Type::Poly => Self::Poly,
+            Type::ObjectMethod => Self::ObjectMethod,
+            Type::Function { .. } | Type::Property { .. } => return None,
+        })
+    }
+}
+
+/// Memoizes one walk of the substitution graph. Phis that share operands make
+/// the graph a DAG, and walking it once per path is exponential. Results are
+/// keyed by type variable and by shared `Phi` operand list; each list entry
+/// keeps its list alive, so its address cannot be reused while the cache lives.
+struct TypeCache<'a, T> {
+    vars: FxHashMap<TypeId, T>,
+    phis: FxHashMap<*const Type<'a>, (Arc<[Type<'a>]>, T)>,
+}
+
+impl<T> Default for TypeCache<'_, T> {
+    fn default() -> Self {
+        Self { vars: FxHashMap::default(), phis: FxHashMap::default() }
+    }
+}
+
+impl<'a, T: Clone> TypeCache<'a, T> {
+    fn get(&self, ty: &Type<'a>) -> Option<T> {
+        match ty {
+            Type::Var { id } => self.vars.get(id).cloned(),
+            Type::Phi { operands } => {
+                self.phis.get(&operands.as_ptr()).map(|(_, value)| value.clone())
+            }
+            _ => None,
         }
+    }
 
-        ty.clone()
+    fn insert(&mut self, ty: &Type<'a>, value: T) {
+        match ty {
+            Type::Var { id } => {
+                self.vars.insert(*id, value);
+            }
+            Type::Phi { operands } => {
+                self.phis.insert(operands.as_ptr(), (Arc::clone(operands), value));
+            }
+            _ => {}
+        }
     }
 }
 
@@ -1470,11 +1651,11 @@ impl Unifier {
 // Union types helper
 // =============================================================================
 
-fn try_union_types(ty1: &Type, ty2: &Type) -> Option<Type> {
-    let (readonly_type, other_type) = if matches!(ty1, Type::Object { shape_id } if shape_id.as_deref() == Some(BUILT_IN_MIXED_READONLY_ID))
+fn try_union_types<'a>(ty1: &Type<'a>, ty2: &Type<'a>) -> Option<Type<'a>> {
+    let (readonly_type, other_type) = if matches!(ty1, Type::Object { shape_id: Some(id) } if *id == BUILT_IN_MIXED_READONLY_ID)
     {
         (ty1, ty2)
-    } else if matches!(ty2, Type::Object { shape_id } if shape_id.as_deref() == Some(BUILT_IN_MIXED_READONLY_ID))
+    } else if matches!(ty2, Type::Object { shape_id: Some(id) } if *id == BUILT_IN_MIXED_READONLY_ID)
     {
         (ty2, ty1)
     } else {
@@ -1484,7 +1665,7 @@ fn try_union_types(ty1: &Type, ty2: &Type) -> Option<Type> {
     if matches!(other_type, Type::Primitive) {
         // Union(Primitive | MixedReadonly) = MixedReadonly
         return Some(readonly_type.clone());
-    } else if matches!(other_type, Type::Object { shape_id } if shape_id.as_deref() == Some(BUILT_IN_ARRAY_ID))
+    } else if matches!(other_type, Type::Object { shape_id: Some(id) } if *id == BUILT_IN_ARRAY_ID)
     {
         // Union(Array | MixedReadonly) = Array
         return Some(other_type.clone());

@@ -6,7 +6,7 @@ use oxc_ecmascript::{
     side_effects::{MayHaveSideEffects, MayHaveSideEffectsContext},
 };
 use oxc_minifier::PropertyReadSideEffects;
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 use rustc_hash::FxHashSet;
 
@@ -53,8 +53,8 @@ impl MayHaveSideEffectsContext<'_> for Ctx {
 #[track_caller]
 fn test(source_text: &str, expected: bool) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let stmt = ret.program.body.first().unwrap();
@@ -64,8 +64,8 @@ fn test(source_text: &str, expected: bool) {
 #[track_caller]
 fn test_in_function(source_text: &str, expected: bool) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
-    assert!(!ret.panicked, "{source_text}");
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
+    assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
     let Some(Statement::FunctionDeclaration(stmt)) = &ret.program.body.first() else {

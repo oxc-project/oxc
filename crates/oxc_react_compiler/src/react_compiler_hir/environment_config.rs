@@ -8,6 +8,7 @@
 //! Contains feature flags and custom hook definitions that control compiler behavior.
 
 use crate::react_compiler_utils::FxIndexMap;
+use lazy_regex::Regex;
 use rustc_hash::FxHashMap;
 
 use crate::react_compiler_hir::Effect;
@@ -39,18 +40,13 @@ pub struct HookConfig {
     pub transitive_mixed_data: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ExhaustiveEffectDepsMode {
+    #[default]
     Off,
     All,
     MissingOnly,
     ExtraOnly,
-}
-
-impl Default for ExhaustiveEffectDepsMode {
-    fn default() -> Self {
-        Self::Off
-    }
 }
 
 /// Compiler environment configuration. Contains feature flags and settings.
@@ -77,6 +73,7 @@ pub struct EnvironmentConfig {
 
     pub enable_preserve_existing_memoization_guarantees: bool,
     pub validate_preserve_existing_memoization_guarantees: bool,
+    /// Exhaustive manual memo dependency validation, enabled by default.
     pub validate_exhaustive_memoization_dependencies: bool,
     pub validate_exhaustive_effect_dependencies: ExhaustiveEffectDepsMode,
 
@@ -93,10 +90,15 @@ pub struct EnvironmentConfig {
     pub validate_no_jsx_in_try_statements: bool,
     pub validate_static_components: bool,
     pub validate_no_capitalized_calls: Option<Vec<String>>,
+    /// Oxlint extension to `validate_no_capitalized_calls`: names matching the
+    /// pattern are allowed, in addition to the exact entries above.
+    pub validate_no_capitalized_calls_pattern: Option<Regex>,
     pub validate_blocklisted_imports: Option<Vec<String>>,
     pub validate_source_locations: bool,
     pub validate_no_impure_functions_in_render: bool,
     pub validate_no_freezing_known_mutable_functions: bool,
+    /// Report upstream Todos for syntax that Oxc can lower.
+    pub report_upstream_syntax_todos: bool,
     pub enable_assume_hooks_follow_rules_of_react: bool,
     pub enable_transitively_freeze_function_expressions: bool,
 
@@ -129,6 +131,8 @@ impl Default for EnvironmentConfig {
             module_type_provider: None,
             enable_preserve_existing_memoization_guarantees: true,
             validate_preserve_existing_memoization_guarantees: true,
+            // Matches current React: skip functions whose manual memo dependencies
+            // cannot be preserved.
             validate_exhaustive_memoization_dependencies: true,
             validate_exhaustive_effect_dependencies: ExhaustiveEffectDepsMode::Off,
             enable_optional_dependencies: true,
@@ -143,10 +147,12 @@ impl Default for EnvironmentConfig {
             validate_no_jsx_in_try_statements: false,
             validate_static_components: false,
             validate_no_capitalized_calls: None,
+            validate_no_capitalized_calls_pattern: None,
             validate_blocklisted_imports: None,
             validate_source_locations: false,
             validate_no_impure_functions_in_render: false,
             validate_no_freezing_known_mutable_functions: false,
+            report_upstream_syntax_todos: false,
             enable_assume_hooks_follow_rules_of_react: true,
             enable_transitively_freeze_function_expressions: true,
             enable_emit_hook_guards: None,
@@ -158,7 +164,8 @@ impl Default for EnvironmentConfig {
             enable_custom_type_definition_for_reanimated: false,
             enable_treat_ref_like_identifiers_as_refs: true,
             enable_treat_set_identifiers_as_state_setters: false,
-            validate_no_void_use_memo: true,
+            // Babel plugin 1.0 leaves this off; current React enables it by default.
+            validate_no_void_use_memo: false,
             enable_allow_set_state_from_refs_in_effects: true,
             enable_verbose_no_set_state_in_effect: false,
             enable_forest: false,

@@ -4,7 +4,7 @@
 mod ast_nodes;
 #[cfg(feature = "detect_code_removal")]
 mod detect_code_removal;
-mod external_formatter;
+mod embed_context;
 mod formatter;
 mod ir_transform;
 mod options;
@@ -14,22 +14,22 @@ mod source_text;
 mod utils;
 
 use oxc_allocator::Allocator;
-use oxc_ast::Comment;
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_parser::{ParseOptions, Parser, ParserReturn};
+use oxc_formatter_core::{EmbeddedIr, FormatSession, Formatted, InputKind};
+use oxc_parser::{ParseOptions, ParserReturn, Source};
 use oxc_span::SourceType;
 
 // Internal only AST-wrapping IR primitives.
-// External call-sites use the text-in `format`, `format_fragment`,
-// or the special-purpose AST-in `format_program`.
+// External call-sites use the `Source`-in `format` and `format_with_session`,
+// the text-in `format_to_ir`, or the special-purpose AST-in `format_program`.
 pub(crate) use crate::ast_nodes::{AstNode, AstNodes};
-pub use crate::external_formatter::{
-    EmbeddedFormatterCallback, ExternalCallbacks, HtmlEmbedMeta, TailwindCallback,
+pub use crate::embed_context::{
+    CssInJsTemplate, ExpressionLayout, ExpressionRoot, HtmlInJsTemplate, JsEmbeddedIn, JsRoot,
+    MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
 };
-// `JsFormatContext` is public solely as the type parameter of the `Formatted`
-// returned by `format` / `format_fragment`.
-// Its methods are not part of the public contract.
+// `JsFormatContext` is public solely as the type parameter of the returned `Formatted`;
+// its methods are not part of the public contract.
 pub use crate::formatter::JsFormatContext;
 pub use crate::ir_transform::options::*;
 pub use crate::options::*;
@@ -39,132 +39,145 @@ pub use detect_code_removal::detect_code_removal;
 // `crate::write!` / `crate::format_args!` / `crate::best_fitting!`
 // call-sites in `oxc_formatter` continue to work without changes.
 pub(crate) use oxc_formatter_core::{best_fitting, format_args, write};
-// Internal-only re-exports so crate-local `use crate::{Buffer, Format};` continues to work
+// Internal-only re-exports so crate-local `use crate::Format;` continues to work
 // without leaking these IR primitives in the public API.
-pub(crate) use crate::formatter::{Buffer, Format};
+pub(crate) use oxc_formatter_core::Format;
 
-use self::formatter::Formatted;
 use self::formatter::prelude::tag::Label;
-use crate::print::{FormatFunctionParams, FormatTypeParameters};
 
-/// Usage context a JS/TS fragment is placed in js-in-xxx.
-/// Drives context-dependent formatting decisions (e.g. forced parentheses, quote style).
+/// Return value of [`format()`] and [`format_with_session()`].
 ///
-/// Currently `format_fragment()` callers pass wrapped source.
-/// (Prettier's multiparser wraps the fragment before `textToDoc()`);
-/// Each variant documents the expected wrap as an input contract.
-/// The JS formatter knows nothing about Prettier/Vue vocabulary.
-#[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
-pub enum FragmentContext {
-    /// Function params in a binding-LHS position (e.g. Vue `v-for` left).
-    /// Parentheses are forced when there are multiple params or a rest element.
-    ///
-    /// Input wrap: `function _(PARAMS) {}`
-    FunctionParamsAsBindingLhs,
-    /// Function params in a plain binding position (e.g. Vue `v-slot`).
-    ///
-    /// Input wrap: `function _(PARAMS) {}`
-    FunctionParamsAsBinding,
-    /// Type parameters in a standard declaration position (e.g. Vue `<script generic>`).
-    ///
-    /// Input wrap: `type T<PARAMS> = any`
-    TypeParameters,
-}
+/// - `Ok`: The formatted program, and the source text.
+/// - `Err`: The first parse error, and the source text.
+///   For now, any parse diagnostic is an error, even when the parser could recover.
+///
+/// The source text is returned in both cases. Parsing consumes the [`Source`], so this is how
+/// the caller gets the source text back, e.g. to render the error against, or to compare with
+/// the formatted code.
+///
+/// In `Err`, the source text is an empty string if the source could not be parsed at all,
+/// because it's not valid UTF-8, or is too long.
+pub type FormatReturn<'a> =
+    Result<(Formatted<'a, JsFormatContext<'a>>, &'a str), (OxcDiagnostic, &'a str)>;
 
-/// Format an entire JS/TS program from source text, text-in entry point.
+/// Format an entire JS/TS program from a [`Source`], `Source`-in entry point.
+///
+/// `source` is parsed in place, without copying the source text.
+/// Its [`SourceType`] is the source type to parse as, with JSX enabled for JavaScript source types
+/// (see [`parse_for_format`]).
+///
+/// The source text is returned along with the formatted program, or the error.
+/// See [`FormatReturn`].
 ///
 /// # Errors
-/// Returns the first parse error as an [`OxcDiagnostic`].
-pub fn format<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-    options: JsFormatOptions,
-    external_callbacks: Option<ExternalCallbacks>,
-) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
-    let program = parse(allocator, source_text, source_type)?;
-    Ok(format_program(allocator, program, options, external_callbacks))
+/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
+/// For now, any parse diagnostic is an error, even when the parser could recover.
+pub fn format(source: Source<'_>, options: JsFormatOptions) -> FormatReturn<'_> {
+    // Compatibility wrapper: a service-less `PhysicalFile` session,
+    // so embedded languages stay as-is.
+    // Hosts that install services (oxfmt) use [`format_with_session`].
+    let session = FormatSession::new(source.allocator(), InputKind::PhysicalFile);
+    format_with_session(&session, source, options)
 }
 
-/// Format a pre-wrapped JS/TS-in-xxx fragment from source text.
-///
-/// The caller passes source already wrapped per the [`FragmentContext`] input contract
-/// (Prettier wraps it before calling `textToDoc()`);
-/// This function parses it, extracts the target node, and formats it with the context-appropriate rules.
+/// Like [`format()`], but on a caller-supplied [`FormatSession`] -
+/// the root whose session carries the host's `SessionServices`
+/// (embedded dispatch, string embedding, Tailwind sorting).
 ///
 /// # Errors
-/// Returns the first parse error,
-/// or an error when the wrapped source doesn't match the shape the context expects.
-pub fn format_fragment<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
+/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
+/// For now, any parse diagnostic is an error, even when the parser could recover.
+pub fn format_with_session<'a>(
+    session: &FormatSession<'a>,
+    source: Source<'a>,
     options: JsFormatOptions,
-    context: FragmentContext,
-) -> Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic> {
-    let program = parse(allocator, source_text, source_type)?;
+) -> FormatReturn<'a> {
+    let (program, source_text) = parse(source)?;
+    let formatted = format_program_with_session(session, program, options);
+    Ok((formatted, source_text))
+}
 
-    // For now, every fragment context sits inside a double-quoted attribute,
-    // so single quotes avoid clashing with the surrounding attribute delimiter.
-    //
-    // NOTE: Since this options is just the preferred quote (not a forced),
-    // this may not be enough for all cases.
-    // But it seems fine for almost all cases, so leave it for now.
-    let options = JsFormatOptions { quote_style: QuoteStyle::Single, ..options };
+/// Parse `source_text` and build the IR for embedding into another formatter's document
+/// (dispatcher path, e.g. a `js` code fence in Markdown, an `onclick` value, Vue's `{{ }}` and directive values).
+///
+/// Unlike [`format_with_session`], this:
+/// - allocates from the session's shared arena and `GroupId` space, so the IR lives as long as the parent's document
+/// - leaves the Tailwind classes unsorted (the parent sorts them in its own batch)
+/// - emits neither a BOM nor the trailing newline
+///
+/// `source_text` is the part of the host's document as written; it is wrapped here to parse as `root` says.
+/// An expression's may end in the host's own text ([`ExpressionRoot::host_suffix`]), split off first and printed after the root.
+/// `embedded_in` is what the host does with the code, for the rules that keep what it reads of it.
+///
+/// # Errors
+/// Returns the first parse error, an error when the code is not the one `root` names,
+/// when a comment would not print (`v-slot="/* c */"` has no params to attach it to), when the host's text is not one line at its end or a line comment ends the code before it,
+/// or, for a host that inlines the code ([`JsEmbeddedIn::inlines_code`]), when it ends in a line comment without a line break after it
+/// or is a top-level sequence in no parens.
+pub fn format_to_ir<'a>(
+    session: &FormatSession<'a>,
+    source_text: &str,
+    source_type: SourceType,
+    mut options: JsFormatOptions,
+    root: JsRoot,
+    embedded_in: JsEmbeddedIn,
+) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
+    let allocator = session.allocator();
 
-    let formatted = match context {
-        FragmentContext::FunctionParamsAsBindingLhs | FragmentContext::FunctionParamsAsBinding => {
-            let Some(Statement::FunctionDeclaration(func)) = program.body.first() else {
-                return Err(OxcDiagnostic::error(
-                    "Expected fragment wrapped as `function _(...) {}`",
-                ));
-            };
-            let params = &*func.params;
-            // Parens are forced only in the binding-LHS context with multiple params or a rest element.
-            let with_parens = matches!(context, FragmentContext::FunctionParamsAsBindingLhs)
-                && (1 < params.items.len() || params.rest.is_some());
-            let node = AstNode::new(params, AstNodes::Dummy(), allocator);
-            let content = FormatFunctionParams::new(&node, with_parens);
-            format_node(
-                allocator,
-                options,
-                &content,
-                program.source_text,
-                source_type,
-                &program.comments,
-                None,
-            )
-        }
-        FragmentContext::TypeParameters => {
-            let Some(Statement::TSTypeAliasDeclaration(decl)) = program.body.first() else {
-                return Err(OxcDiagnostic::error(
-                    "Expected fragment wrapped as `type T<...> = any`",
-                ));
-            };
-            let Some(type_params) = decl.type_parameters.as_deref() else {
-                return Err(OxcDiagnostic::error("Expected type parameters in wrapped fragment"));
-            };
-            let node = AstNode::new(type_params, AstNodes::Dummy(), allocator);
-            let content = FormatTypeParameters::new(&node);
-            format_node(
-                allocator,
-                options,
-                &content,
-                program.source_text,
-                source_type,
-                &program.comments,
-                None,
-            )
-        }
-    };
+    // The code, and the host's text it ends in, if any
+    let (source_text, host_suffix) = print::split_host_suffix(source_text, root)?;
+    let host_suffix = allocator.alloc_str(host_suffix);
 
-    Ok(formatted)
+    // Fast path: a name, about half of a Vue template's values, prints as written with no parse (`FormatName`)
+    if let Some(content) = print::FormatName::new(allocator, source_text, root, host_suffix) {
+        let js_context = JsFormatContext::new(content.name, source_type, &[], options);
+        let (ir, _) = formatter::build_ir(
+            js_context,
+            session,
+            oxc_formatter_core::Arguments::new(&[oxc_formatter_core::Argument::new(&content)]),
+        );
+        return Ok(EmbeddedIr { ir });
+    }
+
+    let (prefix, suffix) = print::root_wrapper(root);
+    let wrapped = Source::from_strs([prefix, source_text, suffix], source_type, allocator);
+    let (program, _) = parse(wrapped).map_err(|(err, _)| err)?;
+    let ends_in_line_comment = print::check_root(
+        program,
+        prefix.len()..prefix.len() + source_text.len(),
+        root,
+        embedded_in,
+    )?;
+
+    // A template language's host rejects a trailing comma in a call's arguments and an arrow's params (Angular's `f(a,)`, see `JsEmbeddedIn::template_expressions_only`):
+    // `es5` prints them but there
+    if embedded_in.template_expressions_only && options.trailing_commas == TrailingCommas::All {
+        options.trailing_commas = TrailingCommas::Es5;
+    }
+    let mut js_context =
+        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    js_context.set_in_html_attribute(embedded_in.in_html_attribute);
+    js_context.set_reads_pipes(embedded_in.pipes);
+
+    let node = AstNode::new(program, AstNodes::Dummy());
+    let content =
+        print::FormatRoot { program: &node, root, ends_in_line_comment, suffix: host_suffix };
+    let (ir, js_context) = formatter::build_ir(
+        js_context,
+        session,
+        oxc_formatter_core::Arguments::new(&[oxc_formatter_core::Argument::new(&content)]),
+    );
+
+    // Losing a comment is worse than leaving the code as written
+    if !js_context.comments().unprinted_comments().is_empty() {
+        return Err(OxcDiagnostic::error("Some comments in the code were not printed"));
+    }
+    Ok(EmbeddedIr { ir })
 }
 
 /// Format an already-parsed program, special-purpose AST-in entry point.
 ///
-/// Most callers want [`format()`] (text-in).
+/// Most callers want [`format()`] (`Source`-in).
 /// This skips parsing and is meant for cases that already hold a `Program`.
 /// e.g. perf/allocation measurement that isolates formatting from parsing, or error-tolerant harnesses.
 ///
@@ -175,79 +188,75 @@ pub fn format_program<'a>(
     allocator: &'a Allocator,
     program: &'a Program<'a>,
     options: JsFormatOptions,
-    external_callbacks: Option<ExternalCallbacks>,
 ) -> Formatted<'a, JsFormatContext<'a>> {
-    let node = AstNode::new(program, AstNodes::Dummy(), allocator);
-    format_node(
-        allocator,
+    format_program_with_session(
+        &FormatSession::new(allocator, InputKind::PhysicalFile),
+        program,
         options,
-        &node,
-        program.source_text,
-        program.source_type,
-        &program.comments,
-        external_callbacks,
     )
 }
 
-/// Parse `source_text` the way the formatter requires, for AST-in callers of [`format_program`].
+/// Shared AST-in funnel for [`format_with_session`] / [`format_program`].
+fn format_program_with_session<'a>(
+    session: &FormatSession<'a>,
+    program: &'a Program<'a>,
+    options: JsFormatOptions,
+) -> Formatted<'a, JsFormatContext<'a>> {
+    let node = AstNode::new(program, AstNodes::Dummy());
+    // The only site that invokes the IR `formatter::format`
+    let context =
+        JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
+    formatter::format(
+        context,
+        session,
+        oxc_formatter_core::Arguments::new(&[oxc_formatter_core::Argument::new(&node)]),
+    )
+}
+
+/// Parse `source` the way the formatter requires, for AST-in callers of [`format_program`].
 ///
 /// Applies the formatter's parse options and JSX enabling, exactly as [`format()`] does internally,
-/// so a program fed to [`format_program`] matches the text-in path.
+/// so a program fed to [`format_program`] matches the [`format()`] path.
 /// Use this when you need to control parse-error handling
 /// or isolate parsing from formatting (perf/allocation measurement, error-tolerant harnesses).
-/// Inspect the returned `ParserReturn` (`errors` / `panicked`) and pass `&ret.program` to [`format_program`].
-pub fn parse_for_format<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-) -> ParserReturn<'a> {
+/// Inspect the returned `ParserReturn` (`errors` / `fatal_error`) and pass `&ret.program` to [`format_program`].
+pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
     // Always enable JSX for JavaScript source types (no syntax conflict)
-    let source_type =
-        if source_type.is_javascript() { source_type.with_jsx(true) } else { source_type };
+    let source_type = source.source_type();
+    if source_type.is_javascript() {
+        source.set_source_type(source_type.with_jsx(true));
+    }
 
     let options = ParseOptions {
         parse_regular_expression: false, // the formatter doesn't need regexes parsed
         allow_return_outside_function: true, // accept all syntax the formatter may be handed
         allow_v8_intrinsics: true,
         preserve_parens: false, // MUST be false: the formatter panics otherwise
+        // The formatter does not use `Ident` hashes, but `detect_code_removal` runs semantic
+        // analysis on this AST, and semantic requires hashed `Ident`s.
+        enable_ident_hashes: cfg!(feature = "detect_code_removal"),
     };
-    Parser::new(allocator, source_text, source_type).with_options(options).parse()
+    source.parse_with_options(options)
 }
 
-/// Parse `source_text` and promote the `Program` to the arena lifetime.
-fn parse<'a>(
-    allocator: &'a Allocator,
-    source_text: &'a str,
-    source_type: SourceType,
-) -> Result<&'a Program<'a>, OxcDiagnostic> {
-    let ret = parse_for_format(allocator, source_text, source_type);
-    if let Some(err) = ret.diagnostics.into_iter().next() {
-        return Err(err);
-    }
-    Ok(allocator.alloc(ret.program))
-}
-
-/// Run the IR formatter over a single `Format` value and return its `Formatted` IR.
+/// Parse `source` and promote the `Program` to the arena lifetime.
 ///
-/// The only site that invokes the IR `formatter::format`.
-/// Callers ([`format_program`] / [`format_fragment`]) construct the node (a whole-`Program` wrapper or a fragment),
-/// and pass the surrounding `source_text` / `comments`.
-fn format_node<'a, F: Format<'a, JsFormatContext<'a>>>(
-    allocator: &'a Allocator,
-    options: JsFormatOptions,
-    node: &F,
-    source_text: &'a str,
-    source_type: SourceType,
-    comments: &'a [Comment],
-    external_callbacks: Option<ExternalCallbacks>,
-) -> Formatted<'a, JsFormatContext<'a>> {
-    let context =
-        JsFormatContext::new(source_text, source_type, comments, options, external_callbacks);
-    formatter::format(
-        context,
-        allocator,
-        formatter::Arguments::new(&[formatter::Argument::new(node)]),
-    )
+/// Returns the `Program` or the first parse error, along with the source text.
+/// The source text is returned in both cases, because parsing consumes the `Source`.
+///
+/// NOTE: Reject ANY parse diagnostic, not only `fatal_error`: we format valid code only, by design.
+/// A recovered AST may be an unfaithful "fix" of the source
+/// (e.g. invalid modifiers are reported but not all of them are representable),
+/// so formatting it can silently rewrite what the user wrote.
+/// Prettier instead formats invalid inputs through parser recovery, which also hides the error from the user;
+fn parse(source: Source<'_>) -> Result<(&Program<'_>, &str), (OxcDiagnostic, &str)> {
+    let allocator = source.allocator();
+    let ret = parse_for_format(source);
+    let source_text = ret.program.source_text;
+    match ret.diagnostics.into_iter().next() {
+        Some(err) => Err((err, source_text)),
+        None => Ok((allocator.alloc(ret.program), source_text)),
+    }
 }
 
 // ---
@@ -265,8 +274,8 @@ pub(crate) enum JsLabels {
 }
 
 impl Label for JsLabels {
-    fn id(&self) -> u64 {
-        *self as u64
+    fn id(&self) -> u32 {
+        *self as u32
     }
 
     fn debug_name(&self) -> &'static str {

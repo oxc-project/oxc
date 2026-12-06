@@ -1,5 +1,8 @@
 use std::ops::Deref;
 
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{CallExpression, Expression},
@@ -7,8 +10,6 @@ use oxc_ast::{
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -73,6 +74,7 @@ declare_oxc_lint!(
     PreferStructuredClone,
     unicorn,
     style,
+    recommended,
     suggestion,
     config = PreferStructuredCloneConfig,
     version = "0.9.0",
@@ -81,7 +83,7 @@ declare_oxc_lint!(
 
 impl Rule for PreferStructuredClone {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        serde_json::from_value::<DefaultRuleConfig<Self>>(value).map(DefaultRuleConfig::into_inner)
+        DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -140,7 +142,7 @@ impl Rule for PreferStructuredClone {
                     }
                 } else if is_method_call(call_expr, None, Some(&[function]), None, None)
                     || is_method_call(call_expr, Some(&[function]), None, None, None)
-                    || call_expr.callee.is_specific_id(function)
+                    || call_expr.callee.is_specific_id(function.as_str())
                 {
                     ctx.diagnostic_with_suggestion(
                         prefer_structured_clone_diagnostic(call_expr.span),

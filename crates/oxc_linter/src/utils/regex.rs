@@ -160,7 +160,7 @@ pub fn is_regexp_callee<'a>(callee: &'a Expression<'a>, ctx: &'a LintContext<'_>
     }
     if let Some(member) = callee.get_member_expr()
         && let Expression::Identifier(obj) = &member.object().get_inner_expression()
-        && member.static_property_name() == Some("RegExp")
+        && member.static_property_name().is_some_and(|name| name == "RegExp")
         && (obj.is_global_reference_name(static_ident!("globalThis"), ctx.semantic().scoping())
             || obj.is_global_reference_name(static_ident!("window"), ctx.semantic().scoping())
             || obj.is_global_reference_name(static_ident!("global"), ctx.semantic().scoping()))
@@ -216,7 +216,7 @@ mod test {
 
     use oxc_allocator::Allocator;
     use oxc_ast::AstKind;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
 
@@ -259,7 +259,7 @@ mod test {
 
     fn is_first_call_or_new_regexp(source: &str) -> Option<bool> {
         let allocator = Allocator::default();
-        let parser_ret = Parser::new(&allocator, source, SourceType::default()).parse();
+        let parser_ret = Source::from_str(source, SourceType::default(), &allocator).parse();
         assert!(parser_ret.diagnostics.is_empty(), "Parse error in: {source}");
 
         let program = allocator.alloc(parser_ret.program);

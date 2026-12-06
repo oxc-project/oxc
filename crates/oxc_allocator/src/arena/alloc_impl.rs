@@ -309,7 +309,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         Some(new_ptr)
     }
 
-    /// Slow path for `alloc_layout`.
+    /// Slow path for [`Arena::alloc_layout`].
+    ///
     /// Called when there isn't enough room in our current chunk, so need to allocate a new chunk.
     #[inline(never)]
     #[cold]
@@ -317,7 +318,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         self.try_alloc_layout_slow_impl(layout).unwrap_or_else(|| oom())
     }
 
-    /// Slow path for `try_alloc_layout`.
+    /// Slow path for [`Arena::try_alloc_layout`].
+    ///
     /// Called when there isn't enough room in our current chunk, so need to allocate a new chunk.
     #[inline(never)]
     #[cold]
@@ -377,9 +379,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             }
         }
 
-        // Get a new chunk from the global allocator.
+        // Get a new chunk from the parent allocator (the global allocator by default).
         // By default, we want our new chunk to be about twice as big as the previous chunk.
-        // If the global allocator refuses it, we try to divide it by half until it works for `layout`
+        // If the parent allocator refuses it, we try to divide it by half until it works for `layout`
         // or the requested size is smaller than the default chunk size.
         let min_new_chunk_size = max(layout.size(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
 
@@ -399,7 +401,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let (new_start_ptr, new_footer_ptr) = loop {
             // Try to allocate a chunk of `size` bytes (plus footer and rounding).
             // SAFETY: `current_footer_ptr` points to a valid `ChunkFooter` for a chunk in this `Arena`, or it's `None`.
-            let new_chunk = unsafe { Self::new_chunk(size, layout, current_footer_ptr) };
+            // `self.parent` is this `Arena`'s parent allocator.
+            let new_chunk =
+                unsafe { Self::new_chunk(size, layout, current_footer_ptr, self.parent) };
             if let Some(new_chunk) = new_chunk {
                 break new_chunk;
             }
