@@ -9,7 +9,8 @@ use std::{
 use serde::{Serialize, Serializer as SerdeSerializer};
 
 use oxc_allocator::{
-    Allocator, ArenaStringBuilder, CloneIn, CloneInSemanticIds, Dummy, FromIn, GetAllocator,
+    Allocator, ArenaStringBuilder, CloneIn, CloneInOptions, CloneInSize, Dummy, FromIn,
+    GetAllocator,
 };
 use oxc_span::ContentEq;
 
@@ -125,10 +126,20 @@ impl<'new_alloc> CloneIn<'new_alloc> for Str<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
-        Str::from_in(self.as_str(), allocator)
+        match options.shared_str(self.as_str()) {
+            Some(s) => Str::from(s),
+            None => Str::from_in(self.as_str(), allocator),
+        }
+    }
+}
+
+impl CloneInSize for Str<'_> {
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        self.as_str().clone_in_size(options)
     }
 }
 

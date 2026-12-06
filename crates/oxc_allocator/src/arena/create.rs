@@ -276,6 +276,22 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         Self::try_with_min_align_and_capacity(capacity).unwrap_or_else(|_| oom())
     }
 
+    /// Construct a new arena with exactly `capacity` bytes to allocate into, rounded up only to
+    /// the chunk alignment.
+    ///
+    /// [`with_min_align_and_capacity`] rounds a small capacity up to a power of two, and a large one
+    /// up to a page, so the arena has room to grow cheaply. This doesn't, for an arena which is
+    /// filled once with an amount of data known in advance. If it does grow, it grows as usual.
+    ///
+    /// # Panics
+    ///
+    /// Panics if allocating the initial capacity fails.
+    ///
+    /// [`with_min_align_and_capacity`]: Self::with_min_align_and_capacity
+    pub fn with_min_align_and_exact_capacity(capacity: usize) -> Self {
+        Self::try_with_min_align_and_capacity_impl(capacity, false, None).unwrap_or_else(|_| oom())
+    }
+
     /// Create a new `Arena` that enforces a minimum alignment, and starts with room for at least `capacity` bytes.
     ///
     /// The minimum alignment must be a power of 2, and no larger than 16.
@@ -314,7 +330,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// When `capacity` is 0, no allocation is performed, and `Ok` is always returned.
     pub fn try_with_min_align_and_capacity(capacity: usize) -> Result<Self, AllocErr> {
-        Self::try_with_min_align_and_capacity_impl(capacity, None)
+        Self::try_with_min_align_and_capacity_impl(capacity, true, None)
     }
 
     /// Create a new `Arena` that enforces a minimum alignment, starts with room for at least `capacity` bytes,
@@ -350,7 +366,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         capacity: usize,
         parent: &'static (dyn GlobalAlloc + Sync),
     ) -> Self {
-        Self::try_with_min_align_and_capacity_impl(capacity, Some(parent)).unwrap_or_else(|_| oom())
+        Self::try_with_min_align_and_capacity_impl(capacity, true, Some(parent))
+            .unwrap_or_else(|_| oom())
     }
 
     /// Create a new `Arena` that enforces a minimum alignment, and starts with room for at least `capacity` bytes.
@@ -360,6 +377,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// When `capacity` is 0, no allocation is performed, and `Ok` is always returned.
     fn try_with_min_align_and_capacity_impl(
         capacity: usize,
+        round_up_size: bool,
         parent: Option<&'static (dyn GlobalAlloc + Sync)>,
     ) -> Result<Self, AllocErr> {
         if capacity == 0 {
@@ -378,7 +396,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // SAFETY: We pass `None` as `previous_chunk_footer_ptr` (because we're creating the first chunk).
         // We pass the same `parent` that we store in the `Arena` below.
         let (start_ptr, chunk_footer_ptr) =
-            unsafe { Self::new_chunk(capacity, layout, None, parent) }.ok_or(AllocErr)?;
+            unsafe { Self::new_chunk(capacity, layout, round_up_size, None, parent) }
+                .ok_or(AllocErr)?;
 
         // Initial cursor sits at the footer, which is the end of the allocatable region.
         // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
@@ -428,9 +447,10 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
     /// Allocate a new chunk and return pointers to its start and its initialized footer.
     ///
-    /// The actual chunk size is derived from `new_size_without_footer` and `requested_layout`,
-    /// rounded up to play nicely with the parent/global allocator
+    /// The actual chunk size is derived from `new_size_without_footer` and `requested_layout`.
+    /// If `round_up_size` is `true`, it is rounded up to play nicely with the parent/global allocator
     /// (power of two for small chunks, or a page boundary for larger ones).
+    /// Otherwise it is only rounded up to the alignment.
     ///
     /// `previous_chunk_footer_ptr` is `None` when the new chunk will be the first chunk in the arena.
     ///
@@ -449,6 +469,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     pub(super) unsafe fn new_chunk(
         new_size_without_footer: usize,
         requested_layout: Layout,
+        round_up_size: bool,
         previous_chunk_footer_ptr: Option<NonNull<ChunkFooter>>,
         parent: Option<&'static (dyn GlobalAlloc + Sync)>,
     ) -> Option<(
@@ -466,60 +487,17 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let requested_size = unsafe { round_up_to_unchecked(requested_layout.size(), align) };
         let new_size_without_footer = max(new_size_without_footer, requested_size);
 
-        // We want our allocations to play nice with the memory allocator, and waste as little memory as possible.
-        // For small allocations, this means that the entire allocation including the chunk footer and `malloc`'s
-        // internal overhead is as close to a power of two as we can go without going over.
-        // For larger allocations, we only need to get close to a page boundary without going over.
-        let new_size_with_overhead = if new_size_without_footer < TYPICAL_PAGE_SIZE {
-            // `TYPICAL_PAGE_SIZE` and `OVERHEAD` are both `<= (usize::MAX / 8) + 1`.
-            // `new_size_without_footer < TYPICAL_PAGE_SIZE`, so:
-            // * `new_size_without_footer + OVERHEAD` is `<= usize::MAX / 4`, so cannot overflow `usize`.
-            // * `.next_power_of_two()` result is `<= (usize::MAX / 4) + 1`, so also cannot overflow `usize`.
-            (new_size_without_footer + OVERHEAD).next_power_of_two()
-
-            // `new_size_with_overhead`:
-            // * is always `>= OVERHEAD`.
-            // * is always `< isize::MAX`.
-            //
-            // `size` (`new_size_with_overhead - OVERHEAD + CHUNK_FOOTER_SIZE`):
-            // * is always a valid size for `Layout` for any value of `align` except `isize::MAX + 1`.
-            // * will *not* be a valid size for `Layout` with alignment `align` if `align == isize::MAX + 1`.
+        let new_size_without_footer = if round_up_size {
+            Self::round_up_chunk_size(new_size_without_footer)?
         } else {
-            // There is no guarantee of max value of `new_size_without_footer`, so we need to check it here,
-            // to prevent overflow below.
-            //
-            // `MAX_SIZE_WITHOUT_FOOTER` is the maximum size without footer which can end up with a `size` value
-            // which is a valid `Layout` with `align == CHUNK_ALIGN` (the minimum).
-            // It does *not* guarantee that `size` can form a valid `Layout` for *any* value of `align`,
-            // but it does rule out definitely invalid sizes, without ruling out any possibly valid sizes.
-            // We could make this check looser, but we might as well rule out sizes that definitely won't work,
-            // and will fail later anyway.
-            const MAX_SIZE_WITHOUT_FOOTER: usize = isize::MAX as usize + 1 - OVERHEAD;
-            if new_size_without_footer > MAX_SIZE_WITHOUT_FOOTER {
-                return None;
-            }
-
-            // SAFETY: The check above guarantees that `new_size_without_footer + OVERHEAD` cannot overflow `usize`,
-            // and rounding up to `TYPICAL_PAGE_SIZE` also cannot overflow `usize`.
-            unsafe { round_up_to_unchecked(new_size_without_footer + OVERHEAD, TYPICAL_PAGE_SIZE) }
-
-            // `new_size_with_overhead`:
-            // * is always `>= OVERHEAD`.
-            // * is always `<= isize::MAX + 1`.
-            //
-            // `size` (`new_size_with_overhead - OVERHEAD + CHUNK_FOOTER_SIZE`):
-            // * is always a valid size for `Layout` with `align == CHUNK_ALIGN` (the minimum).
-            // * may *not* be a valid size for `Layout` with alignment `align` if `align > CHUNK_ALIGN`.
+            // An exact-capacity chunk is the requested capacity rounded up to `align`,
+            // which is a multiple of `CHUNK_ALIGN`.
+            new_size_without_footer
         };
-
-        debug_assert!(new_size_with_overhead <= isize::MAX as usize + 1);
-
-        // Cannot underflow as `new_size_with_overhead` is `>= OVERHEAD`
-        let new_size_without_footer = new_size_with_overhead - OVERHEAD;
 
         debug_assert!(align.is_multiple_of(CHUNK_ALIGN));
         debug_assert!(new_size_without_footer.is_multiple_of(CHUNK_ALIGN));
-        // Cannot overflow because `CHUNK_FOOTER_SIZE < OVERHEAD`, and we just subtracted `OVERHEAD`
+        // Cannot overflow because `new_size_without_footer <= isize::MAX + 1`, and `CHUNK_FOOTER_SIZE` is small
         let size = new_size_without_footer + CHUNK_FOOTER_SIZE;
 
         let layout = layout_from_size_align(size, align).ok()?;
@@ -572,6 +550,62 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         }
 
         Some((start_ptr, footer_ptr))
+    }
+
+    /// Round up the size of a new chunk, so the whole allocation plays nicely with the parent/global allocator.
+    ///
+    /// Returns `None` if the size is too large.
+    fn round_up_chunk_size(new_size_without_footer: usize) -> Option<usize> {
+        // We want our allocations to play nice with the memory allocator, and waste as little memory as possible.
+        // For small allocations, this means that the entire allocation including the chunk footer and `malloc`'s
+        // internal overhead is as close to a power of two as we can go without going over.
+        // For larger allocations, we only need to get close to a page boundary without going over.
+        let new_size_with_overhead = if new_size_without_footer < TYPICAL_PAGE_SIZE {
+            // `TYPICAL_PAGE_SIZE` and `OVERHEAD` are both `<= (usize::MAX / 8) + 1`.
+            // `new_size_without_footer < TYPICAL_PAGE_SIZE`, so:
+            // * `new_size_without_footer + OVERHEAD` is `<= usize::MAX / 4`, so cannot overflow `usize`.
+            // * `.next_power_of_two()` result is `<= (usize::MAX / 4) + 1`, so also cannot overflow `usize`.
+            (new_size_without_footer + OVERHEAD).next_power_of_two()
+
+            // `new_size_with_overhead`:
+            // * is always `>= OVERHEAD`.
+            // * is always `< isize::MAX`.
+            //
+            // `size` (`new_size_with_overhead - OVERHEAD + CHUNK_FOOTER_SIZE`):
+            // * is always a valid size for `Layout` for any value of `align` except `isize::MAX + 1`.
+            // * will *not* be a valid size for `Layout` with alignment `align` if `align == isize::MAX + 1`.
+        } else {
+            // There is no guarantee of max value of `new_size_without_footer`, so we need to check it here,
+            // to prevent overflow below.
+            //
+            // `MAX_SIZE_WITHOUT_FOOTER` is the maximum size without footer which can end up with a `size` value
+            // which is a valid `Layout` with `align == CHUNK_ALIGN` (the minimum).
+            // It does *not* guarantee that `size` can form a valid `Layout` for *any* value of `align`,
+            // but it does rule out definitely invalid sizes, without ruling out any possibly valid sizes.
+            // We could make this check looser, but we might as well rule out sizes that definitely won't work,
+            // and will fail later anyway.
+            const MAX_SIZE_WITHOUT_FOOTER: usize = isize::MAX as usize + 1 - OVERHEAD;
+            if new_size_without_footer > MAX_SIZE_WITHOUT_FOOTER {
+                return None;
+            }
+
+            // SAFETY: The check above guarantees that `new_size_without_footer + OVERHEAD` cannot overflow `usize`,
+            // and rounding up to `TYPICAL_PAGE_SIZE` also cannot overflow `usize`.
+            unsafe { round_up_to_unchecked(new_size_without_footer + OVERHEAD, TYPICAL_PAGE_SIZE) }
+
+            // `new_size_with_overhead`:
+            // * is always `>= OVERHEAD`.
+            // * is always `<= isize::MAX + 1`.
+            //
+            // `size` (`new_size_with_overhead - OVERHEAD + CHUNK_FOOTER_SIZE`):
+            // * is always a valid size for `Layout` with `align == CHUNK_ALIGN` (the minimum).
+            // * may *not* be a valid size for `Layout` with alignment `align` if `align > CHUNK_ALIGN`.
+        };
+
+        debug_assert!(new_size_with_overhead <= isize::MAX as usize + 1);
+
+        // Cannot underflow as `new_size_with_overhead` is `>= OVERHEAD`
+        Some(new_size_with_overhead - OVERHEAD)
     }
 }
 

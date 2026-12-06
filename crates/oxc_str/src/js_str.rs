@@ -8,7 +8,7 @@ use std::{
     slice, str,
 };
 
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds, Dummy, GetAllocator};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSize, Dummy, GetAllocator};
 use oxc_span::ContentEq;
 
 #[cfg(feature = "serialize")]
@@ -522,13 +522,27 @@ impl<'new_alloc> CloneIn<'new_alloc> for JSStr<'_> {
     #[inline]
     fn clone_in_impl(
         &self,
-        _with_semantic_ids: CloneInSemanticIds,
+        options: &CloneInOptions<'new_alloc>,
         allocator: &'new_alloc Allocator,
     ) -> Self::Cloned {
-        let bytes = allocator.alloc_slice_copy(self.as_bytes());
+        let bytes: &[u8] = match options.shared_bytes(self.as_bytes()) {
+            Some(bytes) => bytes,
+            None => allocator.alloc_slice_copy(self.as_bytes()),
+        };
         // SAFETY: Copying identical bytes preserves canonical WTF-8, the
         // surrogate flag, and the u32 length bound. Storage belongs to the new arena.
         unsafe { JSStr::from_bytes_unchecked(bytes, self.has_lone_surrogate()) }
+    }
+}
+
+impl CloneInSize for JSStr<'_> {
+    #[inline]
+    fn clone_in_size(&self, options: &CloneInOptions<'_>) -> usize {
+        if options.shared_bytes(self.as_bytes()).is_some() {
+            0
+        } else {
+            self.as_bytes().len().next_multiple_of(8)
+        }
     }
 }
 

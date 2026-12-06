@@ -63,13 +63,19 @@ impl Derive for DeriveCloneIn {
 
     fn prelude(&self) -> TokenStream {
         quote! {
-            #![allow(unused_imports, unused_variables, clippy::default_trait_access, clippy::inline_always)]
+            #![allow(
+                unused_imports,
+                unused_variables,
+                clippy::default_trait_access,
+                clippy::inline_always,
+                clippy::match_same_arms
+            )]
 
             ///@@line_break
             use std::cell::Cell;
 
             ///@@line_break
-            use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds};
+            use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSize};
         }
     }
 
@@ -84,14 +90,14 @@ impl Derive for DeriveCloneIn {
 fn derive_struct(struct_def: &StructDef, schema: &Schema) -> TokenStream {
     let type_ident = struct_def.ident();
 
-    let (body, body_uses_flag) = if struct_def.clone_in.is_default {
-        (quote!(Default::default()), false)
+    let (body, body_uses_options, size_body) = if struct_def.clone_in.is_default {
+        (quote!(Default::default()), false, None)
     } else if struct_def.is_bitflags {
         // `bitflags!` types' field is private, so can't clone it.
         // We assume `bitflags!` types are `Copy`.
-        (quote!(*self), false)
+        (quote!(*self), false, None)
     } else if struct_def.fields.is_empty() {
-        (quote!( #type_ident ), false)
+        (quote!( #type_ident ), false, None)
     } else {
         let fields = struct_def.fields.iter().map(|field| {
             let field_ident = field.ident();
@@ -108,18 +114,39 @@ fn derive_struct(struct_def: &StructDef, schema: &Schema) -> TokenStream {
                 //
                 // `SemanticId` lives in `oxc_syntax`, so it's named by its full path here rather than
                 // imported in the prelude (which is shared with crates that don't depend on `oxc_syntax`).
-                quote!( #field_ident: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(&self.#field_ident, with_semantic_ids) )
+                quote!( #field_ident: oxc_syntax::semantic_id::SemanticId::clone_cell_option_id(&self.#field_ident, options.semantic_ids) )
             } else {
-                quote!( #field_ident: CloneIn::clone_in_impl(&self.#field_ident, with_semantic_ids, allocator) )
+                quote!( #field_ident: CloneIn::clone_in_impl(&self.#field_ident, options, allocator) )
             }
         });
-        (quote!( #type_ident { #(#fields),* } ), true)
+        // Defaults and semantic IDs allocate nothing
+        let sizes = struct_def
+            .fields
+            .iter()
+            .filter(|field| {
+                !struct_field_is_default(field, schema)
+                    && !struct_field_is_semantic_id_cell_option(field, schema)
+            })
+            .map(|field| {
+                let field_ident = field.ident();
+                quote!( CloneInSize::clone_in_size(&self.#field_ident, options) )
+            })
+            .collect::<Vec<_>>();
+        let size_body = if sizes.is_empty() { None } else { Some(quote!( #(#sizes)+* )) };
+        (quote!( #type_ident { #(#fields),* } ), true, size_body)
     };
 
     // Add `#[inline(always)]` to methods for `bitflags!` types, because they're no-ops
     let inline_always = struct_def.is_bitflags;
 
-    generate_impl(&type_ident, &body, struct_def.has_lifetime, inline_always, body_uses_flag)
+    generate_impl(
+        &type_ident,
+        &body,
+        size_body.as_ref(),
+        struct_def.has_lifetime,
+        inline_always,
+        body_uses_options,
+    )
 }
 
 /// Get if a struct field should be filled with default value when cloning.
@@ -154,19 +181,27 @@ fn struct_field_is_semantic_id_cell_option(field: &FieldDef, schema: &Schema) ->
 fn derive_enum(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
     let type_ident = enum_def.ident();
 
-    let (body, body_uses_flag) = if enum_def.clone_in.is_default {
-        (quote!(Default::default()), false)
+    let (body, body_uses_options, size_body) = if enum_def.clone_in.is_default {
+        (quote!(Default::default()), false, None)
     } else if enum_def.is_fieldless() {
         // Fieldless enums are always `Copy`
-        (quote!(*self), false)
+        (quote!(*self), false, None)
     } else {
-        (derive_enum_body(enum_def, &type_ident, schema), true)
+        let (body, size_body) = derive_enum_body(enum_def, &type_ident, schema);
+        (body, true, Some(size_body))
     };
 
     // Add `#[inline(always)]` to methods for fieldless enums, because they're no-ops
     let inline_always = enum_def.is_fieldless();
 
-    generate_impl(&type_ident, &body, enum_def.has_lifetime, inline_always, body_uses_flag)
+    generate_impl(
+        &type_ident,
+        &body,
+        size_body.as_ref(),
+        enum_def.has_lifetime,
+        inline_always,
+        body_uses_options,
+    )
 }
 
 /// Generate the `match` body for an enum's `clone_in_impl` method.
@@ -179,58 +214,98 @@ fn derive_enum(enum_def: &EnumDef, schema: &Schema) -> TokenStream {
 /// This avoids re-emitting the parent enum's variant arms (e.g. all of `Expression`'s ~30 variants)
 /// in every inheriting enum (`Argument`, `PropertyKey`, ...), which is a large source of binary bloat.
 ///
-/// `with_semantic_ids` is threaded through as a runtime flag so a single traversal serves both
-/// `clone_in` and `clone_in_with_semantic_ids`.
-fn derive_enum_body(enum_def: &EnumDef, type_ident: &Ident, schema: &Schema) -> TokenStream {
+/// `options` is threaded through as a runtime value so a single traversal serves
+/// `clone_in`, `clone_in_with_semantic_ids` and `clone_in_with_options`.
+///
+/// Returns the `match` bodies of `clone_in_impl` and `clone_in_size`.
+fn derive_enum_body(
+    enum_def: &EnumDef,
+    type_ident: &Ident,
+    schema: &Schema,
+) -> (TokenStream, TokenStream) {
     let own_arms = enum_def.variants.iter().map(|variant| {
         let ident = variant.ident();
         if variant.is_fieldless() {
             quote!( Self::#ident => #type_ident::#ident )
         } else {
-            quote!( Self::#ident(it) => #type_ident::#ident(CloneIn::clone_in_impl(it, with_semantic_ids, allocator)) )
+            quote!( Self::#ident(it) => #type_ident::#ident(CloneIn::clone_in_impl(it, options, allocator)) )
         }
     });
 
-    let inherited_arms = enum_def.inherits.iter().map(|&inherits_id| {
+    let own_size_arms = enum_def.variants.iter().map(|variant| {
+        let ident = variant.ident();
+        if variant.is_fieldless() {
+            quote!( Self::#ident => 0 )
+        } else {
+            quote!( Self::#ident(it) => CloneInSize::clone_in_size(it, options) )
+        }
+    });
+
+    let mut inherited_arms = vec![];
+    let mut inherited_size_arms = vec![];
+    for &inherits_id in &enum_def.inherits {
         let inherited = schema.enum_def(inherits_id);
 
-        let patterns = inherited.all_variants(schema).map(|variant| {
-            let ident = variant.ident();
-            if variant.is_fieldless() { quote!( Self::#ident ) } else { quote!( Self::#ident(_) ) }
-        });
+        let patterns = inherited
+            .all_variants(schema)
+            .map(|variant| {
+                let ident = variant.ident();
+                if variant.is_fieldless() {
+                    quote!( Self::#ident )
+                } else {
+                    quote!( Self::#ident(_) )
+                }
+            })
+            .collect::<Vec<_>>();
 
         let to_inherited = create_ident(&format!("to_{}", inherited.snake_name()));
-        quote! {
+        inherited_arms.push(quote! {
             #(#patterns)|* => {
-                #type_ident::from(CloneIn::clone_in_impl(self.#to_inherited(), with_semantic_ids, allocator))
+                #type_ident::from(CloneIn::clone_in_impl(self.#to_inherited(), options, allocator))
             }
-        }
-    });
+        });
+        inherited_size_arms.push(quote! {
+            #(#patterns)|* => CloneInSize::clone_in_size(self.#to_inherited(), options)
+        });
+    }
 
-    quote! {
+    let body = quote! {
         match self {
             #(#own_arms,)*
             #(#inherited_arms,)*
         }
-    }
+    };
+    let size_body = quote! {
+        match self {
+            #(#own_size_arms,)*
+            #(#inherited_size_arms,)*
+        }
+    };
+    (body, size_body)
 }
 
 fn generate_impl(
     type_ident: &Ident,
     clone_in_impl_body: &TokenStream,
+    clone_in_size_body: Option<&TokenStream>,
     has_lifetime: bool,
     inline_always: bool,
-    body_uses_flag: bool,
+    body_uses_options: bool,
 ) -> TokenStream {
     let (from_lifetime, to_lifetime) =
         if has_lifetime { (quote!( <'_> ), quote!( <'new_alloc> )) } else { (quote!(), quote!()) };
 
     let inline = if inline_always { quote!( #[inline(always)] ) } else { quote!() };
 
-    // A single `clone_in_impl` traversal serves both public methods. Name the flag `_`-prefixed when
+    // A single `clone_in_impl` traversal serves all public methods. Name `options` `_`-prefixed when
     // the body ignores it (default structs, empty structs, fieldless enums) to avoid an unused warning.
-    let flag_param =
-        if body_uses_flag { quote!(with_semantic_ids) } else { quote!(_with_semantic_ids) };
+    let options_param = if body_uses_options { quote!(options) } else { quote!(_options) };
+
+    // Types which allocate nothing when cloned have size `0`
+    let (size_options_param, size_body) = match clone_in_size_body {
+        Some(body) => (quote!(options), body.clone()),
+        None => (quote!(_options), quote!(0)),
+    };
 
     quote! {
         impl<'new_alloc> CloneIn<'new_alloc> for #type_ident #from_lifetime {
@@ -240,10 +315,18 @@ fn generate_impl(
             #inline
             fn clone_in_impl(
                 &self,
-                #flag_param: CloneInSemanticIds,
+                #options_param: &CloneInOptions<'new_alloc>,
                 allocator: &'new_alloc Allocator,
             ) -> Self::Cloned {
                 #clone_in_impl_body
+            }
+        }
+
+        ///@@line_break
+        impl CloneInSize for #type_ident #from_lifetime {
+            #inline
+            fn clone_in_size(&self, #size_options_param: &CloneInOptions<'_>) -> usize {
+                #size_body
             }
         }
     }

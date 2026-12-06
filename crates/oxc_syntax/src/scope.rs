@@ -1,5 +1,5 @@
 use bitflags::bitflags;
-use oxc_allocator::{Allocator, CloneIn, CloneInSemanticIds};
+use oxc_allocator::{Allocator, CloneIn, CloneInOptions, CloneInSize};
 use oxc_index::define_nonmax_u32_index_type;
 
 use oxc_ast_macros::ast;
@@ -20,8 +20,15 @@ impl<'alloc> CloneIn<'alloc> for ScopeId {
 
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this method only delegates
-    fn clone_in_impl(&self, with_semantic_ids: CloneInSemanticIds, _: &'alloc Allocator) -> Self {
-        self.clone_id(with_semantic_ids)
+    fn clone_in_impl(&self, options: &CloneInOptions<'alloc>, _: &'alloc Allocator) -> Self {
+        self.clone_id(options.semantic_ids)
+    }
+}
+
+impl CloneInSize for ScopeId {
+    #[inline]
+    fn clone_in_size(&self, _options: &CloneInOptions<'_>) -> usize {
+        0
     }
 }
 
