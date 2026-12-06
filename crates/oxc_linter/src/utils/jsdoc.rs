@@ -264,10 +264,6 @@ pub fn collect_params(
                 }
 
                 if let Some(rest) = &arr_pat.rest {
-                    // Like the other array elements, rest elements are named by
-                    // their index, e.g. `...extra` in `[a, ...extra]` is `"1"`.
-                    // `eslint-plugin-jsdoc` always checks them, regardless of
-                    // the `checkRestProperty` option.
                     match get_param_name(&rest.argument, false, use_default_object_properties) {
                         ParamKind::Single(param) => {
                             collected.push(Param {
@@ -321,8 +317,6 @@ pub fn collect_params(
         .collect::<Vec<_>>();
 
     if let Some(rest) = &params.rest {
-        // A top-level rest parameter is not a rest property, so it is always
-        // checked, regardless of the `checkRestProperty` option.
         match get_param_name(&rest.rest.argument, false, use_default_object_properties) {
             ParamKind::Single(param) => collected.push(ParamKind::Single(param)),
             ParamKind::Nested(params) => collected.push(ParamKind::Nested(params)),

@@ -68,9 +68,6 @@ impl Default for RequireParamConfig {
     fn default() -> Self {
         Self {
             exempted_by: default_exempted_by(),
-            // `eslint-plugin-jsdoc` defaults: constructors are checked, but
-            // getters and setters are not (`getters` have no parameters to
-            // document, and setters' single parameter is usually obvious).
             check_constructors: true,
             check_getters: false,
             check_setters: false,
@@ -222,9 +219,6 @@ impl Rule for RequireParam {
         for (idx, param) in params_to_check.iter().enumerate() {
             match param {
                 ParamKind::Single(param) => {
-                    // Top-level rest parameters are always checked, even when
-                    // `checkRestProperty` is `false`; upstream only applies that
-                    // option to rest properties of destructuring patterns.
                     if !tags_to_check.iter().any(|(name, _)| **name == param.name) {
                         violations.push(param.span);
                     }
@@ -253,8 +247,6 @@ impl Rule for RequireParam {
                     let root_name = matched_param_tag.map_or("", |(name, _)| name);
                     let mut not_checking_names = FxHashSet::default();
                     for param in params {
-                        // `checkRestProperty` gates only rest properties of
-                        // object destructuring patterns, not other parameters.
                         if !config.check_rest_property && param.is_rest_property {
                             continue;
                         }
@@ -998,8 +990,6 @@ fn test() {
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
         ),
         // https://github.com/oxc-project/oxc/issues/30839
-        // A `@param` name written on the line after the type is parsed as the
-        // tag name, like `eslint-plugin-jsdoc` does.
         (
             "
             /**
@@ -1013,8 +1003,6 @@ fn test() {
             None,
             None,
         ),
-        // Top-level rest parameters are checked like other parameters, so
-        // documenting them satisfies the rule.
         (
             "
 			      /**
@@ -1028,8 +1016,6 @@ fn test() {
             None,
             None,
         ),
-        // Setters are not checked by default (`checkSetters` defaults to
-        // `false`, like `eslint-plugin-jsdoc`).
         (
             "
             export class SomeClass {
@@ -1722,8 +1708,6 @@ fn test() {
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
         ),
         // https://github.com/oxc-project/oxc/issues/30839
-        // TypeScript parameter properties are unwrapped like normal
-        // constructor parameters (`checkConstructors` defaults to `true`).
         (
             "
             export class SomeClass {

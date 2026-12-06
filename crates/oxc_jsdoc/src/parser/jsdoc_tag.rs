@@ -161,9 +161,6 @@ impl<'a> JSDocTag<'a> {
             };
 
         let (name_part, comment_part) = {
-            // Skip whitespace and comment line leaders so that a tag name
-            // written on a continuation line is parsed correctly.
-            // e.g. `@param {string}\n *   foo - The foo.` has the name `foo`.
             let leader_len = utils::skip_leading_line_leaders(name_comment_content);
             let name_search_content = &name_comment_content[leader_len..];
             let name_search_span_start = span_start + u32::try_from(leader_len).unwrap_or_default();
@@ -189,8 +186,6 @@ impl<'a> JSDocTag<'a> {
                         ),
                     )
                 }
-                // When there is no name, the comment part keeps the original
-                // content and span.
                 None => (
                     None,
                     JSDocCommentPart::new(

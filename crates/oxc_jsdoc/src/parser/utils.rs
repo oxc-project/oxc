@@ -156,7 +156,6 @@ mod test {
             ("\r\n * \t foo bar", 7),
             ("\n *\n * foo", 7),
             ("\n ** foo", 5),
-            // A `*` on the tag's first line is not a leader
             (" * foo", 1),
             ("*foo", 0),
             ("\n", 1),
