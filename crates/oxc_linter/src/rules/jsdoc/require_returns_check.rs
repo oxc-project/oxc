@@ -53,7 +53,7 @@ fn missing_return_diagnostic(span: Span, tag_name: &str) -> OxcDiagnostic {
 }
 
 fn blocked_tag_diagnostic(span: Span, message: &str) -> OxcDiagnostic {
-    // Upstream's default message has no trailing period.
+    // eslint-plugin-jsdoc's default message has no trailing period.
     let message =
         if message == "Unexpected tag `@returns`." { "Unexpected tag `@returns`" } else { message };
     OxcDiagnostic::warn(message.to_string()).with_help("Remove the blocked tag.").with_label(span)
@@ -238,7 +238,7 @@ impl Rule for RequireReturnsCheck {
             return;
         }
 
-        // Upstream treats `{}` as no type, but `{ }` as a (blank) type.
+        // eslint-plugin-jsdoc treats `{}` as no type, but `{ }` as a (blank) type.
         let (raw_type, has_type) = match tag.r#type() {
             Some(type_part) => (normalize_type(type_part.parsed()), type_part.raw().len() > 2),
             None => (String::new(), false),
@@ -281,7 +281,7 @@ impl Rule for RequireReturnsCheck {
 }
 
 /// The full `/** ... */` span, so the diagnostic starts on the first line of
-/// the block like upstream.
+/// the block like eslint-plugin-jsdoc.
 fn jsdoc_comment_span(jsdoc: &JSDoc) -> Span {
     Span::new(jsdoc.span.start.saturating_sub(3), jsdoc.span.end + 2)
 }
@@ -375,13 +375,13 @@ fn normalize_type(type_text: &str) -> String {
 
 // Type helpers.
 //
-// Upstream parses the type with `jsdoc-type-pratt-parser`, but only looks at
-// the root node and, for a union, its direct members. This splits the type
-// text at top-level `|` instead of parsing it.
+// eslint-plugin-jsdoc parses the type with `jsdoc-type-pratt-parser`, but
+// only looks at the root node and, for a union, its direct members. This
+// splits the type text at top-level `|` instead of parsing it.
 
 /// Split `type_text` at top-level `|`. Returns `None` if brackets or quotes are
-/// unbalanced, which upstream treats as a parse failure. A root-level function
-/// type (`() => A | B`) is a single member.
+/// unbalanced, which eslint-plugin-jsdoc treats as a parse failure. A
+/// root-level function type (`() => A | B`) is a single member.
 fn split_top_level_union(type_text: &str) -> Option<Vec<&str>> {
     let mut members = vec![];
     let mut depth = 0usize;
@@ -456,7 +456,7 @@ fn is_undefined_or_void(type_text: &str) -> bool {
     matches!(type_text, "undefined" | "void")
 }
 
-/// Port of upstream `mayBeUndefinedTypeTag`.
+/// Port of eslint-plugin-jsdoc's `mayBeUndefinedTypeTag`.
 fn may_be_undefined_type(type_text: &str) -> bool {
     let type_text = type_text.trim();
     if matches!(type_text, "undefined" | "void" | "*" | "any") {
@@ -519,7 +519,7 @@ fn find_name_defining_type(name: &str, ctx: &LintContext) -> Option<String> {
     })
 }
 
-// Return value helpers, ported from upstream `utils/hasReturnValue.js`.
+// Return value helpers, ported from eslint-plugin-jsdoc's `utils/hasReturnValue.js`.
 
 #[derive(Clone, Copy)]
 enum FunctionNode<'a, 'b> {
@@ -813,7 +813,7 @@ fn all_branches_have_return_values(statement: &Statement, filter: PromiseFilter)
     }
 }
 
-/// Port of upstream `hasValueOrExecutorHasNonEmptyResolveValue`.
+/// Port of eslint-plugin-jsdoc's `hasValueOrExecutorHasNonEmptyResolveValue`.
 fn has_value_or_executor_has_non_empty_resolve_value(
     func: FunctionNode,
     any_promise_as_return: bool,
@@ -882,10 +882,11 @@ enum ResolverScope<'a, 'b> {
     Expression(&'b Expression<'a>),
 }
 
-/// Port of upstream `hasNonEmptyResolverCall`: whether the Promise executor
-/// calls its resolver with an argument, or passes it to another function.
+/// Port of eslint-plugin-jsdoc's `hasNonEmptyResolverCall`: whether the
+/// Promise executor calls its resolver with an argument, or passes it to
+/// another function.
 struct Resolver<'n> {
-    /// Upstream compares names, so a non-identifier resolver has no name.
+    /// eslint-plugin-jsdoc compares names, so a non-identifier resolver has no name.
     name: Option<&'n str>,
 }
 
@@ -2305,7 +2306,7 @@ fn test() {
             None,
             None,
         ),
-        // Not in the upstream suite; checked against eslint-plugin-jsdoc 65.0.1.
+        // Additional cases, checked against eslint-plugin-jsdoc 65.0.1.
         (
             r"/**
  * @constant {void|string} MaybeResult
@@ -2978,7 +2979,7 @@ function quux () {}
             None,
             None,
         ),
-        // Not in the upstream suite; checked against eslint-plugin-jsdoc 65.0.1.
+        // Additional cases, checked against eslint-plugin-jsdoc 65.0.1.
         (
             r"/**
  * @returns {() => string | void}
