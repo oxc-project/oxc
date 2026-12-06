@@ -15,8 +15,8 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
     utils::{
         get_function_nearest_jsdoc_node, is_duplicated_special_tag, is_missing_special_tag,
-        should_ignore_as_avoid, should_ignore_as_custom_skip, should_ignore_as_internal,
-        should_ignore_as_private,
+        should_ignore_as_avoid, should_ignore_as_class_avoid, should_ignore_as_custom_skip,
+        should_ignore_as_internal, should_ignore_as_private,
     },
 };
 
@@ -190,6 +190,7 @@ impl Rule for RequireReturns {
             // If JSDoc is found but safely ignored, skip
             if should_ignore_as_custom_skip(jsdoc)
                 || should_ignore_as_avoid(jsdoc, settings, &config.exempted_by)
+                || should_ignore_as_class_avoid(func_def_node, ctx, settings)
                 || should_ignore_as_private(jsdoc, settings)
                 || should_ignore_as_internal(jsdoc, settings)
             {
@@ -237,7 +238,7 @@ impl Rule for RequireReturns {
 }
 
 fn default_exempted_by() -> Vec<String> {
-    vec!["inheritdoc".to_string()]
+    vec!["inheritDoc".to_string(), "inheritdoc".to_string()]
 }
 
 /// - Some(true): `Promise` with value
@@ -420,6 +421,47 @@ fn test() {
 			           */
 			          function quux (foo) {
 			            return true;
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @implements
+			           */
+			          function quux (foo) {
+			            return true;
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @inheritDoc
+			           */
+			          function quux (foo) {
+			            return true;
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @override
+			           */
+			          export class A {
+			            /**
+			             *
+			             */
+			            quux (foo) {
+			              return true;
+			            }
 			          }
 			      ",
             None,
