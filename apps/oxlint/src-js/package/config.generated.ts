@@ -109,6 +109,26 @@ export type TestCaseName = "it" | "test";
 export type JestFnType = "hook" | "describe" | "test" | "expect" | "jest" | "unknown";
 export type SnapshotHintMode = "always" | "multi";
 export type DummyRule = AllowWarnDeny | [AllowWarnDeny, ...unknown[]];
+/**
+ * A `contexts` entry: an AST node type name, or an object with an optional
+ * `context` and `comment` selector.
+ */
+export type JSDocContext =
+  | string
+  | {
+      /**
+       * A selector on the JSDoc comment. Not supported: entries with it never match.
+       */
+      comment?: string;
+      /**
+       * The AST node type. Defaults to `any`.
+       */
+      context?: string;
+      [k: string]: unknown | undefined;
+    };
+export type MainDescriptionOption = MatchOption | MatchObject;
+export type MatchOption = boolean | string;
+export type TagOption = MatchOption | MatchObject;
 export type AsteriskPrefixStyle = "always" | "never" | "any";
 export type HyphenTags =
   | {
@@ -1039,6 +1059,7 @@ export interface DummyRuleMap {
   "jsdoc/check-tag-names"?: RuleNoConfig | [AllowWarnDeny, CheckTagNamesConfig];
   "jsdoc/empty-tags"?: RuleNoConfig | [AllowWarnDeny, EmptyTagsConfig];
   "jsdoc/implements-on-classes"?: RuleNoConfig;
+  "jsdoc/match-description"?: RuleNoConfig | [AllowWarnDeny, MatchDescriptionConfig];
   "jsdoc/no-bad-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBadBlocksConfig];
   "jsdoc/no-blank-blocks"?: RuleNoConfig | [AllowWarnDeny, NoBlankBlocks];
   "jsdoc/no-defaults"?: RuleNoConfig | [AllowWarnDeny, NoDefaultsConfig];
@@ -1896,6 +1917,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, ValidExpectConfig]
     | [AllowWarnDeny, CheckTagNamesConfig]
     | [AllowWarnDeny, EmptyTagsConfig]
+    | [AllowWarnDeny, MatchDescriptionConfig]
     | [AllowWarnDeny, NoBadBlocksConfig]
     | [AllowWarnDeny, NoBlankBlocks]
     | [AllowWarnDeny, NoDefaultsConfig]
@@ -2968,6 +2990,57 @@ export interface EmptyTagsConfig {
    * Additional tags to check for their descriptions.
    */
   tags?: string[];
+}
+export interface MatchDescriptionConfig {
+  /**
+   * The AST contexts whose JSDoc blocks are checked: ESTree node type names such as
+   * `ClassDeclaration`, or `"any"` for every JSDoc block in the file. An entry can
+   * also be an object with optional `context` and `comment` properties.
+   *
+   * Defaults to `ArrowFunctionExpression`, `FunctionDeclaration`, `FunctionExpression`
+   * and `TSDeclareFunction`.
+   *
+   * Only node type names are supported. Entries with other selectors, or with a
+   * `comment` selector, never match.
+   */
+  contexts?: JSDocContext[];
+  /**
+   * Overrides the pattern for the main block description, without changing
+   * `matchDescription`. Set it to `false` to skip the main description. An object
+   * form takes `match` (a pattern or a boolean) and `message`.
+   */
+  mainDescription?: MainDescriptionOption;
+  /**
+   * The pattern descriptions must match, replacing the default. It is compiled with
+   * the `v` flag. To set flags, write it like a literal, e.g. `/[A-Z].*\\./vi`.
+   */
+  matchDescription?: string;
+  /**
+   * A custom message for failed matches. `mainDescription` and `tags` objects can
+   * override it.
+   */
+  message?: string;
+  /**
+   * Whether `@copyright`, `@example`, `@see` and `@todo` must have some content.
+   * A tag configured in `tags` uses that configuration instead.
+   */
+  nonemptyTags?: boolean;
+  /**
+   * Patterns for tag descriptions, keyed by tag name. A value of `true` uses
+   * `matchDescription` (or the default). An object form takes `match` and
+   * `message`.
+   *
+   * For `@param`, `@arg`, `@argument`, `@property` and `@prop`, the description is
+   * the text after the name. For other tags, it is the text after the tag and an
+   * optional type.
+   */
+  tags?: {
+    [k: string]: TagOption | undefined;
+  };
+}
+export interface MatchObject {
+  match?: MatchOption;
+  message?: string;
 }
 export interface NoBadBlocksConfig {
   /**
