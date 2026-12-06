@@ -21,7 +21,8 @@ use std::{alloc::Layout, mem::ManuallyDrop, ptr::NonNull, str};
 use oxc_allocator::{
     Allocator,
     fixed_size::{
-        ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN, RawTransferMetadata, SOURCE_PADDING,
+        ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RawTransferMetadata,
+        SOURCE_PADDING,
     },
 };
 use oxc_parser::Source;
@@ -48,7 +49,9 @@ const _: () = {
     // Padding which JS side leaves after source text must be the size which `Source` requires
     assert!(SOURCE_PADDING == Source::PADDING);
 
-    assert!(RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>() < BLOCK_SIZE);
+    // `RawTransferMetadata` must end before `FixedSizeAllocatorMetadata` and `ChunkFooter`,
+    // which are after `BUFFER_SIZE`
+    assert!(RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>() <= BUFFER_SIZE);
     assert!(RAW_METADATA_OFFSET.is_multiple_of(align_of::<RawTransferMetadata>()));
 };
 
