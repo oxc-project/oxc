@@ -2,6 +2,13 @@
 source: crates/oxc_linter/src/tester.rs
 ---
 
+  ⚠ vitest(valid-title): Describe the expected result
+   ╭─[valid_title.tsx:1:4]
+ 1 │ it('addition', () => {});
+   ·    ──────────
+   ╰────
+  help: Make sure the title does not match the `mustNotMatch` of your config file
+
   ⚠ vitest(valid-title): Title must be a string
    ╭─[valid_title.tsx:1:41]
  1 │ const String = { raw: () => 'foo' }; it(String.raw`foo`, () => {})

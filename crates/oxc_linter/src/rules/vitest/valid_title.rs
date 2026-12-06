@@ -1,40 +1,94 @@
-use serde_json::Value;
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 use oxc_ast::AstKind;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::AstNode;
+use oxc_str::CompactStr;
 
 use crate::{
     context::{ContextHost, LintContext},
-    rule::Rule,
-    rules::shared::valid_title as SharedValidTitle,
+    rule::{DefaultRuleConfig, Rule},
+    rules::shared::valid_title::{TitleFlags, TitleMatcher, ValidTitleConfig},
 };
 
 #[derive(Debug, Default, Clone)]
-pub struct ValidTitle(Box<SharedValidTitle::ValidTitleConfig>);
+pub struct ValidTitle(Box<ValidTitleConfig>);
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+struct VitestValidTitleOptions {
+    /// Allow identifiers as titles for `describe`, `it`, and `test`.
+    allow_arguments: bool,
+    /// If `true`, the rule ignores the type of the first argument of `describe` function.
+    ignore_type_of_describe_name: bool,
+    /// Words that cannot appear in titles. Matches whole words regardless of case.
+    disallowed_words: Vec<CompactStr>,
+    /// Patterns that titles must match.
+    #[schemars(with = "TitleMatcher")]
+    must_match: Option<TitleMatcher>,
+    /// Patterns that titles must not match.
+    #[schemars(with = "TitleMatcher")]
+    must_not_match: Option<TitleMatcher>,
+}
 
 declare_oxc_lint!(
+    /// ### What it does
+    ///
+    /// Checks that the titles of Vitest blocks are valid.
+    ///
+    /// Titles must be:
+    /// - not empty,
+    /// - strings,
+    /// - not prefixed with their block name,
+    /// - have no leading or trailing spaces.
+    ///
+    /// ### Why is this bad?
+    ///
+    /// Titles that are not valid can be misleading and make it harder to understand the purpose of the test.
+    ///
+    /// ### Examples
+    ///
+    /// Examples of **incorrect** code for this rule:
+    /// ```javascript
+    /// describe('', () => {});
+    /// it('it adds two numbers', () => {});
+    /// test(' adds two numbers ', () => {});
+    /// ```
+    ///
+    /// Examples of **correct** code for this rule:
+    /// ```javascript
+    /// describe('addition', () => {});
+    /// it('adds two numbers', () => {});
+    /// test('adds two numbers', () => {});
+    /// ```
     ValidTitle,
     vitest,
     correctness,
     recommended,
     conditional_fix,
-    // TODO: Replace this with an actual config struct. This is a dummy value to
-    // indicate that this rule has configuration and avoid errors.
-    config = Value,
-    docs = SharedValidTitle::DOCUMENTATION,
+    config = VitestValidTitleOptions,
     version = "0.0.14",
 );
 
 impl Rule for ValidTitle {
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
-        SharedValidTitle::ValidTitleConfig::from_configuration(&value)
-            .map(|config| Self(Box::new(config)))
+        let options = DefaultRuleConfig::<VitestValidTitleOptions>::from_value(value)?.into_inner();
+        Ok(Self(Box::new(ValidTitleConfig::new(
+            TitleFlags {
+                ignore_type_of_describe_name: options.ignore_type_of_describe_name,
+                allow_arguments: options.allow_arguments,
+                ..TitleFlags::default()
+            },
+            &options.disallowed_words,
+            options.must_match,
+            options.must_not_match,
+        ))))
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(_) = node.kind() else { return };
-        SharedValidTitle::ValidTitleConfig::run_rule(&self.0, node, ctx);
+        ValidTitleConfig::run_rule(&self.0, node, ctx);
     }
 
     fn should_run(&self, ctx: &ContextHost) -> bool {
@@ -167,11 +221,6 @@ fn test() {
             ",
             None,
         ),
-        (
-            "it(`GIVEN...
-            `, () => {});",
-            Some(serde_json::json!([{ "ignoreSpaces": true }])),
-        ),
         ("describe('foo', function () {})", None),
         ("describe('foo', function () {})", None),
         ("describe('foo', function () {})", None),
@@ -203,7 +252,6 @@ fn test() {
             ",
             None,
         ),
-        ("it(abc, function () {})", Some(serde_json::json!([{ "ignoreTypeOfTestName": true }]))),
         // Vitest-specific tests with allowArguments option
         ("it(foo, () => {});", Some(serde_json::json!([{ "allowArguments": true }]))),
         ("describe(bar, () => {});", Some(serde_json::json!([{ "allowArguments": true }]))),
@@ -252,6 +300,12 @@ fn test() {
     ];
 
     let fail = vec![
+        (
+            "it('addition', () => {});",
+            Some(serde_json::json!([
+                { "mustNotMatch": { "it": ["^addition$", "Describe the expected result"] } }
+            ])),
+        ),
         ("const String = { raw: () => 'foo' }; it(String.raw`foo`, () => {})", None),
         (
             "test('the correct way to properly handle all things', () => {});",

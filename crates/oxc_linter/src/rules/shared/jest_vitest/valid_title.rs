@@ -1,8 +1,8 @@
-use std::hash::Hash;
-
 use itertools::Itertools;
 use lazy_regex::{Regex, regex};
 use rustc_hash::FxHashMap;
+use schemars::JsonSchema;
+use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
@@ -63,55 +63,13 @@ pub fn must_not_match_diagnostic(message: &str, span: Span) -> OxcDiagnostic {
         .with_label(span)
 }
 
-pub const DOCUMENTATION: &str = r"
-### What it does
-
-Checks that the titles of Jest and Vitest blocks are valid.
-
-Titles must be:
-- not empty,
-- strings,
-- not prefixed with their block name,
-- have no leading or trailing spaces.
-
-### Why is this bad?
-
-Titles that are not valid can be misleading and make it harder to understand the purpose of the test.
-
-### Examples
-
-Examples of **incorrect** code for this rule:
-```javascript
-describe('', () => {});
-describe('foo', () => {
-  it('', () => {});
-});
-it('', () => {});
-test('', () => {});
-xdescribe('', () => {});
-xit('', () => {});
-xtest('', () => {});
-```
-Examples of **correct** code for this rule:
-```javascript
-describe('foo', () => {});
-it('bar', () => {});
-test('baz', () => {});
-```
-
-### Options
-```typescript
-interface Options {
-    ignoreSpaces?: boolean;
-    ignoreTypeOfTestName?: boolean;
-    ignoreTypeOfDescribeName?: boolean;
-    allowArguments?: boolean;
-    disallowedWords?: string[];
-    mustNotMatch?: Partial<Record<'describe' | 'test' | 'it', string | [string, string?]>> | string | [string, string?];
-    mustMatch?: Partial<Record<'describe' | 'test' | 'it', string | [string, string?]>> | string | [string, string?];
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TitleFlags {
+    pub ignore_type_of_test_name: bool,
+    pub ignore_type_of_describe_name: bool,
+    pub allow_arguments: bool,
+    pub ignore_spaces: bool,
 }
-```
-";
 
 #[derive(Debug, Default, Clone)]
 pub struct ValidTitleConfig {
@@ -133,50 +91,27 @@ pub struct ValidTitleConfig {
 }
 
 impl ValidTitleConfig {
-    #[expect(clippy::unnecessary_wraps)] // TODO: handle error
-    pub fn from_configuration(
-        value: &serde_json::Value,
-    ) -> Result<ValidTitleConfig, serde_json::error::Error> {
-        let config = value.get(0);
-        let get_as_bool = |name: &str| -> bool {
-            config
-                .and_then(|v| v.get(name))
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or_default()
-        };
-
-        let ignore_type_of_test_name = get_as_bool("ignoreTypeOfTestName");
-        let ignore_type_of_describe_name = get_as_bool("ignoreTypeOfDescribeName");
-        let allow_arguments = get_as_bool("allowArguments");
-        let ignore_spaces = get_as_bool("ignoreSpaces");
-        let disallowed_words: Vec<&str> = config
-            .and_then(|v| v.get("disallowedWords"))
-            .and_then(|v| v.as_array())
-            .map_or_default(|v| v.iter().filter_map(|v| v.as_str()).collect());
+    pub fn new(
+        flags: TitleFlags,
+        disallowed_words: &[CompactStr],
+        must_match: Option<TitleMatcher>,
+        must_not_match: Option<TitleMatcher>,
+    ) -> Self {
         let disallowed_words_reg = (!disallowed_words.is_empty()).then(|| {
             let disallowed_words_pattern =
                 disallowed_words.iter().map(|word| regex::escape(word)).join("|");
             Regex::new(&format!(r"(?iu)\b(?:{disallowed_words_pattern})\b"))
                 .expect("escaped disallowed words should form a valid regex")
         });
-        let must_not_match_patterns = config
-            .and_then(|v| v.get("mustNotMatch"))
-            .and_then(compile_matcher_patterns)
-            .unwrap_or_default();
-        let must_match_patterns = config
-            .and_then(|v| v.get("mustMatch"))
-            .and_then(compile_matcher_patterns)
-            .unwrap_or_default();
-
-        Ok(ValidTitleConfig {
-            ignore_type_of_test_name,
-            ignore_type_of_describe_name,
-            allow_arguments,
+        Self {
+            ignore_type_of_test_name: flags.ignore_type_of_test_name,
+            ignore_type_of_describe_name: flags.ignore_type_of_describe_name,
+            allow_arguments: flags.allow_arguments,
+            ignore_spaces: flags.ignore_spaces,
             disallowed_words_reg,
-            ignore_spaces,
-            must_not_match_patterns,
-            must_match_patterns,
-        })
+            must_not_match_patterns: must_not_match.map_or_default(TitleMatcher::compile),
+            must_match_patterns: must_match.map_or_default(TitleMatcher::compile),
+        }
     }
 
     pub fn run_rule<'a>(config: &ValidTitleConfig, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -284,6 +219,23 @@ enum MatchKind {
     Test,
 }
 
+/// Allows enforcing that titles must match or must not match a given Regular Expression, with an optional message.
+/// An object can be provided to apply different Regular Expressions (with optional messages) to specific test function groups (describe, test, and it).
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum TitleMatcher {
+    ByKind { describe: Option<TitlePattern>, it: Option<TitlePattern>, test: Option<TitlePattern> },
+    Pattern(TitlePattern),
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum TitlePattern {
+    String(CompactStr),
+    Pattern([CompactStr; 1]),
+    PatternAndMessage([CompactStr; 2]),
+}
+
 impl MatchKind {
     fn from(name: &str) -> Option<Self> {
         match name {
@@ -295,56 +247,49 @@ impl MatchKind {
     }
 }
 
-fn compile_matcher_patterns(
-    matcher_patterns: &serde_json::Value,
-) -> Option<FxHashMap<MatchKind, CompiledMatcherAndMessage>> {
-    if let Some(obj) = matcher_patterns.as_object() {
-        let mut map = FxHashMap::default();
-        for (key, value) in obj {
-            let Some(kind) = MatchKind::from(key) else {
-                continue;
-            };
-            if let Some(compiled) = compile_matcher_pattern(value) {
-                map.insert(kind, compiled);
+impl TitleMatcher {
+    fn compile(self) -> FxHashMap<MatchKind, CompiledMatcherAndMessage> {
+        match self {
+            Self::ByKind { describe, it, test } => {
+                [(MatchKind::Describe, describe), (MatchKind::It, it), (MatchKind::Test, test)]
+                    .into_iter()
+                    .filter_map(|(kind, pattern)| Some((kind, pattern?.compile()?)))
+                    .collect()
+            }
+            Self::Pattern(pattern) => {
+                let Some(compiled) = pattern.compile() else {
+                    return FxHashMap::default();
+                };
+                [
+                    (MatchKind::Describe, compiled.clone()),
+                    (MatchKind::It, compiled.clone()),
+                    (MatchKind::Test, compiled),
+                ]
+                .into_iter()
+                .collect()
             }
         }
-        return Some(map);
     }
-
-    let compiled = compile_matcher_pattern(matcher_patterns)?;
-    let mut map = FxHashMap::default();
-    map.insert(MatchKind::Describe, compiled.clone());
-    map.insert(MatchKind::Test, compiled.clone());
-    map.insert(MatchKind::It, compiled);
-    Some(map)
 }
 
-fn compile_matcher_pattern(value: &serde_json::Value) -> Option<CompiledMatcherAndMessage> {
-    let (pattern_str, message) = match value {
-        serde_json::Value::String(pattern_str) => (pattern_str.as_str(), None),
-        serde_json::Value::Array(pattern) => {
-            let pattern_str = pattern.first().and_then(serde_json::Value::as_str)?;
-            let message = pattern
-                .get(1)
-                .and_then(serde_json::Value::as_str)
-                .filter(|s| !s.is_empty())
-                .map(CompactStr::from);
-            (pattern_str, message)
-        }
-        _ => return None,
-    };
-
-    let regex = if let Some(stripped) = pattern_str.strip_prefix('/')
-        && let Some(end) = stripped.rfind('/')
-    {
-        let (pat, _flags) = stripped.split_at(end);
-        Regex::new(pat).ok()?
-    } else {
-        let reg_str = format!("(?u){pattern_str}");
-        Regex::new(&reg_str).ok()?
-    };
-
-    Some((regex, message))
+impl TitlePattern {
+    fn compile(self) -> Option<CompiledMatcherAndMessage> {
+        let (pattern, message) = match self {
+            Self::String(pattern) | Self::Pattern([pattern]) => (pattern, None),
+            Self::PatternAndMessage([pattern, message]) => {
+                (pattern, (!message.is_empty()).then_some(message))
+            }
+        };
+        let regex = if let Some(stripped) = pattern.strip_prefix('/')
+            && let Some((pattern, _flags)) = stripped.rsplit_once('/')
+        {
+            // Preserve the existing handling of slash-delimited patterns.
+            Regex::new(pattern).ok()?
+        } else {
+            Regex::new(&format!("(?u){pattern}")).ok()?
+        };
+        Some((regex, message))
+    }
 }
 
 fn can_trim_raw_title(cooked: impl Iterator<Item = JSChar>, raw: &str) -> bool {
