@@ -3,52 +3,52 @@ checker.ts:
   sys allocs: 47
   sys reallocs: 0
   sys deallocs: 47
-  sys alloc bytes: 3866958 # 3.87 MB
-  sys peak growth: 3858362 # 3.86 MB
+  sys alloc bytes: 3867318 # 3.87 MB
+  sys peak growth: 3858434 # 3.86 MB
   arena allocs: 0
   arena reallocs: 0
-  arena size: 14969752 # 14.97 MB
+  arena size: 14969704 # 14.97 MB
 
 App.tsx:
   file size: 415342 # 415.34 kB
   sys allocs: 8
   sys reallocs: 0
   sys deallocs: 8
-  sys alloc bytes: 360848 # 360.85 kB
-  sys peak growth: 360848 # 360.85 kB
+  sys alloc bytes: 361176 # 361.18 kB
+  sys peak growth: 360920 # 360.92 kB
   arena allocs: 0
   arena reallocs: 0
-  arena size: 2513688 # 2.51 MB
+  arena size: 2513672 # 2.51 MB
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
   sys allocs: 8
   sys reallocs: 0
   sys deallocs: 8
-  sys alloc bytes: 2748 # 2.75 kB
-  sys peak growth: 2748 # 2.75 kB
+  sys alloc bytes: 3076 # 3.08 kB
+  sys peak growth: 2820 # 2.82 kB
   arena allocs: 0
   arena reallocs: 0
-  arena size: 21016 # 21.02 kB
+  arena size: 20968 # 20.97 kB
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
   sys allocs: 13
   sys reallocs: 0
   sys deallocs: 13
-  sys alloc bytes: 833710 # 833.71 kB
-  sys peak growth: 832762 # 832.76 kB
+  sys alloc bytes: 834038 # 834.04 kB
+  sys peak growth: 832834 # 832.83 kB
   arena allocs: 0
   arena reallocs: 0
-  arena size: 4702208 # 4.70 MB
+  arena size: 4702176 # 4.70 MB
 
 antd.js:
   file size: 6686316 # 6.69 MB
   sys allocs: 25
   sys reallocs: 0
   sys deallocs: 25
-  sys alloc bytes: 5512934 # 5.51 MB
-  sys peak growth: 5441278 # 5.44 MB
+  sys alloc bytes: 5513262 # 5.51 MB
+  sys peak growth: 5441350 # 5.44 MB
   arena allocs: 0
   arena reallocs: 0
   arena size: 33974848 # 33.97 MB
@@ -58,8 +58,8 @@ binder.ts:
   sys allocs: 15
   sys reallocs: 0
   sys deallocs: 15
-  sys alloc bytes: 247026 # 247.03 kB
-  sys peak growth: 246886 # 246.89 kB
+  sys alloc bytes: 247354 # 247.35 kB
+  sys peak growth: 246958 # 246.96 kB
   arena allocs: 0
   arena reallocs: 0
   arena size: 1048752 # 1.05 MB
@@ -69,8 +69,8 @@ kitchen-sink.tsx:
   sys allocs: 34
   sys reallocs: 0
   sys deallocs: 34
-  sys alloc bytes: 1103942 # 1.10 MB
-  sys peak growth: 1101954 # 1.10 MB
+  sys alloc bytes: 1104302 # 1.10 MB
+  sys peak growth: 1102058 # 1.10 MB
   arena allocs: 0
   arena reallocs: 0
-  arena size: 6648224 # 6.65 MB
+  arena size: 6647544 # 6.65 MB

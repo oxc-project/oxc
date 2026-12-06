@@ -115,8 +115,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // In binding patterns, type annotation syntax is invalid (looks like property name).
         // Example: const { ...a: b } = {}; // Error: rest element cannot have property name
         // For formal parameters, type annotation is parsed by the caller and attached to `FormalParameterRest`.
-        if !is_formal_parameter && let Some(ty) = self.parse_ts_type_annotation() {
-            self.error(diagnostics::rest_element_property_name(ty.span));
+        if !is_formal_parameter && self.is_ts && self.at(Kind::Colon) {
+            let checkpoint = self.comment_checkpoint();
+            if let Some(ty) = self.parse_ts_type_annotation() {
+                self.discard_comments(checkpoint);
+                self.error(diagnostics::rest_element_property_name(ty.span));
+            }
         }
 
         // Rest element / parameter does not allow `= initializer`

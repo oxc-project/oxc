@@ -257,8 +257,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 _ => diagnostics::modifier_cannot_be_used_here(modifier, allowed),
             },
         );
-        if let Some((implements_kw_span, _)) = implements {
+        if let Some((implements_kw_span, implements)) = implements {
             self.error(diagnostics::interface_implements(implements_kw_span));
+            for item in &implements {
+                self.unassign_comments(item.span);
+            }
         }
         TSInterfaceDeclaration::boxed(
             self.end_span(start),
@@ -342,9 +345,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_invalid_ts_interface_heritage_type_name(&mut self) -> TSTypeName<'a> {
+        let checkpoint = self.comment_checkpoint();
         let expression = self.parse_assignment_expression_or_higher();
         let expression_span = expression.span();
         self.error(diagnostics::interface_extend(expression_span));
+        self.discard_comments(checkpoint);
         TSTypeName::new_this_expression(SPAN, self)
     }
 

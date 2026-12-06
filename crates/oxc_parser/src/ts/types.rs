@@ -74,6 +74,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if let Some(this_param) = &this_param {
                 // type Foo = new (this: number) => any;
                 self.error(diagnostics::ts_constructor_this_parameter(this_param.span));
+                self.unassign_comments(this_param.span);
             }
             TSType::new_ts_constructor_type(
                 span,
@@ -1473,7 +1474,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // `StringLiteral` is the only valid type for `TSImportType`'s `source` field. So this is an error.
             // Fallback to parsing a `TSType`, to obtain a good span for the diagnostic.
             // It's possible for `parse_ts_type` to produce an invalid span. Fallback to the current token span if so.
+            let checkpoint = self.comment_checkpoint();
             let mut span = self.parse_ts_type().span();
+            self.discard_comments(checkpoint);
             if span.end <= span.start {
                 span = self.cur_token().span();
             }
@@ -1582,7 +1585,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.error(diagnostics::ts_import_type_options_no_spread(spread_span));
                 // Skip the spread and parse the expression to recover
                 self.bump_any();
+                let checkpoint = self.comment_checkpoint();
                 self.parse_assignment_expression_or_higher();
+                self.discard_comments(checkpoint);
                 continue;
             }
 
@@ -1593,7 +1598,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.error(diagnostics::ts_import_type_options_invalid_key(bracket_span));
                 // Parse as computed to recover
                 self.bump_any();
+                let checkpoint = self.comment_checkpoint();
                 self.parse_assignment_expression_or_higher();
+                self.discard_comments(checkpoint);
                 self.expect(Kind::RBrack);
                 self.expect(Kind::Colon);
                 let value = self.parse_assignment_expression_or_higher();
@@ -1760,6 +1767,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         {
             // interface Foo { new(this: number): Foo }
             self.error(diagnostics::ts_constructor_this_parameter(this_param.span));
+            self.unassign_comments(this_param.span);
         }
         let return_type = self.parse_ts_return_type_annotation();
         self.parse_type_member_semicolon();
@@ -1921,7 +1929,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     break;
                 }
                 parameter_count += 1;
+                let checkpoint = self.comment_checkpoint();
                 let _ = self.parse_ts_index_signature_name();
+                self.discard_comments(checkpoint);
             }
             parameter
         };
