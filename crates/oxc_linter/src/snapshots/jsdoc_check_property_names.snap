@@ -136,3 +136,16 @@ source: crates/oxc_linter/src/tester.rs
  6 │                        */
    ╰────
   help: @property `foo` is duplicated on the same block.
+
+  ⚠ jsdoc(check-property-names): Duplicate @property found.
+   ╭─[check_property_names.tsx:7:36]
+ 6 │                        * @typedef {object} Bar
+ 7 │                        * @property {number} type
+   ·                                             ──┬─
+   ·                                               ╰── Duplicated property
+ 8 │                        * @property {boolean} type
+   ·                                              ──┬─
+   ·                                                ╰── Duplicated property
+ 9 │                        */
+   ╰────
+  help: @property `type` is duplicated on the same block.

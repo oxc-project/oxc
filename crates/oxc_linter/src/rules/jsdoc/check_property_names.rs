@@ -16,6 +16,18 @@ fn no_root(span: Span, x1: &str) -> OxcDiagnostic {
         .with_label(span)
 }
 
+/// Collect property names with more than one occurrence, consuming `seen`.
+fn collect_duplicates<'name>(
+    seen: &mut FxHashMap<&'name str, FxHashSet<Span>>,
+    duplicates: &mut Vec<(&'name str, FxHashSet<Span>)>,
+) {
+    for (type_name, spans) in seen.drain() {
+        if 1 < spans.len() {
+            duplicates.push((type_name, spans));
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone)]
 pub struct CheckPropertyNames;
 
@@ -70,6 +82,7 @@ impl Rule for CheckPropertyNames {
     fn run_once(&self, ctx: &LintContext) {
         let settings = &ctx.settings().jsdoc;
         let resolved_property_tag_name = settings.resolve_tag_name("property");
+        let resolved_typedef_tag_name = settings.resolve_tag_name("typedef");
 
         for jsdoc in ctx
             .jsdoc()
@@ -77,9 +90,37 @@ impl Rule for CheckPropertyNames {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
+            // When a block documents more than one `@typedef`, each typedef
+            // owns a separate set of properties, so names are only compared
+            // within the tags of a single typedef. Otherwise the whole block is
+            // one group.
+            // <https://github.com/gajus/eslint-plugin-jsdoc/pull/1620>
+            let has_multiple_typedefs = jsdoc
+                .tags()
+                .iter()
+                .filter(|tag| tag.kind.parsed() == resolved_typedef_tag_name)
+                .nth(1)
+                .is_some();
+
+            // Property names of the whole block, used to check that
+            // `@property` paths have a defined root.
             let mut seen: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
+            // Property names of the current group, used to check duplicates.
+            let mut group: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
+            let mut duplicates: Vec<(&str, FxHashSet<Span>)> = Vec::new();
+            let mut in_typedef = false;
+
             for tag in jsdoc.tags() {
-                if tag.kind.parsed() != resolved_property_tag_name {
+                let kind = tag.kind.parsed();
+
+                if has_multiple_typedefs && kind == resolved_typedef_tag_name {
+                    // A new `@typedef` starts a fresh set of properties.
+                    collect_duplicates(&mut group, &mut duplicates);
+                    in_typedef = true;
+                    continue;
+                }
+
+                if kind != resolved_property_tag_name {
                     continue;
                 }
                 let (_, Some(name_part), _) = tag.type_name_comment() else {
@@ -100,9 +141,17 @@ impl Rule for CheckPropertyNames {
 
                 // Check duplicated(report later)
                 seen.entry(type_name).or_default().insert(name_part.span);
+                if in_typedef {
+                    group.entry(type_name).or_default().insert(name_part.span);
+                }
             }
 
-            for (type_name, spans) in seen.iter().filter(|(_, spans)| 1 < spans.len()) {
+            if has_multiple_typedefs {
+                collect_duplicates(&mut group, &mut duplicates);
+            } else {
+                collect_duplicates(&mut seen, &mut duplicates);
+            }
+            for (type_name, spans) in duplicates {
                 let labels = spans
                     .iter()
                     .map(|span| LabeledSpan::at(span.start..span.end, "Duplicated property"))
@@ -266,6 +315,33 @@ fn test() {
             None,
             None,
         ),
+        // Property names are only compared within the tags of a single `@typedef`
+        (
+            "
+			          /**
+			           * @typedef {object} Foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} Bar
+			           * @property {number} type
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} bar
+			           * @property {number} anotherType
+			           */
+			      ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -419,6 +495,22 @@ fn test() {
                 },
               } },
             })),
+        ),
+        // A duplicate within a single `@typedef` is still reported when the
+        // block documents multiple typedefs
+        (
+            "
+			          /**
+			           * @typedef {object} Foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} Bar
+			           * @property {number} type
+			           * @property {boolean} type
+			           */
+			      ",
+            None,
+            None,
         ),
     ];
 
