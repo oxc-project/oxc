@@ -116,6 +116,7 @@ export type HyphenTags =
     }
   | HyphenTagKeyword;
 export type HyphenTagKeyword = "any";
+export type YieldsCheckContext = string | YieldsCheckContextObject;
 export type AltTextElements = "img" | "object" | "area" | 'input[type="image"]';
 export type AnchorIsValidAspect = "noHref" | "invalidHref" | "preferButton";
 export type Assert = "htmlFor" | "nesting" | "both" | "either";
@@ -1061,6 +1062,7 @@ export interface DummyRuleMap {
   "jsdoc/require-throws-description"?: RuleNoConfig;
   "jsdoc/require-throws-type"?: RuleNoConfig;
   "jsdoc/require-yields"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsConfig];
+  "jsdoc/require-yields-check"?: RuleNoConfig | [AllowWarnDeny, RequireYieldsCheckConfig];
   "jsdoc/require-yields-description"?: RuleNoConfig;
   "jsdoc/require-yields-type"?: RuleNoConfig;
   "jsx-a11y/alt-text"?: RuleNoConfig | [AllowWarnDeny, AltTextConfigSchema];
@@ -1908,6 +1910,7 @@ export interface DummyRuleMap {
     | [AllowWarnDeny, RequireParamTypeConfig]
     | [AllowWarnDeny, RequireReturnsConfig]
     | [AllowWarnDeny, RequireYieldsConfig]
+    | [AllowWarnDeny, RequireYieldsCheckConfig]
     | [AllowWarnDeny, AltTextConfigSchema]
     | [AllowWarnDeny, AnchorAmbiguousTextConfig]
     | [AllowWarnDeny, AnchorHasContentConfig]
@@ -3125,6 +3128,28 @@ export interface RequireYieldsConfig {
    * When `true`, require `@yields` when a `@generator` tag is present.
    */
   withGeneratorTag?: boolean;
+}
+export interface RequireYieldsCheckConfig {
+  /**
+   * Avoids checking the function body and merely insists that all generators have `@yields`.
+   * Non-generator functions with a `@yields` tag (or a `@next` tag, with the `next` option)
+   * are always reported.
+   */
+  checkGeneratorsOnly?: boolean;
+  /**
+   * Accepted for compatibility with eslint-plugin-jsdoc, where this option of the rule
+   * has no effect either. Functions are always checked.
+   */
+  contexts?: YieldsCheckContext[];
+  /**
+   * If `true`, also requires that a (non-standard) `@next` tag is matched by a `yield`
+   * expression whose value is used, as in `const value = yield;`.
+   */
+  next?: boolean;
+}
+export interface YieldsCheckContextObject {
+  comment?: string;
+  context?: string;
 }
 export interface AltTextConfigSchema {
   /**
