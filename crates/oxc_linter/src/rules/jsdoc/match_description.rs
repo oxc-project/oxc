@@ -2084,7 +2084,7 @@ fn test() {
          * @param
          */
       ", Some(serde_json::json!([{"contexts": ["any"], "matchDescription": "^\\S[\\s\\S]*\\S$"}])), None, None),
-        // TODO: `comment` selectors in `contexts` are not supported.
+        // Disabled: this case uses a `comment` selector in `contexts`, which this rule does not support.
         // (
         //     "
         //     /** Does something very important. */
