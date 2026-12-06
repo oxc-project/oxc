@@ -3020,7 +3020,7 @@ export interface HyphenTagOptions {
 }
 export interface RequireParamConfig {
   /**
-   * Whether to check constructor methods.
+   * Whether to check constructor methods. Defaults to `true`.
    */
   checkConstructors?: boolean;
   /**
@@ -3035,7 +3035,7 @@ export interface RequireParamConfig {
    */
   checkDestructuredRoots?: boolean;
   /**
-   * Whether to check getter methods.
+   * Whether to check getter methods. Defaults to `false`.
    */
   checkGetters?: boolean;
   /**
@@ -3043,7 +3043,7 @@ export interface RequireParamConfig {
    */
   checkRestProperty?: boolean;
   /**
-   * Whether to check setter methods.
+   * Whether to check setter methods. Defaults to `false`.
    */
   checkSetters?: boolean;
   /**
