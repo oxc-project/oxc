@@ -74,7 +74,7 @@ impl Rule for RequireThrowsType {
                     continue;
                 }
 
-                ctx.diagnostic(require_throws_type_diagnostic(tag_name.span));
+                ctx.diagnostic(require_throws_type_diagnostic(jsdoc.comment_span()));
             }
         }
     }
@@ -94,6 +94,15 @@ fn test() {
                     /**
                      * @exception {SomeType}
                      */
+                  ",
+        "
+                    // oxlint-disable-next-line jsdoc/require-throws-type
+                    /**
+                     * @throws
+                     */
+                    function quux () {
+                      throw new Error('error');
+                    }
                   ",
     ];
 
