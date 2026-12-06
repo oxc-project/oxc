@@ -73,6 +73,7 @@ pub struct SuppressionManager {
     suppression_file_path: PathBuf,
     suppress_all: bool,
     prune_suppression: bool,
+    pass_on_unpruned_suppressions: bool,
     //If the source of truth exists
     file_exists: bool,
 }
@@ -98,6 +99,7 @@ impl SuppressionManager {
                 suppression_file_path,
                 suppress_all,
                 prune_suppression,
+                pass_on_unpruned_suppressions: false,
                 file_exists,
             };
         }
@@ -109,6 +111,7 @@ impl SuppressionManager {
                 suppression_file_path,
                 suppress_all,
                 prune_suppression,
+                pass_on_unpruned_suppressions: false,
                 file_exists,
             },
             Err(err) => Self {
@@ -117,9 +120,20 @@ impl SuppressionManager {
                 suppression_file_path,
                 suppress_all,
                 prune_suppression,
+                pass_on_unpruned_suppressions: false,
                 file_exists,
             },
         }
+    }
+
+    /// Allow unused suppressions when checking the baseline in read-only mode.
+    #[must_use]
+    pub fn with_pass_on_unpruned_suppressions(
+        mut self,
+        pass_on_unpruned_suppressions: bool,
+    ) -> Self {
+        self.pass_on_unpruned_suppressions = pass_on_unpruned_suppressions;
+        self
     }
 
     /// Build a shared `DiffManager` that both oxlint and tsgo passes can write into.
@@ -167,7 +181,7 @@ impl SuppressionManager {
             self.write()
         } else {
             // Read-only mode: report diagnostics for any differences
-            let (errors, has_unused) = Self::compute_diagnostics(&static_map, &runtime_map);
+            let (errors, has_unused) = self.compute_diagnostics(&static_map, &runtime_map);
             if !errors.is_empty() {
                 let diagnostics =
                     DiagnosticService::wrap_diagnostics(cwd, Path::new(""), "", errors);
@@ -244,6 +258,7 @@ impl SuppressionManager {
     /// Read-only mode: generate at most two summary diagnostics.
     /// One for unused/stale suppressions (suggest prune), one for new violations (suggest suppress).
     fn compute_diagnostics(
+        &self,
         static_map: &StaticSuppressionMap,
         runtime_map: &FxHashMap<Filename, FileSuppressionsMap>,
     ) -> (Vec<OxcDiagnostic>, bool) {
@@ -294,6 +309,7 @@ impl SuppressionManager {
             }
         }
 
+        let has_unused = has_unused && !self.pass_on_unpruned_suppressions;
         let mut errors = vec![];
 
         if has_unused {

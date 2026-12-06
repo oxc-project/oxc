@@ -414,12 +414,15 @@ impl CliRunner {
         let mut options =
             LintServiceOptions::new(self.cwd.clone()).with_cross_module(use_cross_module);
 
+        let prune_suppressions = suppression_options.prune_suppressions
+            || (fix_options.is_enabled() && !suppression_options.pass_on_unpruned_suppressions);
         let mut suppression_manager = SuppressionManager::load(
             options.cwd(),
             "oxlint-suppressions.json",
             suppression_options.suppress_all,
-            suppression_options.prune_suppressions || fix_options.is_enabled(),
-        );
+            prune_suppressions,
+        )
+        .with_pass_on_unpruned_suppressions(suppression_options.pass_on_unpruned_suppressions);
 
         let deny_warnings = config_store.deny_warnings();
         let max_warnings = config_store.max_warnings();
@@ -2829,6 +2832,39 @@ mod suppression {
             matches!(result, CliRunResult::LintUnprunedSuppressions),
             "Expected LintUnprunedSuppressions (exit code 2), got {result:?}"
         );
+    }
+
+    #[test]
+    fn test_pass_on_unpruned_suppressions() {
+        use std::fs;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        let cwd = temp_dir.path();
+        let baseline = br#"{"a.js":{"no-console":{"count":2}}}"#;
+        let baseline_path = cwd.join("oxlint-suppressions.json");
+        fs::write(&baseline_path, baseline).unwrap();
+        fs::write(cwd.join("a.js"), "console.log(1);\n").unwrap();
+
+        let tester = Tester::new().with_cwd(cwd.to_path_buf());
+        let (stdout, result) = tester.test_output(&["-D", "no-console"]);
+        assert!(matches!(result, CliRunResult::LintUnprunedSuppressions), "{stdout}");
+
+        let args = &["-D", "no-console", "--pass-on-unpruned-suppressions"];
+        let (stdout, result) = tester.test_output(args);
+        assert!(matches!(result, CliRunResult::LintSucceeded), "{stdout}");
+
+        let (stdout, result) =
+            tester.test_output(&["-D", "no-console", "--pass-on-unpruned-suppressions", "--fix"]);
+        assert!(matches!(result, CliRunResult::LintSucceeded), "{stdout}");
+        assert_eq!(fs::read(&baseline_path).unwrap(), baseline.as_slice());
+
+        fs::write(cwd.join("b.js"), "console.log(2);\n").unwrap();
+        let (stdout, result) = tester.test_output(args);
+        assert!(matches!(result, CliRunResult::LintFoundErrors), "{stdout}");
+        let stdout = tester.test_output_verbose(args);
+        assert!(stdout.contains("There are new violations not covered"), "{stdout}");
+        assert!(!stdout.contains("Run `oxlint --prune-suppressions`"), "{stdout}");
+        assert_eq!(fs::read(&baseline_path).unwrap(), baseline.as_slice());
     }
 
     #[test]

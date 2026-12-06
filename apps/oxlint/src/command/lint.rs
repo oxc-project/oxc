@@ -82,6 +82,10 @@ pub struct SuppressionOptions {
     /// Remove entries for violations that no longer exist
     #[bpaf(switch, hide)]
     pub prune_suppressions: bool,
+
+    /// Allow unused suppressions without updating the suppressions file
+    #[bpaf(switch, hide)]
+    pub pass_on_unpruned_suppressions: bool,
 }
 
 impl LintCommand {
