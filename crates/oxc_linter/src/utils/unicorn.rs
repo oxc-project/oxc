@@ -121,11 +121,7 @@ pub fn is_node_value_not_dom_node(expr: &Expression) -> bool {
 pub fn is_empty_stmt(stmt: &Statement) -> bool {
     match stmt {
         Statement::BlockStatement(block_stmt) => {
-            if block_stmt.body.is_empty() || block_stmt.body.iter().all(|node| is_empty_stmt(node))
-            {
-                return true;
-            }
-            false
+            block_stmt.body.is_empty() || block_stmt.body.iter().all(|node| is_empty_stmt(node))
         }
         Statement::EmptyStatement(_) => true,
         _ => false,
@@ -438,7 +434,7 @@ pub fn call_expr_member_expr_property_span(call_expr: &CallExpression) -> Span {
     call_expr
         .callee
         .as_member_expression()
-        .and_then(oxc_ast::ast::MemberExpression::static_property_info)
+        .and_then(MemberExpression::static_property_info)
         .map_or(call_expr.span, |(span, _)| span)
 }
 

@@ -9,7 +9,7 @@ use oxc_allocator::{Address, GetAddress, UnstableAddress};
 use oxc_span::GetSpan;
 use oxc_str::{Ident, JSStr};
 
-use super::{AstKind, AstType, ast::*};
+use super::{AstKind, AstType, StaticPropertyName, ast::*};
 
 impl<'a> AstKind<'a> {
     /// Get the [`AstType`] of an [`AstKind`].
@@ -489,9 +489,16 @@ impl<'a> AstKind<'a> {
             Self::ImportExpression(_) => "ImportExpression".into(),
             Self::PrivateInExpression(_) => "PrivateInExpression".into(),
 
-            Self::ObjectProperty(p) => {
-                format!("ObjectProperty({})", p.key.name().as_deref().unwrap_or(COMPUTED)).into()
-            }
+            Self::ObjectProperty(p) => format!(
+                "ObjectProperty({})",
+                p.key.name().unwrap_or_else(|| StaticPropertyName::from(COMPUTED)).display()
+            )
+            .into(),
+            Self::ObjectMethodProperty(p) => format!(
+                "ObjectMethodProperty({})",
+                p.key.name().unwrap_or_else(|| StaticPropertyName::from(COMPUTED)).display()
+            )
+            .into(),
             Self::ArrayAssignmentTarget(_) => "ArrayAssignmentTarget".into(),
             Self::ObjectAssignmentTarget(_) => "ObjectAssignmentTarget".into(),
             Self::AssignmentTargetWithDefault(_) => "AssignmentTargetWithDefault".into(),
@@ -641,6 +648,15 @@ impl<'a> AstKind<'a> {
             Self::TSImportTypeQualifiedName(_) => "TSImportTypeQualifiedName".into(),
         }
     }
+}
+
+/// A regular function or arrow function.
+#[derive(Debug, Clone, Copy)]
+pub enum FunctionKind<'a, 'b> {
+    /// A function declaration, expression, or method.
+    Function(&'b Function<'a>),
+    /// An arrow function expression.
+    Arrow(&'b ArrowFunctionExpression<'a>),
 }
 
 /// This is a subset of [`AstKind`] that represents member expressions.
@@ -883,7 +899,6 @@ mod tests {
             node_id: Cell::new(NodeId::DUMMY),
             value: 42.0,
             raw: None,
-            base: oxc_syntax::number::NumberBase::Decimal,
         };
         let num_kind = AstKind::NumericLiteral(&num_lit);
         assert!(!num_kind.has_argument_with_span(test_span));
@@ -904,7 +919,6 @@ mod tests {
             node_id: Cell::new(NodeId::DUMMY),
             value: 42.0,
             raw: None,
-            base: oxc_syntax::number::NumberBase::Decimal,
         };
         let num_kind = AstKind::NumericLiteral(&num_lit);
         assert!(!num_kind.is_callee_with_span(test_span));

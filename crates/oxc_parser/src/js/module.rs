@@ -79,7 +79,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut identifier_after_import: Option<BindingIdentifier<'_>> =
             if self.cur_kind().is_binding_identifier() {
                 // `import something ...`
-                Some(self.parse_binding_identifier())
+                Some(self.parse_known_binding_identifier())
             } else {
                 // `import ...`
                 None
@@ -115,7 +115,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             } else if kind.is_binding_identifier() {
                 // `import type something ...`
                 let token = self.cur_token();
-                let identifier_after_type = self.parse_binding_identifier();
+                let identifier_after_type = self.parse_known_binding_identifier();
                 if token.kind() == Kind::From && self.at(Kind::Str) {
                     // `import type from 'source'`
                     if token.escaped() {
@@ -167,7 +167,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     token_after_import.span(),
                 ));
                 // Parse the identifier as the default specifier to continue recovery
-                identifier_after_import = Some(self.parse_binding_identifier());
+                identifier_after_import = Some(self.parse_known_binding_identifier());
                 phase = Some(ImportPhase::Defer);
             }
             // else: `import defer from 'source'` - defer is the binding name, no phase
@@ -175,7 +175,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if self.cur_kind().is_binding_identifier() {
                 // `import source something ...`
                 let token = self.cur_token();
-                let identifier_after_source = self.parse_binding_identifier();
+                let identifier_after_source = self.parse_known_binding_identifier();
                 if token.kind() == Kind::From {
                     // `import source from ...`
                     if self.at(Kind::From) {
@@ -280,22 +280,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         default_specifier: Option<BindingIdentifier<'a>>,
         import_kind: ImportOrExportKind,
     ) -> ArenaVec<'a, ImportDeclarationSpecifier<'a>> {
-        // If there is a default specifier, create a Vec with the default specifier in it,
-        // otherwise, create an empty Vec.
-        let mut specifiers = if default_specifier.is_some() {
-            ArenaVec::with_capacity_in(1, self)
-        } else {
-            ArenaVec::new_in(self)
-        };
-
-        if let Some(default_specifier) = default_specifier {
+        let specifiers = if let Some(default_specifier) = default_specifier {
             let default_span = default_specifier.span;
             let specifier = ImportDeclarationSpecifier::new_import_default_specifier(
                 default_specifier.span,
                 default_specifier,
                 self,
             );
-            specifiers.push(specifier);
             if self.eat(Kind::Comma) {
                 match self.cur_kind() {
                     // import defaultExport, * as name from "module-name";
@@ -305,8 +296,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                                 default_span,
                             ));
                         }
-                        let specifier = self.parse_import_namespace_specifier();
-                        specifiers.push(specifier);
+                        let namespace = self.parse_import_namespace_specifier();
+                        ArenaVec::from_array_in([specifier, namespace], self)
                     }
                     // import defaultExport, { export1 [ , [...] ] } from "module-name";
                     Kind::LCurly => {
@@ -315,30 +306,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                                 default_span,
                             ));
                         }
-                        self.parse_import_specifiers_into(&mut specifiers, import_kind);
+                        self.parse_import_specifiers(Some(specifier), import_kind)
                     }
                     _ => return self.unexpected(),
                 }
-            }
-
-            // If the default specifiers name was `type`, and it was not a type import
-            // then skip the `from` specifier expect. This is specifically to support an import
-            // like: `import type from 'source'`
-            if self.is_ts
-                && import_kind == ImportOrExportKind::Value
-                && specifiers.len() == 1
-                && specifiers[0].name() == "type"
-            {
-                return specifiers;
+            } else {
+                ArenaVec::from_value_in(specifier, self)
             }
         } else if self.at(Kind::Star) {
             // import * as name from "module-name";
             let specifier = self.parse_import_namespace_specifier();
-            specifiers.push(specifier);
+            ArenaVec::from_value_in(specifier, self)
         } else if self.at(Kind::LCurly) {
             // import { export1 , export2 as alias2 , [...] } from "module-name";
-            self.parse_import_specifiers_into(&mut specifiers, import_kind);
-        }
+            self.parse_import_specifiers(None, import_kind)
+        } else {
+            ArenaVec::new_in(self)
+        };
 
         self.expect(Kind::From);
         specifiers
@@ -355,23 +339,25 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     // import { export1 , export2 as alias2 , [...] } from "module-name";
-    fn parse_import_specifiers_into(
+    fn parse_import_specifiers(
         &mut self,
-        specifiers: &mut ArenaVec<'a, ImportDeclarationSpecifier<'a>>,
+        default_specifier: Option<ImportDeclarationSpecifier<'a>>,
         import_kind: ImportOrExportKind,
-    ) {
+    ) -> ArenaVec<'a, ImportDeclarationSpecifier<'a>> {
+        debug_assert!(self.at(Kind::LCurly));
         let opening_span = self.cur_token().span();
-        self.expect(Kind::LCurly);
-        self.context_remove(self.ctx, |p| {
-            let _ = p.parse_delimited_list_into(
-                specifiers,
+        self.advance(Kind::LCurly);
+        let (specifiers, _) = self.context_remove(self.ctx, |p| {
+            p.parse_delimited_list_with_prefix(
+                default_specifier,
                 Kind::RCurly,
                 Kind::Comma,
                 opening_span,
                 |parser| parser.parse_import_specifier(import_kind),
-            );
+            )
         });
         self.expect(Kind::RCurly);
+        specifiers
     }
 
     /// [Import Attributes](https://tc39.es/proposal-import-attributes)
@@ -397,13 +383,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         });
         self.expect(Kind::RCurly);
 
-        let mut keys = FxHashMap::default();
-        for e in &with_entries {
-            let key = e.key.as_js_str();
-            let span = e.key.span();
-            if let Some(old_span) = keys.insert(key, span) {
-                let name = key.as_str().unwrap_or_else(|| span.source_text(self.source_text));
-                self.error(diagnostics::redeclaration(name, old_span, span));
+        if with_entries.len() > 1 {
+            let mut keys = FxHashMap::default();
+            for e in &with_entries {
+                let key = e.key.as_js_str();
+                let span = e.key.span();
+                if let Some(old_span) = keys.insert(key, span) {
+                    let name = key.as_str().unwrap_or_else(|| span.source_text(self.source_text));
+                    self.error(diagnostics::duplicate_import_attribute_key(name, old_span, span));
+                }
             }
         }
 
@@ -413,7 +401,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_import_attribute(&mut self) -> ImportAttribute<'a> {
         let start = self.cur_start();
         let key = match self.cur_kind() {
-            Kind::Str => ImportAttributeKey::StringLiteral(self.parse_literal_string()),
+            Kind::Str => ImportAttributeKey::StringLiteral(self.parse_known_literal_string()),
             _ => ImportAttributeKey::Identifier(self.parse_identifier_name()),
         };
         self.expect(Kind::Colon);
@@ -422,7 +410,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.cur_token().span(),
             ));
         }
-        let value = self.parse_literal_string();
+        let value = self.parse_known_literal_string();
         ImportAttribute::new(self.end_span(start), key, value, self)
     }
 
@@ -430,7 +418,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
     ) -> ArenaBox<'a, TSExportAssignment<'a>> {
-        self.expect(Kind::Eq);
+        debug_assert!(self.at(Kind::Eq));
+        self.advance(Kind::Eq);
         let expression = self.parse_assignment_expression_or_higher();
         self.asi();
         if self.ctx.has_top_level() {
@@ -443,7 +432,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
     ) -> ArenaBox<'a, TSNamespaceExportDeclaration<'a>> {
-        self.expect(Kind::As);
         self.expect(Kind::Namespace);
         let id = self.parse_identifier_name();
         self.asi();
@@ -462,10 +450,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let statement = if self.at(Kind::Import) { "import statement" } else { "export statement" };
         let span = self.cur_token().span();
-        if self.source_type.is_script() || self.source_type.is_commonjs() {
-            self.error(diagnostics::module_code(statement, span));
-        } else if stmt_ctx != StatementContext::Program {
+        if stmt_ctx != StatementContext::Program {
             self.error(diagnostics::top_level(statement, span));
+        } else if self.source_type.is_script() || self.source_type.is_commonjs() {
+            self.error(diagnostics::module_code(statement, span));
+        } else if self.source_type.is_unambiguous()
+            && !self.module_record_builder.has_module_syntax()
+        {
+            // Reported if no module syntax makes the source a module, e.g. `import a = b` in JS.
+            self.error_on_script(diagnostics::module_code(statement, span));
         }
     }
 
@@ -490,6 +483,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let decl = match self.cur_kind() {
             // `export import A = B`
             Kind::Import => {
+                self.report_decorators_not_valid_here(decorators);
                 let import_start = self.cur_start();
                 self.bump_any();
                 // Pass `should_record_module_record: false` to prevent an `import` module record
@@ -527,11 +521,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 }
                 ModuleDeclaration::ExportDeclaration(export_decl)
             }
-            Kind::Eq if self.is_ts => ModuleDeclaration::TSExportAssignment(
-                self.parse_ts_export_assignment_declaration(start),
-            ),
-            Kind::As if self.is_ts && self.lexer.peek_token().kind() == Kind::Namespace => {
+            Kind::Eq if self.is_ts => {
+                self.report_decorators_not_valid_here(decorators);
+                ModuleDeclaration::TSExportAssignment(
+                    self.parse_ts_export_assignment_declaration(start),
+                )
+            }
+            Kind::As if self.is_ts && self.eat_if_next(|next| next.kind() == Kind::Namespace) => {
                 // `export as namespace ...`
+                self.report_decorators_not_valid_here(decorators);
                 ModuleDeclaration::TSNamespaceExportDeclaration(
                     self.parse_ts_export_namespace(start),
                 )
@@ -540,22 +538,40 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 self.parse_export_default_declaration(start, decorators),
             ),
             Kind::Star => {
-                ModuleDeclaration::ExportAllDeclaration(self.parse_export_all_declaration(start))
+                self.report_decorators_not_valid_here(decorators);
+                ModuleDeclaration::ExportAllDeclaration(
+                    self.parse_export_all_declaration(start, ImportOrExportKind::Value),
+                )
             }
-            Kind::LCurly => self.parse_export_named_specifiers(start),
+            Kind::LCurly => {
+                self.report_decorators_not_valid_here(decorators);
+                self.parse_export_named_specifiers(start, ImportOrExportKind::Value)
+            }
             Kind::Type if self.is_ts => {
-                let next_kind = self.lexer.peek_token().kind();
-
-                match next_kind {
-                    // `export type { ...`
-                    Kind::LCurly => self.parse_export_named_specifiers(start),
-                    // `export type * as ...`
-                    Kind::Star => ModuleDeclaration::ExportAllDeclaration(
-                        self.parse_export_all_declaration(start),
-                    ),
-                    _ => ModuleDeclaration::ExportDeclaration(
-                        self.parse_exported_declaration(start, decorators),
-                    ),
+                self.report_decorators_not_valid_here(decorators);
+                let decl_start = self.cur_start();
+                self.bump_any();
+                match self.cur_kind() {
+                    Kind::LCurly => {
+                        // `export type { ...`
+                        self.parse_export_named_specifiers(start, ImportOrExportKind::Type)
+                    }
+                    Kind::Star => {
+                        // `export type * as ...`
+                        ModuleDeclaration::ExportAllDeclaration(
+                            self.parse_export_all_declaration(start, ImportOrExportKind::Type),
+                        )
+                    }
+                    _ => {
+                        let decl =
+                            self.parse_ts_type_alias_declaration(decl_start, &Modifiers::empty());
+                        let export_decl =
+                            ExportDeclaration::boxed(self.end_span(start), decl, self);
+                        if self.ctx.has_top_level() {
+                            self.module_record_builder.visit_export_declaration(&export_decl);
+                        }
+                        ModuleDeclaration::ExportDeclaration(export_decl)
+                    }
                 }
             }
             _ => {
@@ -572,10 +588,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
         };
         let mut stmt = Statement::from(decl);
-        if let Some(comments) = no_side_effects_comments
-            && Self::set_pure_on_function_stmt(&mut stmt)
-        {
-            self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+        if let Some(comments) = no_side_effects_comments {
+            self.apply_no_side_effects_comments_to_statement(comments, &mut stmt);
         }
         stmt
     }
@@ -591,8 +605,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     // ExportSpecifier :
     //   ModuleExportName
     //   ModuleExportName as ModuleExportName
-    fn parse_export_named_specifiers(&mut self, start: u32) -> ModuleDeclaration<'a> {
-        let export_kind = self.parse_import_or_export_kind();
+    fn parse_export_named_specifiers(
+        &mut self,
+        start: u32,
+        export_kind: ImportOrExportKind,
+    ) -> ModuleDeclaration<'a> {
         let opening_span = self.cur_token().span();
         self.expect(Kind::LCurly);
         let (mut specifiers, _) = self.context_remove(self.ctx, |p| {
@@ -742,57 +759,48 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         //                  AssignmentExpression ;
         // <https://tc39.es/ecma262/#prod-ExportDeclaration>
         //
-        // `abstract`/`interface` (TS) and `async` are contextual keywords, so each can be the start
-        // of the `AssignmentExpression` (`export default async;`). Peek the token after the keyword
-        // to apply the lookahead restriction without consuming it, committing only when it confirms
+        // `abstract` (TS) and `async` are contextual keywords, so each can be the start of the
+        // `AssignmentExpression` (`export default async;`). Peek the token after the keyword to
+        // apply the lookahead restriction without consuming it, committing only when it confirms
         // a declaration. `[no LineTerminator here]` maps to `!next.is_on_new_line()`.
         let kind = self.cur_kind();
-        if matches!(kind, Kind::Abstract | Kind::Async | Kind::Interface) {
-            let modifier_start = self.cur_start();
-            let next = self.lexer.peek_token();
-            if !next.is_on_new_line() {
-                // export default abstract class C {}
-                if kind == Kind::Abstract && next.kind() == Kind::Class {
-                    self.bump_any();
-                    let modifiers = Modifiers::new_single(ModifierKind::Abstract, modifier_start);
-                    return ExportDefaultDeclarationKind::ClassDeclaration(
-                        self.parse_class_declaration(decl_start, &modifiers, decorators),
-                    );
-                }
+        // export default interface I {}
+        // `interface` is reserved in module code, so in TypeScript it always starts a declaration,
+        // even across a line break, as in `tsc`.
+        if self.is_ts && kind == Kind::Interface {
+            let interface_start = self.cur_start();
+            self.bump_any();
+            self.report_decorators_not_valid_here(decorators);
+            return ExportDefaultDeclarationKind::TSInterfaceDeclaration(
+                self.parse_ts_interface_declaration(interface_start, &Modifiers::empty()),
+            );
+        }
+        if kind == Kind::Async {
+            if self.eat_if_next(|next| !next.is_on_new_line() && next.kind() == Kind::Function) {
                 // export default async function f() {}
-                if kind == Kind::Async && next.kind() == Kind::Function {
-                    self.bump_any();
-                    for decorator in &decorators {
-                        self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-                    }
-                    let mut func = self.parse_function_impl(
-                        function_start,
-                        /* r#async */ true,
-                        FunctionKind::DefaultExport,
-                    );
-                    if let Some(comments) = no_side_effects_comments {
-                        func.pure = true;
-                        self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
-                    }
-                    return ExportDefaultDeclarationKind::FunctionDeclaration(func);
+                self.report_decorators_not_valid_here(decorators);
+                let mut func = self.parse_function_impl(
+                    function_start,
+                    /* r#async */ true,
+                    FunctionKind::DefaultExport,
+                );
+                if let Some(comments) = no_side_effects_comments {
+                    func.pure = true;
+                    self.apply_no_side_effects_comments(comments);
                 }
-                // export default interface I {}
-                if kind == Kind::Interface {
-                    self.bump_any();
-                    for decorator in &decorators {
-                        self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-                    }
-                    if let Declaration::TSInterfaceDeclaration(decl) =
-                        self.parse_ts_interface_declaration(modifier_start, &Modifiers::empty())
-                    {
-                        return ExportDefaultDeclarationKind::TSInterfaceDeclaration(decl);
-                    }
-                }
+                return ExportDefaultDeclarationKind::FunctionDeclaration(func);
             }
-            // Used as an identifier (`export default async;`); nothing consumed, so fall through.
+        } else if self.is_ts && kind == Kind::Abstract {
+            let modifier_start = self.cur_start();
+            if self.eat_if_next(|next| !next.is_on_new_line() && next.kind() == Kind::Class) {
+                // export default abstract class C {}
+                let modifiers = Modifiers::new_single(ModifierKind::Abstract, modifier_start);
+                return ExportDefaultDeclarationKind::ClassDeclaration(
+                    self.parse_class_declaration(decl_start, &modifiers, decorators),
+                );
+            }
         }
 
-        let kind = self.cur_kind();
         // export default class C {}
         if kind == Kind::Class {
             return ExportDefaultDeclarationKind::ClassDeclaration(self.parse_class_declaration(
@@ -802,9 +810,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ));
         }
 
-        for decorator in &decorators {
-            self.error(diagnostics::decorators_are_not_valid_here(decorator.span));
-        }
+        self.report_decorators_not_valid_here(decorators);
 
         // export default function f() {}
         if kind == Kind::Function {
@@ -815,7 +821,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
             if let Some(comments) = no_side_effects_comments {
                 func.pure = true;
-                self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                self.apply_no_side_effects_comments(comments);
             }
             return ExportDefaultDeclarationKind::FunctionDeclaration(func);
         }
@@ -834,8 +840,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_export_all_declaration(
         &mut self,
         start: u32,
+        export_kind: ImportOrExportKind,
     ) -> ArenaBox<'a, ExportAllDeclaration<'a>> {
-        let export_kind = self.parse_import_or_export_kind();
         self.bump_any(); // bump `star`
         let exported = self.eat(Kind::As).then(|| self.parse_module_export_name());
         self.expect(Kind::From);
@@ -881,7 +887,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let mut property_name: Option<ModuleExportName<'a>> = None;
         let mut name = self.parse_module_export_name();
 
-        if self.is_ts && name.is_identifier() && type_or_name_token_kind == Kind::Type {
+        if self.is_ts && type_or_name_token_kind == Kind::Type {
             // If the first token of an import/export specifier is 'type', there are a lot of possibilities,
             // especially if we see 'as' afterwards:
             //
@@ -891,10 +897,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // import { type as as as } from "mod"; - isTypeOnly: true,    name: as,    propertyName: as
             if self.at(Kind::As) {
                 // { type as ...? }
-                let first_as = self.parse_identifier_name();
+                let first_as = self.parse_known_identifier_name();
                 if self.at(Kind::As) {
                     // { type as as ...? }
-                    let second_as = self.parse_identifier_name();
+                    let second_as = self.parse_known_identifier_name();
                     if self.can_parse_module_export_name() {
                         // { type as as something }
                         // { type as as "something" }
@@ -1007,7 +1013,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn parse_module_export_name(&mut self) -> ModuleExportName<'a> {
         match self.cur_kind() {
             Kind::Str => {
-                let literal = self.parse_literal_string();
+                let literal = self.parse_known_literal_string();
                 // ModuleExportName : StringLiteral
                 // It is a Syntax Error if IsStringWellFormedUnicode(the SV of StringLiteral) is false.
                 // The error is fatal so that no AST ever carries an ill-formed export name.
@@ -1038,50 +1044,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
     }
 
-    fn parse_import_or_export_kind(&mut self) -> ImportOrExportKind {
-        if !self.is_ts {
-            return ImportOrExportKind::Value;
-        }
-        // OK
-        // import type { bar } from 'foo';
-        // import type * as React from 'react';
-        // import type ident from 'foo';
-        // export type { bar } from 'foo';
-
-        // NO
-        // import type from 'foo';
-
-        // OK
-        // import type from from 'foo';
-        if !self.at(Kind::Type) {
-            return ImportOrExportKind::Value;
-        }
-
-        let next_kind = self.lexer.peek_token().kind();
-
-        if matches!(next_kind, Kind::LCurly | Kind::Star) {
-            self.bump_any();
-            return ImportOrExportKind::Type;
-        }
-
-        if !(next_kind == Kind::Ident) && !next_kind.is_contextual_keyword() {
-            return ImportOrExportKind::Value;
-        }
-
-        if next_kind != Kind::From
-            || self.lookahead(|p| {
-                p.bump_any();
-                p.bump_any();
-                p.at(Kind::From)
-            })
-        {
-            self.bump_any();
-            return ImportOrExportKind::Type;
-        }
-
-        ImportOrExportKind::Value
-    }
-
     fn parse_export_specifier(
         &mut self,
         parent_export_kind: ImportOrExportKind,
@@ -1103,7 +1065,7 @@ mod test {
     use oxc_ast::ast::{ImportDeclarationSpecifier, ImportOrExportKind, ImportPhase, Statement};
     use oxc_span::{GetSpan, SourceType, Span};
 
-    use crate::Parser;
+    use crate::Source;
     #[test]
     fn test_parse_import_declaration() {
         let src = "import foo from 'bar';";
@@ -1418,7 +1380,7 @@ mod test {
         let src = "import type from '../type.js'";
         let source_type = SourceType::default().with_typescript(false);
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, src, source_type).parse();
+        let ret = Source::from_str(src, source_type, &allocator).parse();
         assert!(
             ret.diagnostics.is_empty(),
             "Failed to parse source: {src:?}, error: {:?}",
@@ -1436,13 +1398,13 @@ mod test {
     }
 
     fn parse_and_assert_statements(
-        src: &'static str,
+        src: &str,
         // takes a function which accepts the list of statements
         f: fn(Vec<&oxc_ast::ast::Statement<'_>>) -> (),
     ) {
         let source_type = SourceType::default().with_typescript(true);
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, src, source_type).parse();
+        let ret = Source::from_str(src, source_type, &allocator).parse();
         assert!(
             ret.diagnostics.is_empty(),
             "Failed to parse source: {src:?}, error: {:?}",
@@ -1454,24 +1416,24 @@ mod test {
     /// Like [`parse_and_assert_statements`] but for a recoverable error: the parser
     /// reports a diagnostic yet still builds the AST, which `f` asserts on.
     fn parse_and_assert_statements_with_error(
-        src: &'static str,
+        src: &str,
         f: fn(Vec<&oxc_ast::ast::Statement<'_>>) -> (),
     ) {
         let source_type = SourceType::default().with_typescript(true);
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, src, source_type).parse();
+        let ret = Source::from_str(src, source_type, &allocator).parse();
         assert!(!ret.diagnostics.is_empty(), "Expected a parse error for source: {src:?}");
         f(ret.program.body.iter().collect::<Vec<_>>());
     }
 
     fn parse_and_assert_import_declarations(
-        src: &'static str,
+        src: &str,
         // takes a function which accepts the list of statements
         f: fn(Vec<&ArenaBox<'_, oxc_ast::ast::ImportDeclaration<'_>>>) -> (),
     ) {
         let source_type = SourceType::default().with_typescript(true);
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, src, source_type).parse();
+        let ret = Source::from_str(src, source_type, &allocator).parse();
         assert!(
             ret.diagnostics.is_empty(),
             "Failed to parse source: {src:?}, error: {:?}",

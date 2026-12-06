@@ -1,5 +1,5 @@
 use oxc_formatter_core::{
-    Buffer, Format, SourceText, SpanCursor,
+    Format, SourceText, SpanCursor,
     builders::{
         align, empty_line, expand_parent, hard_line_break, line_suffix, maybe_space, space, text,
     },
@@ -13,7 +13,7 @@ use crate::{
     print::{YamlFormatter, format_with},
 };
 
-/// A comment bridged from the parser: its span in the arena source,
+/// A comment bridged from the parser: its span in the normalized source,
 /// plus the parser-recorded layout fact print sites branch on.
 #[derive(Clone, Copy, Debug)]
 pub struct SourceComment {

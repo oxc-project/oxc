@@ -7,13 +7,16 @@ use saphyr::{LoadableYamlNode, SafelyIndex, Yaml};
 use oxc_allocator::Allocator;
 use oxc_formatter::{JsFormatOptions, format_program, parse_for_format};
 use oxc_minifier::{CompressOptions, MangleOptions, Minifier, MinifierOptions};
-use oxc_parser::{ParseOptions, Parser};
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::SemanticBuilder;
 use oxc_tasks_common::{TestFile, TestFiles, project_root};
 use oxc_transformer::{TransformOptions, Transformer};
 
 use std::alloc::{GlobalAlloc, Layout};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+
+#[cfg(feature = "linter")]
+mod linter;
 
 #[global_allocator]
 static GLOBAL: TrackedAllocator = TrackedAllocator;
@@ -300,6 +303,11 @@ fn test() {
 pub fn run() -> Result<(), io::Error> {
     let files = TestFiles::complicated();
 
+    #[cfg(feature = "linter")]
+    if !cfg!(feature = "is_all_features") {
+        return linter::run(&files);
+    }
+
     let mut parser_entries = Vec::new();
     let mut semantic_entries = Vec::new();
     let mut transformer_entries = Vec::new();
@@ -319,9 +327,8 @@ pub fn run() -> Result<(), io::Error> {
     // in the number of allocations, because we ensure that the arena allocator has already requested all
     // of the space it will need from the system allocator to parse the largest file in the set.
     for file in files.files() {
-        let mut parsed = Parser::new(&allocator, &file.source_text, file.source_type)
-            .with_options(parse_options)
-            .parse();
+        let source = Source::from_str(&file.source_text, file.source_type, &allocator);
+        let mut parsed = source.parse_with_options(parse_options);
         assert!(parsed.diagnostics.is_empty());
 
         // Transform TypeScript to ESNext before minifying (minifier only works on esnext)
@@ -341,7 +348,8 @@ pub fn run() -> Result<(), io::Error> {
         // Formatter runs on a freshly-parsed AST (not after transformer/minifier),
         // so re-parse with the formatter's parse options before formatting
         allocator.reset();
-        let parsed = parse_for_format(&allocator, &file.source_text, file.source_type);
+        let source = Source::from_str(&file.source_text, file.source_type, &allocator);
+        let parsed = parse_for_format(source);
         assert!(parsed.diagnostics.is_empty());
         let _ = format_program(&allocator, &parsed.program, JsFormatOptions::default())
             .print()
@@ -356,9 +364,8 @@ pub fn run() -> Result<(), io::Error> {
         HEAP.reset();
 
         let (mut parsed, parser_stats) = record_stats_in(&allocator, || {
-            let parsed = Parser::new(&allocator, &file.source_text, file.source_type)
-                .with_options(parse_options)
-                .parse();
+            let source = Source::from_str(&file.source_text, file.source_type, &allocator);
+            let parsed = source.parse_with_options(parse_options);
             assert!(parsed.diagnostics.is_empty());
             parsed
         });
@@ -404,7 +411,8 @@ pub fn run() -> Result<(), io::Error> {
         allocator.reset();
         HEAP.reset();
 
-        let parsed = parse_for_format(&allocator, &file.source_text, file.source_type);
+        let source = Source::from_str(&file.source_text, file.source_type, &allocator);
+        let parsed = parse_for_format(source);
         assert!(parsed.diagnostics.is_empty());
 
         let (_, formatter_stats) = record_stats_in(&allocator, || {

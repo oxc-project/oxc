@@ -1,6 +1,7 @@
-use oxc_macros::declare_oxc_lint;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+
+use oxc_macros::declare_oxc_lint;
 
 use crate::{
     rule::{DefaultRuleConfig, Rule},
@@ -122,6 +123,7 @@ declare_oxc_lint!(
     RestrictTemplateExpressions(tsgolint),
     typescript,
     correctness,
+    recommended,
     config = RestrictTemplateExpressionsConfig,
     version = "1.12.0",
     short_description = "This rule restricts the types allowed in template literal expressions.",

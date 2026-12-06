@@ -1,7 +1,8 @@
 use oxc_formatter_core::{
-    Buffer, Format, GroupId, MemoizeFormat, best_fitting,
+    Format, GroupId, MemoizeFormat, best_fitting,
     builders::{
-        align, expand_parent, group, hard_line_break, if_group_breaks, if_group_fits_on_line, space,
+        align, expand_parent, group, hard_line_break, if_group_breaks, if_group_fits_on_line,
+        space, text,
     },
     format_args, write,
 };
@@ -14,7 +15,10 @@ use crate::{
     },
     context::YamlFormatContext,
     options::ProseWrap,
-    print::{YamlFormatter, column_of, format_with, to_span, write_node, write_node_or_suppressed},
+    print::{
+        YamlFormatter, column_of, format_with, prints_as_written,
+        source_starts_with_document_marker, to_span, write_node, write_node_or_suppressed,
+    },
 };
 
 /// Where a mapping item lives; decides the empty-value layout
@@ -61,6 +65,10 @@ pub fn write_mapping_item<'a>(
     }
 
     let space_before_colon = key_content.is_some_and(|k| matches!(k.content, Content::Alias(_)));
+    // A root mapping key starting with a document marker keeps its `?`: without it the key starts a line at column 0
+    let key_starts_with_marker = in_flow == FlowParent::No
+        && f.context().collection_depth().get() == 1
+        && key_content.is_some_and(|k| source_starts_with_document_marker(k.span.start, f));
 
     if is_empty_value {
         if in_flow == FlowParent::Mapping {
@@ -79,6 +87,7 @@ pub fn write_mapping_item<'a>(
             && is_absolutely_single_line(key_content, f)
             && !parent_tag_is_set
             && !key_content_trailing_comment
+            && !key_starts_with_marker
         {
             write_key(item, f);
             if space_before_colon {
@@ -106,12 +115,14 @@ pub fn write_mapping_item<'a>(
     let value_start = value_node.span.start;
 
     // Force explicit key:
-    // the key isn't an inline node, or the source was already explicit with a comment between `?` and the key,
+    // the key isn't an inline node or starts with a document marker,
+    // or the source was already explicit with a comment between `?` and the key,
     // or between the key and `:` (an implicit `key:` with a comment above the value keeps the implicit form,
     // the comment becomes the value's leading comment instead).
     let explicit_comment_before_key = key.explicit
         && f.context().comments().peek().is_some_and(|c| c.span.end <= key_node.span.start);
     if !is_inline(key_content)
+        || key_starts_with_marker
         || explicit_comment_before_key
         || (key.explicit && has_own_line_comment_before_value(value_node, f))
     {
@@ -169,6 +180,11 @@ pub fn write_mapping_item<'a>(
         && key_absolutely_single_line
         && is_absolutely_single_line(value_content, f)
     {
+        // No comment is pending here, so `write_node` prints nothing else around either side
+        if let Some(pair) = verbatim_pair(key_node, value_node, space_before_colon, f) {
+            write!(f, text(pair));
+            return;
+        }
         write_key(item, f);
         if space_before_colon {
             write!(f, space());
@@ -366,6 +382,24 @@ fn write_value<'a>(item: &'a MappingItem<'a>, f: &mut YamlFormatter<'_, 'a>) {
     }
 }
 
+/// The source text of `key: value` when both sides print as written
+/// and the source separates them with exactly the colon and one space.
+fn verbatim_pair<'a>(
+    key: &Node<'_>,
+    value: &Node<'_>,
+    space_before_colon: bool,
+    f: &YamlFormatter<'_, 'a>,
+) -> Option<&'a str> {
+    if !prints_as_written(key, f) || !prints_as_written(value, f) {
+        return None;
+    }
+    let source = f.context().source_text();
+    let (key, value) = (to_span(key.content.span()), to_span(value.content.span()));
+    let separator: &[u8] = if space_before_colon { b" : " } else { b": " };
+    (source.bytes_range(key.end, value.start) == separator)
+        .then(|| source.slice_range(key.start, value.end))
+}
+
 /// `isInlineNode`: scalars, aliases and flow collections are inline.
 fn is_inline(node: Option<&Node<'_>>) -> bool {
     !node.is_some_and(|node| {
@@ -381,14 +415,14 @@ fn is_inline(node: Option<&Node<'_>>) -> bool {
 
 /// The raw source of a flow scalar (plain/quoted); `None` for aliases,
 /// collections and block scalars.
-fn scalar_raw<'a>(node: &Node<'_>, f: &YamlFormatter<'_, 'a>) -> Option<&'a str> {
-    let span = match &node.content {
-        Content::Plain(p) => p.span,
-        Content::QuoteSingle(s) => s.span,
-        Content::QuoteDouble(d) => d.span,
+fn scalar_raw<'a>(node: &Node<'_>, f: &YamlFormatter<'_, 'a>) -> Option<(&'a str, bool)> {
+    let (span, multiline) = match &node.content {
+        Content::Plain(p) => (p.span, p.multiline),
+        Content::QuoteSingle(s) => (s.span, s.multiline),
+        Content::QuoteDouble(d) => (d.span, d.multiline),
         _ => return None,
     };
-    Some(f.context().source_text().text_for(&to_span(span)))
+    Some((f.context().source_text().text_for(&to_span(span)), multiline))
 }
 
 /// `isSingleLineNode`: the node occupies one source line.
@@ -396,7 +430,7 @@ fn is_single_line(node: Option<&Node<'_>>, f: &YamlFormatter<'_, '_>) -> bool {
     match node {
         None => true,
         Some(node) if matches!(node.content, Content::Alias(_)) => true,
-        Some(node) => scalar_raw(node, f).is_some_and(|raw| !raw.contains('\n')),
+        Some(node) => scalar_raw(node, f).is_some_and(|(_, multiline)| !multiline),
     }
 }
 
@@ -407,11 +441,11 @@ fn is_absolutely_single_line(node: Option<&Node<'_>>, f: &YamlFormatter<'_, '_>)
     if matches!(node.content, Content::Alias(_)) {
         return true;
     }
-    let Some(raw) = scalar_raw(node, f) else { return false };
+    let Some((raw, multiline)) = scalar_raw(node, f) else { return false };
 
     let prose_wrap = f.options().prose_wrap;
     if prose_wrap == ProseWrap::Preserve {
-        return !raw.contains('\n');
+        return !multiline;
     }
     if has_backslash_continuation(raw) {
         return false;
@@ -422,7 +456,7 @@ fn is_absolutely_single_line(node: Option<&Node<'_>>, f: &YamlFormatter<'_, '_>)
         !has_blank_line(raw)
     } else {
         // `always` may wrap at any space
-        !raw.contains('\n') && !raw.contains(' ')
+        !multiline && !raw.contains(' ')
     }
 }
 
@@ -443,7 +477,7 @@ fn has_backslash_continuation(raw: &str) -> bool {
 fn has_forced_break_when_folded(node: Option<&Node<'_>>, f: &YamlFormatter<'_, '_>) -> bool {
     let Some(node) = node else { return false };
     // Defensive: non-scalars never re-fold
-    let Some(raw) = scalar_raw(node, f) else { return true };
+    let Some((raw, _)) = scalar_raw(node, f) else { return true };
     has_blank_line(raw) || has_backslash_continuation(raw)
 }
 

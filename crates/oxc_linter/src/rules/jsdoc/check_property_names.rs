@@ -1,7 +1,8 @@
+use rustc_hash::{FxHashMap, FxHashSet};
+
 use oxc_diagnostics::{LabeledSpan, OxcDiagnostic};
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     context::LintContext,
@@ -59,6 +60,7 @@ declare_oxc_lint!(
     CheckPropertyNames,
     jsdoc,
     correctness,
+    recommended,
     pending,
     version = "0.2.18",
     short_description = "Ensures that property names in JSDoc are not duplicated on the same block and that nested properties have defined roots.",

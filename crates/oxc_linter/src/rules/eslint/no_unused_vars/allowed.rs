@@ -168,17 +168,15 @@ impl NoUnusedVars {
         decl: &VariableDeclarator<'a>,
         ctx: &LintContext<'a>,
     ) -> bool {
-        if variable_declaration_kind(decl, ctx).is_var() && self.vars.is_local() && symbol.is_root()
-        {
-            return true;
-        }
-
+        let Some(kind) = variable_declaration_kind(decl, ctx.nodes()) else {
+            return false;
+        };
         // allow unused iterators, since they're required for valid syntax
         if symbol.is_declared_in_for_of_loop() {
             return true;
         }
 
-        if self.ignore_using_declarations && variable_declaration_kind(decl, ctx).is_using() {
+        if self.ignore_using_declarations && kind.is_using() {
             return true;
         }
 
@@ -362,7 +360,10 @@ impl NoUnusedVars {
             AstKind::MethodDefinition(MethodDefinition {
                 kind: MethodDefinitionKind::Set, ..
             })
-            | AstKind::ObjectProperty(ObjectProperty { kind: PropertyKind::Set, .. }) => true,
+            | AstKind::ObjectMethodProperty(ObjectMethodProperty {
+                kind: ObjectMethodKind::Set,
+                ..
+            }) => true,
 
             // Allow unused parameters in function overloads
             AstKind::Function(f)

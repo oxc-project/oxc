@@ -1,10 +1,10 @@
 use rustc_hash::FxHashMap;
 
 use oxc_ast::{
-    AstKind,
+    AstKind, FunctionKind,
     ast::{
         ArrowFunctionExpression, AwaitExpression, ChainElement, ExportDefaultDeclarationKind,
-        Expression, ExpressionStatement, Function, ObjectExpression,
+        Expression, ExpressionStatement, Function, ObjectExpression, ObjectPropertyKind,
     },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
@@ -13,9 +13,12 @@ use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{ScopeFlags, Scoping, SymbolId};
 use oxc_span::Span;
 
-use crate::module_record::{ImportEntry, ImportImportName};
 use crate::{
-    AstNode, context::LintContext, frameworks::FrameworkOptions, rule::Rule, utils::find_property,
+    AstNode,
+    context::LintContext,
+    frameworks::FrameworkOptions,
+    module_record::{ImportEntry, ImportImportName},
+    rule::Rule,
 };
 
 fn no_watch_after_await_diagnostic(span: Span, name: &str) -> OxcDiagnostic {
@@ -68,6 +71,7 @@ declare_oxc_lint!(
     NoWatchAfterAwait,
     vue,
     correctness,
+    recommended,
     version = "1.67.0",
     short_description = "Disallow asynchronously-registered `watch`.",
 );
@@ -106,18 +110,19 @@ impl Rule for NoWatchAfterAwait {
 }
 
 fn check_setup_in_object<'a>(obj_expr: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
-    let Some(setup_prop) = find_property(obj_expr, "setup") else {
+    let Some(setup_prop) = obj_expr.find_property("setup") else {
         return;
     };
 
-    let has_body = match &setup_prop.value {
-        Expression::FunctionExpression(func) => func.body.is_some(),
-        Expression::ArrowFunctionExpression(_) => true,
-        _ => false,
+    let function = match setup_prop {
+        ObjectPropertyKind::ObjectProperty(prop) => match &prop.value {
+            Expression::FunctionExpression(func) => FunctionKind::Function(func),
+            Expression::ArrowFunctionExpression(arrow) => FunctionKind::Arrow(arrow),
+            _ => return,
+        },
+        ObjectPropertyKind::MethodProperty(prop) => FunctionKind::Function(&prop.value),
+        ObjectPropertyKind::SpreadProperty(_) => return,
     };
-    if !has_body {
-        return;
-    }
 
     let module_record = ctx.module_record();
     let scoping = ctx.scoping();
@@ -141,14 +146,12 @@ fn check_setup_in_object<'a>(obj_expr: &ObjectExpression<'a>, ctx: &LintContext<
     }
 
     let mut visitor = WatchAfterAwaitVisitor::new(scoping, symbol_to_import_entry);
-    match &setup_prop.value {
-        Expression::FunctionExpression(func) => {
-            visitor.visit_function_body(func.body.as_deref().unwrap());
+    match function {
+        FunctionKind::Function(func) => {
+            let Some(body) = func.body.as_deref() else { return };
+            visitor.visit_function_body(body);
         }
-        Expression::ArrowFunctionExpression(arrow) => {
-            visitor.visit_arrow_function_body(&arrow.body);
-        }
-        _ => unreachable!(),
+        FunctionKind::Arrow(arrow) => visitor.visit_arrow_function_body(&arrow.body),
     }
 
     visitor.errors.iter().for_each(|(span, name)| {

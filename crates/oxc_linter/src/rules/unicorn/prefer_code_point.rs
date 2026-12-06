@@ -42,6 +42,7 @@ declare_oxc_lint!(
     PreferCodePoint,
     unicorn,
     pedantic,
+    recommended,
     fix_dangerous,
     version = "0.0.16",
     short_description = "Prefer `String#codePointAt` over `String#charCodeAt` and `String.fromCodePoint` over `String.fromCharCode`.",
@@ -88,8 +89,7 @@ impl Rule for PreferCodePoint {
 
 #[test]
 fn test() {
-    use crate::fixer::FixKind;
-    use crate::tester::Tester;
+    use crate::{fixer::FixKind, tester::Tester};
 
     let pass = vec![
         r#""🦄".codePointAt(0)"#,

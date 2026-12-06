@@ -33,7 +33,7 @@ use oxc_allocator::{Address, Allocator, ArenaBox, GetAddress, ReplaceWith, Unsta
 use oxc_ast::ast::*;
 use oxc_ast_visit::{VisitJsMut, walk_js_mut};
 use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Source};
 use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping};
 use oxc_span::{SPAN, SourceType};
 use oxc_str::CompactStr;
@@ -169,7 +169,7 @@ impl ReplaceGlobalDefinesConfig {
             let key = key.as_ref();
 
             let value = value.as_ref();
-            Self::check_value(&allocator, value)?;
+            Self::check_value(&allocator, key, value)?;
 
             match Self::check_key(key)? {
                 IdentifierType::Identifier => {
@@ -286,8 +286,30 @@ impl ReplaceGlobalDefinesConfig {
         Ok(parts.iter().map(|part| CompactStr::new(part)).collect())
     }
 
-    fn check_value(allocator: &Allocator, source_text: &str) -> Result<(), Diagnostics> {
-        Parser::new(allocator, source_text, SourceType::default()).parse_expression()?;
+    fn check_value(allocator: &Allocator, key: &str, value: &str) -> Result<(), Diagnostics> {
+        // This expression is only validated, then discarded
+        let source = Source::from_str(value, SourceType::default(), allocator);
+        let result = source.parse_expression_with_options(ParseOptions {
+            enable_ident_hashes: false,
+            ..ParseOptions::default()
+        });
+
+        if let Err(errors) = result {
+            // Add which define the errors are in
+            let errors = errors
+                .into_iter()
+                .map(|mut error| {
+                    error.message = format!(
+                        "The define value `{value}` for key `{key}` is not a valid expression: {}",
+                        error.message
+                    )
+                    .into();
+                    error
+                })
+                .collect();
+            return Err(errors);
+        }
+
         Ok(())
     }
 }
@@ -326,7 +348,7 @@ pub struct ReplaceGlobalDefines<'a> {
     /// Destructuring keys from the parent `VariableDeclarator` when its `id` is an
     /// `ObjectPattern`. Used to optimize object expression replacements by only keeping needed
     /// keys.
-    destructuring_keys: Option<FxHashSet<CompactStr>>,
+    destructuring_keys: Option<FxHashSet<oxc_ast::StaticPropertyName<'a>>>,
 }
 
 impl<'a> VisitJsMut<'a> for ReplaceGlobalDefines<'a> {
@@ -418,7 +440,7 @@ impl<'a> VisitJsMut<'a> for ReplaceGlobalDefines<'a> {
             let mut all_static = true;
             for prop in &pat.properties {
                 if let Some(key) = prop.key.name() {
-                    keys.insert(CompactStr::from(key.as_ref()));
+                    keys.insert(key);
                 } else {
                     all_static = false;
                     break;
@@ -471,12 +493,9 @@ impl<'a> ReplaceGlobalDefines<'a> {
 
     // Construct a new expression because we don't have ast clone right now.
     fn parse_value(&mut self, source_text: &str) -> Expression<'a> {
-        // Allocate the string lazily because replacement happens rarely.
-        let source_text = self.allocator.alloc_str(source_text);
+        let source = Source::from_str(source_text, SourceType::default(), self.allocator);
         // Unwrapping here, it should already be checked by [ReplaceGlobalDefinesConfig::new].
-        let mut expr = Parser::new(self.allocator, source_text, SourceType::default())
-            .parse_expression()
-            .unwrap();
+        let mut expr = source.parse_expression().unwrap();
 
         let scoping = self.scoping.as_mut().unwrap();
         UpdateReplacedExpression { scoping }.visit_expression(&mut expr);
@@ -1021,17 +1040,13 @@ impl<'a> ReplaceGlobalDefines<'a> {
         // cpu is faster than memory allocation
         let mut should_preserved_keys = Vec::with_capacity(obj.properties.len());
         for prop in &obj.properties {
-            let v = match prop {
-                ObjectPropertyKind::ObjectProperty(prop) => {
+            let v = match prop.key() {
+                Some(key) => {
                     // not static key just preserve it
-                    if let Some(name) = prop.key.name() {
-                        needed_keys.contains(CompactStr::from(name.as_ref()).as_str())
-                    } else {
-                        true
-                    }
+                    if let Some(name) = key.name() { needed_keys.contains(&name) } else { true }
                 }
-                // not static key
-                ObjectPropertyKind::SpreadProperty(_) => true,
+                // spread property
+                None => true,
             };
             should_preserved_keys.push(v);
         }

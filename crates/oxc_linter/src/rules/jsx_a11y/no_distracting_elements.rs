@@ -1,10 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::AstNode;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     LintContext,
@@ -87,6 +88,7 @@ declare_oxc_lint!(
     NoDistractingElements,
     jsx_a11y,
     correctness,
+    recommended,
     config = NoDistractingElementsConfig,
     version = "0.0.22",
     short_description = "Enforces that no distracting elements are used.",

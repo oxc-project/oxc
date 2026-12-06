@@ -8,13 +8,11 @@ use std::num::NonZeroU8;
 use oxc_allocator::ArenaVec;
 
 use crate::{
-    Argument, Arguments, Buffer, Format, FormatContext, FormatElement, FormatOptions, FormatState,
-    Formatter, GroupId, HeapVecBuffer,
+    Argument, Arguments, Format, FormatContext, FormatElement, FormatOptions, Formatter, GroupId,
     format_element::{
-        self, LineMode, PrintMode, TextWidth,
+        self, LineMode, PrintMode, TextWidth, ThinStr,
         tag::{self, Condition, DedentMode, GroupMode, LabelId, Tag},
     },
-    write,
 };
 
 use Tag::{
@@ -133,12 +131,20 @@ impl Line {
     /// (see the [if_group_breaks] docs) and for layouts like markdown tables
     /// that break lines without expanding the surrounding structure.
     ///
-    /// Must only be called on [hard_line_break] (debug-asserted).
+    /// On [empty_line], the blank line a broken group keeps without expanding it
+    /// (Prettier's `softline` after a `line`):
+    /// `if_group_breaks(&empty_line().without_expand_parent())`.
+    ///
+    /// Must only be called on [hard_line_break] or [empty_line] (debug-asserted).
     #[must_use]
     pub const fn without_expand_parent(mut self) -> Self {
         match self.mode {
             LineMode::Hard => self.mode = LineMode::HardWithoutExpand,
-            _ => debug_assert!(false, "without_expand_parent is only valid on hard_line_break()"),
+            LineMode::Empty => self.mode = LineMode::EmptyWithoutExpand,
+            _ => debug_assert!(
+                false,
+                "without_expand_parent is only valid on hard_line_break() or empty_line()"
+            ),
         }
         self
     }
@@ -246,7 +252,7 @@ impl<T> std::fmt::Debug for FormatOnce<T> {
 #[inline]
 pub fn token(text: &'static str) -> Token {
     debug_assert_token_ascii_only_and_no_linebreaks(text);
-    Token { text }
+    Token { text: ThinStr::new(text) }
 }
 
 fn debug_assert_token_ascii_only_and_no_linebreaks(text: &str) {
@@ -258,10 +264,11 @@ fn debug_assert_token_ascii_only_and_no_linebreaks(text: &str) {
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct Token {
-    text: &'static str,
+    text: ThinStr<'static>,
 }
 
 impl<C> Format<'_, C> for Token {
+    #[inline]
     fn fmt(&self, f: &mut Formatter<'_, '_, C>) {
         f.write_element(FormatElement::Token { text: self.text });
     }
@@ -269,7 +276,7 @@ impl<C> Format<'_, C> for Token {
 
 impl std::fmt::Debug for Token {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::write!(f, "Token({})", self.text)
+        std::write!(f, "Token({})", self.text.as_str())
     }
 }
 
@@ -316,12 +323,13 @@ impl<'a, C> Format<'a, C> for Text<'a>
 where
     C: FormatContext,
 {
+    #[inline]
     fn fmt(&self, f: &mut Formatter<'_, 'a, C>) {
         let width = self
             .width
             .unwrap_or_else(|| TextWidth::from_text(self.text, f.options().indent_width()));
         let width = if self.expand_parent { width } else { width.without_expand_parent() };
-        f.write_element(FormatElement::Text { text: self.text, width });
+        f.write_element(FormatElement::Text { text: ThinStr::new(self.text), width });
     }
 }
 
@@ -549,17 +557,41 @@ pub fn mark_as_root<'ast, C, Content>(content: &Content) -> MarkAsRoot<'_, 'ast,
 where
     Content: Format<'ast, C>,
 {
-    MarkAsRoot { content: Argument::new(content) }
+    MarkAsRoot { content: Argument::new(content), embedded: false }
+}
+
+/// A [mark_as_root] for another language's IR embedded in `content` (a Markdown code block's, a `markdown` template's).
+///
+/// The child's column 0 is this indention, so a newline inside a `Text` resumes here
+/// (Prettier's `markAsRoot` around `replaceEndOfLine(doc)`).
+///
+/// Only for a child whose source text is relative to this column,
+/// i.e. the host strips the embedding's indentation before dispatching (a code block's fence, a `markdown` template's common indentation).
+/// A child given its text with the absolute indentation (`css` / `html` templates) must not be wrapped:
+/// its `Text` already carries those columns, and resuming here would add the indention on every pass.
+///
+/// - Outside one, a newline inside a `Text` prints as is (column 0)
+/// - The `Text` stays one element, so a `text(..).without_expand_parent()` still expands nothing
+/// - A `mark_as_root` the child opens moves only where its [literal_line_break] and [dedent_to_root] return,
+///   its `Text` newlines still resume here (Prettier's markdown roots only the embedding)
+/// - A nested `embedded_root` takes over
+#[inline]
+pub fn embedded_root<'ast, C, Content>(content: &Content) -> MarkAsRoot<'_, 'ast, C>
+where
+    Content: Format<'ast, C>,
+{
+    MarkAsRoot { content: Argument::new(content), embedded: true }
 }
 
 #[derive(Copy, Clone)]
 pub struct MarkAsRoot<'a, 'ast, C> {
     content: Argument<'a, 'ast, C>,
+    embedded: bool,
 }
 
 impl<'ast, C> Format<'ast, C> for MarkAsRoot<'_, 'ast, C> {
     fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
-        f.write_element(FormatElement::Tag(Tag::StartMarkAsRoot));
+        f.write_element(FormatElement::Tag(Tag::StartMarkAsRoot(self.embedded)));
         Arguments::from(&self.content).fmt(f);
         f.write_element(FormatElement::Tag(Tag::EndMarkAsRoot));
     }
@@ -787,15 +819,15 @@ impl<'ast, C> Format<'ast, C> for BlockIndent<'_, 'ast, C> {
         match self.mode {
             IndentMode::Soft => {
                 let line = soft_line_break();
-                write(f, Arguments::new(&[Argument::new(&line)]));
+                line.fmt(f);
             }
             IndentMode::Block => {
                 let line = hard_line_break();
-                write(f, Arguments::new(&[Argument::new(&line)]));
+                line.fmt(f);
             }
             IndentMode::SoftLineOrSpace | IndentMode::SoftSpace => {
                 let line = soft_line_break_or_space();
-                write(f, Arguments::new(&[Argument::new(&line)]));
+                line.fmt(f);
             }
         }
 
@@ -814,15 +846,15 @@ impl<'ast, C> Format<'ast, C> for BlockIndent<'_, 'ast, C> {
         match self.mode {
             IndentMode::Soft => {
                 let line = soft_line_break();
-                write(f, Arguments::new(&[Argument::new(&line)]));
+                line.fmt(f);
             }
             IndentMode::Block => {
                 let line = hard_line_break();
-                write(f, Arguments::new(&[Argument::new(&line)]));
+                line.fmt(f);
             }
             IndentMode::SoftSpace => {
                 let line = soft_line_break_or_space();
-                write(f, Arguments::new(&[Argument::new(&line)]));
+                line.fmt(f);
             }
             IndentMode::SoftLineOrSpace => (),
         }
@@ -1065,16 +1097,16 @@ impl<'fmt, 'ast, C> BestFitting<'fmt, 'ast, C> {
 ///
 /// This is the single place encoding the variant shape the printer's [`format_element::BestFittingElement`] relies on:
 /// an entry-tag-wrapped, exactly-sized arena slice.
-/// The content is staged on the heap so only that final slice lands in the arena (see [`HeapVecBuffer`]).
 pub fn best_fitting_variant<'ast, C>(
-    state: &mut FormatState<'ast, C>,
-    content: impl FnOnce(&mut HeapVecBuffer<'_, 'ast, C>),
+    f: &mut Formatter<'_, 'ast, C>,
+    content: impl FnOnce(&mut Formatter<'_, 'ast, C>),
 ) -> &'ast [FormatElement<'ast>] {
-    let mut buffer = HeapVecBuffer::new(state);
-    buffer.write_element(FormatElement::Tag(StartEntry));
-    content(&mut buffer);
-    buffer.write_element(FormatElement::Tag(EndEntry));
-    buffer.take_into_arena_slice()
+    f.format_to_vec(|f| {
+        f.write_element(FormatElement::Tag(StartEntry));
+        content(f);
+        f.write_element(FormatElement::Tag(EndEntry));
+    })
+    .into_arena_slice()
 }
 
 impl<'ast, C> Format<'ast, C> for BestFitting<'_, 'ast, C> {
@@ -1084,7 +1116,7 @@ impl<'ast, C> Format<'ast, C> for BestFitting<'_, 'ast, C> {
         let mut formatted_variants = Vec::with_capacity(variants.len());
 
         for variant in variants {
-            formatted_variants.push(best_fitting_variant(f.state_mut(), |buffer| {
+            formatted_variants.push(best_fitting_variant(f, |buffer| {
                 buffer.write_fmt(Arguments::from(variant));
             }));
         }
@@ -1179,7 +1211,7 @@ impl<'fmt, 'buf, 'ast, C> FillBuilder<'fmt, 'buf, 'ast, C> {
         Self { fmt, empty: true }
     }
 
-    /// Adds an iterator of entries to the fill output. Uses the passed `separator` to separate any two items.
+    /// Adds entries with the same separator between each pair.
     pub fn entries<F, I>(&mut self, separator: &dyn Format<'ast, C>, entries: I) -> &mut Self
     where
         F: Format<'ast, C>,
@@ -1188,7 +1220,6 @@ impl<'fmt, 'buf, 'ast, C> FillBuilder<'fmt, 'buf, 'ast, C> {
         for entry in entries {
             self.entry(separator, &entry);
         }
-
         self
     }
 

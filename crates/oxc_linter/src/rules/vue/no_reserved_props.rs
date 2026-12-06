@@ -2,10 +2,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use oxc_ast::{
-    AstKind,
+    AstKind, StaticPropertyName,
     ast::{
-        ArrayExpression, CallExpression, Expression, ObjectExpression, ObjectPropertyKind,
-        TSSignature,
+        ArrayExpression, CallExpression, Expression, ObjectExpression, PropertyKey, TSSignature,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -93,9 +92,11 @@ declare_oxc_lint!(
     NoReservedProps,
     vue,
     correctness,
+    recommended,
     config = NoReservedProps,
     version = "1.69.0",
-    short_description = "Disallow reserved attribute names (e.g. `key`, `ref`) from being used as prop names.",
+    short_description =
+        "Disallow reserved attribute names (e.g. `key`, `ref`) from being used as prop names.",
 );
 
 impl Rule for NoReservedProps {
@@ -163,9 +164,15 @@ impl NoReservedProps {
     /// `props: { ref: String }` — object declaration.
     fn check_object_props<'a>(&self, obj: &ObjectExpression<'a>, ctx: &LintContext<'a>) {
         for prop_kind in &obj.properties {
-            let ObjectPropertyKind::ObjectProperty(p) = prop_kind else { continue };
-            let Some(name) = p.key.static_name() else { continue };
-            self.report(name.as_ref(), p.key.span(), ctx);
+            let Some(name) = prop_kind
+                .key()
+                .and_then(PropertyKey::static_name)
+                .and_then(StaticPropertyName::into_cow_str)
+            else {
+                continue;
+            };
+            let span = prop_kind.key().map_or_else(|| prop_kind.span(), oxc_span::GetSpan::span);
+            self.report(&name, span, ctx);
         }
     }
 
@@ -204,8 +211,10 @@ impl NoReservedProps {
             TSSignature::TSMethodSignature(method) => &method.key,
             _ => return,
         };
-        let Some(name) = key.static_name() else { return };
-        self.report(name.as_ref(), key.span(), ctx);
+        let Some(name) = key.static_name().and_then(StaticPropertyName::into_cow_str) else {
+            return;
+        };
+        self.report(&name, key.span(), ctx);
     }
 }
 

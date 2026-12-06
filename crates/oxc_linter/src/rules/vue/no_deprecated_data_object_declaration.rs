@@ -52,6 +52,7 @@ declare_oxc_lint!(
     NoDeprecatedDataObjectDeclaration,
     vue,
     correctness,
+    recommended,
     pending, // fixer will be implemented later
     version = "1.62.0",
     short_description = "Disallow object declarations for `data` (in Vue.js 3.0.0+).",
@@ -88,8 +89,9 @@ impl Rule for NoDeprecatedDataObjectDeclaration {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (

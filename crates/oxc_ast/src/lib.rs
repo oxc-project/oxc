@@ -19,7 +19,7 @@
 //!
 //! ## Parsing
 //!
-//! You can obtain an AST by parsing source code with a [`Parser`] from [`oxc_parser`].
+//! You can obtain an AST by parsing source code with a [`Source`] from [`oxc_parser`].
 //!
 //! ## Cargo Features
 //! * `"serialize"` enables support for serialization to ESTree JSON
@@ -32,7 +32,7 @@
 //! [`NumericLiteral`]: ast::NumericLiteral
 //! [`StringLiteral`]: ast::StringLiteral
 //! [`oxc_parser`]: <https://docs.rs/oxc_parser>
-//! [`Parser`]: <https://docs.rs/oxc_parser/latest/oxc_parser/struct.Parser.html>
+//! [`Source`]: <https://docs.rs/oxc_parser/latest/oxc_parser/struct.Source.html>
 //! [estree]: <https://github.com/estree/estree>
 //! [typescript-eslint]: <https://github.com/typescript-eslint/typescript-eslint/tree/v8.9.0/packages/ast-spec>
 //! [ECMAScript spec]: <https://tc39.es/ecma262/>
@@ -46,7 +46,9 @@ mod ast_impl;
 mod ast_kind_impl;
 pub mod builder;
 pub mod precedence;
+mod static_property_name;
 mod trivia;
+pub use static_property_name::StaticPropertyName;
 
 #[cfg(feature = "serialize")]
 mod serialize;
@@ -76,7 +78,7 @@ pub use generated::ast_kind;
 
 pub use ast::comment::{Comment, CommentContent, CommentKind, CommentPlacement, CommentPosition};
 pub use ast_kind::{AstKind, AstType};
-pub use ast_kind_impl::{MemberExpressionKind, ModuleDeclarationKind};
+pub use ast_kind_impl::{FunctionKind, MemberExpressionKind, ModuleDeclarationKind};
 pub use trivia::{
     CommentsRange, comments_range, get_comment_at, has_comments_between, is_inside_comment,
 };

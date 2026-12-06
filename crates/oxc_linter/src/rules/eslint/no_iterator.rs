@@ -1,3 +1,4 @@
+use oxc_ast::{AstKind, MemberExpressionKind};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
@@ -63,16 +64,23 @@ declare_oxc_lint!(
 
 impl Rule for NoIterator {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        let Some(member_expression) = node.kind().as_member_expression_kind() else {
-            return;
+        let member_expression = match node.kind() {
+            AstKind::StaticMemberExpression(expr) => MemberExpressionKind::Static(expr),
+            AstKind::ComputedMemberExpression(expr) => MemberExpressionKind::Computed(expr),
+            _ => return,
         };
         if let Some(static_property_name) = member_expression.static_property_name()
             && static_property_name == "__iterator__"
         {
             let mem_span = member_expression.span();
             let obj_span = member_expression.object().span();
+            let replacement = if member_expression.optional() {
+                "?.[Symbol.iterator]"
+            } else {
+                "[Symbol.iterator]"
+            };
             ctx.diagnostic_with_suggestion(no_iterator_diagnostic(mem_span), |fixer| {
-                fixer.replace(Span::new(obj_span.end, mem_span.end), "[Symbol.iterator]")
+                fixer.replace(Span::new(obj_span.end, mem_span.end), replacement)
             });
         }
     }
@@ -87,6 +95,7 @@ fn test() {
         "var __iterator__ = null;",
         "foo[`__iterator`] = null;",
         "foo[`__iterator__\n`] = null;",
+        "class C { #__iterator__; read() { return this.#__iterator__; } }",
     ];
 
     let fail = vec![
@@ -95,6 +104,8 @@ fn test() {
         "var a = test['__iterator__'];",
         "var a = test[`__iterator__`];",
         "test[`__iterator__`] = function () {};",
+        "var a = obj?.__iterator__;",
+        "var a = obj?.['__iterator__'];",
     ];
 
     let fix = vec![
@@ -106,6 +117,8 @@ fn test() {
         ("var a = test['__iterator__'];", "var a = test[Symbol.iterator];"),
         ("var a = test[`__iterator__`];", "var a = test[Symbol.iterator];"),
         ("test[`__iterator__`] = function () {};", "test[Symbol.iterator] = function () {};"),
+        ("var a = obj?.__iterator__;", "var a = obj?.[Symbol.iterator];"),
+        ("var a = obj?.['__iterator__'];", "var a = obj?.[Symbol.iterator];"),
     ];
 
     Tester::new(NoIterator::NAME, NoIterator::PLUGIN, pass, fail)

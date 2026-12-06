@@ -1,5 +1,3 @@
-#[cfg(feature = "ruledocs")]
-use std::borrow::Cow;
 use std::{fmt, hash::Hash};
 
 use bitflags::bitflags;
@@ -14,7 +12,6 @@ use oxc_semantic::AstTypesBitset;
 use crate::{
     AstNode, FixKind,
     context::{ContextHost, LintContext},
-    utils::PossibleJestNode,
 };
 
 pub trait Rule: Sized + Default + fmt::Debug {
@@ -49,18 +46,6 @@ pub trait Rule: Sized + Default + fmt::Debug {
     #[expect(unused_variables)]
     #[inline]
     fn run_once(&self, ctx: &LintContext) {}
-
-    /// Run on each Jest node (e.g. `it`, `describe`, `test`, `expect`, etc.).
-    /// This is only called if the Jest plugin is enabled and the file is a test file.
-    /// It should be used to run rules that are specific to Jest or Vitest.
-    #[expect(unused_variables)]
-    #[inline]
-    fn run_on_jest_node<'a, 'c>(
-        &self,
-        jest_node: &PossibleJestNode<'a, 'c>,
-        ctx: &'c LintContext<'a>,
-    ) {
-    }
 
     /// Check if a rule should be run at all.
     ///
@@ -400,8 +385,6 @@ pub enum RuleRunFunctionsImplemented {
     Run,
     /// Only `run_once` is implemented
     RunOnce,
-    /// Only `run_on_jest_node` is implemented
-    RunOnJestNode,
 }
 
 impl RuleRunFunctionsImplemented {
@@ -411,10 +394,6 @@ impl RuleRunFunctionsImplemented {
 
     pub fn is_run_once_implemented(self) -> bool {
         matches!(self, Self::RunOnce | Self::Unknown)
-    }
-
-    pub fn is_run_on_jest_node_implemented(self) -> bool {
-        matches!(self, Self::RunOnJestNode | Self::Unknown)
     }
 }
 
@@ -575,11 +554,6 @@ pub enum RuleFixMeta {
 
 impl RuleFixMeta {
     #[inline]
-    pub fn is_none(self) -> bool {
-        matches!(self, Self::None)
-    }
-
-    #[inline]
     pub const fn fix_kind(self) -> FixKind {
         match self {
             Self::Conditional(kind) | Self::Fixable(kind) => {
@@ -603,45 +577,6 @@ impl RuleFixMeta {
 
     pub fn supports_fix(self, kind: FixKind) -> bool {
         matches!(self, Self::Fixable(fix_kind) | Self::Conditional(fix_kind) if fix_kind.can_apply(kind))
-    }
-
-    #[cfg(feature = "ruledocs")]
-    pub fn description(self) -> Cow<'static, str> {
-        match self {
-            Self::None => Cow::Borrowed("No auto-fix is available for this rule."),
-            Self::FixPending => Cow::Borrowed(
-                "An auto-fix is planned for this rule, but not implemented at this time.",
-            ),
-            Self::Fixable(kind) | Self::Conditional(kind) => {
-                // e.g. an auto-fix is available for this rule
-                // e.g. a suggestion is available for this rule
-                // e.g. a dangerous auto-fix is available for this rule
-                // e.g. an auto-fix is available for this rule for some violations
-                // e.g. an auto-fix and a suggestion are available for this rule
-                let noun = match (kind.contains(FixKind::Fix), kind.contains(FixKind::Suggestion)) {
-                    (true, true) => "auto-fix and a suggestion are available for this rule",
-                    (true, false) => "auto-fix is available for this rule",
-                    (false, true) => "suggestion is available for this rule",
-                    _ => unreachable!(
-                        "Fix kinds must contain Fix and/or Suggestion, but {self:?} has neither."
-                    ),
-                };
-                let mut message =
-                    if kind.is_dangerous() { format!("dangerous {noun}") } else { noun.into() };
-
-                let article = match message.chars().next() {
-                    Some('a' | 'e' | 'i' | 'o' | 'u') => "An",
-                    Some(_) => "A",
-                    None => unreachable!(),
-                };
-
-                if matches!(self, Self::Conditional(_)) {
-                    message += " for some violations";
-                }
-
-                Cow::Owned(format!("{article} {message}."))
-            }
-        }
     }
 
     pub fn emoji(self) -> Option<&'static str> {
@@ -672,10 +607,12 @@ impl From<RuleFixMeta> for FixKind {
 
 #[cfg(test)]
 mod test {
+
     use crate::{
         RuleMeta, RuleRunner,
         rule::{DefaultRuleConfig, TupleRuleConfig},
     };
+    use oxc_ast::AstType;
 
     use super::RuleCategory;
     use rustc_hash::FxHashMap;
@@ -772,6 +709,10 @@ mod test {
         assert_rule_runs_on_node_types(
             &unicorn::consistent_assert::ConsistentAssert,
             &[ImportDeclaration],
+        );
+        assert_rule_runs_on_node_types(
+            &unicorn::prefer_string_replace_all::PreferStringReplaceAll,
+            &[CallExpression, VariableDeclarator],
         );
         assert_rule_runs_on_node_types(
             &promise::always_return::AlwaysReturn::default(),
@@ -958,10 +899,7 @@ mod test {
         assert_eq!(de.into_inner(), *expected);
     }
 
-    fn assert_rule_runs_on_node_types<R: RuleMeta + RuleRunner>(
-        rule: &R,
-        node_types: &[oxc_ast::AstType],
-    ) {
+    fn assert_rule_runs_on_node_types<R: RuleMeta + RuleRunner>(rule: &R, node_types: &[AstType]) {
         let types = rule.types_info();
         assert!(types.is_some(), "{}: NODE_TYPES is None", R::NAME);
         let types = types.unwrap();

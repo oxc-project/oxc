@@ -3,7 +3,7 @@
 
 use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_formatter_core::{
-    Buffer, Format,
+    Format,
     builders::{
         dedent_to_root, hard_line_break, literal_line_break, mark_as_root,
         soft_line_break_or_space, text,
@@ -69,6 +69,8 @@ enum Item<'a> {
 /// runs of atoms are grouped when the fill is written.
 pub struct Parts<'a> {
     items: ArenaVec<'a, Item<'a>>,
+    /// The source the texts are sliced from: adjacent slices of it join into one atom.
+    source: &'a str,
     /// Bytes of `flat` pushed so far: the printed offset of what comes next.
     len: u32,
     /// The delimiter nodes, opaque text and link texts pushed, by printed offset (`pairing`).
@@ -87,8 +89,8 @@ impl<'a> Item<'a> {
 }
 
 impl<'a> Parts<'a> {
-    pub fn new(allocator: &'a Allocator) -> Self {
-        Self { items: ArenaVec::new_in(&allocator), len: 0, marks: Vec::new() }
+    pub fn new(allocator: &'a Allocator, source: &'a str) -> Self {
+        Self { items: ArenaVec::new_in(&allocator), source, len: 0, marks: Vec::new() }
     }
 
     pub fn len(&self) -> u32 {
@@ -118,7 +120,22 @@ impl<'a> Parts<'a> {
 
     fn push(&mut self, item: Item<'a>) {
         self.len += u32::try_from(item.flat().len()).unwrap_or(u32::MAX);
+        // Words and the spaces between them as written print as one text
+        if let Item::Atom(Atom::Str(s)) = item
+            && let Some(Item::Atom(Atom::Str(last))) = self.items.last_mut()
+            && let Some(joined) = join_in_source(self.source, last, s)
+        {
+            *last = joined;
+            return;
+        }
         self.items.push(item);
+    }
+
+    /// Every item is text (no separator), and they join into `raw` (however split).
+    #[cfg(debug_assertions)]
+    pub fn is_text(&self, raw: &str, allocator: &'a Allocator) -> bool {
+        self.items.iter().all(|item| matches!(item, Item::Atom(Atom::Str(_))))
+            && self.flat(allocator) == raw
     }
 
     pub fn mark(&mut self, mark: Mark) {
@@ -160,6 +177,11 @@ impl<'a> Parts<'a> {
     }
 
     pub fn write_fill(self, f: &mut MarkdownFormatter<'_, 'a>) {
+        // One line of text (or none): a fill with no separator and no line break decides nothing
+        if self.items.iter().all(|item| matches!(item, Item::Atom(Atom::Str(_)))) {
+            write_atoms(&self.items, f);
+            return;
+        }
         let mut fill = f.fill();
         let mut sep = Sep::Line;
         let mut run_start = 0;
@@ -173,12 +195,26 @@ impl<'a> Parts<'a> {
                 run_start = i + 1;
             }
         }
-        if !self.items.is_empty() {
-            let run = &self.items[run_start..];
-            fill.entry(&sep, &format_with(|f| write_atoms(run, f)));
-        }
+        let run = &self.items[run_start..];
+        fill.entry(&sep, &format_with(|f| write_atoms(run, f)));
         fill.finish();
     }
+}
+
+/// `a` and `b` as one slice of `source`, when `a` is a slice of it, `b` reads as the source continuing,
+/// and a space is on the boundary.
+///
+/// The space keeps the joined text printing, measuring and host-escaping
+/// (markdown-in-js's `` \` ``, `${`) exactly as the two did.
+fn join_in_source<'a>(source: &'a str, a: &str, b: &str) -> Option<&'a str> {
+    if !(a.ends_with(' ') || b.starts_with(' ')) {
+        return None;
+    }
+    // `a` starts within `source`, and `get` checks the joined text ends within it
+    let start = a.as_ptr().addr().checked_sub(source.as_ptr().addr())?;
+    let joined = source.get(start..start + a.len() + b.len())?;
+    // A slice of it right after `a` (the common case) needs no byte compare
+    (a.as_bytes().as_ptr_range().end == b.as_ptr() || joined.ends_with(b)).then_some(joined)
 }
 
 fn write_atoms<'a>(items: &[Item<'a>], f: &mut MarkdownFormatter<'_, 'a>) {

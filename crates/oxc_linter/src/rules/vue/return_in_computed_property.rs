@@ -1,9 +1,10 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     AstNode,
@@ -76,6 +77,7 @@ declare_oxc_lint!(
     ReturnInComputedProperty,
     vue,
     correctness,
+    recommended,
     config = ReturnInComputedProperty,
     version = "1.63.0",
     short_description = "Enforce that a `return` statement is present in every computed property.",
@@ -116,8 +118,9 @@ impl Rule for ReturnInComputedProperty {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use std::path::PathBuf;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (

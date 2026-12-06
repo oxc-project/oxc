@@ -1,8 +1,8 @@
 use oxc_ast::{
-    AstKind, MemberExpressionKind,
+    AstKind, MemberExpressionKind, StaticPropertyName,
     ast::{
-        BindingPattern, MethodDefinition, MethodDefinitionKind, ObjectProperty, PropertyKey,
-        PropertyKind, UpdateExpression,
+        BindingPattern, MethodDefinition, ObjectMethodKind, ObjectMethodProperty, PropertyKey,
+        SimpleAssignmentTarget, UpdateExpression,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -72,6 +72,7 @@ declare_oxc_lint!(
     NoAccessorRecursion,
     unicorn,
     suspicious,
+    recommended,
     version = "0.16.5",
     short_description = "Disallow recursive access to `this` within getters and setters.",
 );
@@ -108,7 +109,7 @@ impl Rule for NoAccessorRecursion {
 
         match target.kind() {
             AstKind::VariableDeclarator(decl) => {
-                let Some(key_name) = get_property_or_method_def_name(func_parent) else {
+                let Some(key_name) = get_public_property_or_method_def_name(func_parent) else {
                     return;
                 };
                 if let BindingPattern::ObjectPattern(obj_pattern) = &decl.id {
@@ -130,26 +131,29 @@ impl Rule for NoAccessorRecursion {
                 };
                 match func_parent.kind() {
                     // e.g. "const foo = { get bar() { return this.bar }}"
-                    AstKind::ObjectProperty(property) => {
+                    AstKind::ObjectMethodProperty(property) => {
+                        let Some(prop_key_name) = property.key.name() else {
+                            return;
+                        };
                         let is_same_key = {
-                            if matches!(member_expr, MemberExpressionKind::PrivateField(_)) {
-                                matches!(&property.key, PropertyKey::PrivateIdentifier(_))
-                                    && is_key_named(&property.key, expr_key_name)
-                            } else {
-                                is_key_named(&property.key, expr_key_name)
-                            }
+                            let key_is_private =
+                                matches!(property.key, PropertyKey::PrivateIdentifier(_));
+                            let member_is_private =
+                                matches!(member_expr, MemberExpressionKind::PrivateField(_));
+                            key_is_private == member_is_private && prop_key_name == expr_key_name
                         };
                         if !is_same_key {
                             return;
                         }
-                        if property.kind == PropertyKind::Get {
+                        if property.kind == ObjectMethodKind::Get {
                             ctx.diagnostic(no_accessor_recursion_diagnostic(
                                 member_expr.span(),
                                 "getters",
                             ));
                         }
 
-                        if property.kind == PropertyKind::Set && is_property_write(target, ctx) {
+                        if property.kind == ObjectMethodKind::Set && is_property_write(target, ctx)
+                        {
                             ctx.diagnostic(no_accessor_recursion_diagnostic(
                                 member_expr.span(),
                                 "setters",
@@ -158,27 +162,27 @@ impl Rule for NoAccessorRecursion {
                     }
                     // e.g. "class Foo { get bar(value) { return this.bar } }"
                     AstKind::MethodDefinition(method_def) => {
+                        let Some(prop_key_name) = method_def.key.name() else {
+                            return;
+                        };
                         let is_same_key = {
-                            if matches!(member_expr, MemberExpressionKind::PrivateField(_)) {
-                                matches!(&method_def.key, PropertyKey::PrivateIdentifier(_))
-                                    && is_key_named(&method_def.key, expr_key_name)
-                            } else {
-                                is_key_named(&method_def.key, expr_key_name)
-                            }
+                            let key_is_private =
+                                matches!(method_def.key, PropertyKey::PrivateIdentifier(_));
+                            let member_is_private =
+                                matches!(member_expr, MemberExpressionKind::PrivateField(_));
+                            key_is_private == member_is_private && prop_key_name == expr_key_name
                         };
                         if !is_same_key {
                             return;
                         }
-                        if method_def.kind == MethodDefinitionKind::Get {
+                        if method_def.kind.is_get() {
                             ctx.diagnostic(no_accessor_recursion_diagnostic(
                                 member_expr.span(),
                                 "getters",
                             ));
                         }
 
-                        if method_def.kind == MethodDefinitionKind::Set
-                            && is_property_write(target, ctx)
-                        {
+                        if method_def.kind.is_set() && is_property_write(target, ctx) {
                             ctx.diagnostic(no_accessor_recursion_diagnostic(
                                 member_expr.span(),
                                 "setters",
@@ -237,15 +241,15 @@ fn is_property_write<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> bool {
             AstKind::AssignmentExpression(assign_expr) => {
                 if let Some(simple_target) = assign_expr.left.as_simple_assignment_target() {
                     let is_target = match simple_target {
-                        oxc_ast::ast::SimpleAssignmentTarget::ComputedMemberExpression(
-                            member_expr,
-                        ) => member_expr.span == node.span(),
-                        oxc_ast::ast::SimpleAssignmentTarget::StaticMemberExpression(
-                            member_expr,
-                        ) => member_expr.span == node.span(),
-                        oxc_ast::ast::SimpleAssignmentTarget::PrivateFieldExpression(
-                            member_expr,
-                        ) => member_expr.span == node.span(),
+                        SimpleAssignmentTarget::ComputedMemberExpression(member_expr) => {
+                            member_expr.span == node.span()
+                        }
+                        SimpleAssignmentTarget::StaticMemberExpression(member_expr) => {
+                            member_expr.span == node.span()
+                        }
+                        SimpleAssignmentTarget::PrivateFieldExpression(member_expr) => {
+                            member_expr.span == node.span()
+                        }
                         _ => false,
                     };
                     if is_target {
@@ -267,23 +271,13 @@ fn get_member_expr_key_name<'a>(expr: &MemberExpressionKind<'a>) -> Option<JSStr
     }
 }
 
-// String and template keys are compared as `JSStr` so names with lone surrogates still match.
-fn is_key_named(key: &PropertyKey, name: JSStr) -> bool {
-    match key {
-        PropertyKey::StringLiteral(lit) => lit.value == name,
-        PropertyKey::TemplateLiteral(lit) => lit.single_quasi() == Some(name),
-        _ => key.name().is_some_and(|key_name| name == key_name.as_ref()),
-    }
-}
-
 fn is_property_or_method_def<'a>(parent: &'a AstNode<'a>) -> bool {
     match parent.kind() {
-        AstKind::ObjectProperty(obj_prop) => {
-            !obj_prop.computed && matches!(obj_prop.kind, PropertyKind::Get | PropertyKind::Set)
+        AstKind::ObjectMethodProperty(obj_prop) => {
+            !obj_prop.key.is_computed() && obj_prop.kind.is_accessor()
         }
         AstKind::MethodDefinition(method_def) => {
-            !method_def.computed
-                && matches!(method_def.kind, MethodDefinitionKind::Get | MethodDefinitionKind::Set)
+            !method_def.key.is_computed() && method_def.kind.is_accessor()
         }
         _ => false,
     }
@@ -307,10 +301,16 @@ fn get_nearest_function<'a>(node: &AstNode, ctx: &'a LintContext) -> Option<&'a 
     if matches!(parent.kind(), AstKind::Function(_)) { Some(parent) } else { None }
 }
 
-fn get_property_or_method_def_name<'a>(parent: &'a AstNode<'a>) -> Option<String> {
+fn get_public_property_or_method_def_name<'a>(
+    parent: &'a AstNode<'a>,
+) -> Option<StaticPropertyName<'a>> {
     match parent.kind() {
-        AstKind::ObjectProperty(ObjectProperty { key, .. })
-        | AstKind::MethodDefinition(MethodDefinition { key, .. }) => Some(key.name()?.to_string()),
+        AstKind::ObjectMethodProperty(ObjectMethodProperty { key, .. })
+        | AstKind::MethodDefinition(MethodDefinition { key, .. })
+            if !key.is_private_identifier() =>
+        {
+            key.name()
+        }
         _ => None,
     }
 }
@@ -420,6 +420,12 @@ fn test() {
             }
         ",
         r"
+            class C {
+                get #x() { return this.x }
+                get x() { return 2 }
+            }
+        ",
+        r"
             class Foo{
                 get bar() {
                     const {[bar]: bar} = this;
@@ -473,6 +479,33 @@ fn test() {
             };
         ",
         r#"const o = { get "\uD800"() { return this["\uDC00"]; } };"#,
+        r"
+            class C {
+                get #x() {
+                    const { x } = this;
+                    return x;
+                }
+                get x() { return 2; }
+            }
+        ",
+        r"
+            class C {
+                get #x() {
+                    const { 'x': value } = this;
+                    return value;
+                }
+                get x() { return 2; }
+            }
+        ",
+        r"
+            class C {
+                static get #x() {
+                    const { x: value } = this;
+                    return value;
+                }
+                static get x() { return 2; }
+            }
+        ",
     ];
 
     let fail = vec![

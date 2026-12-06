@@ -1,13 +1,15 @@
 use oxc_ast::{
     AstKind,
-    ast::{BinaryExpression, Expression, TSType, VariableDeclarator},
+    ast::{BinaryExpression, Expression, TSType, VariableDeclarationKind, VariableDeclarator},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    AstNode, ast_util::is_method_call, ast_util::variable_declaration_kind, context::LintContext,
+    AstNode,
+    ast_util::{is_method_call, variable_declaration_kind},
+    context::LintContext,
     rule::Rule,
 };
 
@@ -56,6 +58,7 @@ declare_oxc_lint!(
     BadCharAtComparison,
     oxc,
     correctness,
+    recommended,
     version = "0.0.22",
     short_description = "Warns when a single-character string access is compared with a string of length greater than 1.",
 );
@@ -103,9 +106,7 @@ fn invalid_comparison_string(expr: &Expression) -> Option<(Span, usize)> {
     let expr = expr.without_parentheses();
     let value = match expr {
         Expression::StringLiteral(literal) => literal.value,
-        Expression::TemplateLiteral(literal) if literal.expressions.is_empty() => {
-            literal.quasis.first()?.value.cooked?
-        }
+        Expression::TemplateLiteral(literal) => literal.single_quasi()?,
         _ => return None,
     };
     let len = value.len_utf16();
@@ -160,7 +161,8 @@ fn is_definitely_string_declarator(declarator: &VariableDeclarator, ctx: &LintCo
         return true;
     }
 
-    if !variable_declaration_kind(declarator, ctx).is_const()
+    if !variable_declaration_kind(declarator, ctx.nodes())
+        .is_some_and(VariableDeclarationKind::is_const)
         || !declarator.id.is_binding_identifier()
     {
         return false;

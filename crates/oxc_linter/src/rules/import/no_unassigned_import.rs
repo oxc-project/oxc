@@ -1,4 +1,5 @@
 use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::Value;
 
 use oxc_ast::{
@@ -9,7 +10,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 use oxc_str::CompactStr;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -141,8 +141,9 @@ impl NoUnassignedImportConfig {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use serde_json::json;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         ("import _ from 'foo'", None),
@@ -168,6 +169,10 @@ fn test() {
     ];
 
     let fail = vec![
+        // A source with a lone surrogate matches no allow glob.
+        (r"import './\uD800.css'", None),
+        (r"import './\uD800.css'", Some(json!([{ "allow": ["**"] }]))),
+        (r"require('./\uD800.css')", Some(json!([{ "allow": ["**/*.css"] }]))),
         ("require('should')", None),
         ("import 'foo'", None),
         ("import './styles/app.css'", Some(json!([{ "allow": ["styles/*.css"]}]))),

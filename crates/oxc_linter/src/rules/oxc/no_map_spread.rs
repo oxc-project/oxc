@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use oxc_allocator::ArenaVec;
 use oxc_ast::{
-    AstKind,
+    AstKind, FunctionKind,
     ast::{
         ArrayExpression, ArrayExpressionElement, CallExpression, Expression, ObjectExpression,
         ObjectPropertyKind, ReturnStatement,
@@ -451,14 +451,15 @@ fn has_reads_after(
         .any(|node| node.span().end > span.end)
 }
 
-fn get_map_callback<'a, 'b>(call_expr: &'b CallExpression<'a>) -> Option<&'b Expression<'a>> {
+fn get_map_callback<'a, 'b>(call_expr: &'b CallExpression<'a>) -> Option<FunctionKind<'a, 'b>> {
     if !is_method_call(call_expr, None, Some(&MAP_FN_NAMES), Some(1), Some(1)) {
         return None;
     }
 
     let arg = call_expr.arguments.first()?.as_expression()?.get_inner_expression();
     match arg {
-        Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_) => Some(arg),
+        Expression::ArrowFunctionExpression(arrow) => Some(FunctionKind::Arrow(arrow)),
+        Expression::FunctionExpression(function) => Some(FunctionKind::Function(function)),
         _ => None,
     }
 }
@@ -488,7 +489,7 @@ fn fix_spread_to_object_assign<'a>(
 
     for prop in &obj.properties {
         match prop {
-            ObjectPropertyKind::ObjectProperty(_) => {
+            ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
                 curr_obj_properties.push(prop.clone_in(&alloc));
             }
             ObjectPropertyKind::SpreadProperty(spread) => {
@@ -548,7 +549,8 @@ impl<'a, 'b> Spread<'a, 'b> {
             Spread::Object(obj) => {
                 Either::Left(obj.properties.iter().filter_map(|prop| match prop {
                     ObjectPropertyKind::SpreadProperty(spread) => Some(spread.span()),
-                    ObjectPropertyKind::ObjectProperty(_) => None,
+                    ObjectPropertyKind::ObjectProperty(_)
+                    | ObjectPropertyKind::MethodProperty(_) => None,
                 }))
             }
             Spread::Array(arr) => {
@@ -588,9 +590,13 @@ impl<'a, 'ctx, F> SpreadInReturnVisitor<'a, 'ctx, F>
 where
     F: FnMut(Spread<'a, '_>),
 {
-    fn iter_spreads(ctx: &'ctx LintContext<'a>, map_cb: &Expression<'a>, cb: F) -> Option<Self> {
-        let mut visitor = match map_cb {
-            Expression::ArrowFunctionExpression(f) => {
+    fn iter_spreads(
+        ctx: &'ctx LintContext<'a>,
+        map_cb: FunctionKind<'a, '_>,
+        cb: F,
+    ) -> Option<Self> {
+        let (mut visitor, body) = match map_cb {
+            FunctionKind::Arrow(f) => {
                 let mut visitor = Self {
                     ctx,
                     cb,
@@ -602,19 +608,22 @@ where
                 visitor.visit_arrow_function_body(&f.body);
                 return Some(visitor);
             }
-            Expression::FunctionExpression(f) => Self {
-                ctx,
-                cb,
-                cb_scope_id: f.scope_id(),
-                is_in_return: false,
-                visiting_declarations: Vec::new(),
-                return_span: None,
-            },
-            _ => unreachable!(),
+            FunctionKind::Function(f) => {
+                let body = f.body.as_deref()?;
+                (
+                    Self {
+                        ctx,
+                        cb,
+                        cb_scope_id: f.scope_id(),
+                        is_in_return: false,
+                        visiting_declarations: Vec::new(),
+                        return_span: None,
+                    },
+                    body,
+                )
+            }
         };
 
-        let Expression::FunctionExpression(function) = map_cb else { unreachable!() };
-        let body = function.body.as_deref()?;
         visitor.visit_function_body(body);
         Some(visitor)
     }

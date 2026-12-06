@@ -107,10 +107,8 @@ impl<'a> Traverse<'a, TransformState<'a>> for ReactDisplayName {
                     // Babel only handles static identifiers e.g. `{foo: React.createClass({})}`,
                     // whereas we also handle e.g. `{"foo-bar": React.createClass({})}`,
                     // so we diverge from Babel here, but that's probably an improvement
-                    if let Some(name) = prop.key().static_name() {
-                        break JSStr::from_str_in(&name, ctx);
-                    }
-                    return;
+                    let Some(name) = prop.key().static_name() else { return };
+                    break name.into_js_str_in(ctx);
                 }
                 // `export default React.createClass({})`
                 // Uses the current file name as the display name.
@@ -162,7 +160,7 @@ impl<'a> ReactDisplayName {
 
         // Not safe with existing display name.
         let not_safe = obj_expr.properties.iter().any(|prop| {
-            matches!(prop, ObjectPropertyKind::ObjectProperty(p) if p.key.static_name().is_some_and(|name| name == DISPLAY_NAME))
+            prop.key().and_then(PropertyKey::static_name).is_some_and(|name| name == DISPLAY_NAME)
         });
         if not_safe {
             return;
@@ -171,11 +169,8 @@ impl<'a> ReactDisplayName {
             0,
             ObjectPropertyKind::new_object_property(
                 SPAN,
-                PropertyKind::Init,
                 PropertyKey::new_static_identifier(SPAN, DISPLAY_NAME, ctx),
                 Expression::new_string_literal(SPAN, name, None, ctx),
-                false,
-                false,
                 false,
                 ctx,
             ),

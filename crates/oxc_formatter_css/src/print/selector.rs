@@ -13,16 +13,18 @@ use oxc_css_parser::ast::{
     PseudoElementSelectorArgKind, SelectorList, SimpleSelector, TypeSelector, WqName,
 };
 use oxc_formatter_core::{
-    Buffer, FormatElement, arena_cow_str,
+    FormatElement, Placeholder, PlaceholderPiece, arena_cow_str,
     builders::{group, hard_line_break, indent, soft_line_break, soft_line_break_or_space, text},
     write,
 };
 
 use crate::{
-    TEMPLATE_PLACEHOLDER_PREFIX, TEMPLATE_PLACEHOLDER_SUFFIX,
     comments::{self, BlockCommentAfter, FormatCommentBeforeContent},
     format::to_span,
-    print::{CssFormatter, format_with, less, normalize_whitespace, value, write_maybe_lowercase},
+    print::{
+        CssFormatter, format_with, less, normalize_whitespace, split_verbatim, value,
+        write_maybe_lowercase,
+    },
 };
 
 /// Detects an ICSS rule (`:import { ... }` / `:export { ... }`)
@@ -56,11 +58,11 @@ pub(super) fn write_selector_list<'a>(
     f: &mut CssFormatter<'_, 'a>,
 ) {
     // css-in-js `${}` placeholders: `postcss-selector-parser` degrades on at-words,
-    // everything from the selector containing the first placeholder onwards
+    // everything from the selector containing the first placeholder outside a string onwards
     // becomes one garbage token soup whose commas no longer split selectors.
     // Prettier then prints it near-verbatim:
     // - source newlines are preserved (a `,\n` selector-list boundary stays a hardline)
-    // - and only intra-line whitespace runs collapse to a single space
+    // - and only intra-line whitespace runs collapse to a single space, a string stays as is
     // Selectors BEFORE the first placeholder still split normally.
     // Only the embedded entry point can contain placeholders;
     // the gate also keeps a literal marker inside
@@ -71,14 +73,16 @@ pub(super) fn write_selector_list<'a>(
     // A structured print (standard multi-selector "one-per-line" rule, printWidth-aware) is possible
     // and would restore consistency with the plain-selector path (`.foo, .bar` splits, so `${a}, ${b}` should too).
     // However, we stay verbatim for Prettier alignment.
-    let placeholder_idx = if f.context().template_placeholders() {
+    // The first selector holding a placeholder, from which on the list prints verbatim
+    let verbatim_from = f.context().template_placeholder().and_then(|placeholder| {
         let source = f.context().source_text();
-        list.selectors.iter().position(|complex| {
-            source.text_for(&to_span(complex.span())).contains(TEMPLATE_PLACEHOLDER_PREFIX)
-        })
-    } else {
-        None
-    };
+        let index = list.selectors.iter().position(|complex| {
+            let raw = source.text_for(&to_span(complex.span()));
+            placeholder.is_in(raw)
+                && split_verbatim(raw).any(|(run, verbatim)| !verbatim && placeholder.is_in(run))
+        })?;
+        Some((index, placeholder))
+    });
 
     let body = format_with(move |f: &mut CssFormatter<'_, 'a>| {
         for (i, complex) in list.selectors.iter().enumerate() {
@@ -87,12 +91,12 @@ pub(super) fn write_selector_list<'a>(
                 // A comment trailing the comma stays on the same line:
                 // a lone block comment (`a, /* b */ c`), or a run ending in a `//` (`a, /* b */ // c`).
                 // A `//` ends the line itself; the separator below then merges into its break.
-                let next_start = to_span(complex.span()).start;
+                let next_start = complex.span().start;
                 if let Some(comment) = f.context().comments().peek()
                     && comment.span.end <= next_start
                 {
                     let source = f.context().source_text();
-                    let prev_end = to_span(list.selectors[i - 1].span()).end;
+                    let prev_end = list.selectors[i - 1].span().end;
                     if comments::classify_gap(source.bytes_range(prev_end, comment.span.start))
                         == comments::Gap::None
                     {
@@ -111,30 +115,27 @@ pub(super) fn write_selector_list<'a>(
                 }
             }
             // Comments on their own line between selectors
-            let start = to_span(complex.span()).start;
+            let start = complex.span().start;
             for &comment in f.context().comments().take_before(start) {
                 write!(f, FormatCommentBeforeContent::new(comment, BlockCommentAfter::HardLine));
             }
-            if placeholder_idx == Some(i) {
+            if let Some((index, placeholder)) = verbatim_from
+                && index == i
+            {
                 let source = f.context().source_text();
-                let end = to_span(list.selectors[list.selectors.len() - 1].span()).end;
+                let end = list.selectors[list.selectors.len() - 1].span().end;
                 let raw = source.slice_range(start, end);
                 // Comments inside the chunk are part of the verbatim text
                 let _ = f.context().comments().take_before(end);
                 // Emit each source line as a collapsed run of placeholders + text,
                 // joined by `hard_line_break()`.
-                // Source newlines are normalized to `\n` by `parse_stylesheet`,
-                // so splitting on `\n` is enough.
                 // The degraded chunk is printed verbatim,
                 // but the embedded placeholders must stay typed so the host can splice `${expr}` back.
-                for (line_idx, line) in raw.split('\n').enumerate() {
+                for (line_idx, line) in collapsed_lines(raw).iter().enumerate() {
                     if line_idx > 0 {
                         write!(f, hard_line_break());
                     }
-                    let joined = normalize_whitespace(line);
-                    if !joined.is_empty() {
-                        write_text_with_placeholders(f.allocator().alloc_str(&joined), f);
-                    }
+                    write_text_with_placeholders(f.allocator().alloc_str(line), placeholder, f);
                 }
                 return;
             }
@@ -152,7 +153,7 @@ pub(super) fn write_selector_list<'a>(
 ///
 /// NOTE: That extra indent on combinator-less compounds is arguably a Prettier bug, not a design:
 /// upstream keeps removing it one threshold at a time (prettier/prettier#16572 for a lone pseudo, #17541 for 2 nodes),
-/// and this `> 2` is what remains as of 3.9.6.
+/// and this `> 2` is what remains.
 /// The principled condition would be "has a combinator" (indent only wrapped continuation lines),
 /// keeping pseudo args at +2 and `)` at +0.
 pub(super) fn write_complex_selector<'a>(
@@ -213,7 +214,7 @@ fn write_combinator(
                 // Deprecated shadow-DOM combinators (`/deep/` and less.js's `/name/` (`/shadow/`));
                 // print as written: the tools give a meaning match it case-sensitively
                 CombinatorKind::Deep | CombinatorKind::Slashed => {
-                    let span = to_span(&combinator.span);
+                    let span = to_span(combinator.span);
                     write!(f, text(f.context().source_text().text_for(&span)));
                 }
                 CombinatorKind::ShadowChild => write!(f, "^"),
@@ -264,8 +265,9 @@ fn write_simple_selector<'a>(selector: &SimpleSelector<'a>, f: &mut CssFormatter
                 write_interpolable_ident(suffix, f);
             }
         }
-        SimpleSelector::SassPlaceholder(placeholder) => {
-            let span = to_span(placeholder.span());
+        // Sass `%placeholder` and Less `50%` (outside `@keyframes`): print as written, like Prettier
+        SimpleSelector::LessPercentage(_) | SimpleSelector::SassPlaceholder(_) => {
+            let span = to_span(selector.span());
             write!(f, text(source.text_for(&span)));
         }
     }
@@ -310,30 +312,46 @@ pub(super) fn write_interpolable_ident<'a>(
 ///
 /// Unlike the structurally-parsed positions, garbage mode prints degraded source verbatim,
 /// so the markers are recovered from the text here.
-fn write_text_with_placeholders<'a>(mut rest: &'a str, f: &mut CssFormatter<'_, 'a>) {
-    while let Some(start) = rest.find(TEMPLATE_PLACEHOLDER_PREFIX) {
-        let after_prefix = &rest[start + TEMPLATE_PLACEHOLDER_PREFIX.len()..];
-        let digits_end =
-            after_prefix.bytes().position(|b| !b.is_ascii_digit()).unwrap_or(after_prefix.len());
-        if digits_end > 0
-            && let Some(tail) = after_prefix[digits_end..].strip_prefix(TEMPLATE_PLACEHOLDER_SUFFIX)
-            && let Ok(index) = after_prefix[..digits_end].parse::<u32>()
-        {
-            if start > 0 {
-                write!(f, text(&rest[..start]));
+/// A line break left in it is a string's or a comment's, which breaks no group as in [`value::write_attribute_str`].
+fn write_text_with_placeholders<'a>(
+    source: &'a str,
+    placeholder: Placeholder<'_>,
+    f: &mut CssFormatter<'_, 'a>,
+) {
+    for piece in placeholder.pieces(source) {
+        match piece {
+            PlaceholderPiece::Text(run) => write!(f, text(run).without_expand_parent()),
+            PlaceholderPiece::Index(index) => {
+                if let Ok(index) = u32::try_from(index) {
+                    f.write_element(FormatElement::EmbedPlaceholder(index));
+                } else {
+                    // No index of the host's: verbatim, as any other text
+                    let mut verbatim = String::new();
+                    placeholder.write(&mut verbatim, index);
+                    write!(f, text(f.allocator().alloc_str(&verbatim)));
+                }
             }
-            f.write_element(FormatElement::EmbedPlaceholder(index));
-            rest = tail;
-        } else {
-            // Not a valid marker: emit up to and including the prefix verbatim.
-            let consumed = start + TEMPLATE_PLACEHOLDER_PREFIX.len();
-            write!(f, text(&rest[..consumed]));
-            rest = &rest[consumed..];
         }
     }
-    if !rest.is_empty() {
-        write!(f, text(rest));
+}
+
+/// `raw` split at its line breaks outside a string or a block comment (one in them stays in its line),
+/// each line through [`normalize_whitespace`].
+/// Source newlines are normalized to `\n` by `parse_stylesheet`, so splitting on `\n` is enough.
+fn collapsed_lines(raw: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let (mut start, mut offset) = (0, 0);
+    for (run, verbatim) in split_verbatim(raw) {
+        if !verbatim {
+            for (i, _) in run.match_indices('\n') {
+                lines.push(normalize_whitespace(&raw[start..offset + i]));
+                start = offset + i + 1;
+            }
+        }
+        offset += run.len();
     }
+    lines.push(normalize_whitespace(&raw[start..]));
+    lines
 }
 
 fn write_wq_name<'a>(name: &WqName<'a>, f: &mut CssFormatter<'_, 'a>) {
@@ -402,9 +420,8 @@ fn write_attribute_selector<'a>(attribute: &AttributeSelector<'a>, f: &mut CssFo
                 let span = to_span(istr.span());
                 value::write_requoted_verbatim(source.text_for(&span), f);
             }
-            // `[class^=~'...']`:
-            // postcss sees a plain string after the `~`,
-            // so it re-quotes per `singleQuote` like the value-position handler.
+            // `[class^=~'...']`: hugs and re-quotes like `value::write_less_escaped_str`
+            // (a comment in a selector takes the raw path, so none reaches here)
             AttributeSelectorValue::LessEscapedStr(escaped) => {
                 write!(f, "~");
                 value::write_attribute_str(&escaped.str, f);
@@ -434,7 +451,10 @@ fn write_pseudo_class<'a>(pseudo: &PseudoClassSelector<'a>, f: &mut CssFormatter
     let name_span = to_span(pseudo.name.span());
     write_maybe_lowercase(source.text_for(&name_span), f);
     if let Some(arg) = &pseudo.arg {
-        write_pseudo_args_group(|f| write_pseudo_class_arg(&arg.kind, f), f);
+        write_pseudo_args_group(
+            |f| write_pseudo_class_arg(&arg.kind, to_span(arg.r_paren).start, f),
+            f,
+        );
     }
 }
 
@@ -461,7 +481,11 @@ pub(super) fn write_pseudo_args_group<'a>(
     );
 }
 
-fn write_pseudo_class_arg<'a>(kind: &PseudoClassSelectorArgKind<'a>, f: &mut CssFormatter<'_, 'a>) {
+fn write_pseudo_class_arg<'a>(
+    kind: &PseudoClassSelectorArgKind<'a>,
+    r_paren: u32,
+    f: &mut CssFormatter<'_, 'a>,
+) {
     let source = f.context().source_text();
     match kind {
         PseudoClassSelectorArgKind::SelectorList(list) => {
@@ -490,14 +514,12 @@ fn write_pseudo_class_arg<'a>(kind: &PseudoClassSelectorArgKind<'a>, f: &mut Css
         // The enclosing pseudo group owns the parens and the break.
         // The statement form (`&:extend(...)`, see less.rs) shares this writer.
         PseudoClassSelectorArgKind::LessExtendList(list) => {
-            less::write_less_extend_list(list, f);
+            less::write_less_extend_list(list, r_paren, f);
         }
-        // Number, LanguageRangeList, TokenSeq:
-        // print the source verbatim (normalized below where needed).
-        // They are kept verbatim because `postcss-selector-parser` tokenizes them as opaque strings
-        // and Prettier emits them raw (matching that keeps `:lang(...)` etc.)
-        // byte-identical to Prettier output.
-        // Real-world usage is rare enough that the consistency cost is negligible.
+        // Number, LanguageRangeList, TokenSeq: print the source verbatim.
+        // An unknown name's arg is `<any-value>` per spec, so it is raw (AGENTS.md "Printing raw vs typed").
+        // NOTE: Prettier differs, `postcss-selector-parser` reparses every pseudo arg as selectors
+        // and normalizes them (`:lang('de')` -> `:lang("de")`, `:foo(.a [x='y'])` -> `[x="y"]`).
         _ => {
             let span = to_span(kind.span());
             write!(f, text(source.text_for(&span)));
@@ -526,10 +548,10 @@ fn write_nth<'a>(nth: &Nth<'a>, f: &mut CssFormatter<'_, 'a>) {
     }
     if let Some(matcher) = &nth.matcher {
         write!(f, " ");
-        let matcher_span = to_span(&matcher.span);
+        let matcher_span = to_span(matcher.span);
         if let Some(selector) = &matcher.selector {
             // The `of` keyword as written, then the selector list
-            let keyword_end = to_span(selector.span()).start;
+            let keyword_end = selector.span().start;
             let keyword = source.slice_range(matcher_span.start, keyword_end).trim_ascii_end();
             write!(f, [text(keyword), " "]);
             write_selector_list_inline(selector, f);
@@ -543,8 +565,7 @@ fn write_nth<'a>(nth: &Nth<'a>, f: &mut CssFormatter<'_, 'a>) {
 /// exactly one space around each `+` between terms,
 /// digit-led segments lowercased, all other whitespace kept as-is (a glued `-` stays glued).
 ///
-/// NOTE: We keep a leading sign stays glued, since the An+B grammar forbids whitespace after it.
-/// But Prettier formats as `+ 3n`, output is a semantics-breaking artifact.
+/// A leading sign stays glued, since the An+B grammar forbids whitespace after it.
 fn normalize_an_plus_b(raw: &str) -> Cow<'_, str> {
     let bytes = raw.as_bytes();
     if !bytes.iter().any(|&b| b == b'+' || b.is_ascii_uppercase()) {

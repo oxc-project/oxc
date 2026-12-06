@@ -86,6 +86,7 @@ declare_oxc_lint!(
     NoBeforeInteractiveScriptOutsideDocument,
     nextjs,
     correctness,
+    recommended,
     version = "0.2.7",
     short_description = "Prevent the usage of `next/script`'s `beforeInteractive` strategy outside of `pages/_document.js`.",
 );
@@ -432,6 +433,38 @@ fn test() {
             Some(PathBuf::from(
                 "C:\\Users\\username\\projects\\project-name\\src\\pages\\layout.tsx",
             )),
+        ),
+        (
+            r#"import Script from "next/script";
+
+                  export default function Index() {
+                    return (
+                      <Script
+                        src="https://example.com/script.js"
+                        strategy="beforeInteractive"
+                      ></Script>
+                    );
+                  }
+			"#,
+            None,
+            None,
+            Some(PathBuf::from("my-app/components/example.jsx")),
+        ),
+        (
+            r#"import Script from "next/script";
+
+                  export default function Index() {
+                    return (
+                      <Script
+                        src="https://example.com/script.js"
+                        strategy="beforeInteractive"
+                      ></Script>
+                    );
+                  }
+			"#,
+            None,
+            None,
+            Some(PathBuf::from("webapp/components/example.jsx")),
         ),
     ];
 

@@ -4,6 +4,96 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 376a30c formatter_css: Assert in debug builds that no comment is left unclaimed (#30550) (Yuji Sugiura)
+- 4a7dc86 formatter_css: Claim comments at five positions that dropped or moved them (#30546) (Yuji Sugiura)
+- 9fb1043 formatter_css: Print a comment inside `!important` after it, and keep a mixin call's tail comment (#30528) (Yuji Sugiura)
+- b944f13 formatter_css: Keep the content after a block comment ending its line on the next line (#30452) (Yuji Sugiura)
+- 68fdb4c formatter_css: Bump oxc-css-parser to 0.0.24 and keep SCSS at-rule names and the Less keyword `-` as written (#30395) (Yuji Sugiura)
+- 6995724 formatter_css: Make `/` spacing symmetric and space math-function operators (#30392) (Yuji Sugiura)
+- a6dbdae formatter_css: Space block comments around a declaration's `:` as in a media feature (#30312) (Yuji Sugiura)
+- 5d44160 formatter_css: Print a commented `@import` prelude as an uncommented one (#30309) (Yuji Sugiura)
+- 570f5bc formatter_css: Print a commented `@media` query as an uncommented one (#30308) (Yuji Sugiura)
+- f7d158d formatter_css: Print a commented `@supports` declaration as in a rule (#30307) (Yuji Sugiura)
+- 043c39c formatter_css: Keep comments around a Less `@import`'s options in place (#30304) (Yuji Sugiura)
+- 328b70a formatter_css: Keep a comment before an at-rule prelude in front of it (#30245) (Yuji Sugiura)
+- ed7a80a formatter_css: Print a commented `@supports` term like an uncommented one (#30244) (Yuji Sugiura)
+- 1622c5f formatter_css: Print a commented `@layer` list like an uncommented one (#30236) (Yuji Sugiura)
+- 4efe4a9 formatter_css: Print a commented `@media` feature as Prettier does (#30235) (Yuji Sugiura)
+- 25113df formatter_css: Keep a commented at-rule prelude's strings and comments as written (#30229) (Yuji Sugiura)
+- 0520d5d formatter,formatter_css: Keep strings as written in a css-in-js selector holding `${}` (#30227) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+- c925a91 formatter_css: Merge the divergences sharing a rule (#30313) (Yuji Sugiura)
+- ce03f24 formatter_css: Refer to divergences in the policy form and note the prelude comment flush (#30246) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- b373412 formatter_css: Preserve glued numbers (#29941) (leaysgur)
+
+### 📚 Documentation
+
+- c5790e2 formatter_css: Record multi-line value comment expanding its group as a divergence (#29950) (leaysgur)
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- f9f2385 formatter_css: Print `@supports selector()` like rule selector (#29343) (leaysgur)
+
+## [0.77.0] - 2026-11-06
+
+### 🐛 Bug Fixes
+
+- 94fbef5 formatter_css: Treat comments in `style` attr as fill items (#28832) (leaysgur)
+- e4a80f7 formatter_css: Normalize selectors inside `:deep`, `:slotted` and `:local` (#28805) (leaysgur)
+
+## [0.76.0] - 2026-11-02
+
+### 💥 BREAKING CHANGES
+
+- 296623d oxfmt: [**BREAKING**] Format `parser:html` files by `oxc_formatter_htmlish` (#28273) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 633ee96 formatter_css: Use `u32` spans (#28708) (leaysgur)
+- ff7c203 formatter_css: Avoid repeated scans and allocations in values (#28706) (leaysgur)
+
+### 📚 Documentation
+
+- 01ed68a oxfmt,formatter_htmlish,formatter: Clean up behavior comments (#28384) (Yuji Sugiura)
+- a363c27 formatter_css,formatter_yaml: Point parser citations at AGENTS.md (#28466) (Yuji Sugiura)
+
+## [0.75.0] - 2026-10-27
+
+### ⚡ Performance
+
+- 7948f0b formatter_core: Shrink `FormatElement` to 16B (#28012) (leaysgur)
+
+## [0.74.0] - 2026-10-19
+
+### 🐛 Bug Fixes
+
+- 81c75e7 formatter/css: Keep glued css-in-js statement placeholders glued (#27814) (leaysgur)
+- 5b2acb0 formatter_core: Report error position releative to CRLF source (#27777) (leaysgur)
+- c78e80e formatter_core: Report parse error positions relative to the BOM-headed source (#27776) (leaysgur)
+
+### ⚡ Performance
+
+- e5fdc9c formatter_core: Write into one element stack through a concrete `Formatter` (#27559) (leaysgur)
+
 ## [0.73.0] - 2026-10-13
 
 ### 💥 BREAKING CHANGES

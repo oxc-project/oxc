@@ -124,13 +124,19 @@ pub struct Environment<'a> {
     // yet (currently `using`/`await using`, whose disposal semantics aren't
     // preserved). Signals the pipeline to skip compiling this function silently —
     // no diagnostic — while other functions in the file still compile.
-    pub skip_compilation: bool,
+    pub skip_compilation_reason: Option<&'static str>,
 
     // Function type classification (Component, Hook, Other)
     pub fn_type: ReactFunctionType,
 
     // Output mode (Client, Ssr, Lint)
     pub output_mode: OutputMode,
+
+    // Whether the original function can receive outlined siblings without
+    // escaping its lexical scope. Function declarations are inserted after
+    // their source declaration; expression and arrow roots are appended to
+    // the program body.
+    pub allow_outer_lexical_outlining: bool,
 
     // Pre-resolved import local names for instrumentation/hook guards/memo cache.
     // Set by the program-level code before compilation.
@@ -245,9 +251,10 @@ impl<'a> Environment<'a> {
             aliasing_diagnostic_dedup: RefCell::new(FxHashMap::default()),
             aliasing_diagnostic_instances: RefCell::new(IndexVec::new()),
             aliasing_diagnostic_instance_dedup: RefCell::new(FxHashMap::default()),
-            skip_compilation: false,
+            skip_compilation_reason: None,
             fn_type: ReactFunctionType::Other,
             output_mode: OutputMode::Client,
+            allow_outer_lexical_outlining: false,
             instrument_fn_name: None,
             instrument_gating_name: None,
             hook_guard_name: None,

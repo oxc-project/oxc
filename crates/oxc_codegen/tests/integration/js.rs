@@ -1,7 +1,9 @@
 use oxc_allocator::Allocator;
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_codegen::{Codegen, CodegenOptions, IndentChar};
-use oxc_span::SPAN;
+use oxc_parser::Source;
+use oxc_semantic::SemanticBuilder;
+use oxc_span::{SPAN, SourceType};
 
 use crate::tester::{
     test, test_ascii, test_minify, test_minify_same, test_options, test_same,
@@ -127,8 +129,22 @@ fn expr() {
     test_minify_same("throw await 1;");
     test_minify_same("await import(``);");
 
-    test("delete 2e308", "delete (0, Infinity);\n");
+    test("delete 2e308", "delete 1e400;\n");
     test_minify("delete 2e308", "delete(1/0);");
+
+    // Infinite literals must not print as `Infinity`, which a local binding can shadow.
+    test("function f(Infinity) { return 2e308; }", "function f(Infinity) {\n\treturn 1e400;\n}\n");
+    test("x = -2e308", "x = -1e400;\n");
+    test("x = (2e308).toString", "x = 1e400.toString;\n");
+    test("x = (-2e308) ** 2", "x = (-1e400) ** 2;\n");
+    test("x = y / 2e308", "x = y / 1e400;\n");
+    test("x = 2e308 in y", "x = 1e400 in y;\n");
+    test("x = y instanceof 2e308", "x = y instanceof 1e400;\n");
+    test("x = { 2e308: 0 }", "x = { 1e400: 0 };\n");
+    test_minify("x = { 2e308: 0 }", "x={1e400:0};");
+    test_minify("x = { [2e308]: 0 }", "x={[1/0]:0};");
+    test_minify("function f(Infinity) { return 2e308; }", "function f(Infinity){return 1/0}");
+    test_minify("x = y / 2e308", "x=y/(1/0);");
 
     test_minify_same(r#"({"http://a\r\" \n<'b:b@c\r\nd/e?f":{}});"#);
     test_minify_same("new(import(``),function(){});");
@@ -169,6 +185,25 @@ fn private_in() {
         "class Foo { #test; bar() { #field in {} << 0 } }",
         "class Foo {\n\t#test;\n\tbar() {\n\t\t#field in {} << 0;\n\t}\n}\n",
     );
+
+    for (init, minified) in [
+        ("(#x in o)", "(#x in o)"),
+        ("let a = (#x in o)", "let a=(#x in o)"),
+        ("a = (#x in o) || o", "a=(#x in o)||o"),
+        ("a = o || (#x in o)", "a=o||(#x in o)"),
+        ("a = (#x in o) ? 1 : 2", "a=(#x in o)?1:2"),
+        ("a = 1 * (#x in o == 1)", "a=1*(#x in o==1)"),
+        ("a = (() => #x in o)", "a=(()=>#x in o)"),
+    ] {
+        let source = format!("class C {{ #x; m(o) {{ for ({init};;); }} }}");
+        test(&source, &format!("class C {{\n\t#x;\n\tm(o) {{\n\t\tfor ({init};;);\n\t}}\n}}\n"));
+        test_minify(&source, &format!("class C{{#x;m(o){{for({minified};;);}}}}"));
+        crate::test_idempotency(&source);
+        crate::test_idempotency_options(
+            &source,
+            &CodegenOptions { minify: true, ..CodegenOptions::default() },
+        );
+    }
 }
 
 #[test]
@@ -303,6 +338,13 @@ fn for_stmt() {
         "for (var a = 1 || (2 in {}) in { x: 1 }) count++;\n",
     );
 
+    // Arrows in a `for` init are wrapped: JavaScriptCore rejects `in` in their params or
+    // block body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+    test_minify("for (a = () => { 'x' in o };;);", "for(a=(()=>{`x`in o});;);");
+    test_minify("for (a = (e = 'x' in o) => e;;);", "for(a=((e=`x`in o)=>e);;);");
+    test_minify("for (var a = (e) => ('x' in o);;);", "for(var a=(e=>`x`in o);;);");
+    test_minify_same("a=()=>{`x`in o};for(;;b=()=>{`x`in o});");
+
     // A `for...of` head may not start with `let` or `async`; `for...in` may.
     test("for ((let) of x);", "for ((let) of x);\n");
     test("for ((async) of x);", "for ((async) of x);\n");
@@ -315,6 +357,12 @@ fn for_stmt() {
     test("for ((let[0]) of x);", "for ((let)[0] of x);\n");
     test("for ((async.x) of x);", "for (async.x of x);\n");
     test("for (((let).x) of x);", "for ((let.x) of x);\n");
+    test("for ((let as any) of x);", "for ((let as any) of x);\n");
+    test("for ((let as any).x of x);", "for ((let as any).x of x);\n");
+    test("for ((let satisfies any).x of x);", "for ((let satisfies any).x of x);\n");
+    test("for ((let().x) of x);", "for ((let().x) of x);\n");
+    test("for ((let`t`.x) of x);", "for ((let`t`.x) of x);\n");
+    test("for ((let satisfies any)().x of x);", "for ((let satisfies any)().x of x);\n");
     // A leading `let` outside a for-of head is untouched.
     test("let.x;", "let.x;\n");
     // A nested for-of inside a `for` init is still wrapped correctly.
@@ -377,6 +425,88 @@ fn shorthand() {
     // https://github.com/tc39/test262/blob/05c45a4c430ab6fee3e0c7f0d47d8a30d8876a6d/test/language/expressions/object/__proto__-permitted-dup-shorthand.js
     test("var obj = { __proto__, __proto__, };", "var obj = {\n\t__proto__,\n\t__proto__\n};\n");
     test("var obj = { __proto__: __proto__, };", "var obj = { __proto__: __proto__ };\n");
+}
+
+/// Print `source` after renaming its top-level binding `from` to `to`.
+#[track_caller]
+fn print_with_renamed_root_binding(
+    source: &str,
+    source_type: SourceType,
+    from: &str,
+    to: &str,
+    minify: bool,
+) -> String {
+    let allocator = Allocator::default();
+    let parsed = Source::from_str(source, source_type, &allocator).parse();
+    assert!(parsed.diagnostics.is_empty(), "Parse errors: {:?}", parsed.diagnostics);
+    let semantic = SemanticBuilder::new().build(&parsed.program);
+    assert!(semantic.diagnostics.is_empty(), "Semantic errors: {:?}", semantic.diagnostics);
+    let mut scoping = semantic.semantic.into_scoping();
+    let symbol_id = scoping.get_binding(scoping.root_scope_id(), from.into()).unwrap();
+    scoping.set_symbol_name(symbol_id, to.into());
+    Codegen::new()
+        .with_options(CodegenOptions { minify, ..CodegenOptions::default() })
+        .with_scoping(Some(scoping))
+        .build(&parsed.program)
+        .code
+}
+
+#[test]
+fn renamed_proto_shorthand() {
+    let source = "let __proto__; x = [{ __proto__ }, { __proto__: __proto__ }];";
+    for (minify, expected) in [
+        (false, "let a;\nx = [{ [\"__proto__\"]: a }, { __proto__: a }];\n"),
+        (true, "let a;x=[{[\"__proto__\"]:a},{__proto__:a}];"),
+    ] {
+        let code =
+            print_with_renamed_root_binding(source, SourceType::mjs(), "__proto__", "a", minify);
+        assert_eq!(code, expected);
+    }
+}
+
+#[test]
+fn for_of_head_renamed_to_contextual_keyword() {
+    let source = "var x; for (x of y); for (x.z of y); for (x[0] of y); for (x().z of y);";
+    for (name, minify, expected) in [
+        (
+            "async",
+            false,
+            "var async;\nfor ((async) of y);\nfor (async.z of y);\nfor (async[0] of y);\nfor (async().z of y);\n",
+        ),
+        (
+            "async",
+            true,
+            "var async;for((async)of y);for(async.z of y);for(async[0]of y);for(async().z of y);",
+        ),
+        (
+            "let",
+            false,
+            "var let;\nfor ((let) of y);\nfor ((let.z) of y);\nfor ((let)[0] of y);\nfor ((let().z) of y);\n",
+        ),
+        (
+            "let",
+            true,
+            "var let;for((let)of y);for((let.z)of y);for((let)[0]of y);for((let().z)of y);",
+        ),
+    ] {
+        let code = print_with_renamed_root_binding(source, SourceType::script(), "x", name, minify);
+        assert_eq!(code, expected, "renamed to {name}, minify: {minify}");
+    }
+}
+
+#[test]
+fn for_of_head_renamed_from_contextual_keyword() {
+    for (source, from, expected) in [
+        (
+            "var let; for ((let) of y); for ((let).z of y); for ((let)[0] of y); (let)[1] = 0;",
+            "let",
+            "var a;\nfor (a of y);\nfor (a.z of y);\nfor (a[0] of y);\na[1] = 0;\n",
+        ),
+        ("var async; for ((async) of y);", "async", "var a;\nfor (a of y);\n"),
+    ] {
+        let code = print_with_renamed_root_binding(source, SourceType::script(), from, "a", false);
+        assert_eq!(code, expected, "renamed from {from}");
+    }
 }
 
 #[test]
@@ -452,7 +582,7 @@ fn assignment() {
     test_minify(r#"({"my-key": value} = obj);"#, r#"({"my-key":value}=obj);"#);
     test_minify(
         r#"({["computed"]: a, "literal": b} = obj);"#,
-        r#"({["computed"]:a,"literal":b}=obj);"#,
+        r#"({[`computed`]:a,"literal":b}=obj);"#,
     );
     test_minify(r#"let {"test-key": testKey} = obj;"#, r#"let{"test-key":testKey}=obj;"#);
 
@@ -641,7 +771,7 @@ fn pure_comment() {
 
     test("/* @__PURE__ */ (foo());", "/* @__PURE__ */ foo();\n");
     test("/* @__PURE__ */ (new Foo());\n", "/* @__PURE__ */ new Foo();\n");
-    test("/*#__PURE__*/ (foo(), bar());", "/*#__PURE__*/ foo(), bar();\n"); // INVALID, there is a comma expression in the parentheses
+    test("/*#__PURE__*/ (foo(), bar());", "foo(), bar();\n"); // INVALID, there is a comma expression in the parentheses
 
     test_same("/* @__PURE__ */ a.b().c.d();\n");
     // PURE applies to the innermost call; codegen wraps to keep the annotation on the call.
@@ -661,15 +791,16 @@ fn pure_comment() {
 
 #[test]
 fn unapplied_annotation_comments() {
-    test_same("/* #__PURE__ */ function foo() {}\n");
-    test_same("/* #__NO_SIDE_EFFECTS__ */ value;\n");
+    // Unapplied annotations are dropped, as Rollup does: reprinted, they could apply to
+    // another node once the parentheses that blocked them are gone.
+    test("/* #__PURE__ */ function foo() {}\n", "function foo() {}\n");
+    test("/* #__NO_SIDE_EFFECTS__ */ value;\n", "value;\n");
 
     // A misplaced `@__NO_SIDE_EFFECTS__` comment sharing the call site's `attached_to`
-    // must be preserved for downstream consumers to warn about, without replacing the
-    // valid pure-call annotation.
+    // is dropped without replacing the valid pure-call annotation.
     test(
         "/* @__PURE__ */ /* @__NO_SIDE_EFFECTS__ */ pureOperation();\n",
-        "/* @__NO_SIDE_EFFECTS__ */ /* @__PURE__ */ pureOperation();\n",
+        "/* @__PURE__ */ pureOperation();\n",
     );
 }
 
@@ -803,8 +934,7 @@ fn negative_big_int_literal() {
     let allocator = Allocator::default();
     let ast = AstBuilder::new(&allocator);
 
-    let negative_one =
-        || Expression::new_big_int_literal(SPAN, "-1", None, BigintBase::Decimal, &ast);
+    let negative_one = || Expression::new_big_int_literal(SPAN, "-1", None, &ast);
     let expr_stmt = |expr| Statement::new_expression_statement(SPAN, expr, &ast);
     let cases = [
         // `-(-1n)`
@@ -1290,13 +1420,13 @@ fn surrogate_lead_byte_characters() {
 
 #[test]
 fn module_export_name_with_lone_surrogate() {
-    use oxc_parser::Parser;
     use oxc_span::SourceType;
     use oxc_str::JSStrBuilder;
 
     // The parser rejects such a name, but a built AST can contain one.
     let allocator = Allocator::new();
-    let mut parsed = Parser::new(&allocator, "export { x as 'a' };", SourceType::mjs()).parse();
+    let source = Source::from_str("export { x as 'a' };", SourceType::mjs(), &allocator);
+    let mut parsed = source.parse();
     let Statement::ExportNamedDeclaration(decl) = &mut parsed.program.body[0] else {
         panic!("expected export declaration");
     };
@@ -1315,7 +1445,6 @@ fn module_export_name_with_lone_surrogate() {
 
 #[test]
 fn js_str_round_trip() {
-    use oxc_parser::Parser;
     use oxc_span::SourceType;
     use oxc_str::JSStrBuilder;
 
@@ -1335,7 +1464,7 @@ fn js_str_round_trip() {
     ];
     for &units in cases {
         for (minify, ascii_only) in [(false, false), (false, true), (true, false), (true, true)] {
-            let mut parsed = Parser::new(&allocator, "consume('');", source_type).parse();
+            let mut parsed = Source::from_str("consume('');", source_type, &allocator).parse();
             assert!(parsed.diagnostics.is_empty());
             let Statement::ExpressionStatement(statement) = &mut parsed.program.body[0] else {
                 panic!("expected expression statement");
@@ -1355,7 +1484,7 @@ fn js_str_round_trip() {
                 .with_options(CodegenOptions { minify, ascii_only, ..CodegenOptions::default() })
                 .build(&parsed.program)
                 .code;
-            let reparsed = Parser::new(&allocator, &output, source_type).parse();
+            let reparsed = Source::from_str(&output, source_type, &allocator).parse();
             assert!(reparsed.diagnostics.is_empty(), "{output}");
             assert!(!ascii_only || output.is_ascii(), "{output}");
             let Statement::ExpressionStatement(statement) = &reparsed.program.body[0] else {
@@ -1370,6 +1499,96 @@ fn js_str_round_trip() {
                 _ => panic!("expected string value: {output}"),
             };
             assert_eq!(value.encode_utf16().collect::<Vec<_>>(), units, "{output}");
+        }
+    }
+}
+
+#[test]
+fn jsx_sequence_expression() {
+    let source = "<X value={(a, b)}>{(c, d)}{...(e, f)}</X>";
+    test(source, "<X value={(a, b)}>{(c, d)}{...(e, f)}</X>;\n");
+    test_minify(source, "<X value={(a,b)}>{(c,d)}{...(e,f)}</X>;");
+}
+
+#[test]
+fn jsx_attribute_with_lone_surrogate_value() {
+    use oxc_span::SourceType;
+    use oxc_str::{JSStr, JSStrBuilder};
+    use oxc_syntax::xml_entities::decode_entities;
+
+    // Generated attributes must preserve their JavaScript value after JSX entity decoding,
+    // including literal entity text next to a lone surrogate.
+    let allocator = Allocator::new();
+    let source_type = SourceType::jsx();
+    let source = Source::from_str(
+        "<div a=\"x\" b=\"y\" c=\"z\" d=\"w\" e=\"x\" f=\"y\" />;",
+        source_type,
+        &allocator,
+    );
+    let mut parsed = source.parse();
+    assert!(parsed.diagnostics.is_empty());
+    let Statement::ExpressionStatement(statement) = &mut parsed.program.body[0] else {
+        panic!("expected expression statement");
+    };
+    let Expression::JSXElement(element) = &mut statement.expression else {
+        panic!("expected JSX element");
+    };
+    let values: [&[u16]; 6] = [
+        &[0x61, 0xD800, 0x62],
+        &[0x61, 0xD83D, 0xDE00, 0x22],
+        &[0xD800, 0x22, 0x27],
+        &[0x22, 0x27],
+        &[0xD800, 0x26, 0x61, 0x6D, 0x70, 0x3B], // Lone lead surrogate + literal &amp;
+        &[0xDC00, 0x26, 0x23, 0x78, 0x34, 0x31, 0x3B], // Lone trail surrogate + literal &#x41;
+    ];
+    for (attribute, units) in element.opening_element.attributes.iter_mut().zip(values) {
+        let JSXAttributeItem::Attribute(attribute) = attribute else {
+            panic!("expected attribute");
+        };
+        let Some(JSXAttributeValue::StringLiteral(literal)) = &mut attribute.value else {
+            panic!("expected string attribute value");
+        };
+        let mut builder = JSStrBuilder::new_in(&&allocator);
+        builder.push_utf16(units);
+        literal.value = builder.into_js_str();
+        literal.raw = None;
+    }
+
+    for minify in [false, true] {
+        let options = CodegenOptions { minify, ..CodegenOptions::default() };
+        let output = Codegen::new().with_options(options.clone()).build(&parsed.program).code;
+        let reparsed = Source::from_str(&output, source_type, &allocator).parse();
+        assert!(reparsed.diagnostics.is_empty(), "{output}");
+        let Statement::ExpressionStatement(statement) = &reparsed.program.body[0] else {
+            panic!("expected expression statement: {output}");
+        };
+        let Expression::JSXElement(element) = &statement.expression else {
+            panic!("expected JSX element: {output}");
+        };
+        assert_eq!(element.opening_element.attributes.len(), values.len());
+        for (attribute, units) in element.opening_element.attributes.iter().zip(values) {
+            let JSXAttributeItem::Attribute(attribute) = attribute else {
+                panic!("expected attribute: {output}");
+            };
+            let value = match attribute.value.as_ref().unwrap() {
+                JSXAttributeValue::StringLiteral(literal) => {
+                    let raw = literal.value.as_str().unwrap();
+                    let mut decoded = None;
+                    decode_entities(raw, &mut decoded, raw.len(), &allocator);
+                    decoded.map_or_else(|| JSStr::from(raw), JSStrBuilder::into_js_str)
+                }
+                JSXAttributeValue::ExpressionContainer(container) => {
+                    let JSXExpression::StringLiteral(literal) = &container.expression else {
+                        panic!("expected string expression: {output}");
+                    };
+                    literal.value
+                }
+                _ => panic!("expected string attribute value: {output}"),
+            };
+            assert_eq!(value.encode_utf16().collect::<Vec<_>>(), units, "{output}");
+        }
+        if !minify {
+            assert_eq!(Codegen::new().with_options(options).build(&reparsed.program).code, output);
         }
     }
 }

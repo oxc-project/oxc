@@ -30,10 +30,55 @@ fn test_comment_inside_pife_function_alternate_of_conditional() {
 // `? consequent : // comment\nalternate` (e.g. lowered optional chaining).
 #[test]
 fn test_line_comment_after_conditional_colon() {
-    test("x = cond ? a : // c\nb;", "x = cond ? a : // c\nb;\n");
+    test("x = cond ? a : // c\nb;", "x = cond ? a : \n// c\nb;\n");
     test_idempotency("x = cond ? a : // c\nb;");
     // Real-world shape: `a?.b() ?? c` with a leading comment, after lowering.
     test_idempotency("x = (_a = a) === null || _a === void 0 ? void 0 : // c1\n// c2\n_a.b();");
+}
+
+// A comment at the end of a line after code is a trailing comment on reparse, and dropped.
+// So a comment group that would break the line after such a comment starts on a new line.
+#[test]
+fn test_comments_not_stranded_at_line_end() {
+    // A break before a legal comment.
+    test("x = a ? b : /* c */ /*! L */ d;", "x = a ? b : \n/* c */\n/*! L */ d;\n");
+    test_idempotency("x = a ? b : /* c */ /*! L */ d;");
+    // Indented, as the next pass sees the legal comment at a line start.
+    test("x = { a: /* c */ /*! L */ b, c };", "x = {\n\ta: \n\t/* c */\n\t/*! L */ b,\n\tc\n};\n");
+    test_idempotency("x = { a: /* c */ /*! L */ b, c };");
+    // A line comment, which ends its line.
+    test("x = `a${( // c\nb)}c`;", "x = `a${\n// c\nb}c`;\n");
+    test_idempotency("x = `a${( // c\nb)}c`;");
+}
+
+// The groups on nested parentheses print back to back, so they are laid out as one group.
+// Caught on webpack's `BasicEvaluatedExpression.js`.
+#[test]
+fn test_comments_on_nested_parenthesized_operand() {
+    use oxc_codegen::{CodegenOptions, CommentOptions};
+
+    let source =
+        "x = a ? undefined : /** @type {A} */ (\n\t/** @type {B} */ (expression).range\n);";
+    test(source, "x = a ? undefined : \n/** @type {A} */\n/** @type {B} */ expression.range;\n");
+    test_idempotency(source);
+    // The conditional consequent prints only annotation comments, via a separate paren walk.
+    test_idempotency(
+        "x = a ? /* istanbul ignore next */ (\n\t/* istanbul ignore next */ (expression).range\n) : b;",
+    );
+    test_idempotency("a ? /* istanbul ignore next */ (\n  /* istanbul ignore next */\n  b\n) : c;");
+    test_idempotency("a ? /* istanbul ignore next */ (\n  // istanbul ignore next\n  b\n) : c;");
+    test_idempotency("x = a ? undefined : /*! A */ (\n  /** @type {B} */\n  /*! C */\n  expr\n);");
+    test_idempotency("x = a ? b : /* c1 */ (\n  /* c2 */ (\n    /*! L */\n    d\n  )\n);");
+    test_idempotency("x = a ? b : /* c1 */ (\n  /* c2 */ (\n    // c3\n    d\n  )\n);");
+    // A comment that ended its line still ends it when the next group started on the same line.
+    test("x = a ? b : // c1\n(/* c2 */ d);", "x = a ? b : \n// c1\n/* c2 */ d;\n");
+    test("x = a ? b :\n/* c1 */\n(/* c2 */ d);", "x = a ? b : \n/* c1 */\n/* c2 */ d;\n");
+    // Indented like a comment that started a line.
+    test_idempotency("x = { a:\n/* c1 */\n(/*! L */ b), c };");
+    // Minified, with comments kept.
+    let options =
+        CodegenOptions { comments: CommentOptions::default(), ..CodegenOptions::minify() };
+    test_idempotency_options("x = a ? b : /* c1 */ (\n  /* c2 */ /*! L */\n  d\n);", &options);
 }
 
 #[test]
@@ -229,11 +274,11 @@ fn test_comment_at_top_of_file() {
     use oxc_allocator::Allocator;
     use oxc_ast::CommentPosition;
     use oxc_codegen::Codegen;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
     let source_type = SourceType::mjs();
     let allocator = Allocator::default();
-    let mut ret = Parser::new(&allocator, "export{} /** comment */", source_type).parse();
+    let mut ret = Source::from_str("export{} /** comment */", source_type, &allocator).parse();
     // Move comment to top of the file.
     ret.program.comments[0].attached_to = 0;
     ret.program.comments[0].position = CommentPosition::Leading;
@@ -245,7 +290,7 @@ fn test_comment_at_top_of_file() {
 fn test_html_closing_annotation_after_code() {
     use oxc_allocator::Allocator;
     use oxc_codegen::{Codegen, CodegenOptions};
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
 
     let allocator = Allocator::default();
@@ -257,13 +302,13 @@ fn test_html_closing_annotation_after_code() {
         ("--> @__NO_SIDE_EFFECTS__\nfunction f() {}", "-->", "-->"),
         ("{\n--> @__NO_SIDE_EFFECTS__\nfunction f() {}\n}", "-->", "//"),
     ] {
-        let ret = Parser::new(&allocator, source, source_type).parse();
+        let ret = Source::from_str(source, source_type, &allocator).parse();
         assert!(ret.diagnostics.is_empty(), "Invalid source: {source}");
 
         for minify in [false, true] {
             let options = CodegenOptions { minify, ..CodegenOptions::default() };
             let code = Codegen::new().with_options(options.clone()).build(&ret.program).code;
-            let reparsed = Parser::new(&allocator, &code, source_type).parse();
+            let reparsed = Source::from_str(&code, source_type, &allocator).parse();
             assert!(reparsed.diagnostics.is_empty(), "Invalid output: {code}");
             let expected_comment = if minify { minified_delimiter } else { pretty_delimiter };
             assert!(code.contains(&format!("{expected_comment} @__NO_SIDE_EFFECTS__\n")));
@@ -435,7 +480,7 @@ export type TSTypeLiteral = {
 pub mod coverage {
     use oxc_allocator::Allocator;
     use oxc_codegen::{Codegen, CodegenOptions, CommentOptions};
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_span::SourceType;
 
     use crate::snapshot;
@@ -449,7 +494,7 @@ pub mod coverage {
         options: CodegenOptions,
     ) -> String {
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, source_text, SourceType::ts()).parse();
+        let ret = Source::from_str(source_text, SourceType::ts(), &allocator).parse();
         assert!(ret.diagnostics.is_empty());
         let mut program = ret.program;
         program.body.remove(0);
@@ -694,7 +739,11 @@ pub mod legal {
 }
 
 pub mod pure {
-    use crate::snapshot;
+    use oxc_allocator::Allocator;
+    use oxc_parser::Source;
+    use oxc_span::SourceType;
+
+    use crate::{codegen, snapshot, test};
 
     #[test]
     fn annotate_comment() {
@@ -916,6 +965,45 @@ delete /* @__PURE__ */ (() => {})();",
         ];
 
         snapshot("pure_comments", &cases);
+    }
+
+    /// Annotations the parser did not apply are dropped: printed without the parentheses that
+    /// blocked them, they could apply to a different node on the next parse.
+    /// <https://github.com/oxc-project/oxc/issues/20334>
+    #[test]
+    fn drop_not_applied_annotations() {
+        let cases = [
+            ("/*#__PURE__*/ (a(), b())", "a(), b();\n"),
+            ("x = /*#__PURE__*/ 1", "x = 1;\n"),
+            ("/*#__PURE__*/ function f(){}", "function f() {}\n"),
+            ("/*#__PURE__*/ x; /*#__PURE__*/ a()", "x;\n/*#__PURE__*/ a();\n"),
+            ("/*#__PURE__*/ a()", "/*#__PURE__*/ a();\n"),
+            ("(/*#__PURE__*/ a()).b", "(/*#__PURE__*/ a()).b;\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ (a(), b())", "a(), b();\n"),
+            ("/*#__NO_SIDE_EFFECTS__*/ let f = () => {}", "let f = () => {};\n"),
+            // Without its `as`, the function expression would take the annotation.
+            ("/*#__NO_SIDE_EFFECTS__*/ (function f() {} as any)", "(function f() {}) as any;\n"),
+            (
+                "/*#__NO_SIDE_EFFECTS__*/ function f() {}",
+                "/*#__NO_SIDE_EFFECTS__*/\nfunction f() {}\n",
+            ),
+        ];
+        for (source, expected) in cases {
+            test(source, expected);
+            // Parse → print → parse applies no annotation the source did not.
+            assert_eq!(
+                applied_annotations(source),
+                applied_annotations(&codegen(source)),
+                "for source: {source}"
+            );
+        }
+    }
+
+    fn applied_annotations(source_text: &str) -> usize {
+        let allocator = Allocator::default();
+        let ret = Source::from_str(source_text, SourceType::tsx(), &allocator).parse();
+        assert!(ret.diagnostics.is_empty(), "for source: {source_text}");
+        ret.program.comments.iter().filter(|c| c.is_pure() || c.is_no_side_effects()).count()
     }
 }
 

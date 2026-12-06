@@ -1,9 +1,10 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use oxc_ast::{AstKind, ast::FormalParameters};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 
 use crate::{
     AstNode,
@@ -60,6 +61,7 @@ declare_oxc_lint!(
     NoPromiseInCallback,
     promise,
     suspicious,
+    recommended,
     config = NoPromiseInCallback,
     version = "0.13.1",
     short_description = "Disallows the use of Promises within error-first callback functions.",
@@ -138,7 +140,6 @@ fn is_within_promise_handler<'a>(node: &AstNode<'a>, ctx: &LintContext<'a>) -> b
         return false;
     }
 
-    // Check if the parent is a CallExpression
     let parent = ctx.nodes().parent_node(node.id());
     let AstKind::CallExpression(call_expr) = parent.kind() else {
         return false;

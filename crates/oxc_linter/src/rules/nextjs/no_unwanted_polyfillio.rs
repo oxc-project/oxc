@@ -1,4 +1,5 @@
 use cow_utils::CowUtils;
+
 use oxc_ast::{
     AstKind,
     ast::{JSXAttributeItem, JSXAttributeName, JSXAttributeValue},
@@ -64,6 +65,7 @@ declare_oxc_lint!(
     NoUnwantedPolyfillio,
     nextjs,
     correctness,
+    recommended,
     version = "0.2.7",
     short_description = "Prevent use of unsafe polyfill.io domains and duplicate polyfills.",
 );

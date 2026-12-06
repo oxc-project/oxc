@@ -4,7 +4,9 @@ use serde_json::Value;
 
 use oxc_ast::{
     AstKind,
-    ast::{ArrowFunctionExpression, Expression, ReturnStatement, Statement},
+    ast::{
+        ArrowFunctionExpression, Expression, ParenthesizedExpression, ReturnStatement, Statement,
+    },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -13,6 +15,7 @@ use oxc_syntax::operator::BinaryOperator;
 
 use crate::{
     AstNode,
+    ast_util::next_token,
     context::LintContext,
     fixer::{RuleFix, RuleFixer},
     rule::{Rule, TupleRuleConfig},
@@ -211,7 +214,7 @@ impl ArrowBodyStyle {
         ctx: &LintContext<'a>,
     ) {
         let ArrowBodyStyle(mode, config) = self;
-        let inner_expr = arrow_func_expr.get_expression().map(Expression::get_inner_expression);
+        let inner_expr = arrow_func_expr.get_expression().map(Expression::without_parentheses);
 
         let should_report = *mode == Mode::Always
             || (*mode == Mode::AsNeeded
@@ -273,10 +276,9 @@ impl ArrowBodyStyle {
             }
             Mode::AsNeeded if body.directives.is_empty() && body.statements.len() == 1 => {
                 if let Statement::ReturnStatement(return_statement) = &body.statements[0] {
-                    // Skip if requireReturnForObjectLiteral and returning an object
                     if self.1.require_return_for_object_literal
                         && matches!(
-                            return_statement.argument,
+                            return_statement.argument.as_ref().map(Expression::without_parentheses),
                             Some(Expression::ObjectExpression(_))
                         )
                     {
@@ -315,24 +317,43 @@ impl ArrowBodyStyle {
     ) -> RuleFix {
         let body = &arrow_func_expr.body;
 
-        // Get the expression from the concise body
         let Some(expr) = arrow_func_expr.get_expression() else {
             return fixer.noop();
         };
 
-        let expr_text = ctx.source_range(expr.span());
-
-        // Check if the expression is a parenthesized object literal: `() => ({ ... })`
-        // In that case, we need to remove the outer parens when converting to block:
-        // `() => ({ ... })` → `() => { return { ... } }`
-        let inner_expr = expr.get_inner_expression();
-        if matches!(inner_expr, Expression::ObjectExpression(_)) {
-            let inner_text = ctx.source_range(inner_expr.span());
-            return fixer.replace(body.span(), format!("{{return {inner_text}}}"));
+        // Only the parens around the object literal can be dropped; a type assertion wrapping it
+        // must be kept: `() => ({ ... }) as T` → `() => { return { ... } as T }`
+        if let Some(paren) = Self::leading_parenthesized_object(expr)
+            && let object_span = paren.expression.without_parentheses().span()
+            && !ctx.has_comments_between(Span::new(paren.span.start, object_span.start))
+            && !ctx.has_comments_between(Span::new(object_span.end, paren.span.end))
+        {
+            let object_text = ctx.source_range(object_span);
+            let rest_text = ctx.source_range(Span::new(paren.span.end, expr.span().end));
+            return fixer.replace(body.span(), format!("{{return {object_text}{rest_text}}}"));
         }
 
-        // For all other expressions, just wrap in `{ return ... }`
+        let expr_text = ctx.source_range(expr.span());
         fixer.replace(body.span(), format!("{{return {expr_text}}}"))
+    }
+
+    /// Find the parenthesized object literal a concise body starts with, looking through
+    /// postfix TS wrappers: `({ ... })`, `({ ... }) as T`, `({ ... }) satisfies T`, `({ ... })!`
+    fn leading_parenthesized_object<'b, 'a>(
+        expr: &'b Expression<'a>,
+    ) -> Option<&'b ParenthesizedExpression<'a>> {
+        match expr {
+            Expression::ParenthesizedExpression(paren) => {
+                matches!(paren.expression.without_parentheses(), Expression::ObjectExpression(_))
+                    .then_some(&**paren)
+            }
+            Expression::TSAsExpression(e) => Self::leading_parenthesized_object(&e.expression),
+            Expression::TSSatisfiesExpression(e) => {
+                Self::leading_parenthesized_object(&e.expression)
+            }
+            Expression::TSNonNullExpression(e) => Self::leading_parenthesized_object(&e.expression),
+            _ => None,
+        }
     }
 
     /// Fix: Convert block body to concise body
@@ -345,8 +366,12 @@ impl ArrowBodyStyle {
         fixer: RuleFixer<'_, 'a>,
         ctx: &LintContext<'a>,
     ) -> RuleFix {
-        // Get the inner expression to handle cases like `return ({ ... })`
-        // where the return value is already parenthesized
+        if next_token(arrow_func_expr.body.span().end, ctx)
+            .is_some_and(|(_, c)| matches!(c, '(' | '[' | '/' | '`' | '+' | '-'))
+        {
+            return fixer.noop();
+        }
+
         let inner_expr = return_arg.get_inner_expression();
         let is_already_parenthesized = matches!(return_arg, Expression::ParenthesizedExpression(_));
 
@@ -354,7 +379,7 @@ impl ArrowBodyStyle {
         // Sequence expressions need parentheses: `{ return a, b }` → `(a, b)`
         // Check if we need to wrap in parentheses for `in` operator in for-loop init
         let needs_parens = !is_already_parenthesized
-            && (Self::starts_with_object_literal(inner_expr)
+            && (ctx.source_text().as_bytes()[inner_expr.span().start as usize] == b'{'
                 || matches!(inner_expr, Expression::SequenceExpression(_))
                 || Self::needs_parens_for_concise_body(return_arg, node, ctx));
 
@@ -387,31 +412,6 @@ impl ArrowBodyStyle {
         fix
     }
 
-    /// Check if an expression starts with an object literal.
-    /// This includes direct ObjectExpression and expressions that have an
-    /// object literal as their leftmost child (e.g., `{ a: 1 }.b`, `{a: 1}.b + c`)
-    fn starts_with_object_literal(expr: &Expression) -> bool {
-        match expr {
-            Expression::ObjectExpression(_) => true,
-            Expression::StaticMemberExpression(member) => {
-                Self::starts_with_object_literal(&member.object)
-            }
-            Expression::ComputedMemberExpression(member) => {
-                Self::starts_with_object_literal(&member.object)
-            }
-            Expression::CallExpression(call) => Self::starts_with_object_literal(&call.callee),
-            Expression::TaggedTemplateExpression(tagged) => {
-                Self::starts_with_object_literal(&tagged.tag)
-            }
-            // Binary/logical expressions: check the leftmost operand
-            Expression::BinaryExpression(bin) => Self::starts_with_object_literal(&bin.left),
-            Expression::LogicalExpression(log) => Self::starts_with_object_literal(&log.left),
-            // Conditional expression: check the test (leftmost part)
-            Expression::ConditionalExpression(cond) => Self::starts_with_object_literal(&cond.test),
-            _ => false,
-        }
-    }
-
     /// Check if the expression needs parentheses when converting to concise body.
     /// This is needed when the expression contains the `in` operator and the
     /// arrow function is inside a for-loop initializer.
@@ -420,12 +420,10 @@ impl ArrowBodyStyle {
         node: &AstNode<'a>,
         ctx: &LintContext<'a>,
     ) -> bool {
-        // Check if the expression contains an `in` operator
         if !Self::contains_in_operator(return_arg) {
             return false;
         }
 
-        // Check if the arrow function is inside a for-loop initializer
         Self::is_inside_for_loop_init(node, ctx)
     }
 
@@ -459,7 +457,6 @@ impl ArrowBodyStyle {
         for ancestor in ctx.nodes().ancestors(node.id()).skip(1) {
             match ancestor.kind() {
                 AstKind::ForStatement(for_stmt) => {
-                    // Check if the arrow function is in the init part
                     if let Some(init) = &for_stmt.init
                         && let AstKind::ArrowFunctionExpression(arrow) = node.kind()
                         && init.span().contains_inclusive(arrow.span)
@@ -553,10 +550,18 @@ fn test() {
             "var foo = () => { return { bar: 0 }; };",
             Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
         ),
+        (
+            "var foo = () => { return (({ bar: 0 })); };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
         (r#"var foo = () => { "use strict"; return 0; };"#, None),
     ];
 
     let fail = vec![
+        (
+            "const f = () => { return 0; }\n[1].forEach(log);",
+            Some(serde_json::json!(["as-needed"])),
+        ),
         (
             "for (var foo = () => { return a in b ? bar : () => {} } ;;);",
             Some(serde_json::json!(["as-needed"])),
@@ -722,6 +727,41 @@ fn test() {
     ];
 
     let fix = vec![
+        (
+            "const f = () => { return 0; }\n[1].forEach(log);",
+            "const f = () => { return 0; }\n[1].forEach(log);",
+            Some(serde_json::json!(["as-needed"])),
+        ),
+        (
+            "const f = () => { return 0 }\n/* gap */ (x)",
+            "const f = () => { return 0 }\n/* gap */ (x)",
+            Some(serde_json::json!(["never"])),
+        ),
+        (
+            "const f = () => { return {x: 1}?.x; };",
+            "const f = () => ( {x: 1}?.x );",
+            Some(serde_json::json!(["as-needed"])),
+        ),
+        (
+            "const f = () => { return {a} = b; };",
+            "const f = () => ( {a} = b );",
+            Some(serde_json::json!(["as-needed"])),
+        ),
+        (
+            "const f = () => (/* keep */ {});",
+            "const f = () => {return (/* keep */ {})};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "const f = () => ({} /* keep */);",
+            "const f = () => {return ({} /* keep */)};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "const f = () => ({ /* inner */ });",
+            "const f = () => {return { /* inner */ }};",
+            Some(serde_json::json!(["always"])),
+        ),
         (
             "for (var foo = () => { return a in b ? bar : () => {} } ;;);",
             "for (var foo = () => ( a in b ? bar : () => {} ) ;;);",
@@ -1106,6 +1146,200 @@ var foo = () =>
     ];
 
     Tester::new(ArrowBodyStyle::NAME, ArrowBodyStyle::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
+}
+
+#[test]
+fn test_typescript() {
+    use crate::tester::Tester;
+
+    let pass = vec![
+        ("var foo = () => { return <Foo>{ id }; };", Some(serde_json::json!(["always"]))),
+        ("var foo = () => { return { id } as Foo; };", Some(serde_json::json!(["always"]))),
+        (
+            "var foo = () => ({ id } satisfies Foo);",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => ({ id }) satisfies Foo;",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => ({ id }) as Foo;",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => <Foo>{ id };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => ({ id })!;",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => (({ id }) as Foo) satisfies Foo;",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => (value satisfies Foo);",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => ( { id } satisfies Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => ( { id } as Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => ( { id }! );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+    ];
+
+    let fail = vec![
+        ("var foo = () => <Foo>{ id };", Some(serde_json::json!(["always"]))),
+        ("var foo = () => <Foo>({ id });", Some(serde_json::json!(["always"]))),
+        ("var foo = () => ({ id }) as Foo;", Some(serde_json::json!(["always"]))),
+        ("var foo = () => ({ id }) satisfies Foo;", Some(serde_json::json!(["always"]))),
+        ("var foo = () => ({ id })!;", Some(serde_json::json!(["always"]))),
+        ("var foo = () => (({ id }) as Foo);", Some(serde_json::json!(["always"]))),
+        ("var foo = () => <Foo>JSON.parse(id);", Some(serde_json::json!(["always"]))),
+        (
+            "var foo = () => { return ({ id } satisfies Foo); };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return ({ id }) satisfies Foo; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return ({ id }) as Foo; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return <Foo>{ id }; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return ({ id })!; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return (({ id }) as Foo) satisfies Foo; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return (value satisfies Foo); };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return { id } satisfies Foo; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return { id } as Foo; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return { id }!; };",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+    ];
+
+    let fix = vec![
+        (
+            "var foo = () => <Foo>{ id };",
+            "var foo = () => {return <Foo>{ id }};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => <Foo>({ id });",
+            "var foo = () => {return <Foo>({ id })};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => ({ id }) as Foo;",
+            "var foo = () => {return { id } as Foo};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => ({ id }) satisfies Foo;",
+            "var foo = () => {return { id } satisfies Foo};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => ({ id })!;",
+            "var foo = () => {return { id }!};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => (({ id }) as Foo);",
+            "var foo = () => {return (({ id }) as Foo)};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => <Foo>JSON.parse(id);",
+            "var foo = () => {return <Foo>JSON.parse(id)};",
+            Some(serde_json::json!(["always"])),
+        ),
+        (
+            "var foo = () => { return ({ id } satisfies Foo); };",
+            "var foo = () =>  ({ id } satisfies Foo) ;",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return ({ id }) satisfies Foo; };",
+            "var foo = () => ( ({ id }) satisfies Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return ({ id }) as Foo; };",
+            "var foo = () => ( ({ id }) as Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return <Foo>{ id }; };",
+            "var foo = () => ( <Foo>{ id } );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return ({ id })!; };",
+            "var foo = () => ( ({ id })! );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return (({ id }) as Foo) satisfies Foo; };",
+            "var foo = () => ( (({ id }) as Foo) satisfies Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return (value satisfies Foo); };",
+            "var foo = () =>  (value satisfies Foo) ;",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return { id } satisfies Foo; };",
+            "var foo = () => ( { id } satisfies Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return { id } as Foo; };",
+            "var foo = () => ( { id } as Foo );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+        (
+            "var foo = () => { return { id }!; };",
+            "var foo = () => ( { id }! );",
+            Some(serde_json::json!(["as-needed", { "requireReturnForObjectLiteral": true }])),
+        ),
+    ];
+
+    Tester::new(ArrowBodyStyle::NAME, ArrowBodyStyle::PLUGIN, pass, fail)
+        .change_rule_path_extension("ts")
+        .with_snapshot_suffix("ts")
         .expect_fix(fix)
         .test_and_snapshot();
 }

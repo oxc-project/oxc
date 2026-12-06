@@ -1,9 +1,7 @@
-use std::borrow::Cow;
-
 use rustc_hash::FxHashSet;
 
 use oxc_ast::{
-    AstKind,
+    AstKind, StaticPropertyName,
     ast::{Expression, ObjectExpression, ObjectPropertyKind},
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -70,6 +68,7 @@ declare_oxc_lint!(
     NoComputedPropertiesInData,
     vue,
     correctness,
+    recommended,
     version = "1.67.0",
     short_description = "Disallow accessing computed properties inside `data()`.",
 );
@@ -109,11 +108,11 @@ fn enclosing_data_options<'a>(
     })?;
 
     let prop_node = nodes.parent_node(function_node.id());
-    let AstKind::ObjectProperty(prop) = prop_node.kind() else { return None };
-    if !prop.key.is_specific_static_name("data") {
-        return None;
+    match prop_node.kind() {
+        AstKind::ObjectProperty(prop) if prop.key.is_specific_static_name("data") => {}
+        AstKind::ObjectMethodProperty(prop) if prop.key.is_specific_static_name("data") => {}
+        _ => return None,
     }
-
     let options_node = nodes.parent_node(prop_node.id());
     let AstKind::ObjectExpression(options) = options_node.kind() else { return None };
     if !is_vue_component_options_object(options_node, ctx) {
@@ -132,6 +131,11 @@ fn collect_computed_names<'a>(options: &ObjectExpression<'a>) -> FxHashSet<&'a s
                 _ => None,
             }
         }
+        ObjectPropertyKind::MethodProperty(prop)
+            if prop.key.is_specific_static_name("computed") =>
+        {
+            None
+        }
         _ => None,
     }) else {
         return FxHashSet::default();
@@ -140,15 +144,11 @@ fn collect_computed_names<'a>(options: &ObjectExpression<'a>) -> FxHashSet<&'a s
     computed_obj
         .properties
         .iter()
-        .filter_map(|entry| match entry {
-            ObjectPropertyKind::ObjectProperty(prop) if !prop.computed => Some(prop),
-            _ => None,
-        })
-        .filter_map(|prop| match prop.key.static_name()? {
-            Cow::Borrowed(name) => Some(name),
-            // Computed keys backed by literals (e.g. `0: foo`) produce an owned
-            // string; they are not valid identifiers to reference via `this`, so skip.
-            Cow::Owned(_) => None,
+        .filter_map(ObjectPropertyKind::key)
+        // Numeric keys are not valid identifiers to reference via `this`.
+        .filter_map(|key| match key.literal_name()? {
+            StaticPropertyName::Borrowed(name) => name.as_str(),
+            StaticPropertyName::Owned(_) => None,
         })
         .collect()
 }

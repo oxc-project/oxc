@@ -18,6 +18,7 @@ const CLI_TEST_DIR = import.meta.dirname;
 // --- Types ---
 
 interface TestCaseOptions {
+  /** `<fixtures>` is replaced with the absolute path of `fixtures/` */
   args: string[];
   cwd?: string;
   env?: Record<string, string>;
@@ -100,7 +101,13 @@ export async function runFixture(fixture: Fixture, testCase: TestCaseOptions): P
     // Execute
     const { stdout, stderr, exitCode } = await execa(
       "node",
-      [CLI_PATH, ...testCase.args, "--threads=1"],
+      [
+        CLI_PATH,
+        ...testCase.args.map((arg) =>
+          arg.replace("<fixtures>", fixture.fixturesPath.replace(/\\/g, "/")),
+        ),
+        "--threads=1",
+      ],
       {
         cwd,
         reject: false,
@@ -127,8 +134,8 @@ export async function runFixture(fixture: Fixture, testCase: TestCaseOptions): P
       env: testCase.env,
       cwdRelative: testCase.cwd ?? null,
       tree,
-      stdout: normalizeOutput(String(stdout), cwd),
-      stderr: normalizeOutput(String(stderr), cwd),
+      stdout: normalizeOutput(String(stdout), cwd, fixture.fixturesPath),
+      stderr: normalizeOutput(String(stderr), cwd, fixture.fixturesPath),
       exitCode: exitCode ?? -1,
       changes,
     });
@@ -147,11 +154,8 @@ async function readAllFiles(
 ): Promise<{ files: Map<string, string>; symlinks: Map<string, string> }> {
   const files = new Map<string, string>();
   const symlinks = new Map<string, string>(); // path -> link target
-  const entries = await fs.readdir(dir, { withFileTypes: true, recursive: true });
 
-  for (const entry of entries) {
-    const fullPath = join(entry.parentPath, entry.name);
-    const relPath = relative(dir, fullPath).replace(/\\/g, "/");
+  for (const { entry, fullPath, relPath } of await readEntries(dir)) {
     if (entry.isFile()) {
       files.set(relPath, await fs.readFile(fullPath, "utf8"));
     } else if (entry.isSymbolicLink()) {
@@ -160,6 +164,19 @@ async function readAllFiles(
   }
 
   return { files, symlinks };
+}
+
+// `fs/promises` `readdir` with `recursive` also descends into symlinked directories since Node v26.9.0 (nodejs/node#65524).
+// Skip the entries reached through one.
+async function readEntries(dir: string) {
+  const entries = (await fs.readdir(dir, { withFileTypes: true, recursive: true })).map((entry) => {
+    const fullPath = join(entry.parentPath, entry.name);
+    return { entry, fullPath, relPath: relative(dir, fullPath).replace(/\\/g, "/") };
+  });
+  const linkDirs = entries
+    .filter(({ entry }) => entry.isSymbolicLink())
+    .map(({ relPath }) => `${relPath}/`);
+  return entries.filter(({ relPath }) => !linkDirs.some((link) => relPath.startsWith(link)));
 }
 
 // --- Diff detection and restore ---
@@ -199,11 +216,8 @@ async function detectAndRestoreChanges(
   }
 
   // Detect newly created files
-  const entriesAfter = await fs.readdir(dir, { withFileTypes: true, recursive: true });
-  for (const entry of entriesAfter) {
+  for (const { entry, fullPath, relPath } of await readEntries(dir)) {
     if (!entry.isFile()) continue;
-    const fullPath = join(entry.parentPath, entry.name);
-    const relPath = relative(dir, fullPath).replace(/\\/g, "/");
     if (!filesBefore.has(relPath)) {
       const content = await fs.readFile(fullPath, "utf8");
       created.push({ path: relPath, content });
@@ -324,19 +338,22 @@ function buildTreeView(files: Map<string, string | undefined>, cwdRelative: stri
 
 // --- Output normalization ---
 
-function normalizeOutput(output: string, cwd: string): string {
+function normalizeOutput(output: string, cwd: string, fixturesPath: string): string {
   if (!output) return "";
 
   const cwdPath = cwd.replace(/\\/g, "/");
+  const fixturesPathPosix = fixturesPath.replace(/\\/g, "/");
   const repoRoot = join(import.meta.dirname, "..", "..", "..", "..");
   const rootPath = repoRoot.replace(/\\/g, "/");
 
   return (
     output
-      // Collapse Vite+ diagnostics first, they contain ANSI codes of their own
+      // Collapse Vite+ diagnostics first, they contain ANSI codes of their own.
+      // e.g. `vite.config.ts (1:2) [UNRESOLVED_IMPORT] ...`, followed by a code frame box.
+      // When the checkout path makes the source line long, ` - ...` detail lines replace the box.
       .replace(
         // oxlint-disable-next-line no-control-regex
-        /vite\.config\.ts \(\d+:\d+\) [\s\S]*?─╯(?:\x1b\[[0-9;]*m)*\n?/g,
+        /vite\.config\.ts \(\d+:\d+\) [^\n]*(?:(?:\n - [^\n]*)+|\n[ \t]*(?:\x1b\[[0-9;]*m)*╭[\s\S]*?─╯(?:\x1b\[[0-9;]*m)*)?\n?/g,
         "<Vite+ diagnostic>\n",
       )
       // Make ANSI style codes visible so snapshots can pin color behavior
@@ -346,6 +363,7 @@ function normalizeOutput(output: string, cwd: string): string {
       .replace(/\.timestamp-[0-9a-f-]+/g, ".timestamp-<timestamp-hash>")
       .replace(/\\/g, "/")
       .replace(new RegExp(RegExp.escape(cwdPath), "g"), "<cwd>")
+      .replace(new RegExp(RegExp.escape(fixturesPathPosix), "g"), "<fixtures>")
       .replace(new RegExp(RegExp.escape(rootPath), "g"), "<root>")
       .replace(/[^\S\n]+$/gm, "")
   );

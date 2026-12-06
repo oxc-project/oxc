@@ -1,7 +1,7 @@
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    Buffer, Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, VecBuffer,
+    Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter,
     builders::{hard_line_break, text},
     write,
 };
@@ -22,7 +22,7 @@ use crate::{
 /// but an AST with errors cannot be formatted faithfully, so a single error is enough to bail out.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: GraphqlFormatOptions,
 ) -> Result<Formatted<'a, GraphqlFormatContext<'a>>, OxcDiagnostic> {
     let parsed = parse_for_format(allocator, source_text)?;
@@ -32,7 +32,7 @@ pub fn format<'a>(
     // Pre-allocate: measured on 1,241 real-world files (gitlab operations, github/saleor schemas),
     // 0.4x source bytes plus a 1024-element floor for small operation documents avoided reallocation for the entire corpus.
     let capacity = (parsed.source.len() * 2 / 5).max(1024);
-    let mut buffer = VecBuffer::with_capacity(capacity, &mut state);
+    let mut buffer = Formatter::with_capacity(capacity, &mut state);
 
     write!(&mut buffer, FormatGraphqlRoot { document: parsed.document, has_bom: parsed.has_bom });
 
@@ -49,7 +49,7 @@ pub struct ParsedGraphql<'a> {
     pub document: &'a GraphQLDocument<'a>,
     /// Sorted comment spans; oxc-graphql-parser keeps them out of the AST.
     pub comments: &'a [Span],
-    /// Arena source every span indexes into.
+    /// Source every span indexes into.
     source: &'a str,
     has_bom: bool,
 }
@@ -64,11 +64,23 @@ pub struct ParsedGraphql<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
 ) -> Result<ParsedGraphql<'a>, OxcDiagnostic> {
-    let (has_bom, source_text) = oxc_formatter_core::spec::split_bom(source_text);
-    let (document, source, comments) = parse_document(allocator, source_text)?;
-    Ok(ParsedGraphql { document, comments, source, has_bom })
+    let (has_bom, stripped) = oxc_formatter_core::spec::split_bom(source_text);
+    // The GraphQL spec does not allow an empty document,
+    // but an empty file formats to empty, like the other languages
+    if stripped.trim().is_empty() {
+        let document = allocator.alloc(GraphQLDocument {
+            definitions: ArenaVec::new_in(&allocator),
+            span: oxc_graphql_parser::ast::Span::default(),
+        });
+        return Ok(ParsedGraphql { document, comments: &[], source: "", has_bom });
+    }
+    let (document, comments) = parse_document(allocator, stripped).map_err(|mut err| {
+        oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
+        err
+    })?;
+    Ok(ParsedGraphql { document, comments, source: stripped, has_bom })
 }
 
 /// Parse `source_text` and build the formatter IR for embedding into another
@@ -84,15 +96,14 @@ pub fn parse_for_format<'a>(
 /// Same as [`format()`]: any parse error bails out.
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: GraphqlFormatOptions,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
-    let allocator = session.allocator();
-    let (document, source, comments) = parse_document(allocator, source_text)?;
+    let (document, comments) = parse_document(session.allocator(), source_text)?;
 
-    let context = GraphqlFormatContext::new(options, source, comments);
+    let context = GraphqlFormatContext::new(options, source_text, comments);
     let mut state = FormatState::new_with_session(context, session.clone());
-    let mut buffer = VecBuffer::new(&mut state);
+    let mut buffer = Formatter::new(&mut state);
 
     write!(&mut buffer, FormatGraphqlEmbedded { document });
 
@@ -102,16 +113,13 @@ pub fn format_to_ir<'a>(
 /// Parse the source into a direct AST and collect comment trivia,
 /// bailing out on any parse error.
 ///
-/// Copies the source into the arena so every slice taken from it carries `'a`.
 /// Entries own the BOM strip; this layer assumes BOM-free (see [`oxc_formatter_core::spec::split_bom`]).
 fn parse_document<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
-) -> Result<(&'a GraphQLDocument<'a>, &'a str, &'a [Span]), OxcDiagnostic> {
-    let source: &'a str = allocator.alloc_str(source_text);
-
+    source_text: &'a str,
+) -> Result<(&'a GraphQLDocument<'a>, &'a [Span]), OxcDiagnostic> {
     // Opt-in graphql-js 17 syntax
-    let ast = Parser::new(allocator, source).experimental_fragment_arguments(true).parse();
+    let ast = Parser::new(allocator, source_text).experimental_fragment_arguments(true).parse();
     if let Some(error) = ast.errors().next() {
         let start = u32::try_from(error.index()).unwrap_or(0);
         let len = u32::try_from(error.data().len()).unwrap_or(0);
@@ -125,7 +133,7 @@ fn parse_document<'a>(
 
     let document = allocator.alloc(ast.into_root());
 
-    Ok((document, source, comments))
+    Ok((document, comments))
 }
 
 /// Emits the document's definitions followed by any trailing comments,

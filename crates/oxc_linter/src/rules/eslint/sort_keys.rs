@@ -1,15 +1,17 @@
 use std::{borrow::Cow, cmp::Ordering, iter::Peekable};
 
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
-    AstKind,
-    ast::{Expression, ObjectExpression, ObjectProperty, ObjectPropertyKind},
+    AstKind, StaticPropertyName,
+    ast::{Expression, ObjectExpression, ObjectPropertyKind},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
+use oxc_str::JSStr;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -133,7 +135,7 @@ impl Rule for SortKeys {
 }
 
 struct FixableProperty<'a> {
-    key: Cow<'a, str>,
+    key: StaticPropertyName<'a>,
     span: Span,
     text: Cow<'a, str>,
     /// `text` already includes the inter-property `,` (lifted with a same-line `// ...` comment).
@@ -148,56 +150,75 @@ fn is_object_sorted(
     sort_order: &SortOrder,
     options: &SortKeysOptions,
 ) -> bool {
-    let mut prev_key: Option<Cow<'_, str>> = None;
+    let mut prev_key: Option<StaticPropertyName<'_>> = None;
 
     for (i, prop) in object.properties.iter().enumerate() {
-        match prop {
-            ObjectPropertyKind::SpreadProperty(_) => {
-                prev_key = None;
+        if prop.is_spread() {
+            prev_key = None;
+            continue;
+        }
+        let Some(property_key) = prop.key() else {
+            continue;
+        };
+        let Some(key) = property_key.static_name().or_else(|| {
+            match property_key.as_expression()?.without_parentheses() {
+                Expression::Identifier(ident) => Some(StaticPropertyName::from(ident.name)),
+                _ => None,
             }
-            ObjectPropertyKind::ObjectProperty(obj) => {
-                let Some(key) = obj.key.static_name() else { continue };
+        }) else {
+            continue;
+        };
 
-                if let Some(ref prev) = prev_key {
-                    let ordering = compare_keys(prev, &key, options);
-                    let is_ordered = match sort_order {
-                        SortOrder::Asc => ordering != Ordering::Greater,
-                        SortOrder::Desc => ordering != Ordering::Less,
-                    };
+        if let Some(ref prev) = prev_key {
+            let ordering = compare_keys(prev, &key, options);
+            let is_ordered = match sort_order {
+                SortOrder::Asc => ordering != Ordering::Greater,
+                SortOrder::Desc => ordering != Ordering::Less,
+            };
 
-                    if !is_ordered {
-                        return false;
-                    }
-                }
-
-                if options.allow_line_separated_groups && i + 1 < object.properties.len() {
-                    let text_between = extract_text_between_spans(
-                        source_text,
-                        prop.span(),
-                        object.properties[i + 1].span(),
-                    );
-                    if has_blank_line(text_between) {
-                        prev_key = None;
-                        continue;
-                    }
-                }
-
-                prev_key = Some(key);
+            if !is_ordered {
+                return false;
             }
         }
+
+        if options.allow_line_separated_groups && i + 1 < object.properties.len() {
+            let text_between = extract_text_between_spans(
+                source_text,
+                prop.span(),
+                object.properties[i + 1].span(),
+            );
+            if has_blank_line(text_between) {
+                prev_key = None;
+                continue;
+            }
+        }
+
+        prev_key = Some(key);
     }
 
     true
 }
 
-/// Compare two keys according to sort options, without allocating.
-fn compare_keys(a: &str, b: &str, options: &SortKeysOptions) -> Ordering {
+/// Compare two keys according to sort options.
+fn compare_keys(
+    a: &StaticPropertyName<'_>,
+    b: &StaticPropertyName<'_>,
+    options: &SortKeysOptions,
+) -> Ordering {
+    compare_key_names(a.as_js_str(), b.as_js_str(), options)
+}
+
+fn compare_key_names(a: JSStr<'_>, b: JSStr<'_>, options: &SortKeysOptions) -> Ordering {
     if options.natural {
-        natural_compare(a, b, options.case_sensitive)
-    } else if options.case_sensitive {
+        return natural_compare(a, b, options.case_sensitive);
+    }
+    // Canonical WTF-8 bytes order like code points, so lone surrogates need no decoding.
+    // ESLint compares UTF-16 code units instead, which differs for astral characters (#26242).
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if options.case_sensitive {
         a.cmp(b)
     } else {
-        a.bytes().map(|b| b.to_ascii_lowercase()).cmp(b.bytes().map(|b| b.to_ascii_lowercase()))
+        a.iter().map(u8::to_ascii_lowercase).cmp(b.iter().map(u8::to_ascii_lowercase))
     }
 }
 
@@ -213,28 +234,25 @@ fn count_static_groups(
     let mut in_static_group = false;
 
     for (i, prop) in object.properties.iter().enumerate() {
-        match prop {
-            ObjectPropertyKind::SpreadProperty(_) => {
+        if prop.is_spread() {
+            in_static_group = false;
+            continue;
+        }
+        if prop.key().and_then(oxc_ast::ast::PropertyKey::static_name).is_none() {
+            continue;
+        }
+        if !in_static_group {
+            count += 1;
+            in_static_group = true;
+        }
+        if options.allow_line_separated_groups && i + 1 < object.properties.len() {
+            let text_between = extract_text_between_spans(
+                source_text,
+                prop.span(),
+                object.properties[i + 1].span(),
+            );
+            if has_blank_line(text_between) {
                 in_static_group = false;
-            }
-            ObjectPropertyKind::ObjectProperty(obj) => {
-                if obj.key.static_name().is_none() {
-                    continue;
-                }
-                if !in_static_group {
-                    count += 1;
-                    in_static_group = true;
-                }
-                if options.allow_line_separated_groups && i + 1 < object.properties.len() {
-                    let text_between = extract_text_between_spans(
-                        source_text,
-                        prop.span(),
-                        object.properties[i + 1].span(),
-                    );
-                    if has_blank_line(text_between) {
-                        in_static_group = false;
-                    }
-                }
             }
         }
     }
@@ -265,7 +283,20 @@ fn build_object_fix<'a>(
         Cow::Borrowed(" ")
     };
 
-    let mut sorted_text = String::new();
+    let preserve_trailing_comma = matches!(
+        (props.last(), indices.last()),
+        (Some(orig_last), Some(&new_last))
+            if orig_last.consumed_trailing_comma && !props[new_last].consumed_trailing_comma
+    );
+    // Pre-compute the capacity we need for the string so we don't need to re-allocate as we build it.
+    let capacity = props.iter().map(|prop| prop.text.len()).sum::<usize>()
+        + canonical_ws.len() * (indices.len() - 1)
+        + indices[..indices.len() - 1]
+            .iter()
+            .filter(|&&idx| !props[idx].consumed_trailing_comma)
+            .count()
+        + usize::from(preserve_trailing_comma);
+    let mut sorted_text = String::with_capacity(capacity);
     for (slot, &idx) in indices.iter().enumerate() {
         sorted_text.push_str(&props[idx].text);
         if slot + 1 < indices.len() {
@@ -278,10 +309,7 @@ fn build_object_fix<'a>(
 
     // Preserve a trailing comma that was absorbed by the original last prop
     // when the new last prop wouldn't otherwise emit one.
-    if let (Some(orig_last), Some(&new_last)) = (props.last(), indices.last())
-        && orig_last.consumed_trailing_comma
-        && !props[new_last].consumed_trailing_comma
-    {
+    if preserve_trailing_comma {
         sorted_text.push(',');
     }
 
@@ -331,42 +359,40 @@ fn collect_fixable_properties<'a>(
     for (i, prop) in object.properties.iter().enumerate() {
         let gap_after = (i + 1 < object.properties.len())
             .then(|| Span::new(lifted[i].end, lifted[i + 1].start));
-        match prop {
-            ObjectPropertyKind::SpreadProperty(_) => {
-                if let Some(ObjectPropertyKind::ObjectProperty(_)) = object.properties.get(i + 1)
-                    && let Some(gap) = gap_after
-                    && ctx.has_comments_between(gap)
-                {
-                    return None;
-                }
-
-                match spread_pos {
-                    SpreadPos::Start | SpreadPos::End => {}
-                    SpreadPos::CanEnd => spread_pos = SpreadPos::End,
-                }
+        if prop.is_spread() {
+            if object.properties.get(i + 1).is_some_and(|next| !next.is_spread())
+                && let Some(gap) = gap_after
+                && ctx.has_comments_between(gap)
+            {
+                return None;
             }
-            ObjectPropertyKind::ObjectProperty(obj) => {
-                match spread_pos {
-                    SpreadPos::Start => spread_pos = SpreadPos::CanEnd,
-                    SpreadPos::CanEnd => {}
-                    SpreadPos::End => return None,
-                }
 
-                let key = obj.key.static_name()?;
-
-                props.push(FixableProperty {
-                    key,
-                    span: lifted[i],
-                    text: build_property_text(obj, lifted[i], ctx, sort_order, options),
-                    consumed_trailing_comma: lifted[i].end > prop.span().end,
-                });
-
-                if let Some(gap) = gap_after
-                    && ctx.has_comments_between(gap)
-                {
-                    return None;
-                }
+            match spread_pos {
+                SpreadPos::Start | SpreadPos::End => {}
+                SpreadPos::CanEnd => spread_pos = SpreadPos::End,
             }
+            continue;
+        }
+
+        match spread_pos {
+            SpreadPos::Start => spread_pos = SpreadPos::CanEnd,
+            SpreadPos::CanEnd => {}
+            SpreadPos::End => return None,
+        }
+
+        let key = prop.key()?.static_name()?;
+
+        props.push(FixableProperty {
+            key,
+            span: lifted[i],
+            text: build_property_text(prop, lifted[i], ctx, sort_order, options),
+            consumed_trailing_comma: lifted[i].end > prop.span().end,
+        });
+
+        if let Some(gap) = gap_after
+            && ctx.has_comments_between(gap)
+        {
+            return None;
         }
     }
 
@@ -421,12 +447,15 @@ fn sorted_property_indices(
 }
 
 fn build_property_text<'a>(
-    property: &'a ObjectProperty<'a>,
+    property: &'a ObjectPropertyKind<'a>,
     span: Span,
     ctx: &LintContext<'a>,
     sort_order: &SortOrder,
     options: &SortKeysOptions,
 ) -> Cow<'a, str> {
+    let ObjectPropertyKind::ObjectProperty(property) = property else {
+        return Cow::Borrowed(ctx.source_range(span));
+    };
     let Expression::ObjectExpression(object) = &property.value else {
         return Cow::Borrowed(ctx.source_range(span));
     };
@@ -448,7 +477,7 @@ fn build_property_text<'a>(
 /// so each key is compared up to its first NUL.
 ///
 /// Case-insensitive mode lowercases ASCII only, where ESLint lowercases with `toLowerCase`.
-fn natural_compare(a: &str, b: &str, case_sensitive: bool) -> Ordering {
+fn natural_compare(a: JSStr<'_>, b: JSStr<'_>, case_sensitive: bool) -> Ordering {
     compare_natural(
         a.encode_utf16().take_while(|&unit| unit != 0).map(u32::from),
         b.encode_utf16().take_while(|&unit| unit != 0).map(u32::from),
@@ -554,6 +583,10 @@ fn test() {
     use crate::tester::Tester;
 
     let pass = vec![
+        (
+            r#"var obj = {"a1\uD800": 1, "a2": 2, "a10": 3}"#,
+            Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
         ("var obj = {'':1, [``]:2}", Some(serde_json::json!([]))), // { "ecmaVersion": 6 },
         ("var obj = {[``]:1, '':2}", Some(serde_json::json!([]))), // { "ecmaVersion": 6 },
         ("var obj = {'':1, a:2}", Some(serde_json::json!([]))),
@@ -1013,9 +1046,43 @@ fn test() {
                         ",
             Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
         ), // { "ecmaVersion": 2018 }
+        // Lone surrogates order by code point, like every other key.
+        (r#"var obj = {"\uD800": 1, "\uDC00": 2}"#, None),
+        (r#"var obj = {"a": 1, "\uD800": 2}"#, None),
+        (r#"var obj = {"\uDC00": 1, "𐀀": 2}"#, None),
+        (r#"var obj = {"\uE000": 1, "😀": 2}"#, None),
+        (r#"var obj = {"\uD800": 1, "\uD800\uDC00": 2}"#, None),
+        (r#"var obj = {"\uDC00": 1, "\uD800": 2}"#, Some(serde_json::json!(["desc"]))),
+        // Natural mode compares UTF-16 code units like natural-compare, so a lone surrogate sorts
+        // after ASCII.
+        (
+            r#"var obj = {"a1": 1, "\uD800": 2}"#,
+            Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
+        (
+            r#"var obj = {"A": 1, "b": 2, "\uD800": 3}"#,
+            Some(serde_json::json!(["asc", { "caseSensitive": false }])),
+        ),
+        ("var obj = {a:1, [b]:2, c:3}", None),
+        ("const a = 'z'; var obj = {[a]:1, b:2}", None),
+        ("var obj = {a:1, [b + c]:2, d:3}", None),
+        (
+            "var obj = {a:1, [B]:2, c:3}",
+            Some(serde_json::json!(["asc", { "caseSensitive": false }])),
+        ),
+        ("var obj = {[a2]:1, [a10]:2}", Some(serde_json::json!(["asc", { "natural": true }]))),
+        (
+            "var obj = {b:1,\n\n[a]:2}",
+            Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
+        ),
+        ("var obj = {b:1, ...rest, [a]:2}", None),
     ];
 
     let fail = vec![
+        (
+            r#"var obj = {"a2": 2, "a10": 3, "a1\uD800": 1}"#,
+            Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
         ("var obj = {a:1, '':2} // default", None),
         ("var obj = {a:1, [``]:2} // default", None), // { "ecmaVersion": 6 },
         ("var obj = {a:1, _:2, b:3} // default", None),
@@ -1037,7 +1104,7 @@ fn test() {
         ("var obj = {a:1, [b+c]:2, '':3}", None),                           // { "ecmaVersion": 6 },
         ("var obj = {'':1, [b+c]:2, a:3}", Some(serde_json::json!(["desc"]))), // { "ecmaVersion": 6 },
         ("var obj = {b:1, [f()]:2, '':3, a:4}", Some(serde_json::json!(["desc"]))), // { "ecmaVersion": 6 },
-        // ("var obj = {a:1, b:3, [a]: -1, c:2}", None), // { "ecmaVersion": 6 },
+        ("var obj = {a:1, b:3, [a]: -1, c:2}", None),
         ("var obj = {a:1, c:{y:1, x:1}, b:1}", None),
         ("var obj = {a:1, _:2, b:3} // asc", Some(serde_json::json!(["asc"]))),
         ("var obj = {a:1, c:2, b:3}", Some(serde_json::json!(["asc"]))),
@@ -1380,6 +1447,28 @@ fn test() {
                         ",
             Some(serde_json::json!(["asc", { "allowLineSeparatedGroups": true }])),
         ), // { "ecmaVersion": 2018 }
+        // Lone surrogates order by code point, like every other key.
+        (r#"var obj = {"\uDC00": 1, "\uD800": 2}"#, None),
+        (r#"var obj = {"\uD800": 1, "a": 2}"#, None),
+        (r#"var obj = {"\uD800\uDC00": 1, "\uD800": 2}"#, None),
+        (r#"var obj = {"\uD800": 1, "\uDC00": 2}"#, Some(serde_json::json!(["desc"]))),
+        // Natural mode compares UTF-16 code units like natural-compare, so a lone surrogate sorts
+        // after ASCII.
+        (
+            r#"var obj = {"\uD800": 1, "a1": 2}"#,
+            Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
+        (
+            r#"var obj = {"\uD800": 1, "b": 2, "A": 3}"#,
+            Some(serde_json::json!(["asc", { "caseSensitive": false }])),
+        ),
+        (r#"export const obj5 = {a: 1, ["c"]: 3, b: 2};"#, None),
+        (r#"const S = Symbol("s"); export const obj6 = {a: 1, [S]: 3, b: 2};"#, None),
+        ("var obj = {[c]:1, b:2}", None),
+        ("var obj = {[(c)]:1, b:2}", None),
+        ("var obj = {c:1, [a]:2, b:3}", Some(serde_json::json!(["desc"]))),
+        ("var obj = {[c]:1, [B]:2}", Some(serde_json::json!(["asc", { "caseSensitive": false }]))),
+        ("var obj = {[a10]:1, [a2]:2}", Some(serde_json::json!(["asc", { "natural": true }]))),
     ];
 
     // Add comprehensive fixer tests: the rule now advertises conditional fixes,
@@ -1390,6 +1479,9 @@ fn test() {
             "var obj = {n:0, b:1, g:2, t:3, i:4, s:5, h:6, b:7, c:8, u:9, r:10, q:11, d:12, f:13, j:14, l:15, p:16, e:17, a:18, k:19, o:20, m:21}",
             "var obj = {a:18, b:1, b:7, c:8, d:12, e:17, f:13, g:2, h:6, i:4, j:14, k:19, l:15, m:21, n:0, o:20, p:16, q:11, r:10, s:5, t:3, u:9}",
         ),
+        // Lone surrogates keep their source spelling.
+        (r#"var obj = {"\uDC00": 1, "\uD800": 2}"#, r#"var obj = {"\uD800": 2, "\uDC00": 1}"#),
+        (r#"var obj = {"\uD800": 1, a: 2}"#, r#"var obj = {a: 2, "\uD800": 1}"#),
         // Basic alphabetical sorting
         ("var obj = {b:1, a:2}", "var obj = {a:2, b:1}"),
         // Case sensitivity - lowercase comes after uppercase, so a:2 should come after B:1
@@ -1447,7 +1539,6 @@ fn test() {
   c: 1
 }",
         ),
-        // spellchecker:off
         (
             "const values = {
     b: {
@@ -1508,7 +1599,6 @@ fn test() {
     },
 };"#,
         ),
-        // spellchecker:on
         (
             "const values = {
   c: 3,
@@ -1633,6 +1723,11 @@ fn test() {
             "const values = {b: 2, a: 1 /* comment */ }",
         ),
         // ****************
+        ("var obj = {a:1, b:3, [a]: -1, c:2}", "var obj = {a:1, b:3, [a]: -1, c:2}"),
+        (
+            r#"const S = Symbol("s"); export const obj6 = {a: 1, [S]: 3, b: 2};"#,
+            r#"const S = Symbol("s"); export const obj6 = {a: 1, [S]: 3, b: 2};"#,
+        ),
     ];
 
     Tester::new(SortKeys::NAME, SortKeys::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();
@@ -1641,17 +1736,30 @@ fn test() {
 #[test]
 fn test_natural_fix() {
     use crate::tester::Tester;
-    let fix = vec![(
-        "var obj = {a100:1, a12:2, a2:3}",
-        "var obj = {a2:3, a12:2, a100:1}",
-        Some(serde_json::json!(["asc", { "natural": true }])),
-    )];
+    let fix = vec![
+        (
+            "var obj = {a100:1, a12:2, a2:3}",
+            "var obj = {a2:3, a12:2, a100:1}",
+            Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
+        (
+            r#"var obj = {"a2": 2, "a10": 3, "a1\uD800": 1}"#,
+            r#"var obj = {"a1\uD800": 1, "a2": 2, "a10": 3}"#,
+            Some(serde_json::json!(["asc", { "natural": true }])),
+        ),
+    ];
     Tester::new::<&str>(SortKeys::NAME, SortKeys::PLUGIN, vec![], vec![]).expect_fix(fix).test();
 }
 
 /// Sorting the fix relies on a total order: an inconsistent comparator can panic in `sort_by`.
 #[test]
 fn natural_order_is_total() {
+    use oxc_allocator::Allocator;
+    use oxc_str::JSStrBuilder;
+    let allocator = Allocator::new();
+    let mut builder = JSStrBuilder::new_in(&&allocator);
+    builder.push_utf16(&[0x61, 0x31, 0xD800]);
+    let surrogate = builder.into_js_str();
     let names = [
         "",
         "0",
@@ -1679,13 +1787,17 @@ fn natural_order_is_total() {
         "\0a",
         "\0b",
         "a\0z",
-    ];
+    ]
+    .into_iter()
+    .map(JSStr::from)
+    .chain([surrogate])
+    .collect::<Vec<_>>();
     for case_sensitive in [true, false] {
-        for a in names {
-            for b in names {
+        for &a in &names {
+            for &b in &names {
                 let ab = natural_compare(a, b, case_sensitive);
                 assert_eq!(ab, natural_compare(b, a, case_sensitive).reverse(), "{a:?} {b:?}");
-                for c in names {
+                for &c in &names {
                     if ab != Ordering::Greater
                         && natural_compare(b, c, case_sensitive) != Ordering::Greater
                     {
@@ -1699,4 +1811,5 @@ fn natural_order_is_total() {
             }
         }
     }
+    assert_eq!(natural_compare(surrogate, JSStr::from("a2"), true), Ordering::Less);
 }

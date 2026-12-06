@@ -1,12 +1,13 @@
-use std::path::Path;
+use std::{path::Path, str::FromStr};
 
 use oxc_allocator::Allocator;
-use oxc_formatter::JsFormatOptions;
-use oxc_formatter_tests::{FixtureFormatter, OptionSet, build_fixture_snapshot};
+use oxc_formatter::{
+    BracketSpacing, JsFormatOptions, JsdocOptions, OperatorPosition, QuoteProperties, QuoteStyle,
+    Semicolons, TrailingCommas,
+};
+use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
+use oxc_parser::Source;
 use oxc_span::SourceType;
-
-mod options;
-use options::apply_js_options;
 
 struct JsHarness;
 
@@ -20,26 +21,74 @@ impl FixtureFormatter for JsHarness {
     type Options = JsFormatOptions;
     type Fingerprint = Fingerprint;
 
-    fn parse_options(json: &OptionSet) -> Self::Options {
-        let mut options = JsFormatOptions::default();
-        apply_js_options(&mut options, json);
-        options
+    fn apply_option(options: &mut Self::Options, key: &str, value: &OptionValue) -> bool {
+        match key {
+            "semi" => {
+                if let Some(b) = value.as_bool() {
+                    options.semicolons = if b { Semicolons::Always } else { Semicolons::AsNeeded };
+                }
+            }
+            "bracketSpacing" => {
+                if let Some(b) = value.as_bool() {
+                    options.bracket_spacing = BracketSpacing::from(b);
+                }
+            }
+            "singleQuote" => {
+                if let Some(b) = value.as_bool() {
+                    options.quote_style = if b { QuoteStyle::Single } else { QuoteStyle::Double };
+                }
+            }
+            "trailingComma" => {
+                if let Some(s) = value.as_str() {
+                    options.trailing_commas = match s {
+                        "none" => TrailingCommas::None,
+                        "es5" => TrailingCommas::Es5,
+                        "all" => TrailingCommas::All,
+                        _ => options.trailing_commas,
+                    };
+                }
+            }
+            "quoteProps" => {
+                if let Some(s) = value.as_str() {
+                    options.quote_properties = QuoteProperties::from_str(s).unwrap_or_default();
+                }
+            }
+            "experimentalOperatorPosition" => {
+                if let Some(s) = value.as_str() {
+                    options.operator_position = OperatorPosition::from_str(s).unwrap_or_default();
+                }
+            }
+            // NOTE: Not a Prettier option
+            // fixture test only toggle enabling JSDoc formatting for the fixtures under `js/jsdoc/`.
+            // Deliberately a bool, an object form not yet supported.
+            "jsdoc" => {
+                if value.as_bool() == Some(true) {
+                    options.jsdoc = Some(JsdocOptions::default());
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
-    fn format(source: &str, path: &Path, options: &Self::Options) -> String {
+    fn format(
+        source: &str,
+        path: &Path,
+        options: &Self::Options,
+    ) -> Result<String, Box<dyn std::error::Error>> {
         let source_type = SourceType::from_path(path).unwrap();
         let allocator = Allocator::default();
-        oxc_formatter::format(&allocator, source, source_type, options.clone())
-            .unwrap()
-            .print()
-            .unwrap()
-            .into_code()
+        let source = Source::from_str(source, source_type, &allocator);
+        let (formatted, _) =
+            oxc_formatter::format(source, options.clone()).map_err(|(err, _)| err)?;
+        Ok(formatted.print()?.into_code())
     }
 
     fn fingerprint(source: &str, path: &Path, options: &Self::Options) -> Fingerprint {
         let source_type = SourceType::from_path(path).unwrap();
         let allocator = Allocator::default();
-        let ret = oxc_formatter::parse_for_format(&allocator, source, source_type);
+        let source = Source::from_str(source, source_type, &allocator);
+        let ret = oxc_formatter::parse_for_format(source);
         // The `jsdoc` option owns JSDoc blocks: it rewrites them and drops empty ones,
         // so only the other comments are under the lossless contract there.
         let jsdoc_rewritten = options.jsdoc.is_some();
@@ -73,16 +122,10 @@ fn test_file(path: &Path) {
 #[test]
 fn bom_is_preserved() {
     let allocator = Allocator::default();
-    let formatted = oxc_formatter::format(
-        &allocator,
-        "\u{feff}let a = 1",
-        SourceType::mjs(),
-        JsFormatOptions::default(),
-    )
-    .expect("BOM input should parse")
-    .print()
-    .expect("print should succeed")
-    .into_code();
+    let source = Source::from_str("\u{feff}let a = 1", SourceType::mjs(), &allocator);
+    let (formatted, _) =
+        oxc_formatter::format(source, JsFormatOptions::default()).expect("BOM input should parse");
+    let formatted = formatted.print().expect("print should succeed").into_code();
     assert_eq!(formatted, "\u{feff}let a = 1;\n");
 }
 

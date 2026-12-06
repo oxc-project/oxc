@@ -79,7 +79,7 @@
 //! 3. Preserves comment relationships and spacing
 //! 4. Advances cursor for processed comments
 use oxc_ast::{Comment, CommentContent, CommentKind};
-use oxc_formatter_core::{LINE_TERMINATORS, SourceText, arena_cow_str, normalize_newlines};
+use oxc_formatter_core::{LINE_TERMINATORS, SourceText, normalize_newlines_in};
 use oxc_span::Span;
 use oxc_syntax::line_terminator::LineTerminatorSplitter;
 
@@ -127,7 +127,7 @@ pub enum FormatLeadingComments<'a> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // NOTE: Known FORMATTER_POLICY violation ("own-line comments stay own-line"):
+        // NOTE: drops the break before an own-line comment, which FORMATTER_POLICY's line-break rule keeps (a low-priority bug, as Prettier):
         // the line break BEFORE the first comment is never reproduced,
         // so an own-line comment claimed mid-line inlines onto that line
         // ```js
@@ -140,7 +140,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatLeadingComments<'a> {
         // const // c
         //   a = 1
         // ```
-        // Kept for now: Prettier byte-compat outweighs the invariant.
+        // A `-next-line` directive keeps its target, the line after the comment is unchanged.
+        // Not applicable here uniformly: a break before the comment changes semantics
+        // at a no-line-terminator-here position (`return (` + break + `/** @type {X} */ (x))` -> `return` + break, ASI).
         fn format_leading_comments_impl<'a>(
             comments: impl IntoIterator<Item = &'a Comment>,
             // The claiming node's start (see `lines_after_skipping_terminators`)
@@ -451,14 +453,15 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatDanglingComments<'a> {
                         should_nestle_adjacent_comments(previous_comment, comment, f.source_text())
                     });
 
-                    write!(
-                        f,
-                        [
-                            (previous_comment.is_some() && !should_nestle)
-                                .then_some(hard_line_break()),
-                            format_comment_text(comment)
-                        ]
-                    );
+                    // A blank line between them is kept, as between statements
+                    let separator = (previous_comment.is_some() && !should_nestle).then(|| {
+                        if f.lines_before(comment.span) > 1 {
+                            empty_line()
+                        } else {
+                            hard_line_break()
+                        }
+                    });
+                    write!(f, [separator, format_comment_text(comment)]);
 
                     previous_comment = Some(comment);
                 }
@@ -555,6 +558,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatCommentText<'_> {
             write!(f, [formatted]);
         } else {
             let content = f.source_text().text_for(&comment.span);
+            // `-->` is a comment only at the start of a line, but it may be printed after code (`const --> c`).
+            // Whether it starts a line is unknown here, so always break before it.
+            // This also splits an already valid `/* c */ --> c`, see DIVERGENCES.md#html-close-comment-newline
+            if comment.kind == CommentKind::HtmlClose {
+                write!(f, hard_line_break());
+            }
             if comment.is_multiline_block() {
                 if is_alignable_comment(content) {
                     let mut lines = LineTerminatorSplitter::new(content);
@@ -574,8 +583,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatCommentText<'_> {
                         }
                     }
                 } else {
-                    let normalized = normalize_newlines(content, LINE_TERMINATORS);
-                    write!(f, [text(arena_cow_str(&normalized, f))]);
+                    let normalized =
+                        normalize_newlines_in(content, LINE_TERMINATORS, f.allocator());
+                    write!(f, [text(normalized)]);
                 }
             } else {
                 write!(f, [text(content.trim_end())]);

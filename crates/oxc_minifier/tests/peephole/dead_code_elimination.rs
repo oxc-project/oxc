@@ -5,7 +5,7 @@ use oxc_allocator::Allocator;
 use oxc_codegen::Codegen;
 use oxc_compat::EngineTargets;
 use oxc_minifier::{CompressOptions, Compressor, TreeShakeOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 #[track_caller]
@@ -20,7 +20,7 @@ fn run_with_iterations(
     options: Option<CompressOptions>,
 ) -> (String, u8) {
     let allocator = Allocator::default();
-    let mut ret = Parser::new(&allocator, source_text, source_type).parse();
+    let mut ret = Source::from_str(source_text, source_type, &allocator).parse();
     assert!(ret.diagnostics.is_empty(), "Parser errors: {:?}", ret.diagnostics);
     let program = &mut ret.program;
     let iterations = options
@@ -117,7 +117,6 @@ fn test_with_options_source_type(
     );
     iterations
 }
-
 #[test]
 fn dce_if_statement() {
     test("if (true) { foo }", "foo");
@@ -225,6 +224,20 @@ fn dce_conditional_expression() {
 
     test("const foo = true ? A : B", "A");
     test("const foo = false ? A : B", "B");
+}
+
+#[test]
+fn dce_fold_computed_member_expr() {
+    test("use([]['length']);", "use(0);");
+    test("use([1, 2, 3]['length']);", "use(3);");
+    test("use([,,1]['length']);", "use(3);");
+    test("use('abc'['length']);", "use(3);");
+    test("use('\\u{1F600}'['length']);", "use(2);");
+
+    test_same("use(object[key]);");
+    test_same("use(object['length']);");
+    test_same("use([...items]['length']);");
+    test_same("use([foo()]['length']);");
 }
 
 #[test]
@@ -543,6 +556,24 @@ fn dropped_direct_eval_converges_after_liveness_refresh() {
 }
 
 #[test]
+fn block_unwrap_needs_no_extra_pass() {
+    test_with_iterations("if (a) { foo() }", "if (a) foo();", 0);
+    test_with_iterations("for (;;) { if (a) { { foo() } } }", "for (;;) if (a) foo();", 0);
+    test_with_iterations(
+        "export function f() { if (a) { return b } }",
+        "export function f() { if (a) return b; }",
+        0,
+    );
+    // A direct body-list item keeps the conservative revisit: `var` symbol
+    // values depend on that position.
+    test_with_iterations(
+        "export function f() { { var x = 0; } return [x, x]; }",
+        "export function f() { var x = 0; return [x, x]; }",
+        1,
+    );
+}
+
+#[test]
 fn drop_labels() {
     let mut options = CompressOptions::dce();
     let mut drop_labels = FxHashSet::default();
@@ -734,6 +765,14 @@ fn remove_pure_function_calls() {
     test("var foo = () => 1; foo(), foo()", "");
     test("var foo = function() {}; foo()", "");
     test_same("function foo() { bar() } foo()");
+
+    // `(0, fn)` keeps `fn` unnamed, but a call still runs `fn`.
+    test("var foo = true ? () => {} : 0; foo('a'), foo('b')", "");
+    test("var foo = (0, function() {}); foo('a'), foo('b')", "");
+    test("var foo = (0, (x) => x); foo('a'), foo('b')", "");
+    test_same("var foo = (0, () => bar()); foo('a'), foo('b')");
+    test("const foo = (bar(), () => {}); foo('a'), foo('b')", "bar()");
+    test_same("var foo = (bar(), () => {}); foo('a'), foo('b')");
 }
 
 #[test]
@@ -1034,10 +1073,11 @@ fn dce_keeps_inferred_class_name_for_executing_class() {
     // DCE must not turn this into a bare anonymous class expression.
     test_same("var MyStore = class { static { console.log(this.name) } };");
     test_same("var MyStore = (class { static { console.log(this.name) } });");
+    // `(0, class {})` stops NamedEvaluation, so the static block logs `""` and the
+    // unused binding can be removed without changing the name.
     test(
         "var MyStore = (0, class { static { console.log(this.name) } });",
-        // this can be compressed to `class { static { console.log(this.name) } }`
-        "var MyStore = class { static { console.log(this.name) } };",
+        "(class { static { console.log(this.name) } });",
     );
     test_same("var MyStore = class { static foo = console.log(this.name) };");
 }
@@ -1162,4 +1202,10 @@ fn dce_inline_template_literal_does_not_create_octal_escape() {
 
     // Expressions with side effects must still remain interpolation expressions.
     test_same(r"export function makeKey(messageId) { return `${messageId}\0${sideEffect()}`; }");
+}
+
+#[test]
+fn keeps_numeric_identities() {
+    // Rewriting `a * 1` to `+a` only shrinks code, so tree-shake-only mode leaves it.
+    test_same("foo(a * 1), foo(b - 0), foo(1 * c / 1)");
 }

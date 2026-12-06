@@ -122,27 +122,7 @@ impl JSDocPluginSettings {
                 Some(Cow::Borrowed(message))
             }
             _ => {
-                // https://github.com/gajus/eslint-plugin-jsdoc/blob/v50.5.0/docs/settings.md#default-preferred-aliases
-                let aliased_name = match original_name {
-                    "virtual" => "abstract",
-                    "extends" => "augments",
-                    "constructor" => "class",
-                    "const" => "constant",
-                    "defaultvalue" => "default",
-                    "desc" => "description",
-                    "host" => "external",
-                    "fileoverview" | "overview" => "file",
-                    "emits" => "fires",
-                    "func" | "method" => "function",
-                    "var" => "member",
-                    "arg" | "argument" => "param",
-                    "prop" => "property",
-                    "return" => "returns",
-                    "exception" => "throws",
-                    "yield" => "yields",
-                    _ => original_name,
-                };
-
+                let aliased_name = default_preferred_tag_name(original_name);
                 if aliased_name != original_name {
                     return Some(reason(aliased_name));
                 }
@@ -152,31 +132,53 @@ impl JSDocPluginSettings {
         }
     }
 
+    /// Resolve a configured preference or a default JSDoc alias (e.g. `return` to `returns`).
+    pub fn preferred_tag_name<'s>(&'s self, name: &'s str) -> &'s str {
+        if self.tag_name_preference.values().any(|pref| pref.replacement() == Some(name)) {
+            return name;
+        }
+        self.tag_name_preference.get(name).map_or_else(
+            || default_preferred_tag_name(name),
+            |pref| pref.replacement().unwrap_or(name),
+        )
+    }
+
     /// Only for `check-tag-names` rule
     /// Return all user replacement tag names
     pub fn list_user_defined_tag_names(&self) -> Vec<&str> {
-        self.tag_name_preference
-            .values()
-            .filter_map(|pref| match pref {
-                TagNamePreference::TagNameOnly(replacement)
-                | TagNamePreference::ObjectWithMessageAndReplacement { replacement, .. } => {
-                    Some(replacement.as_str())
-                }
-                _ => None,
-            })
-            .collect()
+        self.tag_name_preference.values().filter_map(TagNamePreference::replacement).collect()
     }
 
     /// Resolve original, known tag name to user preferred name
     /// If not defined, return original name
     pub fn resolve_tag_name<'s>(&'s self, original_name: &'s str) -> &'s str {
-        match self.tag_name_preference.get(original_name) {
-            Some(
-                TagNamePreference::TagNameOnly(replacement)
-                | TagNamePreference::ObjectWithMessageAndReplacement { replacement, .. },
-            ) => replacement,
-            _ => original_name,
-        }
+        self.tag_name_preference
+            .get(original_name)
+            .and_then(TagNamePreference::replacement)
+            .unwrap_or(original_name)
+    }
+}
+
+// https://github.com/gajus/eslint-plugin-jsdoc/blob/v50.5.0/docs/settings.md#default-preferred-aliases
+fn default_preferred_tag_name(original_name: &str) -> &str {
+    match original_name {
+        "virtual" => "abstract",
+        "extends" => "augments",
+        "constructor" => "class",
+        "const" => "constant",
+        "defaultvalue" => "default",
+        "desc" => "description",
+        "host" => "external",
+        "fileoverview" | "overview" => "file",
+        "emits" => "fires",
+        "func" | "method" => "function",
+        "var" => "member",
+        "arg" | "argument" => "param",
+        "prop" => "property",
+        "return" => "returns",
+        "exception" => "throws",
+        "yield" => "yields",
+        _ => original_name,
     }
 }
 
@@ -187,6 +189,16 @@ enum TagNamePreference {
     ObjectWithMessageAndReplacement { message: String, replacement: String },
     ObjectWithMessage { message: String },
     FalseOnly(bool), // Should care `true`...?
+}
+
+impl TagNamePreference {
+    fn replacement(&self) -> Option<&str> {
+        match self {
+            Self::TagNameOnly(name)
+            | Self::ObjectWithMessageAndReplacement { replacement: name, .. } => Some(name),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -317,5 +329,25 @@ mod test {
             settings.check_preferred_tag_name("qux"),
             Some("Replace tag `@qux` with `@quux`.".into())
         );
+    }
+
+    #[test]
+    fn preferred_tag_name() {
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({})).unwrap();
+        assert_eq!(settings.preferred_tag_name("return"), "returns");
+        assert_eq!(settings.preferred_tag_name("returns"), "returns");
+        assert_eq!(settings.preferred_tag_name("prop"), "property");
+
+        let settings = JSDocPluginSettings::deserialize(&serde_json::json!({
+            "tagNamePreference": {
+                "property": "prop",
+                "returns": { "message": "use return", "replacement": "return" }
+            }
+        }))
+        .unwrap();
+        assert_eq!(settings.preferred_tag_name("property"), "prop");
+        assert_eq!(settings.preferred_tag_name("prop"), "prop");
+        assert_eq!(settings.preferred_tag_name("returns"), "return");
+        assert_eq!(settings.preferred_tag_name("return"), "return");
     }
 }

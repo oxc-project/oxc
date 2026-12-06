@@ -1,5 +1,6 @@
+use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_formatter_core::{Buffer, Format};
+use oxc_formatter_core::Format;
 use oxc_span::GetSpan;
 
 use crate::source_text::SourceTextExt as _;
@@ -7,24 +8,29 @@ use crate::{
     ast_nodes::{AstNode, AstNodes},
     formatter::{
         JsFormatContext, JsFormatter, JsFormatterExt as _,
-        prelude::{format_with, group, soft_block_indent_with_maybe_space},
+        prelude::{
+            format_with, group, if_group_breaks, if_group_fits_on_line,
+            soft_block_indent_with_maybe_space, token,
+        },
         trivia::format_dangling_comments,
     },
-    options::Expand,
+    options::{Expand, Semicolons},
     print::parameters::{get_this_param, should_hug_function_parameters},
     write,
 };
 
 #[derive(Clone, Copy)]
 pub enum ObjectLike<'a, 'b> {
-    ObjectExpression(&'b AstNode<'a, ObjectExpression<'a>>),
-    TSTypeLiteral(&'b AstNode<'a, TSTypeLiteral<'a>>),
+    ObjectExpression(&'b AstNode<'b, 'a, ObjectExpression<'a>>),
+    WithClause(&'b AstNode<'b, 'a, WithClause<'a>>),
+    TSTypeLiteral(&'b AstNode<'b, 'a, TSTypeLiteral<'a>>),
 }
 
 impl<'a> ObjectLike<'a, '_> {
     fn span(&self) -> Span {
         match self {
             ObjectLike::ObjectExpression(o) => o.span,
+            ObjectLike::WithClause(o) => o.span,
             ObjectLike::TSTypeLiteral(o) => o.span,
         }
     }
@@ -47,7 +53,7 @@ impl<'a> ObjectLike<'a, '_> {
                     }
                     AstNodes::TSThisParameter(param) => {
                         matches!(param.parent(), AstNodes::Function(func) if {
-                            should_hug_function_parameters(func.params(), Some(param), false, f)
+                            should_hug_function_parameters(&func.params(), Some(**param), false, f)
                         })
                     },
                     _ => false,
@@ -61,6 +67,9 @@ impl<'a> ObjectLike<'a, '_> {
             Self::ObjectExpression(o) => o.as_ref().properties.first().is_some_and(|p| {
                 f.source_text().contains_newline_between(o.span.start, p.span().start)
             }),
+            Self::WithClause(o) => o.as_ref().with_entries.first().is_some_and(|attribute| {
+                f.source_text().contains_newline_between(o.span.start, attribute.span.start)
+            }),
             Self::TSTypeLiteral(o) => o.as_ref().members.first().is_some_and(|p| {
                 f.source_text().contains_newline_between(o.span().start, p.span().start)
             }),
@@ -70,6 +79,7 @@ impl<'a> ObjectLike<'a, '_> {
     fn members_are_empty(&self) -> bool {
         match self {
             Self::ObjectExpression(o) => o.properties().is_empty(),
+            Self::WithClause(o) => o.with_entries().is_empty(),
             Self::TSTypeLiteral(o) => o.members().is_empty(),
         }
     }
@@ -77,8 +87,36 @@ impl<'a> ObjectLike<'a, '_> {
     fn write_members(&self, f: &mut JsFormatter<'_, 'a>) {
         match self {
             Self::ObjectExpression(o) => o.properties().fmt(f),
+            Self::WithClause(o) => {
+                write_ts_module_declaration_attributes(&o.with_entries(), f);
+            }
             Self::TSTypeLiteral(o) => o.members().fmt(f),
         }
+    }
+}
+
+fn write_ts_module_declaration_attributes<'a>(
+    attributes: &AstNode<'_, 'a, ArenaVec<'a, ImportAttribute<'a>>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let mut joiner = f.join_nodes_with_soft_line();
+    let mut iter = attributes.iter().peekable();
+    while let Some(attribute) = iter.next() {
+        let has_next = iter.peek().is_some();
+        joiner.entry(
+            attribute.span(),
+            &format_with(|f| {
+                write!(f, attribute);
+                match f.options().semicolons {
+                    Semicolons::Always if has_next => write!(f, ";"),
+                    Semicolons::Always => write!(f, if_group_breaks(&token(";"))),
+                    Semicolons::AsNeeded if has_next => {
+                        write!(f, if_group_fits_on_line(&token(";")));
+                    }
+                    Semicolons::AsNeeded => {}
+                }
+            }),
+        );
     }
 }
 

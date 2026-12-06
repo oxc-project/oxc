@@ -1,3 +1,6 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{Expression, UnaryExpression, UnaryOperator, match_member_expression},
@@ -6,8 +9,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -83,6 +84,7 @@ declare_oxc_lint!(
     PreferNumberProperties,
     unicorn,
     restriction,
+    recommended,
     dangerous_fix,
     config = PreferNumberPropertiesConfig,
     version = "0.0.19",
@@ -132,27 +134,17 @@ impl Rule for PreferNumberProperties {
                     return;
                 }
 
-                let fixer = |fixer: RuleFixer<'_, 'a>| match &call_expr.callee {
-                    Expression::Identifier(ident) => {
-                        // Use replace on the full call expression span instead of insert_text_before.
-                        // This ensures the fix span overlaps with prefer_numeric_literals fixes,
-                        // so the fixer's conflict resolution will skip one of them instead of
-                        // applying both and producing invalid code like `Number.0o111`.
-                        let args_span = Span::new(ident.span.end, call_expr.span.end);
-                        let args_text = ctx.source_range(args_span);
-                        fixer.replace(call_expr.span, format!("Number.{ident_name}{args_text}"))
+                let fixer = |fixer: RuleFixer<'_, 'a>| {
+                    // Use replace on the full call expression span instead of insert_text_before.
+                    // This ensures the fix span overlaps with prefer_numeric_literals fixes,
+                    // so the fixer's conflict resolution will skip one of them instead of
+                    // applying both and producing invalid code like `Number.0o111`.
+                    let mut args_span = Span::new(call_expr.callee.span().end, call_expr.span.end);
+                    if let Some(s) = &call_expr.type_arguments {
+                        args_span = args_span.merge(s.span());
                     }
-                    match_member_expression!(Expression) => {
-                        let member_expr = call_expr.callee.to_member_expression();
-                        let mut args_span = Span::new(member_expr.span().end, call_expr.span.end);
-                        if let Some(s) = &call_expr.type_arguments {
-                            args_span = args_span.merge(s.span());
-                        }
-                        let args_text = ctx.source_range(args_span);
-
-                        fixer.replace(call_expr.span, format!("Number.{ident_name}{args_text}"))
-                    }
-                    _ => unreachable!(),
+                    let args_text = ctx.source_range(args_span);
+                    fixer.replace(call_expr.span, format!("Number.{ident_name}{args_text}"))
                 };
 
                 if ident_name == "isFinite" || ident_name == "isNaN" {
@@ -204,7 +196,10 @@ impl Rule for PreferNumberProperties {
                 let is_method_shorthand =
                     matches!(name, "isNaN" | "isFinite" | "parseFloat" | "parseInt");
                 if is_method_shorthand
-                    && !matches!(ctx.nodes().parent_kind(node.id()), AstKind::ObjectProperty(_))
+                    && !matches!(
+                        ctx.nodes().parent_kind(node.id()),
+                        AstKind::ObjectProperty(_) | AstKind::ObjectMethodProperty(_)
+                    )
                 {
                     continue;
                 }
@@ -287,8 +282,9 @@ fn extract_ident_from_expression<'b>(expr: &'b Expression<'_>) -> Option<&'b str
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use serde_json::json;
+
+    use crate::tester::Tester;
 
     let pass = vec![
         (r#"Number.parseInt("10", 2);"#, None),
@@ -538,6 +534,7 @@ function inner() {
         ("const foo = {NaN: NaN};", "const foo = {NaN: Number.NaN};", None),
         ("const {foo = NaN} = {};", "const {foo = Number.NaN} = {};", None),
         ("const foo = NaN.toString();", "const foo = Number.NaN.toString();", None),
+        ("const foo = {[isNaN]() {}}", "const foo = {[Number.isNaN]() {}}", None),
         ("class Foo3 {[NaN] = 1}", "class Foo3 {[Number.NaN] = 1}", None),
         ("class Foo2 {[NaN] = 1}", "class Foo2 {[Number.NaN] = 1}", None),
         ("class Foo {[NaN] = 1}", "class Foo {[Number.NaN] = 1}", None),
@@ -577,6 +574,9 @@ function inner() {
             Some(json!([{"checkInfinity":true}])),
         ),
         (r#"parseInt("111", 8)"#, r#"Number.parseInt("111", 8)"#, None),
+        ("parseInt<number>(value)", "Number.parseInt<number>(value)", None),
+        ("window.parseInt<number>(value)", "Number.parseInt<number>(value)", None),
+        ("window['parseInt'](value)", "Number.parseInt(value)", None),
     ];
 
     Tester::new(PreferNumberProperties::NAME, PreferNumberProperties::PLUGIN, pass, fail)

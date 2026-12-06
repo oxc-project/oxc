@@ -24,7 +24,7 @@ declare_oxc_lint!(
     ///
     /// ::: warning
     /// This rule has been deprecated, please instead use [typescript/only-throw-error](https://oxc.rs/docs/guide/usage/linter/rules/typescript/only-throw-error.html).
-    /// The typescript rule is more reliable than the Javascript version, as it has less false positive, and can catch more cases.
+    /// The TypeScript rule is more reliable than the JavaScript version, as it has less false positive, and can catch more cases.
     /// :::
     ///
     /// ### Why is this bad?
@@ -95,7 +95,7 @@ impl Rule for NoThrowLiteral {
                 });
             }
             Expression::Identifier(id)
-                if id.name == "undefined" && ctx.is_reference_to_global_variable(id) =>
+                if id.is_undefined() && ctx.is_reference_to_global_variable(id) =>
             {
                 ctx.diagnostic(no_throw_literal_diagnostic(expr.span(), true));
             }

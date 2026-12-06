@@ -639,6 +639,8 @@ function constructObjectPropertyKind(pos, ast) {
     case 0:
       return constructBoxObjectProperty(pos + 8, ast);
     case 1:
+      return constructBoxObjectMethodProperty(pos + 8, ast);
+    case 2:
       return constructBoxSpreadElement(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectPropertyKind`);
@@ -670,11 +672,6 @@ export class ObjectProperty {
     return constructI32(internal.pos + 4, internal.ast);
   }
 
-  get kind() {
-    const internal = this.#internal;
-    return constructPropertyKind(internal.pos + 12, internal.ast);
-  }
-
   get key() {
     const internal = this.#internal;
     return constructPropertyKey(internal.pos + 16, internal.ast);
@@ -685,19 +682,14 @@ export class ObjectProperty {
     return constructExpression(internal.pos + 32, internal.ast);
   }
 
-  get method() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
-  }
-
   get shorthand() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 12, internal.ast);
   }
 
   get computed() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 15, internal.ast);
+    return internal.ast.buffer[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -705,10 +697,8 @@ export class ObjectProperty {
       type: "ObjectProperty",
       start: this.start,
       end: this.end,
-      kind: this.kind,
       key: this.key,
       value: this.value,
-      method: this.method,
       shorthand: this.shorthand,
       computed: this.computed,
     };
@@ -720,6 +710,89 @@ export class ObjectProperty {
 }
 
 const DebugObjectProperty = class ObjectProperty {};
+
+export class ObjectMethodProperty {
+  type = "ObjectMethodProperty";
+  #internal;
+
+  constructor(pos, ast) {
+    if (ast?.token !== TOKEN) constructorError();
+
+    const { nodes } = ast;
+    const cached = nodes.get(pos);
+    if (cached !== void 0) return cached;
+
+    this.#internal = { pos, ast };
+    nodes.set(pos, this);
+  }
+
+  get start() {
+    const internal = this.#internal;
+    return constructI32(internal.pos, internal.ast);
+  }
+
+  get end() {
+    const internal = this.#internal;
+    return constructI32(internal.pos + 4, internal.ast);
+  }
+
+  get kind() {
+    const internal = this.#internal;
+    return constructObjectMethodKind(internal.pos + 12, internal.ast);
+  }
+
+  get key() {
+    const internal = this.#internal;
+    return constructPropertyKey(internal.pos + 16, internal.ast);
+  }
+
+  get value() {
+    const internal = this.#internal;
+    return constructBoxFunction(internal.pos + 32, internal.ast);
+  }
+
+  get method() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 12] === 0;
+  }
+
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 16] < 64;
+  }
+
+  toJSON() {
+    return {
+      type: "ObjectMethodProperty",
+      start: this.start,
+      end: this.end,
+      kind: this.kind,
+      key: this.key,
+      value: this.value,
+      method: this.method,
+      computed: this.computed,
+    };
+  }
+
+  [inspectSymbol]() {
+    return Object.setPrototypeOf(this.toJSON(), DebugObjectMethodProperty.prototype);
+  }
+}
+
+const DebugObjectMethodProperty = class ObjectMethodProperty {};
+
+function constructObjectMethodKind(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return "init";
+    case 1:
+      return "get";
+    case 2:
+      return "set";
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ObjectMethodKind`);
+  }
+}
 
 function constructPropertyKey(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -814,22 +887,15 @@ function constructPropertyKey(pos, ast) {
     case 64:
       return constructBoxIdentifierName(pos + 8, ast);
     case 65:
+      return constructBoxStringLiteral(pos + 8, ast);
+    case 66:
+      return constructBoxNumericLiteral(pos + 8, ast);
+    case 67:
+      return constructBoxBigIntLiteral(pos + 8, ast);
+    case 68:
       return constructBoxPrivateIdentifier(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKey`);
-  }
-}
-
-function constructPropertyKind(pos, ast) {
-  switch (ast.buffer[pos]) {
-    case 0:
-      return "init";
-    case 1:
-      return "get";
-    case 2:
-      return "set";
-    default:
-      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for PropertyKind`);
   }
 }
 
@@ -2061,7 +2127,7 @@ export class ArrayAssignmentTarget {
     const internal = this.#internal,
       cached = internal.$elements;
     if (cached !== void 0) return cached;
-    return (internal.$elements = constructVecOptionAssignmentTargetMaybeDefault(
+    return (internal.$elements = constructVecArrayAssignmentTargetElement(
       internal.pos + 16,
       internal.ast,
     ));
@@ -2179,6 +2245,39 @@ export class AssignmentTargetRest {
 }
 
 const DebugAssignmentTargetRest = class AssignmentTargetRest {};
+
+function constructArrayAssignmentTargetElement(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxIdentifierReference(pos + 8, ast);
+    case 1:
+      return constructBoxTSAsExpression(pos + 8, ast);
+    case 2:
+      return constructBoxTSSatisfiesExpression(pos + 8, ast);
+    case 3:
+      return constructBoxTSNonNullExpression(pos + 8, ast);
+    case 4:
+      return constructBoxTSTypeAssertion(pos + 8, ast);
+    case 8:
+      return constructBoxArrayAssignmentTarget(pos + 8, ast);
+    case 9:
+      return constructBoxObjectAssignmentTarget(pos + 8, ast);
+    case 16:
+      return constructBoxAssignmentTargetWithDefault(pos + 8, ast);
+    case 48:
+      return constructBoxComputedMemberExpression(pos + 8, ast);
+    case 49:
+      return constructBoxStaticMemberExpression(pos + 8, ast);
+    case 50:
+      return constructBoxPrivateFieldExpression(pos + 8, ast);
+    case 65:
+      return constructBoxElision(pos + 8, ast);
+    default:
+      throw new Error(
+        `Unexpected discriminant ${ast.buffer[pos]} for ArrayAssignmentTargetElement`,
+      );
+  }
+}
 
 function constructAssignmentTargetMaybeDefault(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -2363,7 +2462,7 @@ export class AssignmentTargetPropertyProperty {
 
   get computed() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 12, internal.ast);
+    return internal.ast.buffer[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -4328,7 +4427,7 @@ export class BindingProperty {
 
   get computed() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
+    return internal.ast.buffer[internal.pos + 16] < 64;
   }
 
   toJSON() {
@@ -4379,7 +4478,7 @@ export class ArrayPattern {
     const internal = this.#internal,
       cached = internal.$elements;
     if (cached !== void 0) return cached;
-    return (internal.$elements = constructVecOptionBindingPattern(internal.pos + 16, internal.ast));
+    return (internal.$elements = constructVecArrayPatternElement(internal.pos + 16, internal.ast));
   }
 
   toJSON() {
@@ -4397,6 +4496,23 @@ export class ArrayPattern {
 }
 
 const DebugArrayPattern = class ArrayPattern {};
+
+function constructArrayPatternElement(pos, ast) {
+  switch (ast.buffer[pos]) {
+    case 0:
+      return constructBoxBindingIdentifier(pos + 8, ast);
+    case 1:
+      return constructBoxObjectPattern(pos + 8, ast);
+    case 2:
+      return constructBoxArrayPattern(pos + 8, ast);
+    case 3:
+      return constructBoxAssignmentPattern(pos + 8, ast);
+    case 65:
+      return constructBoxElision(pos + 8, ast);
+    default:
+      throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ArrayPatternElement`);
+  }
+}
 
 export class BindingRestElement {
   type = "BindingRestElement";
@@ -5174,29 +5290,29 @@ export class MethodDefinition {
     return constructMethodDefinitionKind(internal.pos + 13, internal.ast);
   }
 
-  get computed() {
+  get static() {
     const internal = this.#internal;
     return constructBool(internal.pos + 14, internal.ast);
   }
 
-  get static() {
+  get override() {
     const internal = this.#internal;
     return constructBool(internal.pos + 15, internal.ast);
   }
 
-  get override() {
+  get optional() {
     const internal = this.#internal;
     return constructBool(internal.pos + 64, internal.ast);
   }
 
-  get optional() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 65, internal.ast);
-  }
-
   get accessibility() {
     const internal = this.#internal;
-    return constructOptionTSAccessibility(internal.pos + 66, internal.ast);
+    return constructOptionTSAccessibility(internal.pos + 65, internal.ast);
+  }
+
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 40] < 64;
   }
 
   toJSON() {
@@ -5208,11 +5324,11 @@ export class MethodDefinition {
       key: this.key,
       value: this.value,
       kind: this.kind,
-      computed: this.computed,
       static: this.static,
       override: this.override,
       optional: this.optional,
       accessibility: this.accessibility,
+      computed: this.computed,
     };
   }
 
@@ -5285,44 +5401,44 @@ export class PropertyDefinition {
     return constructOptionExpression(internal.pos + 64, internal.ast);
   }
 
-  get computed() {
+  get static() {
     const internal = this.#internal;
     return constructBool(internal.pos + 13, internal.ast);
   }
 
-  get static() {
+  get declare() {
     const internal = this.#internal;
     return constructBool(internal.pos + 14, internal.ast);
   }
 
-  get declare() {
+  get override() {
     const internal = this.#internal;
     return constructBool(internal.pos + 15, internal.ast);
   }
 
-  get override() {
+  get optional() {
     const internal = this.#internal;
     return constructBool(internal.pos + 80, internal.ast);
   }
 
-  get optional() {
+  get definite() {
     const internal = this.#internal;
     return constructBool(internal.pos + 81, internal.ast);
   }
 
-  get definite() {
+  get readonly() {
     const internal = this.#internal;
     return constructBool(internal.pos + 82, internal.ast);
   }
 
-  get readonly() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 83, internal.ast);
-  }
-
   get accessibility() {
     const internal = this.#internal;
-    return constructOptionTSAccessibility(internal.pos + 84, internal.ast);
+    return constructOptionTSAccessibility(internal.pos + 83, internal.ast);
+  }
+
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 40] < 64;
   }
 
   toJSON() {
@@ -5334,7 +5450,6 @@ export class PropertyDefinition {
       key: this.key,
       typeAnnotation: this.typeAnnotation,
       value: this.value,
-      computed: this.computed,
       static: this.static,
       declare: this.declare,
       override: this.override,
@@ -5342,6 +5457,7 @@ export class PropertyDefinition {
       definite: this.definite,
       readonly: this.readonly,
       accessibility: this.accessibility,
+      computed: this.computed,
     };
   }
 
@@ -5559,29 +5675,29 @@ export class AccessorProperty {
     return constructOptionExpression(internal.pos + 64, internal.ast);
   }
 
-  get computed() {
+  get static() {
     const internal = this.#internal;
     return constructBool(internal.pos + 13, internal.ast);
   }
 
-  get static() {
+  get override() {
     const internal = this.#internal;
     return constructBool(internal.pos + 14, internal.ast);
   }
 
-  get override() {
+  get definite() {
     const internal = this.#internal;
     return constructBool(internal.pos + 15, internal.ast);
   }
 
-  get definite() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 80, internal.ast);
-  }
-
   get accessibility() {
     const internal = this.#internal;
-    return constructOptionTSAccessibility(internal.pos + 81, internal.ast);
+    return constructOptionTSAccessibility(internal.pos + 80, internal.ast);
+  }
+
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 40] < 64;
   }
 
   toJSON() {
@@ -5593,11 +5709,11 @@ export class AccessorProperty {
       key: this.key,
       typeAnnotation: this.typeAnnotation,
       value: this.value,
-      computed: this.computed,
       static: this.static,
       override: this.override,
       definite: this.definite,
       accessibility: this.accessibility,
+      computed: this.computed,
     };
   }
 
@@ -10037,19 +10153,14 @@ export class TSPropertySignature {
     return constructI32(internal.pos + 4, internal.ast);
   }
 
-  get computed() {
+  get optional() {
     const internal = this.#internal;
     return constructBool(internal.pos + 12, internal.ast);
   }
 
-  get optional() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 13, internal.ast);
-  }
-
   get readonly() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 14, internal.ast);
+    return constructBool(internal.pos + 13, internal.ast);
   }
 
   get key() {
@@ -10062,16 +10173,21 @@ export class TSPropertySignature {
     return constructOptionBoxTSTypeAnnotation(internal.pos + 32, internal.ast);
   }
 
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 16] < 64;
+  }
+
   toJSON() {
     return {
       type: "TSPropertySignature",
       start: this.start,
       end: this.end,
-      computed: this.computed,
       optional: this.optional,
       readonly: this.readonly,
       key: this.key,
       typeAnnotation: this.typeAnnotation,
+      computed: this.computed,
     };
   }
 
@@ -10264,19 +10380,14 @@ export class TSMethodSignature {
     return constructPropertyKey(internal.pos + 16, internal.ast);
   }
 
-  get computed() {
+  get optional() {
     const internal = this.#internal;
     return constructBool(internal.pos + 64, internal.ast);
   }
 
-  get optional() {
-    const internal = this.#internal;
-    return constructBool(internal.pos + 65, internal.ast);
-  }
-
   get kind() {
     const internal = this.#internal;
-    return constructTSMethodSignatureKind(internal.pos + 66, internal.ast);
+    return constructTSMethodSignatureKind(internal.pos + 65, internal.ast);
   }
 
   get typeParameters() {
@@ -10294,18 +10405,23 @@ export class TSMethodSignature {
     return constructOptionBoxTSTypeAnnotation(internal.pos + 56, internal.ast);
   }
 
+  get computed() {
+    const internal = this.#internal;
+    return internal.ast.buffer[internal.pos + 16] < 64;
+  }
+
   toJSON() {
     return {
       type: "TSMethodSignature",
       start: this.start,
       end: this.end,
       key: this.key,
-      computed: this.computed,
       optional: this.optional,
       kind: this.kind,
       typeParameters: this.typeParameters,
       params: this.params,
       returnType: this.returnType,
+      computed: this.computed,
     };
   }
 
@@ -10579,14 +10695,19 @@ export class TSExternalModuleDeclaration {
     return new StringLiteral(internal.pos + 16, internal.ast);
   }
 
+  get attributes() {
+    const internal = this.#internal;
+    return constructOptionBoxWithClause(internal.pos + 64, internal.ast);
+  }
+
   get body() {
     const internal = this.#internal;
-    return constructOptionBoxTSModuleBlock(internal.pos + 64, internal.ast);
+    return constructOptionBoxTSModuleBlock(internal.pos + 72, internal.ast);
   }
 
   get declare() {
     const internal = this.#internal;
-    return constructBool(internal.pos + 72, internal.ast);
+    return constructBool(internal.pos + 80, internal.ast);
   }
 
   toJSON() {
@@ -10595,6 +10716,7 @@ export class TSExternalModuleDeclaration {
       start: this.start,
       end: this.end,
       id: this.id,
+      attributes: this.attributes,
       body: this.body,
       declare: this.declare,
     };
@@ -12256,6 +12378,8 @@ function constructImportImportName(pos, ast) {
       return "namespaceObject";
     case 2:
       return new Span(pos + 8, ast);
+    case 3:
+      return new Span(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ImportImportName`);
   }
@@ -12339,6 +12463,8 @@ function constructExportImportName(pos, ast) {
       return "allButDefault";
     case 3:
       return "null";
+    case 4:
+      return new Span(pos + 8, ast);
     default:
       throw new Error(`Unexpected discriminant ${ast.buffer[pos]} for ExportImportName`);
   }
@@ -12627,7 +12753,7 @@ export class Error {
 
   get severity() {
     const internal = this.#internal;
-    return constructErrorSeverity(internal.pos + 72, internal.ast);
+    return constructErrorSeverity(internal.pos + 80, internal.ast);
   }
 
   get message() {
@@ -12658,6 +12784,11 @@ export class Error {
     return (internal.$codeframe = constructStr(internal.pos + 56, internal.ast));
   }
 
+  get code() {
+    const internal = this.#internal;
+    return constructOptionBoxErrorCode(internal.pos + 72, internal.ast);
+  }
+
   toJSON() {
     return {
       severity: this.severity,
@@ -12665,6 +12796,7 @@ export class Error {
       labels: this.labels,
       helpMessage: this.helpMessage,
       codeframe: this.codeframe,
+      code: this.code,
     };
   }
 
@@ -12674,6 +12806,48 @@ export class Error {
 }
 
 const DebugError = class Error {};
+
+export class ErrorCode {
+  #internal;
+
+  constructor(pos, ast) {
+    if (ast?.token !== TOKEN) constructorError();
+
+    const { nodes } = ast;
+    const cached = nodes.get(pos);
+    if (cached !== void 0) return cached;
+
+    this.#internal = { pos, ast, $scope: void 0, $name: void 0 };
+    nodes.set(pos, this);
+  }
+
+  get scope() {
+    const internal = this.#internal,
+      cached = internal.$scope;
+    if (cached !== void 0) return cached;
+    return (internal.$scope = constructOptionStr(internal.pos, internal.ast));
+  }
+
+  get name() {
+    const internal = this.#internal,
+      cached = internal.$name;
+    if (cached !== void 0) return cached;
+    return (internal.$name = constructOptionStr(internal.pos + 16, internal.ast));
+  }
+
+  toJSON() {
+    return {
+      scope: this.scope,
+      name: this.name,
+    };
+  }
+
+  [inspectSymbol]() {
+    return Object.setPrototypeOf(this.toJSON(), DebugErrorCode.prototype);
+  }
+}
+
+const DebugErrorCode = class ErrorCode {};
 
 function constructErrorSeverity(pos, ast) {
   switch (ast.buffer[pos]) {
@@ -13156,6 +13330,10 @@ function constructBoxObjectProperty(pos, ast) {
   return new ObjectProperty(ast.buffer.int32[pos >> 2], ast);
 }
 
+function constructBoxObjectMethodProperty(pos, ast) {
+  return new ObjectMethodProperty(ast.buffer.int32[pos >> 2], ast);
+}
+
 function constructBool(pos, ast) {
   return ast.buffer[pos] === 1;
 }
@@ -13219,7 +13397,7 @@ function constructJSStr(pos, ast) {
         | ((buffer[pos++] & 0x3f) << 6)
         | (buffer[pos++] & 0x3f);
     }
-    // Unlike UTF-8 decoders, fromCodePoint preserves surrogate code points.
+    // Unlike UTF-8 decoders, `fromCodePoint` preserves surrogate code points
     out += String.fromCodePoint(codePoint);
   }
   return out;
@@ -13256,19 +13434,14 @@ function constructBoxObjectAssignmentTarget(pos, ast) {
   return new ObjectAssignmentTarget(ast.buffer.int32[pos >> 2], ast);
 }
 
-function constructOptionAssignmentTargetMaybeDefault(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
-  return constructAssignmentTargetMaybeDefault(pos, ast);
-}
-
-function constructVecOptionAssignmentTargetMaybeDefault(pos, ast) {
+function constructVecArrayAssignmentTargetElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
   return new NodeArray(
     int32[pos32],
     int32[pos32 + 2],
     16,
-    constructOptionAssignmentTargetMaybeDefault,
+    constructArrayAssignmentTargetElement,
     ast,
   );
 }
@@ -13507,15 +13680,10 @@ function constructOptionBoxBindingRestElement(pos, ast) {
   return constructBoxBindingRestElement(pos, ast);
 }
 
-function constructOptionBindingPattern(pos, ast) {
-  if (ast.buffer[pos] === 255) return null;
-  return constructBindingPattern(pos, ast);
-}
-
-function constructVecOptionBindingPattern(pos, ast) {
+function constructVecArrayPatternElement(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructOptionBindingPattern, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 16, constructArrayPatternElement, ast);
 }
 
 function constructOptionBindingIdentifier(pos, ast) {
@@ -14103,7 +14271,7 @@ function constructOptionNameSpan(pos, ast) {
 function constructVecError(pos, ast) {
   const { int32 } = ast.buffer,
     pos32 = pos >> 2;
-  return new NodeArray(int32[pos32], int32[pos32 + 2], 80, constructError, ast);
+  return new NodeArray(int32[pos32], int32[pos32 + 2], 88, constructError, ast);
 }
 
 function constructError(pos, ast) {
@@ -14118,6 +14286,15 @@ function constructVecErrorLabel(pos, ast) {
 
 function constructErrorLabel(pos, ast) {
   return new ErrorLabel(pos, ast);
+}
+
+function constructBoxErrorCode(pos, ast) {
+  return new ErrorCode(ast.buffer.int32[pos >> 2], ast);
+}
+
+function constructOptionBoxErrorCode(pos, ast) {
+  if (ast.buffer.int32[pos >> 2] === 0 && ast.buffer.int32[(pos >> 2) + 1] === 0) return null;
+  return constructBoxErrorCode(pos, ast);
 }
 
 function constructVecStaticImport(pos, ast) {

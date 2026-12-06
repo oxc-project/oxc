@@ -1,15 +1,16 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
     ast::{
         BindingPattern, ForInStatement, ForOfStatement, ForStatement, ForStatementInit,
-        ForStatementLeft, VariableDeclarationKind,
+        ForStatementLeft,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -139,7 +140,7 @@ impl Rule for InitDeclarations {
                     return;
                 }
             }
-            let declaration_is_const = decl.kind == VariableDeclarationKind::Const;
+            let declaration_is_const = decl.kind.is_const();
             for v in &decl.declarations {
                 let BindingPattern::BindingIdentifier(identifier) = &v.id else {
                     continue;
