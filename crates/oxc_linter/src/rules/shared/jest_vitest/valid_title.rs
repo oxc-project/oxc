@@ -107,8 +107,8 @@ interface Options {
     ignoreTypeOfDescribeName?: boolean;
     allowArguments?: boolean;
     disallowedWords?: string[];
-    mustNotMatch?: Partial<Record<'describe' | 'test' | 'it', string>> | string;
-    mustMatch?: Partial<Record<'describe' | 'test' | 'it', string>> | string;
+    mustNotMatch?: Partial<Record<'describe' | 'test' | 'it', string | [string, string]>> | string | [string, string];
+    mustMatch?: Partial<Record<'describe' | 'test' | 'it', string | [string, string]>> | string | [string, string];
 }
 ```
 ";
@@ -312,7 +312,12 @@ fn compile_matcher_patterns(
                 let obj = matcher_patterns.as_object()?;
                 let mut map: FxHashMap<MatchKind, CompiledMatcherAndMessage> = FxHashMap::default();
                 for (key, value) in obj {
-                    let Some(v) = compile_matcher_pattern(MatcherPattern::String(value)) else {
+                    // for `{ "describe": "/pattern/" }` and `{ "describe": ["/pattern/", "message"] }`
+                    let pattern = match value.as_array() {
+                        Some(vec) => MatcherPattern::Vec(vec),
+                        None => MatcherPattern::String(value),
+                    };
+                    let Some(v) = compile_matcher_pattern(pattern) else {
                         continue;
                     };
                     if let Some(kind) = MatchKind::from(key) {

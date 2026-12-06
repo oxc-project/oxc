@@ -71,6 +71,13 @@ fn test() {
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": {} }])),
         ),
+        // https://github.com/oxc-project/oxc/issues/30877
+        (
+            "it('should work', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
+        ),
         (
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": " " }])),
@@ -281,6 +288,19 @@ fn test() {
             "it('never matches', () => {});",
             Some(
                 serde_json::json!([{ "disallowedWords": ["should"], "mustNotMatch": { "it": "^never" } }]),
+            ),
+        ),
+        // https://github.com/oxc-project/oxc/issues/30877
+        (
+            "it('derives a thing', () => {});",
+            Some(
+                serde_json::json!([{ "mustMatch": { "it": ["^should", "Title must start with should"] } }]),
+            ),
+        ),
+        (
+            "it('never matches', () => {});",
+            Some(
+                serde_json::json!([{ "mustNotMatch": { "it": ["^never", "Title must not start with never"] } }]),
             ),
         ),
         (
