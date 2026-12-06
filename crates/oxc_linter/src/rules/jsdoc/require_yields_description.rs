@@ -109,6 +109,13 @@ fn test() {
                      */
                     export function *test1(): IterableIterator<string> { yield "hello"; }
                   "#, // { "parser": typescriptEslintParser, }
+        "
+                    // oxlint-disable-next-line jsdoc/require-yields-description
+                    /**
+                     * @yields {SomeType}
+                     */
+                    function quux () {}
+                  ",
     ];
 
     let fail = vec![

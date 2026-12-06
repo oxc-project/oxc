@@ -84,6 +84,13 @@ fn test() {
                      * @yield {SomeType}
                      */
                   ",
+        "
+                    // oxlint-disable-next-line jsdoc/require-yields-type
+                    /**
+                     * @yields
+                     */
+                    function quux () {}
+                  ",
     ];
 
     let fail = vec![

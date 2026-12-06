@@ -202,6 +202,18 @@ fn test() {
             None,
             None,
         ),
+        (
+            "
+                    // oxlint-disable-next-line jsdoc/check-access
+                    /**
+                     * @access public
+                     * @public
+                     */
+                    function quux () {}
+                  ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![

@@ -89,6 +89,13 @@ fn test() {
                      * @exception {SomeType}
                      */
                   ",
+        "
+                    // oxlint-disable-next-line jsdoc/require-throws-type
+                    /**
+                     * @throws
+                     */
+                    function quux () {}
+                  ",
     ];
 
     let fail = vec![
