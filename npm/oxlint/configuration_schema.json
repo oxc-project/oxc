@@ -133,7 +133,6 @@
           "ignoreReplacesDocs": true,
           "overrideReplacesDocs": true,
           "augmentsExtendsReplacesDocs": false,
-          "implementsReplacesDocs": false,
           "exemptDestructuredRootsFromChecks": false,
           "tagNamePreference": {}
         },
@@ -3927,6 +3926,26 @@
         },
         "jsdoc/require-template-description": {
           "$ref": "#/definitions/RuleNoConfig"
+        },
+        "jsdoc/require-throws": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireThrowsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "jsdoc/require-throws-description": {
           "$ref": "#/definitions/RuleNoConfig"
@@ -11837,6 +11856,14 @@
       },
       "additionalProperties": false
     },
+    "FunctionContext": {
+      "type": "string",
+      "enum": [
+        "ArrowFunctionExpression",
+        "FunctionDeclaration",
+        "FunctionExpression"
+      ]
+    },
     "GetterReturn": {
       "type": "object",
       "properties": {
@@ -12435,7 +12462,6 @@
         },
         "implementsReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
-          "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
         },
@@ -17607,7 +17633,6 @@
             "ignoreReplacesDocs": true,
             "overrideReplacesDocs": true,
             "augmentsExtendsReplacesDocs": false,
-            "implementsReplacesDocs": false,
             "exemptDestructuredRootsFromChecks": false,
             "tagNamePreference": {}
           },
@@ -19055,6 +19080,32 @@
       },
       "additionalProperties": false
     },
+    "RequireThrowsConfig": {
+      "type": "object",
+      "properties": {
+        "contexts": {
+          "description": "Select function nodes by exact kind, as a string or an object with a `context` property.\nDefaults to all three function kinds. General AST and comment selectors are unsupported.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ThrowsContext"
+          },
+          "markdownDescription": "Select function nodes by exact kind, as a string or an object with a `context` property.\nDefaults to all three function kinds. General AST and comment selectors are unsupported."
+        },
+        "exemptedBy": {
+          "description": "Tags that exempt the function from documenting throws.",
+          "default": [
+            "inheritDoc",
+            "inheritdoc"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "markdownDescription": "Tags that exempt the function from documenting throws."
+        }
+      },
+      "additionalProperties": false
+    },
     "RequireTopLevelDescribeConfig": {
       "type": "object",
       "properties": {
@@ -19822,6 +19873,25 @@
         }
       },
       "additionalProperties": false
+    },
+    "ThrowsContext": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/FunctionContext"
+        },
+        {
+          "type": "object",
+          "required": [
+            "context"
+          ],
+          "properties": {
+            "context": {
+              "$ref": "#/definitions/FunctionContext"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "TripleSlashReferenceConfig": {
       "type": "object",
