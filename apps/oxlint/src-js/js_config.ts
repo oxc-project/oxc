@@ -81,7 +81,7 @@ function validateConfigExtends(root: object): void {
 
 /**
  * Resolve a single config path to a `JsConfigResult`.
- * Standard mode: default export must be a plain object.
+ * Standard mode: default export must be a plain object, or a `Promise` resolving to one.
  */
 async function resolveJsConfig(path: string, cacheKey: number): Promise<JsConfigResult> {
   const config = await importJsConfig(path, cacheKey);

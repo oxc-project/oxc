@@ -2,7 +2,7 @@ import { importJsConfig, loadViteConfigField } from "@oxapps/shared";
 
 /**
  * Load and validate a standard oxfmt JS/TS config file.
- * The default export must be a plain object containing oxfmt options.
+ * The default export must be a plain object containing oxfmt options, or a `Promise` resolving to one.
  *
  * @param path - Absolute path to the JavaScript/TypeScript config file
  * @returns Config object
