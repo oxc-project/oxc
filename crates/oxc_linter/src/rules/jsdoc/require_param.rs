@@ -3,7 +3,7 @@ use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use std::collections::VecDeque;
+use std::{borrow::Cow, collections::VecDeque};
 
 use oxc_ast::{
     AstKind,
@@ -790,7 +790,10 @@ fn key_name(key: &PropertyKey, source_text: &str) -> Option<String> {
 }
 
 /// Drops quotes around path segments, e.g. `foo."bar"` to `foo.bar`.
-fn drop_path_segment_quotes(name: &str) -> String {
+fn drop_path_segment_quotes(name: &str) -> Cow<'_, str> {
+    if !name.contains(".\"") && !name.contains(".'") {
+        return Cow::Borrowed(name);
+    }
     let mut result = String::with_capacity(name.len());
     let mut rest = name;
     while let Some(dot) = rest.find('.') {
@@ -806,7 +809,7 @@ fn drop_path_segment_quotes(name: &str) -> String {
         rest = &rest[close + 2..];
     }
     result.push_str(rest);
-    result
+    Cow::Owned(result)
 }
 
 fn compare_paths(a: &str, b: &str) -> bool {
