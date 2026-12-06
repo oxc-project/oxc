@@ -13,7 +13,10 @@ use oxc::{
     semantic::SemanticBuilder,
 };
 use oxc_allocator::fixed_size::RawTransferMetadata;
-use oxc_napi::{get_source_type, raw_transfer};
+use oxc_napi::{
+    get_source_type,
+    raw_transfer::{self, RawTransferBuffer},
+};
 
 #[cfg(feature = "tokens")]
 use oxc_estree_tokens::{ESTreeTokenOptions, update_tokens};
@@ -38,7 +41,7 @@ pub struct ParseRawTask {
     /// File path.
     filename: String,
     /// Buffer containing the source text, which the AST is written into.
-    buffer: Uint8Array,
+    buffer: RawTransferBuffer,
     /// Offset of start of source text within the buffer.
     source_start: u32,
     /// Length of source text, in UTF-8 bytes.
@@ -53,19 +56,20 @@ impl Task for ParseRawTask {
     type Output = ();
 
     fn compute(&mut self) -> napi::Result<()> {
-        // Move filename and options out of the task, so they're dropped here on worker thread.
-        // `buffer` stays in the task. It holds a reference to a JS object,
-        // which has to be released on main thread.
+        // Move filename and options out of the task, so they're dropped here on worker thread
         let filename = mem::take(&mut self.filename);
         let mut options = self.options.take();
 
-        // SAFETY: Caller of `parse_async` guarantees not to mutate the contents of buffer
-        // between calling `parse_async` and the `AsyncTask` it returns resolving.
-        // Therefore, this is a valid exclusive `&mut [u8]`.
-        let buffer = unsafe { self.buffer.as_mut() };
-        // SAFETY: Caller of `parse_async` guarantees to uphold invariants of `parse_raw_impl`
+        // SAFETY: Caller of `parse_raw` guarantees to uphold invariants of `parse_raw_impl`,
+        // including keeping the buffer alive, and not accessing it, until the `AsyncTask` resolves
         unsafe {
-            parse_raw_impl(&filename, buffer, self.source_start, self.source_len, &mut options);
+            parse_raw_impl(
+                &filename,
+                self.buffer,
+                self.source_start,
+                self.source_len,
+                &mut options,
+            );
         }
         Ok(())
     }
@@ -97,8 +101,9 @@ impl Task for ParseRawTask {
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
 ///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
-/// * Contents of buffer must not be mutated by caller until the `AsyncTask` returned by this
-///   function resolves.
+/// * Buffer must be kept alive, and must not be accessed by caller, until the `AsyncTask` returned
+///   by this function resolves. Holding a reference to the buffer on JS side until then ensures
+///   it's not garbage collected.
 ///
 /// If source text is originally a JS string on JS side, and converted to a buffer with
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
@@ -109,7 +114,7 @@ impl Task for ParseRawTask {
 #[napi(skip_typescript)]
 pub fn parse_raw(
     filename: String,
-    buffer: Uint8Array,
+    buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,
@@ -147,16 +152,14 @@ pub fn parse_raw(
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
     filename: String,
-    mut buffer: Uint8Array,
+    buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     mut options: Option<ParserOptions>,
 ) {
-    // SAFETY: This function is called synchronously, so buffer cannot be mutated outside this function
-    // during the time this `&mut [u8]` exists
-    let buffer = unsafe { buffer.as_mut() };
-
-    // SAFETY: `parse_raw_impl` has same safety requirements as this function
+    // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
     unsafe { parse_raw_impl(&filename, buffer, source_start, source_len, &mut options) };
 }
 
@@ -165,6 +168,8 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer is not freed, and is not accessed by anything other than this function,
+///   until this function returns.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -175,7 +180,7 @@ pub unsafe fn parse_raw_sync(
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
 unsafe fn parse_raw_impl(
     filename: &str,
-    buffer: &mut [u8],
+    buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     options: &mut Option<ParserOptions>,

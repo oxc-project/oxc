@@ -16,7 +16,18 @@
 //    So avoiding the 32nd bit being set enables using `>>` bitshift operator,
 //    which is cheaper than `>>>`, and does not risk offsets being interpreted as negative.
 
-use std::{alloc::Layout, mem::ManuallyDrop, ptr::NonNull, str};
+use std::{
+    alloc::Layout,
+    mem::ManuallyDrop,
+    ptr::{self, NonNull},
+    str,
+};
+
+use napi::{
+    bindgen_prelude::FromNapiValue,
+    check_status,
+    sys::{TypedarrayType, napi_env, napi_get_typedarray_info, napi_value},
+};
 
 use oxc_allocator::{
     Allocator,
@@ -55,6 +66,107 @@ const _: () = {
     assert!(RAW_METADATA_OFFSET.is_multiple_of(align_of::<RawTransferMetadata>()));
 };
 
+/// Raw transfer buffer received from JS.
+///
+/// # Usage
+///
+/// Use [`RawTransferBuffer`] as the type of the buffer parameter of a `#[napi]` function,
+/// and pass it to [`parse_into_buffer`]. JS passes a `Uint8Array`.
+///
+/// Give the parameter a `ts_arg_type`, so it's typed as `Uint8Array` in the TypeScript definitions.
+///
+/// # Invariants
+///
+/// The buffer is [`BLOCK_SIZE`] bytes long, and aligned on [`BLOCK_ALIGN`].
+/// [`from_napi_value`] checks this, and it's the only way to create a [`RawTransferBuffer`].
+///
+/// # Why not NAPI-RS's `Uint8Array`?
+///
+/// [`RawTransferBuffer`] holds only a pointer to the start of the buffer.
+/// It differs from NAPI-RS's `Uint8Array` in 2 ways:
+///
+/// - It's cheaper to receive. `Uint8Array` creates a reference to the JS object, and deletes it again
+///   when it's dropped. `RawTransferBuffer` makes a single N-API call, and has no `Drop` impl.
+/// - It does not create a `&mut [u8]` covering the buffer. A `&mut [u8]` asserts that all the memory
+///   it covers is initialized and accessible, and that nothing else accesses it.
+///
+/// # Lifetime
+///
+/// `RawTransferBuffer` does not keep the buffer alive. JS must keep the buffer alive for as long
+/// as Rust uses it. During a synchronous call, it's alive, because it's an argument of the call.
+/// A function which returns an `AsyncTask` must require JS to keep the buffer alive
+/// until the task's promise resolves.
+///
+/// [`from_napi_value`]: Self::from_napi_value
+#[repr(transparent)]
+#[derive(Clone, Copy)]
+pub struct RawTransferBuffer {
+    /// Pointer to start of the buffer
+    ptr: NonNull<u8>,
+}
+
+// SAFETY: `RawTransferBuffer` is only a pointer. It doesn't access the buffer itself.
+// Code which accesses the buffer via the pointer must ensure the buffer is not accessed
+// from multiple threads at once.
+unsafe impl Send for RawTransferBuffer {}
+
+impl FromNapiValue for RawTransferBuffer {
+    /// Create a [`RawTransferBuffer`] from a JS value, which should be a `Uint8Array`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`napi::Error`] if `napi_val` is not a `Uint8Array` which is [`BLOCK_SIZE`] bytes long,
+    /// and aligned on [`BLOCK_ALIGN`].
+    ///
+    /// # SAFETY
+    ///
+    /// - `env` must be a valid `napi_env`.
+    /// - `napi_val` must be a valid `napi_value`, belonging to `env`.
+    /// - Must be called on the thread which `env` belongs to.
+    unsafe fn from_napi_value(env: napi_env, napi_val: napi_value) -> napi::Result<Self> {
+        let mut typed_array_type = 0;
+        let mut len = 0;
+        let mut data_ptr = ptr::null_mut();
+        // We don't need `array_buffer` or `byte_offset`. Node allows passing null for out parameters
+        // which aren't needed, but other runtimes may not, so pass pointers anyway.
+        // Getting them costs nothing extra in Node, once it's getting `data_ptr`.
+        let mut array_buffer = ptr::null_mut();
+        let mut byte_offset = 0;
+        // SAFETY: Caller guarantees `env` and `napi_val` are valid.
+        // N-API returns an error status if the value is not a `TypedArray`.
+        let status = unsafe {
+            napi_get_typedarray_info(
+                env,
+                napi_val,
+                &raw mut typed_array_type,
+                &raw mut len,
+                &raw mut data_ptr,
+                &raw mut array_buffer,
+                &raw mut byte_offset,
+            )
+        };
+        check_status!(status, "Buffer must be a `Uint8Array`")?;
+
+        if typed_array_type != TypedarrayType::uint8_array {
+            return Err(napi::Error::from_reason("Buffer must be a `Uint8Array`"));
+        }
+
+        if len != BLOCK_SIZE {
+            return Err(napi::Error::from_reason("Buffer has incorrect length"));
+        }
+
+        if !data_ptr.addr().is_multiple_of(BLOCK_ALIGN) {
+            return Err(napi::Error::from_reason("Buffer is not correctly aligned"));
+        }
+
+        // SAFETY: N-API only allows data pointer to be null if the `Uint8Array` is empty.
+        // We checked above that its length is `BLOCK_SIZE`, so it isn't empty.
+        let ptr = unsafe { NonNull::new_unchecked(data_ptr) }.cast::<u8>();
+
+        Ok(Self { ptr })
+    }
+}
+
 /// Get offset within `buffer` which is aligned on `BLOCK_ALIGN`.
 ///
 /// Does not check that the offset is within bounds of `buffer`.
@@ -80,6 +192,8 @@ pub fn get_buffer_offset(buffer: &[u8]) -> u32 {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer is not freed, and is not accessed by anything other than this function,
+///   until this function returns.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -92,20 +206,17 @@ pub fn get_buffer_offset(buffer: &[u8]) -> u32 {
 ///
 /// # Panics
 ///
-/// Panics if:
-/// * `buffer` is not `BLOCK_SIZE` bytes long, or is not aligned on `BLOCK_ALIGN`.
-/// * Source text and the `SOURCE_PADDING` bytes after it are not within the active region of the buffer.
+/// Panics if source text and the `SOURCE_PADDING` bytes after it are not within the active region
+/// of the buffer.
 pub unsafe fn parse_into_buffer(
-    buffer: &mut [u8],
+    buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     source_type: SourceType,
     parse: impl FnOnce(Source<'_>) -> RawTransferMetadata,
 ) {
-    // Check buffer has expected size and alignment
-    assert_eq!(buffer.len(), BLOCK_SIZE);
-    let buffer_ptr = NonNull::from_mut(buffer).cast::<u8>();
-    assert!(buffer_ptr.addr().get().is_multiple_of(BLOCK_ALIGN));
+    // `RawTransferBuffer` guarantees buffer is `BLOCK_SIZE` bytes long, and aligned on `BLOCK_ALIGN`
+    let buffer_ptr = buffer.ptr;
 
     // Create `Allocator`.
     //
@@ -117,7 +228,7 @@ pub unsafe fn parse_into_buffer(
     // SAFETY: `buffer_ptr` and `BLOCK_SIZE` outline the entirety of `buffer`.
     // `buffer_ptr` and `BLOCK_SIZE` are multiples of `ARENA_ALIGN`.
     // `BLOCK_SIZE` is `>= Allocator::RAW_MIN_SIZE`.
-    // `buffer_ptr` is derived from a `&mut [u8]` slice, so has permission for writes.
+    // `buffer_ptr` is the data pointer of a JS `Uint8Array`, so has permission for writes.
     let allocator =
         unsafe { Allocator::from_raw_parts(buffer_ptr, BLOCK_SIZE, buffer_ptr, BLOCK_LAYOUT) };
     let allocator = ManuallyDrop::new(allocator);
@@ -155,14 +266,16 @@ pub unsafe fn parse_into_buffer(
     //   The assert above ensures the region ends at or before `ACTIVE_SIZE`, which is before
     //   the `ChunkFooter`. `buffer` is the chunk of `allocator`'s arena, so the region is
     //   within the arena.
-    // - `source_ptr` is derived from `buffer_ptr`, which is derived from `buffer`,
-    //   a `&mut [u8]` covering the whole buffer. So it's valid for reads and writes
-    //   of the region for the whole of this function.
+    // - `source_ptr` is derived from `buffer_ptr`, the data pointer of a JS `Uint8Array`,
+    //   so has permission for reads and writes. Caller guarantees the buffer is not freed
+    //   until this function returns. So it's valid for reads and writes of the region
+    //   for the whole of this function.
     //   `allocator` borrows a local, so `'a` ends before this function returns.
-    // - `buffer` is a `&mut [u8]`, so all its bytes are initialized.
-    // - The only reference to the region is `buffer`. It's not used again after `buffer_ptr`
-    //   was derived from it.
-    // - `buffer` is a `&mut [u8]`, so nothing outside this function accesses the buffer
+    // - Caller guarantees the source text is written into the first `source_len` bytes
+    //   of the region, so they're initialized.
+    // - `RawTransferBuffer` holds a pointer, not a reference, and this function does not create
+    //   a reference to the region. So no reference to the region exists.
+    // - Caller guarantees nothing outside this function accesses the buffer
     //   while this function runs. Within this function:
     //   - `allocator`'s cursor was set to at or before `source_start`, and it bumps downwards,
     //     so it never allocates in the region.

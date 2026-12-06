@@ -7,7 +7,10 @@ use oxc_allocator::fixed_size::RawTransferMetadata;
 use oxc_ast::ast::{Comment, CommentContent, CommentKind};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_estree_tokens::update_tokens_as_js;
-use oxc_napi::{get_source_type, raw_transfer};
+use oxc_napi::{
+    get_source_type,
+    raw_transfer::{self, RawTransferBuffer},
+};
 use oxc_parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig};
 use oxc_semantic::SemanticBuilder;
 
@@ -75,16 +78,14 @@ pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
     filename: String,
-    mut buffer: Uint8Array,
+    #[napi(ts_arg_type = "Uint8Array")] buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,
 ) {
-    // SAFETY: This function is called synchronously, so buffer cannot be mutated outside this function
-    // during the time this `&mut [u8]` exists
-    let buffer = unsafe { buffer.as_mut() };
-
-    // SAFETY: `parse_raw_impl` has same safety requirements as this function
+    // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
     unsafe { parse_raw_impl(&filename, buffer, source_start, source_len, options) };
 }
 
@@ -93,6 +94,8 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer is not freed, and is not accessed by anything other than this function,
+///   until this function returns.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
 /// * End of source text is not after `ACTIVE_SIZE` bytes from the start of the buffer.
@@ -105,7 +108,7 @@ pub unsafe fn parse_raw_sync(
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
 unsafe fn parse_raw_impl(
     filename: &str,
-    buffer: &mut [u8],
+    buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,
