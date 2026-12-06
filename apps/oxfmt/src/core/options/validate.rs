@@ -2,7 +2,8 @@ use oxc_formatter::SortImportsOptions;
 use oxc_formatter_core::CoreFormatOptions;
 
 use super::{
-    super::oxfmtrc::FormatConfig, to_core_options::to_core_options,
+    super::oxfmtrc::{EmbeddedLanguageTagConfig, FormatConfig},
+    to_core_options::to_core_options,
     to_oxc_formatter::to_sort_imports,
 };
 
@@ -27,5 +28,23 @@ pub struct ValidatedOptions {
 /// # Errors
 /// Returns an error if any option value is invalid.
 pub fn validate(config: &FormatConfig) -> Result<ValidatedOptions, String> {
+    validate_embedded_language_tags(config)?;
     Ok(ValidatedOptions { core: to_core_options(config)?, sort_imports: to_sort_imports(config)? })
+}
+
+/// `embeddedLanguageTags` accepts a supported language name or `false` per tag.
+fn validate_embedded_language_tags(config: &FormatConfig) -> Result<(), String> {
+    let Some(tags) = &config.embedded_language_tags else { return Ok(()) };
+    for (tag, value) in tags {
+        if tag.is_empty() {
+            return Err("`embeddedLanguageTags` keys must be non-empty tag names".to_string());
+        }
+        if matches!(value, EmbeddedLanguageTagConfig::Disabled(true)) {
+            return Err(format!(
+                "Invalid `embeddedLanguageTags` value for tag `{tag}`: \
+                 expected a supported language (\"css\", \"graphql\", \"html\", \"markdown\") or `false`"
+            ));
+        }
+    }
+    Ok(())
 }
