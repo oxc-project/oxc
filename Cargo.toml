@@ -244,7 +244,7 @@ language-tags = "0.3.2" # Language tag parsing
 lazy-regex = "3.6.0" # Lazy regex compilation
 markdown = "1.0.0" # Markdown parsing
 memchr = "2.8.2" # Fast byte searching
-mimalloc-safe = "0.1.64" # Fast allocator
+mimalloc-safe = "0.2.0" # Fast allocator
 natord = "1.0.9" # Natural string ordering
 nodejs-built-in-modules = "1.0.0" # Node.js built-in modules
 nonmax = "0.5.5" # Non-maximum numbers
@@ -289,7 +289,7 @@ unicode-width = "0.2" # Unicode display width
 ureq = { version = "3.3.0", default-features = false } # HTTP client
 url = { version = "2.5.9" } # URL parsing
 walkdir = "2.5.0" # Directory traversal
-windows-sys = { version = "0.61.2" } # Windows API bindings
+windows-sys = { version = "0.101.0" } # Windows API bindings
 zmij_ecma = "1.0.23" # Fast float formatting
 
 [workspace.metadata.cargo-shear]
