@@ -255,6 +255,54 @@ fn test_new_constructor_side_effect() {
 }
 
 #[test]
+fn test_drop_unused_inline_class_instantiations() {
+    for options in [CompressOptions::smallest(), CompressOptions::dce()] {
+        for source in [
+            "new class {}",
+            "new class extends Error {}",
+            r#"new class extends Error {
+                name = `StaleReactionError`;
+                message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
+            }"#,
+            r#"const STALE_REACTION = new class StaleReactionError extends Error {
+                name = 'StaleReactionError';
+                message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
+            }"#,
+            "new class { field; value = 1; }",
+        ] {
+            test_options(source, "", &options);
+        }
+        test_options("(new class {}, after())", "after()", &options);
+        test_same_options("use(new class extends Error {})", &options);
+        test_same_options("throw new class extends Error {}", &options);
+    }
+}
+
+#[test]
+fn test_keep_inline_class_construction_effects() {
+    for options in [CompressOptions::smallest(), CompressOptions::dce()] {
+        for source in [
+            "new class { constructor() { effect(); } }",
+            "new class extends Error { constructor() {} }",
+            "new class { field = effect(); }",
+            "new class { [effect()] = 1; }",
+            "new class { static { effect(); } }",
+            "new class { static field = effect(); }",
+            "new (@dec class {})",
+            "new class { @dec field = 1; }",
+            "new class extends Base {}",
+            "new class extends null {}",
+            "new class {}(effect())",
+            "new class {}(...args)",
+            "new class extends Error {}(Symbol())",
+            "export function f(Error) { new class extends Error {}; }",
+        ] {
+            test_same_options(source, &options);
+        }
+    }
+}
+
+#[test]
 fn test_array_literal() {
     test("([])", "");
     test("([1])", "");

@@ -338,7 +338,28 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(e, folded);
             return false;
         }
-        false
+        let Expression::ClassExpression(class) = &new_expr.callee else { return false };
+        if !new_expr.arguments.is_empty() || !class.decorators.is_empty() {
+            return false;
+        }
+        if let Some(heritage) = class.heritage_expression()
+            && !matches!(heritage, Expression::Identifier(id) if id.name == "Error" && ctx.is_global_reference(id))
+        {
+            return false;
+        }
+        // Class-definition purity alone does not cover construction. Restrict this
+        // to default constructors and literal instance fields, with no user code
+        // evaluated by either the class definition or instance initialization.
+        class.body.body.iter().all(|element| {
+            let ClassElement::PropertyDefinition(field) = element else { return false };
+            !field.r#static
+                && !element.computed()
+                && field.decorators.is_empty()
+                && field
+                    .value
+                    .as_ref()
+                    .is_none_or(|value| value.is_literal() || value.is_no_substitution_template())
+        })
     }
 
     // "`${1}2${foo()}3`" -> "`${foo()}`"
