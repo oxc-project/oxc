@@ -8,7 +8,9 @@ interface JsConfigResult {
 
 const isObject = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 
-const isPromiseLike = (v: object): boolean => typeof (v as { then?: unknown }).then === "function";
+const isPromiseLike = (v: unknown): boolean =>
+  ((typeof v === "object" && v !== null) || typeof v === "function")
+  && typeof (v as { then?: unknown }).then === "function";
 
 type LoadJsConfigsResult =
   | { Success: JsConfigResult[] }
@@ -82,22 +84,17 @@ function validateConfigExtends(root: object): void {
 }
 
 /**
- * Walk the config object and throw when any value is a Promise.
- *
- * `JSON.stringify` serializes a `Promise` as `{}`, silently dropping the configured
- * value (e.g. `rules: Promise.resolve({...})` would become `rules: {}`), and `{}` is
- * a valid value for most fields. Rejecting promises up front gives the user a
- * precise error naming the field instead.
+ * Reject Promise values anywhere in the config before `JSON.stringify`,
+ * which would otherwise serialize them as `{}` and silently drop the field.
  */
 function validateConfigNoPromises(root: object): void {
-  const visited = new WeakSet<object>();
+  const visited = new WeakSet<object>([root]);
 
   const visit = (value: unknown, path: string): void => {
-    if (typeof value !== "object" || value === null) return;
     if (isPromiseLike(value)) {
       throw new Error(`\`${path}\` must not be a Promise (\`await\` it first).`);
     }
-    if (visited.has(value)) return;
+    if (typeof value !== "object" || value === null || visited.has(value)) return;
     visited.add(value);
 
     if (Array.isArray(value)) {
@@ -123,8 +120,8 @@ function validateConfigNoPromises(root: object): void {
  */
 async function resolveJsConfig(path: string, cacheKey: number): Promise<JsConfigResult> {
   const config = await importJsConfig(path, cacheKey);
-  validateConfigExtends(config);
   validateConfigNoPromises(config);
+  validateConfigExtends(config);
   return { path, config };
 }
 
@@ -135,8 +132,8 @@ async function resolveJsConfig(path: string, cacheKey: number): Promise<JsConfig
 async function resolveVitePlusConfig(path: string): Promise<JsConfigResult> {
   const lintConfig = await loadViteConfigField(path, "lint");
   if (lintConfig === null) return { path, config: null };
-  validateConfigExtends(lintConfig);
   validateConfigNoPromises(lintConfig);
+  validateConfigExtends(lintConfig);
   return { path, config: lintConfig };
 }
 
