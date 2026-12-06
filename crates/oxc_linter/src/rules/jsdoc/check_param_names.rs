@@ -2091,6 +2091,20 @@ fn test() {
     ];
 
     let suggestions = vec![
+        // Disabled: upstream also offers a suggestion when `extraParams`/`badParamNames` make the
+        // change a fix; oxlint attaches one fix kind per diagnostic, and `fix` covers this output.
+        // (
+        //     "\n          /**\n           * @param foo\n           * @param extra\n           */\n          function quux (foo) {\n\n          }\n      ",
+        //     "\n          /**\n           * @param foo\n           */\n          function quux (foo) {\n\n          }\n      ",
+        //     Some(serde_json::json!([{"extraParams":true}])),
+        //     FixKind::Suggestion,
+        // ),
+        // (
+        //     "\n          /**\n           * @param {string} bar - A value.\n           */\n          function quux (foo) {\n\n          }\n      ",
+        //     "\n          /**\n           * @param {string} foo - A value.\n           */\n          function quux (foo) {\n\n          }\n      ",
+        //     Some(serde_json::json!([{"badParamNames":true}])),
+        //     FixKind::Suggestion,
+        // ),
         (
             "\n          /**\n           * @param foo\n           * @param extra\n           */\n          function quux (foo) {\n\n          }\n      ",
             "\n          /**\n           * @param foo\n           */\n          function quux (foo) {\n\n          }\n      ",
