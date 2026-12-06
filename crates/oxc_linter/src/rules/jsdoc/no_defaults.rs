@@ -672,6 +672,46 @@ fn test() {
             None,
             None,
         ),
+        // `eslint-plugin-jsdoc` tests these on `const a = {}` with `contexts: ["any"]`, which this rule
+        // does not support, so they are attached to a function here.
+        (
+            r"
+			          /**
+			           * @default {}
+			           */
+			          function quux () {}
+			      ",
+            r"
+			          /**
+			           * @default
+			           */
+			          function quux () {}
+			      ",
+            None,
+            None,
+        ),
+        (
+            r"
+			          /**
+			           * @defaultvalue {}
+			           */
+			          function quux () {}
+			      ",
+            r"
+			          /**
+			           * @defaultvalue
+			           */
+			          function quux () {}
+			      ",
+            None,
+            Some(serde_json::json!({ "settings": {
+        "jsdoc": {
+          "tagNamePreference": {
+            "default": "defaultvalue",
+          },
+        },
+      } })),
+        ),
     ];
 
     Tester::new(NoDefaults::NAME, NoDefaults::PLUGIN, pass, fail)
