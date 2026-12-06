@@ -235,7 +235,7 @@ impl SortTags {
             }
             #[expect(clippy::cast_precision_loss)]
             let exceeds = match config.tag_exceptions.get(block.tags[tag_idx].name) {
-                // A missing, `0` or `NaN` exception is falsy upstream.
+                // A missing, `0` or `NaN` exception is falsy in eslint-plugin-jsdoc.
                 Some(&max) if max != 0.0 && !max.is_nan() => max < count as f64,
                 _ => true,
             };
@@ -387,8 +387,8 @@ impl<'a> Block<'a> {
         })
     }
 
-    /// Port of the upstream sort fixer, built on `utils.removeTag`, `utils.addTag` and
-    /// `utils.addLine`.
+    /// Port of the eslint-plugin-jsdoc sort fixer, built on `utils.removeTag`, `utils.addTag`
+    /// and `utils.addLine`.
     fn fix_order(&self, sorted: &[usize], first_changed: usize) -> String {
         let mut source = self.lines.clone();
         let tag_count = self.tags.len();
@@ -442,11 +442,11 @@ impl<'a> Block<'a> {
         stringify(&source)
     }
 
-    /// Port of the upstream fixer for spacing between tag groups.
+    /// Port of the eslint-plugin-jsdoc fixer for spacing between tag groups.
     fn fix_group_spacing(&self, tag_idx: usize, lines_between: i64) -> String {
         let mut source = self.lines.clone();
         let name = self.tags[tag_idx].name;
-        // Upstream finds the first line with this tag name, not this specific tag.
+        // eslint-plugin-jsdoc finds the first line with this tag name, not this specific tag.
         if let Some(current) = source.iter().position(|line| line.tag == Some(name)) {
             let mut new_idx = current;
             let mut existing_empty_lines: i64 = 0;
@@ -490,12 +490,12 @@ impl<'a> Block<'a> {
         stringify(&source)
     }
 
-    /// Port of the upstream fixer for spacing within tag groups.
+    /// Port of the eslint-plugin-jsdoc fixer for spacing within tag groups.
     fn fix_intra_group_spacing(&self, last_tags_of_group: &[usize]) -> String {
         let mut source = self.lines.clone();
         let mut current_tag: Option<&str> = None;
-        // Upstream removes lines while iterating `source.entries()`, so the line after each
-        // removed line is skipped. Keep that behavior to produce the same output.
+        // eslint-plugin-jsdoc removes lines while iterating `source.entries()`, so the line
+        // after each removed line is skipped. Keep that behavior to produce the same output.
         let mut idx = 0;
         while idx < source.len() {
             let line = source[idx];
@@ -535,10 +535,10 @@ impl<'a> Block<'a> {
 
 /// Sorts tag indices the way V8's `Array.prototype.sort` does for arrays shorter than 64
 /// elements (run detection followed by binary insertion), and returns the index of the first
-/// changed tag as recorded by the upstream comparator.
+/// changed tag as recorded by the eslint-plugin-jsdoc comparator.
 ///
-/// Upstream picks the reported tag through side effects of its comparator, so the comparison
-/// order has to match V8's to report the same tag.
+/// eslint-plugin-jsdoc picks the reported tag through side effects of its comparator, so the
+/// comparison order has to match V8's to report the same tag.
 fn sort_like_v8(
     block: &Block,
     tag_list: &[&str],
@@ -957,7 +957,7 @@ fn test() {
          */
         function quux () {}
       ", Some(serde_json::json!([{"linesBetween":0,"tagExceptions":{"example":1}}]))),
-        // Not part of the upstream suite: `@` lines inside a fence are not tags.
+        // Not in the eslint-plugin-jsdoc tests: `@` lines inside a fence are not tags.
         (
             "
         /**
@@ -971,7 +971,7 @@ fn test() {
       ",
             None,
         ),
-        // Not part of the upstream suite: only `/**` followed by whitespace is checked.
+        // Not in the eslint-plugin-jsdoc tests: only `/**` followed by whitespace is checked.
         (
             "
         /***
@@ -1449,7 +1449,7 @@ fn test() {
          */
         function quux () {}
       ", Some(serde_json::json!([{"linesBetween":0,"tagExceptions":{"example":1}}]))),
-        // Not part of the upstream suite: CRLF line endings are preserved by the fixer.
+        // Not in the eslint-plugin-jsdoc tests: CRLF line endings are preserved by the fixer.
         ("/**\r\n * @returns {string}\r\n * @param a\r\n */\r\nfunction quux (a) {}\r\n", None),
     ];
 
@@ -2353,7 +2353,7 @@ fn test() {
          */
         function quux () {}
       ", Some(serde_json::json!([{"linesBetween":0,"tagExceptions":{"example":1}}]))),
-        // Not part of the upstream suite: CRLF line endings are preserved by the fixer.
+        // Not in the eslint-plugin-jsdoc tests: CRLF line endings are preserved by the fixer.
         (
             "/**\r\n * @returns {string}\r\n * @param a\r\n */\r\nfunction quux (a) {}\r\n",
             "/**\r\n * @param a\r\n * @returns {string}\r\n */\r\nfunction quux (a) {}\r\n",
