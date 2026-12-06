@@ -119,9 +119,6 @@ impl Rule for RequireReturns {
         'visit_node: for node in ctx.nodes() {
             match node.kind() {
                 AstKind::Function(func) => {
-                    // A `TSDeclareFunction` (overload signature) has no body, so
-                    // whether it "returns a value" can only be determined from
-                    // its declared return type.
                     let has_return_value = func.r#type == FunctionType::TSDeclareFunction
                         && has_non_void_declared_return_type(func.return_type.as_deref());
                     functions_to_check
@@ -256,7 +253,6 @@ fn is_promise_resolve_with_value(expr: &Expression, ctx: &LintContext) -> Option
     if let Expression::NewExpression(new_expr) = expr
         && new_expr.callee.is_specific_id("Promise")
     {
-        // `new Promise<void>(...)` resolves without a value, regardless of the executor.
         if let Some(type_arguments) = &new_expr.type_arguments
             && matches!(type_arguments.params.first(), Some(TSType::TSVoidKeyword(_)))
         {
