@@ -1354,6 +1354,19 @@
         }
       ]
     },
+    "CheckAlignmentConfig": {
+      "type": "object",
+      "properties": {
+        "innerIndent": {
+          "description": "The number of spaces between the indentation of `/**` and the asterisks of the\nfollowing lines. Set to `0` to align the asterisks with the `/` of `/**`.",
+          "default": 1,
+          "type": "integer",
+          "format": "int64",
+          "markdownDescription": "The number of spaces between the indentation of `/**` and the asterisks of the\nfollowing lines. Set to `0` to align the asterisks with the `/` of `/**`."
+        }
+      },
+      "additionalProperties": false
+    },
     "CheckLoops": {
       "type": "string",
       "enum": [
@@ -3671,6 +3684,26 @@
         },
         "jsdoc/check-access": {
           "$ref": "#/definitions/RuleNoConfig"
+        },
+        "jsdoc/check-alignment": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/CheckAlignmentConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "jsdoc/check-property-names": {
           "$ref": "#/definitions/RuleNoConfig"
