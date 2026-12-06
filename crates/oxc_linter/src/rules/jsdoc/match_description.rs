@@ -390,7 +390,7 @@ impl MatchDescription {
             return;
         }
 
-        // Upstream checks tags that take a name before the others.
+        // Check tags that take a name before the others, as `eslint-plugin-jsdoc` does.
         let configured =
             || block.tags.iter().filter_map(|tag| Some((tag, rules.tags.get(tag.name)?)));
         for (tag, rule) in configured().filter(|(tag, _)| tag.has_name_and_description()) {
@@ -416,7 +416,8 @@ impl MatchDescription {
 // Regular expressions
 // ---------------------------------------------------------------------------
 
-/// Upstream default: `^\n?([A-Z`\d_][\s\S]*[.?!`\p{RGI_Emoji}]\s*)?$` with the `v` flag.
+/// The `eslint-plugin-jsdoc` default, with the `v` flag:
+/// `^\n?([A-Z`\d_][\s\S]*[.?!`\p{RGI_Emoji}]\s*)?$`.
 static DEFAULT_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     compile_js_regex("^\n?([A-Z`\\d_][\\s\\S]*[.?!`\\p{RGI_Emoji}]\\s*)?$").unwrap()
 });
@@ -429,8 +430,8 @@ const JS_WHITESPACE: &str =
 /// supported by the `regex` crate. Every RGI emoji ends with one of these characters.
 const RGI_EMOJI_LAST_CHAR: &str = r"\p{Emoji_Presentation}\x{FE0F}\x{20E3}\x{E007F}";
 
-/// Compile a pattern the way upstream's `getRegexFromString` does: either a bare pattern
-/// with the `v` flag, or a `/pattern/flags` literal.
+/// Compile a pattern the way `getRegexFromString` in `eslint-plugin-jsdoc` does: either a
+/// bare pattern with the `v` flag, or a `/pattern/flags` literal.
 fn compile_js_regex(source: &str) -> Result<Regex, String> {
     let (pattern, flags) = source
         .strip_prefix('/')
@@ -585,7 +586,7 @@ struct Tag<'a> {
 }
 
 impl Tag<'_> {
-    /// Whether upstream treats the tag as having a name before its description
+    /// Whether the tag has a name before its description
     /// (`tagsWithNamesAndDescriptions` in `eslint-plugin-jsdoc`).
     fn has_name_and_description(&self) -> bool {
         matches!(
@@ -699,7 +700,7 @@ impl<'a> Block<'a> {
         descriptions.join("\n")
     }
 
-    /// Upstream reports the main description on the line after `/**`.
+    /// `eslint-plugin-jsdoc` reports the main description on the line after `/**`.
     fn main_description_span(&self) -> Span {
         self.lines.get(1).map_or(self.span, |line| line.span)
     }
