@@ -1,0 +1,21 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!DOCTYPE note SYSTEM "note.dtd">
+<note/>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<!DOCTYPE note SYSTEM "note.dtd">
+<note />
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<!DOCTYPE note SYSTEM "note.dtd">
+<note />
+
+===================== End =====================

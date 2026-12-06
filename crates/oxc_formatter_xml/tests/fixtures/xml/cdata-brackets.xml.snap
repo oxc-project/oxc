@@ -1,0 +1,19 @@
+---
+source: crates/oxc_formatter_xml/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<a><![CDATA[]]]]><![CDATA[>]]><![CDATA[a]b]]c]]><![CDATA[]]><![CDATA[ <b>&amp;</b> ]]></a>
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+<a
+><![CDATA[]]]]><![CDATA[>]]><![CDATA[a]b]]c]]><![CDATA[]]><![CDATA[ <b>&amp;</b> ]]></a>
+
+-------------------
+{ printWidth: 100 }
+-------------------
+<a><![CDATA[]]]]><![CDATA[>]]><![CDATA[a]b]]c]]><![CDATA[]]><![CDATA[ <b>&amp;</b> ]]></a>
+
+===================== End =====================

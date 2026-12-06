@@ -10,6 +10,7 @@
 //! - [`to_oxc_formatter_markdown()`]: `oxc_formatter_markdown::MarkdownFormatOptions` for Markdown formatting
 //! - [`to_oxc_formatter_htmlish()`]: `oxc_formatter_htmlish::HtmlishFormatOptions` for HTML formatting
 //! - [`to_oxc_formatter_toml()`]: `TomlFormatOptions` for `oxc_formatter_toml`
+//! - [`to_oxc_formatter_xml()`]: `XmlFormatOptions` for `oxc_formatter_xml`
 //! - `to_prettier`(NAPI-only): Prettier-compatible JSON, plus `inject_*` helpers for
 //!   layering in `parser` / `filepath` / plugin payloads at the format step
 //! - [`validate()`]: the validation gate runs every fallible conversion once
@@ -24,6 +25,7 @@ mod to_oxc_formatter_htmlish;
 mod to_oxc_formatter_json;
 mod to_oxc_formatter_markdown;
 mod to_oxc_formatter_toml;
+mod to_oxc_formatter_xml;
 mod to_oxc_formatter_yaml;
 #[cfg(feature = "napi")]
 mod to_prettier;
@@ -36,6 +38,7 @@ pub use to_oxc_formatter_htmlish::to_oxc_formatter_htmlish;
 pub use to_oxc_formatter_json::{to_oxc_formatter_json, to_sort_package_json};
 pub use to_oxc_formatter_markdown::to_oxc_formatter_markdown;
 pub use to_oxc_formatter_toml::to_oxc_formatter_toml;
+pub use to_oxc_formatter_xml::to_oxc_formatter_xml;
 pub use to_oxc_formatter_yaml::to_oxc_formatter_yaml;
 #[cfg(feature = "napi")]
 pub use to_prettier::{
