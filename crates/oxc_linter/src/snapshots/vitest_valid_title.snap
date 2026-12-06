@@ -93,6 +93,20 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Make sure the title does not match the `mustNotMatch` of your config file
 
+  ⚠ vitest(valid-title): Title must start with should
+   ╭─[valid_title.tsx:1:4]
+ 1 │ it('derives a thing', () => {});
+   ·    ─────────────────
+   ╰────
+  help: Make sure the title matches the `mustMatch` of your config file
+
+  ⚠ vitest(valid-title): Title must not start with never
+   ╭─[valid_title.tsx:1:4]
+ 1 │ it('never matches', () => {});
+   ·    ───────────────
+   ╰────
+  help: Make sure the title does not match the `mustNotMatch` of your config file
+
   ⚠ vitest(valid-title): Should not have leading or trailing spaces
    ╭─[valid_title.tsx:1:4]
  1 │ it(' leading space', () => {});
