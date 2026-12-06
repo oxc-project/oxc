@@ -2,6 +2,7 @@
 //!
 //! - [`Allocator::new_fixed_size`]
 //! - [`Allocator::from_fixed_size_block`]
+//! - [`Allocator::fixed_size_block_ptr`]
 //! - [`FixedSizeAllocatorMetadata`]
 //! - [`RawTransferMetadata`]
 //! - constants describing the layout of fixed-size allocators
@@ -65,6 +66,19 @@ impl Allocator {
         // SAFETY: Safety requirements of `Arena::from_fixed_size_block` are the same as for this method
         let arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
         Self::from_arena(arena)
+    }
+
+    /// Get pointer to start of this fixed-size [`Allocator`]'s block.
+    ///
+    /// The block is `BLOCK_SIZE` bytes long, and aligned on [`BLOCK_ALIGN`].
+    ///
+    /// # SAFETY
+    ///
+    /// This [`Allocator`] must have been created with [`Allocator::new_fixed_size`]
+    /// or [`Allocator::from_fixed_size_block`].
+    pub unsafe fn fixed_size_block_ptr(&self) -> NonNull<u8> {
+        // SAFETY: Safety requirements of `Arena::fixed_size_block_ptr` are the same as for this method
+        unsafe { self.arena().fixed_size_block_ptr() }
     }
 }
 

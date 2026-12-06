@@ -36,14 +36,21 @@ const _: () = {
     assert!(TYPICAL_PAGE_SIZE <= (usize::MAX / 8) + 1);
 };
 
-// Check the hard-coded value in `ast_tools` raw transfer generator is accurate.
+// Check the hard-coded values in `ast_tools` raw transfer generator are accurate.
 // We can only do this check if we're on a 64-bit little-endian platform with the `fixed_size` feature enabled,
 // because the `fixed_size` module is only compiled under those conditions.
-// That's good enough, as the size of `ChunkFooter` only matters in that case anyway (Oxlint JS plugins).
+// That's good enough, as the layout of `ChunkFooter` only matters in that case anyway (raw transfer).
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 const _: () = {
-    use crate::fixed_size::CHUNK_FOOTER_SIZE as EXPECTED_CHUNK_FOOTER_SIZE;
+    use std::mem::offset_of;
+
+    use crate::{
+        fixed_size::CHUNK_FOOTER_SIZE as EXPECTED_CHUNK_FOOTER_SIZE,
+        generated::fixed_size_constants::CHUNK_FOOTER_CURSOR_PTR_OFFSET,
+    };
+
     assert!(CHUNK_FOOTER_SIZE == EXPECTED_CHUNK_FOOTER_SIZE);
+    assert!(offset_of!(ChunkFooter, cursor_ptr) == CHUNK_FOOTER_CURSOR_PTR_OFFSET);
 };
 
 /// Maximum typical overhead per allocation imposed by allocators.

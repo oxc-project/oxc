@@ -1,10 +1,11 @@
-//! [`Arena::new_fixed_size`] and [`Arena::from_fixed_size_block`].
+//! [`Arena::new_fixed_size`], [`Arena::from_fixed_size_block`], and [`Arena::fixed_size_block_ptr`].
 //!
 //! [`Arena::new_fixed_size`] constructs an [`Arena`] of fixed size, aligned on a high boundary,
 //! backed by an allocation made via [`System`] allocator. Used by raw transfer.
 //!
 //! [`Arena::from_fixed_size_block`] constructs an [`Arena`] which uses an existing fixed-size block.
-//! It is the same on all platforms.
+//! [`Arena::fixed_size_block_ptr`] gets pointer to the block of a fixed-size [`Arena`].
+//! They are the same on all platforms.
 //!
 //! Allocating via [`System`] bypasses any registered alternative global allocator (e.g. Mimalloc in linter).
 //! Mimalloc complains that it cannot serve allocations with high alignment, and presumably it's pointless
@@ -99,6 +100,21 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let cursor_ptr = footer_ptr.cast::<u8>();
         Self::new_impl(start_ptr, cursor_ptr, Some(footer_ptr), None)
     }
+
+    /// Get pointer to start of this fixed-size [`Arena`]'s block.
+    ///
+    /// # SAFETY
+    ///
+    /// This [`Arena`] must have been created with [`Arena::new_fixed_size`] or [`Arena::from_fixed_size_block`].
+    pub unsafe fn fixed_size_block_ptr(&self) -> NonNull<u8> {
+        // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block.
+        // SAFETY: Caller guarantees this is a fixed-size `Arena`, so it has a current chunk.
+        // That chunk's `ChunkFooter` is `BLOCK_SIZE - CHUNK_FOOTER_SIZE` bytes after the start of the block.
+        unsafe {
+            let footer_ptr = self.current_chunk_footer_ptr.get().unwrap_unchecked();
+            footer_ptr.cast::<u8>().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -117,9 +133,13 @@ mod tests {
     fn from_fixed_size_block() {
         let arena: Arena = Arena::new_fixed_size().unwrap();
         let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
-        // SAFETY: `footer_ptr` is in the last `CHUNK_FOOTER_SIZE` bytes of the block
-        let block_ptr = unsafe { footer_ptr.cast::<u8>().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
+        // SAFETY: `arena` was created with `Arena::new_fixed_size`
+        let block_ptr = unsafe { arena.fixed_size_block_ptr() };
         assert!(block_ptr.addr().get().is_multiple_of(BLOCK_ALIGN));
+        assert_eq!(
+            block_ptr.addr().get() + BLOCK_SIZE - CHUNK_FOOTER_SIZE,
+            footer_ptr.addr().get()
+        );
 
         // SAFETY: `footer_ptr` points to a valid `ChunkFooter`
         let footer = unsafe { footer_ptr.as_ref() };
@@ -170,9 +190,8 @@ mod tests {
     )]
     fn drop_from_fixed_size_block_frees_block() {
         let arena: Arena = Arena::new_fixed_size().unwrap();
-        let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
-        // SAFETY: `footer_ptr` is in the last `CHUNK_FOOTER_SIZE` bytes of the block
-        let block_ptr = unsafe { footer_ptr.cast::<u8>().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
+        // SAFETY: `arena` was created with `Arena::new_fixed_size`
+        let block_ptr = unsafe { arena.fixed_size_block_ptr() };
 
         // Allocate more than initial committed region on Windows (16 KiB), so `arena` grows
         arena.alloc_layout(Layout::from_size_align(64 * 1024, 1).unwrap());

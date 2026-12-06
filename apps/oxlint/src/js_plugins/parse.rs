@@ -1,6 +1,6 @@
 use std::ptr;
 
-use napi::bindgen_prelude::Uint8Array;
+use napi::{Env, Unknown};
 use napi_derive::napi;
 
 use oxc_allocator::fixed_size::RawTransferMetadata;
@@ -36,14 +36,39 @@ pub struct ParserOptions {
     pub ignore_non_fatal_errors: Option<bool>,
 }
 
-/// Get offset within a `Uint8Array` which is aligned on `BLOCK_ALIGN`.
+/// Create a buffer for raw transfer, and return it as an `ArrayBuffer`.
 ///
-/// Does not check that the offset is within bounds of `buffer`.
-/// To ensure it always is, provide a `Uint8Array` of at least `BLOCK_SIZE + BLOCK_ALIGN` bytes.
+/// See [`raw_transfer::create_buffer`].
+///
+/// # Errors
+///
+/// Returns an error if allocating the buffer fails, or the JS runtime does not support
+/// external `ArrayBuffer`s.
+#[napi(ts_return_type = "ArrayBuffer")]
+pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
+    raw_transfer::create_buffer(env)
+}
+
+/// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
+///
+/// See [`raw_transfer::commit_buffer`].
+///
+/// # SAFETY
+///
+/// Caller must ensure the buffer was created by `createBuffer`.
+///
+/// # Panics
+///
+/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
 #[napi]
-#[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
-pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
-    raw_transfer::get_buffer_offset(&buffer)
+pub unsafe fn commit_buffer(
+    #[napi(ts_arg_type = "Uint8Array")] buffer: RawTransferBuffer,
+    offset: u32,
+) {
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    unsafe { raw_transfer::commit_buffer(buffer, offset) };
 }
 
 /// Parse AST into provided `Uint8Array` buffer, synchronously.
@@ -61,6 +86,9 @@ pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
 /// * Source text's UTF-8 byte length is `source_len`.
@@ -94,6 +122,9 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
 /// * Source text is written into the buffer.

@@ -783,5 +783,5 @@ export { parse }
 export { parseSync }
 export { rawTransferSupported }
 export const __napiBindingTarget = __napiLoadedBindingTarget
-const { getBufferOffset, parseRaw, parseRawSync } = nativeBinding
-export { getBufferOffset, parseRaw, parseRawSync }
+const { commitBuffer, createBuffer, parseRaw, parseRawSync } = nativeBinding
+export { commitBuffer, createBuffer, parseRaw, parseRawSync }
