@@ -93,12 +93,12 @@ impl Rule for CheckAccess {
                 if tag_name == resolved_access_tag_name
                     && !ACCESS_LEVELS.contains(&comment.parsed().as_str())
                 {
-                    ctx.diagnostic(invalid_access_level(comment.span_trimmed_first_line()));
+                    ctx.diagnostic(invalid_access_level(jsdoc.comment_span()));
                 }
 
                 // Has redundant access level?
                 if 1 < access_related_tags_count {
-                    ctx.diagnostic(redundant_access_tags(tag.kind.span));
+                    ctx.diagnostic(redundant_access_tags(jsdoc.comment_span()));
                 }
             }
         }

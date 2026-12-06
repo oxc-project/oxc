@@ -74,7 +74,7 @@ impl Rule for RequireYieldsDescription {
                 let (_, comment_part) = tag.type_comment();
 
                 if comment_part.parsed().is_empty() {
-                    ctx.diagnostic(require_yields_description_diagnostic(tag_name.span));
+                    ctx.diagnostic(require_yields_description_diagnostic(jsdoc.comment_span()));
                 }
             }
         }

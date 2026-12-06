@@ -70,7 +70,7 @@ impl Rule for RequireYieldsType {
                     continue;
                 }
 
-                ctx.diagnostic(require_yields_type_diagnostic(tag_name.span));
+                ctx.diagnostic(require_yields_type_diagnostic(jsdoc.comment_span()));
             }
         }
     }
