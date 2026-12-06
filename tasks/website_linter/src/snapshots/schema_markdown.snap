@@ -813,6 +813,17 @@ default: `false`
 Only for `require-(yields|returns|description|example|param|throws)` rule
 
 
+#### settings.jsdoc.mode
+
+type: `"typescript" | "closure" | "jsdoc" | "permissive"`
+
+default: `"typescript"`
+
+The JSDoc dialect to assume.
+
+Currently only used by the `require-returns-check` rule.
+
+
 #### settings.jsdoc.overrideReplacesDocs
 
 type: `boolean`

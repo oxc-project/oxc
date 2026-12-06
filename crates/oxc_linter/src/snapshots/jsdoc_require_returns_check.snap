@@ -1,0 +1,510 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns
+ 4 │ ╰─▶            */
+ 5 │               function quux (foo) {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @return declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @return
+ 4 │ ╰─▶            */
+ 5 │               function quux (foo) {
+   ╰────
+  help: Return a value from the function or remove the `@return` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:13]
+ 1 │     
+ 2 │ ╭─▶             /**
+ 3 │ │                * @returns
+ 4 │ ╰─▶              */
+ 5 │                 const quux = () => {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): Found more than one @returns declaration.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {undefined} Foo.
+ 4 │ │              * @returns {String} Foo.
+ 5 │ ╰─▶            */
+ 6 │               function quux () {
+   ╰────
+  help: Keep a single `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:3:9]
+ 2 │           const language = {
+ 3 │ ╭─▶         /**
+ 4 │ │            * @param {string} name
+ 5 │ │            * @returns {string}
+ 6 │ ╰─▶          */
+ 7 │             get name() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:3:13]
+ 2 │               class Foo {
+ 3 │ ╭─▶             /**
+ 4 │ │                * @returns {string}
+ 5 │ ╰─▶              */
+ 6 │                 bar () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): Unexpected tag `@returns`
+   ╭─[require_returns_check.tsx:3:14]
+ 2 │           /**
+ 3 │            * @returns
+   ·              ────────
+ 4 │            */
+   ╰────
+  help: Remove the blocked tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * @returns {string}
+ 4 │ ╰─▶          */
+ 5 │             function f () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {Promise<void>}
+ 4 │ ╰─▶            */
+ 5 │               async function quux() {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {IterableIterator<any>}
+ 4 │ ╰─▶            */
+ 5 │               function * quux() {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {IterableIterator<any>}
+ 4 │ ╰─▶            */
+ 5 │               function * quux() {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {Promise<void>}
+ 4 │ ╰─▶            */
+ 5 │               function quux() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {Promise<void>}
+ 4 │ ╰─▶            */
+ 5 │               function quux() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * Description.
+ 4 │ │            * @returns {SomeType}
+ 5 │ ╰─▶          */
+ 6 │             async function foo() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * Description.
+ 4 │ │            * @returns {void}
+ 5 │ ╰─▶          */
+ 6 │             async function foo() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns { void } Foo.
+ 4 │ ╰─▶            */
+ 5 │               function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration set with "never" but return expression is present in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {never} Foo.
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Remove the return expression or change the `@returns` type.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration set with "never" but return expression is present in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {never}
+ 4 │ ╰─▶            */
+ 5 │               function quux (foo) {
+   ╰────
+  help: Remove the return expression or change the `@returns` type.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+    ╭─[require_returns_check.tsx:2:7]
+  1 │     
+  2 │ ╭─▶       /**
+  3 │ │          * Reads a test fixture.
+  4 │ │          *
+  5 │ │          * @param path The path to resolve relative to the fixture base. It will be normalized for the
+  6 │ │          * operating system.
+  7 │ │          *
+  8 │ │          * @returns The file contents as buffer.
+  9 │ ╰─▶        */
+ 10 │           export function readFixture(path: string): void;
+    ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+    ╭─[require_returns_check.tsx:2:7]
+  1 │     
+  2 │ ╭─▶       /**
+  3 │ │          * Reads a test fixture.
+  4 │ │          *
+  5 │ │          * @param path The path to resolve relative to the fixture base. It will be normalized for the
+  6 │ │          * operating system.
+  7 │ │          *
+  8 │ │          * @returns The file contents as buffer.
+  9 │ ╰─▶        */
+ 10 │           export function readFixture(path: string);
+    ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:7]
+ 1 │     
+ 2 │ ╭─▶       /**
+ 3 │ │          * @returns {SomeType}
+ 4 │ ╰─▶        */
+ 5 │           function quux (path) {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+    ╭─[require_returns_check.tsx:2:7]
+  1 │     
+  2 │ ╭─▶       /**
+  3 │ │          * Reads a test fixture.
+  4 │ │          *
+  5 │ │          * @param path The path to resolve relative to the fixture base. It will be normalized for the
+  6 │ │          * operating system.
+  7 │ │          *
+  8 │ │          * @returns The file contents as buffer.
+  9 │ ╰─▶        */
+ 10 │           export function readFixture(path: string): void {
+    ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux (someVar) {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {boolean}
+ 4 │ ╰─▶            */
+ 5 │               const quux = (someVar) => {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {true}
+ 4 │ ╰─▶            */
+ 5 │               function quux () {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:7]
+ 1 │     
+ 2 │ ╭─▶       /**
+ 3 │ │          * @returns {SomeType} Baz.
+ 4 │ ╰─▶        */
+ 5 │           function foo() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:9]
+ 1 │     
+ 2 │ ╭─▶         /**
+ 3 │ │            * @returns {number}
+ 4 │ ╰─▶          */
+ 5 │             function foo() {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): Function is async or otherwise returns a Promise but the return type is a native type.
+   ╭─[require_returns_check.tsx:2:11]
+ 1 │     
+ 2 │ ╭─▶           /**
+ 3 │ │              * @returns {number}
+ 4 │ ╰─▶            */
+ 5 │               async function quux (foo) {
+   ╰────
+  help: Document the return type as a `Promise`.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:6:7]
+ 5 │     
+ 6 │ ╭─▶       /**
+ 7 │ │          * @returns {MaybeResult} Result.
+ 8 │ ╰─▶        */
+ 9 │           const maybeResult = () => {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:6:7]
+ 5 │     
+ 6 │ ╭─▶       /**
+ 7 │ │          * @returns {MaybeResult|string} Result.
+ 8 │ ╰─▶        */
+ 9 │           const maybeResult = () => {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:6:7]
+ 5 │     
+ 6 │ ╭─▶       /**
+ 7 │ │          * @returns {Array<MaybeResult|void>} Result.
+ 8 │ ╰─▶        */
+ 9 │           const maybeResult = () => {
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {() => string | void}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {((string|void))}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {(void|string)|number}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {'a|void'}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {string|void>}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:4:1]
+ 3 │      */
+ 4 │ ╭─▶ /**
+ 5 │ │    * @returns {MaybeResult}
+ 6 │ ╰─▶  */
+ 7 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:4:1]
+ 3 │      */
+ 4 │ ╭─▶ /**
+ 5 │ │    * @returns {MaybeResult}
+ 6 │ ╰─▶  */
+ 7 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {*|string}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns { }
+ 3 │ ╰─▶  */
+ 4 │     function quux () { if (a) { return 1; } }
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @return declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @return {string}
+ 3 │ ╰─▶  */
+ 4 │     function quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@return` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @return declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @return {Iterator}
+ 3 │ ╰─▶  */
+ 4 │     function * quux () {}
+   ╰────
+  help: Return a value from the function or remove the `@return` tag.
+
+  ⚠ jsdoc(require-returns-check): Use something else
+   ╭─[require_returns_check.tsx:2:4]
+ 1 │ /**
+ 2 │  * @returns {string}
+   ·    ────────
+ 3 │  */
+   ╰────
+  help: Remove the blocked tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @returns {Promise<string>}
+ 3 │ ╰─▶  */
+ 4 │     function quux () { return new Promise((resolve) => { [1].forEach((resolve) => resolve(1)); }); }
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:3]
+ 1 │     const o = {
+ 2 │ ╭─▶   /**
+ 3 │ │      * @returns {string}
+ 4 │ ╰─▶    */
+ 5 │       bar () {}
+   ╰────
+  help: Return a value from the function or remove the `@returns` tag.

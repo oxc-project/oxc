@@ -135,7 +135,8 @@
           "augmentsExtendsReplacesDocs": false,
           "implementsReplacesDocs": false,
           "exemptDestructuredRootsFromChecks": false,
-          "tagNamePreference": {}
+          "tagNamePreference": {},
+          "mode": "typescript"
         },
         "vitest": {
           "typecheck": false
@@ -3912,6 +3913,26 @@
                 },
                 {
                   "$ref": "#/definitions/RequireReturnsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/require-returns-check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireReturnsCheckConfig"
                 }
               ],
               "maxItems": 2,
@@ -12400,6 +12421,15 @@
       },
       "additionalProperties": false
     },
+    "JSDocPluginMode": {
+      "type": "string",
+      "enum": [
+        "typescript",
+        "closure",
+        "jsdoc",
+        "permissive"
+      ]
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12438,6 +12468,16 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "mode": {
+          "description": "The JSDoc dialect to assume.\n\nCurrently only used by the `require-returns-check` rule.",
+          "default": "typescript",
+          "allOf": [
+            {
+              "$ref": "#/definitions/JSDocPluginMode"
+            }
+          ],
+          "markdownDescription": "The JSDoc dialect to assume.\n\nCurrently only used by the `require-returns-check` rule."
         },
         "overrideReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
@@ -17609,7 +17649,8 @@
             "augmentsExtendsReplacesDocs": false,
             "implementsReplacesDocs": false,
             "exemptDestructuredRootsFromChecks": false,
-            "tagNamePreference": {}
+            "tagNamePreference": {},
+            "mode": "typescript"
           },
           "allOf": [
             {
@@ -19010,6 +19051,36 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Whether to set a default destructured root type. For example, you may wish to avoid manually having to set the type for a `@param` corresponding to a destructured root object as it is always going to be an object. Uses `defaultDestructuredRootType` for the type string. Defaults to `false`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "RequireReturnsCheckConfig": {
+      "type": "object",
+      "properties": {
+        "exemptAsync": {
+          "description": "Whether to skip `async` functions and functions that return a `Promise`\nwithout a resolved value.\n\nSet it to `false` to report `async` functions that lack an explicit\n(non-`undefined`) `return` when a `@returns` tag is present.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to skip `async` functions and functions that return a `Promise`\nwithout a resolved value.\n\nSet it to `false` to report `async` functions that lack an explicit\n(non-`undefined`) `return` when a `@returns` tag is present."
+        },
+        "exemptGenerators": {
+          "description": "Whether to skip generators, which may document an `IterableIterator`\nwith `@returns` without a `return` statement.\n\nDefaults to `true` when `settings.jsdoc.mode` is `\"typescript\"` (the\ndefault), and `false` otherwise.",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Whether to skip generators, which may document an `IterableIterator`\nwith `@returns` without a `return` statement.\n\nDefaults to `true` when `settings.jsdoc.mode` is `\"typescript\"` (the\ndefault), and `false` otherwise."
+        },
+        "noNativeTypes": {
+          "description": "Whether to report `async` functions whose `@returns` type is a native\ntype such as `number` instead of a `Promise`.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Whether to report `async` functions whose `@returns` type is a native\ntype such as `number` instead of a `Promise`."
+        },
+        "reportMissingReturnForUndefinedTypes": {
+          "description": "Whether to report a missing return value even when the `@returns` type is\n`void` or `undefined` (including as a union member).",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to report a missing return value even when the `@returns` type is\n`void` or `undefined` (including as a union member)."
         }
       },
       "additionalProperties": false

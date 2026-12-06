@@ -39,10 +39,15 @@ pub struct JSDocPluginSettings {
 
     #[serde(default, rename = "tagNamePreference")]
     tag_name_preference: FxHashMap<String, TagNamePreference>,
+
+    /// The JSDoc dialect to assume.
+    ///
+    /// Currently only used by the `require-returns-check` rule.
+    #[serde(default)]
+    pub mode: JSDocPluginMode,
     // Not planning to support for now
     // min_lines: number
     // max_lines: number
-    // mode: string("typescript" | "closure" | "jsdoc")
     //
     // TODO: Need more investigation to understand these usage...
     //
@@ -92,6 +97,7 @@ impl Default for JSDocPluginSettings {
             implements_replaces_docs: false,
             exempt_destructured_roots_from_checks: false,
             tag_name_preference: FxHashMap::default(),
+            mode: JSDocPluginMode::default(),
         }
     }
 }
@@ -157,6 +163,16 @@ impl JSDocPluginSettings {
             .and_then(TagNamePreference::replacement)
             .unwrap_or(original_name)
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum JSDocPluginMode {
+    #[default]
+    Typescript,
+    Closure,
+    Jsdoc,
+    Permissive,
 }
 
 // https://github.com/gajus/eslint-plugin-jsdoc/blob/v50.5.0/docs/settings.md#default-preferred-aliases
