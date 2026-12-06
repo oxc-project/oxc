@@ -5,12 +5,12 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{Function, YieldExpression},
+    ast::{ArrowFunctionExpression, Expression, Function, Statement, StaticBlock, YieldExpression},
 };
-use oxc_ast_visit::VisitJs;
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{JSDoc, JSDocTag, ScopeFlags};
+use oxc_semantic::{JSDoc, ScopeFlags};
 use oxc_span::Span;
 
 use crate::{
@@ -117,111 +117,101 @@ impl Rule for RequireYields {
     }
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        match node.kind() {
-            AstKind::Function(func)
-                if func.generator && (func.is_expression() || func.is_declaration()) =>
+        let AstKind::Function(func) = node.kind() else {
+            return;
+        };
+        if !func.generator || !(func.is_expression() || func.is_declaration()) {
+            return;
+        }
+
+        let Some(jsdocs) = get_function_nearest_jsdoc_node(node, ctx)
+            .and_then(|node| ctx.jsdoc().get_all_by_node(ctx.nodes(), node))
+        else {
+            return;
+        };
+
+        let settings = &ctx.settings().jsdoc;
+        if !jsdocs
+            .iter()
+            .filter(|jsdoc| !should_ignore_as_custom_skip(jsdoc))
+            .filter(|jsdoc| !should_ignore_as_avoid(jsdoc, settings, &self.exempted_by))
+            .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
+            .any(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
+        {
+            return;
+        }
+
+        let resolved_yields_tag_name = settings.resolve_tag_name("yields");
+
+        if let Some(span) =
+            is_duplicated_special_tag(jsdocs.iter().flat_map(JSDoc::tags), resolved_yields_tag_name)
+        {
+            ctx.diagnostic(duplicate_yields(span));
+            return;
+        }
+
+        if !is_missing_special_tag(jsdocs.iter().flat_map(JSDoc::tags), resolved_yields_tag_name) {
+            return;
+        }
+
+        if self.force_require_yields || function_body_has_yield_with_value(func, ctx) {
+            ctx.diagnostic(missing_yields(func.span));
+            return;
+        }
+
+        if self.with_generator_tag {
+            let resolved_generator_tag_name = settings.resolve_tag_name("generator");
+
+            if let Some(tag) = jsdocs
+                .iter()
+                .flat_map(JSDoc::tags)
+                .rfind(|tag| tag.kind.parsed() == resolved_generator_tag_name)
             {
-                let Some(jsdocs) = get_function_nearest_jsdoc_node(node, ctx)
-                    .and_then(|node| ctx.jsdoc().get_all_by_node(ctx.nodes(), node))
-                else {
-                    return;
-                };
-
-                let settings = &ctx.settings().jsdoc;
-                if !jsdocs
-                    .iter()
-                    .filter(|jsdoc| !should_ignore_as_custom_skip(jsdoc))
-                    .filter(|jsdoc| !should_ignore_as_avoid(jsdoc, settings, &self.exempted_by))
-                    .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
-                    .any(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
-                {
-                    return;
-                }
-
-                let jsdoc_tags = jsdocs.iter().flat_map(JSDoc::tags).collect::<Vec<_>>();
-                let resolved_yields_tag_name = settings.resolve_tag_name("yields");
-
-                if self.force_require_yields
-                    && is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
-                {
-                    ctx.diagnostic(missing_yields(func.span));
-                    return;
-                }
-
-                if let Some(span) =
-                    is_duplicated_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
-                {
-                    ctx.diagnostic(duplicate_yields(span));
-                    return;
-                }
-
-                if !self.force_require_yields
-                    && is_missing_special_tag(jsdoc_tags.iter().copied(), resolved_yields_tag_name)
-                    && function_body_has_yield_with_value(func)
-                {
-                    ctx.diagnostic(missing_yields(func.span));
-                    return;
-                }
-
-                if self.with_generator_tag {
-                    let resolved_generator_tag_name = settings.resolve_tag_name("generator");
-
-                    if let Some(span) = is_missing_yields_tag_with_generator_tag(
-                        &jsdoc_tags,
-                        resolved_yields_tag_name,
-                        resolved_generator_tag_name,
-                    ) {
-                        ctx.diagnostic(missing_yields_with_generator(span));
-                    }
-                }
+                ctx.diagnostic(missing_yields_with_generator(tag.kind.span));
             }
-            _ => {}
         }
     }
 }
 
-fn is_missing_yields_tag_with_generator_tag(
-    jsdoc_tags: &Vec<&JSDocTag>,
-    resolved_yields_tag_name: &str,
-    resolved_generator_tag_name: &str,
-) -> Option<Span> {
-    let (mut yields_found, mut generator_found) = (None, None);
-    for tag in jsdoc_tags {
-        let tag_name = tag.kind.parsed();
-
-        if tag_name == resolved_yields_tag_name {
-            yields_found = Some(tag.kind.span);
-        }
-        if tag_name == resolved_generator_tag_name {
-            generator_found = Some(tag.kind.span);
-        }
-    }
-
-    if let (Some(generator_tag_span), None) = (generator_found, yields_found) {
-        return Some(generator_tag_span);
-    }
-
-    None
+#[derive(Default)]
+struct YieldWithValueFinder {
+    found: bool,
 }
-
-#[derive(Debug, Default)]
-struct YieldWithValueFinder(bool);
 
 impl<'a> VisitJs<'a> for YieldWithValueFinder {
     fn visit_yield_expression(&mut self, expr: &YieldExpression<'a>) {
-        self.0 |= expr.argument.is_some();
+        self.found |= expr.argument.is_some();
+    }
+
+    fn visit_statement(&mut self, stmt: &Statement<'a>) {
+        if !self.found {
+            walk_js::walk_statement(self, stmt);
+        }
+    }
+
+    fn visit_expression(&mut self, expr: &Expression<'a>) {
+        if !self.found {
+            walk_js::walk_expression(self, expr);
+        }
     }
 
     fn visit_function(&mut self, _func: &Function<'a>, _flags: ScopeFlags) {}
+
+    fn visit_arrow_function_expression(&mut self, _expr: &ArrowFunctionExpression<'a>) {}
+
+    fn visit_static_block(&mut self, _block: &StaticBlock<'a>) {}
 }
 
-fn function_body_has_yield_with_value(func: &Function<'_>) -> bool {
+fn function_body_has_yield_with_value(func: &Function<'_>, ctx: &LintContext<'_>) -> bool {
     let Some(body) = &func.body else {
         return false;
     };
+    if body.statements.is_empty() || !ctx.source_range(body.span).contains("yield") {
+        return false;
+    }
     let mut finder = YieldWithValueFinder::default();
     finder.visit_function_body(body);
-    finder.0
+    finder.found
 }
 
 #[test]
@@ -635,6 +625,30 @@ fn test() {
                               function * quux (foo) {
                                 const a = function * bar () {
                                   yield foo;
+                                }
+                              }
+                          ",
+            None,
+            None,
+        ),
+        (
+            "
+                              /**
+                               *
+                               */
+                              function * quux (foo) {
+                                const a = () => function * () {
+                                  yield foo;
+                                };
+                                class Bar {
+                                  *baz() {
+                                    yield foo;
+                                  }
+                                  static {
+                                    function * gen() {
+                                      yield foo;
+                                    }
+                                  }
                                 }
                               }
                           ",
