@@ -4,10 +4,12 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_semantic::SemanticBuilder;
 use oxc_span::SourceType;
-use oxc_transformer::{DecoratorOptions, ESTarget, TransformOptions, Transformer};
+use oxc_transformer::{
+    CompilerAssumptions, DecoratorOptions, ESTarget, TransformOptions, Transformer,
+};
 
 /// A source map token: generated `(line, column)` and original `(line, column)`.
 type Token = ((u32, u32), (u32, u32));
@@ -19,7 +21,7 @@ fn transform(
     options: &TransformOptions,
 ) -> (String, Vec<Token>) {
     let allocator = Allocator::default();
-    let mut program = Parser::new(&allocator, source, source_type).parse().program;
+    let mut program = Source::from_str(source, source_type, &allocator).parse().program;
     let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
     let ret = Transformer::new(&allocator, Path::new(""), options)
         .build_with_scoping(scoping, &mut program);
@@ -112,6 +114,52 @@ fn lowered_class_fields() {
             ("_defineProperty(this, \"x\"", "x = 1"),
             ("_classPrivateFieldInitSpec(this", "#y = 2"),
             ("_defineProperty(C, \"z\"", "static z"),
+        ],
+    );
+}
+
+/// The storage declarations class-properties creates for private names map to the elements
+/// declaring them: `WeakMap`s for instance fields and accessor storage, the `WeakSet` brand for
+/// the first private method, `{ _: value }` for static fields, and loose-mode keys.
+#[test]
+fn lowered_private_name_storage() {
+    let source = "class C {\n  #x = 1;\n  static #y = 2;\n  #m() {}\n  @dec accessor z = 3;\n}\nlet D = class {\n  #x = 1;\n  static #y = 2;\n  #m() {}\n};\n";
+    let options = TransformOptions {
+        decorator: DecoratorOptions { legacy: true, ..DecoratorOptions::default() },
+        ..TransformOptions::from(ESTarget::ES2021)
+    };
+    let (code, tokens) = transform(source, SourceType::ts(), &options);
+    assert_maps(
+        source,
+        &code,
+        &tokens,
+        &[
+            ("var _x = ", "#x = 1"),
+            ("var _C_brand = ", "#m()"),
+            ("var _z_accessor_storage = ", "@dec accessor z"),
+            ("var _y = ", "static #y"),
+            ("_x2 = /* @__PURE__ */ new WeakMap()", "#x = 1;\n  static #y = 2;\n  #m() {}\n};"),
+            ("_Class_brand = ", "#m() {}\n};"),
+            ("_y2 = ", "static #y = 2;\n  #m() {}\n};"),
+        ],
+    );
+
+    let options = TransformOptions {
+        assumptions: CompilerAssumptions {
+            private_fields_as_properties: true,
+            ..CompilerAssumptions::default()
+        },
+        ..TransformOptions::from(ESTarget::ES2021)
+    };
+    let source = "class C {\n  #x = 1;\n}\nlet D = class {\n  #x = 1;\n};\n";
+    let (code, tokens) = transform(source, SourceType::mjs(), &options);
+    assert_maps(
+        source,
+        &code,
+        &tokens,
+        &[
+            ("var _x = ", "#x = 1"),
+            ("_x2 = /* @__PURE__ */ _classPrivateFieldLooseKey", "#x = 1;\n};"),
         ],
     );
 }

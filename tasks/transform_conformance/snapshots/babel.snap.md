@@ -1,14 +1,13 @@
-commit: 51225612
+commit: a6c5ca39
 
-Passed: 753/1208
+Passed: 758/1231
 
 # All Passed:
-* babel-plugin-transform-logical-assignment-operators
 * babel-plugin-transform-optional-catch-binding
 * babel-plugin-transform-react-display-name
 
 
-# babel-preset-env (36/85)
+# babel-preset-env (36/86)
 * dynamic-import/auto-esm-unsupported-import-unsupported/input.mjs
 x Output mismatch
 
@@ -111,6 +110,9 @@ x Output mismatch
 * preset-options/ios-6/input.mjs
 x Output mismatch
 
+* preset-options/object-spread-ie-11/input.js
+x Output mismatch
+
 * preset-options/regexp-modifiers-chrome-121/input.js
 x Output mismatch
 
@@ -200,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (213/269)
+# babel-plugin-transform-class-properties (216/274)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -235,6 +237,9 @@ x Output mismatch
 x Output mismatch
 
 * class-name-tdz/typescript-type/input.ts
+x Output mismatch
+
+* nested-class/accessor-redeclares-private-name/input.js
 x Output mismatch
 
 * nested-class/super-call-in-decorator/input.js
@@ -324,6 +329,9 @@ x Output mismatch
 * private-loose/parenthesized-optional-member-call-with-transform/input.js
 x Output mismatch
 
+* public/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
 * public/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
@@ -381,7 +389,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (41/148)
+# babel-plugin-transform-private-methods (42/150)
 * accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
@@ -462,6 +470,9 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 
 * duplicated-names/set-set/input.js
 x Expected transform error, but transformation succeeded: Duplicate private name #getSet
+
+* private-method/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
 
 * private-method/super/input.js
 x Output mismatch
@@ -736,7 +747,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-property-in-object (25/60)
+# babel-plugin-transform-private-property-in-object (25/61)
 * assumption-noUninitializedPrivateFieldAccess/static-field/input.js
 x Output mismatch
 
@@ -833,6 +844,9 @@ x Output mismatch
 * private-assumption-privateFieldsAsProperties/static-shadow/input.js
 x Output mismatch
 
+* to-native-fields/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please add "@babel/plugin-proposal-decorators" to your configuration.
+
 * to-native-fields/class-expression-in-default-param/input.js
 x Output mismatch
 
@@ -840,6 +854,11 @@ x Output mismatch
 x Output mismatch
 
 * to-native-fields/static-shadowed-binding/input.js
+x Output mismatch
+
+
+# babel-plugin-transform-logical-assignment-operators (9/10)
+* logical-assignment/imported-binding/input.mjs
 x Output mismatch
 
 
@@ -904,11 +923,14 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-optional-chaining (37/46)
+# babel-plugin-transform-optional-chaining (37/49)
 * general/function-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
 * general/iife-rest-param/input.js
+x Output mismatch
+
+* general/imported-binding/input.mjs
 x Output mismatch
 
 * general/in-function-params-assumption-noDocumentAll/input.js
@@ -923,6 +945,12 @@ x Output mismatch
 * general/parenthesized-member-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
+* general/parenthesized-member-tagged-template/input.js
+x Output mismatch
+
+* general/reassigned-binding/input.js
+x Output mismatch
+
 * general/super-method-call-assumption-noDocumentAll-pureGetters/input.js
 x Output mismatch
 
@@ -933,8 +961,20 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-async-generator-functions (19/20)
+# babel-plugin-transform-async-generator-functions (19/24)
 * async-generators/class-private-method/input.js
+x Output mismatch
+
+* async-generators/object-method-strict-directive/input.js
+x Output mismatch
+
+* for-await/lhs-parenthesized/input.js
+x Output mismatch
+
+* for-await/lhs-typescript-wrapper/input.ts
+x Output mismatch
+
+* for-await/lhs-typescript-wrapper-parenthesized/input.ts
 x Output mismatch
 
 
@@ -1289,7 +1329,21 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (113/161)
+# babel-plugin-transform-typescript (114/167)
+* class/accessor-abstract-after-accessor-wrong-order/input.ts
+x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
+If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
+ - @babel/plugin-transform-class-properties
+ - @babel/plugin-transform-private-methods
+ - @babel/plugin-proposal-decorators
+
+* class/accessor-abstract-wrong-order/input.ts
+x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
+If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
+ - @babel/plugin-transform-class-properties
+ - @babel/plugin-transform-private-methods
+ - @babel/plugin-proposal-decorators
+
 * class/accessor-allowDeclareFields-false/input.ts
 
   x TS(18010): An accessibility modifier cannot be used with a private
@@ -1411,7 +1465,21 @@ Symbol redeclarations mismatch for "E":
 after transform: SymbolId(0): [Span { start: 12, end: 13 }, Span { start: 40, end: 41 }]
 rebuilt        : SymbolId(0): []
 
+* enum/merging-block-scoping/input.ts
+x Output mismatch
+
 * enum/mix-references/input.ts
+x Output mismatch
+
+* enum/negative-auto-increment/input.ts
+Symbol reference IDs mismatch for "G":
+after transform: SymbolId(3): [ReferenceId(0), ReferenceId(15)]
+rebuilt        : SymbolId(2): [ReferenceId(13)]
+Symbol reference IDs mismatch for "H":
+after transform: SymbolId(7): [ReferenceId(1), ReferenceId(23)]
+rebuilt        : SymbolId(4): [ReferenceId(21)]
+
+* enum/nested-same-name/input.ts
 x Output mismatch
 
 * enum/non-constant-member-reference/input.ts

@@ -11,7 +11,7 @@ use oxc::{
     ast_visit::utf8_to_utf16::Utf8ToUtf16,
     diagnostics::{GraphicalReportHandler, GraphicalTheme, NamedSource, OxcDiagnostic},
     minifier::CompressOptions,
-    parser::{ParseOptions, Parser, ParserReturn, config::RuntimeParserConfig},
+    parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig},
     span::{ModuleKind, SourceType, Span},
     transformer::{JsxOptions, JsxRuntime, TransformOptions},
 };
@@ -472,16 +472,18 @@ fn get_formatter_options_list() -> [JsFormatOptions; 3] {
 fn run_formatter(code: &str, source_type: SourceType) -> TestResult {
     for options in get_formatter_options_list() {
         let allocator = Allocator::default();
-        let text1 = match oxc_formatter::format(&allocator, code, source_type, options.clone()) {
-            Ok(formatted) => formatted.print().unwrap().into_code(),
+        let source1 = Source::from_str(code, source_type, &allocator);
+        let text1 = match oxc_formatter::format(source1, options.clone()) {
+            Ok((formatted, _)) => formatted.print().unwrap().into_code(),
             Err(_) => return TestResult::Passed, // Skip if parse error
         };
 
         // Re-format the output: a parse error on the second pass is a real formatter bug.
         let allocator2 = Allocator::default();
-        let text2 = match oxc_formatter::format(&allocator2, &text1, source_type, options) {
-            Ok(formatted) => formatted.print().unwrap().into_code(),
-            Err(err) => return TestResult::ParseError(err.to_string(), false),
+        let source2 = Source::from_str(&text1, source_type, &allocator2);
+        let text2 = match oxc_formatter::format(source2, options) {
+            Ok((formatted, _)) => formatted.print().unwrap().into_code(),
+            Err((err, _)) => return TestResult::ParseError(err.to_string(), false),
         };
 
         if text1 != text2 {
@@ -760,13 +762,11 @@ fn run_estree_test262_impl(
             let source_text = test_file.code.as_str();
 
             let allocator = Allocator::new();
-            let ret = Parser::new(&allocator, source_text, source_type)
-                .with_options(ParseOptions {
-                    enable_ident_hashes: false,
-                    ..ParseOptions::default()
-                })
-                .with_config(parser_config)
-                .parse();
+            let source = Source::from_str(source_text, source_type, &allocator);
+            let ret = source.parse_with_config(
+                ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() },
+                parser_config,
+            );
 
             if ret.fatal_error || !ret.diagnostics.is_empty() {
                 let error = ret
@@ -838,13 +838,11 @@ fn run_estree_acorn_jsx_impl(
             let source_text = test_file.code.as_str();
 
             let allocator = Allocator::new();
-            let ret = Parser::new(&allocator, source_text, source_type)
-                .with_options(ParseOptions {
-                    enable_ident_hashes: false,
-                    ..ParseOptions::default()
-                })
-                .with_config(parser_config)
-                .parse();
+            let source = Source::from_str(source_text, source_type, &allocator);
+            let ret = source.parse_with_config(
+                ParseOptions { enable_ident_hashes: false, ..ParseOptions::default() },
+                parser_config,
+            );
 
             if ret.fatal_error || !ret.diagnostics.is_empty() {
                 let error = ret
@@ -985,10 +983,8 @@ fn run_estree_typescript_impl(
                 };
 
                 let allocator = Allocator::new();
-                let ret = Parser::new(&allocator, source_text, source_type)
-                    .with_options(parse_options)
-                    .with_config(parser_config)
-                    .parse();
+                let source = Source::from_str(source_text, source_type, &allocator);
+                let ret = source.parse_with_config(parse_options, parser_config);
 
                 if ret.fatal_error || !ret.diagnostics.is_empty() {
                     let error = ret

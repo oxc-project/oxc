@@ -129,3 +129,21 @@ async function f() {
  1 | { await fetch('/'); }
    :   ^^^^^^^^^^^^^^^^
    `----
+
+########## 16 edge120
+using x = g();
+----------
+import _usingCtx2 from '@oxc-project/runtime/helpers/usingCtx';
+try {
+	var _usingCtx = _usingCtx2();
+	var x = _usingCtx.u(g());
+} catch (_) {
+	_usingCtx.e = _;
+} finally {
+	_usingCtx.d();
+}
+
+########## 17 edge134
+using x = g();
+----------
+using x = g();

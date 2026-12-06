@@ -312,7 +312,7 @@ export type AssignmentTargetPattern = ArrayAssignmentTarget | ObjectAssignmentTa
 export interface ArrayAssignmentTarget extends Span {
   type: "ArrayPattern";
   decorators?: [];
-  elements: Array<AssignmentTargetMaybeDefault | AssignmentTargetRest | null>;
+  elements: Array<ArrayAssignmentTargetElement | AssignmentTargetRest>;
   optional?: false;
   typeAnnotation?: null;
   parent: Node;
@@ -336,6 +336,8 @@ export interface AssignmentTargetRest extends Span {
   value?: null;
   parent: Node;
 }
+
+export type ArrayAssignmentTargetElement = null | AssignmentTargetMaybeDefault;
 
 export type AssignmentTargetMaybeDefault = AssignmentTargetWithDefault | AssignmentTarget;
 
@@ -650,11 +652,13 @@ export interface BindingProperty extends Span {
 export interface ArrayPattern extends Span {
   type: "ArrayPattern";
   decorators?: [];
-  elements: Array<BindingPattern | BindingRestElement | null>;
+  elements: Array<ArrayPatternElement | BindingRestElement>;
   optional?: false;
   typeAnnotation?: TSTypeAnnotation | null;
   parent: Node;
 }
+
+export type ArrayPatternElement = null | BindingPattern;
 
 export interface BindingRestElement extends Span {
   type: "RestElement";
@@ -1507,7 +1511,8 @@ export type TSModuleDeclarationKind = "module" | "namespace";
 export interface TSModuleDeclaration extends Span {
   type: "TSModuleDeclaration";
   id: BindingIdentifier | StringLiteral | TSQualifiedName;
-  body: TSModuleBlock | null;
+  body?: TSModuleBlock;
+  attributes?: Array<ImportAttribute>;
   kind: TSModuleDeclarationKind;
   declare: boolean;
   global: false;

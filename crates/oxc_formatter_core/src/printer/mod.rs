@@ -18,8 +18,8 @@ use crate::{
 };
 
 use self::call_stack::{
-    CallStack, FitsCallStack, FitsIndentStack, IndentStack, PrintCallStack, PrintElementArgs,
-    PrintIndentStack, StackFrame, SuffixStack,
+    CallStack, FitsCallStack, IndentStack, PrintCallStack, PrintElementArgs, PrintIndentStack,
+    StackFrame, SuffixStack,
 };
 use self::line_suffixes::{LineSuffixEntry, LineSuffixes};
 use self::queue::{
@@ -88,25 +88,10 @@ impl<'a> Printer<'a> {
     /// # Errors
     ///
     /// Returns a [`PrintError`] if the document contains invalid or unbalanced elements.
-    pub fn print(self, document: &'a [FormatElement<'a>]) -> PrintResult<Printed> {
-        self.print_with_indent(document, 0)
-    }
-
-    /// Prints the passed in element as well as all its content,
-    /// starting at the specified indentation level
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`PrintError`] if the document contains invalid or unbalanced elements.
-    pub fn print_with_indent(
-        mut self,
-        document: &'a [FormatElement<'a>],
-        indent: u16,
-    ) -> PrintResult<Printed> {
+    pub fn print(mut self, document: &'a [FormatElement<'a>]) -> PrintResult<Printed> {
         let mut stack = PrintCallStack::new(PrintElementArgs::new());
         let mut queue: PrintQueue<'a> = PrintQueue::new(document);
-        let mut indent_stack =
-            PrintIndentStack::new(Indention { level: indent, ..Indention::default() });
+        let mut indent_stack = PrintIndentStack::new(Indention::default());
 
         while let Some(element) = queue.pop() {
             self.print_element(&mut stack, &mut indent_stack, &mut queue, element)?;
@@ -240,7 +225,7 @@ impl<'a> Printer<'a> {
                             // Measure to see if the group fits up on a single line. If that's the case,
                             // print the group in "flat" mode, otherwise continue in expanded mode
                             stack.push(TagKind::Group, args.with_print_mode(PrintMode::Flat));
-                            let fits = self.fits(queue, stack, indent_stack)?;
+                            let fits = self.fits(queue, stack)?;
                             stack.pop(TagKind::Group)?;
 
                             if fits { PrintMode::Flat } else { PrintMode::Expanded }
@@ -390,13 +375,8 @@ impl<'a> Printer<'a> {
         Ok(())
     }
 
-    fn fits(
-        &mut self,
-        queue: &PrintQueue<'a>,
-        stack: &PrintCallStack,
-        indent_stack: &PrintIndentStack,
-    ) -> PrintResult<bool> {
-        let mut measure = FitsMeasurer::new(queue, stack, indent_stack, self);
+    fn fits(&mut self, queue: &PrintQueue<'a>, stack: &PrintCallStack) -> PrintResult<bool> {
+        let mut measure = FitsMeasurer::new(queue, stack, self);
         let result = measure.fits(&mut AllPredicate);
         measure.finish();
         result
@@ -468,7 +448,7 @@ impl<'a> Printer<'a> {
 
                 queue.extend_back(content);
                 stack.push(TagKind::Entry, entry_args);
-                let variant_fits = self.fits(queue, stack, indent_stack)?;
+                let variant_fits = self.fits(queue, stack)?;
                 stack.pop(TagKind::Entry)?;
 
                 // Remove the content slice because printing needs the variant WITH the start entry
@@ -528,7 +508,7 @@ impl<'a> Printer<'a> {
         let saved_fill_separator_mode = self.state.fill_separator_mode.take();
 
         while matches!(queue.top(), Some(FormatElement::Tag(Tag::StartEntry))) {
-            let mut measurer = FitsMeasurer::new_flat(queue, stack, indent_stack, self);
+            let mut measurer = FitsMeasurer::new_flat(queue, stack, self);
 
             // The number of item/separator pairs that fit on the same line.
             let mut flat_pairs = 0usize;
@@ -596,7 +576,7 @@ impl<'a> Printer<'a> {
                 FillPairLayout::Flat | FillPairLayout::ItemFlatSeparatorExpanded => PrintMode::Flat,
                 FillPairLayout::Expanded => PrintMode::Expanded,
                 FillPairLayout::ItemMaybeFlat => {
-                    let mut measurer = FitsMeasurer::new_flat(queue, stack, indent_stack, self);
+                    let mut measurer = FitsMeasurer::new_flat(queue, stack, self);
                     // SAFETY: That the item fits is guaranteed by `ItemMaybeFlat`.
                     // Re-measuring is required to get the measurer in the correct state for measuring the separator.
                     assert!(measurer.fill_item_fits()?);
@@ -971,9 +951,6 @@ struct PrinterState<'a> {
     // Re-used queue to measure if a group fits. Optimisation to avoid re-allocating a new
     // vec everytime a group gets measured
     fits_stack: Vec<StackFrame>,
-    fits_indent_stack: Vec<Indention>,
-    fits_stack_tem_indent: Vec<Indention>,
-    fits_root_indent_stack: Vec<Indention>,
     fits_queue: Vec<&'a [FormatElement<'a>]>,
     /// Every `prefix_align` entered so far (see [Indention]).
     prefix_nodes: Vec<PrefixNode>,
@@ -1137,7 +1114,6 @@ struct FitsMeasurer<'a, 'print> {
     state: FitsState<'print>,
     queue: FitsQueue<'a, 'print>,
     stack: FitsCallStack<'print>,
-    indent_stack: FitsIndentStack<'print>,
     printer: &'print mut Printer<'a>,
     must_be_flat: bool,
     /// Copy of [PrinterState::fill_separator_mode]:
@@ -1148,18 +1124,15 @@ struct FitsMeasurer<'a, 'print> {
     /// The separator mode above only applies to entries of the fill the printer is currently printing (depth 0),
     /// not to entries of nested fills the walk enters on its own.
     fill_depth: u32,
-    /// Prefix nodes the measurement creates are dropped again in [Self::finish] (nothing printed refers to them).
-    prefix_nodes_len: usize,
 }
 
 impl<'a, 'print> FitsMeasurer<'a, 'print> {
     fn new_flat(
         print_queue: &'print PrintQueue<'a>,
         print_stack: &'print PrintCallStack,
-        print_indent_stack: &'print PrintIndentStack,
         printer: &'print mut Printer<'a>,
     ) -> Self {
-        let mut measurer = Self::new(print_queue, print_stack, print_indent_stack, printer);
+        let mut measurer = Self::new(print_queue, print_stack, printer);
         measurer.must_be_flat = true;
         // Flat measurements are the fill's own pair measurements;
         // the separator-mode hint is only for measurements started while printing a fill item.
@@ -1170,29 +1143,15 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
     fn new(
         print_queue: &'print PrintQueue<'a>,
         print_stack: &'print PrintCallStack,
-        print_indent_stack: &'print PrintIndentStack,
         printer: &'print mut Printer<'a>,
     ) -> Self {
         let saved_stack = std::mem::take(&mut printer.state.fits_stack);
         let saved_queue = std::mem::take(&mut printer.state.fits_queue);
-        let saved_indent_stack = std::mem::take(&mut printer.state.fits_indent_stack);
-        let saved_stack_tem_indent = std::mem::take(&mut printer.state.fits_stack_tem_indent);
-        let saved_root_indent_stack = std::mem::take(&mut printer.state.fits_root_indent_stack);
         debug_assert_eq!(saved_stack.len(), 0);
         debug_assert_eq!(saved_queue.len(), 0);
-        debug_assert_eq!(saved_indent_stack.len(), 0);
-        debug_assert_eq!(saved_stack_tem_indent.len(), 0);
-        debug_assert_eq!(saved_root_indent_stack.len(), 0);
 
         let fits_queue = FitsQueue::new(print_queue, saved_queue);
         let fits_stack = FitsCallStack::new(print_stack, saved_stack);
-
-        let fits_indent_stack = FitsIndentStack::new(
-            print_indent_stack,
-            saved_indent_stack,
-            saved_stack_tem_indent,
-            saved_root_indent_stack,
-        );
 
         let fits_state = FitsState {
             pending_indent: printer.state.pending_indent,
@@ -1205,17 +1164,14 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         };
 
         let fill_separator_mode = printer.state.fill_separator_mode;
-        let prefix_nodes_len = printer.state.prefix_nodes.len();
 
         Self {
             state: fits_state,
             queue: fits_queue,
             stack: fits_stack,
-            indent_stack: fits_indent_stack,
             must_be_flat: false,
             fill_separator_mode,
             fill_depth: 0,
-            prefix_nodes_len,
             printer,
         }
     }
@@ -1442,31 +1398,18 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
 
             FormatElement::Interned(content) => self.queue.extend_back(content),
 
-            FormatElement::Tag(StartIndent) => {
-                self.indent_stack.indent(self.options().indent_style());
-                self.stack.push(TagKind::Indent, args);
-            }
-
-            FormatElement::Tag(StartDedent(mode)) => {
-                match mode {
-                    DedentMode::Level => self.indent_stack.start_dedent(),
-                    DedentMode::Root => self.indent_stack.reset_indent(),
-                }
-                self.stack.push(TagKind::Dedent, args);
-            }
-
-            FormatElement::Tag(StartAlign(align)) => {
-                self.indent_stack.align(align.count());
-                self.stack.push(TagKind::Align, args);
-            }
-
-            FormatElement::Tag(StartPrefix(prefix)) => {
-                self.indent_stack.prefix(
-                    *prefix,
-                    &mut self.printer.state.prefix_nodes,
-                    self.printer.options.indent_style(),
-                );
-                self.stack.push(TagKind::Prefix, args);
+            // Indention doesn't affect the measurement: the line width starts from the printer's
+            // pending indention, and a line in expanded mode ends the measurement
+            FormatElement::Tag(
+                tag @ (StartIndent
+                | StartDedent(_)
+                | StartAlign(_)
+                | StartPrefix(_)
+                | StartIndentIfGroupBreaks(_)
+                | StartMarkAsRoot(_)
+                | StartLabelled(_)),
+            ) => {
+                self.stack.push(tag.kind(), args);
             }
 
             FormatElement::Tag(StartGroup(group)) => {
@@ -1499,21 +1442,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 }
             }
 
-            FormatElement::Tag(StartIndentIfGroupBreaks(id)) => {
-                let group_mode =
-                    self.group_modes().get_print_mode(*id).unwrap_or_else(|| args.mode());
-
-                match group_mode {
-                    PrintMode::Flat => {
-                        self.stack.push(TagKind::IndentIfGroupBreaks, args);
-                    }
-                    PrintMode::Expanded => {
-                        self.indent_stack.indent(self.options().indent_style());
-                        self.stack.push(TagKind::IndentIfGroupBreaks, args);
-                    }
-                }
-            }
-
             FormatElement::Tag(StartLineSuffix) => {
                 self.queue.skip_content(TagKind::LineSuffix);
                 self.state.has_line_suffix = true;
@@ -1533,9 +1461,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 }
                 self.stack.pop(tag.kind())?;
             }
-            FormatElement::Tag(tag @ StartLabelled(_)) => {
-                self.stack.push(tag.kind(), args);
-            }
             FormatElement::Tag(tag @ StartEntry) => {
                 // A `StartEntry` seen while the top frame is the printed fill's own frame
                 // (depth 0; the walk started inside the item, so its `EndEntry` has popped back to it)
@@ -1553,37 +1478,21 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 };
                 self.stack.push(tag.kind(), args);
             }
-            FormatElement::Tag(
-                tag @ (EndLabelled | EndEntry | EndGroup | EndConditionalContent),
-            ) => {
-                self.stack.pop(tag.kind())?;
-            }
-            FormatElement::Tag(tag @ EndIndentIfGroupBreaks(group_id)) => {
-                let group_mode =
-                    self.group_modes().get_print_mode(*group_id).unwrap_or_else(|| args.mode());
-                if group_mode == PrintMode::Expanded {
-                    self.indent_stack.pop();
-                }
-                self.stack.pop(tag.kind())?;
-            }
             // `EndLineSuffix` is reached only when measuring inside flushed line suffix content
             // (`flush_line_suffixes` pushes the frame and its end tag), so leave it like the printer does
-            FormatElement::Tag(tag @ (EndIndent | EndAlign | EndPrefix | EndLineSuffix)) => {
-                self.stack.pop(tag.kind())?;
-                self.indent_stack.pop();
-            }
-            FormatElement::Tag(StartMarkAsRoot(_)) => {
-                self.indent_stack.mark_root();
-                self.stack.push(TagKind::MarkAsRoot, args);
-            }
-            FormatElement::Tag(tag @ EndMarkAsRoot) => {
-                self.stack.pop(tag.kind())?;
-                self.indent_stack.end_mark_root();
-            }
-            FormatElement::Tag(tag @ EndDedent(mode)) => {
-                if matches!(mode, DedentMode::Level) {
-                    self.indent_stack.end_dedent();
-                }
+            FormatElement::Tag(
+                tag @ (EndLabelled
+                | EndEntry
+                | EndGroup
+                | EndConditionalContent
+                | EndIndent
+                | EndDedent(_)
+                | EndAlign
+                | EndPrefix
+                | EndIndentIfGroupBreaks(_)
+                | EndMarkAsRoot
+                | EndLineSuffix),
+            ) => {
                 self.stack.pop(tag.kind())?;
             }
             FormatElement::TailwindClass(index) => {
@@ -1632,7 +1541,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
     }
 
     fn finish(self) {
-        self.printer.state.prefix_nodes.truncate(self.prefix_nodes_len);
         let mut queue = self.queue.finish();
         queue.clear();
         self.printer.state.fits_queue = queue;
@@ -1640,15 +1548,6 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         let mut stack = self.stack.finish();
         stack.clear();
         self.printer.state.fits_stack = stack;
-
-        let (mut indent_stack, mut history_stack, mut root_indent_stack) =
-            self.indent_stack.finish();
-        indent_stack.clear();
-        self.printer.state.fits_indent_stack = indent_stack;
-        history_stack.clear();
-        self.printer.state.fits_stack_tem_indent = history_stack;
-        root_indent_stack.clear();
-        self.printer.state.fits_root_indent_stack = root_indent_stack;
     }
 
     fn options(&self) -> &PrinterOptions {

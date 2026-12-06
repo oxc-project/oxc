@@ -56,7 +56,7 @@ pub fn read_to_string(path: &Path) -> io::Result<String> {
     Ok(unsafe { String::from_utf8_unchecked(bytes) })
 }
 
-pub fn print_and_flush(writer: &mut dyn Write, message: &str) {
+pub fn print_and_flush(writer: &mut dyn Write, message: &(impl AsRef<[u8]> + ?Sized)) {
     use std::io::{Error, ErrorKind};
     fn check_for_writer_error(error: Error) -> Result<(), Error> {
         // Do not panic when the process is killed (e.g. piping into `less`).
@@ -70,7 +70,7 @@ pub fn print_and_flush(writer: &mut dyn Write, message: &str) {
         }
     }
 
-    writer.write_all(message.as_bytes()).or_else(check_for_writer_error).unwrap();
+    writer.write_all(message.as_ref()).or_else(check_for_writer_error).unwrap();
     writer.flush().or_else(check_for_writer_error).unwrap();
 }
 

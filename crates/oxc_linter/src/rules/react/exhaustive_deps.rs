@@ -9,10 +9,10 @@ use serde::Deserialize;
 use oxc_ast::{
     AstKind, AstType,
     ast::{
-        Argument, ArrayExpressionElement, ArrowFunctionBody, ArrowFunctionExpression,
-        BindingIdentifier, BindingPattern, CallExpression, ChainElement, Expression,
-        FormalParameters, Function, FunctionBody, IdentifierReference, StaticMemberExpression,
-        VariableDeclarationKind,
+        Argument, ArrayExpressionElement, ArrayPatternElement, ArrowFunctionBody,
+        ArrowFunctionExpression, BindingIdentifier, BindingPattern, CallExpression, ChainElement,
+        Expression, FormalParameters, Function, FunctionBody, IdentifierReference,
+        StaticMemberExpression, VariableDeclarationKind,
     },
     match_expression,
 };
@@ -1174,7 +1174,9 @@ fn is_stable_value<'a, 'b>(
                 return false;
             };
 
-            let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+            let Some(second_arg) =
+                array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+            else {
                 return false;
             };
 
@@ -1459,7 +1461,9 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
                         return;
                     };
 
-                    let Some(Some(second_arg)) = array_pat.elements.get(1) else {
+                    let Some(second_arg) =
+                        array_pat.elements.get(1).and_then(ArrayPatternElement::as_binding_pattern)
+                    else {
                         return;
                     };
 

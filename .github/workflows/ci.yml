@@ -26,7 +26,7 @@ env:
 # and "Spell Check". Skipped jobs count as passing required checks.
 # When the PRs below a middle PR merge, GitHub rebases it to target `main`, so it runs every job before it can merge
 # on its own. Merging a whole stack via its top PR is covered by the top PR's run: there, change detection
-# (`check-changes`, `generate-benchmark-matrix.js`) compares against the stack's base, so it sees the changes of
+# (`check-changes`, `generate-benchmark-matrix.mts`) compares against the stack's base, so it sees the changes of
 # the PRs below too, and "AST Changes" always runs. For the same reason, a workflow which skips middle PRs
 # (also `miri.yml`, `benchmark.yml`) must not filter `pull_request` by `paths`: GitHub applies that to the PR's own diff.
 # Without stack metadata (standalone PRs, chained PRs not created with `gh stack`, pushes), every job runs.
@@ -103,7 +103,7 @@ jobs:
     name: Test Windows
     runs-on: windows-latest
     env:
-      # Fail if the CPU doesn't support Neon, so Neon can't quietly go untested.
+      # Fail if the CPU doesn't support AVX2, so AVX2 can't quietly go untested.
       # See `DynCpu::for_each_supported` in `oxc_simd` crate.
       OXC_SIMD_EXPECT: Avx2
     steps:
@@ -722,10 +722,11 @@ jobs:
           git diff --exit-code
 
   lexer-arm64:
-    # `oxc_lexer` has 3 implementations:
+    # `oxc_lexer` has 4 implementations:
     # 1. AVX2 on x86_64 with `avx2` + `bmi2` + `popcnt`.
     # 2. Neon on aarch64.
-    # 3. Generic everywhere else.
+    # 3. SIMD128 on wasm32 with `simd128`. The "Lexer WASM" job covers it.
+    # 4. Generic everywhere else.
     #
     # On x86_64, a build contains both AVX2 and generic, and picks one at runtime, depending on
     # what the CPU supports. The lexer's tests, and lexer conformance, run with each implementation
@@ -791,6 +792,65 @@ jobs:
         run: |
           cargo coverage lexer
           git diff --exit-code
+
+  lexer-wasm:
+    # `oxc_simd`'s SIMD128 feature set only exists in wasm32 builds with `simd128` enabled,
+    # which `.cargo/config.toml` enables for `wasm32-wasip1`. This job runs `oxc_lexer`'s and
+    # `oxc_simd`'s tests on `wasm32-wasip1` under wasmtime, for changes to the lexer.
+    # No other job runs them on wasm32, so unlike "Lexer ARM64" it runs on `main` too.
+    #
+    # The second run builds without `simd128`, so it tests the generic implementation on wasm32.
+    # wasmtime runs it with SIMD disabled, so it also fails if that build contains any SIMD
+    # instruction, which would stop it loading on an engine without SIMD support.
+    #
+    # Lexer conformance doesn't run on wasm32, so only the tests check SIMD128's output.
+    # wasm32 tests abort on panic, so `#[should_panic]` tests are skipped there, and the first
+    # failing test ends the run.
+    name: Lexer WASM
+    runs-on: namespace-profile-linux-x64-default
+    if: *not-mid-stack
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
+
+      - name: Check if lexer checks should run
+        id: filter
+        uses: $/.github/actions/check-changes
+        with:
+          packages: oxc_lexer,oxc_simd,oxc_simd_macros
+          paths: crates/oxc_lexer/,crates/oxc_simd/,crates/oxc_simd_macros/,.cargo/config.toml,.github/workflows/ci.yml
+          token: ${{ secrets.GITHUB_TOKEN }}
+          pr-number: ${{ github.event.pull_request.number }}
+
+      - uses: namespacelabs/nscloud-cache-action@1124a6f3ce44e5cf84cc22111530961f4d2a15f9 # v1.7.0
+        if: steps.filter.outputs.changed == 'true'
+        with:
+          path: /home/runner/.rustup
+          cache: rust
+
+      - uses: taiki-e/install-action@f7e5d7c961414b23f5b25b2da9294395d08513ad # v2.87.26
+        if: steps.filter.outputs.changed == 'true'
+        with:
+          tool: wasmtime
+
+      - name: Test with SIMD128
+        if: steps.filter.outputs.changed == 'true'
+        env:
+          # `--env` passes `OXC_SIMD_EXPECT` through. wasmtime doesn't pass the host's variables.
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run --env OXC_SIMD_EXPECT
+          # Fail if the build doesn't use SIMD128, so it can't quietly go untested.
+          # See `DynCpu::for_each_supported` in `oxc_simd` crate.
+          OXC_SIMD_EXPECT: Simd128
+        run: |
+          rustup target add wasm32-wasip1
+          cargo test --all-features -p oxc_lexer -p oxc_simd --target wasm32-wasip1
+
+      - name: Test without SIMD128
+        if: steps.filter.outputs.changed == 'true'
+        env:
+          CARGO_TARGET_WASM32_WASIP1_RUSTFLAGS: -C target-feature=-simd128
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime run -W simd=n,relaxed-simd=n --env OXC_SIMD_EXPECT
+          OXC_SIMD_EXPECT: Generic
+        run: cargo test --all-features -p oxc_lexer -p oxc_simd --target wasm32-wasip1
 
   test-codegen:
     name: Test Codegen

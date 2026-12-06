@@ -4,6 +4,30 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 558f4aa minifier: Collapse `x = e; return x` into `return x = e` (#30504) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 3d6adc0 minifier: Keep spread objects whose methods use super (#30521) (Ilakian Puvanendra)
+- a0c41dd mangler: Keep CommonJS wrapper names on top-level bindings (#27975) (Cestercian)
+- 4675362 minifier: Keep `(0, fn)` in NamedEvaluation positions with keepNames (#30052) (Dunqing)
+- 78659f6 minifier: Keep indirect access in decorator expressions (#30086) (oxc-captain[bot])
+- f00f85b minifier: Keep decorated private class members (#30094) (oxc-captain[bot])
+
+### 📚 Documentation
+
+- 91608e6 minifier: Clarify input requirements and parenthesis handling (#30089) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 💥 BREAKING CHANGES

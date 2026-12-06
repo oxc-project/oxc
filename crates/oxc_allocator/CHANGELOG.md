@@ -4,6 +4,22 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.161.0] - 2026-11-30
+
+### 🚀 Features
+
+- 45c9e9a allocator: Allow arena chunks to come from a parent allocator (#29903) (YT)
+
+### 🐛 Bug Fixes
+
+- 875da63 parser: Discard dynamic imports and `import.meta`s recorded by a rewound parse (#30507) (Cameron)
+
+### 📚 Documentation
+
+- e6e00d6 allocator: Clarify comments about parent allocators (#30360) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
 ## [0.160.0] - 2026-11-23
 
 ### 🐛 Bug Fixes

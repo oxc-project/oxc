@@ -24,12 +24,17 @@ use crate::{
 };
 
 /// One embedded-language formatting request, as the host formatter states it.
-pub struct DispatchRequest<'r> {
+///
+/// `'a` is the lifetime of the session's arena, `'r` is the lifetime of the request.
+pub struct DispatchRequest<'a, 'r> {
     /// Generic language identifier (e.g. `"css"`, `"graphql"`), or a code fence's name as written;
     /// the dispatcher implementation maps it to its own parser/language names.
     pub language: &'r str,
     /// The code to format.
-    pub text: &'r str,
+    ///
+    /// It lives as long as the session's arena, so the child can parse it in place,
+    /// and the IR it returns can refer to it.
+    pub text: &'a str,
     /// Envelope semantics of the child input, as declared by the host.
     pub input_kind: InputKind,
     /// Parent→child language-pair specific data,
@@ -38,7 +43,7 @@ pub struct DispatchRequest<'r> {
     pub parent_context: Option<&'r dyn Any>,
 }
 
-impl DispatchRequest<'_> {
+impl DispatchRequest<'_, '_> {
     /// [`Self::parent_context`] as a `T`, when the parent passed one.
     pub fn parent_context_as<T: Any>(&self) -> Option<&T> {
         self.parent_context.and_then(|c| c.downcast_ref::<T>())
@@ -70,7 +75,7 @@ pub enum DispatchResponse<'a> {
 pub type FormatDispatcher = Arc<
     dyn for<'a, 'r> Fn(
             &FormatSession<'a>,
-            DispatchRequest<'r>,
+            DispatchRequest<'a, 'r>,
         ) -> Result<DispatchResponse<'a>, String>
         + Send
         + Sync,
@@ -93,7 +98,7 @@ pub struct EmbeddedIr<'a> {
 pub fn dispatch_fragment_ir<'a, C: FormatContext>(
     f: &Formatter<'_, 'a, C>,
     language: &str,
-    text: &str,
+    text: &'a str,
     parent_context: Option<&dyn Any>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     dispatch_ir(
@@ -108,7 +113,7 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
 /// the caller keeps its original source.
 pub fn dispatch_ir<'a, C: FormatContext>(
     f: &Formatter<'_, 'a, C>,
-    request: DispatchRequest<'_>,
+    request: DispatchRequest<'a, '_>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     let Ok(DispatchResponse::Formatted(result)) = f.session().dispatch(request) else {
         return None;
