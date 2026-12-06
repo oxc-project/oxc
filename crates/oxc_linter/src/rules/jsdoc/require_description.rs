@@ -1199,50 +1199,74 @@ fn test() {
             Some(json!([{"contexts": ["AssignmentExpression"]}])),
             None,
         ),
-        // Upstream cases with `comment` selectors in `contexts`, which are not supported:
-        // ("
-        // /**
-        // * @implements {Bar}
-        // */
-        // class quux {
+        // Disabled: esquery `comment` selectors in `contexts` are not supported.
+        // (
+        // "
+        //           /**
+        //            * @implements {Bar}
+        //            */
+        //           class quux {
         //
-        // }
-        //       ", Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[rawType=\"Bar\"])", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])), Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}}))),
-        // ("
-        // /**
-        // * Has some
-        // *   description already.
-        // * @implements {Bar}
-        // */
-        // class quux {
+        //           }
+        //       ",
+        // Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[rawType=\"Bar\"])", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])),
+        // Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}})),
+        // ),
+        // Disabled: esquery `comment` selectors in `contexts` are not supported.
+        // (
+        // "
+        //           /**
+        //            * Has some
+        //            *   description already.
+        //            * @implements {Bar}
+        //            */
+        //           class quux {
         //
-        // }
-        //       ", Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[rawType=\"Bar\"])", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])), Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}}))),
-        // ("
-        // /**
-        // * @implements {Bar
-        // *   | Foo}
-        // */
-        // class quux {
+        //           }
+        //       ",
+        // Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[rawType=\"Bar\"])", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])),
+        // Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}})),
+        // ),
+        // Disabled: esquery `comment` selectors in `contexts` are not supported.
+        // (
+        // "
+        //           /**
+        //            * @implements {Bar
+        //            *   | Foo}
+        //            */
+        //           class quux {
         //
-        // }
-        //       ", Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTypeUnion > JsdocTypeName[value=\"Bar\"]:nth-child(1))", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])), Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}}))),
-        // ("
-        // /**
-        // * @implements {Bar}
-        // */
-        // class quux {
+        //           }
+        //       ",
+        // Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTypeUnion > JsdocTypeName[value=\"Bar\"]:nth-child(1))", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])),
+        // Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}})),
+        // ),
+        // Disabled: esquery `comment` selectors in `contexts` are not supported.
+        // (
+        // "
+        //           /**
+        //            * @implements {Bar}
+        //            */
+        //           class quux {
         //
-        // }
-        //       ", Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[tag=\"implements\"])", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])), Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}}))),
-        // ("
-        // /**
-        // * @implements {Bar}
-        // */
-        // class quux {
+        //           }
+        //       ",
+        // Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[tag=\"implements\"])", "context": "ClassDeclaration"}], "descriptionStyle": "tag"}])),
+        // Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}})),
+        // ),
+        // Disabled: esquery `comment` selectors in `contexts` are not supported.
+        // (
+        // "
+        //           /**
+        //            * @implements {Bar}
+        //            */
+        //           class quux {
         //
-        // }
-        //       ", Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[tag=\"implements\"])", "context": "any"}], "descriptionStyle": "tag"}])), Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}}))),
+        //           }
+        //       ",
+        // Some(json!([{"contexts": [{"comment": "JsdocBlock[postDelimiter=\"\"]:has(JsdocTag[tag=\"implements\"])", "context": "any"}], "descriptionStyle": "tag"}])),
+        // Some(json!({"settings": {"jsdoc": {"implementsReplacesDocs": false}}})),
+        // ),
     ];
 
     Tester::new(RequireDescription::NAME, RequireDescription::PLUGIN, pass, fail)
