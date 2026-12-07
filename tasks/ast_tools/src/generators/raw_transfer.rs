@@ -108,14 +108,6 @@ impl Generator for RawTransferGenerator {
                 code: constants_js,
             },
             Output::Rust {
-                path: format!("{NAPI_PARSER_PACKAGE_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
-            },
-            Output::Rust {
-                path: format!("{OXLINT_APP_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
-            },
-            Output::Rust {
                 path: format!("{ALLOCATOR_CRATE_PATH}/src/generated/fixed_size_constants.rs"),
                 tokens: constants_rust,
             },

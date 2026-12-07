@@ -15,10 +15,9 @@ use oxc_data_structures::stack::Stack;
 use crate::{
     Allocator,
     arena::{CHUNK_FOOTER_SIZE, ChunkFooter, fixed_size::dealloc_fixed_size_arena_chunk},
-    fixed_size::FixedSizeAllocatorMetadata,
-    generated::fixed_size_constants::{
-        ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RAW_METADATA_ALIGN,
-        RAW_METADATA_SIZE,
+    fixed_size::{
+        ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, FixedSizeAllocatorMetadata,
+        RAW_METADATA_ALIGN, RAW_METADATA_SIZE,
     },
 };
 

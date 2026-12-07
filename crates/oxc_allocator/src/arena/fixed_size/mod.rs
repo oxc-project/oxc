@@ -31,7 +31,7 @@
 //! [`Arena::new_fixed_size`]: super::Arena::new_fixed_size
 //! [`System`]: std::alloc::System
 
-use crate::generated::fixed_size_constants::BLOCK_SIZE;
+use crate::fixed_size::BLOCK_SIZE;
 
 use super::{CHUNK_ALIGN, CHUNK_FOOTER_SIZE};
 

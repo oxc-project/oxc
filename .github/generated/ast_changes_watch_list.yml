@@ -16,7 +16,6 @@ src:
   - 'apps/oxlint/src-js/generated/visitor.d.ts'
   - 'apps/oxlint/src-js/generated/walk.d.ts'
   - 'apps/oxlint/src-js/generated/walk.js'
-  - 'apps/oxlint/src/generated/raw_transfer_constants.rs'
   - 'crates/oxc_allocator/src/**/*.rs'
   - 'crates/oxc_ast/src/**/*.rs'
   - 'crates/oxc_ast_macros/src/generated/derived_traits.rs'

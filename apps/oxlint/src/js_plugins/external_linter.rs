@@ -10,19 +10,19 @@ use napi::{
 };
 use serde::Deserialize;
 
-use oxc_allocator::{Allocator, free_fixed_size_allocator};
+use oxc_allocator::{
+    Allocator,
+    fixed_size::{BLOCK_ALIGN, BUFFER_SIZE},
+    free_fixed_size_allocator,
+};
 use oxc_linter::{
     ExternalLinter, ExternalLinterCreateWorkspaceCb, ExternalLinterDestroyWorkspaceCb,
     ExternalLinterLintFileCb, ExternalLinterLoadPluginCb, ExternalLinterSetupRuleConfigsCb,
     LintFileFailure, LintFileOutput, LoadPluginResult,
 };
 
-use crate::{
-    generated::raw_transfer_constants::{BLOCK_ALIGN, BUFFER_SIZE},
-    run::{
-        JsCreateWorkspaceCb, JsDestroyWorkspaceCb, JsLintFileCb, JsLoadPluginCb,
-        JsSetupRuleConfigsCb,
-    },
+use crate::run::{
+    JsCreateWorkspaceCb, JsDestroyWorkspaceCb, JsLintFileCb, JsLoadPluginCb, JsSetupRuleConfigsCb,
 };
 
 /// Wrap JS callbacks as normal Rust functions, and create [`ExternalLinter`].

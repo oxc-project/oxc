@@ -7,17 +7,18 @@ use std::{
 use napi::bindgen_prelude::Uint8Array;
 use napi_derive::napi;
 
-use oxc_allocator::{Allocator, fixed_size::RawTransferMetadata};
+use oxc_allocator::{
+    Allocator,
+    fixed_size::{
+        ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN, RawTransferMetadata, SOURCE_PADDING,
+    },
+};
 use oxc_ast::ast::{Comment, CommentContent, CommentKind};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_estree_tokens::update_tokens_as_js;
 use oxc_napi::get_source_type;
 use oxc_parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig};
 use oxc_semantic::SemanticBuilder;
-
-use crate::generated::raw_transfer_constants::{
-    ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN, SOURCE_PADDING,
-};
 
 /// Layout describing the JS-owned buffer (`BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`).
 const BLOCK_LAYOUT: Layout = match Layout::from_size_align(BLOCK_SIZE, BLOCK_ALIGN) {
