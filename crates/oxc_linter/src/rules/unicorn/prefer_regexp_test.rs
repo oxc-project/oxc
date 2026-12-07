@@ -193,9 +193,6 @@ fn is_known_regexp<'a>(argument: &oxc_ast::ast::Argument<'a>, ctx: &LintContext<
         expr = init.get_inner_expression();
     }
     match expr {
-        // `RegExp#test` consults and advances `lastIndex` on `g`/`y` regexes
-        // while `String#match` always searches from the start, so swapping the
-        // receiver and argument is only behavior-preserving without those flags.
         Expression::RegExpLiteral(literal) => {
             !literal.regex.flags.intersects(RegExpFlags::G | RegExpFlags::Y)
         }
@@ -456,8 +453,6 @@ fn test_fix_requires_regexp() {
             FixKind::Fix,
         ),
         ("if (/a/.exec(title)) {}", "if (/a/.test(title)) {}", None, FixKind::Fix),
-        // `g`/`y` regexes are stateful with `RegExp#test`, so the swap is only
-        // offered as a suggestion, matching eslint-plugin-unicorn.
         (
             "const COMMA = /,/g; const hasComma = (text) => (text.match(COMMA) ? 'yes' : 'no');",
             "const COMMA = /,/g; const hasComma = (text) => (COMMA.test(text) ? 'yes' : 'no');",
@@ -484,7 +479,6 @@ fn test_fix_requires_regexp() {
             None,
             FixKind::Suggestion,
         ),
-        // Statically known stateless flags still allow an automatic fix.
         (
             r"const re = new RegExp('a', 'i'); if (title.match(re)) {}",
             r"const re = new RegExp('a', 'i'); if (re.test(title)) {}",
