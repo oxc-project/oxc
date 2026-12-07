@@ -51,6 +51,7 @@ impl Allocator {
     ///   the platform-specific allocator (see list above) with that same `layout` (or caller must wrap the `Allocator`
     ///   in `ManuallyDrop` and ensure the backing memory is freed correctly themselves).
     /// * `start_ptr` and `backing_alloc_ptr` must have permission for writes.
+    /// * On Windows with `fixed_size` Cargo feature enabled: `start_ptr` must be aligned on `BLOCK_ALIGN`.
     ///
     /// [`System`]: std::alloc::System
     /// [`ManuallyDrop`]: std::mem::ManuallyDrop
@@ -62,7 +63,7 @@ impl Allocator {
         backing_alloc_ptr: NonNull<u8>,
         layout: Layout,
     ) -> Self {
-        // SAFETY: Safety requirements of `Arena::from_raw_parts` are the same as for this method
+        // SAFETY: Safety requirements of this method include all those of `Arena::from_raw_parts`
         let arena = unsafe { Arena::from_raw_parts(start_ptr, size, backing_alloc_ptr, layout) };
         Self::from_arena(arena)
     }

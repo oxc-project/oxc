@@ -295,6 +295,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         //   which correctly calls `VirtualFree(MEM_RELEASE)` on the reservation.
         // * The initially committed region contains both `committed_ptr` and the `ChunkFooter` slot,
         //   so writes there are valid.
+        // * The chunk region is the committed part of a block reserved by this function,
+        //   so the chunk can grow by committing more memory in the Container.
         let arena = unsafe {
             Self::from_raw_parts(
                 committed_ptr,

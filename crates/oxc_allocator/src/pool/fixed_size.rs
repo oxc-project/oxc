@@ -293,33 +293,30 @@ const _: () = {
 ///
 /// # Allocation strategy
 ///
-/// To achieve this, we manually allocate memory to back the `Allocator`'s single chunk,
-/// and to store other metadata.
+/// The `Allocator` is created with [`Allocator::new_fixed_size`], which obtains memory directly from the system
+/// (via `System` allocator, or `VirtualAlloc` on Windows), bypassing any registered alternative global allocator
+/// (e.g. Mimalloc in linter). See its docs for details.
 ///
-/// We over-allocate 4 GiB, and then use only half of that allocation - either the 1st half,
-/// or the 2nd half, depending on the alignment of the allocation received from `alloc.alloc()`.
-/// One of those halves will be aligned on 4 GiB, and that's the one we use.
+/// Inner `Allocator` is wrapped in `ManuallyDrop` to prevent it freeing the memory itself.
+/// `FixedSizeAllocator` has a custom `Drop` impl which frees the memory, unless the buffer is currently
+/// also held by JS. In that case, the memory is freed when JS garbage collector collects the buffer.
 ///
-/// Inner `Allocator` is wrapped in `ManuallyDrop` to prevent it freeing the memory itself,
-/// and `FixedSizeAllocator` has a custom `Drop` impl which frees the whole of the original allocation.
+/// # Regions of the block
 ///
-/// We allocate via `System` allocator, bypassing any registered alternative global allocator
-/// (e.g. Mimalloc in linter). Mimalloc complains that it cannot serve allocations with high alignment,
-/// and presumably it's pointless to try to obtain such large allocations from a thread-local heap,
-/// so better to go direct to the system allocator anyway.
+/// The `Allocator` uses a single block of `BLOCK_SIZE` (2 GiB - 16) bytes, aligned on 4 GiB.
 ///
-/// # Regions of the allocated memory
+/// On Windows, memory in the block is committed lazily. The `Arena`'s chunk covers only the committed part
+/// at the end of the block, and grows downwards as more memory is committed.
+/// On other platforms, the chunk fills the whole block.
 ///
-/// 2 GiB of the allocated memory is not used at all (see above).
-///
-/// The remaining 2 GiB - 16 bytes, which *is* used, is split up as follows:
+/// The block is split up as follows:
 ///
 /// ```txt
 ///                                                         WHOLE BLOCK - size 2 GiB - 16, aligned on 4 GiB
-/// <-----------------------------------------------------> Allocated block (`BLOCK_SIZE` bytes)
+/// <-----------------------------------------------------> Block (`BLOCK_SIZE` bytes)
 ///
 ///                                                         ARENA
-/// <-----------------------------------------------------> Chunk (fills whole block)
+/// <-----------------------------------------------------> Chunk (see above)
 /// <-------------------------------------->                Allocatable region for AST (`ACTIVE_SIZE` bytes)
 ///                                         <--->           `RawTransferMetadata`
 ///                                              <--->      `FixedSizeAllocatorMetadata`
