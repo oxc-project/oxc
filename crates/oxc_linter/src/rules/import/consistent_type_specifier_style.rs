@@ -197,7 +197,7 @@ impl Rule for ConsistentTypeSpecifierStyle {
                 }
             }
         } else if self.0 == Mode::Inline && import_decl.import_kind.is_type() {
-            if is_declaration_file_import(import_decl) {
+            if is_declaration_file_import(import_decl) || import_decl.with_clause.is_some() {
                 return;
             }
             ctx.diagnostic_with_fix(
@@ -432,6 +432,22 @@ fn test() {
         (
             "import type { Foo } from './index.d.ts';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' with { 'resolution-mode': 'import' };",
+            Some(json!(["prefer-inline"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' with { 'resolution-mode': 'require' };",
+            Some(json!(["prefer-inline"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' assert { 'resolution-mode': 'import' };",
+            Some(json!(["prefer-inline"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' with { 'resolution-mode': 'import' };",
+            Some(json!(["prefer-top-level"])),
         ),
     ];
 
