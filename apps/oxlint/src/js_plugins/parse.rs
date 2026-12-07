@@ -7,11 +7,10 @@ use std::{
 use napi::bindgen_prelude::Uint8Array;
 use napi_derive::napi;
 
-use oxc_allocator::Allocator;
+use oxc_allocator::{Allocator, fixed_size::RawTransferMetadata};
 use oxc_ast::ast::{Comment, CommentContent, CommentKind};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_estree_tokens::update_tokens_as_js;
-use oxc_linter::RawTransferMetadata2 as RawTransferMetadata;
 use oxc_napi::get_source_type;
 use oxc_parser::{ParseOptions, ParserReturn, Source, config::RuntimeParserConfig};
 use oxc_semantic::SemanticBuilder;
@@ -326,15 +325,14 @@ unsafe fn parse_raw_impl(
         assert!(RAW_METADATA_OFFSET.is_multiple_of(align_of::<RawTransferMetadata>()));
     };
 
-    #[allow(clippy::cast_possible_truncation)]
-    let metadata = RawTransferMetadata::new(
-        program_offset,
-        source_type.is_typescript(),
-        source_type.is_jsx(),
-        has_bom,
+    let metadata = RawTransferMetadata {
+        data_offset: program_offset,
         tokens_offset,
         tokens_len,
-    );
+        is_ts: source_type.is_typescript(),
+        is_jsx: source_type.is_jsx(),
+        has_bom,
+    };
 
     // SAFETY: `RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>()` is less than length of `buffer`.
     // `buffer_ptr + RAW_METADATA_OFFSET` is aligned for `RawTransferMetadata`.

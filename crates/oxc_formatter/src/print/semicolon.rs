@@ -406,7 +406,7 @@ fn declaration_content_end(declaration: &Declaration<'_>, f: &JsFormatter<'_, '_
         Declaration::TSTypeAliasDeclaration(s) => Some(s.type_annotation.span().end),
         Declaration::TSImportEqualsDeclaration(s) => Some(s.module_reference.span().end),
         Declaration::TSExternalModuleDeclaration(s) if s.body.is_none() => {
-            Some(s.attributes.as_ref().map_or(s.id.span.end, |attributes| attributes.span.end))
+            Some(module_source_end(&s.id, s.attributes.as_deref()))
         }
         _ => None,
     }

@@ -5,11 +5,10 @@ use std::{
 };
 
 use oxc_allocator::Allocator;
-use oxc_diagnostics::{DiagnosticService, GraphicalReportHandler};
-use oxc_parser::Source;
-use oxc_span::SourceType;
+use oxc_diagnostics::GraphicalReportHandler;
+use oxc_formatter::{Source, SourceType};
 
-use super::{CliRunResult, FormatCommand, Mode};
+use super::{CliRunResult, FormatCommand, Mode, reporter::wrap_diagnostics};
 use crate::core::{
     ConfigScopes, ExternalServices, FormatResult, JsConfigLoaderCb, ResolveOutcome,
     SourceFormatter, build_global_ignore_matchers, is_ignored, resolve_ignore_paths, utils,
@@ -150,9 +149,7 @@ impl StdinRunner {
             FormatResult::Error { source_text, diagnostics } => {
                 let handler = GraphicalReportHandler::new();
                 let mut output = String::new();
-                for error in
-                    DiagnosticService::wrap_diagnostics(&cwd, &filepath, source_text, diagnostics)
-                {
+                for error in wrap_diagnostics(&cwd, &filepath, source_text, diagnostics) {
                     // Writing to `String` never fails
                     let _ = handler.render_report(&mut output, error.as_ref());
                 }

@@ -16,6 +16,7 @@ use std::{any::Any, sync::Arc};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaVec};
+use oxc_diagnostics::OxcDiagnostic;
 
 use crate::{
     FormatContext, FormatElement, FormatSession, Formatter, InputKind,
@@ -41,6 +42,9 @@ pub struct DispatchRequest<'a, 'r> {
     /// downcast by the implementation (`None` for most pairs; e.g. JS's `CssInJsTemplate`).
     /// Only parent→child: a child formats what the parent asks for, it reports nothing back.
     pub parent_context: Option<&'r dyn Any>,
+    /// The part is in the host's own language, not one embedded in it (Astro's frontmatter and `{}`, whose code is JS):
+    /// it formats under `embeddedLanguageFormatting: off`.
+    pub host_language: bool,
 }
 
 impl DispatchRequest<'_, '_> {
@@ -63,13 +67,17 @@ pub enum DispatchResponse<'a> {
     Formatted(EmbeddedIr<'a>),
     /// Deliberately not formatted; keep the original source untouched.
     PreserveOriginal,
+    /// The child could not parse the part, and tells a syntax error apart (JS; another child's parse failure is [`Self::PreserveOriginal`]):
+    /// the error, its labels pointing into the request's text.
+    /// The host decides what it is: a [`DispatchRequest::host_language`] part's fails the host's format, any other part stays as written.
+    SyntaxError(OxcDiagnostic),
 }
 
 /// Dispatcher resolving a language name to a formatter implementation.
 ///
 /// Assembled by the orchestrator (oxfmt), which knows all languages;
 /// formatter crates only invoke it via [`FormatSession::dispatch`],
-/// which owns the recursion limit and the no-dispatcher case.
+/// which owns the recursion limit, the no-dispatcher case and `embeddedLanguageFormatting: off`.
 /// The callback receives the CHILD session, already derived from the caller's
 /// (same arena / `GroupId` space / dispatcher, the request's `InputKind`, depth + 1).
 pub type FormatDispatcher = Arc<
@@ -93,6 +101,25 @@ pub struct EmbeddedIr<'a> {
     pub ir: ArenaVec<'a, FormatElement<'a>>,
 }
 
+/// Why a language crate's `format_to_ir` does not format a part.
+///
+/// For one that tells a syntax error apart (JS's): the dispatcher answers [`DispatchResponse::SyntaxError`] or [`DispatchResponse::PreserveOriginal`] with it.
+#[derive(Debug)]
+pub enum EmbeddedError {
+    /// The code does not parse: its first parse error, its labels in the part's text.
+    Syntax(OxcDiagnostic),
+    /// The code parses, but does not print as asked or without changing what the host reads of it:
+    /// the host keeps it as written.
+    Unformattable(OxcDiagnostic),
+}
+
+/// Any error but the parse's (a crate that tells none apart returns only these): `?` files it as [`EmbeddedError::Unformattable`].
+impl From<OxcDiagnostic> for EmbeddedError {
+    fn from(err: OxcDiagnostic) -> Self {
+        Self::Unformattable(err)
+    }
+}
+
 /// Dispatches one embedded fragment and hands out its doc:
 /// [`dispatch_ir`] with `InputKind::Fragment`.
 pub fn dispatch_fragment_ir<'a, C: FormatContext>(
@@ -103,7 +130,13 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     dispatch_ir(
         f,
-        DispatchRequest { language, text, input_kind: InputKind::Fragment, parent_context },
+        DispatchRequest {
+            language,
+            text,
+            input_kind: InputKind::Fragment,
+            parent_context,
+            host_language: false,
+        },
     )
 }
 

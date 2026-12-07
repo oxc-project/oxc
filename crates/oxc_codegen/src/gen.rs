@@ -2161,7 +2161,7 @@ impl GenExpr for AssignmentExpression<'_> {
             && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_));
         p.wrap(wrap || precedence >= self.precedence(), |p| {
             p.add_source_mapping(self.span);
-            if !cjs_module_lexer::try_print_exports_computed_target(p, &self.left, ctx) {
+            if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
                 self.left.print(p, ctx);
             }
             // `a! = b`: keep a separator so the non-null `!` doesn't glue to `=` as `!=`.

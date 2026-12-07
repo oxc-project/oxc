@@ -640,20 +640,20 @@ impl Oxc {
             // `print()` consumes the `Formatted`, so the IR pass needs its own.
             // Playground already re-parses for the formatter, so the extra parse is acceptable here.
             let source = Source::from_str(source_text, source_type, &allocator);
-            let ret = oxc_formatter::format(source, format_options.clone());
+            let ret = oxc_formatter::format(source, format_options.clone()).result;
             self.formatter_ir_text = match ret {
-                Ok((formatted, _)) => formatted.document().display(source_text).to_string(),
-                Err((err, _)) => err.to_string(),
+                Ok(formatted) => formatted.document().display(source_text).to_string(),
+                Err(err) => err.to_string(),
             };
 
             let source = Source::from_str(source_text, source_type, &allocator);
-            let ret = oxc_formatter::format(source, format_options);
+            let ret = oxc_formatter::format(source, format_options).result;
             self.formatter_formatted_text = match ret {
-                Ok((formatted, _)) => match formatted.print() {
+                Ok(formatted) => match formatted.print() {
                     Ok(printer) => printer.into_code(),
                     Err(err) => err.to_string(),
                 },
-                Err((err, _)) => err.to_string(),
+                Err(err) => err.to_string(),
             };
         }
     }

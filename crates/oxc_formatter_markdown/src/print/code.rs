@@ -98,7 +98,7 @@ pub struct XxxInMarkdownCodeBlock {
 
 /// Formats the content through the session's dispatcher;
 /// returns the IR and the longest `fence_char` run it prints (the fence must outnumber it).
-/// `None` keeps the block verbatim: no dispatcher, an unknown language, a failed parse,
+/// `None` keeps the block verbatim: embedded languages not formatted, an unknown language, a failed parse,
 /// or a block whose line numbers carry meaning (`apps/oxfmt/DIVERGENCES.md#line-ranged-code-block`).
 fn format_embedded<'a>(
     lang: &str,
@@ -107,7 +107,7 @@ fn format_embedded<'a>(
     fence_char: u8,
     f: &MarkdownFormatter<'_, 'a>,
 ) -> Option<(ArenaVec<'a, FormatElement<'a>>, usize)> {
-    if !f.session().has_dispatcher() || meta.is_some_and(has_line_ranges) {
+    if !f.session().formats_embedded_languages() || meta.is_some_and(has_line_ranges) {
         return None;
     }
     let language = decode::decode(lang, true);
@@ -120,6 +120,7 @@ fn format_embedded<'a>(
             parent_context: Some(&XxxInMarkdownCodeBlock {
                 in_js_template: f.context().in_js_template(),
             }),
+            host_language: false,
         },
     )?;
 

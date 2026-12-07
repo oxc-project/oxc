@@ -12,7 +12,7 @@ pub fn rebase_labels(labels: &mut [LabeledSpan], source: &str, tail: &str) {
     }
 }
 
-/// Moves `labels` pointing into `normalize_newlines(source, ['\r'])` onto `source`.
+/// Moves `labels` pointing into `normalize_newlines(source)` onto `source`.
 ///
 /// Entries that normalize line endings before parsing collapse each `\r\n` into one byte,
 /// so a label shifts right by the CRLFs before it.

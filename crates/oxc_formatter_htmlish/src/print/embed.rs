@@ -190,15 +190,15 @@ fn holds_character_reference(value: &str) -> bool {
     })
 }
 
-/// Writes the body of `<script>` / `<style>` element `id` formatted in its language;
-/// `false` when it has none or the dispatcher leaves it as written.
-pub fn write_embedded_content<'a>(
+/// The body of `<script>` / `<style>` element `id` formatted in its language;
+/// `None` when it has none or the dispatcher leaves it as written.
+pub fn embedded_content_ir<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     value: &'a str,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) -> bool {
-    let Some(language) = content_language(t, id) else { return false };
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    let language = content_language(t, id)?;
     // A Markdown body starts at the line after the tag, dedented
     let value = if language == "markdown" {
         let value = value
@@ -214,10 +214,8 @@ pub fn write_embedded_content<'a>(
     let embedded_in =
         f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
     let context = embedded_in.as_ref().map(|e| e as &dyn Any);
-    let Some(ir) = dispatch_fragment_ir(f, language, value, context) else { return false };
-    let ir = if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir };
-    f.write_elements(ir);
-    true
+    let ir = dispatch_fragment_ir(f, language, value, context)?;
+    Some(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir })
 }
 
 /// The first `</script` ends a `<script>` body, so the source `body` holds none:

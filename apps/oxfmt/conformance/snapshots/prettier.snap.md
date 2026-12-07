@@ -1,6 +1,6 @@
 ## javascript
 
-1185/1284 (92.29%)
+1181/1284 (91.98%)
 
 ### Failed
 
@@ -160,6 +160,14 @@
   - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
+- externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-assertions/keyword-detect.js (💥, 33.33%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-attributes/empty.js (💥, 71.43%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-attributes/keyword-detect.js (💥, 33.33%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/last-argument-expansion/edge_case.js (💥, 74.45%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/js/multiparser-css/styled-components.js (💥, 98.49%)
@@ -598,7 +606,7 @@
 
 ## html
 
-231/237 (97.47%)
+224/237 (94.51%)
 
 ### Failed
 
@@ -606,13 +614,27 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
 - externals/prettier/html/basics/with-colon.html (💥, 98.37%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#prefixed-script-style
+- externals/prettier/html/js/something-else.html (💥, 50.00%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- externals/prettier/html/multiparser/unknown/unknown-lang.html (💥, 50.00%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - externals/prettier/html/prettier_ignore/unclosed2.html (💥, 66.67%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#omitted-end-tag
+- externals/prettier/html/script/script.html (💥, 95.12%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- externals/prettier/html/svg/embeded/svg.html (💥✨, 72.41%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- externals/prettier/html/svg/embeded/svg.svg (💥✨, 64.29%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - externals/prettier/html/tags/tags.html (💥✨✨✨, 99.82%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#script-display-none
 - externals/prettier/html/tags/tags2.html (💥💥✨✨, 97.17%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#dialog-out-of-flow
+- externals/prettier/html/whitespace/snippet: `U+2005` should indent like `U+005F` not like `U+0020` (💥, 42.86%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
+- externals/prettier/misc/embedded-language-formatting/in-html/test.html (💥✨, 71.43%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 
 ## angular-html
 
@@ -677,7 +699,7 @@
 
 ## vue
 
-169/187 (90.37%)
+165/187 (88.24%)
 
 ### Failed
 
@@ -693,6 +715,8 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
 - externals/prettier/vue/multiparser/snippet: non-space (💥, 0.00%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#vue-block-unicode-whitespace
+- externals/prettier/vue/multiparser/unknown/unknown.vue (💥✨✨, 85.56%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - externals/prettier/vue/ts-expression/filter.vue (💥, 64.29%)
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-bitwise-or
 - externals/prettier/vue/vue-3/script-setup.vue (💥, 71.43%)
@@ -706,5 +730,7 @@
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-trailing-line-comment
 - externals/prettier/vue/vue/filter.vue (💥💥💥, 60.53%)
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-bitwise-or
+- externals/prettier/vue/vue/interpolations.vue (💥💥💥, 75.00%)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - externals/prettier/vue/vue/slot-ts.vue (💥💥💥, 92.31%)
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-removed-attributes-as-written

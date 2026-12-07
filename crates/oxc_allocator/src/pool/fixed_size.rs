@@ -10,12 +10,12 @@ use std::{
 #[cfg(target_os = "windows")]
 use std::sync::Condvar;
 
-use oxc_ast_macros::ast;
 use oxc_data_structures::stack::Stack;
 
 use crate::{
     Allocator,
     arena::{CHUNK_FOOTER_SIZE, ChunkFooter, fixed_size::dealloc_fixed_size_arena_chunk},
+    fixed_size::FixedSizeAllocatorMetadata,
     generated::fixed_size_constants::{
         ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RAW_METADATA_ALIGN,
         RAW_METADATA_SIZE,
@@ -253,24 +253,6 @@ impl FixedSizeAllocatorPool {
         #[cfg(target_os = "windows")]
         self.available.notify_one();
     }
-}
-
-/// Metadata about a `FixedSizeAllocator`.
-///
-/// Is stored in the memory backing the `FixedSizeAllocator`, between `RawTransferMetadata` and `ChunkFooter`.
-#[ast]
-pub struct FixedSizeAllocatorMetadata {
-    /// ID of this allocator
-    pub id: u32,
-    /// `true` if both Rust and JS currently hold references to this `FixedSizeAllocator`.
-    ///
-    /// * `false` initially.
-    /// * Set to `true` when buffer is shared with JS.
-    /// * When JS garbage collector collects the buffer, set back to `false` again.
-    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
-    /// * Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
-    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
-    pub is_double_owned: AtomicBool,
 }
 
 /// Size of `FixedSizeAllocatorMetadata`.

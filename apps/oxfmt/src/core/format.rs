@@ -3,11 +3,11 @@ use std::{path::Path, sync::Arc};
 use tracing::instrument;
 
 use oxc_allocator::Allocator;
-use oxc_diagnostics::OxcDiagnostic;
+use oxc_diagnostics::{OxcCode, OxcDiagnostic};
+use oxc_formatter::{FormatReturn, Source};
 use oxc_formatter_core::{FormatContext, FormatSession, Formatted, InputKind, Printed};
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_yaml::YamlFormatOptions;
-use oxc_parser::Source;
 
 #[cfg(feature = "napi")]
 use super::options::{
@@ -56,6 +56,8 @@ pub enum FormatResult<'a> {
     Error {
         /// This is an empty string if the source is not valid UTF-8, or is too long to be parsed.
         source_text: &'a str,
+        /// A diagnostic without labels does not tell which file it is about,
+        /// the caller reports it with the path.
         diagnostics: Vec<OxcDiagnostic>,
     },
 }
@@ -130,10 +132,8 @@ impl SourceFormatter {
 
         // All the other formatters take the source text as a `&str`
         let Ok(source_text) = source.into_str() else {
-            // The error has no labels, so it's reported without a code frame, which is what
-            // shows the file's path. So include the path in the message.
-            let message = format!("File is not valid UTF-8: {}", path.display());
-            let error = OxcDiagnostic::error(message);
+            // Same as the parser says for JS/TS
+            let error = OxcDiagnostic::error("File appears to be binary");
             return FormatResult::Error { source_text: "", diagnostics: vec![error] };
         };
 
@@ -146,7 +146,7 @@ impl SourceFormatter {
             }
             FormatStrategy::Native(NativeLanguage::Json(variant)) => {
                 let options = to_oxc_formatter_json(&config, core, variant);
-                Self::format_json(source_text, &path, options, allocator)
+                Self::format_json(source_text, options, allocator)
             }
             FormatStrategy::PackageJson => {
                 // `sort_package_json` only accepts strictly valid JSON,
@@ -156,17 +156,11 @@ impl SourceFormatter {
                     sort_package_json::sort_package_json_with_options(source_text, &options).ok()
                 });
                 let options = to_oxc_formatter_json(&config, core, JsonVariant::JsonStringify);
-                Self::format_json(
-                    sorted.as_deref().unwrap_or(source_text),
-                    &path,
-                    options,
-                    allocator,
-                )
+                Self::format_json(sorted.as_deref().unwrap_or(source_text), options, allocator)
             }
             FormatStrategy::Native(NativeLanguage::Graphql) => {
                 let options = to_oxc_formatter_graphql(&config, core);
-                oxc_formatter_graphql::format(allocator, source_text, options)
-                    .and_then(|formatted| print(formatted, &path))
+                oxc_formatter_graphql::format(allocator, source_text, options).and_then(print)
             }
             FormatStrategy::Native(NativeLanguage::Css(variant)) => {
                 let dispatch_config =
@@ -174,18 +168,18 @@ impl SourceFormatter {
                 let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.css_options(variant);
                 oxc_formatter_css::format_with_session(&session, source_text, options)
-                    .and_then(|formatted| print(formatted, &path))
+                    .and_then(print)
             }
             FormatStrategy::Native(NativeLanguage::Yaml) => {
                 let options = to_oxc_formatter_yaml(&config, core);
-                Self::format_yaml(source_text, &path, options, allocator)
+                Self::format_yaml(source_text, options, allocator)
             }
             // Mirroring Prettier's yaml embed: JSON if the whole text parses as JSON, YAML otherwise
             FormatStrategy::YamlRc => {
                 let options = to_oxc_formatter_json(&config, core, JsonVariant::Json);
-                Self::format_json(source_text, &path, options, allocator).or_else(|_| {
+                Self::format_json(source_text, options, allocator).or_else(|_| {
                     let options = to_oxc_formatter_yaml(&config, core);
-                    Self::format_yaml(source_text, &path, options, allocator)
+                    Self::format_yaml(source_text, options, allocator)
                 })
             }
             FormatStrategy::Native(NativeLanguage::Markdown) => {
@@ -194,7 +188,7 @@ impl SourceFormatter {
                 let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.markdown_options();
                 oxc_formatter_markdown::format_with_session(&session, source_text, options)
-                    .and_then(|formatted| print(formatted, &path))
+                    .and_then(print)
             }
             FormatStrategy::Native(NativeLanguage::Html(variant)) => {
                 let dispatch_config =
@@ -202,12 +196,11 @@ impl SourceFormatter {
                 let session = self.root_session(allocator, &dispatch_config);
                 let options = dispatch_config.htmlish_options(variant);
                 oxc_formatter_htmlish::format_with_session(&session, source_text, options)
-                    .and_then(|formatted| print(formatted, &path))
+                    .and_then(print)
             }
             FormatStrategy::Native(NativeLanguage::Toml) => {
                 let options = to_oxc_formatter_toml(&config, core);
-                oxc_formatter_toml::format(allocator, source_text, options)
-                    .and_then(|formatted| print(formatted, &path))
+                oxc_formatter_toml::format(allocator, source_text, options).and_then(print)
             }
             #[cfg(feature = "napi")]
             FormatStrategy::Prettier(language) => {
@@ -249,19 +242,17 @@ impl SourceFormatter {
         let dispatch_config = ResolvedDispatchConfig::for_root(Arc::clone(config), validated, path);
         let session = self.root_session(source.allocator(), &dispatch_config);
         let options = dispatch_config.js_options();
-        let (source_text, result) =
-            match oxc_formatter::format_with_session(&session, source, options) {
-                Ok((formatted, source_text)) => (source_text, print(formatted, path)),
-                // `source_text` is empty if the source could not be parsed at all, because it's
-                // not valid UTF-8, or is too long. That error has no labels, so it's reported
-                // without a code frame, which is what shows the file's path.
-                // So add the path to the message.
-                Err((err, "")) => {
-                    let message = format!("{}: {}", err.message, path.display());
-                    ("", Err(OxcDiagnostic::error(message)))
-                }
-                Err((err, source_text)) => (source_text, Err(err)),
-            };
+        let FormatReturn { source_text, mut result } =
+            oxc_formatter::format_with_session(&session, source, options);
+        // The parser reports a source it could not parse at all (not valid UTF-8, or too long)
+        // without labels, and only that.
+        // Drop its code (TS1490), which means nothing to users, to read like other languages.
+        if let Err(err) = &mut result
+            && err.labels.is_empty()
+        {
+            err.code = OxcCode::default();
+        }
+        let result = result.and_then(print);
 
         #[cfg(feature = "detect_code_removal")]
         if let Ok(code) = &result
@@ -276,33 +267,27 @@ impl SourceFormatter {
     /// Format `source_text` as JSON.
     fn format_json(
         source_text: &str,
-        path: &Path,
         options: JsonFormatOptions,
         allocator: &Allocator,
     ) -> Result<String, OxcDiagnostic> {
-        oxc_formatter_json::format(allocator, source_text, options)
-            .and_then(|formatted| print(formatted, path))
+        oxc_formatter_json::format(allocator, source_text, options).and_then(print)
     }
 
     /// Format `source_text` as YAML.
     fn format_yaml<'a>(
         source_text: &'a str,
-        path: &Path,
         options: YamlFormatOptions,
         allocator: &'a Allocator,
     ) -> Result<String, OxcDiagnostic> {
-        oxc_formatter_yaml::format(allocator, source_text, options)
-            .and_then(|formatted| print(formatted, path))
+        oxc_formatter_yaml::format(allocator, source_text, options).and_then(print)
     }
 }
 
-fn print<C: FormatContext>(
-    formatted: Formatted<'_, C>,
-    path: &Path,
-) -> Result<String, OxcDiagnostic> {
-    formatted.print().map(Printed::into_code).map_err(|err| {
-        OxcDiagnostic::error(format!("Failed to print formatted code: {}\n{err}", path.display()))
-    })
+fn print<C: FormatContext>(formatted: Formatted<'_, C>) -> Result<String, OxcDiagnostic> {
+    formatted
+        .print()
+        .map(Printed::into_code)
+        .map_err(|err| OxcDiagnostic::error(format!("Failed to print formatted code\n{err}")))
 }
 
 // ---
@@ -352,27 +337,8 @@ impl SourceFormatter {
         }
         inject_opt_in_plugin_payloads(&mut prettier_options, language, config);
 
-        self.external_services().format_file(prettier_options, source_text).map_err(|err| {
-            // NOTE: We are trying to make the error from oxc_formatter(_xxx) and Prettier look similar.
-            // Ideally, we would unify them into `OxcDiagnostic`, which would eliminate the need for relative path conversion.
-            // However, doing so would require:
-            // - Parsing Prettier's error messages
-            // - Converting span information from UTF-16 to UTF-8
-            // This is a non-trivial amount of work, so for now, just leave this as a best effort.
-            //
-            // This is the only place in the formatting pipeline that depends on `cwd`.
-            // It goes away together with this Prettier path, as `oxc_formatter_*` cover more languages.
-            // (Their errors carry labels, and entry points render paths with their own `cwd`.)
-            let relative = std::env::current_dir()
-                .ok()
-                .and_then(|cwd| path.strip_prefix(cwd).ok().map(Path::to_path_buf));
-            let display_path = relative.as_deref().unwrap_or(path).to_string_lossy();
-            let message = if let Some((first, rest)) = err.split_once('\n') {
-                format!("{first}\n[{display_path}]\n{rest}")
-            } else {
-                format!("{err}\n[{display_path}]")
-            };
-            OxcDiagnostic::error(message)
-        })
+        self.external_services()
+            .format_file(prettier_options, source_text)
+            .map_err(OxcDiagnostic::error)
     }
 }

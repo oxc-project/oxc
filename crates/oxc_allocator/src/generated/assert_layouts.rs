@@ -5,7 +5,7 @@
 
 use std::mem::{align_of, offset_of, size_of};
 
-use crate::*;
+use crate::{fixed_size::*, *};
 
 #[cfg(target_pointer_width = "64")]
 const _: () = {
@@ -14,6 +14,16 @@ const _: () = {
     assert!(align_of::<FixedSizeAllocatorMetadata>() == 4);
     assert!(offset_of!(FixedSizeAllocatorMetadata, id) == 0);
     assert!(offset_of!(FixedSizeAllocatorMetadata, is_double_owned) == 4);
+
+    // Padding: 1 bytes
+    assert!(size_of::<RawTransferMetadata>() == 16);
+    assert!(align_of::<RawTransferMetadata>() == 4);
+    assert!(offset_of!(RawTransferMetadata, data_offset) == 0);
+    assert!(offset_of!(RawTransferMetadata, tokens_offset) == 4);
+    assert!(offset_of!(RawTransferMetadata, tokens_len) == 8);
+    assert!(offset_of!(RawTransferMetadata, is_ts) == 12);
+    assert!(offset_of!(RawTransferMetadata, is_jsx) == 13);
+    assert!(offset_of!(RawTransferMetadata, has_bom) == 14);
 };
 
 #[cfg(target_pointer_width = "32")]
@@ -23,6 +33,16 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(align_of::<FixedSizeAllocatorMetadata>() == 4);
     assert!(offset_of!(FixedSizeAllocatorMetadata, id) == 0);
     assert!(offset_of!(FixedSizeAllocatorMetadata, is_double_owned) == 4);
+
+    // Padding: 1 bytes
+    assert!(size_of::<RawTransferMetadata>() == 16);
+    assert!(align_of::<RawTransferMetadata>() == 4);
+    assert!(offset_of!(RawTransferMetadata, data_offset) == 0);
+    assert!(offset_of!(RawTransferMetadata, tokens_offset) == 4);
+    assert!(offset_of!(RawTransferMetadata, tokens_len) == 8);
+    assert!(offset_of!(RawTransferMetadata, is_ts) == 12);
+    assert!(offset_of!(RawTransferMetadata, is_jsx) == 13);
+    assert!(offset_of!(RawTransferMetadata, has_bom) == 14);
 };
 
 #[cfg(not(any(target_pointer_width = "64", target_pointer_width = "32")))]

@@ -3,9 +3,9 @@ use std::{path::PathBuf, sync::Arc};
 use serde::Deserialize;
 use tracing::{debug, instrument};
 
+use oxc_formatter::SourceType;
 use oxc_formatter_core::{FormatSession, InputKind};
 use oxc_napi::NapiSource;
-use oxc_span::SourceType;
 
 use crate::{
     core::{
@@ -83,10 +83,10 @@ pub fn run(
         services,
     );
     let formatted = match tokio::task::block_in_place(|| {
-        oxc_formatter::format_with_session(&session, source, format_options)
+        oxc_formatter::format_with_session(&session, source, format_options).result
     }) {
-        Ok((formatted, _)) => formatted,
-        Err((err, _)) => {
+        Ok(formatted) => formatted,
+        Err(err) => {
             debug!("`oxc_formatter::format()` failed for {source_type:?}: {err:?}");
             return None;
         }

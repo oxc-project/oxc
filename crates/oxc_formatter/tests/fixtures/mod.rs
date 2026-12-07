@@ -79,8 +79,7 @@ impl FixtureFormatter for JsHarness {
         let source_type = SourceType::from_path(path).unwrap();
         let allocator = Allocator::default();
         let source = Source::from_str(source, source_type, &allocator);
-        let (formatted, _) =
-            oxc_formatter::format(source, options.clone()).map_err(|(err, _)| err)?;
+        let formatted = oxc_formatter::format(source, options.clone()).result?;
         Ok(formatted.print()?.into_code())
     }
 
@@ -123,8 +122,9 @@ fn test_file(path: &Path) {
 fn bom_is_preserved() {
     let allocator = Allocator::default();
     let source = Source::from_str("\u{feff}let a = 1", SourceType::mjs(), &allocator);
-    let (formatted, _) =
-        oxc_formatter::format(source, JsFormatOptions::default()).expect("BOM input should parse");
+    let formatted = oxc_formatter::format(source, JsFormatOptions::default())
+        .result
+        .expect("BOM input should parse");
     let formatted = formatted.print().expect("print should succeed").into_code();
     assert_eq!(formatted, "\u{feff}let a = 1;\n");
 }
