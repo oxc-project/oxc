@@ -90,11 +90,6 @@ impl Rule for CheckPropertyNames {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
-            // When a block documents more than one `@typedef`, each typedef
-            // owns a separate set of properties, so names are only compared
-            // within the tags of a single typedef. Otherwise the whole block is
-            // one group.
-            // <https://github.com/gajus/eslint-plugin-jsdoc/pull/1620>
             let has_multiple_typedefs = jsdoc
                 .tags()
                 .iter()
@@ -102,10 +97,7 @@ impl Rule for CheckPropertyNames {
                 .nth(1)
                 .is_some();
 
-            // Property names of the whole block, used to check that
-            // `@property` paths have a defined root.
             let mut seen: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
-            // Property names of the current group, used to check duplicates.
             let mut group: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
             let mut duplicates: Vec<(&str, FxHashSet<Span>)> = Vec::new();
             let mut in_typedef = false;
@@ -114,7 +106,6 @@ impl Rule for CheckPropertyNames {
                 let kind = tag.kind.parsed();
 
                 if has_multiple_typedefs && kind == resolved_typedef_tag_name {
-                    // A new `@typedef` starts a fresh set of properties.
                     collect_duplicates(&mut group, &mut duplicates);
                     in_typedef = true;
                     continue;
@@ -315,7 +306,6 @@ fn test() {
             None,
             None,
         ),
-        // Property names are only compared within the tags of a single `@typedef`
         (
             "
 			          /**
@@ -496,8 +486,6 @@ fn test() {
               } },
             })),
         ),
-        // A duplicate within a single `@typedef` is still reported when the
-        // block documents multiple typedefs
         (
             "
 			          /**
