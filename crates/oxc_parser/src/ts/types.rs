@@ -320,20 +320,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_type_operator_or_higher(&mut self) -> TSType<'a> {
-        let operator = match self.cur_kind() {
-            Kind::KeyOf => Some(TSTypeOperatorOperator::Keyof),
-            Kind::Unique => Some(TSTypeOperatorOperator::Unique),
-            Kind::Readonly => Some(TSTypeOperatorOperator::Readonly),
-            Kind::Infer => None,
-            _ => {
-                return self.context_remove(
-                    Context::DisallowConditionalTypes,
-                    Self::parse_postfix_type_or_higher,
-                );
-            }
-        };
         let token = self.cur_token();
-        if token.escaped() && self.lexer.peek_token().kind() == Kind::Dot {
+        if !matches!(token.kind(), Kind::KeyOf | Kind::Unique | Kind::Readonly | Kind::Infer)
+            // Escaped keywords are valid identifiers in qualified type names, and `bump_any()`
+            // would report an escaped-keyword error while `token_source()` returns raw text.
+            || (token.escaped() && self.lexer.peek_token().kind() == Kind::Dot)
+        {
             return self.context_remove(
                 Context::DisallowConditionalTypes,
                 Self::parse_postfix_type_or_higher,
@@ -350,9 +342,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 p.parse_postfix_type_rest(span.start, ty)
             });
         }
-        match operator {
-            Some(operator) => self.parse_type_operator(span, operator),
-            None => self.parse_infer_type(span.start),
+        match token.kind() {
+            Kind::KeyOf => self.parse_type_operator(span, TSTypeOperatorOperator::Keyof),
+            Kind::Unique => self.parse_type_operator(span, TSTypeOperatorOperator::Unique),
+            Kind::Readonly => self.parse_type_operator(span, TSTypeOperatorOperator::Readonly),
+            Kind::Infer => self.parse_infer_type(span.start),
+            _ => unreachable!(),
         }
     }
 
