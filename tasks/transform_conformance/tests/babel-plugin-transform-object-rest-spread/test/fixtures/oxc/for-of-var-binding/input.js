@@ -18,7 +18,11 @@ function g(o, list) {
 }
 
 function h() {}
-for (var { h, ...i } of []);
+for (var { [key()]: h, ...i } of []);
+
+try {} catch (rest) {
+  for (var { [key()]: value, ...rest } of []);
+}
 
 async function k(items) {
   for await (var { m, ...n } of items);

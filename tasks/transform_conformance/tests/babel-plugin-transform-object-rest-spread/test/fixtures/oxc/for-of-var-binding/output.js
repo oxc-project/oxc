@@ -1,4 +1,4 @@
-const _excluded = ["a"], _excluded2 = ["x"], _excluded3 = ["a1"], _excluded4 = ["a2"], _excluded5 = ["a"], _excluded6 = ["c"], _excluded7 = ["h"], _excluded8 = ["m"];
+const _excluded = ["a"], _excluded2 = ["x"], _excluded3 = ["a1"], _excluded4 = ["a2"], _excluded5 = ["a"], _excluded6 = ["c"], _excluded7 = ["m"];
 for (var _ref of [{
   a: 1,
   c: 2
@@ -35,11 +35,16 @@ function g(o, list) {
 }
 function h() {}
 for (var _ref7 of []) {
-  var { h } = _ref7, i = babelHelpers.objectWithoutProperties(_ref7, _excluded7);
+  var _key = key(), { [_key]: h } = _ref7, i = babelHelpers.objectWithoutProperties(_ref7, [_key].map(babelHelpers.toPropertyKey));
+}
+try {} catch (rest) {
+  for (var _ref8 of []) {
+    var _key2 = key(), { [_key2]: value } = _ref8, rest = babelHelpers.objectWithoutProperties(_ref8, [_key2].map(babelHelpers.toPropertyKey));
+  }
 }
 async function k(items) {
-  for await (var _ref8 of items) {
-    var { m } = _ref8, n = babelHelpers.objectWithoutProperties(_ref8, _excluded8);
+  for await (var _ref9 of items) {
+    var { m } = _ref9, n = babelHelpers.objectWithoutProperties(_ref9, _excluded7);
   }
   return [m, n];
 }

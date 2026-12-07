@@ -951,17 +951,11 @@ impl<'a> ObjectRestSpread<'a> {
         // It is syntax error or inside for loop if missing initializer in destructuring pattern.
         let init = decl.init.as_mut().unwrap();
 
-        // Use the scope of the identifier, scope is different for
-        // `for (var {...x} = {};;);` and `for (let {...x} = {};;);`
-        // TODO: improve this by getting the value only once.
-        let mut scope_id = ctx.current_scope_id();
-        let mut symbol_flags = kind_to_symbol_flags(kind);
-        let symbols = ctx.scoping();
-        decl.id.bound_names(&mut |ident| {
-            let symbol_id = ident.symbol_id();
-            scope_id = symbols.symbol_scope_id(symbol_id);
-            symbol_flags.insert(symbols.symbol_flags(symbol_id));
-        });
+        // The temporaries are declared alongside the pattern, but do not share its
+        // redeclarations. A `var` temporary is hoisted even if the pattern binds a catch parameter.
+        let scope_id =
+            if kind.is_var() { ctx.current_hoist_scope_id() } else { ctx.current_scope_id() };
+        let symbol_flags = kind_to_symbol_flags(kind);
 
         let state = State::new(kind, symbol_flags, scope_id);
         let mut new_decls = vec![];
