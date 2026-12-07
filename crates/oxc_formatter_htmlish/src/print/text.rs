@@ -3,19 +3,14 @@
 use oxc_allocator::StringBuilder;
 use oxc_formatter_core::{
     FormatOptions,
-    builders::{
-        align, dedent_to_root, exact_line_breaks, hard_line_break, soft_line_break_or_space, space,
-        text,
-    },
+    builders::{align, dedent_to_root, hard_line_break, soft_line_break_or_space, space, text},
     spec::cjk,
     text_width, write,
 };
 use oxc_htmlish_parser::ast::NodeId;
 
 use super::{
-    HtmlishFormatter,
-    embed::write_embedded_content,
-    format_with,
+    HtmlishFormatter, format_with,
     tag::{closing_tag_suffix, opening_tag_prefix},
 };
 use crate::tree::Tree;
@@ -36,14 +31,7 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
         write!(f, suffix);
         return;
     }
-    if parent.script_like {
-        write!(f, prefix);
-        if !write_embedded_content(t, t.parent(id), value, f) {
-            write_dedented_lines(value, f);
-        }
-        write!(f, suffix);
-        return;
-    }
+    debug_assert!(!parent.script_like, "a script-like body is written by its element");
 
     // One word: no separator for a fill to decide
     let word = value.trim_ascii();
@@ -81,23 +69,6 @@ pub fn write_text<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 
     fill.finish();
 }
 
-/// Writes `value`'s lines, trimmed and dedented ([`trim_preserving_indentation`], [`dedent`]),
-/// joined by line breaks: every blank line is kept, and prints without indentation.
-fn write_dedented_lines<'a>(value: &'a str, f: &mut HtmlishFormatter<'_, 'a>) {
-    let mut breaks = 0;
-    for line in dedent(trim_preserving_indentation(value)) {
-        if line.is_empty() {
-            breaks += 1;
-            continue;
-        }
-        if breaks > 0 {
-            write!(f, exact_line_breaks(breaks));
-        }
-        write!(f, text(line));
-        breaks = 1;
-    }
-}
-
 /// Whitespace-separated words, each with whether a line break precedes it
 fn words(value: &str) -> impl Iterator<Item = (&str, bool)> {
     let bytes = value.as_bytes();
@@ -129,7 +100,7 @@ pub fn trim_preserving_indentation(value: &str) -> &str {
     &value[start..]
 }
 
-/// [`dedent`] as one text; borrowed when no line is indented.
+/// The lines of `value` with their common indentation removed, as one text; borrowed when no line is indented.
 pub fn dedent_string<'a>(value: &'a str, f: &HtmlishFormatter<'_, 'a>) -> &'a str {
     let min = common_indentation(value);
     if min == 0 {
@@ -143,11 +114,6 @@ pub fn dedent_string<'a>(value: &'a str, f: &HtmlishFormatter<'_, 'a>) -> &'a st
         out.push_str(line);
     }
     out.into_str()
-}
-
-/// The lines of `value` with their common indentation removed.
-fn dedent(value: &str) -> impl Iterator<Item = &str> {
-    dedent_by(value, common_indentation(value))
 }
 
 /// The lines of `value` with `min` bytes of indentation removed.
