@@ -61,6 +61,20 @@ fn test() {
             None,
         ),
         (
+            "
+                const myFn = function () {
+                    expect(true).toBeDefined();
+                };
+                const myTypedArrow = (() => {
+                    expect(true).toBeDefined();
+                }) as () => void;
+
+                it('should pass', myFn);
+                it('should pass', myTypedArrow);
+            ",
+            None,
+        ),
+        (
             "test('via function declaration', async () => {
                 async function check() {
                     expect(1 + 1).toBe(2);

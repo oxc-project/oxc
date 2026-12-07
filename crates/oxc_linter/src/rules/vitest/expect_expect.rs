@@ -70,6 +70,20 @@ fn test() {
         ),
         (
             "
+                const myFn = function (n: number) {
+                    expect(n).toBeGreaterThan(0);
+                };
+                const myTypedArrow = ((n: number) => {
+                    expect(n).toBeGreaterThan(0);
+                }) as (n: number) => void;
+
+                test.for([1, 2])(\"should pass\", myFn);
+                test.for([1, 2])(\"should pass\", myTypedArrow);
+            ",
+            None,
+        ),
+        (
+            "
                 test('should pass', () => {
                     expect(true).toBeDefined();
                     foo(true).toBe(true);
@@ -288,6 +302,8 @@ fn test() {
         ("test('compare', ({ bench }) => bench.compare(...cases));", None),
         ("test('computed', (ctx) => ctx['bench']('sum', () => {}));", None),
         ("test('named', benchmark); function benchmark({ bench }) { bench('sum', () => {}); }", None),
+        ("const benchmark = ({ bench }) => { bench('sum', () => {}); }; test('named', benchmark);", None),
+        ("const benchmark = function ({ bench }) { bench('sum', () => {}); }; test('named', benchmark);", None),
     ];
 
     let fail = vec![
