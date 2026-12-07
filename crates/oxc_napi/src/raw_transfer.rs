@@ -29,8 +29,7 @@ use napi::{
     bindgen_prelude::FromNapiValue,
     check_status,
     sys::{
-        Status, TypedarrayType, napi_create_external_arraybuffer, napi_env,
-        napi_get_typedarray_info, napi_value,
+        Status, napi_create_external_arraybuffer, napi_env, napi_get_arraybuffer_info, napi_value,
     },
 };
 
@@ -70,24 +69,27 @@ const _: () = {
 ///
 /// Use [`RawTransferBuffer`] as the type of the buffer parameter of a `#[napi]` function,
 /// and pass it to [`parse_into_buffer`] or [`commit_buffer`].
-/// JS passes a `Uint8Array` covering the whole of a buffer created by [`create_buffer`].
+/// JS passes the `ArrayBuffer` created by [`create_buffer`].
 ///
-/// Give the parameter a `ts_arg_type`, so it's typed as `Uint8Array` in the TypeScript definitions.
+/// Give the parameter a `ts_arg_type`, so it's typed as `ArrayBuffer` in the TypeScript definitions.
 ///
 /// # Invariants
 ///
 /// The buffer is [`BLOCK_SIZE`] bytes long, and aligned on [`BLOCK_ALIGN`].
 /// [`from_napi_value`] checks this, and it's the only way to create a [`RawTransferBuffer`].
 ///
-/// # Why not NAPI-RS's `Uint8Array`?
+/// # Why not NAPI-RS's `ArrayBuffer` or `Uint8Array`?
 ///
 /// [`RawTransferBuffer`] holds only a pointer to the start of the buffer.
-/// It differs from NAPI-RS's `Uint8Array` in 2 ways:
+/// It differs from NAPI-RS's types in 2 ways:
 ///
-/// - It's cheaper to receive. `Uint8Array` creates a reference to the JS object, and deletes it again
-///   when it's dropped. `RawTransferBuffer` makes a single N-API call, and has no `Drop` impl.
-/// - It does not create a `&mut [u8]` covering the buffer. A `&mut [u8]` asserts that all the memory
-///   it covers is initialized and accessible, and that nothing else accesses it.
+/// - It does not create a `&[u8]` or `&mut [u8]` covering the buffer. NAPI-RS's `ArrayBuffer` creates
+///   a `&[u8]` when it's received, and `Uint8Array` only provides access to its data via a `&[u8]`
+///   or `&mut [u8]`. A reference asserts that all the memory it covers is initialized and accessible,
+///   which may not be true of a raw transfer buffer.
+/// - It's cheaper to receive than NAPI-RS's `Uint8Array`, which creates a reference to the JS object,
+///   and deletes it again when it's dropped. `RawTransferBuffer` makes a single N-API call,
+///   and has no `Drop` impl.
 ///
 /// # Lifetime
 ///
@@ -110,11 +112,11 @@ pub struct RawTransferBuffer {
 unsafe impl Send for RawTransferBuffer {}
 
 impl FromNapiValue for RawTransferBuffer {
-    /// Create a [`RawTransferBuffer`] from a JS value, which should be a `Uint8Array`.
+    /// Create a [`RawTransferBuffer`] from a JS value, which should be an `ArrayBuffer`.
     ///
     /// # Errors
     ///
-    /// Returns [`napi::Error`] if `napi_val` is not a `Uint8Array` which is [`BLOCK_SIZE`] bytes long,
+    /// Returns [`napi::Error`] if `napi_val` is not an `ArrayBuffer` which is [`BLOCK_SIZE`] bytes long,
     /// and aligned on [`BLOCK_ALIGN`].
     ///
     /// # SAFETY
@@ -123,32 +125,13 @@ impl FromNapiValue for RawTransferBuffer {
     /// - `napi_val` must be a valid `napi_value`, belonging to `env`.
     /// - Must be called on the thread which `env` belongs to.
     unsafe fn from_napi_value(env: napi_env, napi_val: napi_value) -> napi::Result<Self> {
-        let mut typed_array_type = 0;
-        let mut len = 0;
         let mut data_ptr = ptr::null_mut();
-        // We don't need `array_buffer` or `byte_offset`. Node allows passing null for out parameters
-        // which aren't needed, but other runtimes may not, so pass pointers anyway.
-        // Getting them costs nothing extra in Node, once it's getting `data_ptr`.
-        let mut array_buffer = ptr::null_mut();
-        let mut byte_offset = 0;
+        let mut len = 0;
         // SAFETY: Caller guarantees `env` and `napi_val` are valid.
-        // N-API returns an error status if the value is not a `TypedArray`.
-        let status = unsafe {
-            napi_get_typedarray_info(
-                env,
-                napi_val,
-                &raw mut typed_array_type,
-                &raw mut len,
-                &raw mut data_ptr,
-                &raw mut array_buffer,
-                &raw mut byte_offset,
-            )
-        };
-        check_status!(status, "Buffer must be a `Uint8Array`")?;
-
-        if typed_array_type != TypedarrayType::uint8_array {
-            return Err(napi::Error::from_reason("Buffer must be a `Uint8Array`"));
-        }
+        // N-API returns an error status if the value is not an `ArrayBuffer`.
+        let status =
+            unsafe { napi_get_arraybuffer_info(env, napi_val, &raw mut data_ptr, &raw mut len) };
+        check_status!(status, "Buffer must be an `ArrayBuffer`")?;
 
         if len != BLOCK_SIZE {
             return Err(napi::Error::from_reason("Buffer has incorrect length"));
@@ -158,7 +141,7 @@ impl FromNapiValue for RawTransferBuffer {
             return Err(napi::Error::from_reason("Buffer is not correctly aligned"));
         }
 
-        // SAFETY: N-API only allows data pointer to be null if the `Uint8Array` is empty.
+        // SAFETY: N-API only allows data pointer to be null if the `ArrayBuffer` is empty.
         // We checked above that its length is `BLOCK_SIZE`, so it isn't empty.
         let ptr = unsafe { NonNull::new_unchecked(data_ptr) }.cast::<u8>();
 
@@ -389,7 +372,7 @@ pub unsafe fn parse_into_buffer(
     //   the `ChunkFooter`. Caller guarantees the buffer's committed region (which is where
     //   `allocator`'s chunk starts) starts at or before `source_start`. So the region is within
     //   `allocator`'s arena.
-    // - `source_ptr` is derived from `buffer_ptr`, the data pointer of a JS `Uint8Array`,
+    // - `source_ptr` is derived from `buffer_ptr`, the data pointer of a JS `ArrayBuffer`,
     //   so has permission for reads and writes. Caller guarantees the region is committed,
     //   and the buffer is not freed until this function returns. So it's valid for reads and writes
     //   of the region for the whole of this function.

@@ -100,7 +100,7 @@ impl Task for ParseRawTask {
     }
 }
 
-/// Parse AST into provided `Uint8Array` buffer, asynchronously on a separate thread.
+/// Parse AST into provided `ArrayBuffer`, asynchronously on a separate thread.
 ///
 /// Note: This function can be slower than `parseRawSync`,
 /// due to the overhead of running on another thread.
@@ -146,7 +146,7 @@ pub fn parse_raw(
     AsyncTask::new(ParseRawTask { filename, buffer, source_start, source_len, options })
 }
 
-/// Parse AST into provided `Uint8Array` buffer, synchronously on current thread.
+/// Parse AST into provided `ArrayBuffer`, synchronously on current thread.
 ///
 /// Source text must be written into the buffer, starting at offset `source_start`,
 /// and its length (in UTF-8 bytes) provided as `source_len`.

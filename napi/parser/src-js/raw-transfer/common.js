@@ -1,6 +1,5 @@
 import os from "node:os";
 import {
-  BLOCK_SIZE,
   BUFFER_SIZE,
   ACTIVE_SIZE,
   SOURCE_PADDING,
@@ -42,7 +41,7 @@ if (!rawTransferSupported()) {
  */
 export function parseSyncRawImpl(filename, sourceText, options, convert) {
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
-  parseRawSyncBinding(filename, buffer.block, sourceStartPos, sourceByteLen, options);
+  parseRawSyncBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   return convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
 }
 
@@ -134,7 +133,7 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
   // Note: It's not sufficient just to pass `buffer` to `convert`. If `convert` didn't read from `buffer`,
   // JS engines would be permitted to garbage collect `buffer` while `parseRawBinding` is still running.
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
-  await parseRawBinding(filename, buffer.block, sourceStartPos, sourceByteLen, options);
+  await parseRawBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   const data = convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
 
   // Free the CPU core
@@ -237,7 +236,7 @@ export function prepareRaw(sourceText) {
   // If the source text would start before the committed region, commit more memory.
   // On other platforms, start of the committed region is always 0, so this branch is never taken.
   const committedStartPos = buffer.committedStartView[0];
-  if (sourceStartPos < committedStartPos) commitBuffer(buffer.block, sourceStartPos);
+  if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
 
   const sourceBuffer = new Uint8Array(buffer.buffer, sourceStartPos, maxSourceByteLen);
   const { read, written: sourceByteLen } = textEncoder.encodeInto(sourceText, sourceBuffer);
@@ -296,8 +295,7 @@ function clearBuffersCache() {
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
  * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
- * `block` is `BLOCK_SIZE` bytes, which includes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
- * `block` is what we pass to Rust.
+ * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,
  * which is stored in `ChunkFooter`. That's the offset of start of the committed region (see `prepareRaw`).
  *
@@ -312,7 +310,6 @@ function createBuffer() {
   const buffer = new Uint8Array(arrayBuffer, 0, BUFFER_SIZE);
   buffer.int32 = new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4);
   buffer.float64 = new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8);
-  buffer.block = new Uint8Array(arrayBuffer, 0, BLOCK_SIZE);
   buffer.committedStartView = new Int32Array(arrayBuffer, COMMITTED_START_POINTER_POS, 1);
   return buffer;
 }

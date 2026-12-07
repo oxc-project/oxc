@@ -72,7 +72,7 @@ export declare function applyFixes(sourceText: string, fixesJson: string): strin
  *
  * Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
  */
-export declare function commitBuffer(buffer: Uint8Array, offset: number): void
+export declare function commitBuffer(buffer: ArrayBuffer, offset: number): void
 
 /**
  * Create a buffer for raw transfer, and return it as an `ArrayBuffer`.
@@ -121,7 +121,7 @@ export type JsSetupRuleConfigsCb = ((arg: string) => string | null)
 export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, setupRuleConfigs: JsSetupRuleConfigsCb, lintFile: JsLintFileCb, createWorkspace: JsCreateWorkspaceCb, destroyWorkspace: JsDestroyWorkspaceCb, loadJsConfigs: JsLoadJsConfigsCb): Promise<boolean>
 
 /**
- * Parse AST into provided `Uint8Array` buffer, synchronously.
+ * Parse AST into provided `ArrayBuffer`, synchronously.
  *
  * Source text must be written into somewhere towards end of the buffer.
  * - `source_start` is position of first byte of source text in buffer
@@ -153,7 +153,7 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  *
  * Panics if source text is too long, or AST takes more memory than is available in the buffer.
  */
-export declare function parseRawSync(filename: string, buffer: Uint8Array, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
+export declare function parseRawSync(filename: string, buffer: ArrayBuffer, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
 
 export interface ParserOptions {
   /** Treat the source text as `js`, `jsx`, `ts`, `tsx` or `dts`. */

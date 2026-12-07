@@ -62,7 +62,7 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
 /// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
 #[napi]
 pub unsafe fn commit_buffer(
-    #[napi(ts_arg_type = "Uint8Array")] buffer: RawTransferBuffer,
+    #[napi(ts_arg_type = "ArrayBuffer")] buffer: RawTransferBuffer,
     offset: u32,
 ) {
     // SAFETY: Caller guarantees the buffer was created by `createBuffer`.
@@ -71,7 +71,7 @@ pub unsafe fn commit_buffer(
     unsafe { raw_transfer::commit_buffer(buffer, offset) };
 }
 
-/// Parse AST into provided `Uint8Array` buffer, synchronously.
+/// Parse AST into provided `ArrayBuffer`, synchronously.
 ///
 /// Source text must be written into somewhere towards end of the buffer.
 /// - `source_start` is position of first byte of source text in buffer
@@ -106,7 +106,7 @@ pub unsafe fn commit_buffer(
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
     filename: String,
-    #[napi(ts_arg_type = "Uint8Array")] buffer: RawTransferBuffer,
+    #[napi(ts_arg_type = "ArrayBuffer")] buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,

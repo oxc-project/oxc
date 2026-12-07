@@ -5,11 +5,6 @@
 // how the constituent parts of the arena fit together.
 
 /**
- * Total size of the allocator block (including metadata and allocator `ChunkFooter`).
- */
-export const BLOCK_SIZE = 2147483632;
-
-/**
  * Total size of the transfer buffer used on JS side, in bytes
  * (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
  */

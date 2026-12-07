@@ -7,7 +7,6 @@ import {
 import { debugAssert, debugAssertIsNonNull } from "../utils/asserts.ts";
 import { buffers } from "../plugins/lint.ts";
 import {
-  BLOCK_SIZE,
   BUFFER_SIZE,
   DATA_POINTER_POS_32,
   ACTIVE_SIZE,
@@ -26,10 +25,8 @@ const ONE_GIB = 1 << 30;
 // Text encoder for encoding source text into buffer
 const textEncoder = new TextEncoder();
 
-// Buffers for raw transfer.
-// Both are views of the same memory, but `blockBuffer` is slightly larger, and is what we pass to Rust.
+// Buffer for raw transfer
 let buffer: BufferWithArrays | null = null;
-let blockBuffer: Uint8Array | null = null;
 
 // View of the bottom 32 bits of the pointer to start of the buffer's committed region,
 // which is stored in `ChunkFooter`. That's the offset of start of the committed region.
@@ -56,7 +53,6 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   // Initialize buffer, if not already
   if (buffer === null) initBuffer();
   debugAssertIsNonNull(buffer);
-  debugAssertIsNonNull(blockBuffer);
   debugAssertIsNonNull(committedStartView);
 
   // Write source into end of buffer.
@@ -76,7 +72,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   // If the source text would start before the committed region, commit more memory.
   // On other platforms, start of the committed region is always 0, so this branch is never taken.
   const committedStartPos = committedStartView[0];
-  if (sourceStartPos < committedStartPos) commitBuffer(blockBuffer, sourceStartPos);
+  if (sourceStartPos < committedStartPos) commitBuffer(buffer.buffer, sourceStartPos);
 
   const sourceBuffer = new Uint8Array(buffer.buffer, sourceStartPos, maxSourceByteLen);
   const { read, written: sourceByteLen } = textEncoder.encodeInto(sourceText, sourceBuffer);
@@ -84,7 +80,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   debugAssert(sourceByteLen <= maxSourceByteLen);
 
   // Parse into buffer
-  parseRawSync(path, blockBuffer, sourceStartPos, sourceByteLen, options);
+  parseRawSync(path, buffer.buffer, sourceStartPos, sourceByteLen, options);
 
   // Check parsing succeeded.
   // 0 is used as sentinel value to indicate parsing failed.
@@ -104,8 +100,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
  * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
- * `blockBuffer` is `BLOCK_SIZE` bytes, which includes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
- * `blockBuffer` is what we pass to Rust.
+ * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,
  * which is stored in `ChunkFooter`.
  *
@@ -120,7 +115,6 @@ export function initBuffer() {
   buffer.int32 = new Int32Array(arrayBuffer, 0, BUFFER_SIZE / 4);
   buffer.float64 = new Float64Array(arrayBuffer, 0, BUFFER_SIZE / 8);
 
-  blockBuffer = new Uint8Array(arrayBuffer, 0, BLOCK_SIZE);
   committedStartView = new Int32Array(arrayBuffer, COMMITTED_START_POINTER_POS, 1);
 
   // Store in `buffers`, at index 0
