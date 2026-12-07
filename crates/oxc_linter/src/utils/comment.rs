@@ -1,7 +1,14 @@
 use oxc_ast::Comment;
 
-fn line_has_just_comment(line: &str, comment_chars: &str) -> bool {
-    if let Some(line) = line.trim().strip_prefix(comment_chars) { line.is_empty() } else { false }
+fn has_only_whitespace_before(source_text: &str, byte_pos: usize) -> bool {
+    let line_start = source_text[..byte_pos].rfind('\n').map_or(0, |index| index + 1);
+    source_text[line_start..byte_pos].trim().is_empty()
+}
+
+fn has_only_whitespace_after(source_text: &str, byte_pos: usize) -> bool {
+    let rest = &source_text[byte_pos..];
+    let line_end = rest.find('\n').unwrap_or(rest.len());
+    rest[..line_end].trim().is_empty()
 }
 
 /// Counts the lines occupied by a comment.
@@ -11,38 +18,33 @@ fn line_has_just_comment(line: &str, comment_chars: &str) -> bool {
 /// completely blank are not counted, so that callers which already skip blank
 /// lines do not exclude them twice.
 pub fn count_comment_lines(comment: &Comment, source_text: &str, skip_blank_lines: bool) -> usize {
-    let comment_span = comment.content_span();
     if comment.is_line() {
-        let comment_line =
-            source_text[..comment_span.start as usize].lines().next_back().unwrap_or("");
-        usize::from(line_has_just_comment(comment_line, "//"))
-    } else {
-        let mut start_line = source_text[..comment_span.start as usize].lines().count();
-        let comment_start_line =
-            source_text[..comment_span.start as usize].lines().next_back().unwrap_or("");
-        if !line_has_just_comment(comment_start_line, "/*") {
-            start_line += 1;
-        }
-        let mut end_line = source_text[..=comment_span.end as usize].lines().count();
-        let comment_end_line =
-            source_text[comment_span.end as usize..].lines().next().unwrap_or("");
-        if line_has_just_comment(comment_end_line, "*/") {
-            end_line += 1;
-        }
-        if end_line <= start_line {
-            return 0;
-        }
-        if skip_blank_lines {
-            source_text
-                .lines()
-                .skip(start_line - 1)
-                .take(end_line - start_line)
-                .filter(|line| !line.trim().is_empty())
-                .count()
-        } else {
-            end_line - start_line
-        }
+        return usize::from(has_only_whitespace_before(source_text, comment.span.start as usize));
     }
+
+    let start_is_comment_only =
+        has_only_whitespace_before(source_text, comment.span.start as usize);
+    let end_is_comment_only = has_only_whitespace_after(source_text, comment.span.end as usize);
+
+    let content_span = comment.content_span();
+    let content = &source_text[content_span.start as usize..content_span.end as usize];
+
+    let Some(first_newline) = content.find('\n') else {
+        return usize::from(start_is_comment_only && end_is_comment_only);
+    };
+
+    let mut count = usize::from(start_is_comment_only) + usize::from(end_is_comment_only);
+    let last_newline = content.rfind('\n').unwrap_or(first_newline);
+    if first_newline < last_newline {
+        let interior = &content[first_newline + 1..last_newline];
+        count += if skip_blank_lines {
+            interior.split('\n').filter(|line| !line.trim().is_empty()).count()
+        } else {
+            interior.bytes().filter(|&byte| byte == b'\n').count() + 1
+        };
+    }
+
+    count
 }
 
 #[cfg(test)]
@@ -87,6 +89,11 @@ mod test {
             ("/*\n * Comment\n */ let x = 1;", SourceType::default(), vec![2]),
             // Block comments - multiline with both delimiters sharing lines with code
             ("let y = 2; /*\n * Comment\n */ let x = 1;", SourceType::default(), vec![1]),
+            ("/*\n*/\nlet x = 1;", SourceType::default(), vec![2]),
+            ("/*\n\n*/\nlet x = 1;", SourceType::default(), vec![3]),
+            ("let y = 2; /*\n\n*/ let x = 1;", SourceType::default(), vec![1]),
+            ("/*\n a\n\n*/\nlet x = 1;", SourceType::default(), vec![4]),
+            ("/*\r\n a\r\n\r\n   \r\n b\r\n*/\r\nlet x = 1;", SourceType::default(), vec![6]),
             // JSX comments
             (
                 r"export function Component() {
@@ -139,6 +146,12 @@ mod test {
             ("let y = 2; /*\n a\n\n b\n*/ let x = 1;", SourceType::default(), vec![2]),
             ("let x = /* comment */ 1;", SourceType::default(), vec![0]),
             ("/*\n a\n b\n*/\nlet x = 1;", SourceType::default(), vec![4]),
+            ("/*\n*/\nlet x = 1;", SourceType::default(), vec![2]),
+            ("/*\n\n*/\nlet x = 1;", SourceType::default(), vec![2]),
+            ("let y = 2; /*\n\n*/ let x = 1;", SourceType::default(), vec![0]),
+            ("/*\n a\n\n*/\nlet x = 1;", SourceType::default(), vec![3]),
+            ("/*\n   \n\t\n*/\nlet x = 1;", SourceType::default(), vec![2]),
+            ("/*\r\n a\r\n\r\n   \r\n b\r\n*/\r\nlet x = 1;", SourceType::default(), vec![4]),
         ];
 
         for (source, source_type, expected_counts) in cases {
