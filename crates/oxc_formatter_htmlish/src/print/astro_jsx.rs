@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_formatter_core::{
     FormatElement, FormatOptions,
-    builders::{group, text},
+    builders::{group, host_frame, host_part, text},
     map_text_in_ir, write,
 };
 use oxc_htmlish_parser::{
@@ -28,7 +28,7 @@ use oxc_htmlish_parser::{
 use super::{
     AstroExpressionPosition, HtmlishFormatter, JsInAstroExpression,
     astro::{self, SourceRuns, dispatch_js, is_ascii_identifier},
-    attribute, end_with_content, format_ir, write_child,
+    attribute, end_with_content, format_ir, format_with, write_child,
 };
 use crate::tree::Tree;
 
@@ -169,7 +169,8 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
     };
     if let Some(ir) = dispatch_js(code.into_str(), Some(&part), &markup, &runs, f) {
         let ir = if escaped { unescape(ir, &words, f) } else { ir };
-        write!(f, group(&format_ir(ir)));
+        // The JS holds this host's markup at its holes (`markup_ir`)
+        write!(f, group(&host_frame(&format_ir(ir))));
     } else {
         write!(f, text(Span::new(start(t, first), end(t, last)).slice(source)));
     }
@@ -177,8 +178,16 @@ pub fn write_template<'a>(t: &'a Tree<'a>, skip: usize, f: &mut HtmlishFormatter
 
 /// Writes node `id` as a markup hole, formatted by this.
 fn hole<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut State<'a>, f: &mut HtmlishFormatter<'_, 'a>) {
-    let ir = f.format_to_vec(|f| write_child(t, id, f));
+    let ir = markup_ir(f, |f| write_child(t, id, f));
     s.hole(ir, has_end_tag(t, id));
+}
+
+/// The IR of a markup hole: this host's, which JS writes at the hole (`host_part`)
+fn markup_ir<'a>(
+    f: &mut HtmlishFormatter<'_, 'a>,
+    write: impl Fn(&mut HtmlishFormatter<'_, 'a>),
+) -> ArenaVec<'a, FormatElement<'a>> {
+    f.format_to_vec(|f| write!(f, host_part(&format_with(|f| write(f)))))
 }
 
 fn has_end_tag(t: &Tree<'_>, id: NodeId) -> bool {
@@ -197,7 +206,7 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut State<'a>, f: &mut HtmlishForma
             // A name JSX cannot read, or with type arguments (`C<T>`): as written
             if name != el.key || !jsx_element_name(name) {
                 let end = end_with_content(t, id);
-                let ir = f.format_to_vec(|f| {
+                let ir = markup_ir(f, |f| {
                     write!(
                         f,
                         text(Span::new(t[id].span.start, end).slice(source).trim_ascii_end())
@@ -212,7 +221,7 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut State<'a>, f: &mut HtmlishForma
                 s.code.push_str(" ");
                 // One JSX cannot read is a hole this writes (`@click="a"`, `{a}`, `` a=`b` ``, a comment)
                 if !attribute_reads_as_jsx(t, id, attribute) {
-                    let ir = f.format_to_vec(|f| attribute::write_attribute(t, id, attribute, f));
+                    let ir = markup_ir(f, |f| attribute::write_attribute(t, id, attribute, f));
                     s.markup(ir);
                     continue;
                 }
