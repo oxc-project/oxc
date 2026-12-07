@@ -113,20 +113,16 @@ impl Rule for NoNoninteractiveTabindex {
             return;
         };
 
-        // `tabIndex={undefined}` counts as no `tabIndex`, as in upstream `getTabIndex`.
         if is_nullish_jsx_attribute_value(tabindex_value) {
             return;
         }
 
         let tabindex = parse_jsx_value(tabindex_value);
 
-        // Negative and fractional values do not add the element to the tab ring.
         if tabindex.is_ok_and(|tabindex| tabindex < 0.0 || tabindex.fract() != 0.0) {
             return;
         }
 
-        // An expression value is only a violation when expression values are disallowed,
-        // but it must pass the same tag, element and role checks as a literal value.
         let is_violating_value = tabindex.is_ok()
             || (tabindex.is_err()
                 && matches!(tabindex_value, JSXAttributeValue::ExpressionContainer(_))
