@@ -71,3 +71,29 @@ different-severity/workspace2/test.ts
 help: Remove the debugger statement
 --------------------"
 `;
+
+exports[`LSP multi workspace linting > should not run a JS plugin rule on another workspace's AST when buffer IDs collide 1`] = `
+"--- FILE -----------
+same-js-plugin/workspace1/test.js
+--- Diagnostics ---------
+> 1 | debugger;
+    | ^^^^^^^^^ Error: Found a debugger statement
+  2 |
+--------------------
+
+--- FILE -----------
+same-js-plugin/workspace2/test.js
+--- Diagnostics ---------
+  2 | // Its \`debugger\` statement sits a few lines down, so a misattributed range is easy to spot.
+  3 |
+> 4 | debugger;
+    | ^^^^^^^^^ Error: Found a debugger statement
+  5 |
+--------------------
+
+--- FILE -----------
+same-js-plugin/workspace1/clean.js
+--- Diagnostics ---------
+
+--------------------"
+`;
