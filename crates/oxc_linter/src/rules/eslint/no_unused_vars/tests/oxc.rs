@@ -600,6 +600,62 @@ fn test_vars_destructure() {
             None,
             FixKind::DangerousSuggestion,
         ),
+        // deleting a property would add it to a referenced rest element
+        (
+            "const { a, ...rest } = obj; f(rest)",
+            "const { a, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a, b, ...rest } = obj; f(a, rest)",
+            "const { a, b, ...rest } = obj; f(a, rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a = 1, ...rest } = obj; f(rest)",
+            "const { a = 1, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a: foo, ...rest } = obj; f(rest)",
+            "const { a: foo, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { [key]: a, ...rest } = obj; f(rest)",
+            "const { [key]: a, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a, ...rest } = obj, b = 1; f(rest, b)",
+            "const { a, ...rest } = obj, b = 1; f(rest, b)",
+            None,
+            FixKind::All,
+        ),
+        // unchanged: an unused rest element, its siblings, and array elements
+        (
+            "const { a, ...rest } = obj; f(a)",
+            "const { a, } = obj; f(a)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "const { a, b, ...rest } = obj; f(a)",
+            "const { a, ...rest } = obj; f(a)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "const [a, ...rest] = arr; f(rest)",
+            "const [,...rest] = arr; f(rest)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
         // TODO: destructures in VariableDeclarations with more than one declarator
         (r#"const l="",{e}=r"#, r"const {e}=r", None, FixKind::All),
     ];
