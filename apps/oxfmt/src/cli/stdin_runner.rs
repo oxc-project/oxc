@@ -8,7 +8,7 @@ use oxc_allocator::Allocator;
 use oxc_diagnostics::GraphicalReportHandler;
 use oxc_formatter::{Source, SourceType};
 
-use super::{CliRunResult, FormatCommand, Mode, service::wrap_diagnostics};
+use super::{CliRunResult, FormatCommand, Mode, reporter::wrap_diagnostics};
 use crate::core::{
     ConfigScopes, ExternalServices, FormatResult, JsConfigLoaderCb, ResolveOutcome,
     SourceFormatter, build_global_ignore_matchers, is_ignored, resolve_ignore_paths, utils,
