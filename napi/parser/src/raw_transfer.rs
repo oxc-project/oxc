@@ -17,6 +17,7 @@ use oxc::{
     parser::Source,
     semantic::SemanticBuilder,
 };
+use oxc_allocator::fixed_size::RawTransferMetadata;
 use oxc_napi::get_source_type;
 
 #[cfg(feature = "tokens")]
@@ -27,7 +28,7 @@ use crate::{
     raw_transfer_constants::{
         ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN, SOURCE_PADDING,
     },
-    raw_transfer_types::{EcmaScriptModule, Error, RawTransferData, RawTransferMetadata},
+    raw_transfer_types::{EcmaScriptModule, Error, RawTransferData},
 };
 
 // For raw transfer, use a buffer 2 GiB in size, with 4 GiB alignment.
@@ -380,8 +381,16 @@ unsafe fn parse_raw_impl(
         (data_offset, tokens_offset, tokens_len)
     };
 
-    // Write metadata into end of buffer
-    let metadata = RawTransferMetadata::new(data_offset, is_ts, tokens_offset, tokens_len);
+    // Write metadata into end of buffer.
+    // `is_jsx` and `has_bom` are only used by Oxlint, so they're always `false` here.
+    let metadata = RawTransferMetadata {
+        data_offset,
+        tokens_offset,
+        tokens_len,
+        is_ts,
+        is_jsx: false,
+        has_bom: false,
+    };
     const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
     // SAFETY: `RAW_METADATA_OFFSET` is less than length of `buffer`, and aligned for `RawTransferMetadata`
     unsafe {

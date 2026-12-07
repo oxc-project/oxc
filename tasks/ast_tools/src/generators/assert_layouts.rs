@@ -736,6 +736,9 @@ fn generate_size_align_assertions(layout: &PlatformLayout, ident: &Ident) -> Tok
 /// Generate output for a crate.
 fn template(krate: &str, assertions_64: &TokenStream, assertions_32: &TokenStream) -> TokenStream {
     let imports = match krate {
+        "oxc_allocator" => quote! {
+            use crate::{fixed_size::*, *};
+        },
         "oxc_ast" | "oxc_regular_expression" => quote! {
             use crate::ast::*;
         },
