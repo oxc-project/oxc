@@ -133,7 +133,8 @@ for (const name of selectedPackages) {
     downlevelSkipped = 0,
     offset = 0;
   const workloads: Record<string, number> = {};
-  for (const shard of manifest.shards) {
+  const totalShards = manifest.shards.length;
+  for (const [index, shard] of manifest.shards.entries()) {
     const result = JSON.parse(
       await run(
         process.execPath,
@@ -159,8 +160,10 @@ for (const name of selectedPackages) {
     for (const [workload, count] of Object.entries(result.workloads)) {
       workloads[workload] = (workloads[workload] ?? 0) + count;
     }
+    const completed = index + 1;
+    const percent = ((completed / totalShards) * 100).toFixed(1);
     console.log(
-      `${name}: ${shard.file}: ${result.processed} trained (${result.diagnostics} diagnostics), ${result.skipped} skipped`,
+      `${name} [${completed}/${totalShards}, ${percent}%]: ${shard.file}: ${result.processed} trained (${result.diagnostics} diagnostics), ${result.skipped} skipped`,
     );
   }
   if (!trained) throw new Error(`No ${name} training inputs`);
