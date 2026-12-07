@@ -1,5 +1,5 @@
 use oxc_formatter_core::{
-    LineTerminators, SourceText, SpanCursor,
+    CarriageReturn, SourceText, SpanCursor,
     builders::{
         empty_line, expand_parent, hard_line_break, line_suffix, line_suffix_boundary, space, text,
     },
@@ -271,10 +271,11 @@ pub fn is_suppressed_before(f: &GraphqlFormatter<'_, '_>, before: u32) -> bool {
 /// then advances the comment cursor past the span.
 pub fn write_suppressed_node(span: Span, f: &mut GraphqlFormatter<'_, '_>) {
     flush_leading_comments(span.start, f);
-    // The IR only supports `\n` as a line break. Normalize CRLF / CR / LS / PS to LF;
+    // The IR only supports `\n` as a line break. Normalize CRLF / CR to LF;
     // the printer will re-emit the configured `LineEnding` at the final stage.
+    // LS / PS stay as written, as Prettier keeps them: they aren't line terminators in GraphQL.
     let raw = f.context().source_text().text_for(&span);
-    let normalized = normalize_newlines_in(raw, LineTerminators, f.allocator());
+    let normalized = normalize_newlines_in(raw, CarriageReturn, f.allocator());
     write!(f, text(normalized));
     // The verbatim text already includes inside-span comments;
     // advance the cursor so they aren't re-emitted later.
