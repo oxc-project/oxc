@@ -16,15 +16,20 @@ fn no_root(span: Span, x1: &str) -> OxcDiagnostic {
         .with_label(span)
 }
 
-/// Collect property names with more than one occurrence, consuming `seen`.
-fn collect_duplicates<'name>(
-    seen: &mut FxHashMap<&'name str, FxHashSet<Span>>,
-    duplicates: &mut Vec<(&'name str, FxHashSet<Span>)>,
-) {
-    for (type_name, spans) in seen.drain() {
-        if 1 < spans.len() {
-            duplicates.push((type_name, spans));
+fn report_duplicates(ctx: &LintContext, property_spans: &mut FxHashMap<&str, (Span, Vec<Span>)>) {
+    for (type_name, (first_span, extra_spans)) in property_spans.drain() {
+        if extra_spans.is_empty() {
+            continue;
         }
+        let labels = std::iter::once(first_span)
+            .chain(extra_spans)
+            .map(|span| LabeledSpan::at(span.start..span.end, "Duplicated property"))
+            .collect::<Vec<_>>();
+        ctx.diagnostic(
+            OxcDiagnostic::warn("Duplicate @property found.")
+                .with_help(format!("@property `{type_name}` is duplicated on the same block."))
+                .with_labels(labels),
+        );
     }
 }
 
@@ -97,17 +102,16 @@ impl Rule for CheckPropertyNames {
                 .nth(1)
                 .is_some();
 
-            let mut seen: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
-            let mut group: FxHashMap<&str, FxHashSet<Span>> = FxHashMap::default();
-            let mut duplicates: Vec<(&str, FxHashSet<Span>)> = Vec::new();
-            let mut in_typedef = false;
+            let mut seen_roots: FxHashSet<&str> = FxHashSet::default();
+            let mut group_spans: FxHashMap<&str, (Span, Vec<Span>)> = FxHashMap::default();
+            let mut in_group = !has_multiple_typedefs;
 
             for tag in jsdoc.tags() {
                 let kind = tag.kind.parsed();
 
                 if has_multiple_typedefs && kind == resolved_typedef_tag_name {
-                    collect_duplicates(&mut group, &mut duplicates);
-                    in_typedef = true;
+                    report_duplicates(ctx, &mut group_spans);
+                    in_group = true;
                     continue;
                 }
 
@@ -124,37 +128,29 @@ impl Rule for CheckPropertyNames {
                 if let Some(dot_idx) = type_name.rfind('.') {
                     // `foo[].bar` -> `foo[]` -> `foo`
                     let parent_name = type_name[..dot_idx].trim_end_matches("[]");
+                    let has_root = if has_multiple_typedefs {
+                        seen_roots.contains(parent_name)
+                    } else {
+                        group_spans.contains_key(parent_name)
+                    };
 
-                    if !seen.contains_key(&parent_name) {
+                    if !has_root {
                         ctx.diagnostic(no_root(name_part.span, type_name));
                     }
                 }
 
-                // Check duplicated(report later)
-                seen.entry(type_name).or_default().insert(name_part.span);
-                if in_typedef {
-                    group.entry(type_name).or_default().insert(name_part.span);
+                if has_multiple_typedefs {
+                    seen_roots.insert(type_name);
+                }
+                if in_group {
+                    group_spans
+                        .entry(type_name)
+                        .and_modify(|(_, extra_spans)| extra_spans.push(name_part.span))
+                        .or_insert_with(|| (name_part.span, Vec::new()));
                 }
             }
 
-            if has_multiple_typedefs {
-                collect_duplicates(&mut group, &mut duplicates);
-            } else {
-                collect_duplicates(&mut seen, &mut duplicates);
-            }
-            for (type_name, spans) in duplicates {
-                let labels = spans
-                    .iter()
-                    .map(|span| LabeledSpan::at(span.start..span.end, "Duplicated property"))
-                    .collect::<Vec<_>>();
-                ctx.diagnostic(
-                    OxcDiagnostic::warn("Duplicate @property found.")
-                        .with_help(format!(
-                            "@property `{type_name}` is duplicated on the same block."
-                        ))
-                        .with_labels(labels),
-                );
-            }
+            report_duplicates(ctx, &mut group_spans);
         }
     }
 }
@@ -332,6 +328,25 @@ fn test() {
             None,
             None,
         ),
+        (
+            "
+			          /**
+			           * @type {object} Foo
+			           * @property {string} type
+			           *
+			           * @type {object} Bar
+			           * @property {number} type
+			           */
+			      ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "typedef": "type",
+                },
+              } },
+            })),
+        ),
     ];
 
     let fail = vec![
@@ -495,6 +510,35 @@ fn test() {
 			           * @typedef {object} Bar
 			           * @property {number} type
 			           * @property {boolean} type
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} foo
+			           * @property {string} type
+			           *
+			           * @typedef {object} bar
+			           * @property {object} abc
+			           * @property {number} abc.def
+			           * @property {number} abc.def
+			           */
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @typedef {object} foo
+			           * @property {string} type
+			           * @property {string} type
+			           *
+			           * @typedef {object} bar
+			           * @property {object} abc
 			           */
 			      ",
             None,
