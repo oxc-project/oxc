@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/core": "catalog:",
-    "@babel/code-frame": "^8.0.0",
+    "@babel/code-frame": "^8.1.5",
     "@napi-rs/cli": "catalog:",
     "@oxapps/shared": "workspace:*",
     "@oxc-project/types": "^0.161.0",
