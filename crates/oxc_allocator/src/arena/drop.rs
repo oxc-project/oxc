@@ -61,8 +61,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             dealloc_chunk_list(prev_footer_ptr, self.parent);
 
             // Reset the bump cursor to the end of the chunk.
-            // We don't need to reset `cursor_ptr` in `ChunkFooter`, as it'll be set if the chunk is retired later on.
-            // `iter_allocated_chunks_raw` ignores `cursor_ptr` of the current chunk.
+            // We don't need to update `cursor_ptr` in `ChunkFooter`. For the current chunk,
+            // it holds start of the chunk's allocatable region, which is unchanged.
             debug_assert!(
                 is_pointer_aligned_to(current_footer_ptr, MIN_ALIGN),
                 "bump pointer {current_footer_ptr:#p} should be aligned to the minimum alignment of {MIN_ALIGN:#x}"
