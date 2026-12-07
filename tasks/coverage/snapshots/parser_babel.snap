@@ -2,7 +2,7 @@ commit: ab263aa5
 
 parser_babel Summary:
 AST Parsed     : 2379/2383 (99.83%)
-Positive Passed: 2356/2383 (98.87%)
+Positive Passed: 2357/2383 (98.91%)
 Negative Passed: 1934/1953 (99.03%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
@@ -90,15 +90,6 @@ Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourc
  2 │ const result = do { await p; };
    ╰────
   help: Try inserting a semicolon here
-
-Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-for-await-of/input.js
-
-  × `for await` loops are only allowed within async functions and at the top levels of modules
-   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-for-await-of/input.js:1:5]
- 1 │ for await (const x of xs) {}
-   ·     ─────
-   ╰────
-  help: Either remove this `await` or add the `async` keyword to the enclosing function
 
 Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
 
