@@ -4,25 +4,50 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { workerData } from "node:worker_threads";
-import { CorpusWriter, isBundle, verifyCorpus } from "./corpus.mjs";
-import { git, root, run } from "./utils.mjs";
+import { CorpusWriter, isBundle, verifyCorpus } from "./corpus.ts";
+import type { CorpusRepository, PrepareTransformSync, SourceLang, SourceType } from "./corpus.ts";
+import { getErrorMessage, git, root, run } from "./utils.ts";
 
-const { directory } = workerData;
+interface MatrixEntry {
+  repository: string;
+  path: string;
+  ref?: string;
+}
+
+interface MonitorRepo {
+  name: string;
+  repo: string;
+  sha: string;
+}
+
+const sourceTypes: Record<string, SourceType> = {
+  ".cjs": "commonjs",
+  ".cts": "commonjs",
+  ".mjs": "module",
+  ".mts": "module",
+};
+
+const encodings: Record<string, string> = {
+  fffe: "utf-16le",
+  feff: "utf-16be",
+};
+
+const { directory } = workerData as { directory: string };
 // Keep checkouts outside Oxc's pnpm workspace so package managers use their own config.
 const temporary = await mkdtemp(join(tmpdir(), "oxc-pgo-"));
 const writer = new CorpusWriter(directory);
-const repositories = [];
-const extensions = {};
-const json = async (path) => JSON.parse(await readFile(path, "utf8"));
+const repositories: CorpusRepository[] = [];
+const extensions: Record<string, number> = {};
+const json = async <T>(path: string): Promise<T> => JSON.parse(await readFile(path, "utf8")) as T;
 
-function language(filename) {
+function language(filename: string): SourceLang {
   if (/\.d\.[cm]?ts$/i.test(filename)) return "dts";
   if (/\.tsx$/i.test(filename)) return "tsx";
   if (/\.[cm]?ts$/i.test(filename)) return "ts";
   return /\.jsx$/i.test(filename) ? "jsx" : "js";
 }
 
-async function clone(repository, checkout, ref) {
+async function clone(repository: string, checkout: string, ref?: string): Promise<void> {
   await rm(checkout, { force: true, recursive: true });
   const url = `https://github.com/${repository}.git`;
   await run("git", ["clone", "--depth=1", "--no-tags", url, checkout]);
@@ -32,10 +57,12 @@ async function clone(repository, checkout, ref) {
   }
 }
 
-async function install(checkout) {
+async function install(checkout: string): Promise<void> {
   const files = await readdir(checkout);
   if (!files.includes("package.json")) return;
-  const { packageManager } = await json(join(checkout, "package.json"));
+  const { packageManager } = await json<{ packageManager?: string }>(
+    join(checkout, "package.json"),
+  );
   const manager =
     packageManager?.split("@")[0]
     ?? (files.includes("pnpm-lock.yaml")
@@ -49,7 +76,8 @@ async function install(checkout) {
     manager === "bun" ? [packageManager ?? "bun", "install"] : ["corepack", manager, "install"];
   const modernYarn =
     manager === "yarn"
-    && (files.includes(".yarnrc.yml") || (packageManager && !packageManager.startsWith("yarn@1.")));
+    && (files.includes(".yarnrc.yml")
+      || Boolean(packageManager && !packageManager.startsWith("yarn@1.")));
   args.push(modernYarn ? "--mode=skip-build" : "--ignore-scripts");
   if (manager === "pnpm" && !files.includes("pnpm-workspace.yaml")) args.push("--ignore-workspace");
   await run("npx", ["--yes", "--prefix", temporary, ...args], {
@@ -66,7 +94,7 @@ async function install(checkout) {
   });
 }
 
-async function collect(checkout, suite, prefix = "") {
+async function collect(checkout: string, suite: string, prefix = ""): Promise<void> {
   const entries = await readdir(join(checkout, prefix), { withFileTypes: true });
   const maps = new Set(
     entries
@@ -79,9 +107,7 @@ async function collect(checkout, suite, prefix = "") {
       await collect(checkout, suite, filename);
     } else if (entry.isFile() && /\.(?:[cm]?[jt]s|[jt]sx)$/i.test(filename)) {
       const extension = extname(filename).toLowerCase();
-      const sourceType =
-        { ".cjs": "commonjs", ".cts": "commonjs", ".mjs": "module", ".mts": "module" }[extension]
-        ?? "unambiguous";
+      const sourceType = sourceTypes[extension] ?? "unambiguous";
       const bytes = await readFile(join(checkout, filename));
       const map = `${entry.name}.map`;
       const bundle = await isBundle(
@@ -89,8 +115,7 @@ async function collect(checkout, suite, prefix = "") {
         bytes.length,
         maps.has(map) ? join(checkout, prefix, map) : undefined,
       );
-      const encoding =
-        { fffe: "utf-16le", feff: "utf-16be" }[bytes.subarray(0, 2).toString("hex")] ?? "utf-8";
+      const encoding = encodings[bytes.subarray(0, 2).toString("hex")] ?? "utf-8";
       await writer.add(
         {
           suite,
@@ -106,13 +131,13 @@ async function collect(checkout, suite, prefix = "") {
   }
 }
 
-async function prepare(repository, path, checkout) {
+async function prepare(repository: string, path: string, checkout: string): Promise<void> {
   console.log(`Preparing ${repository}`);
-  let installationError;
+  let installationError: string | undefined;
   try {
     await install(checkout);
   } catch (error) {
-    installationError = error.message;
+    installationError = getErrorMessage(error);
     console.warn(`Dependency installation failed for ${repository}: ${installationError}`);
   }
   await collect(checkout, path);
@@ -148,7 +173,9 @@ const library =
       : "liboxc_transform_napi.so";
 const helper = join(temporary, "transform.node");
 await copyFile(join(root, "target/release", library), helper);
-const { transformSync } = createRequire(import.meta.url)(helper);
+const { transformSync } = createRequire(import.meta.url)(helper) as {
+  transformSync: PrepareTransformSync;
+};
 
 for (const name of ["oxc-ecosystem-ci", "monitor-oxc"]) {
   const checkout = join(temporary, name);
@@ -158,11 +185,13 @@ for (const name of ["oxc-ecosystem-ci", "monitor-oxc"]) {
 const ecosystem = join(temporary, "oxc-ecosystem-ci");
 const monitor = join(temporary, "monitor-oxc");
 const matrices = (
-  await Promise.all(["oxlint", "oxfmt"].map((tool) => json(join(ecosystem, `${tool}-matrix.json`))))
+  await Promise.all(
+    ["oxlint", "oxfmt"].map((tool) => json<MatrixEntry[]>(join(ecosystem, `${tool}-matrix.json`))),
+  )
 ).flat();
 const entries = [...new Map(matrices.map((entry) => [entry.path, entry])).values()];
 for (const entry of entries) entry.path = `oxc-ecosystem-ci/repos/${entry.path}`;
-for (const entry of await json(join(monitor, "runtime-repos.json"))) {
+for (const entry of await json<MonitorRepo[]>(join(monitor, "runtime-repos.json"))) {
   const path = `monitor-oxc/repos/${entry.name}`;
   entries.push({ repository: entry.repo, ref: entry.sha, path });
 }
