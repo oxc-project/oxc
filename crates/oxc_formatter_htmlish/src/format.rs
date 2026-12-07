@@ -1,8 +1,7 @@
 use oxc_allocator::Allocator;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    CarriageReturn, Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter,
-    InputKind,
+    Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter, InputKind,
     builders::{empty_line, hard_line_break, indent, text},
     spec::{FrontMatter, blank_front_matter, parse_front_matter, split_bom},
     write, write_front_matter,
@@ -183,8 +182,7 @@ fn parse_root<'a>(
     options: ParserOptions,
 ) -> Result<ParsedHtmlish<'a>, OxcDiagnostic> {
     // The printer slices verbatim text from the source, and the IR forbids `\r`.
-    let unblanked =
-        oxc_formatter_core::normalize_newlines_in(source_text, CarriageReturn, allocator);
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
     // Blanked byte for byte, so every span still indexes the same source.
     let front_matter = parse_front_matter(unblanked);
     let source: &'a str = match &front_matter {

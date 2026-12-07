@@ -42,9 +42,7 @@ pub use format_element::tag::{
 pub use format_element::{
     BestFittingElement, FormatElement, FormatElements, Interned, LineMode, PrintMode, text_width,
 };
-pub use normalize_newlines::{
-    CarriageReturn, LineTerminators, normalize_newlines, normalize_newlines_in,
-};
+pub use normalize_newlines::{normalize_newlines, normalize_newlines_in};
 pub use printer::error::{ActualStart, InvalidDocumentError, PrintError};
 pub use printer::{PrintResult, PrintWidth, Printed, PrinterOptions};
 // Consumers print through `Document::print`, which finalizes the document first.

@@ -27,6 +27,12 @@ A newline inside a `Text` has two readings, and the IR keeps the `Text` one elem
 - Inside an `embedded_root` (a host around another language's IR): it resumes at the embedding, as Prettier's `replaceEndOfLine()` makes it a literal line
   - A host never rewrites a child's `Text` into lines: that would drop its `without_expand_parent()`, which `map_text_in_ir` keeps on the texts it rewrites
 
+A `Text`'s line break is `\n` only:
+
+- A `\r` is forbidden (`debug_assert_no_cr_line_break`), so verbatim source goes through `normalize_newlines` / `normalize_newlines_in` (CR / CRLF to LF) first
+- A language's other line terminators (JS's U+2028 / U+2029) are plain characters to the IR: they stay as written, as Prettier keeps them
+  - Turning one into `\n` would break a string literal holding it
+
 Every Prettier doc primitive its own language printers emit has a counterpart here; composite ones translate rather than port 1:1:
 
 - `hardlineWithoutBreakParent` is `hard_line_break().without_expand_parent()`
