@@ -53,7 +53,7 @@ function deserializeWith(buffer, sourceTextInput, sourceStartPosInput, sourceByt
     firstNonAsciiPos = i;
     sourceTextLatin = latin1Slice.call(uint8, sourceStartPos, sourceEndPos);
   }
-  let data = deserialize(int32[536870890]);
+  let data = deserialize(int32[536870892]);
   resetBuffer();
   return data;
 }

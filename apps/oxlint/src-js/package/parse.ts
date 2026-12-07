@@ -98,7 +98,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
+ * which excludes `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
  * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,

@@ -48,17 +48,15 @@ const DATA_END_OFFSET: usize = BLOCK_SIZE - CHUNK_FOOTER_SIZE;
 
 /// Offset within the buffer where [`RawTransferMetadata`] is written.
 ///
-/// It's at the end of the allocatable region. After it sits a slot reserved for
-/// `FixedSizeAllocatorMetadata` (left unused here), and finally `ChunkFooter`
-/// in the last `CHUNK_FOOTER_SIZE` bytes of the buffer.
+/// It's at the end of the allocatable region. After it sits `ChunkFooter`,
+/// in the last `CHUNK_FOOTER_SIZE` bytes of the block.
 const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 
 const _: () = {
     // Padding which JS side leaves after source text must be the size which `Source` requires
     assert!(SOURCE_PADDING == Source::PADDING);
 
-    // `RawTransferMetadata` must end before `FixedSizeAllocatorMetadata` and `ChunkFooter`,
-    // which are after `BUFFER_SIZE`
+    // `RawTransferMetadata` must end before `ChunkFooter`, which is after `BUFFER_SIZE`
     assert!(RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>() <= BUFFER_SIZE);
     assert!(RAW_METADATA_OFFSET.is_multiple_of(align_of::<RawTransferMetadata>()));
 };
@@ -164,7 +162,8 @@ impl FromNapiValue for RawTransferBuffer {
 /// Returns [`napi::Error`] if allocating the buffer fails, or the JS runtime does not support
 /// external `ArrayBuffer`s.
 pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
-    let Some(allocator) = Allocator::new_fixed_size() else {
+    // ID is not used for raw transfer buffers, so use 0
+    let Some(allocator) = Allocator::new_fixed_size(0) else {
         return Err(napi::Error::from_reason("Failed to allocate raw transfer buffer"));
     };
     // The `ArrayBuffer` takes ownership of the block, and its finalizer frees it.

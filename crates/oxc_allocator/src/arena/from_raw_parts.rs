@@ -1,7 +1,7 @@
 //! Methods only available when `fixed_size` feature is enabled.
 //! These methods are only used by raw transfer.
 
-use std::{alloc::Layout, cell::Cell, ptr::NonNull};
+use std::{alloc::Layout, cell::Cell, ptr::NonNull, sync::atomic::AtomicBool};
 
 use super::{
     Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter, EMPTY_ARENA_DATA_PTR,
@@ -17,6 +17,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// They are stored in the `ChunkFooter` and used by the `Arena`'s [`Drop`] implementation to free the allocation.
     /// The chunk region (`start_ptr..start_ptr + size`) must lie entirely within the allocation described by
     /// `backing_alloc_ptr` and `layout`.
+    ///
+    /// `id` is stored in the `ChunkFooter`, and can be retrieved with [`Arena::fixed_size_id`].
     ///
     /// The [`Arena`] which is returned takes ownership of the backing allocation, and it will be freed
     /// when the `Arena` is dropped, using `backing_alloc_ptr` and `layout`.
@@ -53,6 +55,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         size: usize,
         backing_alloc_ptr: NonNull<u8>,
         layout: Layout,
+        id: u32,
     ) -> Self {
         // Debug assert that `start_ptr` and `size` fulfill size and alignment requirements
         debug_assert!(is_pointer_aligned_to(start_ptr, CHUNK_ALIGN));
@@ -92,6 +95,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
             cursor_ptr: Cell::new(start_ptr),
             is_fixed_size: true,
+            is_double_owned: AtomicBool::new(false),
+            id,
         };
         // SAFETY: If caller has upheld safety requirements, `chunk_footer_ptr` is `CHUNK_FOOTER_SIZE` bytes
         // from the end of the chunk region, and aligned on `CHUNK_ALIGN`.
