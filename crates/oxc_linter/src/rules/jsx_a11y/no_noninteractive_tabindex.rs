@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{JSXAttributeItem, JSXAttributeValue},
+    ast::{Expression, JSXAttributeItem, JSXAttributeValue},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -17,7 +17,7 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
     utils::{
         get_element_type, has_jsx_prop_ignore_case, is_interactive_element, is_interactive_role,
-        is_nullish_jsx_attribute_value, parse_jsx_value,
+        parse_jsx_value,
     },
 };
 
@@ -113,20 +113,35 @@ impl Rule for NoNoninteractiveTabindex {
             return;
         };
 
-        if is_nullish_jsx_attribute_value(tabindex_value) {
-            return;
+        if let Ok(tabindex) = parse_jsx_value(tabindex_value) {
+            if tabindex < 0.0 || tabindex.fract() != 0.0 {
+                return;
+            }
+        } else {
+            if self.0.allow_expression_values {
+                return;
+            }
+            let JSXAttributeValue::ExpressionContainer(container) = tabindex_value else {
+                return;
+            };
+            let Some(expr) = container.expression.as_expression() else {
+                return;
+            };
+            let expr = expr.without_parentheses();
+            if matches!(
+                expr,
+                Expression::NullLiteral(_)
+                    | Expression::BooleanLiteral(_)
+                    | Expression::StringLiteral(_)
+            ) || expr.is_undefined()
+                || matches!(
+                    expr,
+                    Expression::TemplateLiteral(tmpl) if tmpl.is_no_substitution_template()
+                )
+            {
+                return;
+            }
         }
-
-        let tabindex = parse_jsx_value(tabindex_value);
-
-        if tabindex.is_ok_and(|tabindex| tabindex < 0.0 || tabindex.fract() != 0.0) {
-            return;
-        }
-
-        let is_violating_value = tabindex.is_ok()
-            || (tabindex.is_err()
-                && matches!(tabindex_value, JSXAttributeValue::ExpressionContainer(_))
-                && !self.0.allow_expression_values);
 
         let component = &get_element_type(ctx, jsx_el);
 
@@ -145,9 +160,7 @@ impl Rule for NoNoninteractiveTabindex {
         let Some(JSXAttributeItem::Attribute(role_attr)) = has_jsx_prop_ignore_case(jsx_el, "role")
         else {
             // if the component is not an interactive element and has no role, the tabindex is invalid.
-            if is_violating_value {
-                ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
-            }
+            ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
             return;
         };
 
@@ -174,9 +187,7 @@ impl Rule for NoNoninteractiveTabindex {
             }
         }
 
-        if is_violating_value {
-            ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
-        }
+        ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
     }
 
     fn from_configuration(value: serde_json::Value) -> Result<Self, serde_json::error::Error> {
@@ -221,6 +232,41 @@ fn test() {
         (
             r"<div tabIndex={undefined} />",
             Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={null} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={true} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={false} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r#"<div tabIndex={""} />"#,
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r#"<div tabIndex={"abc"} />"#,
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={`abc`} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={someVar} />",
+            Some(serde_json::json!([{ "tags": ["div"], "allowExpressionValues": false }])),
             None,
         ),
         (
