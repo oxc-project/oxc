@@ -527,11 +527,7 @@ impl Rule for ExhaustiveDeps {
             }
         }
 
-        // Assignments to variables declared in the component from inside the hook
-        // callback are lost after each render. Upstream `exhaustive-deps` reports
-        // these and suppresses every other diagnostic for the hook call, so
-        // return early after reporting. Matches `reportStaleAssignment` from
-        // https://github.com/facebook/react/blob/1b0132c05acabae5aebd32c2cadddfb16bda70bc/packages/eslint-plugin-react-hooks/src/ExhaustiveDeps.js
+        // Matches upstream `reportStaleAssignment`: report stale writes and skip other diagnostics for this hook.
         {
             let mut stale_assignments: Vec<StaleWrite<'_>> = vec![];
             for stale_write in stale_writes {
@@ -545,8 +541,7 @@ impl Rule for ExhaustiveDeps {
                     continue;
                 }
                 match stale_assignments.iter_mut().find(|stale| stale.name == stale_write.name) {
-                    // Upstream reports the first write in dependency-gathering order:
-                    // shallower scopes first, then source position.
+                    // Match upstream's first-write selection order (shallower scopes before nested ones).
                     Some(stale) => {
                         if (stale_write.depth, stale_write.span) < (stale.depth, stale.span) {
                             *stale = stale_write;
@@ -1333,30 +1328,17 @@ fn func_call_without_react_namespace<'a>(call_expr: &'a CallExpression<'a>) -> O
     None
 }
 
-/// A write to a variable from inside a React Hook callback, collected so the
-/// `reportStaleAssignment` diagnostic from upstream `exhaustive-deps` can be
-/// emitted: values assigned from inside the callback are lost after each render.
-///
-/// Matches upstream `eslint-plugin-react-hooks`, which reports the first write
-/// in dependency-gathering order: writes in the callback's own scope come
-/// before writes in nested (block/function) scopes, then by source position.
 #[derive(Debug)]
 struct StaleWrite<'a> {
-    /// Written variable name (the dependency key).
     name: Str<'a>,
-    /// Reference to the written identifier.
     reference_id: ReferenceId,
-    /// Span of the written identifier.
     span: Span,
-    /// Span of the assigned expression, e.g. `props.a` in `x = props.a`.
     write_expr_span: Span,
-    /// Number of scopes between the write and the hook callback.
     depth: usize,
 }
 
 struct ExhaustiveDepsVisitor<'a, 'b> {
     semantic: &'b Semantic<'a>,
-    /// Node id of the reactive hook call, used as an ancestor-walk boundary.
     hook_call_node_id: Option<NodeId>,
     stack: Vec<AstType>,
     skip_reporting_dependency: bool,
@@ -1382,10 +1364,6 @@ impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
         }
     }
 
-    /// Records assignments to variables inside the hook callback, mirroring
-    /// ESLint scope analysis where only `AssignmentExpression` (and `for-in`/`for-of`)
-    /// targets carry a `writeExpr`. Update expressions (`x++`) and member
-    /// expression targets (`obj.a = 1`) are not reported as stale assignments.
     fn record_stale_write(&mut self, ident: &IdentifierReference<'a>, reference_id: ReferenceId) {
         let nodes = self.semantic.nodes();
 
@@ -1395,14 +1373,12 @@ impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
                 break;
             }
             match ancestor.kind() {
-                // `x = props.a` / `({ x } = obj)` / `x += 1`
                 AstKind::AssignmentExpression(expr)
                     if expr.left.span().contains_inclusive(ident.span) =>
                 {
                     write_expr_span = Some(expr.right.span());
                     break;
                 }
-                // `for (x of xs)` / `for (x in xs)`
                 AstKind::ForOfStatement(stmt)
                     if stmt.left.span().contains_inclusive(ident.span) =>
                 {
@@ -1415,7 +1391,6 @@ impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
                     write_expr_span = Some(stmt.right.span());
                     break;
                 }
-                // `x++`, `obj.a = 1`, `obj[x] = 1` are not stale assignments.
                 AstKind::UpdateExpression(_) => return,
                 _ => {}
             }
@@ -3714,9 +3689,6 @@ const Component = ({ filter }) => {
             });
           }, [value, value2, value3]);
         }",
-        // The assignment to `x` from inside the hook callback is lost after each
-        // render, so it is reported as a stale assignment (and not as a missing
-        // dependency: upstream suppresses every other diagnostic for the hook).
         r"function MyComponent(props) {
           let x = 0;
           useEffect(() => { x = props.a; }, [props.a]);
