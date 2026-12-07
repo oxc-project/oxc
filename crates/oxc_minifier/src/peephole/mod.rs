@@ -405,7 +405,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        // Statement-list rewrites can revisit a statement after later declarators were
+        // traversed, so the in-order initialization proof must stay conservative here.
+        let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.reprocessing_statements = was_reprocessing;
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
