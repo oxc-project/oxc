@@ -1031,6 +1031,7 @@ pub mod options {
     fn test() {
         let code = "
 //! Top Legal Comment
+/** JSDoc Legal Comment @license */
 function foo() {
     /** JSDoc Comment */
     function bar() {
@@ -1081,9 +1082,15 @@ function foo() {
                         if legal.is_none() {
                             assert!(!printed.contains("Top Legal Comment"));
                             assert!(!printed.contains("Function Legal Comment"));
+                            // A legal JSDoc comment follows only the `legal` option; the `jsdoc`
+                            // flag must not resurrect it when legal comments are disabled.
+                            assert!(!printed.contains("JSDoc Legal Comment"));
                         } else {
                             assert!(printed.contains("Top Legal Comment"));
                             assert!(printed.contains("Function Legal Comment"));
+                            // Under `Inline` it prints in place, under `Eof` at the end of the
+                            // file, but it must survive either way.
+                            assert!(printed.contains("JSDoc Legal Comment"));
                         }
                     }
                 }
