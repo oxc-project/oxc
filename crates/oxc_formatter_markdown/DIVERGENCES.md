@@ -2,6 +2,44 @@
 
 Admission reasons and rules: see `crates/oxc_formatter_core/FORMATTER_POLICY.md` "Known divergences".
 
+## blank-line-in-html-block-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `tests/fixtures/markdown/html-block-blank-line-in-container.md`
+
+````markdown
+<!-- input -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- ours -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- prettier: the blank line is `  ` (`> ` in a blockquote) -->
+- item
+
+  <pre>
+  a
+  
+  b
+  </pre>
+````
+
+A blank line of an HTML block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of an HTML comment block there.
+Prettier prints an HTML block's lines with literal lines, which write the container's indentation without trimming it.
+
 ## indented-code-tab
 
 - Why: uniform-rule (same construct, same output: space-indented code block)

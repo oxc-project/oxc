@@ -145,8 +145,9 @@ fn convert_line<'a>(
     let literal = obj.get("literal").and_then(Value::as_bool).unwrap_or(false);
 
     if hard && literal {
-        // NOTE: inherits the core printer's known divergence — a hard line directly
-        // after a COLUMN-0 literal line is absorbed (Prettier prints both newlines).
+        // NOTE: inherits the core printer's known divergences — a hard line directly
+        // after a COLUMN-0 literal line is absorbed (Prettier prints both newlines),
+        // and an empty line ended by a literal line takes no indention (Prettier writes it).
         // This mechanical conversion cannot apply the `empty_line()` workaround;
         // see `hard_line_after_column_zero_literal_line_is_absorbed` in `oxc_formatter_core`.
         // Known gap: a bare `{line, hard, literal}` (Prettier's `literallineWithoutBreakParent`)

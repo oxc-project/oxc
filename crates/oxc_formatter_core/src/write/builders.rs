@@ -91,23 +91,25 @@ pub fn exact_line_breaks(count: usize) -> Line {
 /// A forced line break that starts the next line at the marked root indention (Prettier's `literalline`).
 ///
 /// Unlike [hard_line_break]:
-/// - pending whitespace on the current line materializes as-is (never dropped)
-/// - the newline always prints, even on an empty line
+/// - the pending space after content materializes as-is (never dropped)
+/// - the newline always prints, even on an empty line, which takes no indention (a blockquote's `>` trimmed)
 /// - the next line starts at the [mark_as_root] indention (column 0 when unmarked)
 ///   instead of the current indention
 ///
 /// Used for verbatim multi-line content whose line structure is built element by element (e.g. YAML block scalars).
 /// For verbatim content held as ONE string,
-/// a multiline [text] already prints its embedded newlines with these semantics.
+/// a multiline [text] already prints its embedded newlines with these semantics (see [embedded_root]).
 ///
-/// Known divergence from Prettier:
-/// a [hard_line_break] directly after a literal line is absorbed by
-/// the printer's "only print a newline if the line isn't already empty" rule
-/// (the root indention stays pending until content claims it, so the line counts as empty;
-/// Prettier writes the indention eagerly and prints both newlines, relying on its end-of-line trimming,
-/// which this printer does not have — to drop the indention again).
-/// Use [empty_line] when the extra structural newline is required (it prints exactly one newline in this state),
-/// or [exact_line_breaks] for a precise verbatim run.
+/// Known divergences from Prettier:
+/// - An empty line ended by a literal line takes no indention: Prettier writes it and never trims it
+///   (a blank line in a Markdown list item's `<pre>` block is `  ` there)
+/// - A [hard_line_break] directly after a literal line is absorbed by
+///   the printer's "only print a newline if the line isn't already empty" rule
+///   (the root indention stays pending until content claims it, so the line counts as empty;
+///   Prettier writes the indention eagerly and prints both newlines, relying on its end-of-line trimming,
+///   which this printer does not have — to drop the indention again).
+///   Use [empty_line] when the extra structural newline is required (it prints exactly one newline in this state),
+///   or [exact_line_breaks] for a precise verbatim run.
 #[inline]
 pub const fn literal_line_break() -> Line {
     Line::new(LineMode::Literal)
@@ -560,13 +562,14 @@ where
     MarkAsRoot { content: Argument::new(content), embedded: false }
 }
 
-/// A [mark_as_root] for another language's IR embedded in `content` (a Markdown code block's, a `markdown` template's).
+/// A [mark_as_root] for another language's IR embedded in `content` (a Markdown code block's, a `markdown` template's, a `<script type="text/markdown">` body's).
 ///
 /// The child's column 0 is this indention, so a newline inside a `Text` resumes here
 /// (Prettier's `markAsRoot` around `replaceEndOfLine(doc)`).
+/// A blank line inside the `Text` takes no indention, as after any literal line.
 ///
 /// Only for a child whose source text is relative to this column,
-/// i.e. the host strips the embedding's indentation before dispatching (a code block's fence, a `markdown` template's common indentation).
+/// i.e. the host strips the embedding's indentation before dispatching (a code block's fence, a `markdown` template's or a `<script>` body's common indentation).
 /// A child given its text with the absolute indentation (`css` / `html` templates) must not be wrapped:
 /// its `Text` already carries those columns, and resuming here would add the indention on every pass.
 ///

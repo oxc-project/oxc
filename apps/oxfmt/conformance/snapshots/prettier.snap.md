@@ -579,7 +579,7 @@
 
 ## markdown
 
-1489/1501 (99.20%)
+1488/1501 (99.13%)
 
 ### Failed
 
@@ -587,6 +587,8 @@
   - crates/oxc_formatter_markdown/DIVERGENCES.md#ignored-block-trailing-quote-line
 - externals/prettier/markdown/blockquote/notext-end.md (💥💥✨, 94.07%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#line-shapes
+- externals/prettier/markdown/code/0-indent-js.md (💥, 90.00%)
+  - apps/oxfmt/DIVERGENCES.md#blank-line-in-text-in-container
 - externals/prettier/markdown/code/lwc/lwc.md (💥✨, 90.00%)
   - apps/oxfmt/DIVERGENCES.md#lwc-code-block
 - externals/prettier/markdown/commonmark-test-suite/snippet: example-2.md (Tabs) (💥, 0.00%)

@@ -818,7 +818,7 @@ impl<'a> Printer<'a> {
     /// Prettier writes the whole indention at every newline and trims trailing whitespace at the next,
     /// so a blank line in a blockquote is `>`.
     /// The levels / aligns after the last prefix are that whitespace.
-    /// (A literal line materializes the pending indention itself first, so nothing is left for this.)
+    /// A literal line ending an empty line goes through here too.
     #[inline]
     fn print_line_break(&mut self, next: Indention) {
         if self.state.line_width == 0 && self.state.pending_indent.prefix.is_some() {
@@ -852,14 +852,15 @@ impl<'a> Printer<'a> {
     }
 
     /// Prettier's literal line (`doc.literal` in `printDocToString`):
-    /// pending indention/space materialize as-is (a literal line never trims),
+    /// the pending space after content materializes as-is (a literal line never trims),
     /// the newline always prints (even on an empty line), and the next line starts at `root`.
-    /// The root indention stays PENDING.
-    /// (Prettier writes it eagerly and relies on its end-of-line trimming to drop it again
-    /// when a line break follows; this printer never trims, so it must not write indention that no content claims.
-    /// See the [crate::builders::literal_line_break] divergence note)
+    /// The root indention stays PENDING, and so does an empty line's indention, which no content claims:
+    /// it is not written (a blockquote's `>` trimmed, as [Self::print_line_break] prints it).
+    /// Prettier writes both and trims neither (see the [crate::builders::literal_line_break] divergence notes).
     fn print_literal_line(&mut self, root: Indention) {
-        self.flush_pending_indention_and_space();
+        if self.state.line_width > 0 {
+            self.flush_pending_indention_and_space();
+        }
         self.print_line_break(root);
         self.state.has_empty_line = false;
     }
@@ -907,6 +908,8 @@ impl<'a> Printer<'a> {
     }
 
     fn print_text(&mut self, text: Text) {
+        // A `Text` starting with a newline at a line start would write the pending indention here (trailing whitespace):
+        // none is known (none in the fixtures nor in a wide real-world corpus)
         self.flush_pending_indention_and_space();
 
         match text {
@@ -1959,8 +1962,8 @@ mod tests {
             ),
         );
         // Levels / aligns after the last prefix are trailing whitespace, trimmed like Prettier does;
-        // a literal line materializes `> ` as is.
-        assert_eq!("> a\n>\n> b\n>\n>\n> c\n> \n> d\n\ne", formatted.as_code());
+        // a literal line ending an empty line trims them too (Prettier writes `> `).
+        assert_eq!("> a\n>\n> b\n>\n>\n> c\n>\n> d\n\ne", formatted.as_code());
     }
 
     #[test]
@@ -2637,6 +2640,47 @@ a",
         // - Inside, to the embedding's column 2, and a non-expanding `Text` keeps its group flat
         // - A root the child opens moves only the literal line (column 4)
         assert_eq!("p\nq\n  [x\n  y, 1]\n    a\n  b\n    c", result.as_code());
+    }
+
+    #[test]
+    fn literal_blank_lines_have_no_trailing_whitespace() {
+        let allocator = Allocator::default();
+        let literal_lines = test_format_with(|f| {
+            write!(
+                f,
+                [
+                    hard_line_break(),
+                    token("a"),
+                    literal_line_break(),
+                    literal_line_break(),
+                    literal_line_break(),
+                    token("b")
+                ]
+            );
+        });
+        let result = format_simple(
+            &allocator,
+            &format_args!(
+                token("-"),
+                align(2, &embedded_root(&format_args!(hard_line_break(), text("a\n\n\nb")))),
+                hard_line_break(),
+                prefix_align(
+                    &"> ",
+                    &embedded_root(&format_args!(hard_line_break(), text("a\n\n\nb")))
+                ),
+                hard_line_break(),
+                token("-"),
+                align(2, &mark_as_root(&literal_lines)),
+                hard_line_break(),
+                prefix_align(&"> ", &mark_as_root(&literal_lines))
+            ),
+        );
+
+        // A blank line takes no indention and a trimmed prefix, in a `Text` as between literal lines
+        assert_eq!(
+            "-\n  a\n\n\n  b\n> a\n>\n>\n> b\n-\n  a\n\n\n  b\n> a\n>\n>\n> b",
+            result.as_code()
+        );
     }
 
     /// Composes the document shape of Prettier's YAML block scalar printing

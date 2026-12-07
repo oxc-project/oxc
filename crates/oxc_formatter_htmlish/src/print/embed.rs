@@ -8,7 +8,7 @@ use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_formatter_core::{
     Format, FormatElement, FormatOptions,
     builders::{
-        exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
+        embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
     },
     dispatch_fragment_ir, map_text_in_ir, write,
@@ -16,7 +16,7 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::ast::NodeId;
 
 use super::{
-    HtmlishFormatter, attribute::quoted_piece, format_ir, tag::closing_end_borrowed,
+    HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, tag::closing_end_borrowed,
     text::dedent_string,
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
@@ -190,17 +190,18 @@ fn holds_character_reference(value: &str) -> bool {
     })
 }
 
-/// The body of `<script>` / `<style>` element `id` formatted in its language;
+/// The body of `<script>` / `<style>` element `id` formatted in its language, written once;
 /// `None` when it has none or the dispatcher leaves it as written.
-pub fn embedded_content_ir<'a>(
+pub fn embedded_content<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
-) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
     let language = content_language(t, id)?;
     // A Markdown body starts at the line after the tag, dedented
-    let value = if language == "markdown" {
+    let dedented = language == "markdown";
+    let value = if dedented {
         let value = value
             .find('\n')
             .filter(|&lf| value[..lf].trim_ascii().is_empty())
@@ -215,7 +216,15 @@ pub fn embedded_content_ir<'a>(
         f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
     let context = embedded_in.as_ref().map(|e| e as &dyn Any);
     let ir = dispatch_fragment_ir(f, language, value, context)?;
-    Some(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir })
+    let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
+    // A dedented body's column 0 is where it prints, so the newlines in its texts resume there (a `prettier-ignore`d table)
+    Some(format_once(move |f| {
+        if dedented {
+            write!(f, embedded_root(&ir));
+        } else {
+            write!(f, ir);
+        }
+    }))
 }
 
 /// The first `</script` ends a `<script>` body, so the source `body` holds none:
