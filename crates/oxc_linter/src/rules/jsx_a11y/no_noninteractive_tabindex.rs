@@ -3,7 +3,7 @@ use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{JSXAttributeItem, JSXAttributeValue},
+    ast::{Expression, JSXAttributeItem, JSXAttributeValue},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -113,17 +113,34 @@ impl Rule for NoNoninteractiveTabindex {
             return;
         };
 
-        let Ok(tabindex) = parse_jsx_value(tabindex_value) else {
-            if matches!(tabindex_value, JSXAttributeValue::ExpressionContainer(_))
-                && !self.0.allow_expression_values
-            {
-                ctx.diagnostic(no_noninteractive_tabindex_diagnostic(tabindex_attr.span));
+        if let Ok(tabindex) = parse_jsx_value(tabindex_value) {
+            if tabindex < 0.0 || tabindex.fract() != 0.0 {
+                return;
             }
-            return;
-        };
-
-        if tabindex < 0.0 || tabindex.fract() != 0.0 {
-            return;
+        } else {
+            if self.0.allow_expression_values {
+                return;
+            }
+            let JSXAttributeValue::ExpressionContainer(container) = tabindex_value else {
+                return;
+            };
+            let Some(expr) = container.expression.as_expression() else {
+                return;
+            };
+            let expr = expr.without_parentheses();
+            if matches!(
+                expr,
+                Expression::NullLiteral(_)
+                    | Expression::BooleanLiteral(_)
+                    | Expression::StringLiteral(_)
+            ) || expr.is_undefined()
+                || matches!(
+                    expr,
+                    Expression::TemplateLiteral(tmpl) if tmpl.is_no_substitution_template()
+                )
+            {
+                return;
+            }
         }
 
         let component = &get_element_type(ctx, jsx_el);
@@ -211,6 +228,71 @@ fn test() {
             r"<div tabIndex={someVar} />",
             Some(serde_json::json!([{ "allowExpressionValues": true }])),
             None,
+        ),
+        (
+            r"<div tabIndex={undefined} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={null} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={true} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={false} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r#"<div tabIndex={""} />"#,
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r#"<div tabIndex={"abc"} />"#,
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={`abc`} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<div tabIndex={someVar} />",
+            Some(serde_json::json!([{ "tags": ["div"], "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<button tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<input tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r#"<div role="button" tabIndex={someVar} />"#,
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<Foo tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            None,
+        ),
+        (
+            r"<MyButton tabIndex={someVar} />",
+            Some(serde_json::json!([{ "allowExpressionValues": false }])),
+            Some(settings()),
         ),
         (
             r"<div tabIndex={-1} />",
