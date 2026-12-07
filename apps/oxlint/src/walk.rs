@@ -131,7 +131,11 @@ impl Walk {
 
     fn is_wanted_entry(dir_entry: &DirEntry, extensions: &Extensions) -> bool {
         let Some(file_type) = dir_entry.file_type() else { return false };
-        if file_type.is_dir() {
+        #[expect(
+            clippy::filetype_is_file,
+            reason = "non-regular files like named pipes can block indefinitely on open"
+        )]
+        if !file_type.is_file() {
             return false;
         }
         let Some(file_name) = dir_entry.path().file_name() else { return false };
