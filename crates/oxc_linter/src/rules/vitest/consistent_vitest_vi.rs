@@ -30,11 +30,6 @@ fn consistent_vitest_vi_diagnostic(span: Span, fn_value: &VitestFnName) -> OxcDi
         .with_label(span)
 }
 
-/// Returns `true` when every resolved reference to `symbol_id` is the object of
-/// a member expression used as the callee of a call expression.
-///
-/// This is the only shape that can be safely renamed by the import/call fixes
-/// without leaving other references unbound.
 fn is_safe_to_rename_binding(
     symbol_id: SymbolId,
     target_name: &str,
