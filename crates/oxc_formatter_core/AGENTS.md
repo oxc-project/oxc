@@ -137,7 +137,8 @@ The core is parameterized over a consumer-supplied context so it stays language-
 - A host's IR written inside a child's is the host's, not the child's: it resolves against the host's roots (`builders::host_frame`, `builders::host_part`)
   - Root-relative IR (a multi-line `Text`'s newlines, `literal_line_break`, `dedent_to_root`) resolves by its position at print time, its meaning is its emitter's:
     a host's `${}` substituted inside a child's root (a Markdown code block's `embedded_root`) would move on every pass
-  - Every host piece written inside child IR is a `host_part`, whatever puts it there (html-in-js's `Text` placeholders, css-in-js's `EmbedPlaceholder`)
+  - Every host piece written inside child IR is a `host_part`, whatever puts it there:
+    a placeholder substituted after (html-in-js's `Text` ones, css-in-js's `EmbedPlaceholder`) or a `preformatted` slice the child writes at a hole
   - Every dispatch whose child IR receives parts is wrapped in a `host_frame` where the host writes it, outside any root the host adds for that child:
     only the host knows which roots are its own, so neither the dispatch nor the substitution can place it
   - Both carry the host's dispatch depth, so a part finds its own host's frame through the frames of hosts nested in between

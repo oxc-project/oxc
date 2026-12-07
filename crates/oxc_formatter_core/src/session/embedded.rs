@@ -46,6 +46,8 @@ pub struct DispatchRequest<'a, 'r> {
     /// so the child's layout decisions see the real content: the `i`th at the `i`th marker, of a form the pair defines.
     /// The sibling of [`FormatElement::EmbedPlaceholder`], which the parent substitutes after instead;
     /// empty for a pair that does not need it.
+    /// Each is host IR in the child's, so the parent writes it as a `host_part`, and the child's IR in a `host_frame`
+    /// (`builders::host_part`).
     pub preformatted: &'r [&'a [FormatElement<'a>]],
     /// The part is in the host's own language, not one embedded in it (Astro's frontmatter and `{}`, whose code is JS):
     /// it formats under `embeddedLanguageFormatting: off`.
