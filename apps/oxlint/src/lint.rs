@@ -1273,8 +1273,6 @@ mod test {
 
     #[test]
     fn test_vitest_typecheck_test_d_files() {
-        // Vitest's type test files (`*.test-d.*`/`*.spec-d.*`) must be treated as
-        // test files even without a `vitest` import. See issue #30836.
         let args = &[
             "-c",
             "fixtures/cli/vitest_typecheck_files/.oxlintrc.json",

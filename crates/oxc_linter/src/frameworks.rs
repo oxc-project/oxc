@@ -90,9 +90,6 @@ pub fn is_jestlike_file(path: &Path) -> bool {
         .and_then(OsStr::to_str)
         .and_then(|filename| filename.split('.').rev().nth(1)) // baz.test.ts -> test
         .is_some_and(|name_or_first_ext| {
-            // `test-d`/`spec-d` are Vitest's type test convention, covered by the default
-            // `typecheck.include` pattern `**/*.{test,spec}-d.?(c|m)[jt]s?(x)`.
-            // <https://vitest.dev/guide/testing-types.html>
             matches!(name_or_first_ext, "test" | "spec" | "test-d" | "spec-d")
         })
 }
