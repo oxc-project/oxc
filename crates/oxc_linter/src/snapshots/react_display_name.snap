@@ -462,6 +462,48 @@ source: crates/oxc_linter/src/tester.rs
   help: Add a `displayName` property to the component.
 
   ⚠ react(display-name): Component definition is missing display name.
+   ╭─[display_name.tsx:1:31]
+ 1 │ import { memo } from 'react'; export default (memo(() => <li />));
+   ·                               ────────────────────────────────────
+   ╰────
+  help: Add a `displayName` property to the component.
+
+  ⚠ react(display-name): Component definition is missing display name.
+   ╭─[display_name.tsx:1:31]
+ 1 │ import { memo } from 'react'; export default memo(() => <li />) as React.FC;
+   ·                               ──────────────────────────────────────────────
+   ╰────
+  help: Add a `displayName` property to the component.
+
+  ⚠ react(display-name): Component definition is missing display name.
+   ╭─[display_name.tsx:1:31]
+ 1 │ import { memo } from 'react'; export default memo(() => <li />) satisfies React.FC;
+   ·                               ─────────────────────────────────────────────────────
+   ╰────
+  help: Add a `displayName` property to the component.
+
+  ⚠ react(display-name): Component definition is missing display name.
+   ╭─[display_name.tsx:1:33]
+ 1 │ const React = require('react'); module.exports = React.memo(() => <li />);
+   ·                                 ─────────────────────────────────────────
+   ╰────
+  help: Add a `displayName` property to the component.
+
+  ⚠ react(display-name): Component definition is missing display name.
+   ╭─[display_name.tsx:1:36]
+ 1 │ const { memo } = require('react'); module.exports = memo(() => <li />);
+   ·                                    ───────────────────────────────────
+   ╰────
+  help: Add a `displayName` property to the component.
+
+  ⚠ react(display-name): Component definition is missing display name.
+   ╭─[display_name.tsx:1:33]
+ 1 │ const React = require('react'); module.exports = (React.memo(() => <li />));
+   ·                                 ───────────────────────────────────────────
+   ╰────
+  help: Add a `displayName` property to the component.
+
+  ⚠ react(display-name): Component definition is missing display name.
    ╭─[display_name.tsx:5:27]
  4 │ 
  5 │                     const B = memo(() => <div />);
