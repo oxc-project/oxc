@@ -2,7 +2,7 @@ commit: ab263aa5
 
 semantic_babel Summary:
 AST Parsed     : 2383/2383 (100.00%)
-Positive Passed: 2282/2383 (95.76%)
+Positive Passed: 2283/2383 (95.80%)
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 Cannot use export statement outside a module
 
@@ -15,9 +15,6 @@ Unexpected token
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
 Expected a semicolon or an implicit semicolon after a statement, but found none
-
-semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-for-await-of/input.js
-`for await` loops are only allowed within async functions and at the top levels of modules
 
 semantic Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
 Expected a semicolon or an implicit semicolon after a statement, but found none

@@ -27313,13 +27313,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │     }
    ╰────
 
-  × `for await` loops are only allowed within async functions and at the top levels of modules
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:5]
- 1 │ for await (const x of y) {
-   ·     ─────
+  × await can only be used in conjunction with `for...of` statements
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:1]
+ 1 │ for await (const x in y) {
+   · ────────────────────────
  2 │ }
    ╰────
-  help: Either remove this `await` or add the `async` keyword to the enclosing function
+  help: Did you mean to use a for...of statement?
 
   × Numeric separators must appear between digits
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2021/numericSeparators/parser.numericSeparators.binaryNegative.ts:1:5]

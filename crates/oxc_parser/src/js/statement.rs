@@ -376,15 +376,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // [+Await]
         let r#await = if self.at(Kind::Await) {
             if !self.ctx.has_await() {
-                let error = diagnostics::for_await_statement(self.cur_token().span());
-                if self.ctx.has_top_level() {
-                    // For `ModuleKind::Unambiguous`, defer the error until we know whether
-                    // this is a Module (where for-await is valid at top-level) or Script.
-                    self.error_on_script(error);
+                if self.ctx.has_top_level() && self.source_type.is_unambiguous() {
+                    // Top-level `for await` is module syntax in unambiguous mode.
+                    self.module_record_builder.set_module_syntax();
+                    self.set_await_context(true);
                 } else {
-                    // A module only permits await at top level, so an await loop inside a
-                    // non-async function is always invalid.
-                    self.error(error);
+                    self.error(diagnostics::for_await_statement(self.cur_token().span()));
                 }
             }
             self.bump_any();
