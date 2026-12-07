@@ -65,8 +65,8 @@ pub(super) fn try_format_template_literal<'a>(
     template: &AstNode<'_, 'a, TemplateLiteral<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) -> bool {
-    // Without a dispatcher (`embeddedLanguageFormatting: off`), embeds print verbatim
-    f.session().has_dispatcher()
+    // Where embedded languages are not formatted (`embeddedLanguageFormatting: off`), embeds print verbatim
+    f.session().formats_embedded_languages()
         && (
             // Angular `@Component({ template, styles })`
             try_format_angular_component(template, f)
@@ -85,7 +85,7 @@ pub(super) fn try_format_embedded_template<'a>(
     tagged: &AstNode<'_, 'a, TaggedTemplateExpression<'a>>,
     f: &mut JsFormatter<'_, 'a>,
 ) -> bool {
-    if !f.session().has_dispatcher() {
+    if !f.session().formats_embedded_languages() {
         return false;
     }
     match tagged_template_language(tagged) {
@@ -115,7 +115,7 @@ fn get_tag_name<'a>(expr: &'a Expression<'a>) -> Option<&'a str> {
 /// not from whether formatting succeeds,
 /// so the surrounding layout does not depend on the content being valid.
 ///
-/// - `None`: not a target, or no dispatcher is installed (`embeddedLanguageFormatting: off`),
+/// - `None`: not a target, or embedded languages are not formatted (`embeddedLanguageFormatting: off`),
 ///   the caller keeps the rule for verbatim templates
 /// - `Some(false)`: a line break between the tag and the quasi,
 ///   or HTML without both leading and trailing whitespace (whitespace-sensitive)
@@ -125,7 +125,7 @@ pub fn embed_hug(
     call: Option<&CallExpression<'_>>,
     f: &JsFormatter<'_, '_>,
 ) -> Option<bool> {
-    if !f.session().has_dispatcher() {
+    if !f.session().formats_embedded_languages() {
         return None;
     }
 
