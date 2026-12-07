@@ -16,13 +16,7 @@ const platforms: Record<string, string> = {
   "aarch64-apple-darwin": "darwin-arm64",
   "x86_64-pc-windows-msvc": "win32-x64-msvc",
 };
-const pgoRustflags = [
-  // LLVM 23 can add uninitialized enum payloads to select counters. Until the
-  // pinned toolchain includes the fix, collect branch counts without selects.
-  // https://github.com/rust-lang/rust/issues/163616
-  "-Cllvm-args=-pgo-instr-select=false",
-  "-Cllvm-args=-vp-counters-per-site=16",
-];
+const pgoRustflags = ["-Cllvm-args=-vp-counters-per-site=16"];
 
 function isCommand(value: string | undefined): value is Command {
   return (
