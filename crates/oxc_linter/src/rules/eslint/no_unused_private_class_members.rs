@@ -524,7 +524,7 @@ fn is_read_from<'a: 'b, 'b>(
             // AssignmentExpression: right-hand side is a read, compound assignment result in value context is a read
             (k, AstKind::AssignmentExpression(assign_expr)) if k.is_member_expression_kind() => {
                 // Right-hand side of assignment is a read
-                if assign_expr.right.span() == curr.span() {
+                if assign_expr.right.span().contains_inclusive(curr.span()) {
                     return true;
                 }
                 // Compound assignment result used in a value context is a read
@@ -538,12 +538,12 @@ fn is_read_from<'a: 'b, 'b>(
             }
             // ForIn/ForOf: only right-hand side is a read
             (k, AstKind::ForInStatement(for_in)) if k.is_member_expression_kind() => {
-                if for_in.right.span() == curr.span() {
+                if for_in.right.span().contains_inclusive(curr.span()) {
                     return true;
                 }
             }
             (k, AstKind::ForOfStatement(for_of)) if k.is_member_expression_kind() => {
-                if for_of.right.span() == curr.span() {
+                if for_of.right.span().contains_inclusive(curr.span()) {
                     return true;
                 }
             }
@@ -551,14 +551,14 @@ fn is_read_from<'a: 'b, 'b>(
             (k, AstKind::AssignmentTargetPropertyProperty(prop))
                 if k.is_member_expression_kind() =>
             {
-                if prop.name.is_computed() && prop.name.span() == curr.span() {
+                if prop.name.is_computed() && prop.name.span().contains_inclusive(curr.span()) {
                     return true;
                 }
             }
             (k, AstKind::ConditionalExpression(conditional_expr))
                 if k.is_member_expression_kind() =>
             {
-                if conditional_expr.test.span() == curr.span() {
+                if conditional_expr.test.span().contains_inclusive(curr.span()) {
                     return true;
                 }
                 if is_value_context(parent, curr, semantic) {
@@ -1543,6 +1543,46 @@ fn test() {
 
               foo() {
                 this.privateMember = 1;
+              }
+            }
+                ",
+        "
+            class C {
+              private obj?: Record<string, number>;
+              method() {
+                for (const key in this.obj!) {
+                  doSomething(key);
+                }
+              }
+            }
+                ",
+        "
+            class C {
+              private items?: number[];
+              method() {
+                for (const item of (this.items as number[])) {
+                  doSomething(item);
+                }
+              }
+            }
+                ",
+        "
+            class C {
+              private key?: string;
+              method(bar: Record<string, number>) {
+                let a;
+                ({ [this.key!]: a } = bar);
+                return a;
+              }
+            }
+                ",
+        "
+            class C {
+              #flag;
+              private otherFlag?: boolean;
+              method() {
+                (this.#flag) ? doA() : doB();
+                this.otherFlag! ? doA() : doB();
               }
             }
                 ",
