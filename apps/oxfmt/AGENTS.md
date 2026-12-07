@@ -147,12 +147,6 @@ The four data paths (JS/TS top-level / other standalone roots / embedded parts /
 No CSS goes to Prettier for this; the pure Rust build never collects at all (the JS, CSS and HTML mappers gate collection behind napi, since no sorter exists there).
 The languages Prettier formats (Svelte, Astro, ...) sort with `prettier-plugin-tailwindcss` instead.
 
-## Known issues
-
-- IR handed to Prettier as a doc (`prettier_compat/to_prettier_doc.rs`, a part a Prettier host embeds) drops `host_frame` / `host_part`:
-  Prettier's doc has no root of an earlier point, so a host's `${}` spliced inside a child's root reads the child's root there,
-  and its template literal's value changes as in Prettier's own output (DIVERGENCES.md#host-part-in-child-root)
-
 ## Verification
 
 ```sh
