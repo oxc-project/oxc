@@ -361,7 +361,8 @@ impl FixedSizeAllocator {
         // Pointer to the start of the chunk. `data_end_ptr` is the start of the `ChunkFooter`,
         // which sits at the end of the chunk, `BLOCK_SIZE - CHUNK_FOOTER_SIZE` bytes after `chunk_ptr`.
         // SAFETY: `BLOCK_SIZE > CHUNK_FOOTER_SIZE`, and the resulting pointer is within the chunk.
-        let chunk_ptr = unsafe { allocator.data_end_ptr().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
+        let chunk_ptr =
+            unsafe { allocator.arena().data_end_ptr().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
 
         // Check `CURSOR_MIN_ALIGN` is accurate. This check will be const-folded out.
         assert!(
@@ -399,7 +400,7 @@ impl FixedSizeAllocator {
         // which lies within the chunk, and is aligned to `Arena::MIN_ALIGN`.
         unsafe {
             let cursor_ptr =
-                self.allocator.data_end_ptr().sub(FIXED_METADATA_SIZE + RAW_METADATA_SIZE);
+                self.allocator.arena().data_end_ptr().sub(FIXED_METADATA_SIZE + RAW_METADATA_SIZE);
             debug_assert!(cursor_ptr.addr().get().is_multiple_of(CURSOR_MIN_ALIGN));
             self.allocator.set_cursor_ptr(cursor_ptr);
         }
@@ -498,6 +499,11 @@ impl Allocator {
         //
         // We never create `&mut` references to `FixedSizeAllocatorMetadata`,
         // and it's not part of the buffer sent to JS, so no danger of aliasing violations.
-        unsafe { self.data_end_ptr().sub(FIXED_METADATA_SIZE).cast::<FixedSizeAllocatorMetadata>() }
+        unsafe {
+            self.arena()
+                .data_end_ptr()
+                .sub(FIXED_METADATA_SIZE)
+                .cast::<FixedSizeAllocatorMetadata>()
+        }
     }
 }
