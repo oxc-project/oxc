@@ -3,9 +3,7 @@ use std::{borrow::Cow, ops::Deref};
 use unicode_width::UnicodeWidthStr;
 
 use oxc_allocator::Allocator;
-use oxc_formatter_core::{
-    CarriageReturn, Format, arena_cow_str, normalize_newlines, spec::normalize_string,
-};
+use oxc_formatter_core::{Format, arena_cow_str, normalize_newlines, spec::normalize_string};
 use oxc_span::SourceType;
 use oxc_syntax::identifier::is_identifier_name_patched;
 
@@ -238,10 +236,10 @@ impl<'a> LiteralStringNormalizer<'a> {
         match normalized {
             Cow::Borrowed(s) if s == raw_content && current_quote == chosen_quote => {
                 // No changes needed, return original
-                normalize_newlines(self.token.string, CarriageReturn)
+                normalize_newlines(self.token.string)
             }
             // Content changed or quotes need swapping
-            _ => self.quoted(chosen_quote, &normalize_newlines(&normalized, CarriageReturn)),
+            _ => self.quoted(chosen_quote, &normalize_newlines(&normalized)),
         }
     }
 
@@ -265,7 +263,7 @@ impl<'a> LiteralStringNormalizer<'a> {
         //
         // Note that we could change the quotes if the preferred quote is escaped.
         // However, Prettier doesn't go that far.
-        let normalized = normalize_newlines(self.raw_content(), CarriageReturn);
+        let normalized = normalize_newlines(self.raw_content());
         match normalized {
             Cow::Borrowed(string) => {
                 if string_information.raw_content_has_quotes {

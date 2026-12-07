@@ -1,8 +1,7 @@
 use oxc_allocator::Allocator;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    CarriageReturn, Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter,
-    InputKind,
+    Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter, InputKind,
     builders::{empty_line, hard_line_break, text},
     spec::{FrontMatter, blank_front_matter, parse_front_matter},
     write, write_front_matter,
@@ -154,8 +153,7 @@ fn parse_root<'a>(
     // Normalize line endings BEFORE parsing:
     // the printer slices verbatim text from the source in many places (html, code, liquid, math),
     // and the IR forbids `\r`.
-    let unblanked =
-        oxc_formatter_core::normalize_newlines_in(source_text, CarriageReturn, allocator);
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
 
     // Front matter is not markdown (`---` would be a thematic break, its body a setext heading):
     // blanked, byte for byte, for the parser and the printer alike, and printed from `fm.raw` by `write_document`.

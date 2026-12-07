@@ -3,8 +3,8 @@ use oxc_css_parser::{ParserBuilder, ParserOptions, TemplatePlaceholder, ast::Sty
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    CarriageReturn, Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter,
-    InputKind, Placeholder,
+    Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter, InputKind,
+    Placeholder,
     builders::{empty_line, hard_line_break, soft_block_indent, text},
     spec::{FrontMatter, blank_front_matter, parse_front_matter, split_bom},
     write,
@@ -207,7 +207,7 @@ fn prepare_source<'a>(allocator: &'a Allocator, source_text: &'a str) -> Prepare
     // (comments, progid, custom properties, ...etc)
     // And a raw `\r` reaching the core `text()` builder panics.
     // Spans stay consistent because parse and print both use the normalized source.
-    let source = oxc_formatter_core::normalize_newlines_in(source_text, CarriageReturn, allocator);
+    let source = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
 
     // Front matter is not CSS:
     // blank it out for the parser and keep the detection for the print side

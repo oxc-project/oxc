@@ -1,5 +1,5 @@
 use oxc_ast::Comment;
-use oxc_formatter_core::{CarriageReturn, normalize_newlines_in};
+use oxc_formatter_core::normalize_newlines_in;
 use oxc_span::Span;
 
 use crate::{
@@ -75,7 +75,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatSuppressedNode {
         // the printer will re-emit the configured `LineEnding` at the final stage.
         // LS / PS stay as written, as Prettier keeps them: a line break would end a string they're in.
         let raw = f.source_text().text_for(&self.0);
-        let normalized = normalize_newlines_in(raw, CarriageReturn, f.allocator());
+        let normalized = normalize_newlines_in(raw, f.allocator());
         write!(f, [text(normalized)]);
 
         // The suppressed node contains comments that should be marked as printed.

@@ -1,7 +1,7 @@
 use oxc_allocator::{Allocator, ArenaVec};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
-    CarriageReturn, Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter,
+    Document, EmbeddedIr, Format, FormatSession, FormatState, Formatted, Formatter,
     builders::{hard_line_break, text},
     write,
 };
@@ -116,7 +116,7 @@ fn parse_root<'a>(
     // NOTE: Normalize line endings BEFORE parsing, unlike other `oxc_formatter_xxx`.
     // For YAML formatter, the printer slices verbatim text from the source in many places.
     // YAML is also unusual in that line breaks and whitespace have meaning.
-    let source = oxc_formatter_core::normalize_newlines_in(source_text, CarriageReturn, allocator);
+    let source = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
 
     let root = Parser::new(allocator, source).parse().map_err(|error| {
         let mut err = OxcDiagnostic::error(format!("Syntax error: {}", error.kind))
