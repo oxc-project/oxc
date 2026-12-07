@@ -339,6 +339,7 @@ fn test() {
         (r"<article tabIndex={0} />", None, None),
         (r"<Article tabIndex={0} />", None, Some(settings())),
         (r#"<article tabIndex="0" />"#, None, None),
+        (r#"<div role="separator" tabIndex="0" />"#, None, None),
         (
             r#"<div role="tabpanel" tabIndex="0" />"#,
             Some(serde_json::json!([{ "roles": [], "allowExpressionValues": false }])),
