@@ -22,6 +22,8 @@ pub struct LintRunner {
     lint_service: LintService,
     /// Type-aware tsgolint
     type_aware_linter: Option<TsGoLintState>,
+    /// Whether type-aware linting is enabled for this runner
+    type_aware_enabled: bool,
     /// Current working directory
     cwd: PathBuf,
     fix_kind: FixKind,
@@ -241,13 +243,16 @@ impl LintRunnerBuilder {
             None
         };
 
+        let type_aware_enabled = type_aware_linter.is_some();
         let cwd = self.lint_service_options.cwd().to_path_buf();
         let regular_pass_writes_files = self.regular_linter.options().fix.is_some();
-        let lint_service = LintService::new(self.regular_linter, self.lint_service_options);
+        let regular_linter = self.regular_linter.with_type_aware(type_aware_enabled);
+        let lint_service = LintService::new(regular_linter, self.lint_service_options);
 
         Ok(LintRunner {
             lint_service,
             type_aware_linter,
+            type_aware_enabled,
             cwd,
             fix_kind: self.fix_kind,
             type_check_only: self.type_check_only,
@@ -355,6 +360,6 @@ impl LintRunner {
 
     /// Check if type-aware linting is enabled
     pub fn has_type_aware(&self) -> bool {
-        self.type_aware_linter.is_some()
+        self.type_aware_enabled
     }
 }

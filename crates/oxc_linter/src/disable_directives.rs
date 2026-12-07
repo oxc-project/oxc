@@ -365,6 +365,23 @@ impl DisableDirectives {
         self.used_disable_comments.borrow_mut().push(disable_directive);
     }
 
+    /// Marks all single-rule disable directive intervals whose rule name matches
+    /// `predicate` as used so they are not reported as unused.
+    pub(crate) fn mark_rules_as_used(&self, mut predicate: impl FnMut(&str) -> bool) {
+        if self.intervals.is_empty() {
+            return;
+        }
+        let mut used = self.used_disable_comments.borrow_mut();
+        for interval in self.intervals.iter() {
+            if let DisabledRule::Single { rule_name, .. } = &interval.val
+                && predicate(rule_name)
+                && !used.contains(&interval.val)
+            {
+                used.push(interval.val.clone());
+            }
+        }
+    }
+
     pub fn contains(&self, rule_name: &str, span: Span) -> bool {
         // For `eslint-disable-next-line` and `eslint-disable-line` directives, we only check
         // if the diagnostic's starting position falls within the disabled interval.
@@ -2232,5 +2249,620 @@ function test() {
             directives.contains("export", export_span),
             "`import/export` directive must suppress the `export` rule"
         );
+    }
+
+    fn lint_unused_directives_with_config(
+        config_json: &str,
+        path: &str,
+        source_text: &str,
+        fix_kind: crate::FixKind,
+        type_aware: bool,
+    ) -> (Vec<String>, String) {
+        use std::{path::Path, sync::Arc};
+
+        use rustc_hash::FxHashMap;
+        use serde::Deserialize;
+
+        use crate::{
+            AllowWarnDeny, ConfigStore, ConfigStoreBuilder, ExternalPluginStore, LintOptions,
+            Linter, ModuleRecord, Oxlintrc,
+            context::{ContextSubHost, ContextSubHostOptions},
+            disable_directives::create_unused_directives_messages,
+        };
+
+        let oxlintrc =
+            Oxlintrc::deserialize(&serde_json::from_str::<serde_json::Value>(config_json).unwrap())
+                .unwrap();
+        let mut external_plugin_store = ExternalPluginStore::default();
+        let config = ConfigStoreBuilder::from_oxlintrc(
+            true,
+            oxlintrc,
+            None,
+            &mut external_plugin_store,
+            None,
+        )
+        .unwrap()
+        .build(&mut external_plugin_store)
+        .unwrap();
+        let config_store = ConfigStore::new(config, FxHashMap::default(), external_plugin_store);
+        let linter = Linter::new(LintOptions::default(), config_store, None)
+            .with_fix(fix_kind)
+            .with_report_unused_directives(Some(AllowWarnDeny::Warn))
+            .with_type_aware(type_aware);
+
+        let allocator = Allocator::default();
+        let source_type = SourceType::from_path(path).unwrap_or_else(|_| SourceType::ts());
+        let parser_ret = Source::from_str(source_text, source_type, &allocator).parse();
+        assert!(parser_ret.diagnostics.is_empty(), "parse errors: {:?}", parser_ret.diagnostics);
+        let semantic =
+            SemanticBuilder::new_linter().build(allocator.alloc(parser_ret.program)).semantic;
+        let sub_host = ContextSubHost::new(
+            semantic,
+            Arc::new(ModuleRecord::default()),
+            0,
+            ContextSubHostOptions::default(),
+        );
+
+        let (diagnostics, directives) = linter.run_with_disable_directives::<false>(
+            Path::new(path),
+            vec![sub_host],
+            &allocator,
+            None,
+            None,
+        );
+
+        let messages = if let Some(directives) = directives {
+            create_unused_directives_messages(
+                &directives,
+                AllowWarnDeny::Warn,
+                if fix_kind.is_some() { Some((fix_kind, source_text)) } else { None },
+            )
+        } else {
+            diagnostics
+        };
+
+        let rendered: Vec<String> = messages.iter().map(|m| m.error.message.to_string()).collect();
+        let fixed_code = if fix_kind.is_some() {
+            Fixer::new(source_text, messages, Some(source_type)).fix().fixed_code.into_owned()
+        } else {
+            source_text.to_string()
+        };
+        (rendered, fixed_code)
+    }
+
+    #[test]
+    fn skipped_type_aware_rules_not_reported_unused_without_type_aware() {
+        let config = r#"{
+            "categories": { "correctness": "off" },
+            "rules": {
+                "no-unused-vars": "error",
+                "typescript/require-await": "error",
+                "typescript/prefer-includes": "error"
+            }
+        }"#;
+
+        // Enabled type-aware rule referenced via every supported plugin prefix or bare name.
+        for rule_ref in [
+            "@typescript-eslint/require-await",
+            "typescript/require-await",
+            "typescript-eslint/require-await",
+            "typescript_eslint/require-await",
+            "@typescript-eslint/eslint-plugin/require-await",
+            "require-await",
+        ] {
+            for prefix in ["eslint", "oxlint"] {
+                let source = format!(
+                    "// {prefix}-disable-next-line {rule_ref}\nasync function f() {{ return 1; }}\nexport {{ f }};\n"
+                );
+                let (messages, _) = lint_unused_directives_with_config(
+                    config,
+                    "test.ts",
+                    &source,
+                    crate::FixKind::None,
+                    false,
+                );
+                assert!(
+                    messages.is_empty(),
+                    "expected no unused directive warning for `{prefix}-disable-next-line {rule_ref}`, got: {messages:?}"
+                );
+
+                // When `type_aware` IS enabled and no diagnostic suppressed the directive,
+                // it must still be reported as unused.
+                let (ta_messages, _) = lint_unused_directives_with_config(
+                    config,
+                    "test.ts",
+                    &source,
+                    crate::FixKind::None,
+                    true,
+                );
+                assert_eq!(
+                    ta_messages.len(),
+                    1,
+                    "expected unused directive warning with type_aware=true for `{prefix}-disable-next-line {rule_ref}`, got: {ta_messages:?}"
+                );
+            }
+        }
+
+        // Explicitly targeting a non-typescript plugin with the same rule name must NOT be skipped.
+        for rule_ref in ["eslint/require-await", "unicorn/prefer-includes"] {
+            let source = format!("// eslint-disable-next-line {rule_ref}\nexport const x = 1;\n");
+            let (messages, _) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source,
+                crate::FixKind::None,
+                false,
+            );
+            assert_eq!(
+                messages.len(),
+                1,
+                "expected unused directive warning for `{rule_ref}`, got: {messages:?}"
+            );
+        }
+
+        // Disabled type-aware rule, unknown rule, non-type-aware TS rule, and bare disable-all
+        // must still be reported as unused.
+        let config_with_disabled = r#"{
+            "categories": { "correctness": "off" },
+            "rules": {
+                "typescript/require-await": "error",
+                "typescript/no-floating-promises": "off",
+                "typescript/no-explicit-any": "error"
+            }
+        }"#;
+        for source in [
+            "// eslint-disable-next-line @typescript-eslint/no-floating-promises\nexport const a = 1;\n",
+            "// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment\nexport const a = 1;\n",
+            "// eslint-disable-next-line @typescript-eslint/not-a-real-rule\nexport const a = 1;\n",
+            "// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport const a = 1;\n",
+            "// eslint-disable-next-line\nexport const a = 1;\n",
+        ] {
+            let (messages, _) = lint_unused_directives_with_config(
+                config_with_disabled,
+                "test.ts",
+                source,
+                crate::FixKind::None,
+                false,
+            );
+            assert_eq!(
+                messages.len(),
+                1,
+                "expected 1 unused directive warning for `{source}`, got: {messages:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn skipped_type_aware_rules_respect_overrides() {
+        // Enabled only in overrides for *.ts
+        let config_enable_in_override = r#"{
+            "categories": { "correctness": "off" },
+            "overrides": [
+                {
+                    "files": ["*.ts"],
+                    "rules": { "typescript/require-await": "error" }
+                }
+            ]
+        }"#;
+        let source = "// eslint-disable-next-line @typescript-eslint/require-await\nexport async function f() { return 1; }\n";
+        let (ts_msgs, _) = lint_unused_directives_with_config(
+            config_enable_in_override,
+            "app.ts",
+            source,
+            crate::FixKind::None,
+            false,
+        );
+        assert!(ts_msgs.is_empty(), "expected no warning in app.ts, got: {ts_msgs:?}");
+
+        let (js_msgs, _) = lint_unused_directives_with_config(
+            config_enable_in_override,
+            "app.js",
+            source,
+            crate::FixKind::None,
+            false,
+        );
+        assert_eq!(js_msgs.len(), 1, "expected unused warning in app.js, got: {js_msgs:?}");
+
+        // Enabled at root, disabled in overrides for *.test.ts
+        let config_disable_in_override = r#"{
+            "categories": { "correctness": "off" },
+            "rules": { "typescript/require-await": "error" },
+            "overrides": [
+                {
+                    "files": ["*.test.ts"],
+                    "rules": { "typescript/require-await": "off" }
+                }
+            ]
+        }"#;
+        let (app_msgs, _) = lint_unused_directives_with_config(
+            config_disable_in_override,
+            "app.ts",
+            source,
+            crate::FixKind::None,
+            false,
+        );
+        assert!(app_msgs.is_empty(), "expected no warning in app.ts, got: {app_msgs:?}");
+
+        let (test_msgs, _) = lint_unused_directives_with_config(
+            config_disable_in_override,
+            "app.test.ts",
+            source,
+            crate::FixKind::None,
+            false,
+        );
+        assert_eq!(
+            test_msgs.len(),
+            1,
+            "expected unused warning in app.test.ts, got: {test_msgs:?}"
+        );
+    }
+
+    #[test]
+    fn skipped_type_aware_rules_partial_preservation_and_autofix() {
+        let config = r#"{
+            "categories": { "correctness": "off" },
+            "rules": {
+                "no-unused-vars": "error",
+                "no-debugger": "error",
+                "typescript/require-await": "error",
+                "typescript/no-floating-promises": "error"
+            }
+        }"#;
+
+        // 1. Mixed directive where non-type-aware rule IS used: 0 unused diagnostics.
+        let source_used = concat!(
+            "// eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/require-await\n",
+            "async function buildRegistry() { return 1; }\n",
+        );
+        let (messages, fixed) = lint_unused_directives_with_config(
+            config,
+            "handler.ts",
+            source_used,
+            crate::FixKind::All,
+            false,
+        );
+        assert!(messages.is_empty(), "expected no warnings, got: {messages:?}");
+        assert_eq!(fixed, source_used);
+
+        // 2. Mixed directive where non-type-aware rule is UNUSED (first position) with reason:
+        //    only the unused non-type-aware rule is reported and removed; type-aware rule + reason preserved.
+        let source_first_unused = concat!(
+            "// eslint-disable-next-line no-unused-vars, @typescript-eslint/require-await -- needed for interface\n",
+            "export async function buildRegistry() { return 1; }\n",
+        );
+        let (messages, fixed) = lint_unused_directives_with_config(
+            config,
+            "handler.ts",
+            source_first_unused,
+            crate::FixKind::All,
+            false,
+        );
+        assert_eq!(
+            messages,
+            vec![
+                "Unused eslint-disable directive (no problems were reported from no-unused-vars)."
+            ]
+        );
+        assert_eq!(
+            fixed,
+            concat!(
+                "// eslint-disable-next-line @typescript-eslint/require-await -- needed for interface\n",
+                "export async function buildRegistry() { return 1; }\n",
+            )
+        );
+
+        // 3. Mixed directive where non-type-aware rule is UNUSED (second position) with reason.
+        let source_second_unused = concat!(
+            "// eslint-disable-next-line @typescript-eslint/require-await, no-unused-vars -- needed for interface\n",
+            "export async function buildRegistry() { return 1; }\n",
+        );
+        let (messages, fixed) = lint_unused_directives_with_config(
+            config,
+            "handler.ts",
+            source_second_unused,
+            crate::FixKind::All,
+            false,
+        );
+        assert_eq!(
+            messages,
+            vec![
+                "Unused eslint-disable directive (no problems were reported from no-unused-vars)."
+            ]
+        );
+        assert_eq!(
+            fixed,
+            concat!(
+                "// eslint-disable-next-line @typescript-eslint/require-await -- needed for interface\n",
+                "export async function buildRegistry() { return 1; }\n",
+            )
+        );
+
+        // 4. Whitespace-separated oxlint-disable-next-line with FixKind::SafeFix.
+        let source_ws = concat!(
+            "// oxlint-disable-next-line no-debugger typescript/require-await -- keep reason\n",
+            "export async function buildRegistry() { return 1; }\n",
+        );
+        let (messages, fixed) = lint_unused_directives_with_config(
+            config,
+            "handler.ts",
+            source_ws,
+            crate::FixKind::SafeFix,
+            false,
+        );
+        assert_eq!(
+            messages,
+            vec!["Unused oxlint-disable directive (no problems were reported from no-debugger)."]
+        );
+        assert_eq!(
+            fixed,
+            concat!(
+                "// oxlint-disable-next-line typescript/require-await -- keep reason\n",
+                "export async function buildRegistry() { return 1; }\n",
+            )
+        );
+
+        // 5. All rules in directive are enabled type-aware rules -> nothing reported or fixed.
+        let source_both_ta = concat!(
+            "// oxlint-disable-next-line @typescript-eslint/require-await, typescript/no-floating-promises\n",
+            "export async function buildRegistry() { return 1; }\n",
+        );
+        let (messages, fixed) = lint_unused_directives_with_config(
+            config,
+            "handler.ts",
+            source_both_ta,
+            crate::FixKind::SafeFix,
+            false,
+        );
+        assert!(messages.is_empty(), "expected no warnings, got: {messages:?}");
+        assert_eq!(fixed, source_both_ta);
+    }
+
+    #[test]
+    fn skipped_type_aware_rules_all_directive_forms() {
+        let config = r#"{
+            "categories": { "correctness": "off" },
+            "rules": {
+                "no-debugger": "error",
+                "typescript/require-await": "error"
+            }
+        }"#;
+
+        for prefix in ["eslint", "oxlint"] {
+            // disable-line (single)
+            let source_line = format!(
+                "export async function f() {{ return 1; }} // {prefix}-disable-line @typescript-eslint/require-await\n"
+            );
+            let (msgs, _) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_line,
+                crate::FixKind::None,
+                false,
+            );
+            assert!(msgs.is_empty(), "{prefix}-disable-line: {msgs:?}");
+
+            // disable-line (mixed + autofix)
+            let source_line_mixed = format!(
+                "export async function f() {{ return 1; }} // {prefix}-disable-line no-debugger, @typescript-eslint/require-await -- reason\n"
+            );
+            let (msgs, fixed) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_line_mixed,
+                crate::FixKind::All,
+                false,
+            );
+            assert_eq!(msgs.len(), 1, "{prefix}-disable-line mixed: {msgs:?}");
+            assert_eq!(
+                fixed,
+                format!(
+                    "export async function f() {{ return 1; }} // {prefix}-disable-line @typescript-eslint/require-await -- reason\n"
+                )
+            );
+
+            // block disable + enable (single)
+            let source_block = format!(
+                "/* {prefix}-disable @typescript-eslint/require-await */\nexport async function f() {{ return 1; }}\n/* {prefix}-enable @typescript-eslint/require-await */\n"
+            );
+            let (msgs, _) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_block,
+                crate::FixKind::None,
+                false,
+            );
+            assert!(msgs.is_empty(), "{prefix}-disable/enable block: {msgs:?}");
+
+            // block disable + enable (mixed + autofix)
+            let source_block_mixed = format!(
+                "/* {prefix}-disable no-debugger, @typescript-eslint/require-await -- block reason */\nexport async function f() {{ return 1; }}\n/* {prefix}-enable no-debugger, @typescript-eslint/require-await */\n"
+            );
+            let (msgs, fixed) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_block_mixed,
+                crate::FixKind::All,
+                false,
+            );
+            assert_eq!(msgs.len(), 1, "{prefix}-disable/enable block mixed: {msgs:?}");
+            assert_eq!(
+                fixed,
+                format!(
+                    "/* {prefix}-disable @typescript-eslint/require-await -- block reason */\nexport async function f() {{ return 1; }}\n/* {prefix}-enable no-debugger, @typescript-eslint/require-await */\n"
+                )
+            );
+
+            // file-level disable (single)
+            let source_file = format!(
+                "/* {prefix}-disable @typescript-eslint/require-await */\nexport async function f() {{ return 1; }}\n"
+            );
+            let (msgs, _) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_file,
+                crate::FixKind::None,
+                false,
+            );
+            assert!(msgs.is_empty(), "{prefix}-disable file-level: {msgs:?}");
+
+            // file-level disable (mixed + autofix)
+            let source_file_mixed = format!(
+                "/* {prefix}-disable @typescript-eslint/require-await, no-debugger */\nexport async function f() {{ return 1; }}\n"
+            );
+            let (msgs, fixed) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_file_mixed,
+                crate::FixKind::All,
+                false,
+            );
+            assert_eq!(msgs.len(), 1, "{prefix}-disable file-level mixed: {msgs:?}");
+            assert_eq!(
+                fixed,
+                format!(
+                    "/* {prefix}-disable @typescript-eslint/require-await */\nexport async function f() {{ return 1; }}\n"
+                )
+            );
+
+            // stray enable without matching disable must still be reported as unused enable
+            let source_stray_enable = format!(
+                "export async function f() {{ return 1; }}\n/* {prefix}-enable @typescript-eslint/require-await */\n"
+            );
+            let (msgs, _) = lint_unused_directives_with_config(
+                config,
+                "test.ts",
+                &source_stray_enable,
+                crate::FixKind::None,
+                false,
+            );
+            assert_eq!(msgs.len(), 1, "{prefix}-enable stray: {msgs:?}");
+            assert!(
+                msgs[0].contains("no matching"),
+                "expected unused enable diagnostic, got: {:?}",
+                msgs[0]
+            );
+        }
+
+        // Partial loader file (.vue) reports unused directives directly inside Linter
+        let vue_script = "// eslint-disable-next-line @typescript-eslint/require-await\nexport async function f() { return 1; }\n";
+        let (msgs, _) = lint_unused_directives_with_config(
+            config,
+            "App.vue",
+            vue_script,
+            crate::FixKind::None,
+            false,
+        );
+        assert!(msgs.is_empty(), "expected no warning in partial loader .vue file, got: {msgs:?}");
+    }
+
+    #[test]
+    fn skipped_type_aware_rules_partial_block_reenable_collision_and_disabled_plugin() {
+        // 1. Partial block re-enable: only `no-debugger` is re-enabled while
+        //    `@typescript-eslint/require-await` remains open until EOF. Autofix must remove only
+        //    `no-debugger` and preserve `@typescript-eslint/require-await`.
+        let config_partial = r#"{
+            "categories": { "correctness": "off" },
+            "rules": {
+                "no-debugger": "error",
+                "typescript/require-await": "error"
+            }
+        }"#;
+        for (prefix, fix_kind) in
+            [("eslint", crate::FixKind::All), ("oxlint", crate::FixKind::SafeFix)]
+        {
+            let source = format!(
+                "/* {prefix}-disable no-debugger, @typescript-eslint/require-await */\nexport async function f() {{ return 1; }}\n/* {prefix}-enable no-debugger */\nexport const y = 2;\n"
+            );
+            let (msgs, fixed) = lint_unused_directives_with_config(
+                config_partial,
+                "partial.ts",
+                &source,
+                fix_kind,
+                false,
+            );
+            assert_eq!(
+                msgs,
+                vec![format!(
+                    "Unused {prefix}-disable directive (no problems were reported from no-debugger)."
+                )]
+            );
+            assert_eq!(
+                fixed,
+                format!(
+                    "/* {prefix}-disable @typescript-eslint/require-await */\nexport async function f() {{ return 1; }}\n/* {prefix}-enable no-debugger */\nexport const y = 2;\n"
+                )
+            );
+        }
+
+        // 2. Same-name collision with BOTH `eslint/require-await` and `typescript/require-await`
+        //    enabled: bare `require-await` can suppress `typescript/require-await` so it is
+        //    skipped, while explicit `eslint/require-await` targets only the eslint rule and
+        //    must still be reported as unused.
+        let config_both_enabled = r#"{
+            "categories": { "correctness": "off" },
+            "rules": {
+                "eslint/require-await": "error",
+                "typescript/require-await": "error"
+            }
+        }"#;
+        let bare_source = concat!(
+            "// eslint-disable-next-line require-await\n",
+            "export async function f() { await Promise.resolve(1); }\n",
+        );
+        let (bare_msgs, _) = lint_unused_directives_with_config(
+            config_both_enabled,
+            "collision.ts",
+            bare_source,
+            crate::FixKind::None,
+            false,
+        );
+        assert!(
+            bare_msgs.is_empty(),
+            "expected bare `require-await` to be skipped when both eslint and typescript rules are enabled, got: {bare_msgs:?}"
+        );
+
+        let explicit_eslint_source = concat!(
+            "// eslint-disable-next-line eslint/require-await\n",
+            "export async function f() { await Promise.resolve(1); }\n",
+        );
+        let (explicit_msgs, _) = lint_unused_directives_with_config(
+            config_both_enabled,
+            "collision.ts",
+            explicit_eslint_source,
+            crate::FixKind::None,
+            false,
+        );
+        assert_eq!(
+            explicit_msgs.len(),
+            1,
+            "expected explicit `eslint/require-await` to be reported as unused, got: {explicit_msgs:?}"
+        );
+
+        // 3. Disabling the `typescript` plugin via `"plugins": []` disables all type-aware rules,
+        //    so directives targeting type-aware rules must still be reported as unused.
+        let config_no_plugins = r#"{
+            "plugins": [],
+            "rules": {
+                "typescript/require-await": "error",
+                "typescript/no-floating-promises": "error"
+            }
+        }"#;
+        for source in [
+            "// eslint-disable-next-line @typescript-eslint/require-await\nexport async function f() { return 1; }\n",
+            "// oxlint-disable-next-line typescript/no-floating-promises\nexport const p = Promise.resolve(1);\n",
+        ] {
+            let (msgs, _) = lint_unused_directives_with_config(
+                config_no_plugins,
+                "no-plugins.ts",
+                source,
+                crate::FixKind::None,
+                false,
+            );
+            assert_eq!(
+                msgs.len(),
+                1,
+                "expected unused directive warning when `plugins: []` disables typescript plugin for `{source}`, got: {msgs:?}"
+            );
+        }
     }
 }

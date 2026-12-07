@@ -22,7 +22,10 @@ pub use ignore_matcher::LintIgnoreMatcher;
 pub use overrides::OxlintOverrides;
 pub use oxlintrc::{OxlintOptions, Oxlintrc};
 pub use plugins::LintPlugins;
-pub use rules::{ESLintRule, OxlintRules, RuleConfig, normalize_rule_name};
+pub use rules::{
+    ESLintRule, OxlintRules, RuleConfig, normalize_rule_name, resolve_builtin_plugin,
+    split_plugin_and_rule_name,
+};
 pub use settings::{OxlintSettings, ReactVersion, jsdoc::JSDocPluginSettings};
 
 pub use oxc_config::GlobSet;

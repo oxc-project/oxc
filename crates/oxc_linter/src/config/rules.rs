@@ -694,22 +694,48 @@ impl<'de> Deserialize<'de> for OxlintRules {
     }
 }
 
-fn parse_rule_key(name: &str) -> (String, String) {
-    // For scoped packages (starting with `@`), split at the last `/` to handle
-    // packages like `@eslint-react/naming-convention` with rule `rule-name`.
-    // For non-scoped packages, split at the first `/`.
+/// Splits a rule name into `(Some(plugin_name), rule_name)` if it has a plugin prefix,
+/// or `(None, rule_name)` if it is an unprefixed rule name.
+///
+/// For scoped packages (starting with `@`), splits at the last `/` to handle
+/// packages like `@eslint-react/naming-convention` with rule `rule-name`.
+/// For non-scoped packages, splits at the first `/`.
+pub fn split_plugin_and_rule_name(name: &str) -> (Option<&str>, &str) {
     let parts = if name.starts_with('@') { name.rsplit_once('/') } else { name.split_once('/') };
+    match parts {
+        Some((plugin_name, rule_name)) => (Some(plugin_name), rule_name),
+        None => (None, name),
+    }
+}
 
-    let Some((plugin_name, rule_name)) = parts else {
+fn resolve_normalized_builtin_plugin(normalized: &str) -> Option<LintPlugins> {
+    match normalized {
+        // e.g. "@next/google-font-display", "@next/next/google-font-display"
+        "@next" | "@next/next" => Some(LintPlugins::NEXTJS),
+        plugin_name => LintPlugins::from_normalized(plugin_name),
+    }
+}
+
+/// Resolves a plugin name or alias (e.g. `@typescript-eslint`, `typescript-eslint`,
+/// `@typescript-eslint/eslint-plugin`, `@next/next`) to its built-in [`LintPlugins`] variant.
+pub fn resolve_builtin_plugin(plugin_name: &str) -> Option<LintPlugins> {
+    let normalized = super::plugins::normalize_plugin_name(plugin_name);
+    resolve_normalized_builtin_plugin(normalized.as_ref())
+}
+
+fn parse_rule_key(name: &str) -> (String, String) {
+    let (plugin_name, rule_name) = split_plugin_and_rule_name(name);
+
+    let Some(plugin_name) = plugin_name else {
         return (
             RULES
                 .iter()
-                .find(|r| r.name() == name)
+                .find(|r| r.name() == rule_name)
                 // plugins under the `eslint` scope are the only rules that are supported
                 // to exist in the config file under just the rule name (no plugin)
                 .map_or("eslint", RuleEnum::plugin_name)
                 .to_string(),
-            name.to_string(),
+            rule_name.to_string(),
         );
     };
     unalias_plugin_name(plugin_name, rule_name)
@@ -727,17 +753,13 @@ pub fn normalize_rule_name(name: &str) -> String {
 
 pub(super) fn unalias_plugin_name(plugin_name: &str, rule_name: &str) -> (String, String) {
     let normalized = super::plugins::normalize_plugin_name(plugin_name);
-    let plugin_name = match normalized.as_ref() {
-        // e.g. "@next/google-font-display", "@next/next/google-font-display"
-        "@next" | "@next/next" => "nextjs".to_string(),
-        plugin_name => match LintPlugins::try_from(plugin_name) {
-            Ok(LintPlugins::ESLINT) => "eslint".to_string(),
-            Ok(plugin) => {
-                let plugin_name: &str = plugin.into();
-                plugin_name.cow_replace('-', "_").into_owned()
-            }
-            Err(()) => normalized.into_owned(),
-        },
+    let plugin_name = match resolve_normalized_builtin_plugin(normalized.as_ref()) {
+        Some(LintPlugins::ESLINT) => "eslint".to_string(),
+        Some(plugin) => {
+            let plugin_name: &str = plugin.into();
+            plugin_name.cow_replace('-', "_").into_owned()
+        }
+        None => normalized.into_owned(),
     };
 
     (plugin_name, rule_name.to_string())

@@ -1900,6 +1900,216 @@ mod test {
     }
 
     #[test]
+    fn test_report_unused_directives_skips_enabled_type_aware_rules_without_type_aware() {
+        let temp_dir = tempfile::tempdir().unwrap();
+        fs::write(
+            temp_dir.path().join(DEFAULT_OXLINTRC_NAME),
+            r#"{
+                "categories": { "correctness": "off" },
+                "rules": {
+                    "no-unused-vars": "error",
+                    "no-debugger": "error",
+                    "typescript/require-await": "error",
+                    "typescript/no-floating-promises": "off"
+                },
+                "overrides": [
+                    {
+                        "files": ["*.test.ts"],
+                        "rules": {
+                            "typescript/require-await": "off"
+                        }
+                    },
+                    {
+                        "files": ["*.override.ts"],
+                        "rules": {
+                            "typescript/no-floating-promises": "error"
+                        }
+                    }
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        // Issue #26281 repro: mixed directive suppressing live no-unused-vars + enabled type-aware rule,
+        // plus file-level, block, disable-line, and oxlint-disable forms.
+        fs::write(
+            temp_dir.path().join("handler.ts"),
+            concat!(
+                "/* eslint-disable @typescript-eslint/require-await */\n",
+                "// eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/require-await\n",
+                "async function buildRegistry() { return 1; }\n",
+                "export async function lineFn() { return 1; } // oxlint-disable-line typescript/require-await\n",
+                "/* oxlint-disable typescript/require-await */\n",
+                "export async function blockFn() { return 1; }\n",
+                "/* oxlint-enable typescript/require-await */\n",
+            ),
+        )
+        .unwrap();
+
+        // Disabled type-aware rule and unknown rule must still be reported as unused.
+        fs::write(
+            temp_dir.path().join("disabled.ts"),
+            concat!(
+                "// eslint-disable-next-line @typescript-eslint/no-floating-promises\n",
+                "export const a = 1;\n",
+                "// eslint-disable-next-line @typescript-eslint/unknown-rule\n",
+                "export const b = 2;\n",
+            ),
+        )
+        .unwrap();
+
+        // Override turning type-aware rule OFF -> reported as unused.
+        fs::write(
+            temp_dir.path().join("disabled.test.ts"),
+            concat!(
+                "// eslint-disable-next-line @typescript-eslint/require-await\n",
+                "export async function f() { return 1; }\n",
+            ),
+        )
+        .unwrap();
+
+        // Override turning type-aware rule ON -> skipped.
+        fs::write(
+            temp_dir.path().join("enabled.override.ts"),
+            concat!(
+                "// eslint-disable-next-line @typescript-eslint/no-floating-promises\n",
+                "export const p = Promise.resolve(1);\n",
+            ),
+        )
+        .unwrap();
+
+        // Partial loader file (.vue) -> skipped.
+        fs::write(
+            temp_dir.path().join("App.vue"),
+            concat!(
+                "<script lang=\"ts\">\n",
+                "// eslint-disable-next-line @typescript-eslint/require-await\n",
+                "export async function f() { return 1; }\n",
+                "</script>\n",
+            ),
+        )
+        .unwrap();
+
+        let tester = Tester::new().with_cwd(temp_dir.path().to_path_buf());
+
+        let output =
+            tester.test_output_verbose(&["--report-unused-disable-directives", "handler.ts"]);
+        assert!(
+            output.contains("Found 0 warnings and 0 errors."),
+            "expected no diagnostics for handler.ts, got:\n{output}"
+        );
+
+        let output = tester
+            .test_output_verbose(&["--report-unused-disable-directives", "enabled.override.ts"]);
+        assert!(
+            output.contains("Found 0 warnings and 0 errors."),
+            "expected no diagnostics for enabled.override.ts, got:\n{output}"
+        );
+
+        let output = tester.test_output_verbose(&["--report-unused-disable-directives", "App.vue"]);
+        assert!(
+            output.contains("Found 0 warnings and 0 errors."),
+            "expected no diagnostics for App.vue, got:\n{output}"
+        );
+
+        let output = tester.test_output_verbose(&[
+            "--report-unused-disable-directives-severity=error",
+            "disabled.ts",
+        ]);
+        assert!(
+            output.contains("Found 0 warnings and 2 errors.")
+                && output.contains("Unused eslint-disable directive"),
+            "expected 2 unused directive errors for disabled.ts, got:\n{output}"
+        );
+
+        let output = tester.test_output_verbose(&[
+            "--report-unused-disable-directives-severity=error",
+            "disabled.test.ts",
+        ]);
+        assert!(
+            output.contains("Found 0 warnings and 1 error.")
+                && output.contains("Unused eslint-disable directive"),
+            "expected 1 unused directive error for disabled.test.ts, got:\n{output}"
+        );
+    }
+
+    #[test]
+    fn test_fix_unused_disable_directives_preserves_skipped_type_aware_rules() {
+        use cow_utils::CowUtils;
+
+        let temp_dir = tempfile::tempdir().unwrap();
+        fs::write(
+            temp_dir.path().join(DEFAULT_OXLINTRC_NAME),
+            r#"{
+                "categories": { "correctness": "off" },
+                "rules": {
+                    "no-unused-vars": "error",
+                    "no-debugger": "error",
+                    "typescript/require-await": "error"
+                }
+            }"#,
+        )
+        .unwrap();
+
+        let original = concat!(
+            "// oxlint-disable-next-line no-debugger, typescript/require-await -- keep oxlint reason\n",
+            "export async function f1() { return 1; }\n",
+            "// eslint-disable-next-line no-unused-vars, @typescript-eslint/require-await -- keep eslint reason\n",
+            "export async function f2() { return 2; }\n",
+            "// oxlint-disable-next-line typescript/require-await\n",
+            "export async function f3() { return 3; }\n",
+            "/* oxlint-disable no-debugger, @typescript-eslint/require-await */\n",
+            "export async function f4() { return 4; }\n",
+            "/* oxlint-enable no-debugger */\n",
+            "export const y = 5;\n",
+        );
+        let file_path = temp_dir.path().join("mixed.ts");
+        fs::write(&file_path, original).unwrap();
+
+        let tester = Tester::new().with_cwd(temp_dir.path().to_path_buf());
+
+        // `--fix` only removes unused `oxlint-` rules (including partial block re-enable) and preserves enabled type-aware rules.
+        tester.test(&["--report-unused-disable-directives", "--fix", "mixed.ts"]);
+        let after_fix_raw = fs::read_to_string(&file_path).unwrap();
+        let after_fix = after_fix_raw.cow_replace("\r\n", "\n");
+        assert_eq!(
+            after_fix,
+            concat!(
+                "// oxlint-disable-next-line typescript/require-await -- keep oxlint reason\n",
+                "export async function f1() { return 1; }\n",
+                "// eslint-disable-next-line no-unused-vars, @typescript-eslint/require-await -- keep eslint reason\n",
+                "export async function f2() { return 2; }\n",
+                "// oxlint-disable-next-line typescript/require-await\n",
+                "export async function f3() { return 3; }\n",
+                "/* oxlint-disable @typescript-eslint/require-await */\n",
+                "export async function f4() { return 4; }\n",
+                "/* oxlint-enable no-debugger */\n",
+                "export const y = 5;\n",
+            )
+        );
+
+        // `--fix-suggestions` also removes unused `eslint-` rule while preserving type-aware rule & reason.
+        tester.test(&["--report-unused-disable-directives", "--fix-suggestions", "mixed.ts"]);
+        let after_suggestions_raw = fs::read_to_string(&file_path).unwrap();
+        let after_suggestions = after_suggestions_raw.cow_replace("\r\n", "\n");
+        assert_eq!(
+            after_suggestions,
+            concat!(
+                "// oxlint-disable-next-line typescript/require-await -- keep oxlint reason\n",
+                "export async function f1() { return 1; }\n",
+                "// eslint-disable-next-line @typescript-eslint/require-await -- keep eslint reason\n",
+                "export async function f2() { return 2; }\n",
+                "// oxlint-disable-next-line typescript/require-await\n",
+                "export async function f3() { return 3; }\n",
+                "/* oxlint-disable @typescript-eslint/require-await */\n",
+                "export async function f4() { return 4; }\n",
+                "/* oxlint-enable no-debugger */\n",
+                "export const y = 5;\n",
+            )
+        );
+    }
+
+    #[test]
     fn test_root_config_ancestor() {
         Tester::new()
             .with_cwd("fixtures/cli/root_config_ancestor/cwd".into())

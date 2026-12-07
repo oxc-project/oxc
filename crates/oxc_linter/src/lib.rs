@@ -109,7 +109,10 @@ pub use crate::{
     utils::read_to_string,
 };
 use crate::{
-    config::{LintConfig, OxlintEnv, OxlintGlobals, OxlintSettings},
+    config::{
+        LintConfig, OxlintEnv, OxlintGlobals, OxlintSettings, resolve_builtin_plugin,
+        split_plugin_and_rule_name,
+    },
     context::ContextHost,
     fixer::CompositeFix,
     loader::LINT_PARTIAL_LOADER_EXTENSIONS,
@@ -264,6 +267,39 @@ fn execute_rules<'a, const TIMINGS: bool>(
     }
 }
 
+fn mark_skipped_type_aware_directives(
+    ctx_host: &ContextHost<'_>,
+    rules: &[(RuleEnum, RuleConfig)],
+) {
+    ctx_host.rewind_sub_hosts();
+    loop {
+        ctx_host.disable_directives().mark_rules_as_used(|directive_rule_name| {
+            let (directive_plugin, rule_name) = split_plugin_and_rule_name(directive_rule_name);
+            let directive_plugin = match directive_plugin {
+                Some(plugin_name) => {
+                    let Some(plugin) = resolve_builtin_plugin(plugin_name) else {
+                        return false;
+                    };
+                    Some(plugin)
+                }
+                None => None,
+            };
+
+            rules.iter().any(|(rule, _)| {
+                rule.is_tsgolint_rule()
+                    && rule.name() == rule_name
+                    && directive_plugin.is_none_or(|plugin| {
+                        LintPlugins::from_normalized(rule.plugin_name()) == Some(plugin)
+                    })
+            })
+        });
+
+        if !ctx_host.next_sub_host() {
+            break;
+        }
+    }
+}
+
 /// Base URL for the documentation, used to generate rule documentation URLs when a diagnostic is reported.
 const WEBSITE_BASE_RULES_URL: &str = "https://oxc.rs/docs/guide/usage/linter/rules";
 
@@ -274,6 +310,7 @@ pub struct Linter {
     config: ConfigStore,
     external_linter: Option<ExternalLinter>,
     workspace_uri: Option<Box<str>>,
+    type_aware: bool,
 }
 
 impl Linter {
@@ -282,12 +319,19 @@ impl Linter {
         config: ConfigStore,
         external_linter: Option<ExternalLinter>,
     ) -> Self {
-        Self { options, config, external_linter, workspace_uri: None }
+        Self { options, config, external_linter, workspace_uri: None, type_aware: false }
     }
 
     #[must_use]
     pub fn with_workspace_uri(mut self, workspace_uri: Option<&str>) -> Self {
         self.workspace_uri = workspace_uri.map(Box::from);
+        self
+    }
+
+    /// Set whether type-aware linting is enabled for this run.
+    #[must_use]
+    pub fn with_type_aware(mut self, type_aware: bool) -> Self {
+        self.type_aware = type_aware;
         self
     }
 
@@ -398,6 +442,8 @@ impl Linter {
         // A directive counts as used if it suppressed a diagnostic from either a native rule or a JS plugin rule,
         // so this has to come after both passes above.
 
+        let mut has_tsgolint_rules = false;
+
         // Pass 1: Run native rules on every sub host in turn
         loop {
             let semantic = ctx_host.semantic();
@@ -405,6 +451,7 @@ impl Linter {
                 .iter()
                 .filter(|(rule, _)| {
                     if rule.is_tsgolint_rule() {
+                        has_tsgolint_rules = true;
                         return false;
                     }
 
@@ -497,6 +544,16 @@ impl Linter {
             if !ctx_host.next_sub_host() {
                 break;
             }
+        }
+
+        // When unused-directive reporting is enabled and type-aware linting does not run for
+        // this file, enabled type-aware rules are skipped, so disable directives targeting them
+        // cannot be known to be unused.
+        if has_tsgolint_rules
+            && self.options.report_unused_directive.is_some_and(AllowWarnDeny::is_warn_deny)
+            && (!self.type_aware || is_partial_loader_file)
+        {
+            mark_skipped_type_aware_directives(&ctx_host, &rules);
         }
 
         // Pass 3: Report unused enable/disable directives for every sub host.
