@@ -1,6 +1,6 @@
 commit: a6c5ca39
 
-Passed: 374/494
+Passed: 375/495
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -196,7 +196,7 @@ rebuilt        : [ReferenceId(0)]
 x Output mismatch
 
 
-# babel-plugin-transform-react-jsx (56/59)
+# babel-plugin-transform-react-jsx (57/60)
 * refresh/import-after-component/input.js
 Missing ScopeId
 Missing ReferenceId: "useFoo"
