@@ -1,9 +1,6 @@
 use std::{mem, ptr};
 
-use napi::{
-    Task,
-    bindgen_prelude::{AsyncTask, Uint8Array},
-};
+use napi::{Env, Task, Unknown, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
@@ -26,14 +23,38 @@ use crate::{
     raw_transfer_types::{EcmaScriptModule, Error, RawTransferData},
 };
 
-/// Get offset within a `Uint8Array` which is aligned on `BLOCK_ALIGN`.
+/// Create a buffer for raw transfer, and return it as an `ArrayBuffer`.
 ///
-/// Does not check that the offset is within bounds of `buffer`.
-/// To ensure it always is, provide a `Uint8Array` of at least `BLOCK_SIZE + BLOCK_ALIGN` bytes.
+/// See [`raw_transfer::create_buffer`].
+///
+/// # Errors
+///
+/// Returns an error if allocating the buffer fails, or the JS runtime does not support
+/// external `ArrayBuffer`s.
 #[napi(skip_typescript)]
-#[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
-pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
-    raw_transfer::get_buffer_offset(&buffer)
+pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
+    raw_transfer::create_buffer(env)
+}
+
+/// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
+///
+/// See [`raw_transfer::commit_buffer`].
+///
+/// # SAFETY
+///
+/// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer is not in use by a call to `parseRaw` which has not resolved yet.
+///
+/// # Panics
+///
+/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+#[napi(skip_typescript)]
+pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`, and is not in use by `parseRaw`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    unsafe { raw_transfer::commit_buffer(buffer, offset) };
 }
 
 /// Async task for [`parse_raw`].
@@ -96,6 +117,9 @@ impl Task for ParseRawTask {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -136,6 +160,9 @@ pub fn parse_raw(
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -168,6 +195,9 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
 /// * Source text is written into buffer starting at offset `source_start`.

@@ -366,8 +366,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // This handles three cases:
         // 1. The request is too large to fit, even with the whole Container fully committed.
         // 2. The Container is already fully committed (`chunk_start_addr == container_start_addr`).
-        // 3. The arena was created via `Arena::from_raw_parts` from an externally-managed buffer
-        //    (e.g. NAPI parser with raw transfer enabled), which creates Arena with `start_ptr` at start of Container.
+        // 3. The arena was created via `Arena::from_raw_parts` from an externally-managed buffer aligned on 4 GiB
+        //    (no code in Oxc does this), which creates Arena with `start_ptr` at start of Container.
         //    Same logic as the fully-committed case. We must not `VirtualAlloc(MEM_COMMIT)` on these -
         //    the backing memory wasn't reserved via `VirtualAlloc`.
         if new_ptr.addr().wrapping_sub(container_start_addr) > isize::MAX as usize {

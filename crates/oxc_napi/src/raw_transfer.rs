@@ -18,32 +18,34 @@
 
 use std::{
     alloc::Layout,
+    ffi::c_void,
     mem::ManuallyDrop,
     ptr::{self, NonNull},
     str,
 };
 
 use napi::{
+    Env, Unknown,
     bindgen_prelude::FromNapiValue,
     check_status,
-    sys::{TypedarrayType, napi_env, napi_get_typedarray_info, napi_value},
+    sys::{
+        Status, TypedarrayType, napi_create_external_arraybuffer, napi_env,
+        napi_get_typedarray_info, napi_value,
+    },
 };
 
 use oxc_allocator::{
     Allocator,
     fixed_size::{
-        ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RawTransferMetadata,
-        SOURCE_PADDING,
+        ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, BUFFER_SIZE, CHUNK_FOOTER_SIZE, CURSOR_MIN_ALIGN,
+        RawTransferMetadata, SOURCE_PADDING,
     },
 };
 use oxc_parser::Source;
 use oxc_span::SourceType;
 
-/// Layout describing the JS-owned buffer (`BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`).
-const BLOCK_LAYOUT: Layout = match Layout::from_size_align(BLOCK_SIZE, BLOCK_ALIGN) {
-    Ok(layout) => layout,
-    Err(_) => unreachable!(),
-};
+/// Offset within the buffer of the end of the allocatable region (start of `ChunkFooter`).
+const DATA_END_OFFSET: usize = BLOCK_SIZE - CHUNK_FOOTER_SIZE;
 
 /// Offset within the buffer where [`RawTransferMetadata`] is written.
 ///
@@ -53,10 +55,6 @@ const BLOCK_LAYOUT: Layout = match Layout::from_size_align(BLOCK_SIZE, BLOCK_ALI
 const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 
 const _: () = {
-    assert!(BLOCK_SIZE.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-    assert!(BLOCK_SIZE >= Allocator::RAW_MIN_SIZE);
-    assert!(BLOCK_ALIGN.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-
     // Padding which JS side leaves after source text must be the size which `Source` requires
     assert!(SOURCE_PADDING == Source::PADDING);
 
@@ -71,7 +69,8 @@ const _: () = {
 /// # Usage
 ///
 /// Use [`RawTransferBuffer`] as the type of the buffer parameter of a `#[napi]` function,
-/// and pass it to [`parse_into_buffer`]. JS passes a `Uint8Array`.
+/// and pass it to [`parse_into_buffer`] or [`commit_buffer`].
+/// JS passes a `Uint8Array` covering the whole of a buffer created by [`create_buffer`].
 ///
 /// Give the parameter a `ts_arg_type`, so it's typed as `Uint8Array` in the TypeScript definitions.
 ///
@@ -167,17 +166,132 @@ impl FromNapiValue for RawTransferBuffer {
     }
 }
 
-/// Get offset within `buffer` which is aligned on `BLOCK_ALIGN`.
+/// Create a raw transfer buffer, and return it to JS as an `ArrayBuffer`.
 ///
-/// Does not check that the offset is within bounds of `buffer`.
-/// To ensure it always is, provide a buffer of at least `BLOCK_SIZE + BLOCK_ALIGN` bytes.
-pub fn get_buffer_offset(buffer: &[u8]) -> u32 {
-    // The final `% BLOCK_ALIGN` is to handle where `buffer` is already aligned on `BLOCK_ALIGN`.
-    // In that case, `buffer.as_ptr().addr() % BLOCK_ALIGN == 0`, so without the final `% BLOCK_ALIGN`,
-    // `offset` would be `BLOCK_ALIGN`. The final `% BLOCK_ALIGN` reduces it to `0`.
-    let offset = (BLOCK_ALIGN - (buffer.as_ptr().addr() % BLOCK_ALIGN)) % BLOCK_ALIGN;
-    #[expect(clippy::cast_possible_truncation)]
-    return offset as u32;
+/// The buffer is the block of a fixed-size [`Allocator`]: [`BLOCK_SIZE`] bytes, aligned on [`BLOCK_ALIGN`].
+/// The `ArrayBuffer` owns the block. The block is freed when the `ArrayBuffer` is garbage collected.
+///
+/// On Windows, memory in the buffer is committed lazily. Initially only the end of the buffer is committed.
+/// JS must not read or write memory in the buffer before the start of the committed region.
+/// JS can read the start of the committed region from the buffer (see `COMMITTED_START_POINTER_POS`),
+/// and call [`commit_buffer`] to commit more memory.
+///
+/// # Errors
+///
+/// Returns [`napi::Error`] if allocating the buffer fails, or the JS runtime does not support
+/// external `ArrayBuffer`s.
+pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
+    let Some(allocator) = Allocator::new_fixed_size() else {
+        return Err(napi::Error::from_reason("Failed to allocate raw transfer buffer"));
+    };
+    // The `ArrayBuffer` takes ownership of the block, and its finalizer frees it.
+    // So `allocator` must not free the block - hence `ManuallyDrop`.
+    let allocator = ManuallyDrop::new(allocator);
+    // SAFETY: `allocator` was created with `Allocator::new_fixed_size`
+    let block_ptr = unsafe { allocator.fixed_size_block_ptr() };
+
+    // Create an external `ArrayBuffer` covering the block.
+    //
+    // Don't use NAPI-RS's `ArrayBuffer::from_external`. If the JS runtime doesn't support external buffers,
+    // it falls back to copying the data into a new `ArrayBuffer`. That would read all of the block,
+    // including uncommitted memory on Windows. It also creates a `&[u8]` covering the whole block.
+    let mut array_buffer = ptr::null_mut();
+    // SAFETY: `env` is a valid `napi_env`.
+    // `block_ptr` points to the start of a block which is `BLOCK_SIZE` bytes long,
+    // and stays valid until the finalizer frees it.
+    let status = unsafe {
+        napi_create_external_arraybuffer(
+            env.raw(),
+            block_ptr.as_ptr().cast::<c_void>(),
+            BLOCK_SIZE,
+            Some(finalize_buffer),
+            ptr::null_mut(),
+            &raw mut array_buffer,
+        )
+    };
+
+    if status == Status::napi_no_external_buffers_allowed {
+        // JS runtime refused to create the `ArrayBuffer` (e.g. Electron), so it hasn't taken ownership
+        // of the block. Free the block.
+        drop(ManuallyDrop::into_inner(allocator));
+        return Err(napi::Error::from_reason(
+            "Raw transfer is not supported in this JS runtime, as it does not support external `ArrayBuffer`s",
+        ));
+    }
+
+    // If any other error occurs, the JS runtime may have taken ownership of the block,
+    // and may call the finalizer, which frees it. So leak the block, rather than risk freeing it twice.
+    check_status!(status, "Failed to create raw transfer buffer")?;
+
+    // Return `Unknown`, not NAPI-RS's `ArrayBuffer`. Every way of creating an `ArrayBuffer` creates
+    // a `&[u8]` covering the whole buffer, which would be UB. On Windows, most of the buffer's memory
+    // is not committed, and on other platforms it's uninitialized.
+    // `Unknown` just wraps the `napi_value`, without touching the buffer's memory.
+    //
+    // SAFETY: `array_buffer` is a valid `napi_value` belonging to `env`.
+    Ok(unsafe { Unknown::from_raw_unchecked(env.raw(), array_buffer) })
+}
+
+/// Finalizer for `ArrayBuffer`s created by [`create_buffer`].
+///
+/// Called when the `ArrayBuffer` is garbage collected. Frees the block.
+///
+/// # SAFETY
+///
+/// `data` must be the pointer to start of the block passed to `napi_create_external_arraybuffer`
+/// in [`create_buffer`].
+unsafe extern "C" fn finalize_buffer(_env: napi_env, data: *mut c_void, _hint: *mut c_void) {
+    // SAFETY: Caller guarantees `data` is pointer to start of a block, so it's not null
+    let block_ptr = unsafe { NonNull::new_unchecked(data.cast::<u8>()) };
+
+    // Free the block, by creating an `Allocator` which uses it, and dropping the `Allocator`.
+    // SAFETY: Caller guarantees `block_ptr` is start of a block belonging to an `Allocator` created with
+    // `Allocator::new_fixed_size`. The `ArrayBuffer` has been garbage collected, so nothing else can use
+    // the block, and nothing else will free it.
+    let allocator = unsafe { Allocator::from_fixed_size_block(block_ptr) };
+    drop(allocator);
+}
+
+/// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
+///
+/// On Windows, memory in the buffer is committed lazily (see [`create_buffer`]).
+/// JS must call this function before writing to memory before the start of the committed region.
+///
+/// On other platforms, the OS commits memory on demand, and this function does nothing.
+///
+/// # SAFETY
+///
+/// Caller must ensure:
+/// * The buffer was created by [`create_buffer`].
+/// * The buffer is not freed, and is not accessed by anything other than this function,
+///   until this function returns.
+///
+/// # Panics
+///
+/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
+    let offset = offset as usize;
+    assert!(offset <= ACTIVE_SIZE);
+
+    // Create `Allocator` which uses the buffer's block.
+    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
+    // So this `Allocator` must not free the block - hence `ManuallyDrop`.
+    // SAFETY: Caller guarantees the buffer was created by `create_buffer`, so it's the block of
+    // an `Allocator` created with `Allocator::new_fixed_size`.
+    // Caller guarantees the buffer is not freed or accessed by anything else until this function returns.
+    // `RawTransferBuffer` holds a pointer, not a reference, so no references to data in the block exist.
+    let allocator = unsafe { Allocator::from_fixed_size_block(buffer.ptr) };
+    let allocator = ManuallyDrop::new(allocator);
+
+    // Allocate from `offset` to end of the allocatable region. This commits memory, if required.
+    // `allocator` is empty, so the allocation starts at `offset`.
+    // We don't use the allocation. `allocator` is discarded at end of this function.
+    //
+    // SAFETY: Alignment 1 is a power of 2. The assert above ensures `offset <= ACTIVE_SIZE`,
+    // so `DATA_END_OFFSET - offset` cannot underflow, and is at most `DATA_END_OFFSET`,
+    // which is less than `isize::MAX`.
+    let layout = unsafe { Layout::from_size_align_unchecked(DATA_END_OFFSET - offset, 1) };
+    allocator.alloc_layout(layout);
 }
 
 /// Parse source text which is in `buffer`, writing the AST into `buffer`.
@@ -192,8 +306,11 @@ pub fn get_buffer_offset(buffer: &[u8]) -> u32 {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by [`create_buffer`].
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
+/// * The buffer's committed region starts at or before offset `source_start`.
+///   On Windows, that may require calling [`commit_buffer`] first (see [`create_buffer`]).
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -206,8 +323,10 @@ pub fn get_buffer_offset(buffer: &[u8]) -> u32 {
 ///
 /// # Panics
 ///
-/// Panics if source text and the `SOURCE_PADDING` bytes after it are not within the active region
-/// of the buffer.
+/// Panics if:
+/// * Source text and the `SOURCE_PADDING` bytes after it are not within the active region of the buffer.
+/// * The AST takes more memory than is available in the buffer, or committing memory for it fails
+///   (Windows only).
 pub unsafe fn parse_into_buffer(
     buffer: RawTransferBuffer,
     source_start: u32,
@@ -218,19 +337,16 @@ pub unsafe fn parse_into_buffer(
     // `RawTransferBuffer` guarantees buffer is `BLOCK_SIZE` bytes long, and aligned on `BLOCK_ALIGN`
     let buffer_ptr = buffer.ptr;
 
-    // Create `Allocator`.
+    // Create `Allocator` which uses the buffer's block.
     //
-    // Wrap in `ManuallyDrop` so the allocation doesn't get freed at end of function, or if panic.
-    // The buffer is owned by JS, so Rust must not free it - hence `ManuallyDrop`.
-    // The `backing_alloc_ptr` and `layout` we pass to `from_raw_parts` aren't used (the `Allocator` is never dropped),
-    // but the safety contract requires the chunk region to lie within them, so we describe the buffer itself.
+    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
+    // So this `Allocator` must not free the block, at end of function, or if panic - hence `ManuallyDrop`.
     //
-    // SAFETY: `buffer_ptr` and `BLOCK_SIZE` outline the entirety of `buffer`.
-    // `buffer_ptr` and `BLOCK_SIZE` are multiples of `ARENA_ALIGN`.
-    // `BLOCK_SIZE` is `>= Allocator::RAW_MIN_SIZE`.
-    // `buffer_ptr` is the data pointer of a JS `Uint8Array`, so has permission for writes.
-    let allocator =
-        unsafe { Allocator::from_raw_parts(buffer_ptr, BLOCK_SIZE, buffer_ptr, BLOCK_LAYOUT) };
+    // SAFETY: Caller guarantees the buffer was created by `create_buffer`, so it's the block of
+    // an `Allocator` created with `Allocator::new_fixed_size`.
+    // Caller guarantees the buffer is not freed or accessed by anything else until this function returns.
+    // `RawTransferBuffer` holds a pointer, not a reference, so no references to data in the block exist.
+    let allocator = unsafe { Allocator::from_fixed_size_block(buffer_ptr) };
     let allocator = ManuallyDrop::new(allocator);
     let allocator = &*allocator;
 
@@ -246,7 +362,13 @@ pub unsafe fn parse_into_buffer(
 
     // Set cursor to before start of source text. AST will be written into the buffer before the source text.
     // Round down the pointer, so it's aligned on `CURSOR_MIN_ALIGN`.
-    // SAFETY: Caller guarantees that source text starts at `source_start` bytes from start of buffer.
+    // SAFETY: `allocator`'s chunk is the buffer's allocatable region.
+    // The assert above ensures `cursor_pos` is before `ACTIVE_SIZE`, so before the `ChunkFooter`.
+    // Caller guarantees the buffer's committed region (which is where the chunk starts) starts at or before
+    // `source_start`. Start of committed region is aligned on at least `CURSOR_MIN_ALIGN`, so rounding down
+    // doesn't take `cursor_pos` before it. So `cursor_ptr` is within the chunk, and writable.
+    // `cursor_ptr` is aligned on `CURSOR_MIN_ALIGN`, which is `allocator`'s `MIN_ALIGN`.
+    // No references to data in the buffer exist.
     unsafe {
         let cursor_pos = source_start & !(CURSOR_MIN_ALIGN - 1);
         debug_assert!(cursor_pos <= ACTIVE_SIZE);
@@ -264,12 +386,13 @@ pub unsafe fn parse_into_buffer(
     // - `source_ptr` points to the `source_len + SOURCE_PADDING` bytes starting at offset
     //   `source_start` in `buffer` (the region), and `SOURCE_PADDING == Source::PADDING`.
     //   The assert above ensures the region ends at or before `ACTIVE_SIZE`, which is before
-    //   the `ChunkFooter`. `buffer` is the chunk of `allocator`'s arena, so the region is
-    //   within the arena.
+    //   the `ChunkFooter`. Caller guarantees the buffer's committed region (which is where
+    //   `allocator`'s chunk starts) starts at or before `source_start`. So the region is within
+    //   `allocator`'s arena.
     // - `source_ptr` is derived from `buffer_ptr`, the data pointer of a JS `Uint8Array`,
-    //   so has permission for reads and writes. Caller guarantees the buffer is not freed
-    //   until this function returns. So it's valid for reads and writes of the region
-    //   for the whole of this function.
+    //   so has permission for reads and writes. Caller guarantees the region is committed,
+    //   and the buffer is not freed until this function returns. So it's valid for reads and writes
+    //   of the region for the whole of this function.
     //   `allocator` borrows a local, so `'a` ends before this function returns.
     // - Caller guarantees the source text is written into the first `source_len` bytes
     //   of the region, so they're initialized.
@@ -297,6 +420,7 @@ pub unsafe fn parse_into_buffer(
     // SAFETY: `RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>()` is less than length of `buffer`.
     // `buffer_ptr` is aligned on `BLOCK_ALIGN`, and `RAW_METADATA_OFFSET` is a multiple of
     // `RawTransferMetadata`'s alignment, so `buffer_ptr + RAW_METADATA_OFFSET` is aligned for it.
+    // The metadata is after `source_start`, so caller guarantees it's committed.
     unsafe {
         buffer_ptr.add(RAW_METADATA_OFFSET).cast::<RawTransferMetadata>().write(metadata);
     }

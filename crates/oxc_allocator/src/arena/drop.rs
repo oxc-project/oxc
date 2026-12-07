@@ -151,9 +151,9 @@ unsafe fn dealloc_chunk(
             return;
         }
 
-        // Note: `napi/parser` and Oxlint's `RuleTester` create `Arena`s with `is_fixed_size: true`,
-        // but in both cases the memory backing the `Arena` is owned by JS, and they prevent the `Arena`
-        // from being dropped, by wrapping it in `ManuallyDrop`. So this code is unreachable in those cases.
+        // Note: Oxc only creates `Arena`s with `is_fixed_size: true` via `Arena::new_fixed_size`
+        // and `Arena::from_fixed_size_block`, which require `fixed_size` feature.
+        // So this code is unreachable in Oxc.
         //
         // Using `debug_assert!` not `panic!` here means this whole `if is_fixed_size { ... }` block
         // is dead code in release builds where `fixed_size` feature is not enabled.
