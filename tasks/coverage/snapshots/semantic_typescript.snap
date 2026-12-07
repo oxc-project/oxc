@@ -23746,7 +23746,9 @@ after transform: []
 rebuilt        : ["f"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeOperatorNamespaceReferences.ts
-Unexpected token
+Bindings mismatch:
+after transform: ScopeId(0): ["infer", "keyof", "readonly", "tag", "unique"]
+rebuilt        : ScopeId(0): []
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/typeParameterDoesntBlockParameterLookup.ts
 Bindings mismatch:
