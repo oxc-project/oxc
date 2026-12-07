@@ -113,6 +113,8 @@ enum StartTagInfo {
     LineSuffix,
     Labelled,
     MarkAsRoot,
+    /// A `host_frame` or `host_part`
+    HostScope,
 }
 
 /// Simulates a subset of the `oxc_formatter` printer's runtime state.
@@ -590,6 +592,7 @@ fn extract_start_tag_info(tag: &Tag) -> StartTagInfo {
         Tag::StartLineSuffix => StartTagInfo::LineSuffix,
         Tag::StartLabelled(_) => StartTagInfo::Labelled,
         Tag::StartMarkAsRoot(_) => StartTagInfo::MarkAsRoot,
+        Tag::StartHostFrame(_) | Tag::StartHostPart(_) => StartTagInfo::HostScope,
         _ => unreachable!("end tags should not be passed to `extract_start_tag_info()`"),
     }
 }
@@ -686,7 +689,9 @@ fn build_doc(start_info: Option<&StartTagInfo>, children: Vec<Value>) -> Value {
         // NOTE: Prettier's `label` doc wraps contents
         // with an arbitrary label value used by doc utilities (e.g., `stripTrailingHardline`).
         // We drop the label here since `LabelId` is opaque and the printer ignores it.
-        StartTagInfo::Labelled => normalize_array(children),
+        // Known gap: Prettier's doc has no "the root of an earlier point", so a host part reads the child's roots there
+        // (Prettier's own behavior: a spliced `${}` inside a child's `markAsRoot` changes its template literal's value)
+        StartTagInfo::Labelled | StartTagInfo::HostScope => normalize_array(children),
     }
 }
 
@@ -870,6 +875,19 @@ mod tests {
     const HARD: FormatElement<'static> = FormatElement::Line(LineMode::Hard);
     const EMPTY: FormatElement<'static> = FormatElement::Line(LineMode::Empty);
     const SPACE: FormatElement<'static> = FormatElement::Space;
+
+    #[test]
+    fn host_scopes_are_transparent() {
+        let doc = to_doc(&[
+            FormatElement::Tag(Tag::StartHostFrame(0)),
+            A,
+            FormatElement::Tag(Tag::StartHostPart(0)),
+            A,
+            FormatElement::Tag(Tag::EndHostPart),
+            FormatElement::Tag(Tag::EndHostFrame),
+        ]);
+        assert_eq!(doc["doc"], json!(["a", "a"]));
+    }
 
     #[test]
     fn exact_line_breaks_expand_to_that_many_hardlines() {

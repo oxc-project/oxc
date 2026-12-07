@@ -113,11 +113,11 @@ impl<'a> Printer<'a> {
         element: &'a FormatElement,
     ) -> PrintResult<()> {
         use Tag::{
-            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndIndent,
-            EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix, EndMarkAsRoot, EndPrefix,
-            StartAlign, StartConditionalContent, StartDedent, StartEntry, StartFill, StartGroup,
-            StartIndent, StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot,
-            StartPrefix,
+            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndHostFrame,
+            EndHostPart, EndIndent, EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix,
+            EndMarkAsRoot, EndPrefix, StartAlign, StartConditionalContent, StartDedent, StartEntry,
+            StartFill, StartGroup, StartHostFrame, StartHostPart, StartIndent,
+            StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot, StartPrefix,
         };
 
         let args = stack.top();
@@ -275,11 +275,8 @@ impl<'a> Printer<'a> {
 
             FormatElement::Tag(StartMarkAsRoot(embedded)) => {
                 // An `embedded_root` records its own indention, a plain root inherits the enclosing one
-                let text_root = if *embedded {
-                    Some(indent_stack.indention())
-                } else {
-                    self.state.text_roots.last().copied().flatten()
-                };
+                let text_root =
+                    if *embedded { Some(indent_stack.indention()) } else { self.state.text_root() };
                 self.state.text_roots.push(text_root);
                 indent_stack.mark_root();
                 stack.push(TagKind::MarkAsRoot, args);
@@ -289,6 +286,50 @@ impl<'a> Printer<'a> {
                 stack.pop(tag.kind())?;
                 self.state.text_roots.pop();
                 indent_stack.end_mark_root();
+            }
+
+            FormatElement::Tag(StartHostFrame(depth)) => {
+                self.state.host_frames.push(HostFrame {
+                    depth: *depth,
+                    root: indent_stack.root(),
+                    text_root: self.state.text_root(),
+                    prefix: indent_stack.indention().prefix,
+                });
+                stack.push(TagKind::HostFrame, args);
+            }
+
+            FormatElement::Tag(tag @ EndHostFrame) => {
+                stack.pop(tag.kind())?;
+                self.state.host_frames.pop();
+            }
+
+            FormatElement::Tag(StartHostPart(depth)) => {
+                let indention = indent_stack.indention();
+                // Without the host's frame, the part resolves where it is
+                let (root, text_root, indention) =
+                    match self.state.host_frames.iter().rev().find(|frame| frame.depth == *depth) {
+                        Some(&frame) => (
+                            frame.root,
+                            frame.text_root,
+                            self.spaced_prefixes(indention, frame.prefix),
+                        ),
+                        None => (indent_stack.root(), self.state.text_root(), indention),
+                    };
+                self.state.text_roots.push(text_root);
+                self.state.host_part_starts.push(self.state.buffer.len());
+                indent_stack.start_host_part(root, indention);
+                stack.push(TagKind::HostPart, args);
+            }
+
+            FormatElement::Tag(tag @ EndHostPart) => {
+                stack.pop(tag.kind())?;
+                self.state.text_roots.pop();
+                indent_stack.end_host_part();
+                // A line the part broke and left empty continues in the child (a part that printed nothing broke none)
+                let start = self.state.host_part_starts.pop();
+                if self.state.line_width == 0 && start != Some(self.state.buffer.len()) {
+                    self.state.pending_indent = indent_stack.indention();
+                }
             }
 
             FormatElement::Tag(StartConditionalContent(Condition { mode, group_id })) => {
@@ -787,6 +828,29 @@ impl<'a> Printer<'a> {
         self.state.pending_indent = next;
     }
 
+    /// `indention` with each prefix opened after `kept` (a host frame's) as spaces of its width:
+    /// a host part's lines are the host's, the child's `> ` no part of them.
+    /// Prefixes up to `kept` and the levels and aligns stay; a spaces prefix stays itself.
+    /// A chain without `kept` (a child dedented below the frame's indention, which no emitter does) has all its prefixes spaced.
+    // PERF: A part inside a child's prefix adds nodes to the prefix arena on every print; parts are rare.
+    fn spaced_prefixes(&mut self, indention: Indention, kept: Option<PrefixId>) -> Indention {
+        let Some(id) = indention.prefix.filter(|&id| Some(id) != kept) else {
+            return indention;
+        };
+        let node = PrefixNode::get(&self.state.prefix_nodes, id);
+        let before = self.spaced_prefixes(node.before, kept);
+        if node.prefix.is_spaces() && before == node.before {
+            return indention;
+        }
+        let width = text_width(node.prefix.text(), self.options.indent_width()) as usize;
+        // `before` is flushed already (it was when the prefix was added), so `set_prefix` keeps it as is
+        let indent_style = self.options.indent_style();
+        let chain = Prefix::spaces(width).fold(before, |chain, spaces| {
+            chain.set_prefix(spaces, &mut self.state.prefix_nodes, indent_style)
+        });
+        Indention { prefix: chain.prefix, ..indention }
+    }
+
     /// Prettier's literal line (`doc.literal` in `printDocToString`):
     /// pending indention/space materialize as-is (a literal line never trims),
     /// the newline always prints (even on an empty line), and the next line starts at `root`.
@@ -858,7 +922,7 @@ impl<'a> Printer<'a> {
                     self.state.line_width += width.value() as usize;
                     // Inside an `embedded_root`, each newline is a literal line to the embedding's indention,
                     // elsewhere it prints as is (column 0)
-                    if let Some(root) = self.state.text_roots.last().copied().flatten() {
+                    if let Some(root) = self.state.text_root() {
                         for line in remaining.split('\n').skip(1) {
                             self.print_literal_line(root);
                             if !line.is_empty() {
@@ -959,9 +1023,29 @@ struct PrinterState<'a> {
     /// Per open `mark_as_root`: the innermost `embedded_root`'s indention,
     /// where a newline inside a `Text` resumes (see [Tag::StartMarkAsRoot])
     text_roots: Vec<Option<Indention>>,
+    /// Per open `host_frame`: the host's roots there (see [Tag::StartHostFrame])
+    host_frames: Vec<HostFrame>,
+    /// Per open `host_part`: the buffer's length at its start
+    host_part_starts: Vec<usize>,
+}
+
+/// The roots where a host writes a child's IR, which the host's parts in it resolve against.
+#[derive(Copy, Clone, Debug)]
+struct HostFrame {
+    /// The host's dispatch depth
+    depth: u8,
+    root: Indention,
+    text_root: Option<Indention>,
+    /// The innermost prefix there: the prefixes opened after it are the child's
+    prefix: Option<PrefixId>,
 }
 
 impl<'a> PrinterState<'a> {
+    /// The innermost `embedded_root`'s indention, where a newline inside a `Text` resumes
+    fn text_root(&self) -> Option<Indention> {
+        self.text_roots.last().copied().flatten()
+    }
+
     pub fn new(buffer: CodeBuffer, sorted_tailwind_classes: &'a [String]) -> Self {
         Self {
             buffer,
@@ -1303,11 +1387,11 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
     #[inline(always)]
     fn fits_element(&mut self, element: &'a FormatElement) -> PrintResult<Fits> {
         use Tag::{
-            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndIndent,
-            EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix, EndMarkAsRoot, EndPrefix,
-            StartAlign, StartConditionalContent, StartDedent, StartEntry, StartFill, StartGroup,
-            StartIndent, StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot,
-            StartPrefix,
+            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndHostFrame,
+            EndHostPart, EndIndent, EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix,
+            EndMarkAsRoot, EndPrefix, StartAlign, StartConditionalContent, StartDedent, StartEntry,
+            StartFill, StartGroup, StartHostFrame, StartHostPart, StartIndent,
+            StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot, StartPrefix,
         };
 
         let args = self.stack.top();
@@ -1407,6 +1491,8 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 | StartPrefix(_)
                 | StartIndentIfGroupBreaks(_)
                 | StartMarkAsRoot(_)
+                | StartHostFrame(_)
+                | StartHostPart(_)
                 | StartLabelled(_)),
             ) => {
                 self.stack.push(tag.kind(), args);
@@ -1491,6 +1577,8 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 | EndPrefix
                 | EndIndentIfGroupBreaks(_)
                 | EndMarkAsRoot
+                | EndHostFrame
+                | EndHostPart
                 | EndLineSuffix),
             ) => {
                 self.stack.pop(tag.kind())?;
@@ -1635,13 +1723,13 @@ mod tests {
     use oxc_allocator::Allocator;
 
     use crate::{
-        Document, Format, FormatState, IndentStyle, LineEnding, Printed, Printer, PrinterOptions,
-        SimpleFormatContext, best_fitting,
+        Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, Printed, Printer,
+        PrinterOptions, SimpleFormatContext, Tag, best_fitting,
         builders::{
             align, block_indent, dedent_to_root, embedded_root, empty_line, exact_line_breaks,
-            group, hard_line_break, if_group_breaks, if_group_fits_on_line, indent, line_suffix,
-            literal_line_break, mark_as_root, prefix_align, soft_block_indent, soft_line_break,
-            soft_line_break_or_space, space, space_align, text, token,
+            group, hard_line_break, host_frame, host_part, if_group_breaks, if_group_fits_on_line,
+            indent, line_suffix, literal_line_break, mark_as_root, prefix_align, soft_block_indent,
+            soft_line_break, soft_line_break_or_space, space, space_align, text, token,
         },
         format_args,
         printer::PrintWidth,
@@ -2098,6 +2186,240 @@ a",
     // The expected outputs of the `literal_line_break` / `mark_as_root` tests below are
     // verified against Prettier's doc printer (`printDocToString`) with the equivalent
     // `literallineWithoutBreakParent` / `markAsRoot` / `dedentToRoot` documents.
+
+    #[test]
+    fn host_part_resolves_against_its_frame_roots() {
+        let allocator = Allocator::default();
+        let result = format_simple(
+            &allocator,
+            &format_args!(
+                token("x"),
+                host_frame(&align(
+                    4,
+                    &embedded_root(&format_args!(
+                        hard_line_break(),
+                        token("c"),
+                        host_part(&format_args!(
+                            text("a\nb"),
+                            dedent_to_root(&format_args!(hard_line_break(), token("r")))
+                        )),
+                        hard_line_break(),
+                        text("d\ne")
+                    ))
+                ))
+            ),
+        );
+
+        // The part's `Text` newline and `dedent_to_root` go to the host's column 0, the child's `Text` to its root
+        assert_eq!("x\n    ca\nb\nr\n    d\n    e", result.as_code());
+    }
+
+    #[test]
+    fn host_part_prints_the_child_prefixes_as_spaces() {
+        let allocator = Allocator::default();
+        let child = test_format_with(|f| {
+            write!(
+                f,
+                [
+                    hard_line_break(),
+                    token("> "),
+                    prefix_align(
+                        &"> ",
+                        &format_args!(
+                            token("q"),
+                            host_part(&indent(&format_args!(hard_line_break(), token("y")))),
+                            hard_line_break(),
+                            token("z")
+                        )
+                    )
+                ]
+            );
+        });
+        let content = test_format_with(|f| {
+            write!(
+                f,
+                [
+                    token("x"),
+                    host_frame(&child),
+                    hard_line_break(),
+                    token("| "),
+                    prefix_align(&"| ", &host_frame(&child))
+                ]
+            );
+        });
+        let result = format_simple(&allocator, &content);
+        // A prefix the child opened prints as spaces in the part, one before the frame stays
+        assert_eq!("x\n> q\n    y\n> z\n| \n| > q\n|     y\n| > z", result.as_code());
+
+        let options =
+            PrinterOptions { indent_style: IndentStyle::Tab, ..PrinterOptions::default() };
+        let result = format_simple_with_options(&allocator, &content, options);
+        // Spaces stay spaces under tabs
+        assert_eq!("x\n> q\n  \ty\n> z\n| \n| > q\n|   \ty\n| > z", result.as_code());
+    }
+
+    #[test]
+    fn host_part_finds_the_frame_of_its_depth() {
+        let allocator = Allocator::default();
+        let tag = |tag: Tag| FormatElement::Tag(tag);
+        let content = test_format_with(|f| {
+            f.write_element(tag(Tag::StartHostFrame(0)));
+            write!(
+                f,
+                align(
+                    2,
+                    &embedded_root(&test_format_with(|f| {
+                        f.write_element(tag(Tag::StartHostFrame(1)));
+                        write!(
+                            f,
+                            align(
+                                2,
+                                &embedded_root(&test_format_with(|f| {
+                                    write!(f, [hard_line_break(), token("c")]);
+                                    for depth in [0, 1, 2] {
+                                        f.write_element(tag(Tag::StartHostPart(depth)));
+                                        write!(f, text("a\nb"));
+                                        f.write_element(tag(Tag::EndHostPart));
+                                    }
+                                }))
+                            )
+                        );
+                        f.write_element(tag(Tag::EndHostFrame));
+                    }))
+                )
+            );
+            f.write_element(tag(Tag::EndHostFrame));
+        });
+        let result = format_simple(&allocator, &content);
+
+        // Depth 0 skips the inner frame (column 0), depth 1 finds it (the outer `embedded_root`, column 2),
+        // depth 2 has none and resolves where it is (the inner `embedded_root`, column 4)
+        assert_eq!("    ca\nba\n  ba\n    b", result.as_code());
+    }
+
+    #[test]
+    fn host_part_ending_a_line_leaves_the_child_indention_pending() {
+        let allocator = Allocator::default();
+        let result = format_simple(
+            &allocator,
+            &format_args!(
+                token("x"),
+                host_frame(&format_args!(
+                    hard_line_break(),
+                    token("> "),
+                    prefix_align(
+                        &"> ",
+                        &format_args!(
+                            token("q"),
+                            host_part(&format_args!(
+                                hard_line_break(),
+                                token("y"),
+                                hard_line_break()
+                            )),
+                            token("z")
+                        )
+                    )
+                ))
+            ),
+        );
+
+        assert_eq!("x\n> q\n  y\n> z", result.as_code());
+    }
+
+    #[test]
+    fn host_part_finds_a_frame_opened_inside_a_part() {
+        let allocator = Allocator::default();
+        let result = format_simple(
+            &allocator,
+            &host_frame(&align(
+                2,
+                &embedded_root(&format_args!(
+                    token("c"),
+                    // The host opens a root of its own in a part, and a frame of the same depth in it
+                    host_part(&align(
+                        4,
+                        &embedded_root(&host_frame(&align(
+                            2,
+                            &embedded_root(&format_args!(
+                                hard_line_break(),
+                                token("x"),
+                                host_part(&text("a\nb"))
+                            ))
+                        )))
+                    )),
+                    hard_line_break(),
+                    host_part(&text("c\nd"))
+                )),
+            )),
+        );
+
+        // The inner part resolves against the inner frame (the host's root at column 6), the later one the outer (column 0)
+        assert_eq!("c\n        xa\n      b\n  c\nd", result.as_code());
+    }
+
+    #[test]
+    fn host_part_spaces_a_wide_prefix_and_rebuilds_the_spaces_after_it() {
+        let allocator = Allocator::default();
+        let wide = "=================================> ";
+        let result = format_simple(
+            &allocator,
+            &host_frame(&format_args!(
+                token("p"),
+                prefix_align(
+                    &"=================================> ",
+                    &space_align(
+                        2,
+                        &host_part(&format_args!(
+                            hard_line_break(),
+                            token("y"),
+                            empty_line(),
+                            token("z")
+                        ))
+                    )
+                )
+            )),
+        );
+
+        // 35 spaces for the prefix (two space chunks), 2 for the spaces prefix after it, and no whitespace on the blank line
+        let pad = " ".repeat(wide.len() + 2);
+        assert_eq!(std::format!("p\n{pad}y\n\n{pad}z"), result.as_code());
+    }
+
+    #[test]
+    fn host_part_in_a_line_suffix_after_its_frame_resolves_in_place() {
+        let allocator = Allocator::default();
+        let result = format_simple(
+            &allocator,
+            &format_args!(
+                host_frame(&format_args!(token("a"), line_suffix(&host_part(&token(" // b"))))),
+                align(2, &embedded_root(&format_args!(hard_line_break(), token("c")))),
+                hard_line_break(),
+                token("d")
+            ),
+        );
+
+        // The suffix prints at the next line break, after the frame closed: the part has no frame and resolves in place
+        assert_eq!("a // b\n  c\nd", result.as_code());
+    }
+
+    #[test]
+    fn empty_host_part_leaves_the_pending_indention() {
+        let allocator = Allocator::default();
+        let empty = test_format_with(|_| {});
+        let result = format_simple(
+            &allocator,
+            &align(
+                2,
+                &mark_as_root(&format_args!(
+                    token("a"),
+                    align(4, &format_args!(literal_line_break(), host_part(&empty), token("b")))
+                )),
+            ),
+        );
+
+        // The literal line's root (column 2) stays pending: the part broke no line
+        assert_eq!("a\n  b", result.as_code());
+    }
 
     #[test]
     fn literal_line_break_prints_at_column_zero_without_trimming() {

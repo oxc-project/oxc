@@ -1628,6 +1628,87 @@ On the next parse (Prettier's and ours), the block closes there and the rest of 
 An HTML `<script>` body never prints `</script`: one the formatting produces (an embedded template part printed from its cooked value, html-in-js or gql-in-js) prints as `<\/script`.
 Prettier keeps it in html-in-js, css-in-js and markdown-in-js, but a gql-in-js part prints the cooked `</script`, which closes the `<script>` there.
 
+## host-part-in-child-root
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-child-root.js`, `conformance/fixtures/xxx-in-md/host-part-in-code-block.md`
+
+````js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+\`\`\`js
+foo(${`first
+last`});
+\`\`\`
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+    last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+````
+
+A `${}` keeps its own columns inside a root of the child (here the Markdown code block's), so its template literal's value stays `first⏎last`.
+Prettier substitutes the expression's doc into the child's, where its literal lines return to the child's root: the value gains the code block's indentation.
+
+## host-part-in-blockquote
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-blockquote.js`
+
+```js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+> quote ${() => { a(); b(); }}
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+        a();
+        b();
+      }}
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+    >   a();
+    >   b();
+    > }}
+  </script>
+</div>`;
+```
+
+The lines of a `${}` that breaks inside a blockquote of the child are JS code, which takes the blockquote's `>` as spaces of its width.
+Prettier prints the `>` on them, and the output does not parse.
+
 ## style-attribute-last-semicolon-comment
 
 - Why: uniform-rule (comment presence never changes layout)
