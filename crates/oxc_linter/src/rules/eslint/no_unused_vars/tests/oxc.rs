@@ -766,6 +766,36 @@ fn test_vars_catch() {
             None,
             FixKind::Suggestion,
         ),
+        // Removing the parameter would redirect these references to an outer binding or a global.
+        ("try {} catch (e) { e += 1 }", "try {} catch (e) { e += 1 }", None, FixKind::All),
+        ("try {} catch (e) { (e, 0) }", "try {} catch (e) { (e, 0) }", None, FixKind::All),
+        (
+            "try {} catch (e) { const x: typeof e = 0; f(x) }",
+            "try {} catch (e) { const x: typeof e = 0; f(x) }",
+            Some(json!([{ "reportVarsOnlyUsedAsTypes": true }])),
+            FixKind::All,
+        ),
+        ("try {} catch (e) { e = 1 }", "try {} catch (e) { e = 1 }", None, FixKind::All),
+        ("try {} catch (e) { e++ }", "try {} catch (e) { e++ }", None, FixKind::All),
+        ("try {} catch (e) { [e] = [1] }", "try {} catch (e) { [e] = [1] }", None, FixKind::All),
+        (
+            "try {} catch (e) { for (e of [1]) {} }",
+            "try {} catch (e) { for (e of [1]) {} }",
+            None,
+            FixKind::All,
+        ),
+        (
+            "let f; try {} catch (e) { f = () => { e += 1 } } f();",
+            "let f; try {} catch (e) { f = () => { e += 1 } } f();",
+            None,
+            FixKind::All,
+        ),
+        (
+            "let e = 0; try {} catch (e) { e = 1 } console.log(e);",
+            "let e = 0; try {} catch (e) { e = 1 } console.log(e);",
+            None,
+            FixKind::All,
+        ),
         // Removing either declaration would retarget the `var` initializer, so no fix applies.
         (
             "function f() { try { throw 0 } catch (e) { var e = 1; console.log(e) } } f();",
