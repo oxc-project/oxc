@@ -51,3 +51,14 @@ source: crates/oxc_linter/src/tester.rs
  5 │                       
    ╰────
   help: Add description comment to `@yields` tag.
+
+  ⚠ jsdoc(require-yields-description): Missing JSDoc `@yields` description.
+   ╭─[require_yields_description.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * @yields {SomeType}
+ 4 │ │                        * @yields {OtherType}
+ 5 │ ╰─▶                      */
+ 6 │                       
+   ╰────
+  help: Add description comment to `@yields` tag.

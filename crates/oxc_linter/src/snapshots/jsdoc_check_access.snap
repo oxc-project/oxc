@@ -3,52 +3,47 @@ source: crates/oxc_linter/src/tester.rs
 ---
 
   ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:2:23]
- 1 │     
- 2 │ ╭─▶                       /**
- 3 │ │                          * @access foo
- 4 │ ╰─▶                        */
- 5 │                           function quux (foo) {
+   ╭─[check_access.tsx:3:34]
+ 2 │                       /**
+ 3 │                        * @access foo
+   ·                                  ───
+ 4 │                        */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
   ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:2:23]
- 1 │     
- 2 │ ╭─▶                       /**
- 3 │ │                          * @access foo
- 4 │ ╰─▶                        */
- 5 │                           function quux (foo) {
+   ╭─[check_access.tsx:3:34]
+ 2 │                       /**
+ 3 │                        * @access foo
+   ·                                  ───
+ 4 │                        */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
   ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:2:31]
- 1 │     
- 2 │ ╭─▶                               /**
- 3 │ │                                  * @accessLevel foo
- 4 │ ╰─▶                                */
- 5 │                                   function quux (foo) {
+   ╭─[check_access.tsx:3:47]
+ 2 │                               /**
+ 3 │                                * @accessLevel foo
+   ·                                               ───
+ 4 │                                */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
   ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:2:23]
- 1 │     
- 2 │ ╭─▶                       /**
- 3 │ │                          * @access
- 4 │ ╰─▶                        */
- 5 │                           function quux (foo) {
+   ╭─[check_access.tsx:3:33]
+ 2 │                       /**
+ 3 │                        * @access
+   ·                                 ▲
+ 4 │                        */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
   ⚠ jsdoc(check-access): Invalid access level is specified or missing.
-   ╭─[check_access.tsx:3:21]
- 2 │                       class MyClass {
- 3 │ ╭─▶                     /**
- 4 │ │                        * @access
- 5 │ ╰─▶                      */
- 6 │                         myClassField = 1
+   ╭─[check_access.tsx:4:31]
+ 3 │                     /**
+ 4 │                      * @access
+   ·                               ▲
+ 5 │                      */
    ╰────
   help: Valid access levels are `package`, `private`, `protected`, and `public`.
 
@@ -115,5 +110,17 @@ source: crates/oxc_linter/src/tester.rs
  4 │ │                          * @public
  5 │ ╰─▶                        */
  6 │                           function quux (foo) {
+   ╰────
+  help: There should be only one instance of access tag in a JSDoc comment.
+
+  ⚠ jsdoc(check-access): Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.
+   ╭─[check_access.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @access public
+ 4 │ │                          * @public
+ 5 │ │                          * @param {string} foo
+ 6 │ ╰─▶                        */
+ 7 │                           function quux (foo) {
    ╰────
   help: There should be only one instance of access tag in a JSDoc comment.

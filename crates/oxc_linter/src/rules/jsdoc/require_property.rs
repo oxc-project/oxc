@@ -228,6 +228,16 @@ fn test() {
             None,
             None,
         ),
+        (
+            "
+                      // oxlint-disable-next-line jsdoc/require-property
+                      /**
+                       * @typedef {object} SomeTypedef
+                       */
+                  ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![

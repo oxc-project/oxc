@@ -75,6 +75,7 @@ impl Rule for RequireThrowsType {
                 }
 
                 ctx.diagnostic(require_throws_type_diagnostic(jsdoc.comment_span()));
+                break;
             }
         }
     }
@@ -127,6 +128,12 @@ fn test() {
                       * @exception Foo.
                       */
                    ",
+        "
+                    /**
+                     * @throws
+                     * @throws
+                     */
+                  ",
     ];
 
     Tester::new(RequireThrowsType::NAME, RequireThrowsType::PLUGIN, pass, fail).test_and_snapshot();
