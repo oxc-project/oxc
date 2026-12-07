@@ -2,11 +2,15 @@ use oxc_allocator::{Allocator, ArenaVec};
 use oxc_formatter_core::spec::is_suppression_marker;
 use oxc_htmlish_parser::{
     Span,
-    ast::{Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
+    ast::{AttributeKind, Content, Element, Namespace, Node, NodeId, NodeKind, Root, Whitespace},
 };
 
 use super::{Borrows, Facts, TailwindAttributes, Tree, display::display_comment};
-use crate::{HtmlishVariant, options::WhitespaceSensitivity, rules::DialectRules};
+use crate::{
+    AstroCompressHtml, HtmlishVariant,
+    options::WhitespaceSensitivity,
+    rules::{DialectRules, TemplateExpressions},
+};
 
 mod merge;
 mod sensitivity;
@@ -19,6 +23,7 @@ impl<'a> Tree<'a> {
         sensitivity: WhitespaceSensitivity,
         variant: HtmlishVariant,
         standalone: bool,
+        compress_html: AstroCompressHtml,
         tailwind: Option<&[String]>,
     ) -> Self {
         let facts = ArenaVec::from_iter_in(
@@ -28,7 +33,7 @@ impl<'a> Tree<'a> {
         let mut builder = Builder {
             tree: Self {
                 allocator,
-                rules: DialectRules::new(variant, root.sfc, standalone),
+                rules: DialectRules::new(variant, root.sfc, standalone, compress_html),
                 root,
                 source,
                 facts,
@@ -105,9 +110,11 @@ impl Builder<'_> {
             && second.is_none()
             && first.is_some_and(|(_, node)| is_whitespace_text(node));
         if first.is_none() || only_whitespace {
+            let dropped = first.is_some() && self.tree.drops_lone_whitespace(parent);
             let facts = self.facts(parent);
             facts.has_dangling_spaces = only_whitespace;
-            facts.dangling_sensitive = facts.display.edges_sensitive() && !facts.script_like;
+            facts.dangling_sensitive =
+                facts.display.edges_sensitive() && !facts.script_like && !dropped;
             return;
         }
 
@@ -194,6 +201,9 @@ impl Builder<'_> {
             if printed_first_child(&root[id]).is_some() {
                 self.children(id);
             }
+            if self.tree.rules.template_expressions == TemplateExpressions::Astro {
+                self.astro_chunks(id);
+            }
             let facts = &self.tree[id];
             // An ICU expression ends in its `}` as written, whatever its last case holds
             let ends_in_text_like = self.tree.is_icu(id)
@@ -218,6 +228,32 @@ impl Builder<'_> {
         }
     }
 
+    /// The markup chunks of Astro expression `id`, or of its attributes' expressions (`a={<b/>}`):
+    /// each a flow of its own, as the document is, printed before the code holding it.
+    fn astro_chunks(&mut self, id: NodeId) {
+        let root = self.tree.root;
+        match &root[id].kind {
+            NodeKind::AstroExpression(_) => self.expression_chunks(id),
+            NodeKind::Element(el) => {
+                for attribute in &el.attributes {
+                    if let AttributeKind::AstroExpression(expression)
+                    | AttributeKind::AstroSpread(expression) = attribute.kind
+                    {
+                        self.expression_chunks(expression);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn expression_chunks(&mut self, expression: NodeId) {
+        for chunk in self.tree.chunks(expression) {
+            self.facts(chunk).display = self.display(chunk);
+            self.children(chunk);
+        }
+    }
+
     /// Needs the node's final siblings and its children's facts.
     fn borrows(&self, id: NodeId) -> Borrows {
         let t = &self.tree;
@@ -226,14 +262,14 @@ impl Builder<'_> {
         if t.is_block(id) {
             return Borrows::default();
         }
-        let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
+        let parent_lends_none = item.parent.is_some_and(|parent| t.lends_no_marker(parent));
         // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`)
         let lends_closing_end = |id: NodeId| !(t[id].suppressed && t[id].self_closing);
         Borrows {
-            parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
+            parent_opening_end: item.prev.is_none() && item.glued_before() && !parent_lends_none,
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
-                    && !t.is_block(prev)
+                    && !t.lends_no_marker(prev)
                     // An ICU expression lends no `}`: a line break before it would be in the ICU, printed as written.
                     // Its `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
                     && !t.is_icu(prev)
@@ -243,16 +279,16 @@ impl Builder<'_> {
             last_child_closing_end: item.last_child.is_some_and(|last| {
                 t[last].glued_after()
                     && !t[last].ends_in_text_like
-                    && !t.is_block(last)
+                    && !t.lends_no_marker(last)
                     && lends_closing_end(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
                 && item.glued_after()
                 && item.ends_in_text_like
-                && !in_block,
+                && !parent_lends_none,
             next_opening_start: item
                 .next
-                .is_some_and(|next| !t[next].text_like && !t.is_block(next))
+                .is_some_and(|next| !t[next].text_like && !t.lends_no_marker(next))
                 && item.text_like
                 && item.glued_after(),
         }
@@ -278,18 +314,21 @@ impl Builder<'_> {
     /// The facts of a node that does not depend on its siblings.
     fn node(&mut self, id: NodeId, in_whitespace_sensitive: bool) {
         let node = &self.tree.root[id];
-        let (mut self_closing, mut pre_like, mut script_like) = (true, false, false);
+        let (mut self_closing, mut pre_like, mut script_like, mut raw) =
+            (true, false, false, false);
         match &node.kind {
             NodeKind::Text(text) if !in_whitespace_sensitive => self.facts(id).span = text.content,
             NodeKind::Interpolation(_)
             | NodeKind::ConditionalComment(_)
-            | NodeKind::AngularBlock(_) => {
+            | NodeKind::AngularBlock(_)
+            | NodeKind::AstroExpression(_) => {
                 self_closing = false;
             }
             NodeKind::Element(el) => {
                 self_closing = closes_at_start_tag(node);
                 pre_like = is_pre_like(el) || self.preserves_svg_text(id, el);
                 script_like = matches!(el.key, "script" | "style");
+                raw = el.content == Content::Raw && !script_like;
             }
             _ => {}
         }
@@ -302,6 +341,7 @@ impl Builder<'_> {
         facts.self_closing = self_closing;
         facts.pre_like = pre_like;
         facts.script_like = script_like;
+        facts.raw = raw;
         facts.text_like = text_like;
         facts.display = display;
     }
@@ -348,9 +388,12 @@ fn closes_at_start_tag(node: &Node<'_>) -> bool {
             && (!is_pre_like(el) || node.first_child.is_none()))
 }
 
-/// The parser's first child, unless the content follows the element as siblings (`next_child`).
+/// The parser's first child, unless the content follows the element as siblings (`next_child`);
+/// none of an Astro expression, whose chunks print as its code does.
 fn printed_first_child(node: &Node<'_>) -> Option<NodeId> {
-    node.first_child.filter(|_| !closes_at_start_tag(node))
+    node.first_child.filter(|_| {
+        !closes_at_start_tag(node) && !matches!(node.kind, NodeKind::AstroExpression(_))
+    })
 }
 
 /// The node after `id` among `parent`'s children,

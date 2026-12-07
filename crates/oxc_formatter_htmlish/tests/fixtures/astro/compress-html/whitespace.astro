@@ -1,0 +1,13 @@
+<span> </span>
+<span>
+</span>
+<div class="footer"><slot name="footer" /></div>
+<div class="footer"><!-- c --><slot name="footer" /><slot /></div>
+<div class="footer"><slot name="footer">fallback</slot></div>
+<div class="footer"> <slot name="footer" /> </div>
+<p>a<span> </span>b<slot> </slot><my-el> </my-el><Comp> </Comp></p>
+<div class="footer footer-wide footer-dark footer-sticky"><!-- c --><slot is:inline /></div>
+<div class="footer footer-wide footer-dark footer-sticky"><!-- c --><slot name="footer" /></div>
+<a href="/">
+  acme
+</a>

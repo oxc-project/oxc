@@ -4,7 +4,7 @@ use oxc_span::{GetSpan, SourceType, Span};
 use rustc_hash::FxHashMap;
 
 use crate::{
-    ExpressionRoot,
+    ExpressionLayout, ExpressionRoot,
     ast_nodes::AstNodes,
     options::{JsFormatOptions, QuoteStyle},
     utils::assignment_like::AssignmentLikeLayout,
@@ -122,6 +122,8 @@ struct Embedding<'ast> {
     markup: Option<HostMarkup<'ast>>,
     /// See [`JsFormatContext::missing_markup`].
     missing_markup: bool,
+    /// See [`JsFormatContext::markup_hugs`].
+    markup_hugs: bool,
     /// See [`crate::JsEmbeddedIn::markup_children`].
     markup_children: Option<&'static str>,
 }
@@ -322,6 +324,16 @@ impl<'ast> JsFormatContext<'ast> {
         self.embedding.markup
     }
 
+    pub(crate) fn set_markup_hugs(&mut self, hugs: bool) {
+        self.embedding.markup_hugs = hugs;
+    }
+
+    /// A markup hole hugs the code around it, in no parens ([`crate::JsEmbeddedIn::markup_hugs`]).
+    #[inline]
+    pub(crate) fn markup_hugs(&self) -> bool {
+        self.embedding.markup_hugs
+    }
+
     pub(crate) fn set_markup_children(&mut self, name: Option<&'static str>) {
         self.embedding.markup_children = name;
     }
@@ -351,6 +363,32 @@ impl<'ast> JsFormatContext<'ast> {
     #[inline]
     pub(crate) fn is_embedded_root(&self, node: &AstNodes<'_, '_>) -> bool {
         matches!(node, AstNodes::Program(_)) && self.embedding.expression_root.is_some()
+    }
+
+    /// `node` reads as a JSX expression container, `Some(child)` (a child's, not an attribute's):
+    /// one, or an embedded root laid out as its content ([`ExpressionLayout::JsxContainer`], Astro's `{a}`).
+    #[inline]
+    pub(crate) fn reads_as_jsx_container(&self, node: &AstNodes<'_, '_>) -> Option<bool> {
+        match node {
+            AstNodes::JSXExpressionContainer(container) => {
+                Some(!matches!(container.parent(), AstNodes::JSXAttribute(_)))
+            }
+            node if self.is_embedded_root(node) => match self.expression_root()?.layout {
+                ExpressionLayout::JsxContainer { child } => Some(child),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `node` is an embedded root laid out as a JSX spread attribute's argument ([`ExpressionLayout::JsxSpread`]):
+    /// what JSX parens there it parens.
+    #[inline]
+    pub(crate) fn is_jsx_spread_root(&self, node: &AstNodes<'_, '_>) -> bool {
+        self.is_embedded_root(node)
+            && self
+                .expression_root()
+                .is_some_and(|root| matches!(root.layout, ExpressionLayout::JsxSpread))
     }
 
     pub(crate) fn expression_root(&self) -> Option<ExpressionRoot> {

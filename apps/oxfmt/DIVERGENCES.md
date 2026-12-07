@@ -1625,6 +1625,34 @@ article {
 A multi-line text in a code block measures as in its standalone file, which Prettier also prints as ours.
 Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, and a line fits where a multi-line string does not.
 
+## astro-sequence-in-call-arguments-as-written
+
+- Why: semantics (Astro's compiler puts an HTML element's attribute value and a spread's argument in a call's arguments)
+- Pin: `conformance/fixtures/astro/sequence.astro`
+
+```astro
+<!-- input -->
+<p>{a, b}</p>
+<C x={a, b} />
+<i x={a, b} {...a, b}></i>
+
+<!-- ours -->
+<p>{(a, b)}</p>
+<C x={(a, b)} />
+<i x={a, b} {...a, b}></i>
+
+<!-- prettier -->
+<p>{(a, b)}</p>
+<C x={(a, b)} />
+<i x={(a, b)} {...(a, b)}></i>
+```
+
+Astro's compiler writes an HTML element's attribute value and a spread's argument into a call's arguments as written
+(`$$addAttribute(a, b, "x")`, `$$spreadAttributes(a, b)`), where `a, b` is two arguments; in parens it is one (`$$addAttribute((a, b), "x")`).
+A child's and a prop's code is one value either way (`${a, b}`, `{ "x": (a, b) }`), so it prints in parens there, as Prettier's JSX printer prints it.
+The editor's type check (`astro check`, the TSX `@astrojs/compiler` converts to) rejects a sequence with no parens in a child, a prop and an attribute value (TypeScript's 18007):
+the parens clear it in a child and a prop; in an attribute value, where they would change the build, it stays as the source has it.
+
 ## astro-style-lang-sass
 
 - Why: cost
@@ -1691,6 +1719,36 @@ among statements nothing is flat in `oxc_formatter`'s own printing, so it breaks
 `prettier-plugin-astro` in `html` mode puts the `<script>`'s Doc, which `prettier-plugin-oxfmt` returns, in a `fill`, where the line measures flat and prints a space.
 Matching would mean telling the Doc bridge which lines no group around them can make flat; the bridge goes away when Astro formats natively.
 Layout only (the comment still leads the statement), and only a top-level block comment on its own line in `html` mode.
+
+## astro-html-mode-markup-parens
+
+- Why: uniform-rule (same construct, same output: an element with children, which `prettier-plugin-astro` prints in no parens)
+- Pin: `conformance/fixtures/astro/compress-html/markup-parens.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+{cond && <Component client:load name="a" value="something long enough to break the line" />}
+
+<!-- ours -->
+{cond && <Component
+  client:load
+  name="a"
+  value="something long enough to break the line"
+/>}
+
+<!-- prettier -->
+{cond && (
+  <Component
+    client:load
+    name="a"
+    value="something long enough to break the line"
+  />
+)}
+```
+
+In `astro.compressHTML: "html"` and `"none"`, `prettier-plugin-astro` prints markup in a `{}` by Prettier's HTML printer where the element has children, in no parens,
+and by Prettier's JSX printer otherwise, in parens when it breaks.
+Ours prints every one as the HTML it is, hugging the code around it (`JsEmbeddedIn::markup_hugs`).
 
 ## front-matter-indented-delimiter
 

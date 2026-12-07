@@ -3,7 +3,7 @@ use oxc_formatter_core::Format;
 use oxc_span::{GetSpan, Span};
 
 use crate::{
-    ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    ast_nodes::{AstNode, AstNodeKind},
     format_args,
     formatter::{JsFormatContext, JsFormatter, prelude::*, trivia::FormatTrailingComments},
     options::FormatTrailingCommas,
@@ -201,8 +201,8 @@ impl<'a, 'b> FormatJsArrowFunctionExpression<'a, 'b> {
 
                     let should_add_soft_line = is_last_call_arg
                         // if it's inside a JSXExpression (e.g. an attribute) we should align the expression's closing } with the line with the opening {.
-                        || (matches!(self.arrow.parent(), AstNodes::JSXExpressionContainer(container)
-                            if !f.context().comments().has_comment_in_range(arrow.span.end, container.span.end)));
+                        || (f.context().reads_as_jsx_container(self.arrow.parent()).is_some()
+                            && !f.context().comments().has_comment_in_range(arrow.span.end, self.arrow.parent().span().end));
 
                     write!(
                         f,
@@ -606,7 +606,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for ArrowChain<'a, '_> {
         let format_tail_body = format_with(|f| {
             // if it's inside a JSXExpression (e.g. an attribute) we should align the expression's closing } with the line with the opening {.
             let should_add_soft_line =
-                matches!(self.head.parent(), AstNodes::JSXExpressionContainer(_));
+                f.context().reads_as_jsx_container(self.head.parent()).is_some();
 
             if body_on_separate_line {
                 write!(

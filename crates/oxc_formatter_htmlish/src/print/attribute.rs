@@ -21,7 +21,7 @@ use oxc_htmlish_parser::{
 };
 
 use super::{
-    HtmlishFormatter, angular,
+    HtmlishFormatter, angular, astro,
     embed::{
         CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, write_attribute_value,
         write_quoted,
@@ -143,6 +143,9 @@ fn write_attribute<'a>(
     let name = attribute.name.slice(source);
     let is = |known| t.attribute_is(name, known);
     let printed_name = t.attribute_name(element, name);
+    if astro::write_attribute(t, element, attribute, f) {
+        return;
+    }
     let Some(value) = attribute.value else {
         write!(f, text(printed_name));
         return;
@@ -219,7 +222,7 @@ fn write_attribute<'a>(
     // A placeholder would hide in the sorted class list, out of the parent's reach
     let tailwind = t.tailwind().is_some_and(|tailwind| class || tailwind.holds(name))
         && !embedded_in.is_some_and(|e| e.has_placeholder(value));
-    if tailwind && write_tailwind_classes(raw, class && embedded_in.is_none(), f) {
+    if tailwind && write_tailwind_classes(raw, class && embedded_in.is_none(), "\"", f) {
         return;
     }
     // `{{` may be a template's interpolation: those values print as written.
@@ -261,23 +264,24 @@ fn write_attribute<'a>(
     }
 }
 
-/// A class list (unescaped) for the session's Tailwind sorter, which collapses its whitespace unless told to preserve it;
+/// A class list for the session's Tailwind sorter, in `quote`, which collapses its whitespace unless told to preserve it;
 /// `class` collapses it anyway when printed on its own (`collapse`).
-/// Returns `false` for a value the sorter leaves alone (`{{`, whitespace only),
-/// or holding a `"`, whose quote is chosen by content.
-fn write_tailwind_classes<'a>(
+/// Writes nothing and returns `false` for a value the sorter leaves alone (`{{`, whitespace only),
+/// or one holding `quote`.
+pub(super) fn write_tailwind_classes<'a>(
     value: &'a str,
     collapse: bool,
+    quote: &'static str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    if value.contains('"') || value.contains("{{") || value.trim_ascii().is_empty() {
+    if value.contains(quote) || value.contains("{{") || value.trim_ascii().is_empty() {
         return false;
     }
     let classes = if collapse { collapse_whitespace(f.allocator(), value) } else { value };
     let index = f.session().add_tailwind_class(classes.to_string());
-    write!(f, "\"");
+    write!(f, text(quote));
     f.write_element(FormatElement::TailwindClass(index));
-    write!(f, "\"");
+    write!(f, text(quote));
     true
 }
 

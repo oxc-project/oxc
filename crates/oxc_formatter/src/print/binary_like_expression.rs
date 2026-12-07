@@ -172,6 +172,8 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
         f: &JsFormatter<'_, 'a>,
     ) -> bool {
         match parent {
+            // A JSX container (one, or an embedded root laid out as one): an attribute's indents it
+            parent if let Some(child) = f.context().reads_as_jsx_container(parent) => !child,
             // An embedded expression's root, which the host's delimiters indent (apps/oxfmt/DIVERGENCES.md#js-in-vue-bitwise-or),
             // but for a pipe chain, which indents its pipes as Prettier does
             parent if f.context().is_embedded_root(parent) => !self.is_pipe(f),
@@ -185,9 +187,6 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
             | AstNodes::ForStatement(_)
             | AstNodes::TemplateLiteral(_)
             | AstNodes::ArrowFunctionExpression(_) => true,
-            AstNodes::JSXExpressionContainer(container) => {
-                matches!(container.parent(), AstNodes::JSXAttribute(_))
-            }
             AstNodes::ConditionalExpression(conditional) => !matches!(
                 conditional.parent(),
                 AstNodes::ReturnStatement(_)

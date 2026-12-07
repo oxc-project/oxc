@@ -80,6 +80,9 @@ pub enum JsRoot {
     },
     /// Type parameters without their angle brackets (Vue `<script generic>`), on their own lines when they break.
     TypeParameters,
+    /// What is between a JSX expression container's braces when it holds no expression, only comments (Astro's `{/* c */}`),
+    /// laid out as JSX lays out an empty container's.
+    EmptyJsxContainer,
 }
 
 /// How a program's top-level statements end.
@@ -145,6 +148,14 @@ pub enum ExpressionLayout {
     /// An object or an array (a string or a template literal too, with `literals`) hugs the delimiters, in a group;
     /// another expression goes on its own indented lines when it breaks.
     Hug { literals: bool },
+    /// As a JSX expression container's content between its braces (Astro's `{a}` and `a={b}`):
+    /// an expression the container inlines (a call, an arrow, an object, a template literal, ...;
+    /// a conditional or a binary too, in a `child`'s) hugs them, in a group, unless a comment leads or trails it;
+    /// another goes on its own indented lines when it breaks.
+    JsxContainer { child: bool },
+    /// As a JSX spread attribute's argument, after its `...` (Astro's `{...a}`): in a group, in parens where JSX's is
+    /// (a conditional, a binary, `as`: `{...(a ? b : c)}`).
+    JsxSpread,
 }
 
 /// What an embedded JS/TS part is embedded in: what its host does with the code.
@@ -173,6 +184,9 @@ pub struct JsEmbeddedIn {
     /// `{prefix}{i}{suffix}`, where the `i`th of [`crate::format_to_ir`]'s `preformatted` is written (`print/embedded/host_markup.rs`).
     /// The name is one JSX reads as an HTML element's: it starts lowercase, as every `oxfmt_` placeholder does.
     pub markup: Option<Placeholder<'static>>,
+    /// A [`Self::markup`] hole hugs the code around it, in no parens when it breaks (`=> <li>…</li>`, `&& <b>…</b>`):
+    /// the host prints its markup as HTML, not as JSX (Astro's `html` / `none`, as `prettier-plugin-astro` prints them).
+    pub markup_hugs: bool,
     /// The name of an element that is the host's markup children (Astro's template, an expression's roots):
     /// laid out as an element's children, it prints no tags of its own.
     pub markup_children: Option<&'static str>,

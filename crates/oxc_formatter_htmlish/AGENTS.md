@@ -43,8 +43,18 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 | HTML    | `<script>` / `<style>` bodies, `style` / `on*` values, a front matter body |
 | Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
 | Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
+| Astro   | `<script>` / `<style>` bodies, `style` / `on*` values                      |
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
+Astro's frontmatter and `{}` are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
+The host marks such a request (`DispatchRequest::host_language`, `print/astro.rs`'s `dispatch_js`): JS failing to parse it is the file's syntax error, which fails the format, as Astro's compiler fails.
+
+What the dialect's compiler makes of a part decides how it prints, in every dialect:
+
+1. A part it accepts is laid out by its construct's rule: Astro's `{/* c */}`, which renders nothing, as JSX lays out an empty container
+2. A part it rejects fails the format, as a JS file's syntax error does (FORMATTER_POLICY.md "Error semantics"):
+   Astro's, by JS's reading of its own language; Vue's and Angular's do not yet ("Known issues")
+3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
 
 #### What Vue reads
 
@@ -100,6 +110,30 @@ Angular reads the AST, but for its text in these places, each kept as Vue's are 
 
 An Angular release reading more of the text adds a row here, and its rule.
 
+#### What Astro reads
+
+Astro's markup is neither HTML nor JSX: it parses only as htmlish, and compiles to HTML.
+`astro.compressHTML` decides which whitespace the compiler keeps,
+as `prettier-plugin-astro` (1.1.2) prints `jsx` (the default) by Prettier's JSX printer and `html` / `none` by Prettier's HTML printer.
+This crate lays out the template, each `{}` by JS on its own, its markup at holes (`JsInAstroExpression`).
+
+An output is decided by these, checked in order:
+
+1. Semantics: the output compiles to the input's static HTML, under the file's `compressHTML`, and renders the same.
+   The oracle is `@astrojs/compiler-rs`'s `transform` (`compact`: `"jsx"`, `true` for `html`, `false` for `none`);
+   a plugin output that compiles otherwise is not followed (`semantics`), however the plugin prints it
+2. The invariants (FORMATTER_POLICY.md "Known divergences" (2)), whatever the plugin prints
+3. Layout follows the plugin of the file's mode, but where the plugin is inconsistent (`uniform-rule`):
+   what a mode changes in this crate's layout is a `DialectRules` field, so the difference between `html` and `none` is listed there
+   - `html`, `drops_whitespace_only_child`: an element's only child of whitespace renders nothing, so it prints nothing (`<span></span>`)
+   - `html` and `none`, `empty_slot_counts_as_comment`: an empty `<slot />` counts as a comment does for `:empty` (DIVERGENCES.md#comment-only-element-edges)
+   - `html` and `none`, `expression_markup_hugs`: markup in `{}` hugs the code around it, in no parens (`=> <li>…</li>`)
+4. A layout of the plugin not matched is `cost`, its entry naming what matching would require
+
+Whitespace at a block's edge is free by its CSS display, in every mode as in every dialect,
+though an element whose children render nothing then matches `:empty` (`<div> <slot /> </div>`, `{x}` or `<Comp />` for `<slot />`):
+the plugin keeps it around a slot and a comment only, and keeping it around every child that may render nothing would leave no block edge free (`uniform-rule`).
+
 ### Preprocess
 
 The facts the printer needs besides the AST (CSS display, whitespace sensitivity, kept children, borrowed tag markers)
@@ -115,6 +149,12 @@ whose reader is an HTML parser (DIVERGENCES.md#doctype-case),
 and the tag and attribute names Prettier knows print lowercase in a `.html` file and a Vue file read as HTML only (DIVERGENCES.md#tag-name-case).
 
 The borrow rules (`src/print/tag.rs`) are shaped like Prettier's `print/tag.js` against the policy, kept deliberately (why: its module doc).
+
+## Known issues
+
+- Vue and Angular print a part their compiler rejects as written (`{{ a + }}`, `{{ /* c */ }}`, `(click)="// c"`), as Prettier does, where rule 2 under "Embedded languages" fails the format.
+  - Vue's expressions are JS's grammar, so JS's parse error tells one.
+  - Angular's grammar is its own (`/* */` is no comment there), so the parser would report its errors (`AngularExpression`), not JS.
 
 ## Verification
 

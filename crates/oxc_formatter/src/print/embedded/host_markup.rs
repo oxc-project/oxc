@@ -33,6 +33,12 @@ pub fn is_children(element: &JSXElement<'_>, f: &JsFormatter<'_, '_>) -> bool {
     })
 }
 
+/// `element` is a hole that hugs the code around it, in no parens ([`crate::JsEmbeddedIn::markup_hugs`]).
+pub fn hugs(element: &JSXElement<'_>, f: &JsFormatter<'_, '_>) -> bool {
+    f.context().markup_hugs()
+        && f.context().markup().is_some_and(|(hole, _)| hole_index(element, hole).is_some())
+}
+
 /// The index `element` names, if it is a hole: an element of no attributes and no children whose whole name is the marker,
 /// self-closing or not (`<h></h>`: JSX lays out a word next to it as next to an element with an end tag).
 fn hole_index(element: &JSXElement<'_>, hole: Placeholder<'_>) -> Option<usize> {

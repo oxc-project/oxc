@@ -175,6 +175,7 @@ pub fn format_to_ir<'a>(
         JsFormatContext::new(program.source_text, program.source_type, &program.comments, options);
     js_context.set_in_html_attribute(embedded_in.in_html_attribute);
     js_context.set_reads_pipes(embedded_in.pipes);
+    js_context.set_markup_hugs(embedded_in.markup_hugs);
     js_context.set_markup_children(embedded_in.markup_children);
     match (embedded_in.markup, preformatted) {
         (_, []) => {}

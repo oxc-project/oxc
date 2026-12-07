@@ -19,8 +19,9 @@ use oxc_formatter_core::{FormatOptions, PrinterOptions};
 use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
-    CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions, HtmlishVariant,
-    JsInAngularTemplate, JsInHtmlEventHandler, JsInVueTemplate,
+    AstroExpressionPosition, CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions,
+    HtmlishVariant, JsInAngularTemplate, JsInAstroExpression, JsInHtmlEventHandler,
+    JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
@@ -505,9 +506,44 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             // Its pipes, which the template's printer writes as JS reads them
             pipes: true,
             markup: None,
+            markup_hugs: false,
             markup_children: None,
         };
         return (JsRoot::Expression(root), embedded_in);
+    }
+    if let Some(&part) = request.parent_context_as::<JsInAstroExpression>() {
+        // Astro: `{expr}` in text, an attribute's `a={expr}` and a spread's `{...expr}`, its markup at holes (the request's `preformatted`),
+        // laid out as JSX's (one of no code as an empty container's); Astro puts the code in its output as written
+        let JsInAstroExpression { position, markup_hugs, tailwind_classes } = part;
+        let embedded_in = JsEmbeddedIn {
+            inlines_code: true,
+            markup: Some(JsInAstroExpression::MARKUP_HOLE),
+            markup_hugs,
+            ..JsEmbeddedIn::default()
+        };
+        // A child's and a prop's code reads as one value, a sequence too (`${a, b}`, `{ "x": (a, b) }`);
+        // an attribute's and a spread's are a call's arguments (`$$addAttribute(a, b, "x")`)
+        let (layout, in_parens) = match position {
+            AstroExpressionPosition::Child => {
+                (ExpressionLayout::JsxContainer { child: true }, true)
+            }
+            AstroExpressionPosition::Attribute => {
+                (ExpressionLayout::JsxContainer { child: false }, false)
+            }
+            AstroExpressionPosition::Prop => {
+                (ExpressionLayout::JsxContainer { child: false }, true)
+            }
+            AstroExpressionPosition::Spread => (ExpressionLayout::JsxSpread, false),
+            AstroExpressionPosition::Empty => return (JsRoot::EmptyJsxContainer, embedded_in),
+        };
+        return (
+            JsRoot::Expression(ExpressionRoot {
+                in_parens,
+                tailwind_classes,
+                ..expression(layout)
+            }),
+            embedded_in,
+        );
     }
     if request.parent_context_as::<JsInHtmlEventHandler>().is_some() {
         // An HTML `on*` attribute's statements
@@ -551,7 +587,7 @@ mod tests {
         CoreFormatOptions, DispatchRequest, DispatchResponse, Document, FormatElement,
         FormatSession, InputKind, Placeholder, PrinterOptions, SessionServices,
     };
-    use oxc_formatter_htmlish::JsInVueTemplate;
+    use oxc_formatter_htmlish::{AstroExpressionPosition, JsInAstroExpression, JsInVueTemplate};
 
     use super::{ResolvedDispatchConfig, build_dispatcher};
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
@@ -700,6 +736,69 @@ mod tests {
         };
         assert_eq!(format("a&&<oxfmt_js_0_ />").as_deref(), Some("a && <b>x</b>;"));
         assert_eq!(format("a&&<oxfmt_js_1_ />"), None);
+    }
+
+    /// An Astro expression's JS gets the host's hole marker from the dispatcher, with its markup.
+    #[test]
+    fn astro_expression_hands_js_its_markup_holes() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let markup: &[FormatElement<'_>] = &[FormatElement::token("<b>x</b>")];
+        let request = DispatchRequest {
+            language: "tsx",
+            text: "a&&<oxfmt_js_0_ />",
+            input_kind: InputKind::Fragment,
+            parent_context: Some(&JsInAstroExpression {
+                position: AstroExpressionPosition::Child,
+                markup_hugs: false,
+                tailwind_classes: false,
+            }),
+            preformatted: &[markup],
+            host_language: true,
+        };
+        let printed = session.dispatch_to_string(request, PrinterOptions::default()).unwrap();
+        assert_eq!(printed.as_deref(), Some("a && <b>x</b>"));
+    }
+
+    /// A sequence reads as one value in a child and a prop, so it prints in parens there (`${(a, b)}`),
+    /// but as more than one in an attribute's and a spread's call arguments, so it stays as written there.
+    #[test]
+    fn astro_sequence_formats_where_it_reads_as_one_value() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let format = |position| {
+            let part =
+                JsInAstroExpression { position, markup_hugs: false, tailwind_classes: false };
+            let request = DispatchRequest {
+                language: "tsx",
+                text: "a,b",
+                input_kind: InputKind::Fragment,
+                parent_context: Some(&part),
+                preformatted: &[],
+                host_language: true,
+            };
+            // Its layout is the host's group's, which this prints without
+            let printed = session.dispatch_to_string(request, PrinterOptions::default()).unwrap();
+            printed.map(|printed| printed.trim().to_string())
+        };
+        assert_eq!(format(AstroExpressionPosition::Child).as_deref(), Some("(a, b)"));
+        assert_eq!(format(AstroExpressionPosition::Prop).as_deref(), Some("(a, b)"));
+        assert_eq!(format(AstroExpressionPosition::Attribute), None);
+        assert_eq!(format(AstroExpressionPosition::Spread), None);
     }
 
     /// Pure-build criterion: the native registry dispatches YAML with no fallback installed.

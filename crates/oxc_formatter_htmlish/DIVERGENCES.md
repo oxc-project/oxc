@@ -50,6 +50,30 @@ An element holding only comments and no whitespace gets no line breaks at its ed
 An element with whitespace in it formats as in Prettier, even where dropping that whitespace makes it match `:empty` (`<div> <!-- c --> </div>`, `<div> </div>`):
 the rule keeps an empty element as written, not whitespace. A `template` always matches `:empty` (its content is no child of it), so the rule skips it.
 It applies in every dialect, one template one layout, though Vue's and (by default) Angular's and Svelte's compilers drop that whitespace themselves.
+In Astro's `compressHTML: "html"` and `"none"`, an empty `<slot />` counts as a comment, rendering nothing when no content fills it (`<div class="footer"><slot name="footer" /></div>`);
+`"jsx"` drops the line breaks printed there.
+
+## astro-empty-slot-whitespace
+
+- Why: uniform-rule (same construct, same output: `{x}` and `<Comp />`, which `prettier-plugin-astro` drops the whitespace around)
+- Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<div class="footer"> <slot name="footer" /> </div>
+
+<!-- ours -->
+<div class="footer"><slot name="footer" /></div>
+
+<!-- prettier -->
+<div class="footer"> <slot name="footer" /> </div>
+```
+
+Whitespace at a block's edge is free by its CSS display, in every Astro mode as in every dialect (DIVERGENCES.md#comment-only-element-edges keeps no whitespace, only an empty element).
+`prettier-plugin-astro` keeps it around an empty slot and a comment, which render nothing (its `canRenderEmpty`),
+but not around an expression or a component, which may render nothing too (`<div> {x} </div>` prints `<div>{x}</div>`):
+the element matches `:empty` then, in both outputs alike, and keeping the whitespace around every child that may render nothing would leave no block edge free.
+`"jsx"` is alike, where the plugin writes the spaces as `{" "}` on lines of their own.
 
 ## cj-whitespace
 

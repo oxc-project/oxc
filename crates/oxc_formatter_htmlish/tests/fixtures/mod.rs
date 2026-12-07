@@ -2,7 +2,8 @@ use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_htmlish::{
-    HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity, format, parse_for_format,
+    AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity, format,
+    parse_for_format,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 
@@ -12,6 +13,7 @@ mod fingerprint;
 fn variant_of(path: &Path) -> HtmlishVariant {
     match path.extension().and_then(|ext| ext.to_str()) {
         Some("vue") => HtmlishVariant::Vue,
+        Some("astro") => HtmlishVariant::Astro,
         Some("xhtml" | "xht") => HtmlishVariant::Xhtml,
         _ if path.to_string_lossy().ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,
@@ -39,6 +41,23 @@ impl FixtureFormatter for HtmlishHarness {
                 if let Some(b) = value.as_bool() {
                     options.bracket_same_line = b;
                 }
+            }
+            "astroAllowShorthand" => {
+                if let Some(b) = value.as_bool() {
+                    options.astro_allow_shorthand = Some(b);
+                }
+            }
+            "astroSkipFrontmatter" => {
+                if let Some(b) = value.as_bool() {
+                    options.astro_skip_frontmatter = b;
+                }
+            }
+            "astroCompressHTML" => {
+                options.astro_compress_html = match value.as_str() {
+                    Some("html") => AstroCompressHtml::Html,
+                    Some("none") => AstroCompressHtml::None,
+                    _ => AstroCompressHtml::Jsx,
+                };
             }
             "vueIndentScriptAndStyle" => {
                 if let Some(b) = value.as_bool() {

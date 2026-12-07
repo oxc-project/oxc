@@ -4,7 +4,7 @@
 use oxc_allocator::ArenaVec;
 use oxc_formatter_core::{
     Format, FormatElement, Formatter,
-    builders::{FormatOnce, FormatWith, group, space, text, token},
+    builders::{FormatOnce, FormatWith, empty_line, group, hard_line_break, space, text, token},
     write,
 };
 use oxc_htmlish_parser::{
@@ -15,6 +15,7 @@ use oxc_htmlish_parser::{
 use crate::{context::HtmlishFormatContext, rules::TemplateExpressions, tree::Tree};
 
 mod angular;
+mod astro;
 mod attribute;
 mod block;
 mod children;
@@ -25,11 +26,12 @@ mod text;
 mod vue;
 
 pub use angular::JsInAngularTemplate;
+pub use astro::{AstroExpressionPosition, JsInAstroExpression};
 pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
 pub use vue::JsInVueTemplate;
 
 use block::write_block;
-use children::write_children;
+use children::write_siblings;
 use element::write_element;
 use tag::{
     after_html_word, closing_end_borrowed, closing_end_marker, closing_tag_suffix,
@@ -75,7 +77,34 @@ pub fn format_ir<'a>(
 
 pub fn write_root(f: &mut HtmlishFormatter<'_, '_>) {
     let t = f.context().tree();
-    write!(f, group(&format_with(|f| write_children(t, NodeId::DOCUMENT, false, f))));
+    let skip = write_leading_frontmatter(t, f);
+    write!(
+        f,
+        group(&format_with(|f| {
+            write_siblings(t, t.children(NodeId::DOCUMENT).skip(skip), false, f);
+        }))
+    );
+}
+
+/// Writes Astro's frontmatter where it starts the document, and the blank line after it where markup follows;
+/// how many children that wrote, which the markup's group leaves out: no line break after the frontmatter opens it.
+/// A text before its fence prints before it, as written: Astro's compiler renders nothing of it, but the formatter drops no text.
+fn write_leading_frontmatter<'a>(t: &'a Tree<'a>, f: &mut HtmlishFormatter<'_, 'a>) -> usize {
+    let is_frontmatter = |id: NodeId| matches!(t.kind(id), NodeKind::AstroFrontmatter(_));
+    let Some(first) = t[NodeId::DOCUMENT].first_child else { return 0 };
+    let (before, frontmatter) = match t[first].next {
+        _ if is_frontmatter(first) => (None, first),
+        Some(next) if t.is_text(first) && is_frontmatter(next) => (Some(first), next),
+        _ => return 0,
+    };
+    if let Some(before) = before {
+        write!(f, [text(t.text(before).trim_ascii()), hard_line_break()]);
+    }
+    write_child(t, frontmatter, f);
+    if t[frontmatter].next.is_some() {
+        write!(f, empty_line());
+    }
+    usize::from(before.is_some()) + 1
 }
 
 fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
@@ -187,9 +216,17 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
             write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
         }
         NodeKind::AngularBlock(block) => write_block(t, id, block, f),
-        NodeKind::AstroFrontmatter(_) | NodeKind::AstroExpression(_) | NodeKind::AstroChunk => {
-            unreachable!("the parser reads them in Astro only")
+        NodeKind::AstroFrontmatter(frontmatter) => {
+            write!(f, opening_tag_prefix(t, id));
+            astro::write_frontmatter(t, id, *frontmatter, f);
+            write!(f, closing_tag_suffix(t, id));
         }
+        NodeKind::AstroExpression(_) => {
+            write_opening_tag_start(t, id, f);
+            astro::write_expression(t, id, AstroExpressionPosition::Child, false, f);
+            write_closing_tag_end(t, id, f);
+        }
+        NodeKind::AstroChunk => unreachable!("a chunk is written by its expression"),
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

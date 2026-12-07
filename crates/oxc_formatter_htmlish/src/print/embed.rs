@@ -289,11 +289,15 @@ pub fn content_language<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
     if t.attribute_value(id, "src").is_some() {
         return None;
     }
-    match (t.lang(id), t.attribute_value(id, "type")) {
+    let language = match (t.lang(id), t.attribute_value(id, "type")) {
         (Some(lang), _) => Some(lang),
         (None, Some(kind)) => script_type_language(kind),
         (None, None) => script.then_some("js"),
+    };
+    if script && language == Some("js") {
+        return Some(t.rules().js_script_language);
     }
+    language
 }
 
 /// The language a `<script type>` names.

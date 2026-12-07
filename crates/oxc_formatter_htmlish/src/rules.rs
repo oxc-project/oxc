@@ -1,4 +1,4 @@
-use crate::HtmlishVariant;
+use crate::{AstroCompressHtml, HtmlishVariant};
 
 /// Which language `{{ }}` and code in attribute values are in (Vue's prints by `print/vue.rs`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -6,6 +6,8 @@ pub enum TemplateExpressions {
     None,
     Vue,
     Angular,
+    /// `{expr}` in text and in attributes, read by the parser (`NodeKind::AstroExpression`).
+    Astro,
 }
 
 /// What the variant changes in the shared rules, resolved once per document.
@@ -16,6 +18,21 @@ pub struct DialectRules {
     pub names_ignore_case: bool,
     /// Vue's compiler drops whitespace with a line break between two elements and keeps a same-line one as a space.
     pub keeps_element_gap_kind: bool,
+    /// Astro's `html`: a whitespace-only text that is an element's only child renders nothing (`<span> </span>` is `<span></span>`).
+    /// In a slot or a component (`AstroElement`) it still prints, as `prettier-plugin-astro` prints it:
+    /// a slot's fallback, or a component's children the compiler drops, which render nothing either way.
+    pub drops_whitespace_only_child: bool,
+    /// Astro's `html` and `none`: an empty `<slot />` renders nothing as a comment does,
+    /// so an element of those and no whitespace keeps its edges glued (DIVERGENCES.md#comment-only-element-edges);
+    /// `jsx` drops the line breaks printed there.
+    pub empty_slot_counts_as_comment: bool,
+    /// Astro's `html` and `none`: markup in an expression hugs the code around it, in no parens when it breaks (`=> <li>…</li>`),
+    /// as `prettier-plugin-astro` prints it as HTML there; `jsx` prints it as JSX's, in parens (`=> (⏎  <li>…</li>⏎)`).
+    pub expression_markup_hugs: bool,
+    /// Astro: a component's prop value prints as written, a string its compiler reads as JS's (its escapes, no character reference).
+    pub component_props_as_written: bool,
+    /// The language a JS `<script>` body is read in: TSX in Astro (`is:inline` too), as its compiler reads it.
+    pub js_script_language: &'static str,
     /// Angular: control flow blocks can occur (checked before looking at a node's kind).
     pub has_blocks: bool,
     /// Angular: the content of an element with `i18n`, and an attribute's value marked by `i18n-x`, print as written (`Tree::keeps_angular_content`, `Tree::keeps_angular_value`).
@@ -26,7 +43,7 @@ pub struct DialectRules {
     /// The language of `{{ }}` and the attribute values that are code.
     pub template_expressions: TemplateExpressions,
     /// `<!DOCTYPE html>` prints `<!doctype html>` in a standalone HTML document, whose reader is an HTML parser
-    /// (a Vue file read as HTML too), and an Angular template (a `.html` file to Prettier);
+    /// (a Vue file read as HTML too), an Angular template (a `.html` file to Prettier), and an Astro file, which compiles to HTML;
     /// as written where embedded, in XHTML and a Vue single-file component
     /// (DIVERGENCES.md#doctype-case).
     pub lowercase_doctype: bool,
@@ -39,11 +56,24 @@ pub struct DialectRules {
 impl DialectRules {
     /// `sfc`: a Vue file read as a single-file component, not as HTML.
     /// `standalone`: a file of its own, not a part embedded in another language.
-    pub fn new(variant: HtmlishVariant, sfc: bool, standalone: bool) -> Self {
+    pub fn new(
+        variant: HtmlishVariant,
+        sfc: bool,
+        standalone: bool,
+        compress_html: AstroCompressHtml,
+    ) -> Self {
         Self {
             names_ignore_case: matches!(variant, HtmlishVariant::Html | HtmlishVariant::Xhtml)
                 || (variant == HtmlishVariant::Vue && !sfc),
             keeps_element_gap_kind: variant == HtmlishVariant::Vue,
+            drops_whitespace_only_child: variant == HtmlishVariant::Astro
+                && compress_html == AstroCompressHtml::Html,
+            empty_slot_counts_as_comment: variant == HtmlishVariant::Astro
+                && compress_html != AstroCompressHtml::Jsx,
+            expression_markup_hugs: variant == HtmlishVariant::Astro
+                && compress_html != AstroCompressHtml::Jsx,
+            component_props_as_written: variant == HtmlishVariant::Astro,
+            js_script_language: if variant == HtmlishVariant::Astro { "tsx" } else { "js" },
             has_blocks: variant == HtmlishVariant::Angular,
             keeps_angular_content: variant == HtmlishVariant::Angular,
             vue_sfc: variant == HtmlishVariant::Vue,
@@ -51,10 +81,13 @@ impl DialectRules {
                 HtmlishVariant::Html | HtmlishVariant::Xhtml => TemplateExpressions::None,
                 HtmlishVariant::Vue => TemplateExpressions::Vue,
                 HtmlishVariant::Angular => TemplateExpressions::Angular,
+                HtmlishVariant::Astro => TemplateExpressions::Astro,
             },
             lowercase_doctype: standalone
-                && (matches!(variant, HtmlishVariant::Html | HtmlishVariant::Angular)
-                    || (variant == HtmlishVariant::Vue && !sfc)),
+                && (matches!(
+                    variant,
+                    HtmlishVariant::Html | HtmlishVariant::Angular | HtmlishVariant::Astro
+                ) || (variant == HtmlishVariant::Vue && !sfc)),
             lowercase_known_names: standalone
                 && (variant == HtmlishVariant::Html || (variant == HtmlishVariant::Vue && !sfc)),
         }

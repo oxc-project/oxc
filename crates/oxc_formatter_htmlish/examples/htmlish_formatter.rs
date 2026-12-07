@@ -36,6 +36,7 @@ fn main() -> Result<(), String> {
     let source_text = fs::read_to_string(&name).map_err(|_| format!("Missing '{name}'"))?;
     let variant = match std::path::Path::new(&name).extension().and_then(|ext| ext.to_str()) {
         Some("vue") => HtmlishVariant::Vue,
+        Some("astro") => HtmlishVariant::Astro,
         Some("xhtml" | "xht") => HtmlishVariant::Xhtml,
         _ if name.ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,

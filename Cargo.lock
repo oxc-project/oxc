@@ -1699,9 +1699,9 @@ dependencies = [
 
 [[package]]
 name = "oxc-htmlish-parser"
-version = "0.0.13"
+version = "0.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e42853a884e3d457f26d9f98e0d6b91d45873671ff05e29cf2cfda4c0a4cf03"
+checksum = "31a3025cd5e3c197ca4afdefd0dc99911c40757ce1206eb4d9acafa28883a6a6"
 dependencies = [
  "memchr",
  "oxc_allocator",
