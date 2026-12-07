@@ -320,22 +320,47 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_type_operator_or_higher(&mut self) -> TSType<'a> {
-        match self.cur_kind() {
-            Kind::KeyOf => self.parse_type_operator(TSTypeOperatorOperator::Keyof),
-            Kind::Unique => self.parse_type_operator(TSTypeOperatorOperator::Unique),
-            Kind::Readonly => self.parse_type_operator(TSTypeOperatorOperator::Readonly),
-            Kind::Infer => self.parse_infer_type(),
-            _ => self.context_remove(
+        let operator = match self.cur_kind() {
+            Kind::KeyOf => Some(TSTypeOperatorOperator::Keyof),
+            Kind::Unique => Some(TSTypeOperatorOperator::Unique),
+            Kind::Readonly => Some(TSTypeOperatorOperator::Readonly),
+            Kind::Infer => None,
+            _ => {
+                return self.context_remove(
+                    Context::DisallowConditionalTypes,
+                    Self::parse_postfix_type_or_higher,
+                );
+            }
+        };
+        let token = self.cur_token();
+        if token.escaped() && self.lexer.peek_token().kind() == Kind::Dot {
+            return self.context_remove(
                 Context::DisallowConditionalTypes,
                 Self::parse_postfix_type_or_higher,
-            ),
+            );
+        }
+        let span = token.span();
+        self.bump_any();
+        if self.at(Kind::Dot) {
+            return self.context_remove(Context::DisallowConditionalTypes, |p| {
+                let ident = p.ident(p.token_source(&token));
+                let name = TSTypeName::new_identifier_reference(span, ident, p);
+                let name = p.parse_ts_qualified_type_name(span.start, name);
+                let ty = p.parse_type_reference_with_name(span.start, name);
+                p.parse_postfix_type_rest(span.start, ty)
+            });
+        }
+        match operator {
+            Some(operator) => self.parse_type_operator(span, operator),
+            None => self.parse_infer_type(span.start),
         }
     }
 
-    fn parse_type_operator(&mut self, operator: TSTypeOperatorOperator) -> TSType<'a> {
-        let start = self.cur_start();
-        self.bump_any(); // bump operator
-        let operator_span = self.end_span(start);
+    fn parse_type_operator(
+        &mut self,
+        operator_span: Span,
+        operator: TSTypeOperatorOperator,
+    ) -> TSType<'a> {
         let ty = self.parse_type_operator_or_higher();
         if operator == TSTypeOperatorOperator::Readonly
             && !matches!(ty, TSType::TSArrayType(_))
@@ -343,12 +368,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         {
             self.error(diagnostics::readonly_in_array_or_tuple_type(operator_span));
         }
-        TSType::new_ts_type_operator_type(self.end_span(start), operator, ty, self)
+        TSType::new_ts_type_operator_type(self.end_span(operator_span.start), operator, ty, self)
     }
 
-    fn parse_infer_type(&mut self) -> TSType<'a> {
-        let start = self.cur_start();
-        self.bump_any(); // bump `infer`
+    fn parse_infer_type(&mut self, start: u32) -> TSType<'a> {
         let type_parameter = self.parse_type_parameter_of_infer_type();
         TSType::new_ts_infer_type(self.end_span(start), type_parameter, self)
     }
