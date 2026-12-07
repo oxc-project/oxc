@@ -55,7 +55,7 @@ oxc_allocator = { path = ".", features = ["testing"] }
 
 [features]
 bitset = []
-fixed_size = ["from_raw_parts", "pool", "dep:oxc_ast_macros", "dep:windows-sys"]
+fixed_size = ["from_raw_parts", "dep:oxc_ast_macros", "dep:windows-sys"]
 from_raw_parts = []
 pool = []
 serialize = ["dep:serde", "oxc_estree/serialize"]
