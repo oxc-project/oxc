@@ -1,11 +1,12 @@
 use rustc_hash::FxHashMap;
+use smallvec::SmallVec;
 
 use oxc_ast::{
     AstKind,
     ast::{
         AssignmentOperator, AssignmentTarget, AssignmentTargetProperty, BindingIdentifier,
-        BindingPattern, ClassElement, Expression, IdentifierReference, MethodDefinitionKind,
-        PropertyKey, TSAccessibility, TSType, TSTypeName, TSTypeQueryExprName,
+        BindingPattern, ClassElement, Expression, MethodDefinitionKind, NewExpression, PropertyKey,
+        TSAccessibility, TSType, TSTypeName, TSTypeQueryExprName,
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -116,10 +117,13 @@ impl Rule for NoUnusedPrivateClassMembers {
 
         ctx.classes().iter_enumerated().for_each(|(class_id, class_node_id)| {
             let AstKind::Class(class) = ctx.nodes().kind(*class_node_id) else { return };
+            let class_symbol = class.id.as_ref().map(BindingIdentifier::symbol_id);
             let prev_member_count = members.list.len();
             let mut push = |name: &'a str, span: Span, is_property: bool, is_static: bool| {
                 members.push(TsPrivateMember {
                     class_node_id: *class_node_id,
+                    class_symbol,
+                    class_span: class.span,
                     name,
                     span,
                     is_property,
@@ -207,64 +211,16 @@ impl Rule for NoUnusedPrivateClassMembers {
             return;
         }
 
-        let mut scan = |node: &AstNode<'a>| match node.kind() {
-            AstKind::StaticMemberExpression(member) => {
-                mark_used(
-                    ctx,
-                    &mut members,
-                    node,
-                    &member.object,
-                    member.property.name.as_str(),
-                    true,
-                );
-            }
-            AstKind::ComputedMemberExpression(member) => {
-                if let Expression::StringLiteral(lit) = member.expression.without_parentheses()
-                    && let Some(name) = lit.value.as_str()
-                {
-                    mark_used(ctx, &mut members, node, &member.object, name, true);
-                }
-            }
-            AstKind::VariableDeclarator(decl) => {
-                if let Some(init) = &decl.init {
-                    mark_pattern_used(ctx, &mut members, node, &decl.id, init);
-                }
-            }
-            AstKind::FormalParameter(param) => {
-                if let Some(init) = &param.initializer {
-                    mark_pattern_used(ctx, &mut members, node, &param.pattern, init);
-                }
-            }
-            AstKind::AssignmentPattern(pattern) => {
-                mark_pattern_used(ctx, &mut members, node, &pattern.left, &pattern.right);
-            }
-            AstKind::AssignmentExpression(assign) => {
-                if let AssignmentTarget::ObjectAssignmentTarget(target) = &assign.left {
-                    for prop in &target.properties {
-                        let name = match prop {
-                            AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
-                                Some(p.binding.name.as_str())
-                            }
-                            AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
-                                static_key_name(&p.name)
-                            }
-                        };
-                        if let Some(name) = name {
-                            mark_used(ctx, &mut members, node, &assign.right, name, false);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        };
-
         // Nodes are numbered in pre-order, so a class's descendants directly follow it.
-        for (class_node_id, class_span) in classes_to_scan {
+        'scan: for (class_node_id, class_span) in classes_to_scan {
             for node in ctx.nodes().iter().skip(class_node_id.index() + 1) {
                 if node.span().start >= class_span.end {
                     break;
                 }
-                scan(node);
+                scan_node(ctx, &mut members, node);
+                if members.remaining_unused == 0 {
+                    break 'scan;
+                }
             }
         }
 
@@ -280,6 +236,8 @@ impl Rule for NoUnusedPrivateClassMembers {
 
 struct TsPrivateMember<'a> {
     class_node_id: NodeId,
+    class_symbol: Option<SymbolId>,
+    class_span: Span,
     name: &'a str,
     span: Span,
     is_property: bool,
@@ -291,7 +249,8 @@ struct TsPrivateMember<'a> {
 #[derive(Default)]
 struct TsPrivateMembers<'a> {
     list: Vec<TsPrivateMember<'a>>,
-    by_name: FxHashMap<&'a str, Vec<usize>>,
+    by_name: FxHashMap<&'a str, SmallVec<[usize; 2]>>,
+    remaining_unused: usize,
 }
 
 impl<'a> TsPrivateMembers<'a> {
@@ -307,6 +266,53 @@ impl<'a> TsPrivateMembers<'a> {
         }
         indices.push(self.list.len());
         self.list.push(member);
+        self.remaining_unused += 1;
+    }
+}
+
+fn scan_node<'a>(ctx: &LintContext<'a>, members: &mut TsPrivateMembers<'a>, node: &AstNode<'a>) {
+    match node.kind() {
+        AstKind::StaticMemberExpression(member) => {
+            mark_used(ctx, members, node, &member.object, member.property.name.as_str(), true);
+        }
+        AstKind::ComputedMemberExpression(member) => {
+            if let Expression::StringLiteral(lit) = member.expression.without_parentheses()
+                && let Some(name) = lit.value.as_str()
+            {
+                mark_used(ctx, members, node, &member.object, name, true);
+            }
+        }
+        AstKind::VariableDeclarator(decl) => {
+            if let Some(init) = &decl.init {
+                mark_pattern_used(ctx, members, node, &decl.id, init);
+            }
+        }
+        AstKind::FormalParameter(param) => {
+            if let Some(init) = &param.initializer {
+                mark_pattern_used(ctx, members, node, &param.pattern, init);
+            }
+        }
+        AstKind::AssignmentPattern(pattern) => {
+            mark_pattern_used(ctx, members, node, &pattern.left, &pattern.right);
+        }
+        AstKind::AssignmentExpression(assign) => {
+            if let AssignmentTarget::ObjectAssignmentTarget(target) = &assign.left {
+                for prop in &target.properties {
+                    let name = match prop {
+                        AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
+                            Some(p.binding.name.as_str())
+                        }
+                        AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
+                            static_key_name(&p.name)
+                        }
+                    };
+                    if let Some(name) = name {
+                        mark_used(ctx, members, node, &assign.right, name, false);
+                    }
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -342,33 +348,49 @@ fn mark_used<'a>(
     check_read: bool,
 ) {
     let Some(candidates) = members.by_name.get(name) else { return };
-    // Nested classes may declare the same name, so try every enclosing class that declares it
-    // and pick the one the receiver actually resolves to.
-    let mut target = None;
-    for class_node_id in ctx.nodes().ancestor_ids(node.id()) {
-        if !candidates.iter().any(|&i| members.list[i].class_node_id == class_node_id) {
-            continue;
-        }
-        let Some(is_static) = receiver_is_static(ctx, object, node.id(), class_node_id) else {
-            continue;
-        };
-        if let Some(&index) = candidates.iter().find(|&&i| {
-            let m = &members.list[i];
-            m.class_node_id == class_node_id && m.is_static == is_static
-        }) {
-            target = Some(index);
-            break;
-        }
-    }
-    let Some(index) = target else { return };
-    let member = &mut members.list[index];
-    if member.used {
+    let node_span = node.span();
+    if !candidates.iter().any(|&i| members.list[i].class_span.contains_inclusive(node_span)) {
         return;
     }
+    let Some(receiver) = resolve_receiver(ctx, object, node.id()) else { return };
+    let Some(pos) = candidates.iter().position(|&i| {
+        let m = &members.list[i];
+        m.class_span.contains_inclusive(node_span) && receiver.matches(m)
+    }) else {
+        return;
+    };
+    let index = candidates[pos];
+    let member = &mut members.list[index];
     if check_read && member.is_property && !is_read(node, ctx.semantic()) {
         return;
     }
     member.used = true;
+    members.remaining_unused -= 1;
+    if let Some(candidates) = members.by_name.get_mut(name) {
+        candidates.swap_remove(pos);
+        if candidates.is_empty() {
+            members.by_name.remove(name);
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Receiver {
+    ClassNode { class_node_id: NodeId, is_static: bool },
+    ClassSymbol { symbol_id: SymbolId, is_static: bool },
+}
+
+impl Receiver {
+    fn matches(self, member: &TsPrivateMember<'_>) -> bool {
+        match self {
+            Self::ClassNode { class_node_id, is_static } => {
+                member.class_node_id == class_node_id && member.is_static == is_static
+            }
+            Self::ClassSymbol { symbol_id, is_static } => {
+                member.class_symbol == Some(symbol_id) && member.is_static == is_static
+            }
+        }
+    }
 }
 
 /// Resolves the lexical `this` at `node_id` to the class that owns it and whether it is the class
@@ -399,93 +421,81 @@ fn resolve_this(ctx: &LintContext<'_>, node_id: NodeId) -> Option<(NodeId, bool)
     None
 }
 
-/// Returns `Some(is_static)` if `expr` refers to the class constructor (static) or an instance of
-/// the class, or `None` if it can't be resolved to the class.
-fn receiver_is_static<'a>(
+/// Resolves `expr` to the target class (by AST node for `this`, or by class symbol) and whether
+/// it refers to the class constructor (static) or an instance.
+fn resolve_receiver<'a>(
     ctx: &LintContext<'a>,
     expr: &Expression<'a>,
     node_id: NodeId,
-    class_node_id: NodeId,
-) -> Option<bool> {
-    let class_symbol = match ctx.nodes().kind(class_node_id) {
-        AstKind::Class(class) => class.id.as_ref().map(BindingIdentifier::symbol_id),
-        _ => None,
-    };
+) -> Option<Receiver> {
     match expr.get_inner_expression() {
-        Expression::ThisExpression(_) => resolve_this_of_class(ctx, node_id, class_node_id),
-        expr @ Expression::NewExpression(_) => {
-            is_new_of_class(ctx, expr, class_symbol).then_some(false)
+        Expression::ThisExpression(_) => {
+            let (class_node_id, is_static) = resolve_this(ctx, node_id)?;
+            Some(Receiver::ClassNode { class_node_id, is_static })
+        }
+        Expression::NewExpression(new_expr) => {
+            let symbol_id = new_class_symbol(ctx, new_expr)?;
+            Some(Receiver::ClassSymbol { symbol_id, is_static: false })
         }
         Expression::Identifier(ident) => {
             let symbol_id = ctx.scoping().get_reference(ident.reference_id()).symbol_id()?;
-            if Some(symbol_id) == class_symbol {
-                return Some(true);
+            if ctx.scoping().symbol_flags(symbol_id).is_class() {
+                return Some(Receiver::ClassSymbol { symbol_id, is_static: true });
             }
             let decl_id = ctx.scoping().symbol_declaration(symbol_id);
-            let annotation = match ctx.nodes().kind(decl_id) {
+            match ctx.nodes().kind(decl_id) {
                 AstKind::VariableDeclarator(d) => {
-                    match d.init.as_ref().map(Expression::get_inner_expression) {
-                        Some(Expression::ThisExpression(_)) => {
-                            return resolve_this_of_class(ctx, decl_id, class_node_id);
-                        }
-                        Some(init) if is_new_of_class(ctx, init, class_symbol) => {
-                            return Some(false);
-                        }
-                        _ => {}
+                    let init = d.init.as_ref().map(Expression::get_inner_expression);
+                    if matches!(init, Some(Expression::ThisExpression(_))) {
+                        let (class_node_id, is_static) = resolve_this(ctx, decl_id)?;
+                        return Some(Receiver::ClassNode { class_node_id, is_static });
                     }
-                    d.type_annotation.as_ref()
+                    if let Some(ty) = &d.type_annotation
+                        && let Some(receiver) = type_receiver(ctx, &ty.type_annotation)
+                    {
+                        return Some(receiver);
+                    }
+                    if let Some(Expression::NewExpression(new_expr)) = init {
+                        let symbol_id = new_class_symbol(ctx, new_expr)?;
+                        return Some(Receiver::ClassSymbol { symbol_id, is_static: false });
+                    }
+                    None
                 }
-                AstKind::FormalParameter(p) => p.type_annotation.as_ref(),
+                AstKind::FormalParameter(p) => {
+                    type_receiver(ctx, &p.type_annotation.as_ref()?.type_annotation)
+                }
                 _ => None,
-            };
-            type_refers_to_class(ctx, &annotation?.type_annotation, class_symbol)
+            }
         }
         _ => None,
     }
 }
 
-/// Whether `expr` is `new C(...)` where `C` resolves to the class symbol.
-fn is_new_of_class(
-    ctx: &LintContext<'_>,
-    expr: &Expression<'_>,
-    class_symbol: Option<SymbolId>,
-) -> bool {
-    let Expression::NewExpression(new_expr) = expr else { return false };
-    let Expression::Identifier(id) = new_expr.callee.get_inner_expression() else { return false };
-    class_symbol.is_some()
-        && ctx.scoping().get_reference(id.reference_id()).symbol_id() == class_symbol
+/// Resolves `new C(...)` to `C`'s class symbol.
+fn new_class_symbol(ctx: &LintContext<'_>, new_expr: &NewExpression<'_>) -> Option<SymbolId> {
+    let Expression::Identifier(id) = new_expr.callee.get_inner_expression() else { return None };
+    let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+    ctx.scoping().symbol_flags(symbol_id).is_class().then_some(symbol_id)
 }
 
-fn resolve_this_of_class(
-    ctx: &LintContext<'_>,
-    node_id: NodeId,
-    class_node_id: NodeId,
-) -> Option<bool> {
-    resolve_this(ctx, node_id)
-        .and_then(|(owner, is_static)| (owner == class_node_id).then_some(is_static))
-}
-
-/// `Some(false)` for `Foo`, `Some(true)` for `typeof Foo`.
-fn type_refers_to_class(
-    ctx: &LintContext<'_>,
-    ty: &TSType,
-    class_symbol: Option<SymbolId>,
-) -> Option<bool> {
-    let class_symbol = class_symbol?;
-    let resolves = |id: &IdentifierReference| {
-        ctx.scoping().get_reference(id.reference_id()).symbol_id() == Some(class_symbol)
+/// Resolves `Foo` (instance) or `typeof Foo` (static) to a class symbol receiver.
+fn type_receiver(ctx: &LintContext<'_>, ty: &TSType<'_>) -> Option<Receiver> {
+    let (id, is_static) = match ty {
+        TSType::TSTypeReference(r) => match &r.type_name {
+            TSTypeName::IdentifierReference(id) => (id, false),
+            _ => return None,
+        },
+        TSType::TSTypeQuery(q) => match &q.expr_name {
+            TSTypeQueryExprName::IdentifierReference(id) => (id, true),
+            _ => return None,
+        },
+        _ => return None,
     };
-    match ty {
-        TSType::TSTypeReference(r) => {
-            matches!(&r.type_name, TSTypeName::IdentifierReference(id) if resolves(id))
-                .then_some(false)
-        }
-        TSType::TSTypeQuery(q) => {
-            matches!(&q.expr_name, TSTypeQueryExprName::IdentifierReference(id) if resolves(id))
-                .then_some(true)
-        }
-        _ => None,
-    }
+    let symbol_id = ctx.scoping().get_reference(id.reference_id()).symbol_id()?;
+    ctx.scoping()
+        .symbol_flags(symbol_id)
+        .is_class()
+        .then_some(Receiver::ClassSymbol { symbol_id, is_static })
 }
 
 fn is_read(member_expr: &AstNode<'_>, semantic: &Semantic<'_>) -> bool {
@@ -1542,6 +1552,17 @@ fn test() {
               private y = 2;
               getY() {
                 return this.y;
+              }
+            }
+                ",
+        "
+            namespace Foo {
+              export const y = 1;
+            }
+            class Foo {
+              private static x = 1;
+              method() {
+                return Foo.x + Foo.y;
               }
             }
                 ",
