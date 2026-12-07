@@ -1,4 +1,3 @@
-use itertools::Itertools;
 use rustc_hash::FxHashMap;
 
 use oxc_ast::{
@@ -171,7 +170,8 @@ impl Rule for NoUnusedPrivateClassMembers {
                     let element = &ctx.classes().elements[class_id][element_id];
                     if !ctx.classes().iter_private_identifiers(class_id).any(|ident| {
                         // If the element is a property, it must be read.
-                        (!element.kind.is_property() || is_read(ident.id, ctx.semantic()))
+                        (!element.kind.is_property()
+                            || is_read(ctx.nodes().parent_node(ident.id), ctx.semantic()))
                             && ident.element_ids.contains(&element_id)
                     }) {
                         ctx.diagnostic(no_unused_private_class_members_diagnostic(
@@ -355,13 +355,7 @@ fn mark_used<'a>(
     if member.used {
         return;
     }
-    if check_read
-        && member.is_property
-        && !is_read_from(
-            std::iter::once(node).chain(ctx.nodes().ancestors(node.id())),
-            ctx.semantic(),
-        )
-    {
+    if check_read && member.is_property && !is_read(node, ctx.semantic()) {
         return;
     }
     member.used = true;
@@ -484,100 +478,50 @@ fn type_refers_to_class(
     }
 }
 
-fn is_read(current_node_id: NodeId, semantic: &Semantic<'_>) -> bool {
-    is_read_from(semantic.nodes().ancestors(current_node_id), semantic)
-}
-
-fn is_read_from<'a: 'b, 'b>(
-    nodes: impl Iterator<Item = &'b AstNode<'a>>,
-    semantic: &Semantic<'a>,
-) -> bool {
-    for (curr, parent) in nodes
-        .filter(|parent| {
-            !matches!(
-                parent.kind(),
-                AstKind::ParenthesizedExpression(_)
-                    | AstKind::TSAsExpression(_)
-                    | AstKind::TSSatisfiesExpression(_)
-                    | AstKind::TSInstantiationExpression(_)
-                    | AstKind::TSNonNullExpression(_)
-                    | AstKind::TSTypeAssertion(_)
-            )
-        })
-        .tuple_windows::<(&AstNode<'_>, &AstNode<'_>)>()
-    {
-        match (curr.kind(), parent.kind()) {
-            // Skip member expressions in identifier context
-            (member_expr, AstKind::IdentifierReference(_))
-                if member_expr.is_member_expression_kind() => {}
-            // Skip identifier references in assignment targets
-            (
-                AstKind::IdentifierReference(_),
-                AstKind::ArrayAssignmentTarget(_)
-                | AstKind::ObjectAssignmentTarget(_)
-                | AstKind::IdentifierReference(_),
-            ) => {}
-            // All these are read contexts for private fields
-            (k, _) if k.is_member_expression_kind() && is_value_context(parent, curr, semantic) => {
-                return true;
-            }
-            // AssignmentExpression: right-hand side is a read, compound assignment result in value context is a read
-            (k, AstKind::AssignmentExpression(assign_expr)) if k.is_member_expression_kind() => {
-                // Right-hand side of assignment is a read
-                if assign_expr.right.span().contains_inclusive(curr.span()) {
-                    return true;
-                }
-                // Compound assignment result used in a value context is a read
-                if assign_expr.operator != AssignmentOperator::Assign
-                    && is_compound_assignment_read(parent.id(), semantic)
-                {
-                    return true;
-                }
-                // Not a read otherwise
-                return false;
-            }
-            // ForIn/ForOf: only right-hand side is a read
-            (k, AstKind::ForInStatement(for_in)) if k.is_member_expression_kind() => {
-                if for_in.right.span().contains_inclusive(curr.span()) {
-                    return true;
-                }
-            }
-            (k, AstKind::ForOfStatement(for_of)) if k.is_member_expression_kind() => {
-                if for_of.right.span().contains_inclusive(curr.span()) {
-                    return true;
-                }
-            }
-            // AssignmentTargetPropertyProperty: only computed property name is a read
-            (k, AstKind::AssignmentTargetPropertyProperty(prop))
-                if k.is_member_expression_kind() =>
-            {
-                if prop.name.is_computed() && prop.name.span().contains_inclusive(curr.span()) {
-                    return true;
-                }
-            }
-            (k, AstKind::ConditionalExpression(conditional_expr))
-                if k.is_member_expression_kind() =>
-            {
-                if conditional_expr.test.span().contains_inclusive(curr.span()) {
-                    return true;
-                }
-                if is_value_context(parent, curr, semantic) {
-                    return true;
-                }
-            }
-            (k, AstKind::LogicalExpression(logical_expr)) if k.is_member_expression_kind() => {
-                // Reading the left side of a logical expression can affect control flow
-                // (e.g. `this.#flag && sideEffect()`), even when used as a statement.
-                if logical_expr.left.span().contains_inclusive(curr.span()) {
-                    return true;
-                }
-            }
-            _ => {
-                return false;
-            }
-        }
+fn is_read(member_expr: &AstNode<'_>, semantic: &Semantic<'_>) -> bool {
+    if !member_expr.kind().is_member_expression_kind() {
+        return false;
     }
-    true
+
+    let Some(parent) = semantic.nodes().ancestors(member_expr.id()).find(|node| {
+        !matches!(
+            node.kind(),
+            AstKind::ParenthesizedExpression(_)
+                | AstKind::TSAsExpression(_)
+                | AstKind::TSSatisfiesExpression(_)
+                | AstKind::TSInstantiationExpression(_)
+                | AstKind::TSNonNullExpression(_)
+                | AstKind::TSTypeAssertion(_)
+        )
+    }) else {
+        return false;
+    };
+
+    if is_value_context(parent, member_expr, semantic) {
+        return true;
+    }
+
+    let span = member_expr.span();
+    match parent.kind() {
+        AstKind::AssignmentExpression(assign_expr) => {
+            assign_expr.operator != AssignmentOperator::Assign
+                && is_value_context(semantic.nodes().parent_node(parent.id()), parent, semantic)
+        }
+        AstKind::ForInStatement(for_in) => for_in.right.span().contains_inclusive(span),
+        AstKind::ForOfStatement(for_of) => for_of.right.span().contains_inclusive(span),
+        AstKind::AssignmentTargetPropertyProperty(prop) => {
+            prop.name.is_computed() && prop.name.span().contains_inclusive(span)
+        }
+        AstKind::ConditionalExpression(conditional_expr) => {
+            conditional_expr.test.span().contains_inclusive(span)
+        }
+        AstKind::LogicalExpression(logical_expr) => {
+            // Reading the left side of a logical expression can affect control flow
+            // (e.g. `this.#flag && sideEffect()`), even when used as a statement.
+            logical_expr.left.span().contains_inclusive(span)
+        }
+        _ => false,
+    }
 }
 
 /// Check if the given AST kind represents a context where a value is being read/used
@@ -632,14 +576,6 @@ fn is_value_context(parent: &AstNode, child: &AstNode, semantic: &Semantic<'_>) 
 
         _ => false,
     }
-}
-
-/// Check if a compound assignment result is being used in a value context
-fn is_compound_assignment_read(parent_id: NodeId, semantic: &Semantic) -> bool {
-    let assignment_expr = semantic.nodes().get_node(parent_id);
-    semantic.nodes().ancestors(parent_id).next().is_some_and(|assignment_parent| {
-        is_value_context(assignment_parent, assignment_expr, semantic)
-    })
 }
 
 #[test]
