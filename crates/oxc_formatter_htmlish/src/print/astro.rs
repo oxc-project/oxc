@@ -5,7 +5,7 @@ use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedIr, FormatElement, FormatOptions, InputKind,
     Placeholder, PlaceholderPiece,
-    builders::{group, hard_line_break, space, text},
+    builders::{group, hard_line_break, host_frame, host_part, space, text},
     map_text_in_ir, write,
 };
 use oxc_htmlish_parser::Span;
@@ -261,7 +261,8 @@ pub fn write_expression<'a>(
         tailwind_classes,
     };
     if let Some(ir) = format_expression(t, id, expression, part, f) {
-        write!(f, group(&format_ir(ir)));
+        // The JS holds this host's markup at its holes (`host_part`)
+        write!(f, group(&host_frame(&format_ir(ir))));
     } else {
         write!(f, text(expression.code.slice(t.source())));
     }
@@ -310,8 +311,9 @@ fn format_expression<'a>(
         }
         built.push_str(HOLE_END);
         written.push(chunk_source);
+        // This host's IR, which JS writes at the hole (`host_part`)
         let ir = f.format_to_vec(|f| {
-            write!(f, group(&format_with(|f| write_children(t, chunk, false, f))));
+            write!(f, host_part(&group(&format_with(|f| write_children(t, chunk, false, f)))));
         });
         markup.push(ir.into_arena_slice());
         at = span.end;
