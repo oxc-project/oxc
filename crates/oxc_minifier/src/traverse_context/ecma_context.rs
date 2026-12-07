@@ -18,7 +18,7 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
-    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue},
+    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue, ValueOrigin},
 };
 
 use oxc_ast_visit::Visit;
@@ -302,7 +302,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         kind: FreshValueKind,
         falsy_init: bool,
         implicit_undefined_source: bool,
-    ) -> &mut SymbolValue<'a> {
+        origin: ValueOrigin,
+    ) {
         let mut references = ReferenceCounts::default();
         for reference in self.scoping().get_resolved_references(symbol_id) {
             references.record(reference.flags());
@@ -352,15 +353,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let implicit_undefined = implicit_undefined_source
             && initialized_constant.as_ref().is_some_and(ConstantValue::is_undefined);
 
+        let origin = match origin {
+            ValueOrigin::InertClass { .. }
+                if references.has_writes() || scope_flags.contains_direct_eval() =>
+            {
+                ValueOrigin::Other
+            }
+            _ => origin,
+        };
         let symbol_value = SymbolValue {
+            origin,
             initialized_constant,
-            allow_constant_inlining: true,
             implicit_undefined,
             references,
             kind: if has_multiple_value_declarations { FreshValueKind::None } else { kind },
             boolean_falsy,
         };
-        self.state.symbols.init_value(symbol_id, symbol_value)
+        self.state.symbols.init_value(symbol_id, symbol_value);
     }
 
     /// If two expressions are equal.
