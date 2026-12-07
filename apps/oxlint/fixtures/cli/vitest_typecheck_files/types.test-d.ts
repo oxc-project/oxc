@@ -6,3 +6,5 @@ describe('types', () => {
     expectTypeOf('').toEqualTypeOf<string>()
   })
 })
+
+describe.todo('pending')
