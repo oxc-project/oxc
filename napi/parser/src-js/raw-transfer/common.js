@@ -92,15 +92,10 @@ const queue = [];
  *
  * This function contains logic shared by both `parseAsyncRaw` and `parseAsyncLazy`.
  *
- * SAFETY: `convert` must read from the buffer it's passed. That keeps the buffer alive while Rust
- * writes to it on another thread. If the buffer was garbage collected before then, Rust would
- * write to freed memory. See comment in body of this function.
- *
  * @param {string} filename - Filename
  * @param {string} sourceText - Source text of file
  * @param {Object} options - Parsing options
  * @param {function} convert - Function to convert the buffer returned from Rust into a JS object.
- *   Must read from the buffer (see above).
  * @returns {Object} - The return value of `convert`
  */
 export async function parseAsyncRawImpl(filename, sourceText, options, convert) {
@@ -126,12 +121,9 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
 
   // Parse.
   //
-  // Rust side does not keep `buffer` alive while it parses on another thread,
-  // so `buffer` must not be garbage collected until `parseRawBinding` resolves.
-  // `convert` reads from `buffer` after `await`, which ensures it isn't.
-  //
-  // Note: It's not sufficient just to pass `buffer` to `convert`. If `convert` didn't read from `buffer`,
-  // JS engines would be permitted to garbage collect `buffer` while `parseRawBinding` is still running.
+  // `buffer` must not be accessed until `parseRawBinding` resolves.
+  // `prepareRaw` takes `buffer` out of the buffer cache, so nothing else can access it until it's returned
+  // to the cache (after `convert` has deserialized it, or when a lazy AST is disposed or garbage collected).
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
   await parseRawBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   const data = convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);

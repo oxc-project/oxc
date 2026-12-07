@@ -92,10 +92,13 @@ const _: () = {
 ///
 /// # Lifetime
 ///
-/// `RawTransferBuffer` does not keep the buffer alive. JS must keep the buffer alive for as long
-/// as Rust uses it. During a synchronous call, it's alive, because it's an argument of the call.
-/// A function which returns an `AsyncTask` must require JS to keep the buffer alive
-/// until the task's promise resolves.
+/// `RawTransferBuffer` does not keep the buffer alive. The buffer's memory must not be freed while Rust uses it.
+/// During a synchronous call, the buffer is alive, because it's an argument of the call.
+///
+/// A function which returns an `AsyncTask` must make the task one of the owners of the buffer's block:
+/// Create an [`Allocator`] with [`RawTransferBuffer::to_allocator`], set its `is_double_owned` flag
+/// (see [`Allocator::fixed_size_is_double_owned_flag`]), and store the `Allocator` in the task.
+/// The block is then not freed until the task is dropped, even if the buffer is garbage collected before then.
 ///
 /// [`from_napi_value`]: Self::from_napi_value
 #[repr(transparent)]
@@ -175,7 +178,8 @@ impl FromNapiValue for RawTransferBuffer {
 /// Create a raw transfer buffer, and return it to JS as an `ArrayBuffer`.
 ///
 /// The buffer is the block of a fixed-size [`Allocator`]: [`BLOCK_SIZE`] bytes, aligned on [`BLOCK_ALIGN`].
-/// The `ArrayBuffer` owns the block. The block is freed when the `ArrayBuffer` is garbage collected.
+/// The `ArrayBuffer` owns the block. The block is freed when the `ArrayBuffer` is garbage collected,
+/// or, if an async task also owns the block at that time, when the task is dropped.
 ///
 /// On Windows, memory in the buffer is committed lazily. Initially only the end of the buffer is committed.
 /// JS must not read or write memory in the buffer before the start of the committed region.
@@ -241,7 +245,7 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
 
 /// Finalizer for `ArrayBuffer`s created by [`create_buffer`].
 ///
-/// Called when the `ArrayBuffer` is garbage collected. Frees the block.
+/// Called when the `ArrayBuffer` is garbage collected. Frees the block, unless an async task also owns it.
 ///
 /// # SAFETY
 ///
