@@ -1217,8 +1217,19 @@ mod tests {
 
     #[test]
     fn test_format_type_via_formatter_rest() {
-        assert_eq!(fmt_type("...any"), Some("...any".to_string()));
-        assert_eq!(fmt_type("...number"), Some("...number".to_string()));
-        assert_eq!(fmt_type("...(string | number)"), Some("...(string | number)".to_string()));
+        // Unchanged by formatting
+        assert_eq!(fmt_type("...any"), None);
+        assert_eq!(fmt_type("...number"), None);
+        assert_eq!(fmt_type("...(string | number)"), None);
+
+        assert_eq!(fmt_type("... number"), Some("...number".to_string()));
+        assert_eq!(fmt_type("...(number)"), Some("...number".to_string()));
+        assert_eq!(fmt_type("...string|number"), Some("...(string | number)".to_string()));
+
+        // Already formatted, but needs parentheses to be an array element
+        assert_eq!(fmt_type("...A | B"), Some("...(A | B)".to_string()));
+        assert_eq!(fmt_type("...A & B"), Some("...(A & B)".to_string()));
+        assert_eq!(fmt_type("...() => void"), Some("...(() => void)".to_string()));
+        assert_eq!(fmt_type("...keyof T"), Some("...(keyof T)".to_string()));
     }
 }

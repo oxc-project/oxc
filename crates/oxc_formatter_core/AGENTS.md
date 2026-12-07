@@ -19,11 +19,24 @@ Key IR pieces are all exported from the crate root.
 Every scope `Tag` acts on the line breaks inside it, never on the content (the `indent` rustdoc has the examples and the rationale).
 
 The semantics of each building block live in the `write/builders.rs` rustdocs.
-e.g. the mechanisms for verbatim multi-line content (`exact_line_breaks()` for blank runs exempt from newline collapsing, `literal_line_break()`, multiline `text()`, `text(..).without_expand_parent()`, and `mark_as_root` / `dedent_to_root`), with the non-obvious behaviors pinned by printer tests verified against Prettier's `printDocToString`.
+e.g. the mechanisms for verbatim multi-line content (`exact_line_breaks()` for blank runs exempt from newline collapsing, `literal_line_break()`, multiline `text()`, `text(..).without_expand_parent()`, and `mark_as_root` / `embedded_root` / `dedent_to_root`), with the non-obvious behaviors pinned by printer tests verified against Prettier's `printDocToString`.
+
+A newline inside a `Text` has two readings, and the IR keeps the `Text` one element (with its width flags) for both:
+
+- Raw (the default): it prints as is, at column 0, as Prettier prints a string
+- Inside an `embedded_root` (a host around another language's IR): it resumes at the embedding, as Prettier's `replaceEndOfLine()` makes it a literal line
+  - A host never rewrites a child's `Text` into lines: that would drop its `without_expand_parent()`, which `map_text_in_ir` keeps on the texts it rewrites
+
+A `Text`'s line break is `\n` only:
+
+- A `\r` is forbidden (`debug_assert_no_cr_line_break`), so verbatim source goes through `normalize_newlines` / `normalize_newlines_in` (CR / CRLF to LF) first
+- A language's other line terminators (JS's U+2028 / U+2029) are plain characters to the IR: they stay as written, as Prettier keeps them
+  - Turning one into `\n` would break a string literal holding it
 
 Every Prettier doc primitive its own language printers emit has a counterpart here; composite ones translate rather than port 1:1:
 
 - `hardlineWithoutBreakParent` is `hard_line_break().without_expand_parent()`
+- A `softline` after a `line` (a blank line only when the group breaks, the printer here merges line breaks) is `if_group_breaks(&empty_line().without_expand_parent())`
 - `conditionalGroup` is `best_fitting!`: same expansion boundary, same flat-first variant trial.
   Prettier's own doesn't switch variants on inner breaks either ("the user is expected to manually handle what breaks");
   that manual wiring is `ifBreak({groupId})` there and `if_group_breaks(..).with_group_id(..)` here
@@ -60,6 +73,12 @@ Pick by what you're building:
 
 `Formatter::intern` and `BestFitting` already stage this way; consumer crates get this for free.
 
+Interning does not make content shared for every IR walk:
+`Formatter::intern` / `intern_exact` return a single element as-is, not wrapped in `Interned`,
+and `Document::propagate_expand` caches per `Interned` only.
+So a single `BestFitting` placed in both variants of an outer `best_fitting!` is walked once per variant (2^depth when nested);
+prefer one group with conditional content over duplicating children into variants.
+
 ### Generic context design
 
 The core is parameterized over a consumer-supplied context so it stays language-agnostic:
@@ -87,19 +106,31 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - A root formatter opens a fresh scope (`with_new_tailwind_scope`) and sorts it when finalizing its `Document` (`take_sorted_tailwind_classes`)
 - A language crate's `format_to_ir` entry returns `EmbeddedIr`, one shape for every child language, no per-crate tuples
   - The dispatcher answers with it as-is (`DispatchResponse::Formatted`): data flows parent→child only, a child reports nothing back
+    but a syntax error in a part of the host's own language (below)
 - Only language-pair specific data crosses as `dyn Any`, core never learns concrete languages:
   - When the parent picks the child language, it passes the pair's own data (css-in-js's `CssInJsTemplate`, html-in-js's `HtmlInJsTemplate`)
   - When it cannot (a Markdown code block's name resolves in the host), it passes a fact about itself to every child,
     and the host translates it into the pair's data once the child language is known (`XxxInMarkdownCodeBlock` → JS's `JsRoot::Program`)
 - `FormatSession` (`session/mod.rs`) is the execution unit:
   - One arena, one shared `GroupId` space (`Arc<UniqueGroupIdBuilder>`), one Tailwind class scope (`Rc<RefCell<Vec<String>>>`), the host's `SessionServices`, and the input's envelope semantics (`InputKind`), usable by standalone roots and dispatched children alike
-  - `SessionServices` names the three per-run duties, one field each: `dispatcher` (IR channel), `string_embedder` (string-out channel, `(language, code, print_width)`; temporary, see domain (4)'s exit criterion), `tailwind_sorter` (print-time batch sort). Core only transports them
+  - `SessionServices` names the three per-run duties, one field each: `dispatcher` (IR channel), `string_embedder` (string-out channel, `(language, code, print_width)`; temporary, see domain (4)'s exit criterion), `tailwind_sorter` (print-time batch sort). Core only transports them,
+    but for `embedded_languages_off`, which `dispatch` applies (`FormatSession::formats_embedded_languages`)
   - `FormatSession::dispatch_to_string(request, printer_options)` is the string-out counterpart of `dispatch` (caller supplies the printer options; `Ok(None)` = deliberate keep; see its rustdoc)
   - `FormatState` holds one (`new_with_session`; plain `new` wraps a service-less `PhysicalFile` session), and `Formatter::session()` exposes it during a write
 - A dispatch states its request as `DispatchRequest` (language, text, `InputKind`, pair-specific context) and yields `Result<DispatchResponse, String>`:
-  - `DispatchResponse::PreserveOriginal` is the DELIBERATE "keep the source as-is" answer (unsupported language, child parse failure, no dispatcher installed); `Err` is reserved for operational failures (transport / internal, recursion limit)
+  - `DispatchResponse::PreserveOriginal` is the DELIBERATE "keep the source as-is" answer (unsupported language, child parse failure, no dispatcher installed, `embeddedLanguageFormatting: off`); `Err` is reserved for operational failures (transport / internal, recursion limit)
   - Optional-embed callers degrade the same way for both, but never conflate them at the source
-  - `FormatSession::dispatch` owns the no-dispatcher case and the recursion limit (`MAX_DISPATCH_DEPTH`), and runs the callback on a `derive_child`ed session
+  - A part in the host's own language (`DispatchRequest::host_language`: Astro's frontmatter and `{}`, whose code is JS) is no embedded language:
+    it formats under `off`, and its syntax error (`DispatchResponse::SyntaxError`, its labels in the request's text) fails the host's format
+  - A child reports a syntax error whatever the part, and a part that parses but does not format as `PreserveOriginal` (a host language's too): the host decides what a syntax error is
+  - `FormatSession::dispatch` owns the no-dispatcher case, `embeddedLanguageFormatting: off` and the recursion limit (`MAX_DISPATCH_DEPTH`), and runs the callback on a `derive_child`ed session
+- A host that puts stand-ins for its own parts in the code it dispatches (css-in-js's `${}`, html-in-js's) uses `Placeholder` (`session/placeholder.rs`):
+  core owns its grammar (`{prefix}{index}{suffix}`, found in the child's IR, in order), the host its affixes and the substitution (`map_text_in_ir`)
+  - The affixes are the host's, one definition: the pair's context type holds them (`CssInJsTemplate::PLACEHOLDER`, `HtmlInJsTemplate::PLACEHOLDER`),
+    and the dispatcher hands them to the child with the request; a child whose parser fixes part of the form asserts it (css-in-js's backticks, oxc-css-parser's)
+  - A marker of one form is a `Placeholder` const; one composed per dispatch passes its prefix and a test for a whole one instead (html-in-js's, its dispatch depth in it)
+  - A child that reads a parent's learns it from the dispatch context (html-in-js's, which an HTML part passes on to an HTML body in it as its own marker);
+    a host that finds its own coming back through another child needs none (JS knows html-in-js's in a `<script>`, `is_html_placeholder`)
 
 ## What belongs in core (the boundary)
 
@@ -124,7 +155,9 @@ Output targets Prettier compatibility, but the domain is defined by what it is, 
 - (4) `session/`: per-run host services, transported opaquely (`SessionServices`: dispatcher / string embedder / Tailwind sorter)
 
 Admission: core stores the service and hands it back (or applies it mechanically at finalize);
-every value crossing the closure boundary is an opaque string/vec, never a language enum or an option type, and core makes no decision from the result.
+every value crossing the closure boundary is an opaque string/vec, never a language enum or an option type, and core makes no decision from the result;
+the one policy it applies is the run's off flag (`embedded_languages_off`: every dispatch kept as written but a part the host marks as its own language), which names no language.
+The embedded-IR helpers there (`map_text_in_ir`, `Placeholder`) are the same kind: mechanical rewrites and a placeholder grammar any host uses, which name no language.
 `string_embedder` additionally carries an exit criterion: it is removed when the host's string-out consumers (JSDoc fences) can express their re-embedding in IR (see `apps/oxfmt`'s AGENTS.md for that half; html, the other half, has an IR-capable formatter now); until then it is the string-out channel's transport.
 
 - (5) `envelope/`: IR-composing behavior shared by document-envelope hosts (`write_front_matter`)

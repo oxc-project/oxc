@@ -4,6 +4,28 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 614fe8f compat: [**BREAKING**] Precompute feature bitmasks on `EngineTargets` (#30683) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+No significant changes.
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🚀 Features
+
+- 37ec2e2 compat: Add standard decorators compatibility data (#29448) (Dunqing)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
 ## [0.104.0] - 2025-12-19
 
 ### 🚀 Features

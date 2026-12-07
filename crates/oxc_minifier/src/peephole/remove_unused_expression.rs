@@ -1,7 +1,9 @@
 use std::iter;
 
 use crate::{
-    CompressOptionsUnused, TraverseCtx, generated::ancestor::Ancestor, symbol_value::FreshValueKind,
+    CompressOptionsUnused, TraverseCtx,
+    generated::ancestor::Ancestor,
+    symbol_value::{FreshValueKind, ValueOrigin},
 };
 use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
@@ -122,7 +124,7 @@ impl<'a> PeepholeOptimizations {
 
     fn remove_unused_logical_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
         // Preserve `0 && (module.exports = { ... })` — see
-        // `is_cjs_module_exports_hint` in `fold_constants.rs`. esbuild emits
+        // `is_cjs_module_exports_hint` in `fold_constants/logical.rs`. esbuild emits
         // this shape on Node platform as a `cjs-module-lexer` hint
         // (https://github.com/evanw/esbuild/blob/v0.28.0/internal/linker/linker.go#L5127-L5138).
         // Without this guard, callers that disable
@@ -338,7 +340,75 @@ impl<'a> PeepholeOptimizations {
             ctx.replace_expression(e, folded);
             return false;
         }
-        false
+        let Expression::ClassExpression(class) = &new_expr.callee else { return false };
+        new_expr.arguments.is_empty() && Self::class_construction_is_inert(class, ctx)
+    }
+
+    /// Check both definition-time effects and the work done by the default constructor.
+    pub(super) fn class_construction_is_inert(class: &Class<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        class.decorators.is_empty()
+            && class.heritage_expression().is_none_or(|heritage| {
+                let Expression::Identifier(ident) = heritage else { return false };
+                Self::heritage_has_inert_constructor(ident, ctx)
+            })
+            && class.body.body.iter().all(|element| {
+                if element.r#static() || element.computed() || element.has_decorator() {
+                    return false;
+                }
+                match element {
+                    ClassElement::MethodDefinition(method) => !method.kind.is_constructor(),
+                    ClassElement::PropertyDefinition(field) => {
+                        field.value.as_ref().is_none_or(|value| {
+                            value.is_literal() || value.is_no_substitution_template()
+                        })
+                    }
+                    _ => false,
+                }
+            })
+    }
+
+    fn heritage_has_inert_constructor(
+        ident: &IdentifierReference<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> bool {
+        let scoping = ctx.scoping();
+        let Some(reference_id) = ident.reference_id.get() else { return false };
+        let Some(symbol_id) = scoping.get_reference(reference_id).symbol_id() else {
+            // Oxc assumes built-ins have their standard behavior. A `with` environment
+            // or sloppy direct eval can shadow `Error` without a resolved binding.
+            // Direct eval propagates to the root scope (`refresh_direct_eval_flags`).
+            return ident.name == "Error"
+                && !scoping.root_scope_flags().contains_direct_eval()
+                && !ctx.ancestor_scopes().any(|scope_id| scoping.scope_flags(scope_id).is_with());
+        };
+        if ctx.state.reprocessing_statements {
+            return false;
+        }
+        let Some(ValueOrigin::InertClass { derived }) =
+            ctx.state.symbols.value(symbol_id).map(|value| value.origin)
+        else {
+            return false;
+        };
+        // A class has a fixed own `prototype` data property. A derived default constructor,
+        // however, calls its *current* [[Prototype]]. Require its only reference to be this
+        // heritage read, so the constructor cannot escape and have its parent changed.
+        if derived
+            && (scoping.get_resolved_reference_ids(symbol_id) != [reference_id]
+                || ctx.state.symbols.is_implicitly_observable(symbol_id))
+        {
+            return false;
+        }
+        // Recording the fact required the declarator to be in its own binding scope.
+        let body_scope = scoping.symbol_scope_id(symbol_id);
+        if ctx.state.body_frames.last().scope_id != body_scope {
+            return false;
+        }
+        // Source order is execution order only within one straight-line body: a nested
+        // function can run at any time, and a `with` can redirect this binding's lookup.
+        !ctx.ancestor_scopes().take_while(|&scope_id| scope_id != body_scope).any(|scope_id| {
+            let flags = scoping.scope_flags(scope_id);
+            flags.is_function() || flags.is_with()
+        })
     }
 
     // "`${1}2${foo()}3`" -> "`${foo()}`"
@@ -459,7 +529,7 @@ impl<'a> PeepholeOptimizations {
                 ObjectPropertyKind::SpreadProperty(_) => {
                     pending_spread_elements.push(prop);
                 }
-                ObjectPropertyKind::ObjectProperty(prop) => {
+                ObjectPropertyKind::ObjectProperty(_) | ObjectPropertyKind::MethodProperty(_) => {
                     if !pending_spread_elements.is_empty() {
                         // flush pending spread elements
                         transformed_elements.push(Expression::new_object_expression(
@@ -470,11 +540,25 @@ impl<'a> PeepholeOptimizations {
                         pending_spread_elements = ArenaVec::new_in(ctx);
                     }
 
-                    let ObjectProperty { key, mut value, .. } = prop.unbox();
+                    let (key, mut value) = match prop {
+                        ObjectPropertyKind::ObjectProperty(prop) => {
+                            let ObjectProperty { key, value, .. } = prop.unbox();
+                            (key, value)
+                        }
+                        ObjectPropertyKind::MethodProperty(prop) => {
+                            let ObjectMethodProperty { key, value, .. } = prop.unbox();
+                            (key, Expression::FunctionExpression(value))
+                        }
+                        ObjectPropertyKind::SpreadProperty(_) => unreachable!(),
+                    };
                     // ToPropertyKey(key) throws an error when ToPrimitive(key) throws an Error
                     // But we can ignore that by using the assumption.
                     match key {
-                        PropertyKey::StaticIdentifier(_) | PropertyKey::PrivateIdentifier(_) => {}
+                        PropertyKey::StaticIdentifier(_)
+                        | PropertyKey::StaticStringLiteral(_)
+                        | PropertyKey::StaticNumericLiteral(_)
+                        | PropertyKey::StaticBigIntLiteral(_)
+                        | PropertyKey::PrivateIdentifier(_) => {}
                         match_expression!(PropertyKey) => {
                             let mut prop_key = key.into_expression();
                             if Self::remove_unused_expression(&mut prop_key, ctx) {
@@ -804,6 +888,12 @@ impl<'a> PeepholeOptimizations {
         let scope_id = ctx.scoping().symbol_scope_id(symbol_id);
         if ctx.scoping().scope_flags(scope_id).contains_direct_eval() {
             return false;
+        }
+        // `(a = () => {}).name` is `"a"`: the assignment names the function, so
+        // unwrapping it to `(() => {}).name` would print `""`.
+        if ctx.is_expression_whose_name_needs_to_be_kept(&assign_expr.right) {
+            // Pure RHS: the statement-position caller drops the whole thing.
+            return !assign_expr.right.may_have_side_effects(ctx);
         }
         let span = assign_expr.span;
         let new_expr = assign_expr.right.take_in(ctx);

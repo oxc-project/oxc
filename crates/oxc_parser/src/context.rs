@@ -124,11 +124,6 @@ impl Context {
     }
 
     #[inline]
-    pub(crate) fn union_yield_if(self, include: bool) -> Self {
-        self.union_if(Self::Yield, include)
-    }
-
-    #[inline]
     fn union_if(self, other: Self, include: bool) -> Self {
         if include { self.union(other) } else { self }
     }
@@ -166,6 +161,11 @@ impl Context {
     #[inline]
     pub(crate) fn and_new_target(self, include: bool) -> Self {
         self.and(Self::NewTarget, include)
+    }
+
+    #[inline]
+    pub(crate) fn and_top_level(self, include: bool) -> Self {
+        self.and(Self::TopLevel, include)
     }
 
     #[inline]

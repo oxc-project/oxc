@@ -192,7 +192,8 @@ impl<'a> PeepholeOptimizations {
     }
 
     /// Fold `target` expression into previous expression as sequence
-    /// `a; b` -> `a, b`.
+    /// `a; b` -> `a, b`, dropping a read of the local `a` just assigned:
+    /// `x = e; return x` -> `return x = e`.
     fn merge_last_expression_into_sequence(
         target: &mut Expression<'a>,
         result: &mut ArenaVec<'a, Statement<'a>>,
@@ -206,11 +207,18 @@ impl<'a> PeepholeOptimizations {
         let last_epr = result.pop().unwrap();
         let Statement::ExpressionStatement(prev_expr_stmt) = last_epr else { unreachable!() };
         let ExpressionStatement { span, expression: a, .. } = prev_expr_stmt.unbox();
-        ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        if let Expression::Identifier(read) = target
+            && Self::reads_last_assigned_local(&a, read, ctx)
+        {
+            ctx.replace_expression(target, a);
+        } else {
+            ctx.replace_expression_with(target, |b, ctx| Self::join_sequence(span, a, b, ctx));
+        }
     }
 
     /// For variable declarations:
-    /// * merge with the previous variable declarator if their kinds are the same
+    /// * merge retained declarators into an immediately preceding declaration of the same
+    ///   kind when `join_vars` is enabled or at least one declarator is removed
     /// * remove the variable declarator if it is unused
     /// * keep the initializer if it has side effects
     fn handle_variable_declaration(
@@ -231,23 +239,31 @@ impl<'a> PeepholeOptimizations {
             ctx,
         );
 
-        // If `join_vars` is off, but there are unused declarators ... just join them to make our code simpler.
-        if !ctx.options().join_vars
-            && var_decl
-                .declarations
-                .iter()
-                .all(|d| !Self::should_remove_unused_declarator(d, var_decl.kind, ctx))
+        let kind = var_decl.kind;
+        if var_decl
+            .declarations
+            .iter()
+            .all(|d| !Self::should_remove_unused_declarator(d, kind, ctx))
         {
-            result.push(Statement::VariableDeclaration(var_decl));
+            if ctx.options().join_vars
+                && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
+                && kind == prev_var_decl.kind
+            {
+                prev_var_decl.declarations.append(&mut var_decl.declarations);
+                ctx.notice_change();
+            } else {
+                result.push(Statement::VariableDeclaration(var_decl));
+            }
             return;
         }
 
+        // If `join_vars` is off, but there are unused declarators ... just join them to make our code simpler.
         if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last()
-            && var_decl.kind == prev_var_decl.kind
+            && kind == prev_var_decl.kind
         {
             ctx.notice_change();
         }
-        let VariableDeclaration { span, kind, declarations, declare, .. } = var_decl.unbox();
+        let VariableDeclaration { span, declarations, declare, .. } = var_decl.unbox();
         for mut decl in declarations {
             if Self::should_remove_unused_declarator(&decl, kind, ctx) {
                 // `init` is `mut` because `remove_unused_expression` rewrites
@@ -597,7 +613,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
 
-        case.consequent.is_empty() || !FindNestedBreak::has_unlabelled_break_in_switch_case(case)
+        !FindNestedBreak::has_unlabelled_break(&case.consequent)
     }
 
     fn handle_switch_statement(
@@ -722,7 +738,7 @@ impl<'a> PeepholeOptimizations {
             };
             if can_merge_with_alternate {
                 // Don't do this transformation if the branch condition could
-                // potentially access symbols declared later on on this scope below.
+                // potentially access symbols declared later on in this scope below.
                 // If so, inverting the branch condition and nesting statements after
                 // this in a block would break that access which is a behavior change.
                 //
@@ -1279,12 +1295,37 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
         non_scoped_literal_only: bool,
     ) -> bool {
-        if Self::is_script_root_scope(ctx) || ctx.current_scope_flags().contains_direct_eval() {
+        if Self::is_script_root_scope(ctx)
+            || ctx.current_scope_flags().contains_direct_eval()
+            || expr_in_stmt.is_literal()
+        {
             return false;
         }
 
+        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
+        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
+        let skip_fn_decls = {
+            let flags = ctx.current_scope_flags();
+            flags.is_function() || flags.is_top() || flags.is_strict_mode()
+        };
+
         let mut inlined = false;
-        while let Some(Statement::VariableDeclaration(prev_var_decl)) = stmts.last_mut() {
+        let mut read = stmts.len();
+        let mut write = read;
+        loop {
+            let mut next = read;
+            while skip_fn_decls
+                && next > 0
+                && matches!(stmts[next - 1], Statement::FunctionDeclaration(_))
+            {
+                next -= 1;
+            }
+            if next == 0 {
+                break;
+            }
+            let Statement::VariableDeclaration(prev_var_decl) = &mut stmts[next - 1] else {
+                break;
+            };
             if prev_var_decl.kind.is_using() {
                 break;
             }
@@ -1301,8 +1342,16 @@ impl<'a> PeepholeOptimizations {
             // references (computed keys in a type literal).
             if new_len == 0 {
                 inlined = true;
-                let dropped = stmts.pop().unwrap();
-                ctx.drop_statement(&dropped);
+                if read == write {
+                    write = next;
+                } else {
+                    for index in (next..read).rev() {
+                        write -= 1;
+                        stmts.swap(index, write);
+                    }
+                }
+                ctx.drop_statement(&stmts[next - 1]);
+                read = next - 1;
             } else if old_len != new_len {
                 inlined = true;
                 for decl in prev_var_decl.declarations.drain(new_len..) {
@@ -1312,6 +1361,9 @@ impl<'a> PeepholeOptimizations {
             } else {
                 break;
             }
+        }
+        if read < write {
+            stmts.drain(read..write);
         }
         inlined
     }
@@ -1381,6 +1433,12 @@ impl<'a> PeepholeOptimizations {
             // carries the catch parameter's symbol because its initializer assigns there;
             // `Scoping::catch_var_binding` identifies the separate enclosing binding.
             if ctx.scoping().symbol_flags(prev_decl_id.symbol_id()).is_catch_variable() {
+                return true;
+            }
+            // A `var` in a block is bound in the enclosing var scope, where a direct eval
+            // can read it even when the current block has no eval.
+            let binding_scope_id = ctx.scoping().symbol_scope_id(prev_decl_id.symbol_id());
+            if ctx.scoping().scope_flags(binding_scope_id).contains_direct_eval() {
                 return true;
             }
             if ctx.is_expression_whose_name_needs_to_be_kept(prev_decl_init) {
@@ -1861,7 +1919,7 @@ impl<'a> PeepholeOptimizations {
                 for prop in &mut obj_expr.properties {
                     match prop {
                         ObjectPropertyKind::ObjectProperty(prop) => {
-                            if prop.computed {
+                            if prop.key.is_computed() {
                                 if let Some(changed) =
                                     Self::substitute_single_use_symbol_in_expression(
                                         prop.key.to_expression_mut(),
@@ -1886,7 +1944,6 @@ impl<'a> PeepholeOptimizations {
                             ) {
                                 if prop.shorthand && prop.key.is_specific_id("__proto__") {
                                     // { __proto__ } -> { ['__proto__']: value }
-                                    prop.computed = true;
                                     prop.key = PropertyKey::new_string_literal(
                                         prop.key.span(),
                                         "__proto__",
@@ -1896,6 +1953,23 @@ impl<'a> PeepholeOptimizations {
                                 }
                                 prop.shorthand = false;
                                 return Some(changed);
+                            }
+                        }
+                        ObjectPropertyKind::MethodProperty(prop) => {
+                            if prop.key.is_computed() {
+                                if let Some(changed) =
+                                    Self::substitute_single_use_symbol_in_expression(
+                                        prop.key.to_expression_mut(),
+                                        search_for,
+                                        replacement,
+                                        replacement_has_side_effect,
+                                        ctx,
+                                    )
+                                {
+                                    return Some(changed);
+                                }
+                                // Stop now because computed keys have side effects
+                                return Some(false);
                             }
                         }
                         ObjectPropertyKind::SpreadProperty(prop) => {
@@ -2058,14 +2132,16 @@ impl<'a> PeepholeOptimizations {
 }
 
 #[derive(Default)]
-struct FindNestedBreak {
+pub(super) struct FindNestedBreak {
     found_unlabelled_break: bool,
 }
 
 impl FindNestedBreak {
-    fn has_unlabelled_break_in_switch_case(node: &SwitchCase) -> bool {
+    pub(super) fn has_unlabelled_break(stmts: &[Statement]) -> bool {
         let mut visitor = Self::default();
-        visitor.visit_switch_case(node);
+        for stmt in stmts {
+            visitor.visit_statement(stmt);
+        }
         visitor.found_unlabelled_break
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "oxc_linter"
-version = "1.94.0"
+version = "1.97.0"
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -28,7 +28,6 @@ doctest = true
 [dependencies]
 oxc_allocator = { workspace = true, features = ["fixed_size", "bitset"] }
 oxc_ast = { workspace = true }
-oxc_ast_macros = { workspace = true }
 oxc_ast_visit = { workspace = true, features = ["serialize"] }
 oxc_cfg = { workspace = true }
 oxc_codegen = { workspace = true, default-features = false }

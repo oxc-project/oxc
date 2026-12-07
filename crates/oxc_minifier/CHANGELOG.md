@@ -4,6 +4,106 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 614fe8f compat: [**BREAKING**] Precompute feature bitmasks on `EngineTargets` (#30683) (Cameron)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 023e2e1 minifier: Drop unused inert inline class instantiations (#30911) (Dunqing)
+- d1f27a4 minifier: Inline single-use variables past function declarations (#30871) (Cameron)
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+### 🐛 Bug Fixes
+
+- b00c276 minifier,ecmascript: Skip known-method folds that print longer than the call (#30704) (Dunqing)
+- 4bd5ea1 codegen: Wrap arrows in a `for` init for JavaScriptCore (#30656) (Dunqing)
+- 583c133 minifier: Unescape dynamic template literals (#27940) (limadog9)
+- d966992 mangler: Keep names of parameters and `catch` bindings with anonymous function defaults (#27732) (baltasarblanco)
+- 55d3b1d minifier: Preserve inferred names in conditional assignments (#27921) (mika)
+- 896b7e7 minifier: Keep assignments that name an anonymous function with keepNames (#30299) (baltasarblanco)
+- 966fff5 minifier: Remove unused function declarations containing direct eval (#30256) (Lê Văn Xuân Hoàn)
+- 0523ec2 minifier: Remove unused calls to functions behind `(0, fn)` (#30602) (Jerry Zhao)
+- 3ee7b52 minifier: Drop bound console methods (#26568) (akashchamp)
+
+### ⚡ Performance
+
+- 1c0d864 ecmascript: Flatten left-nested string addition chains (#30684) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🚀 Features
+
+- 558f4aa minifier: Collapse `x = e; return x` into `return x = e` (#30504) (Cameron)
+
+### 🐛 Bug Fixes
+
+- 3d6adc0 minifier: Keep spread objects whose methods use super (#30521) (Ilakian Puvanendra)
+- a0c41dd mangler: Keep CommonJS wrapper names on top-level bindings (#27975) (Cestercian)
+- 4675362 minifier: Keep `(0, fn)` in NamedEvaluation positions with keepNames (#30052) (Dunqing)
+- 78659f6 minifier: Keep indirect access in decorator expressions (#30086) (oxc-captain[bot])
+- f00f85b minifier: Keep decorated private class members (#30094) (oxc-captain[bot])
+
+### 📚 Documentation
+
+- 91608e6 minifier: Clarify input requirements and parenthesis handling (#30089) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- b90b3aa ast: [**BREAKING**] Remove `base` field from `NumericLiteral` and `BigIntLiteral` (#29919) (overlookmotel)
+
+### 🚀 Features
+
+- 2384875 minifier: Remove redundant `| 0` under bitwise operators (#29991) (Cameron)
+- abf889f minifier: Flatten nested string concatenations (#30015) (Cameron)
+- 5f51bd3 minifier: Fold division with short numeric results (#29994) (Cameron)
+- 1102f24 minifier: Flatten nested untagged template literals (#29993) (Cameron)
+- 12897a0 minifier: Fold switch with one case and default into if-else (#29990) (Cameron)
+- f9e90de minifier: Fold numeric identities like `x - 0` and `x * 1` (#29926) (Dunqing)
+- c265eda minifier,ecmascript: Fold additive zero and safe offsets on int32/uint32 expressions (#29865) (Andre_Ramirez)
+
+### 🐛 Bug Fixes
+
+- adf284e mangler: Use debug names for private members (#30061) (Cameron)
+- 41dbc08 mangler: Keep names set by redeclarations with keepNames (#30055) (Dunqing)
+- 64b7176 minifier: Preserve throwing `String.fromCodePoint` calls (#30014) (Cameron)
+- f17a216 ecmascript: Evaluate unary expressions in `ToNumber` (#30009) (Cameron)
+- 181dd40 ecmascript: Canonicalize RegExp flags in string conversion (#30008) (Cameron)
+- cf35a2e ecmascript: Respect shadowed `NaN` in strict equality (#30005) (Cameron)
+- 2d9246e minifier: Don't inline block-level vars visible to an outer direct eval (#29992) (Cameron)
+- 32798b3 minifier: Don't treat reassigned `@__NO_SIDE_EFFECTS__` functions as pure (#29974) (oxc-captain[bot])
+- c589002 minifier: Drop redeclarations of removed declarations (#29415) (Dunqing)
+- 2f6a11f semantic: Keep catch parameters in the catch clause scope (#29635) (Dunqing)
+- 60718a1 minifier: Keep unused classes with a static computed `prototype` key (#27966) (baltasarblanco)
+- b7e2beb minifier: Preserve indirect calls when inlining eval aliases (#29725) (Yunfei He)
+
+### ⚡ Performance
+
+- 7c39be0 minifier: Avoid rebuilding variable declarations when keeping all declarators (#29767) (camc314)
+
+### 📚 Documentation
+
+- 158fcf5 minifier: Fix duplicated word in comment (#30059) (Dunqing)
+- 3ff249b skills: Share PR title guidance with triagebot (#29980) (Cameron)
+- 1da6ea8 skills: Merge PR guidance into pr-guide skill (#29866) (Dunqing)
+- 9740083 minifier: Clarify when variable declarations are merged (#29768) (camc314)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
 ## [0.159.0] - 2026-11-16
 
 ### 🚀 Features

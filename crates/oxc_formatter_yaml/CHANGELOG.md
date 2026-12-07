@@ -4,6 +4,32 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- 3467640 formatter_yaml: Print flow scalars and `key: value` pairs written as source slices (#30659) (Yuji Sugiura)
+- 4db5a25 formatter_yaml: Write one-word block scalar lines without a fill (#30658) (Yuji Sugiura)
+
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- c02cbe4 formatter_yaml: Count a keep-chomped scalar's lone space-only EOF line as yaml@2 does (#30222) (Yuji Sugiura)
+- 79ab8e9 formatter_yaml: Re-indent block scalar content with an explicit indentation indicator (#30217) (Yuji Sugiura)
+- c7f6275 formatter_yaml,formatter_toml: Keep a blank line in a broken group without expanding it (#30145) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+No significant changes.
+
 ## [0.79.0] - 2026-11-16
 
 ### 🚀 Features

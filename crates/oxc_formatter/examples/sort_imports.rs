@@ -1,12 +1,12 @@
 #![expect(clippy::print_stdout)]
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use oxc_allocator::Allocator;
 use oxc_formatter::{
-    JsFormatOptions, SortImportsOptions, SortOrder, default_groups, default_internal_patterns,
+    FormatReturn, JsFormatOptions, SortImportsOptions, SortOrder, Source, default_groups,
+    default_internal_patterns,
 };
-use oxc_span::SourceType;
 use pico_args::Arguments;
 
 /// Format a JavaScript or TypeScript file
@@ -35,20 +35,23 @@ fn main() -> Result<(), String> {
         newline_boundary_overrides: vec![],
     };
 
-    // Read source file
+    // Read source file directly into the arena.
+    // `SourceType` is inferred from the file extension.
     let path = Path::new(&name);
-    let source_text = fs::read_to_string(path).map_err(|_| format!("Missing '{name}'"))?;
-    let source_type = SourceType::from_path(path).unwrap();
     let allocator = Allocator::new();
+    let source = Source::read_from_file(path, &allocator)
+        .map_err(|err| format!("Failed to read '{name}': {err}"))?;
 
     // Format the parsed code
     let options =
         JsFormatOptions { sort_imports: Some(sort_imports_options.clone()), ..Default::default() };
 
-    let formatted = match oxc_formatter::format(&allocator, &source_text, source_type, options) {
+    // Formatting consumes the `Source`, and returns the source text along with the result
+    let FormatReturn { source_text, result } = oxc_formatter::format(source, options);
+    let formatted = match result {
         Ok(formatted) => formatted,
         Err(error) => {
-            println!("{}", error.render_with_source_code(source_text.clone()));
+            println!("{}", error.render_with_source_code(source_text));
             return Err("Parsed with Errors.".to_string());
         }
     };

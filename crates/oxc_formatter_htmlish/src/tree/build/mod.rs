@@ -195,10 +195,12 @@ impl Builder<'_> {
                 self.children(id);
             }
             let facts = &self.tree[id];
-            let ends_in_text_like = facts.last_child.map_or_else(
-                || facts.text_like || self.tree.is_interpolation(id),
-                |last| self.tree[last].ends_in_text_like,
-            );
+            // An ICU expression ends in its `}` as written, whatever its last case holds
+            let ends_in_text_like = self.tree.is_icu(id)
+                || facts.last_child.map_or_else(
+                    || facts.text_like || self.tree.is_interpolation(id),
+                    |last| self.tree[last].ends_in_text_like,
+                );
             let ends_in_pre = self.tree.is_unclosed(id)
                 && (facts.pre_like
                     || facts.last_child.is_some_and(|last| self.tree[last].ends_in_pre));
@@ -225,15 +227,24 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
+        // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`)
+        let lends_closing_end = |id: NodeId| !(t[id].suppressed && t[id].self_closing);
         Borrows {
             parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
             prev_closing_end: item.prev.is_some_and(|prev| {
                 !matches!(t.kind(prev), NodeKind::DocType(_))
                     && !t.is_block(prev)
+                    // An ICU expression lends no `}`: a line break before it would be in the ICU, printed as written.
+                    // Its `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
+                    && !t.is_icu(prev)
                     && !t[prev].text_like
+                    && lends_closing_end(prev)
             }) && item.glued_before(),
             last_child_closing_end: item.last_child.is_some_and(|last| {
-                t[last].glued_after() && !t[last].ends_in_text_like && !t.is_block(last)
+                t[last].glued_after()
+                    && !t[last].ends_in_text_like
+                    && !t.is_block(last)
+                    && lends_closing_end(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
                 && item.glued_after()
@@ -270,7 +281,9 @@ impl Builder<'_> {
         let (mut self_closing, mut pre_like, mut script_like) = (true, false, false);
         match &node.kind {
             NodeKind::Text(text) if !in_whitespace_sensitive => self.facts(id).span = text.content,
-            NodeKind::Interpolation(_) | NodeKind::ConditionalComment(_) | NodeKind::Block(_) => {
+            NodeKind::Interpolation(_)
+            | NodeKind::ConditionalComment(_)
+            | NodeKind::AngularBlock(_) => {
                 self_closing = false;
             }
             NodeKind::Element(el) => {

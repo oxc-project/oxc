@@ -1,4 +1,6 @@
 use itertools::Itertools;
+use rustc_hash::FxHashMap;
+
 use oxc_ast::{
     AstKind,
     ast::{
@@ -15,7 +17,6 @@ use oxc_syntax::{
     class::{ElementId, ElementKind},
     symbol::SymbolId,
 };
-use rustc_hash::FxHashMap;
 
 use crate::{context::LintContext, rule::Rule};
 
@@ -179,7 +180,6 @@ impl Rule for NoUnusedPrivateClassMembers {
                         ));
                     }
                 } else if accessibility == Some(TSAccessibility::Private)
-                    && !element_is_computed(element)
                     && let Some(name) = static_key_name(key)
                 {
                     push(name, key.span(), kind == ElementKind::Property, is_static);
@@ -231,12 +231,9 @@ impl Rule for NoUnusedPrivateClassMembers {
                             AssignmentTargetProperty::AssignmentTargetPropertyIdentifier(p) => {
                                 Some(p.binding.name.as_str())
                             }
-                            AssignmentTargetProperty::AssignmentTargetPropertyProperty(p)
-                                if !p.computed =>
-                            {
+                            AssignmentTargetProperty::AssignmentTargetPropertyProperty(p) => {
                                 static_key_name(&p.name)
                             }
-                            AssignmentTargetProperty::AssignmentTargetPropertyProperty(_) => None,
                         };
                         if let Some(name) = name {
                             mark_used(ctx, &mut members, node, &assign.right, name, false);
@@ -312,27 +309,16 @@ fn mark_pattern_used<'a>(
 ) {
     let BindingPattern::ObjectPattern(pattern) = pattern else { return };
     for prop in &pattern.properties {
-        if !prop.computed
-            && let Some(name) = static_key_name(&prop.key)
-        {
+        if let Some(name) = static_key_name(&prop.key) {
             mark_used(ctx, members, node, source, name, false);
         }
-    }
-}
-
-fn element_is_computed(element: &ClassElement) -> bool {
-    match element {
-        ClassElement::PropertyDefinition(def) => def.computed,
-        ClassElement::AccessorProperty(def) => def.computed,
-        ClassElement::MethodDefinition(def) => def.computed,
-        _ => false,
     }
 }
 
 fn static_key_name<'a>(key: &PropertyKey<'a>) -> Option<&'a str> {
     match key {
         PropertyKey::StaticIdentifier(id) => Some(id.name.as_str()),
-        PropertyKey::StringLiteral(lit) => lit.value.as_str(),
+        PropertyKey::StaticStringLiteral(lit) => lit.value.as_str(),
         _ => None,
     }
 }
@@ -565,7 +551,7 @@ fn is_read_from<'a: 'b, 'b>(
             (k, AstKind::AssignmentTargetPropertyProperty(prop))
                 if k.is_member_expression_kind() =>
             {
-                if prop.computed && prop.name.span() == curr.span() {
+                if prop.name.is_computed() && prop.name.span() == curr.span() {
                     return true;
                 }
             }
@@ -606,6 +592,7 @@ fn is_value_context(parent: &AstNode, child: &AstNode, semantic: &Semantic<'_>) 
         | AstKind::PropertyDefinition(_)
         | AstKind::ArrayExpression(_)
         | AstKind::ObjectProperty(_)
+        | AstKind::ObjectMethodProperty(_)
         | AstKind::JSXExpressionContainer(_)
         | AstKind::ChainExpression(_)
         | AstKind::StaticMemberExpression(_)

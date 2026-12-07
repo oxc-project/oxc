@@ -163,7 +163,7 @@ pub fn write_quoted<'a>(
 pub fn dispatch_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
-    value: &str,
+    value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     if holds_character_reference(value) {
@@ -190,15 +190,15 @@ fn holds_character_reference(value: &str) -> bool {
     })
 }
 
-/// Writes the body of `<script>` / `<style>` element `id` formatted in its language;
-/// `false` when it has none or the dispatcher leaves it as written.
-pub fn write_embedded_content<'a>(
+/// The body of `<script>` / `<style>` element `id` formatted in its language;
+/// `None` when it has none or the dispatcher leaves it as written.
+pub fn embedded_content_ir<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     value: &'a str,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) -> bool {
-    let Some(language) = content_language(t, id) else { return false };
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    let language = content_language(t, id)?;
     // A Markdown body starts at the line after the tag, dedented
     let value = if language == "markdown" {
         let value = value
@@ -209,10 +209,13 @@ pub fn write_embedded_content<'a>(
     } else {
         value
     };
-    let Some(ir) = dispatch_fragment_ir(f, language, value, None) else { return false };
-    let ir = if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir };
-    f.write_elements(ir);
-    true
+    // An HTML body reads the parent's placeholders as this part does (html-in-js's `${}` in a `<script type="text/html">`);
+    // a Markdown body's HTML fences do not: a known limit, three embeddings deep
+    let embedded_in =
+        f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
+    let context = embedded_in.as_ref().map(|e| e as &dyn Any);
+    let ir = dispatch_fragment_ir(f, language, value, context)?;
+    Some(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir })
 }
 
 /// The first `</script` ends a `<script>` body, so the source `body` holds none:
@@ -315,7 +318,8 @@ pub fn write_interpolation<'a>(
         if borrowed {
             write!(f, [soft_line_indent_or_space(&formatted), space()]);
         } else {
-            write!(f, soft_space_or_block_indent(&formatted));
+            // A group of its own: the separator after it breaking does not break it (apps/oxfmt/DIVERGENCES.md#interpolation-own-group)
+            write!(f, group(&soft_space_or_block_indent(&formatted)));
         }
         return;
     }
@@ -339,11 +343,8 @@ pub fn write_interpolation<'a>(
     };
     let content = expression[..lf].trim_end_matches('\n');
     write!(f, text(content));
-    // Its own line break before a borrowed `}}` is the one between the siblings
-    let breaks = lf - content.len() + usize::from(!borrowed);
-    if breaks > 0 {
-        write!(f, exact_line_breaks(breaks));
-    }
+    // A borrowed `}}`'s line break, the one between the siblings, prints nothing after these
+    write!(f, exact_line_breaks(lf - content.len() + 1));
     if borrowed {
         write!(f, expand_parent());
     }

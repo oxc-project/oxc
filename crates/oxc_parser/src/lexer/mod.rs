@@ -20,7 +20,11 @@ use oxc_str::JSStr;
 use crate::{
     config::LexerConfig as Config,
     diagnostics::{self, ParserDiagnostic},
+    source::ValidSource,
 };
+
+#[cfg(any(test, feature = "benchmarking"))]
+use crate::source::Source;
 
 mod byte_handlers;
 mod comment;
@@ -48,21 +52,33 @@ pub use kind::Kind;
 pub use number::{parse_big_int, parse_float, parse_int};
 pub use token::Token;
 
-use source::{Source, SourcePosition};
+use source::{LexerSource, SourcePosition};
 use token::PendingToken;
-use trivia_builder::{AnnotationComments, TriviaBuilder};
+use trivia_builder::{TriviaBuilder, TriviaCheckpoint};
 
 #[derive(Debug, Clone, Copy)]
 pub struct LexerCheckpoint<'a> {
     source_position: SourcePosition<'a>,
     errors_len: usize,
     tokens_len: usize,
-    annotation_comments: AnnotationComments,
+    trivia: TriviaCheckpoint,
 }
 
 impl LexerCheckpoint<'_> {
     pub(crate) fn errors_len(&self) -> usize {
         self.errors_len
+    }
+
+    pub(crate) fn tokens_len(&self) -> usize {
+        self.tokens_len
+    }
+
+    pub(crate) fn comments_len(&self) -> usize {
+        self.trivia.comments_len
+    }
+
+    pub(crate) fn irregular_whitespaces_len(&self) -> usize {
+        self.trivia.irregular_whitespaces_len
     }
 }
 
@@ -84,7 +100,7 @@ pub struct Lexer<'a, C: Config> {
     allocator: &'a Allocator,
 
     // Wrapper around source text. Must not be changed after initialization.
-    source: Source<'a>,
+    source: LexerSource<'a>,
 
     source_type: SourceType,
 
@@ -125,9 +141,6 @@ pub struct Lexer<'a, C: Config> {
     /// `None` is saved when the string contains an invalid escape sequence.
     pub escaped_templates: FxHashMap<u32, Option<JSStr<'a>>>,
 
-    /// `memchr` Finder for end of multi-line comments. Created lazily when first used.
-    multi_line_comment_end_finder: Option<memchr::memmem::Finder<'static>>,
-
     /// Collected tokens in source order.
     tokens: ArenaVec<'a, Token>,
 
@@ -138,18 +151,15 @@ pub struct Lexer<'a, C: Config> {
 impl<'a, C: Config> Lexer<'a, C> {
     /// Create new `Lexer`.
     ///
-    /// `brand_origin` is for the `Lexer`'s `Source` (see `Source` docs).
-    pub(super) fn new(
-        allocator: &'a Allocator,
-        source_text: &'a str,
-        source_type: SourceType,
-        config: C,
-        brand_origin: BrandOrigin<'a>,
-    ) -> Self {
-        let source = Source::new(source_text, brand_origin);
+    /// `brand_origin` is for the `Lexer`'s `LexerSource` (see `LexerSource` docs).
+    pub(super) fn new(source: &ValidSource<'a>, config: C, brand_origin: BrandOrigin<'a>) -> Self {
+        let allocator = source.allocator();
+        let source_type = source.source_type();
+        let source_len = source.len();
+        let source = LexerSource::new(source, brand_origin);
 
         // If collecting tokens, allocate enough space so that the `Vec<Token>` will not have to grow during parsing.
-        // `source_text.len() + 1` is almost always a large overestimate of number of tokens, but it's impossible to
+        // `source.len() + 1` is almost always a large overestimate of number of tokens, but it's impossible to
         // have more than N + 1 tokens in a file which is N bytes long, so it'll never be an underestimate.
         //
         // + 1 is to account for the final `Eof` token. Without adding 1, the capacity could be too small for
@@ -160,7 +170,7 @@ impl<'a, C: Config> Lexer<'a, C> {
         //
         // However, we should choose a better heuristic based on real-world observation, and bring this usage down.
         let tokens = if config.tokens() {
-            ArenaVec::with_capacity_in(source_text.len() + 1, &allocator)
+            ArenaVec::with_capacity_in(source_len + 1, &allocator)
         } else {
             ArenaVec::new_in(&allocator)
         };
@@ -177,7 +187,6 @@ impl<'a, C: Config> Lexer<'a, C> {
             trivia_builder: TriviaBuilder::new_in(allocator),
             escaped_strings: FxHashMap::default(),
             escaped_templates: FxHashMap::default(),
-            multi_line_comment_end_finder: None,
             tokens,
             config,
         }
@@ -193,18 +202,24 @@ impl<'a, C: Config> Lexer<'a, C> {
     /// For tests and benchmarks only.
     /// The parser creates its `Lexer` with `ParserImpl::scope`, and `Lexer::new`.
     ///
+    /// # Panics
+    ///
+    /// Panics if `source` is too long, or is not valid UTF-8.
+    ///
     /// [`brands`]: oxc_data_structures::brands
     #[cfg(any(test, feature = "benchmarking"))]
     pub fn scope<R>(
-        allocator: &'a Allocator,
-        source_text: &'a str,
-        source_type: SourceType,
+        source: Source<'a>,
         config: C,
         f: impl for<'brand> FnOnce(Lexer<'brand, C>) -> R,
     ) -> R {
+        let Ok(source) = ValidSource::new(source) else {
+            panic!("Source is invalid");
+        };
+
         BrandOrigin::scope_within(|brand_origin, _: BrandScope<'_, 'a>| {
-            // `allocator` and `source_text` are shortened from `'a` to `'brand` here
-            let lexer = Lexer::new(allocator, source_text, source_type, config, brand_origin);
+            // `source` is shortened from `'a` to `'brand` here
+            let lexer = Lexer::new(&source, config, brand_origin);
             f(lexer)
         })
     }
@@ -216,7 +231,7 @@ impl<'a, C: Config> Lexer<'a, C> {
         &self.errors
     }
 
-    /// Remaining string from `Source`
+    /// Remaining string from `LexerSource`
     pub fn remaining(&self) -> &'a str {
         self.source.remaining()
     }
@@ -231,7 +246,7 @@ impl<'a, C: Config> Lexer<'a, C> {
             source_position: self.source.position(),
             errors_len: self.errors.len(),
             tokens_len: self.tokens.len(),
-            annotation_comments: self.trivia_builder.annotation_comments,
+            trivia: self.trivia_builder.checkpoint(),
         }
     }
 
@@ -244,7 +259,17 @@ impl<'a, C: Config> Lexer<'a, C> {
 
         self.tokens.truncate(checkpoint.tokens_len);
         self.source.set_position(checkpoint.source_position);
-        self.trivia_builder.annotation_comments = checkpoint.annotation_comments;
+        self.trivia_builder.rewind(checkpoint.trivia);
+    }
+
+    /// Continue lexing after the token of `checkpoint`, keeping all output.
+    ///
+    /// The output before `checkpoint` must have been put back, though maybe at different indexes.
+    pub(crate) fn resume(&mut self, checkpoint: &LexerCheckpoint<'a>) {
+        debug_assert_eq!(self.pending, PendingToken::NONE);
+
+        self.source.set_position(checkpoint.source_position);
+        self.trivia_builder.resume(&checkpoint.trivia);
     }
 
     pub fn peek_token(&mut self) -> Token {
@@ -509,7 +534,7 @@ impl<'a, C: Config> Lexer<'a, C> {
 
     /// Overwrite the last token in the collected token stream.
     ///
-    /// Used by `re_lex_as_typescript_l_angle` to replace a compound token (`<<`, `<=` or `<<=`)
+    /// Used by `re_lex_as_typescript_l_angle` to replace a compound token (`<<` or `<<=`)
     /// with the single `<` it re-lexed, and to restore the compound token when `try_parse`
     /// fails and rewinds.
     #[inline]
@@ -540,8 +565,9 @@ impl<'a, C: Config> Lexer<'a, C> {
         mem::replace(&mut self.tokens, ArenaVec::new_in(&self.allocator))
     }
 
-    pub(crate) fn set_tokens(&mut self, tokens: ArenaVec<'a, Token>) {
-        self.tokens = tokens;
+    /// Collected tokens. Empty if tokens are disabled.
+    pub(crate) fn tokens_mut(&mut self) -> &mut ArenaVec<'a, Token> {
+        &mut self.tokens
     }
 
     /// Finalize tokens and return them.
@@ -648,6 +674,7 @@ impl<'a, C: Config> Lexer<'a, C> {
     }
 
     /// Return `IllegalCharacter` Error or `UnexpectedEnd` if EOF
+    #[cold]
     fn unexpected_err(&mut self) {
         let offset = self.current_offset();
         match self.peek_char() {

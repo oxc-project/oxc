@@ -191,12 +191,12 @@ fn test_fold_string_replace() {
     // not a literal
     test_same("x.replace('x','c')");
 
-    test_same("'Xyz'.replace('Xyz', '$$')"); // would fold to '$'
-    test_same("'PreXyzPost'.replace('Xyz', '$&')"); // would fold to 'PreXyzPost'
-    test_same("'PreXyzPost'.replace('Xyz', '$`')"); // would fold to 'PrePrePost'
-    test_same("'PreXyzPost'.replace('Xyz', '$\\'')"); // would fold to  'PrePostPost'
-    test_same("'PreXyzPostXyz'.replace('Xyz', '$\\'')"); // would fold to 'PrePostXyzPostXyz'
-    test_same("'123'.replace('2', '$`')"); // would fold to '113'
+    test_same("x = 'Xyz'.replace('Xyz', '$$')"); // would fold to '$'
+    test_same("x = 'PreXyzPost'.replace('Xyz', '$&')"); // would fold to 'PreXyzPost'
+    test_same("x = 'PreXyzPost'.replace('Xyz', '$`')"); // would fold to 'PrePrePost'
+    test_same("x = 'PreXyzPost'.replace('Xyz', '$\\'')"); // would fold to  'PrePostPost'
+    test_same("x = 'PreXyzPostXyz'.replace('Xyz', '$\\'')"); // would fold to 'PrePostXyzPostXyz'
+    test_same("x = '123'.replace('2', '$`')"); // would fold to '113'
 }
 
 #[test]
@@ -205,6 +205,17 @@ fn test_fold_string_replace_all() {
     test("x = 'abcde'.replaceAll('c','xxx')", "x = 'abxxxde'");
     test("x = 'abcde'.replaceAll('xxx','c')", "x = 'abcde'");
     test("x = 'ab'.replaceAll('','x')", "x = 'xaxbx'");
+    // The folded literal is longer than the call, also when concatenated.
+    test_same("x = 'aaaaaaa'.replaceAll('a','aaaaaaa')");
+    test_same("x = 'aaaaaaa'.replaceAll('a','aaaaaaa') + 'b'");
+    test("x = typeof 'aaaaaaa'.replaceAll('a','aaaaaaa')", "x = 'string'");
+    test("x = 'aaaaaaa'.replaceAll('a','aaaaaaa') === 'x'", "x = !1");
+    test("'aaaaaaa'.replaceAll('a','aaaaaaa')", "");
+    // The call is measured after `e` is inlined, not by the span of `e.slice(1)`.
+    test(
+        "function f() { const e = 'xabcdefghijklmnopqrstuvwxyz'; return e.slice(1) }",
+        "function f() { let e = 'xabcdefghijklmnopqrstuvwxyz'; return 'abcdefghijklmnopqrstuvwxyz' }",
+    );
 
     test("x = 'c_c_c'.replaceAll('c','x')", "x = 'x_x_x'");
     test("x = 'acaca'.replaceAll('c',/x/)", "x = 'a/x/a/x/a'");
@@ -218,12 +229,12 @@ fn test_fold_string_replace_all() {
     // not a literal
     test_same("x.replaceAll('x','c')");
 
-    test_same("'Xyz'.replaceAll('Xyz', '$$')"); // would fold to '$'
-    test_same("'PreXyzPost'.replaceAll('Xyz', '$&')"); // would fold to 'PreXyzPost'
-    test_same("'PreXyzPost'.replaceAll('Xyz', '$`')"); // would fold to 'PrePrePost'
-    test_same("'PreXyzPost'.replaceAll('Xyz', '$\\'')"); // would fold to  'PrePostPost'
-    test_same("'PreXyzPostXyz'.replaceAll('Xyz', '$\\'')"); // would fold to 'PrePostXyzPost'
-    test_same("'123'.replaceAll('2', '$`')"); // would fold to '113'
+    test_same("x = 'Xyz'.replaceAll('Xyz', '$$')"); // would fold to '$'
+    test_same("x = 'PreXyzPost'.replaceAll('Xyz', '$&')"); // would fold to 'PreXyzPost'
+    test_same("x = 'PreXyzPost'.replaceAll('Xyz', '$`')"); // would fold to 'PrePrePost'
+    test_same("x = 'PreXyzPost'.replaceAll('Xyz', '$\\'')"); // would fold to  'PrePostPost'
+    test_same("x = 'PreXyzPostXyz'.replaceAll('Xyz', '$\\'')"); // would fold to 'PrePostXyzPost'
+    test_same("x = '123'.replaceAll('2', '$`')"); // would fold to '113'
 }
 
 #[test]
@@ -991,10 +1002,10 @@ fn test_fold_concat_chaining() {
 
 #[test]
 fn test_add_template_literal() {
-    test("x = '$' + `{${x}}`", "x = `\\${${x}}`");
-    test("x = `{${x}}` + '$'", "x = `{${x}}\\$`");
-    test("x = `$` + `{${x}}`", "x = `\\${${x}}`");
-    test("x = `{${x}}` + `$`", "x = `{${x}}\\$`");
+    test("x = '$' + `{${x}}`", "x = `$\\{${x}}`");
+    test("x = `{${x}}` + '$'", "x = `{${x}}$`");
+    test("x = `$` + `{${x}}`", "x = `$\\{${x}}`");
+    test("x = `{${x}}` + `$`", "x = `{${x}}$`");
     // `\r` must be escaped, otherwise the parser would normalize a literal CR
     // in template raw to `\n` on re-parse, changing the cooked value.
     test_value("'\\r' + `${x}`", "`\\r${x}`");
@@ -1181,7 +1192,9 @@ fn test_to_string() {
     test("x = (-Infinity).toString(2)", "x = '-Infinity';");
     test("x = 1n.toString()", "x = '1'");
     test_same("254n.toString(16);"); // unimplemented
-    // test("/a\\\\b/ig.toString()", "'/a\\\\\\\\b/ig';");
+    test("console.log(/x/ig.toString())", "console.log('/x/gi')");
+    test(r"console.log(/a\\b/ig.toString())", r"console.log('/a\\\\b/gi')");
+    test(r"console.log(/a\/b/yvsmigd.toString())", r"console.log('/a\\/b/dgimsvy')");
     test_same("null.toString()"); // type error
     test_same("x = (f(), 5).toString()");
     test_same("async function t(p) { x = (await p, 5).toString(); } t(p)");
@@ -1330,7 +1343,7 @@ fn test_fold_encode_uri() {
     test("x = encodeURI('hello<>\"')", "x = 'hello%3C%3E%22'");
     test("x = encodeURI('hello\\t\\n')", "x = 'hello%09%0A'");
     test("x = encodeURI('café')", "x = 'caf%C3%A9'");
-    test("x = encodeURI('测试')", "x = '%E6%B5%8B%E8%AF%95'");
+    test_same("x = encodeURI('测试')"); // the folded literal is longer
 
     test_same("x = encodeURI('a', 'b')");
     test_same("x = encodeURI(x)");

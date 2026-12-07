@@ -42,6 +42,7 @@ const b = [
 ```
 
 A hole has no node, so Prettier's attachment relocates a comment next to it across the commas (user content, they keep the hole count) to a real element;
+an own-line one then no longer has the hole's `,` starting the line after it (a `-next-line` target lost);
 we keep every comment on its source side of each hole's `,`, in array expressions and array patterns alike.
 Spacing follows the `,` like any separator: a comment before it is glued to it (`/* c */,`, as in `a /* c */,`),
 a comment after it is spaced (`, /* c */`, as in `a, /* c */ b`), also after the last hole where Prettier glues it (`, ,/* c */`).
@@ -152,8 +153,9 @@ type WithComment = SerializedProps
   { cause: unknown };
 ```
 
-Prettier's output changes line (own-line to same-line, behind `& `) and is not a fixpoint (the second pass inlines the type with the comment behind `;`).
-Binary-like chains hoist the comment in both formatters; the own-line invariant over Prettier's internal inconsistency.
+Prettier's output is not a fixpoint (the second pass inlines the type with the comment behind `;`); its first pass moves the comment behind `& `, which only changes its line.
+The `&` that ours starts the line after the comment with is the one the option moves to the line start, followed by the same `{`.
+Binary-like chains hoist the comment in both formatters; "comment position kept" (FORMATTER_POLICY, best effort) over Prettier's internal inconsistency.
 
 ## union-suppression-whole
 
@@ -233,7 +235,7 @@ Prettier moves the comment inside for `keyof`/type-operator operands while keepi
 
 ## eol-comment-after-assign-colon
 
-- Why: invariant (prettier/prettier#14617)
+- Why: uniform-rule (comment position kept; prettier/prettier#14617)
 - Pin: `tests/fixtures/js/comments/assignment-eol-line-comment.js`, `tests/fixtures/ts/comments/operator-eol-line-comment.ts`
 - Conformance:
   - `externals/prettier/js/comments/array-and-object.js`
@@ -241,7 +243,7 @@ Prettier moves the comment inside for `keyof`/type-operator operands while keepi
   - `externals/prettier/js/comments/variable-declarator.js`
   - `externals/prettier/typescript/comments/type-literals.ts`
 
-Prettier's output crosses user content (the value the comment precedes, then the `;`) or changes line (own-lined).
+Prettier moves the comment past the value and its `;`, or onto a line of its own; ours keeps its position.
 An end-of-line line comment right after `=`/`:` keeps its position (`= // c` + mandatory break).
 Block comments glued after the operator before it stay there, in order; Prettier prints the line comment first and the block on the value's line, crossing the block.
 A line comment before the operator rides its `line_suffix` past the operator and gets the same break; Prettier flushes it past the value.
@@ -328,10 +330,12 @@ Prettier keeps it verbatim too (its trailing attachment), we format it.
 
 ## union-leading-pipe-comment-normalization
 
-- Why: uniform-rule (same construct, same output: an un-parenthesized union source, `| /* c */ A`)
+- Why: invariant
 - Pin: `tests/fixtures/ts/union/leading-pipe-comments.ts`
 
-A union's leading comments normalize to behind the leading `|` (`| /* c */ A`) whenever no comment ends its source line, regardless of the source shape.
+A union's leading comments normalize to behind the leading `|` (`| /* c */ A`) whenever no comment ends its source line, regardless of the source shape:
+ours prints every source shape as Prettier prints an un-parenthesized union (same construct, same output).
+The `Why` is (2) because Prettier's output for a nested single-member paren source is not a fixpoint (its second pass prints `| /* c */ A`).
 
 ```ts
 // input
@@ -412,7 +416,7 @@ bar = 2;
 /* own line */ quux();
 ```
 
-Prettier attaches the comment as the next statement's leading and measures its break from the source `;`, gluing them (the output changes line, own-line to same-line); ours keeps the comment own-line and its distance to both neighbors as written.
+Prettier attaches the comment as the next statement's leading and measures its break from the source `;`, gluing them (code is glued after an own-line comment, which moves a `-next-line` directive's target); ours keeps the comment own-line and its distance to both neighbors as written.
 
 ## paren-comment-fixpoint
 
@@ -448,14 +452,14 @@ const arrowPlainBody = (a) => b /* c3 */;
   - Prettier 3.10 pulls that own-line comment onto the next member's line (`/* own line */ e = 5;`), changing its line
 - A comment inside a sequence's parenthesized first element leads the sequence, outside the formatter-added parens
 
-Known limitation, shared with upstream: whether these parens survive is a group-fit decision, unknowable when the content end is chosen, so the comment settles only on the second pass when they end up dropped — a short JSX arrow body (`x = (a) => (<div /> /* c */)`), or a `;`-less return argument whose parenthesized binary fits flat (the `asiReturn` pin).
+A known issue (AGENTS.md "Known issues"), shared with upstream: whether these parens survive is a group-fit decision, unknowable when the content end is chosen, so the comment settles only on the second pass when they end up dropped — a short JSX arrow body (`x = (a) => (<div /> /* c */)`), or a `;`-less return argument whose parenthesized binary fits flat (the `asiReturn` pin).
 
 ## binary-cast-own-line-comment
 
 - Why: invariant (prettier/prettier#19939, prettier/prettier#19958)
 - Pin: `tests/fixtures/ts/comments/binary-cast-own-line-comment.ts`
 
-Prettier's output crosses user content (the operator, the type and its `;`) and changes line (own-line to the operator's line).
+Prettier's output moves an own-line comment before `as const` past `const` and the `;`, so `const` no longer starts the line after it (a `-next-line` target lost); its other moves are end-of-line comments crossing the type and the `;`.
 Comments around the operator keep their source side and their line-start side — the head-body comment policy applied to the operator gap, unifying it with `=`/`:` (`eol-comment-after-assign-colon`) and statement head-body gaps:
 
 - before the operator: trail the expression, never cross the operator — except what the grammar-defined slot cannot hold (no line terminator may precede the operator, a multiline comment's interior counts): those normalize to the type side so the output re-parses
@@ -468,16 +472,24 @@ const eolLine = 1 as // c
 Foo;
 const eolBlock = {} satisfies /* c */
 {};
+const asConst = 1 as
+// c
+const;
 
 // ours
 const eolLine = 1 as // c
   Foo;
 const eolBlock = {} satisfies /* c */ {};
+const asConst = 1 as
+  // c
+  const;
 
 // prettier: relocates the line comment across the type and the `;`,
 // and the block comment backward across the operator
 const eolLine = 1 as Foo; // c
 const eolBlock = {} /* c */ satisfies {};
+const asConst = 1 as const;
+// c
 ```
 
 Prettier is converging on its own piecewise fixes: an own-line comment leads the type on its own line since prettier/prettier#19939, as ours; endOfLine comments are still relocated (prettier/prettier#19958 would normalize them toward own-line); we preserve the written position instead, so the entry outlives them.
@@ -489,8 +501,14 @@ A union type claims the after-operator comments as its leading comments and plac
 
 - Why: invariant (prettier/prettier#19894, prettier/prettier#12880, prettier/prettier#7745, prettier/prettier#5900)
 - Pin: see the per-shape list below
+- Conformance:
+  - `externals/prettier/js/import-assertions/empty.js` (an import's `with`)
+  - `externals/prettier/js/import-assertions/keyword-detect.js` (an import's `with`)
+  - `externals/prettier/js/import-attributes/empty.js` (an import's `with`)
+  - `externals/prettier/js/import-attributes/keyword-detect.js` (an import's `with`)
 
 The head-body comment policy family (see AGENTS.md "Head-body and operator gaps (class 3)"): comments between a head and its body keep their position, where Prettier's attachment relocates them across the delimiters (a body's braces, a head's parens), user content.
+The invariant: an own-line comment pulled inside braces or parens, or hoisted above a label, no longer has the code after it starting its next line (a `-next-line` target lost), and the for-in/for-of head is not a fixpoint.
 
 ```js
 // input
@@ -522,6 +540,9 @@ The shapes, each pinned by its fixture:
   - `tests/fixtures/js/comments/for-head-slots.js`
 - Comments between a `}` and a following `else`/`catch`/`finally`/`while` keep their side of the keyword; Prettier pulls them into the next block (or past a do-while's whole `while (x);` head)
   - `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/js/comments/do-while-head.js`
+- Comments around a module's `with` (`assert`) keep their side of the keyword, and one in its empty `{}` stays inside;
+  Prettier moves them before the keyword (`"m" /* c */ with {}`), a line comment past the statement's `;`
+  - `tests/fixtures/js/import-attributes/keyword-comments.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`
 - A line comment inside a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
 - A blank line between an own-line comment and a following `else` is preserved like any other leading position; Prettier collapses it
@@ -816,6 +837,76 @@ Vitest's test calls (`.concurrent`, `.sequential`, `.fails`, `.shuffle`, `bench`
 Prettier's callee list covers only the Jest / Jasmine / Playwright names, so the others print like any other call.
 The full callee list is `contains_a_test_pattern` in `src/utils/call_expression.rs`.
 
+## first-argument-dangling-comment-hug
+
+- Why: uniform-rule (comment presence never changes layout)
+- Pin: `tests/fixtures/js/comments/calls/first-argument-dangling-comment.js`
+
+```js
+// input
+a(function (/* c */) { c; }, b);
+a(function (/* c */ x) { c; }, b);
+
+// ours: both hug
+a(function (/* c */) {
+  c;
+}, b);
+a(function (/* c */ x) {
+  c;
+}, b);
+
+// prettier: the first breaks the arguments
+a(
+  function (/* c */) {
+    c;
+  },
+  b,
+);
+a(function (/* c */ x) {
+  c;
+}, b);
+```
+
+A comment in an empty parameter list, block or line, does not stop a first-argument function or arrow from hugging;
+a comment before or after the function does, as in Prettier.
+Prettier stops the hug for the inner comment too, but keeps it for a comment leading a parameter and for a last-argument function with the same comment.
+Same rule as `DIVERGENCES.md#operator-position-comment-double-space`: the comment stays, the tokens around it keep their comment-free layout.
+
+## new-last-argument-function-parameters
+
+- Why: uniform-rule (same construct, same output: `a(x, function (p) {})`)
+- Pin: `tests/fixtures/js/new-expression/last-argument-function-parameters.js`
+
+```js
+// input (printWidth: 80)
+new A(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+a(longArgumentNumberOne.withSomeProperty.andAnother, function (cccccccccccc, dddddddddddd) {});
+
+// ours: both break the arguments
+new A(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+a(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+
+// prettier: `new` hugs the function and breaks its parameters
+new A(longArgumentNumberOne.withSomeProperty.andAnother, function (
+  cccccccccccc,
+  dddddddddddd,
+) {});
+a(
+  longArgumentNumberOne.withSomeProperty.andAnother,
+  function (cccccccccccc, dddddddddddd) {},
+);
+```
+
+`new` hugs a last-argument function as a call does: where a call breaks the arguments rather than the function's parameters, `new` does too.
+Prettier breaks the parameters inside the hug under `new`, a sole argument included,
+while a last-argument arrow prints the same under both.
+
 ## callee-arguments-gap-comment
 
 - Why: invariant
@@ -824,7 +915,7 @@ The full callee list is `contains_a_test_pattern` in `src/utils/call_expression.
   - `externals/prettier/js/last-argument-expansion/edge_case.js`
   - `externals/prettier/typescript/call/callee-comments.ts`
 
-A call's `(` and `<` are delimiters (see AGENTS.md "Head-body and operator gaps (class 3)"), so a comment between the callee and the opener stays on the callee side (except AGENTS.md "Open debts").
+A call's `(` and `<` are delimiters (see AGENTS.md "Head-body and operator gaps (class 3)"), so a comment between the callee and the opener stays on the callee side (except the callee cases AGENTS.md "Head-body and operator gaps (class 3)" lists).
 
 ```js
 // input
@@ -852,7 +943,8 @@ foo(
 foo(/* c */ a);
 ```
 
-Prettier keeps an end-of-line comment there (`foo // c` + `(a)`, the same as ours) but moves a same-line block comment and an own-line comment into the arguments.
+Prettier keeps an end-of-line comment there (`foo // c` + `(a)`, the same as ours) but moves a same-line block comment and an own-line comment into the arguments,
+where the `(` no longer starts the own-line one's next line (a `-next-line` target lost).
 Its function declarations keep the same-line block comment outside (`function foo /* c */(a) {}`).
 Before `<`, Prettier glues an own-line comment back onto the callee's line (`foo// c` + `<T>(a)`); we keep it own-line.
 Before an optional call's `?.`, Prettier moves an own-line comment into the arguments as well; we keep it own-line.
@@ -989,6 +1081,72 @@ Prettier never prints them elsewhere, so the same object lookup idiom prints as 
 Prettier also drops them under an ancestor's parens after `export default` (`` export default (function () {}.a && b) || c; ``)
 and for a sequence or assignment arrow body (`() => ({}.a, 1)`, `() => ({}.a = 1)`),
 but not at statement start or for other arrow bodies.
+
+## assignment-class-heritage
+
+- Why: uniform-rule (same construct, same output: a class anywhere else)
+- Pin: `tests/fixtures/ts/class/assignment-class-heritage.ts`
+- Conformance:
+  - `externals/prettier/js/class/assignment.js`
+  - `externals/webawesome/carousel/carousel.test.ts`
+
+```ts
+// input (printWidth: 80)
+DynamicErrorBoundary = class extends (
+  React.Component<DynamicErrorBoundaryProps, DynamicErrorBoundaryState>
+) {};
+const DynamicErrorBoundary2 = class extends (
+  React.Component<DynamicErrorBoundaryProps, DynamicErrorBoundaryState>
+) {};
+someNamespace.longRunningProvider = class extends someNamespace.languages.SignatureHelpProvider {};
+const longRunningProvider = class extends someNamespace.languages.SignatureHelpProvider {};
+someNamespace.longRunningProviderX = class extends someNamespace.languages.SignatureHelp<Hello> {};
+const longRunningProviderXX = class extends someNamespace.languages.SignatureHelp<Hello> {};
+
+// ours
+DynamicErrorBoundary = class extends (React.Component<
+  DynamicErrorBoundaryProps,
+  DynamicErrorBoundaryState
+>) {};
+const DynamicErrorBoundary2 = class extends (React.Component<
+  DynamicErrorBoundaryProps,
+  DynamicErrorBoundaryState
+>) {};
+someNamespace.longRunningProvider = class
+  extends someNamespace.languages.SignatureHelpProvider {};
+const longRunningProvider = class
+  extends someNamespace.languages.SignatureHelpProvider {};
+someNamespace.longRunningProviderX = class extends someNamespace.languages
+  .SignatureHelp<Hello> {};
+const longRunningProviderXX = class extends someNamespace.languages
+  .SignatureHelp<Hello> {};
+
+// prettier
+DynamicErrorBoundary = class extends (
+  (React.Component<DynamicErrorBoundaryProps, DynamicErrorBoundaryState>)
+) {};
+const DynamicErrorBoundary2 = class extends (React.Component<
+  DynamicErrorBoundaryProps,
+  DynamicErrorBoundaryState
+>) {};
+someNamespace.longRunningProvider = class extends (
+  someNamespace.languages.SignatureHelpProvider
+) {};
+const longRunningProvider = class
+  extends someNamespace.languages.SignatureHelpProvider {};
+someNamespace.longRunningProviderX = class extends (
+  someNamespace.languages.SignatureHelp
+)<Hello> {};
+const longRunningProviderXX = class extends someNamespace.languages
+  .SignatureHelp<Hello> {};
+```
+
+Prettier breaks the heritage of a class on the right of an assignment (`x = class ...`) its own way (prettier#9341):
+it wraps a breaking superclass in parens, around the superclass's own parens too, so that one gets two,
+and it never moves `extends` to the next line (prettier#18325 skips that one class).
+We print it as Prettier prints the same class anywhere else (each `const` line above, a declaration, an argument):
+`extends` moves to the next line for a member expression superclass, the others break inside themselves.
+A superclass that cannot break otherwise (an identifier, a member expression with type arguments that cannot break) overflows there, as it does anywhere else.
 
 ## text-display-width
 
@@ -1159,7 +1317,7 @@ x =
 ```
 
 An own-line comment before a member's `.` stays before it, for `.b` and `.#b` alike.
-Prettier moves it before the object for `.b`, and after the `.` for `.#b`; both cross a token.
+Prettier moves it before the object for `.b`, and after the `.` for `.#b`: in both the member's `.` no longer starts the line after it (a `-next-line` target lost).
 
 ## computed-member-object-paren-break
 
@@ -1199,6 +1357,8 @@ The computed property (`a[b + c]`) keeps its own layout.
 
 - Why: uniform-rule (same construct, same output: `foo.b`)
 - Pin: `tests/fixtures/js/member-expression/single-level-member-no-break.mjs`
+- Conformance:
+  - `externals/prettier/angular/angular/attributes.component.html` (`printWidth: 1`, `this.a`)
 
 ```js
 // input (printWidth: 80)
@@ -1230,3 +1390,43 @@ A longer path (`a.b.c`) still breaks into a list of properties.
 Prettier keeps it only for an identifier object (prettier/prettier#1036, which has no case for `this` or `super`).
 Elsewhere it groups them with an identifier: all three count as a single word for a simple call argument,
 and `this` stays attached as a member chain head like a short identifier (`this.foo()` + break + `.bar()`, prettier/prettier#782).
+
+## heritage-keyword-comment
+
+- Why: invariant
+- Pin: `tests/fixtures/js/comments/heritage-keyword-comment.js`, `tests/fixtures/ts/comments/heritage-keyword-comment.ts`
+- Conformance:
+  - `externals/prettier/js/ignore/issue-9335.js` (a `prettier-ignore` there: Prettier's move also formats the superclass it targets)
+
+```js
+// input
+class Named extends
+// c
+B {}
+class Cast extends
+/** @type {typeof Base} */
+(Base) {}
+
+// ours
+class Named
+  extends // c
+  B {}
+class Cast
+  extends
+  /** @type {typeof Base} */
+  (Base) {}
+
+// prettier
+class Named
+  // c
+  extends B {}
+class Cast
+  extends /** @type {typeof Base} */
+  (Base) {}
+```
+
+Prettier's output moves an own-line comment after `extends` before the keyword in a named class (or one with type parameters), so the superclass no longer starts the line after it (a `-next-line` target lost);
+for an own-line block comment, a JSDoc cast here, its output is not a fixpoint (a second pass glues the cast onto the `extends` line).
+After a class's `implements` or an interface's `extends` its output keeps the comment there (`implements // c` + break + `B` at column 0), but a second pass moves it before the keyword: not a fixpoint either.
+Ours prints every heritage keyword as Prettier prints an anonymous class's `extends`: a comment after the keyword leads the first type, a `//` on the keyword's line (`extends // c` + break + `B`), a block comment on a line of its own.
+Comments before the keyword trail the name or the type parameters, as Prettier prints them.
