@@ -17,8 +17,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{EmbeddedIr, FormatSession, Formatted, InputKind};
-use oxc_parser::{ParseOptions, ParserReturn, Source};
-use oxc_span::SourceType;
+use oxc_parser::{ParseOptions, ParserReturn};
 
 // Internal only AST-wrapping IR primitives.
 // External call-sites use the `Source`-in `format` and `format_with_session`,
@@ -35,6 +34,9 @@ pub use crate::ir_transform::options::*;
 pub use crate::options::*;
 #[cfg(feature = "detect_code_removal")]
 pub use detect_code_removal::detect_code_removal;
+// Types in the public API, re-exported so that callers do not need to depend on their crates
+pub use oxc_parser::Source;
+pub use oxc_span::SourceType;
 // Re-export the language-agnostic formatting macros from `oxc_formatter_core` so existing
 // `crate::write!` / `crate::format_args!` / `crate::best_fitting!`
 // call-sites in `oxc_formatter` continue to work without changes.
@@ -47,18 +49,19 @@ use self::formatter::prelude::tag::Label;
 
 /// Return value of [`format()`] and [`format_with_session()`].
 ///
-/// - `Ok`: The formatted program, and the source text.
-/// - `Err`: The first parse error, and the source text.
-///   For now, any parse diagnostic is an error, even when the parser could recover.
-///
-/// The source text is returned in both cases. Parsing consumes the [`Source`], so this is how
-/// the caller gets the source text back, e.g. to render the error against, or to compare with
-/// the formatted code.
-///
-/// In `Err`, the source text is an empty string if the source could not be parsed at all,
-/// because it's not valid UTF-8, or is too long.
-pub type FormatReturn<'a> =
-    Result<(Formatted<'a, JsFormatContext<'a>>, &'a str), (OxcDiagnostic, &'a str)>;
+/// Not a plain `Result` like the other formatters return,
+/// because these consume the [`Source`] instead of borrowing the source text.
+pub struct FormatReturn<'a> {
+    /// The source text.
+    /// Parsing consumes the [`Source`], so this is how the caller gets it back,
+    /// e.g. to render the error against, or to compare with the formatted code.
+    ///
+    /// Empty if the source could not be parsed at all (not valid UTF-8, or too long).
+    pub source_text: &'a str,
+    /// The formatted program, or the first parse error.
+    /// For now, any parse diagnostic is an error, even when the parser could recover.
+    pub result: Result<Formatted<'a, JsFormatContext<'a>>, OxcDiagnostic>,
+}
 
 /// Format an entire JS/TS program from a [`Source`], `Source`-in entry point.
 ///
@@ -68,10 +71,6 @@ pub type FormatReturn<'a> =
 ///
 /// The source text is returned along with the formatted program, or the error.
 /// See [`FormatReturn`].
-///
-/// # Errors
-/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
-/// For now, any parse diagnostic is an error, even when the parser could recover.
 pub fn format(source: Source<'_>, options: JsFormatOptions) -> FormatReturn<'_> {
     // Compatibility wrapper: a service-less `PhysicalFile` session,
     // so embedded languages stay as-is.
@@ -83,18 +82,14 @@ pub fn format(source: Source<'_>, options: JsFormatOptions) -> FormatReturn<'_> 
 /// Like [`format()`], but on a caller-supplied [`FormatSession`] -
 /// the root whose session carries the host's `SessionServices`
 /// (embedded dispatch, string embedding, Tailwind sorting).
-///
-/// # Errors
-/// Returns the first parse error as an [`OxcDiagnostic`], along with the source text.
-/// For now, any parse diagnostic is an error, even when the parser could recover.
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
     source: Source<'a>,
     options: JsFormatOptions,
 ) -> FormatReturn<'a> {
-    let (program, source_text) = parse(source)?;
-    let formatted = format_program_with_session(session, program, options);
-    Ok((formatted, source_text))
+    let (source_text, program) = parse(source);
+    let result = program.map(|program| format_program_with_session(session, program, options));
+    FormatReturn { source_text, result }
 }
 
 /// Parse `source_text` and build the IR for embedding into another formatter's document
@@ -141,7 +136,7 @@ pub fn format_to_ir<'a>(
 
     let (prefix, suffix) = print::root_wrapper(root);
     let wrapped = Source::from_strs([prefix, source_text, suffix], source_type, allocator);
-    let (program, _) = parse(wrapped).map_err(|(err, _)| err)?;
+    let program = parse(wrapped).1?;
     let ends_in_line_comment = print::check_root(
         program,
         prefix.len()..prefix.len() + source_text.len(),
@@ -241,7 +236,7 @@ pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
 
 /// Parse `source` and promote the `Program` to the arena lifetime.
 ///
-/// Returns the `Program` or the first parse error, along with the source text.
+/// Returns the source text, and the `Program` or the first parse error.
 /// The source text is returned in both cases, because parsing consumes the `Source`.
 ///
 /// NOTE: Reject ANY parse diagnostic, not only `fatal_error`: we format valid code only, by design.
@@ -249,14 +244,15 @@ pub fn parse_for_format(mut source: Source<'_>) -> ParserReturn<'_> {
 /// (e.g. invalid modifiers are reported but not all of them are representable),
 /// so formatting it can silently rewrite what the user wrote.
 /// Prettier instead formats invalid inputs through parser recovery, which also hides the error from the user;
-fn parse(source: Source<'_>) -> Result<(&Program<'_>, &str), (OxcDiagnostic, &str)> {
+fn parse(source: Source<'_>) -> (&str, Result<&Program<'_>, OxcDiagnostic>) {
     let allocator = source.allocator();
     let ret = parse_for_format(source);
     let source_text = ret.program.source_text;
-    match ret.diagnostics.into_iter().next() {
-        Some(err) => Err((err, source_text)),
-        None => Ok((allocator.alloc(ret.program), source_text)),
-    }
+    let program = match ret.diagnostics.into_iter().next() {
+        Some(err) => Err(err),
+        None => Ok(&*allocator.alloc(ret.program)),
+    };
+    (source_text, program)
 }
 
 // ---
