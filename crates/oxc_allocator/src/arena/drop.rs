@@ -151,9 +151,9 @@ unsafe fn dealloc_chunk(
             return;
         }
 
-        // Note: Oxc only creates `Arena`s with `is_fixed_size: true` via `Arena::new_fixed_size`
+        // Note: `Arena`s with `is_fixed_size: true` can only be created via `Arena::new_fixed_size`
         // and `Arena::from_fixed_size_block`, which require `fixed_size` feature.
-        // So this code is unreachable in Oxc.
+        // So this code is unreachable.
         //
         // Using `debug_assert!` not `panic!` here means this whole `if is_fixed_size { ... }` block
         // is dead code in release builds where `fixed_size` feature is not enabled.

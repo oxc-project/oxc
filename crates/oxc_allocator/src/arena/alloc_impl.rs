@@ -334,21 +334,16 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
         // Fixed-size arenas (those created via `Arena::from_raw_parts`, `Arena::new_fixed_size`,
         // or `Arena::from_fixed_size_block`) cannot add further chunks.
-        // On Windows with `fixed_size` feature enabled, the existing chunk can grow in place by committing more pages.
+        // On Windows, the existing chunk can grow in place by committing more pages.
         if let Some(footer_ptr) = current_footer_ptr {
             // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
             let footer = unsafe { footer_ptr.as_ref() };
             if footer.is_fixed_size {
                 // Attempt to grow the chunk in place to accommodate the allocation.
                 //
-                // `is_fixed_size` can only be `true` in 2 circumstances:
-                // * `Arena` was created by `Arena::new_fixed_size`, or by `Arena::from_fixed_size_block`
-                //   from a block created by `Arena::new_fixed_size` (Oxlint, NAPI parser, and Oxlint's `RuleTester`).
-                //   `grow_fixed_size_chunk` will attempt to grow the chunk in place.
-                // * `Arena` was created by `Arena::from_raw_parts` from an externally-managed buffer
-                //   (no code in Oxc does this). If the buffer is aligned on 4 GiB, `grow_fixed_size_chunk`
-                //   considers the container already grown to maximum size, will always fail to grow the chunk,
-                //   and returns `None`.
+                // `is_fixed_size` can only be `true` if `Arena` was created by `Arena::new_fixed_size`,
+                // or by `Arena::from_fixed_size_block` (Oxlint, NAPI parser, and Oxlint's `RuleTester`).
+                // `grow_fixed_size_chunk` will attempt to grow the chunk in place.
                 #[cfg(all(
                     feature = "fixed_size",
                     target_pointer_width = "64",
