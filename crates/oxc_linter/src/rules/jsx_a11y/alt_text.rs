@@ -297,7 +297,6 @@ fn evaluate_alt_value(expr: &Expression<'_>) -> AltValue {
         Expression::TemplateLiteral(template) => match template.single_quasi() {
             Some(quasi) if quasi.is_empty() => AltValue::EmptyString,
             Some(_) => AltValue::Truthy,
-            // Template literals with expressions cannot be evaluated statically.
             None => AltValue::Unknown,
         },
         Expression::UnaryExpression(unary) => match unary.operator {
@@ -571,8 +570,6 @@ fn test() {
         (r#"<img src="xyz" />"#, None, None),
         (r"<img role />", None, None),
         (r"<img {...this.props} />", None, None),
-        // Statically falsy alt values are invalid, mirroring jsx-ast-utils'
-        // `getPropValue` evaluation in eslint-plugin-jsx-a11y.
         (r"<img alt={false} />;", None, None),
         (r"<img alt={false || false} />", None, None),
         (r"<img alt={0 || 0} />", None, None),

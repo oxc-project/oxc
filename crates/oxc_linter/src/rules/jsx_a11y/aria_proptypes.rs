@@ -122,9 +122,6 @@ fn allow_none_value(aria_prop_type: &AriaPropType) -> bool {
             // allow None value if "true" is allowed for its tokens
             tokens.iter().any(|token| token == "true")
         }
-        // A bare attribute is `true` at runtime, which is not a valid value for
-        // the remaining types. eslint-plugin-jsx-a11y reports e.g.
-        // `<div aria-label />` for the same reason.
         _ => false,
     }
 }
@@ -574,7 +571,6 @@ fn test() {
         "<div aria-label={true} />",
         "<div aria-label={false} />",
         "<div aria-label={1234} />",
-        // A bare attribute is `true` at runtime, which is not a string.
         "<div aria-label />",
         "<div aria-label={!true} />",
         r#"<div aria-checked="yes" />"#,
