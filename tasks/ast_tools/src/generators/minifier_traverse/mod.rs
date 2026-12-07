@@ -32,7 +32,7 @@ impl Generator for MinifierTraverseGenerator {
             },
             Output::Rust {
                 path: output_path(MINIFIER_CRATE_PATH, "ancestor.rs"),
-                tokens: traverse::generate_ancestor(schema),
+                tokens: traverse::generate_ancestor_minifier(schema),
             },
         ]
     }

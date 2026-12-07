@@ -153,3 +153,75 @@ impl<'a, 'b> Traverse<'a> for Trans<'a, 'b> {
 ```
 */
 const CANNOT_HOLD_ONTO_AST_NODE_FROM_ANCESTORS_ITERATOR: () = ();
+
+/**
+```compile_fail
+use oxc_ast::ast::IdentifierReference;
+use oxc_traverse::{Ancestor, TraverseCtx, TraverseJs};
+
+struct Trans<'a, 'b> {
+    ancestor: Option<Ancestor<'a, 'b>>,
+}
+
+impl<'a, 'b> TraverseJs<'a, ()> for Trans<'a, 'b> {
+    fn enter_identifier_reference(
+        &mut self,
+        _node: &mut IdentifierReference<'a>,
+        ctx: &mut TraverseCtx<'a, ()>,
+    ) {
+        self.ancestor = Some(ctx.parent());
+    }
+}
+```
+*/
+const TRAVERSE_JS_CANNOT_HOLD_ONTO_ANCESTOR: () = ();
+
+/**
+```compile_fail
+use oxc_ast::ast::IdentifierReference;
+use oxc_traverse::{Ancestor, TraverseCtx, TraverseJs, ancestor::ProgramWithoutDirectives};
+
+struct Trans<'a, 'b> {
+    program: Option<ProgramWithoutDirectives<'a, 'b>>,
+}
+
+impl<'a, 'b> TraverseJs<'a, ()> for Trans<'a, 'b> {
+    fn enter_identifier_reference(
+        &mut self,
+        _node: &mut IdentifierReference<'a>,
+        ctx: &mut TraverseCtx<'a, ()>,
+    ) {
+        if let Ancestor::ProgramDirectives(program) = ctx.parent() {
+            self.program = Some(program);
+        }
+    }
+}
+```
+*/
+const TRAVERSE_JS_CANNOT_HOLD_ONTO_ANCESTOR_NODE: () = ();
+
+/**
+```compile_fail
+use oxc_ast::ast::{IdentifierReference, Statement};
+use oxc_traverse::{Ancestor, TraverseCtx, TraverseJs};
+
+struct Trans<'a, 'b> {
+    stmt: Option<&'b Statement<'a>>,
+}
+
+impl<'a, 'b> TraverseJs<'a, ()> for Trans<'a, 'b> {
+    fn enter_identifier_reference(
+        &mut self,
+        _node: &mut IdentifierReference<'a>,
+        ctx: &mut TraverseCtx<'a, ()>,
+    ) {
+        if let Ancestor::ProgramDirectives(program) = ctx.parent() {
+            let body = program.body();
+            let stmt = &body[0];
+            self.stmt = Some(stmt);
+        }
+    }
+}
+```
+*/
+const TRAVERSE_JS_CANNOT_HOLD_ONTO_AST_NODE: () = ();

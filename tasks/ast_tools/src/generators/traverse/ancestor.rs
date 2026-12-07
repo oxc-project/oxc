@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// Generate all ancestor-related code.
-pub fn generate_ancestor(schema: &Schema) -> TokenStream {
+pub fn generate_ancestor(schema: &Schema, js_only: bool) -> TokenStream {
     let mut ancestor_type_variants = quote!();
     let mut ancestor_enum_variants = quote!();
     let mut is_functions = quote!();
@@ -34,17 +34,13 @@ pub fn generate_ancestor(schema: &Schema) -> TokenStream {
     let mut discriminant = 1u16;
 
     for struct_def in schema.structs() {
-        if !struct_def.visit.has_visitor() {
+        if !is_visited_ast_type(StructOrEnum::Struct(struct_def), schema, js_only) {
             continue;
         }
 
         // Get visited fields (fields whose innermost type has a visitor)
-        let visited_fields: Vec<(usize, &FieldDef)> = struct_def
-            .fields
-            .iter()
-            .enumerate()
-            .filter(|(_, field)| field_is_visited(field, schema))
-            .collect();
+        let visited_fields: Vec<(usize, &FieldDef)> =
+            get_visited_fields(struct_def, schema, js_only);
 
         if visited_fields.is_empty() {
             continue;
@@ -283,10 +279,10 @@ pub fn generate_ancestor(schema: &Schema) -> TokenStream {
 /// This corresponds to the JS logic: `field.innerTypeName in types`.
 /// The JS scripts only consider types from `crates/oxc_ast/src/ast/{js,jsx,literal,ts}.rs`,
 /// so we filter to types in the `oxc_ast` crate with import path starting with `::ast::`.
-fn field_is_visited(field: &FieldDef, schema: &Schema) -> bool {
+fn field_is_visited(field: &FieldDef, schema: &Schema, js_only: bool) -> bool {
     let inner_type = field.type_def(schema).innermost_type(schema);
     if let Some(inner_type) = inner_type.as_struct_or_enum() {
-        is_ast_type_with_visitor(inner_type, schema)
+        is_visited_ast_type(inner_type, schema, js_only)
     } else {
         false
     }
@@ -300,6 +296,20 @@ pub fn is_ast_type_with_visitor(type_def: StructOrEnum<'_>, schema: &Schema) -> 
     }
 }
 
+pub fn is_visited_ast_type(type_def: StructOrEnum<'_>, schema: &Schema, js_only: bool) -> bool {
+    if !is_ast_type_with_visitor(type_def, schema) {
+        return false;
+    }
+    if !js_only {
+        return true;
+    }
+    let (name, import_path) = match type_def {
+        StructOrEnum::Struct(s) => (s.name(), s.file(schema).import_path()),
+        StructOrEnum::Enum(e) => (e.name(), e.file(schema).import_path()),
+    };
+    super::super::visit_js::is_js_node(name, import_path)
+}
+
 /// Check if a file is one of the AST definition files.
 fn is_ast_file(file: &crate::schema::File) -> bool {
     file.krate() == "oxc_ast" && file.import_path().starts_with("::ast::")
@@ -309,11 +319,12 @@ fn is_ast_file(file: &crate::schema::File) -> bool {
 pub fn get_visited_fields<'a>(
     struct_def: &'a StructDef,
     schema: &'a Schema,
+    js_only: bool,
 ) -> Vec<(usize, &'a FieldDef)> {
     struct_def
         .fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field_is_visited(field, schema))
+        .filter(|(_, field)| field_is_visited(field, schema, js_only))
         .collect()
 }

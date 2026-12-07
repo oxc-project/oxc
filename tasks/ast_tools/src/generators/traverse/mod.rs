@@ -17,7 +17,7 @@ use crate::{
     schema::{Def, Schema, StructOrEnum},
 };
 
-use self::ancestor::is_ast_type_with_visitor;
+use self::ancestor::is_visited_ast_type;
 
 use super::define_generator;
 
@@ -28,18 +28,27 @@ define_generator!(TraverseGenerator);
 impl Generator for TraverseGenerator {
     fn generate_many(&self, schema: &Schema, _codegen: &Codegen) -> Vec<Output> {
         let config = TraverseTraitConfig::traverse();
+        let js_config = TraverseTraitConfig::traverse_js();
         vec![
             Output::Rust {
                 path: output_path(TRAVERSE_CRATE_PATH, "traverse.rs"),
                 tokens: generate_traverse_trait(schema, &config),
             },
             Output::Rust {
+                path: output_path(TRAVERSE_CRATE_PATH, "traverse_js.rs"),
+                tokens: generate_traverse_trait(schema, &js_config),
+            },
+            Output::Rust {
                 path: output_path(TRAVERSE_CRATE_PATH, "walk.rs"),
                 tokens: generate_walk_traverse(schema),
             },
             Output::Rust {
+                path: output_path(TRAVERSE_CRATE_PATH, "walk_js.rs"),
+                tokens: walk::generate_walk(schema, &walk::WalkConfig::traverse_js()),
+            },
+            Output::Rust {
                 path: output_path(TRAVERSE_CRATE_PATH, "ancestor.rs"),
-                tokens: ancestor::generate_ancestor(schema),
+                tokens: ancestor::generate_ancestor(schema, false),
             },
         ]
     }
@@ -53,8 +62,8 @@ pub(super) fn generate_walk_minifier(schema: &Schema) -> TokenStream {
     walk::generate_walk(schema, &walk::WalkConfig::minifier())
 }
 
-pub(super) fn generate_ancestor(schema: &Schema) -> TokenStream {
-    ancestor::generate_ancestor(schema)
+pub(super) fn generate_ancestor_minifier(schema: &Schema) -> TokenStream {
+    ancestor::generate_ancestor(schema, true)
 }
 
 pub(super) struct TraverseTraitConfig {
@@ -62,6 +71,7 @@ pub(super) struct TraverseTraitConfig {
     pub trait_generics: TokenStream,
     pub ctx_ty: TokenStream,
     pub ctx_use: TokenStream,
+    pub js_only: bool,
 }
 
 impl TraverseTraitConfig {
@@ -71,6 +81,17 @@ impl TraverseTraitConfig {
             trait_generics: quote! { <'a, State> },
             ctx_ty: quote! { TraverseCtx<'a, State> },
             ctx_use: quote! { use crate::TraverseCtx; },
+            js_only: false,
+        }
+    }
+
+    pub fn traverse_js() -> Self {
+        Self {
+            trait_ident: quote::format_ident!("TraverseJs"),
+            trait_generics: quote! { <'a, State> },
+            ctx_ty: quote! { TraverseCtx<'a, State> },
+            ctx_use: quote! { use crate::TraverseCtx; },
+            js_only: true,
         }
     }
 
@@ -80,11 +101,11 @@ impl TraverseTraitConfig {
             trait_generics: quote! { <'a> },
             ctx_ty: quote! { TraverseCtx<'a> },
             ctx_use: quote! { use crate::TraverseCtx; },
+            js_only: true,
         }
     }
 }
 
-/// Generate `Traverse` trait with `enter_*` / `exit_*` methods for each visited type.
 pub(super) fn generate_traverse_trait(
     schema: &Schema,
     config: &TraverseTraitConfig,
@@ -96,7 +117,7 @@ pub(super) fn generate_traverse_trait(
     let mut methods = quote!();
 
     for type_def in schema.structs_and_enums() {
-        if !is_ast_type_with_visitor(type_def, schema) {
+        if !is_visited_ast_type(type_def, schema, config.js_only) {
             continue;
         }
 

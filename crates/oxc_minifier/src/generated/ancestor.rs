@@ -34,300 +34,195 @@ pub(crate) enum AncestorType {
     TemplateLiteralQuasis = 10,
     TemplateLiteralExpressions = 11,
     TaggedTemplateExpressionTag = 12,
-    TaggedTemplateExpressionTypeArguments = 13,
-    TaggedTemplateExpressionQuasi = 14,
-    ComputedMemberExpressionObject = 15,
-    ComputedMemberExpressionExpression = 16,
-    StaticMemberExpressionObject = 17,
-    StaticMemberExpressionProperty = 18,
-    PrivateFieldExpressionObject = 19,
-    PrivateFieldExpressionField = 20,
-    CallExpressionCallee = 21,
-    CallExpressionTypeArguments = 22,
-    CallExpressionArguments = 23,
-    NewExpressionCallee = 24,
-    NewExpressionTypeArguments = 25,
-    NewExpressionArguments = 26,
-    SpreadElementArgument = 27,
-    UpdateExpressionArgument = 28,
-    UnaryExpressionArgument = 29,
-    BinaryExpressionLeft = 30,
-    BinaryExpressionRight = 31,
-    PrivateInExpressionLeft = 32,
-    PrivateInExpressionRight = 33,
-    LogicalExpressionLeft = 34,
-    LogicalExpressionRight = 35,
-    ConditionalExpressionTest = 36,
-    ConditionalExpressionConsequent = 37,
-    ConditionalExpressionAlternate = 38,
-    AssignmentExpressionLeft = 39,
-    AssignmentExpressionRight = 40,
-    ArrayAssignmentTargetElements = 41,
-    ArrayAssignmentTargetRest = 42,
-    ObjectAssignmentTargetProperties = 43,
-    ObjectAssignmentTargetRest = 44,
-    AssignmentTargetRestTarget = 45,
-    AssignmentTargetWithDefaultBinding = 46,
-    AssignmentTargetWithDefaultInit = 47,
-    AssignmentTargetPropertyIdentifierBinding = 48,
-    AssignmentTargetPropertyIdentifierInit = 49,
-    AssignmentTargetPropertyPropertyName = 50,
-    AssignmentTargetPropertyPropertyBinding = 51,
-    SequenceExpressionExpressions = 52,
-    AwaitExpressionArgument = 53,
-    ChainExpressionExpression = 54,
-    ParenthesizedExpressionExpression = 55,
-    DirectiveExpression = 56,
-    BlockStatementBody = 57,
-    VariableDeclarationDeclarations = 58,
-    VariableDeclaratorId = 59,
-    VariableDeclaratorTypeAnnotation = 60,
-    VariableDeclaratorInit = 61,
-    ExpressionStatementExpression = 62,
-    IfStatementTest = 63,
-    IfStatementConsequent = 64,
-    IfStatementAlternate = 65,
-    DoWhileStatementBody = 66,
-    DoWhileStatementTest = 67,
-    WhileStatementTest = 68,
-    WhileStatementBody = 69,
-    ForStatementInit = 70,
-    ForStatementTest = 71,
-    ForStatementUpdate = 72,
-    ForStatementBody = 73,
-    ForInStatementLeft = 74,
-    ForInStatementRight = 75,
-    ForInStatementBody = 76,
-    ForOfStatementLeft = 77,
-    ForOfStatementRight = 78,
-    ForOfStatementBody = 79,
-    ContinueStatementLabel = 80,
-    BreakStatementLabel = 81,
-    ReturnStatementArgument = 82,
-    WithStatementObject = 83,
-    WithStatementBody = 84,
-    SwitchStatementDiscriminant = 85,
-    SwitchStatementCases = 86,
-    SwitchCaseTest = 87,
-    SwitchCaseConsequent = 88,
-    LabeledStatementLabel = 89,
-    LabeledStatementBody = 90,
-    ThrowStatementArgument = 91,
-    TryStatementBlock = 92,
-    TryStatementHandler = 93,
-    TryStatementFinalizer = 94,
-    CatchClauseParam = 95,
-    CatchClauseBody = 96,
-    CatchParameterPattern = 97,
-    CatchParameterTypeAnnotation = 98,
-    AssignmentPatternLeft = 99,
-    AssignmentPatternRight = 100,
-    ObjectPatternProperties = 101,
-    ObjectPatternRest = 102,
-    BindingPropertyKey = 103,
-    BindingPropertyValue = 104,
-    ArrayPatternElements = 105,
-    ArrayPatternRest = 106,
-    BindingRestElementArgument = 107,
-    FunctionId = 108,
-    FunctionTypeParameters = 109,
-    FunctionThisParam = 110,
-    FunctionParams = 111,
-    FunctionReturnType = 112,
-    FunctionBody = 113,
-    FormalParametersItems = 114,
-    FormalParametersRest = 115,
-    FormalParameterDecorators = 116,
-    FormalParameterPattern = 117,
-    FormalParameterTypeAnnotation = 118,
-    FormalParameterInitializer = 119,
-    FormalParameterRestDecorators = 120,
-    FormalParameterRestRest = 121,
-    FormalParameterRestTypeAnnotation = 122,
-    FunctionBodyDirectives = 123,
-    FunctionBodyStatements = 124,
-    ArrowFunctionExpressionTypeParameters = 125,
-    ArrowFunctionExpressionParams = 126,
-    ArrowFunctionExpressionReturnType = 127,
-    ArrowFunctionExpressionBody = 128,
-    YieldExpressionArgument = 129,
-    ClassDecorators = 130,
-    ClassId = 131,
-    ClassTypeParameters = 132,
-    ClassHeritage = 133,
-    ClassImplements = 134,
-    ClassBody = 135,
-    ClassHeritageExpression = 136,
-    ClassHeritageTypeArguments = 137,
-    ClassBodyBody = 138,
-    MethodDefinitionDecorators = 139,
-    MethodDefinitionKey = 140,
-    MethodDefinitionValue = 141,
-    PropertyDefinitionDecorators = 142,
-    PropertyDefinitionKey = 143,
-    PropertyDefinitionTypeAnnotation = 144,
-    PropertyDefinitionValue = 145,
-    StaticBlockBody = 146,
-    AccessorPropertyDecorators = 147,
-    AccessorPropertyKey = 148,
-    AccessorPropertyTypeAnnotation = 149,
-    AccessorPropertyValue = 150,
-    ImportExpressionSource = 151,
-    ImportExpressionOptions = 152,
-    ImportDeclarationSpecifiers = 153,
-    ImportDeclarationSource = 154,
-    ImportDeclarationWithClause = 155,
-    ImportSpecifierImported = 156,
-    ImportSpecifierLocal = 157,
-    ImportDefaultSpecifierLocal = 158,
-    ImportNamespaceSpecifierLocal = 159,
-    WithClauseWithEntries = 160,
-    ImportAttributeKey = 161,
-    ImportAttributeValue = 162,
-    ExportDeclarationDeclaration = 163,
-    ExportNamedDeclarationSpecifiers = 164,
-    ExportFromDeclarationSpecifiers = 165,
-    ExportFromDeclarationSource = 166,
-    ExportFromDeclarationWithClause = 167,
-    ExportDefaultDeclarationDeclaration = 168,
-    ExportAllDeclarationExported = 169,
-    ExportAllDeclarationSource = 170,
-    ExportAllDeclarationWithClause = 171,
-    ExportSpecifierLocal = 172,
-    ExportSpecifierExported = 173,
-    V8IntrinsicExpressionName = 174,
-    V8IntrinsicExpressionArguments = 175,
-    JSXElementOpeningElement = 176,
-    JSXElementChildren = 177,
-    JSXElementClosingElement = 178,
-    JSXOpeningElementName = 179,
-    JSXOpeningElementTypeArguments = 180,
-    JSXOpeningElementAttributes = 181,
-    JSXClosingElementName = 182,
-    JSXFragmentOpeningFragment = 183,
-    JSXFragmentChildren = 184,
-    JSXFragmentClosingFragment = 185,
-    JSXNamespacedNameNamespace = 186,
-    JSXNamespacedNameName = 187,
-    JSXMemberExpressionObject = 188,
-    JSXMemberExpressionProperty = 189,
-    JSXExpressionContainerExpression = 190,
-    JSXAttributeName = 191,
-    JSXAttributeValue = 192,
-    JSXSpreadAttributeArgument = 193,
-    JSXSpreadChildExpression = 194,
-    TSThisParameterTypeAnnotation = 195,
-    TSEnumDeclarationId = 196,
-    TSEnumDeclarationBody = 197,
-    TSEnumBodyMembers = 198,
-    TSEnumMemberId = 199,
-    TSEnumMemberInitializer = 200,
-    TSTypeAnnotationTypeAnnotation = 201,
-    TSLiteralTypeLiteral = 202,
-    TSConditionalTypeCheckType = 203,
-    TSConditionalTypeExtendsType = 204,
-    TSConditionalTypeTrueType = 205,
-    TSConditionalTypeFalseType = 206,
-    TSUnionTypeTypes = 207,
-    TSIntersectionTypeTypes = 208,
-    TSParenthesizedTypeTypeAnnotation = 209,
-    TSTypeOperatorTypeAnnotation = 210,
-    TSArrayTypeElementType = 211,
-    TSIndexedAccessTypeObjectType = 212,
-    TSIndexedAccessTypeIndexType = 213,
-    TSTupleTypeElementTypes = 214,
-    TSNamedTupleMemberLabel = 215,
-    TSNamedTupleMemberElementType = 216,
-    TSOptionalTypeTypeAnnotation = 217,
-    TSRestTypeTypeAnnotation = 218,
-    TSTypeReferenceTypeName = 219,
-    TSTypeReferenceTypeArguments = 220,
-    TSQualifiedNameLeft = 221,
-    TSQualifiedNameRight = 222,
-    TSTypeParameterInstantiationParams = 223,
-    TSTypeParameterName = 224,
-    TSTypeParameterConstraint = 225,
-    TSTypeParameterDefault = 226,
-    TSTypeParameterDeclarationParams = 227,
-    TSTypeAliasDeclarationId = 228,
-    TSTypeAliasDeclarationTypeParameters = 229,
-    TSTypeAliasDeclarationTypeAnnotation = 230,
-    TSClassImplementsExpression = 231,
-    TSClassImplementsTypeArguments = 232,
-    TSInterfaceDeclarationId = 233,
-    TSInterfaceDeclarationTypeParameters = 234,
-    TSInterfaceDeclarationExtends = 235,
-    TSInterfaceDeclarationBody = 236,
-    TSInterfaceBodyBody = 237,
-    TSPropertySignatureKey = 238,
-    TSPropertySignatureTypeAnnotation = 239,
-    TSIndexSignatureParameter = 240,
-    TSIndexSignatureTypeAnnotation = 241,
-    TSCallSignatureDeclarationTypeParameters = 242,
-    TSCallSignatureDeclarationThisParam = 243,
-    TSCallSignatureDeclarationParams = 244,
-    TSCallSignatureDeclarationReturnType = 245,
-    TSMethodSignatureKey = 246,
-    TSMethodSignatureTypeParameters = 247,
-    TSMethodSignatureThisParam = 248,
-    TSMethodSignatureParams = 249,
-    TSMethodSignatureReturnType = 250,
-    TSConstructSignatureDeclarationTypeParameters = 251,
-    TSConstructSignatureDeclarationParams = 252,
-    TSConstructSignatureDeclarationReturnType = 253,
-    TSIndexSignatureNameTypeAnnotation = 254,
-    TSInterfaceHeritageTypeName = 255,
-    TSInterfaceHeritageTypeArguments = 256,
-    TSTypePredicateParameterName = 257,
-    TSTypePredicateTypeAnnotation = 258,
-    TSExternalModuleDeclarationId = 259,
-    TSExternalModuleDeclarationAttributes = 260,
-    TSExternalModuleDeclarationBody = 261,
-    TSNamespaceDeclarationId = 262,
-    TSNamespaceDeclarationBody = 263,
-    TSGlobalDeclarationBody = 264,
-    TSModuleBlockDirectives = 265,
-    TSModuleBlockBody = 266,
-    TSTypeLiteralMembers = 267,
-    TSInferTypeTypeParameter = 268,
-    TSTypeQueryExprName = 269,
-    TSTypeQueryTypeArguments = 270,
-    TSImportTypeSource = 271,
-    TSImportTypeOptions = 272,
-    TSImportTypeQualifier = 273,
-    TSImportTypeTypeArguments = 274,
-    TSImportTypeQualifiedNameLeft = 275,
-    TSImportTypeQualifiedNameRight = 276,
-    TSFunctionTypeTypeParameters = 277,
-    TSFunctionTypeThisParam = 278,
-    TSFunctionTypeParams = 279,
-    TSFunctionTypeReturnType = 280,
-    TSConstructorTypeTypeParameters = 281,
-    TSConstructorTypeParams = 282,
-    TSConstructorTypeReturnType = 283,
-    TSMappedTypeKey = 284,
-    TSMappedTypeConstraint = 285,
-    TSMappedTypeNameType = 286,
-    TSMappedTypeTypeAnnotation = 287,
-    TSTemplateLiteralTypeQuasis = 288,
-    TSTemplateLiteralTypeTypes = 289,
-    TSAsExpressionExpression = 290,
-    TSAsExpressionTypeAnnotation = 291,
-    TSSatisfiesExpressionExpression = 292,
-    TSSatisfiesExpressionTypeAnnotation = 293,
-    TSTypeAssertionTypeAnnotation = 294,
-    TSTypeAssertionExpression = 295,
-    TSImportEqualsDeclarationId = 296,
-    TSImportEqualsDeclarationModuleReference = 297,
-    TSExternalModuleReferenceExpression = 298,
-    TSNonNullExpressionExpression = 299,
-    DecoratorExpression = 300,
-    TSExportAssignmentExpression = 301,
-    TSNamespaceExportDeclarationId = 302,
-    TSInstantiationExpressionExpression = 303,
-    TSInstantiationExpressionTypeArguments = 304,
-    JSDocNullableTypeTypeAnnotation = 305,
-    JSDocNonNullableTypeTypeAnnotation = 306,
+    TaggedTemplateExpressionQuasi = 13,
+    ComputedMemberExpressionObject = 14,
+    ComputedMemberExpressionExpression = 15,
+    StaticMemberExpressionObject = 16,
+    StaticMemberExpressionProperty = 17,
+    PrivateFieldExpressionObject = 18,
+    PrivateFieldExpressionField = 19,
+    CallExpressionCallee = 20,
+    CallExpressionArguments = 21,
+    NewExpressionCallee = 22,
+    NewExpressionArguments = 23,
+    SpreadElementArgument = 24,
+    UpdateExpressionArgument = 25,
+    UnaryExpressionArgument = 26,
+    BinaryExpressionLeft = 27,
+    BinaryExpressionRight = 28,
+    PrivateInExpressionLeft = 29,
+    PrivateInExpressionRight = 30,
+    LogicalExpressionLeft = 31,
+    LogicalExpressionRight = 32,
+    ConditionalExpressionTest = 33,
+    ConditionalExpressionConsequent = 34,
+    ConditionalExpressionAlternate = 35,
+    AssignmentExpressionLeft = 36,
+    AssignmentExpressionRight = 37,
+    ArrayAssignmentTargetElements = 38,
+    ArrayAssignmentTargetRest = 39,
+    ObjectAssignmentTargetProperties = 40,
+    ObjectAssignmentTargetRest = 41,
+    AssignmentTargetRestTarget = 42,
+    AssignmentTargetWithDefaultBinding = 43,
+    AssignmentTargetWithDefaultInit = 44,
+    AssignmentTargetPropertyIdentifierBinding = 45,
+    AssignmentTargetPropertyIdentifierInit = 46,
+    AssignmentTargetPropertyPropertyName = 47,
+    AssignmentTargetPropertyPropertyBinding = 48,
+    SequenceExpressionExpressions = 49,
+    AwaitExpressionArgument = 50,
+    ChainExpressionExpression = 51,
+    ParenthesizedExpressionExpression = 52,
+    DirectiveExpression = 53,
+    BlockStatementBody = 54,
+    VariableDeclarationDeclarations = 55,
+    VariableDeclaratorId = 56,
+    VariableDeclaratorInit = 57,
+    ExpressionStatementExpression = 58,
+    IfStatementTest = 59,
+    IfStatementConsequent = 60,
+    IfStatementAlternate = 61,
+    DoWhileStatementBody = 62,
+    DoWhileStatementTest = 63,
+    WhileStatementTest = 64,
+    WhileStatementBody = 65,
+    ForStatementInit = 66,
+    ForStatementTest = 67,
+    ForStatementUpdate = 68,
+    ForStatementBody = 69,
+    ForInStatementLeft = 70,
+    ForInStatementRight = 71,
+    ForInStatementBody = 72,
+    ForOfStatementLeft = 73,
+    ForOfStatementRight = 74,
+    ForOfStatementBody = 75,
+    ContinueStatementLabel = 76,
+    BreakStatementLabel = 77,
+    ReturnStatementArgument = 78,
+    WithStatementObject = 79,
+    WithStatementBody = 80,
+    SwitchStatementDiscriminant = 81,
+    SwitchStatementCases = 82,
+    SwitchCaseTest = 83,
+    SwitchCaseConsequent = 84,
+    LabeledStatementLabel = 85,
+    LabeledStatementBody = 86,
+    ThrowStatementArgument = 87,
+    TryStatementBlock = 88,
+    TryStatementHandler = 89,
+    TryStatementFinalizer = 90,
+    CatchClauseParam = 91,
+    CatchClauseBody = 92,
+    CatchParameterPattern = 93,
+    AssignmentPatternLeft = 94,
+    AssignmentPatternRight = 95,
+    ObjectPatternProperties = 96,
+    ObjectPatternRest = 97,
+    BindingPropertyKey = 98,
+    BindingPropertyValue = 99,
+    ArrayPatternElements = 100,
+    ArrayPatternRest = 101,
+    BindingRestElementArgument = 102,
+    FunctionId = 103,
+    FunctionParams = 104,
+    FunctionBody = 105,
+    FormalParametersItems = 106,
+    FormalParametersRest = 107,
+    FormalParameterDecorators = 108,
+    FormalParameterPattern = 109,
+    FormalParameterInitializer = 110,
+    FormalParameterRestDecorators = 111,
+    FormalParameterRestRest = 112,
+    FunctionBodyDirectives = 113,
+    FunctionBodyStatements = 114,
+    ArrowFunctionExpressionParams = 115,
+    ArrowFunctionExpressionBody = 116,
+    YieldExpressionArgument = 117,
+    ClassDecorators = 118,
+    ClassId = 119,
+    ClassHeritage = 120,
+    ClassBody = 121,
+    ClassHeritageExpression = 122,
+    ClassBodyBody = 123,
+    MethodDefinitionDecorators = 124,
+    MethodDefinitionKey = 125,
+    MethodDefinitionValue = 126,
+    PropertyDefinitionDecorators = 127,
+    PropertyDefinitionKey = 128,
+    PropertyDefinitionValue = 129,
+    StaticBlockBody = 130,
+    AccessorPropertyDecorators = 131,
+    AccessorPropertyKey = 132,
+    AccessorPropertyValue = 133,
+    ImportExpressionSource = 134,
+    ImportExpressionOptions = 135,
+    ImportDeclarationSpecifiers = 136,
+    ImportDeclarationSource = 137,
+    ImportDeclarationWithClause = 138,
+    ImportSpecifierImported = 139,
+    ImportSpecifierLocal = 140,
+    ImportDefaultSpecifierLocal = 141,
+    ImportNamespaceSpecifierLocal = 142,
+    WithClauseWithEntries = 143,
+    ImportAttributeKey = 144,
+    ImportAttributeValue = 145,
+    ExportDeclarationDeclaration = 146,
+    ExportNamedDeclarationSpecifiers = 147,
+    ExportFromDeclarationSpecifiers = 148,
+    ExportFromDeclarationSource = 149,
+    ExportFromDeclarationWithClause = 150,
+    ExportDefaultDeclarationDeclaration = 151,
+    ExportAllDeclarationExported = 152,
+    ExportAllDeclarationSource = 153,
+    ExportAllDeclarationWithClause = 154,
+    ExportSpecifierLocal = 155,
+    ExportSpecifierExported = 156,
+    V8IntrinsicExpressionName = 157,
+    V8IntrinsicExpressionArguments = 158,
+    JSXElementOpeningElement = 159,
+    JSXElementChildren = 160,
+    JSXElementClosingElement = 161,
+    JSXOpeningElementName = 162,
+    JSXOpeningElementAttributes = 163,
+    JSXClosingElementName = 164,
+    JSXFragmentOpeningFragment = 165,
+    JSXFragmentChildren = 166,
+    JSXFragmentClosingFragment = 167,
+    JSXNamespacedNameNamespace = 168,
+    JSXNamespacedNameName = 169,
+    JSXMemberExpressionObject = 170,
+    JSXMemberExpressionProperty = 171,
+    JSXExpressionContainerExpression = 172,
+    JSXAttributeName = 173,
+    JSXAttributeValue = 174,
+    JSXSpreadAttributeArgument = 175,
+    JSXSpreadChildExpression = 176,
+    TSEnumDeclarationId = 177,
+    TSEnumDeclarationBody = 178,
+    TSEnumBodyMembers = 179,
+    TSEnumMemberId = 180,
+    TSEnumMemberInitializer = 181,
+    TSQualifiedNameLeft = 182,
+    TSQualifiedNameRight = 183,
+    TSExternalModuleDeclarationId = 184,
+    TSExternalModuleDeclarationAttributes = 185,
+    TSExternalModuleDeclarationBody = 186,
+    TSNamespaceDeclarationId = 187,
+    TSNamespaceDeclarationBody = 188,
+    TSGlobalDeclarationBody = 189,
+    TSModuleBlockDirectives = 190,
+    TSModuleBlockBody = 191,
+    TSAsExpressionExpression = 192,
+    TSSatisfiesExpressionExpression = 193,
+    TSTypeAssertionExpression = 194,
+    TSImportEqualsDeclarationId = 195,
+    TSImportEqualsDeclarationModuleReference = 196,
+    TSExternalModuleReferenceExpression = 197,
+    TSNonNullExpressionExpression = 198,
+    DecoratorExpression = 199,
+    TSExportAssignmentExpression = 200,
+    TSInstantiationExpressionExpression = 201,
 }
 
 /// Ancestor type used in AST traversal.
@@ -372,8 +267,6 @@ pub enum Ancestor<'a, 't> {
         AncestorType::TemplateLiteralExpressions as u16,
     TaggedTemplateExpressionTag(TaggedTemplateExpressionWithoutTag<'a, 't>) =
         AncestorType::TaggedTemplateExpressionTag as u16,
-    TaggedTemplateExpressionTypeArguments(TaggedTemplateExpressionWithoutTypeArguments<'a, 't>) =
-        AncestorType::TaggedTemplateExpressionTypeArguments as u16,
     TaggedTemplateExpressionQuasi(TaggedTemplateExpressionWithoutQuasi<'a, 't>) =
         AncestorType::TaggedTemplateExpressionQuasi as u16,
     ComputedMemberExpressionObject(ComputedMemberExpressionWithoutObject<'a, 't>) =
@@ -390,14 +283,10 @@ pub enum Ancestor<'a, 't> {
         AncestorType::PrivateFieldExpressionField as u16,
     CallExpressionCallee(CallExpressionWithoutCallee<'a, 't>) =
         AncestorType::CallExpressionCallee as u16,
-    CallExpressionTypeArguments(CallExpressionWithoutTypeArguments<'a, 't>) =
-        AncestorType::CallExpressionTypeArguments as u16,
     CallExpressionArguments(CallExpressionWithoutArguments<'a, 't>) =
         AncestorType::CallExpressionArguments as u16,
     NewExpressionCallee(NewExpressionWithoutCallee<'a, 't>) =
         AncestorType::NewExpressionCallee as u16,
-    NewExpressionTypeArguments(NewExpressionWithoutTypeArguments<'a, 't>) =
-        AncestorType::NewExpressionTypeArguments as u16,
     NewExpressionArguments(NewExpressionWithoutArguments<'a, 't>) =
         AncestorType::NewExpressionArguments as u16,
     SpreadElementArgument(SpreadElementWithoutArgument<'a, 't>) =
@@ -466,8 +355,6 @@ pub enum Ancestor<'a, 't> {
         AncestorType::VariableDeclarationDeclarations as u16,
     VariableDeclaratorId(VariableDeclaratorWithoutId<'a, 't>) =
         AncestorType::VariableDeclaratorId as u16,
-    VariableDeclaratorTypeAnnotation(VariableDeclaratorWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::VariableDeclaratorTypeAnnotation as u16,
     VariableDeclaratorInit(VariableDeclaratorWithoutInit<'a, 't>) =
         AncestorType::VariableDeclaratorInit as u16,
     ExpressionStatementExpression(ExpressionStatementWithoutExpression<'a, 't>) =
@@ -526,8 +413,6 @@ pub enum Ancestor<'a, 't> {
     CatchClauseBody(CatchClauseWithoutBody<'a, 't>) = AncestorType::CatchClauseBody as u16,
     CatchParameterPattern(CatchParameterWithoutPattern<'a, 't>) =
         AncestorType::CatchParameterPattern as u16,
-    CatchParameterTypeAnnotation(CatchParameterWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::CatchParameterTypeAnnotation as u16,
     AssignmentPatternLeft(AssignmentPatternWithoutLeft<'a, 't>) =
         AncestorType::AssignmentPatternLeft as u16,
     AssignmentPatternRight(AssignmentPatternWithoutRight<'a, 't>) =
@@ -544,11 +429,7 @@ pub enum Ancestor<'a, 't> {
     BindingRestElementArgument(BindingRestElementWithoutArgument<'a, 't>) =
         AncestorType::BindingRestElementArgument as u16,
     FunctionId(FunctionWithoutId<'a, 't>) = AncestorType::FunctionId as u16,
-    FunctionTypeParameters(FunctionWithoutTypeParameters<'a, 't>) =
-        AncestorType::FunctionTypeParameters as u16,
-    FunctionThisParam(FunctionWithoutThisParam<'a, 't>) = AncestorType::FunctionThisParam as u16,
     FunctionParams(FunctionWithoutParams<'a, 't>) = AncestorType::FunctionParams as u16,
-    FunctionReturnType(FunctionWithoutReturnType<'a, 't>) = AncestorType::FunctionReturnType as u16,
     FunctionBody(FunctionWithoutBody<'a, 't>) = AncestorType::FunctionBody as u16,
     FormalParametersItems(FormalParametersWithoutItems<'a, 't>) =
         AncestorType::FormalParametersItems as u16,
@@ -558,41 +439,28 @@ pub enum Ancestor<'a, 't> {
         AncestorType::FormalParameterDecorators as u16,
     FormalParameterPattern(FormalParameterWithoutPattern<'a, 't>) =
         AncestorType::FormalParameterPattern as u16,
-    FormalParameterTypeAnnotation(FormalParameterWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::FormalParameterTypeAnnotation as u16,
     FormalParameterInitializer(FormalParameterWithoutInitializer<'a, 't>) =
         AncestorType::FormalParameterInitializer as u16,
     FormalParameterRestDecorators(FormalParameterRestWithoutDecorators<'a, 't>) =
         AncestorType::FormalParameterRestDecorators as u16,
     FormalParameterRestRest(FormalParameterRestWithoutRest<'a, 't>) =
         AncestorType::FormalParameterRestRest as u16,
-    FormalParameterRestTypeAnnotation(FormalParameterRestWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::FormalParameterRestTypeAnnotation as u16,
     FunctionBodyDirectives(FunctionBodyWithoutDirectives<'a, 't>) =
         AncestorType::FunctionBodyDirectives as u16,
     FunctionBodyStatements(FunctionBodyWithoutStatements<'a, 't>) =
         AncestorType::FunctionBodyStatements as u16,
-    ArrowFunctionExpressionTypeParameters(ArrowFunctionExpressionWithoutTypeParameters<'a, 't>) =
-        AncestorType::ArrowFunctionExpressionTypeParameters as u16,
     ArrowFunctionExpressionParams(ArrowFunctionExpressionWithoutParams<'a, 't>) =
         AncestorType::ArrowFunctionExpressionParams as u16,
-    ArrowFunctionExpressionReturnType(ArrowFunctionExpressionWithoutReturnType<'a, 't>) =
-        AncestorType::ArrowFunctionExpressionReturnType as u16,
     ArrowFunctionExpressionBody(ArrowFunctionExpressionWithoutBody<'a, 't>) =
         AncestorType::ArrowFunctionExpressionBody as u16,
     YieldExpressionArgument(YieldExpressionWithoutArgument<'a, 't>) =
         AncestorType::YieldExpressionArgument as u16,
     ClassDecorators(ClassWithoutDecorators<'a, 't>) = AncestorType::ClassDecorators as u16,
     ClassId(ClassWithoutId<'a, 't>) = AncestorType::ClassId as u16,
-    ClassTypeParameters(ClassWithoutTypeParameters<'a, 't>) =
-        AncestorType::ClassTypeParameters as u16,
     ClassHeritage(ClassWithoutHeritage<'a, 't>) = AncestorType::ClassHeritage as u16,
-    ClassImplements(ClassWithoutImplements<'a, 't>) = AncestorType::ClassImplements as u16,
     ClassBody(ClassWithoutBody<'a, 't>) = AncestorType::ClassBody as u16,
     ClassHeritageExpression(ClassHeritageWithoutExpression<'a, 't>) =
         AncestorType::ClassHeritageExpression as u16,
-    ClassHeritageTypeArguments(ClassHeritageWithoutTypeArguments<'a, 't>) =
-        AncestorType::ClassHeritageTypeArguments as u16,
     ClassBodyBody(ClassBodyWithoutBody<'a, 't>) = AncestorType::ClassBodyBody as u16,
     MethodDefinitionDecorators(MethodDefinitionWithoutDecorators<'a, 't>) =
         AncestorType::MethodDefinitionDecorators as u16,
@@ -604,8 +472,6 @@ pub enum Ancestor<'a, 't> {
         AncestorType::PropertyDefinitionDecorators as u16,
     PropertyDefinitionKey(PropertyDefinitionWithoutKey<'a, 't>) =
         AncestorType::PropertyDefinitionKey as u16,
-    PropertyDefinitionTypeAnnotation(PropertyDefinitionWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::PropertyDefinitionTypeAnnotation as u16,
     PropertyDefinitionValue(PropertyDefinitionWithoutValue<'a, 't>) =
         AncestorType::PropertyDefinitionValue as u16,
     StaticBlockBody(StaticBlockWithoutBody<'a, 't>) = AncestorType::StaticBlockBody as u16,
@@ -613,8 +479,6 @@ pub enum Ancestor<'a, 't> {
         AncestorType::AccessorPropertyDecorators as u16,
     AccessorPropertyKey(AccessorPropertyWithoutKey<'a, 't>) =
         AncestorType::AccessorPropertyKey as u16,
-    AccessorPropertyTypeAnnotation(AccessorPropertyWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::AccessorPropertyTypeAnnotation as u16,
     AccessorPropertyValue(AccessorPropertyWithoutValue<'a, 't>) =
         AncestorType::AccessorPropertyValue as u16,
     ImportExpressionSource(ImportExpressionWithoutSource<'a, 't>) =
@@ -673,8 +537,6 @@ pub enum Ancestor<'a, 't> {
         AncestorType::JSXElementClosingElement as u16,
     JSXOpeningElementName(JSXOpeningElementWithoutName<'a, 't>) =
         AncestorType::JSXOpeningElementName as u16,
-    JSXOpeningElementTypeArguments(JSXOpeningElementWithoutTypeArguments<'a, 't>) =
-        AncestorType::JSXOpeningElementTypeArguments as u16,
     JSXOpeningElementAttributes(JSXOpeningElementWithoutAttributes<'a, 't>) =
         AncestorType::JSXOpeningElementAttributes as u16,
     JSXClosingElementName(JSXClosingElementWithoutName<'a, 't>) =
@@ -701,8 +563,6 @@ pub enum Ancestor<'a, 't> {
         AncestorType::JSXSpreadAttributeArgument as u16,
     JSXSpreadChildExpression(JSXSpreadChildWithoutExpression<'a, 't>) =
         AncestorType::JSXSpreadChildExpression as u16,
-    TSThisParameterTypeAnnotation(TSThisParameterWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSThisParameterTypeAnnotation as u16,
     TSEnumDeclarationId(TSEnumDeclarationWithoutId<'a, 't>) =
         AncestorType::TSEnumDeclarationId as u16,
     TSEnumDeclarationBody(TSEnumDeclarationWithoutBody<'a, 't>) =
@@ -711,124 +571,10 @@ pub enum Ancestor<'a, 't> {
     TSEnumMemberId(TSEnumMemberWithoutId<'a, 't>) = AncestorType::TSEnumMemberId as u16,
     TSEnumMemberInitializer(TSEnumMemberWithoutInitializer<'a, 't>) =
         AncestorType::TSEnumMemberInitializer as u16,
-    TSTypeAnnotationTypeAnnotation(TSTypeAnnotationWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSTypeAnnotationTypeAnnotation as u16,
-    TSLiteralTypeLiteral(TSLiteralTypeWithoutLiteral<'a, 't>) =
-        AncestorType::TSLiteralTypeLiteral as u16,
-    TSConditionalTypeCheckType(TSConditionalTypeWithoutCheckType<'a, 't>) =
-        AncestorType::TSConditionalTypeCheckType as u16,
-    TSConditionalTypeExtendsType(TSConditionalTypeWithoutExtendsType<'a, 't>) =
-        AncestorType::TSConditionalTypeExtendsType as u16,
-    TSConditionalTypeTrueType(TSConditionalTypeWithoutTrueType<'a, 't>) =
-        AncestorType::TSConditionalTypeTrueType as u16,
-    TSConditionalTypeFalseType(TSConditionalTypeWithoutFalseType<'a, 't>) =
-        AncestorType::TSConditionalTypeFalseType as u16,
-    TSUnionTypeTypes(TSUnionTypeWithoutTypes<'a, 't>) = AncestorType::TSUnionTypeTypes as u16,
-    TSIntersectionTypeTypes(TSIntersectionTypeWithoutTypes<'a, 't>) =
-        AncestorType::TSIntersectionTypeTypes as u16,
-    TSParenthesizedTypeTypeAnnotation(TSParenthesizedTypeWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSParenthesizedTypeTypeAnnotation as u16,
-    TSTypeOperatorTypeAnnotation(TSTypeOperatorWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSTypeOperatorTypeAnnotation as u16,
-    TSArrayTypeElementType(TSArrayTypeWithoutElementType<'a, 't>) =
-        AncestorType::TSArrayTypeElementType as u16,
-    TSIndexedAccessTypeObjectType(TSIndexedAccessTypeWithoutObjectType<'a, 't>) =
-        AncestorType::TSIndexedAccessTypeObjectType as u16,
-    TSIndexedAccessTypeIndexType(TSIndexedAccessTypeWithoutIndexType<'a, 't>) =
-        AncestorType::TSIndexedAccessTypeIndexType as u16,
-    TSTupleTypeElementTypes(TSTupleTypeWithoutElementTypes<'a, 't>) =
-        AncestorType::TSTupleTypeElementTypes as u16,
-    TSNamedTupleMemberLabel(TSNamedTupleMemberWithoutLabel<'a, 't>) =
-        AncestorType::TSNamedTupleMemberLabel as u16,
-    TSNamedTupleMemberElementType(TSNamedTupleMemberWithoutElementType<'a, 't>) =
-        AncestorType::TSNamedTupleMemberElementType as u16,
-    TSOptionalTypeTypeAnnotation(TSOptionalTypeWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSOptionalTypeTypeAnnotation as u16,
-    TSRestTypeTypeAnnotation(TSRestTypeWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSRestTypeTypeAnnotation as u16,
-    TSTypeReferenceTypeName(TSTypeReferenceWithoutTypeName<'a, 't>) =
-        AncestorType::TSTypeReferenceTypeName as u16,
-    TSTypeReferenceTypeArguments(TSTypeReferenceWithoutTypeArguments<'a, 't>) =
-        AncestorType::TSTypeReferenceTypeArguments as u16,
     TSQualifiedNameLeft(TSQualifiedNameWithoutLeft<'a, 't>) =
         AncestorType::TSQualifiedNameLeft as u16,
     TSQualifiedNameRight(TSQualifiedNameWithoutRight<'a, 't>) =
         AncestorType::TSQualifiedNameRight as u16,
-    TSTypeParameterInstantiationParams(TSTypeParameterInstantiationWithoutParams<'a, 't>) =
-        AncestorType::TSTypeParameterInstantiationParams as u16,
-    TSTypeParameterName(TSTypeParameterWithoutName<'a, 't>) =
-        AncestorType::TSTypeParameterName as u16,
-    TSTypeParameterConstraint(TSTypeParameterWithoutConstraint<'a, 't>) =
-        AncestorType::TSTypeParameterConstraint as u16,
-    TSTypeParameterDefault(TSTypeParameterWithoutDefault<'a, 't>) =
-        AncestorType::TSTypeParameterDefault as u16,
-    TSTypeParameterDeclarationParams(TSTypeParameterDeclarationWithoutParams<'a, 't>) =
-        AncestorType::TSTypeParameterDeclarationParams as u16,
-    TSTypeAliasDeclarationId(TSTypeAliasDeclarationWithoutId<'a, 't>) =
-        AncestorType::TSTypeAliasDeclarationId as u16,
-    TSTypeAliasDeclarationTypeParameters(TSTypeAliasDeclarationWithoutTypeParameters<'a, 't>) =
-        AncestorType::TSTypeAliasDeclarationTypeParameters as u16,
-    TSTypeAliasDeclarationTypeAnnotation(TSTypeAliasDeclarationWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSTypeAliasDeclarationTypeAnnotation as u16,
-    TSClassImplementsExpression(TSClassImplementsWithoutExpression<'a, 't>) =
-        AncestorType::TSClassImplementsExpression as u16,
-    TSClassImplementsTypeArguments(TSClassImplementsWithoutTypeArguments<'a, 't>) =
-        AncestorType::TSClassImplementsTypeArguments as u16,
-    TSInterfaceDeclarationId(TSInterfaceDeclarationWithoutId<'a, 't>) =
-        AncestorType::TSInterfaceDeclarationId as u16,
-    TSInterfaceDeclarationTypeParameters(TSInterfaceDeclarationWithoutTypeParameters<'a, 't>) =
-        AncestorType::TSInterfaceDeclarationTypeParameters as u16,
-    TSInterfaceDeclarationExtends(TSInterfaceDeclarationWithoutExtends<'a, 't>) =
-        AncestorType::TSInterfaceDeclarationExtends as u16,
-    TSInterfaceDeclarationBody(TSInterfaceDeclarationWithoutBody<'a, 't>) =
-        AncestorType::TSInterfaceDeclarationBody as u16,
-    TSInterfaceBodyBody(TSInterfaceBodyWithoutBody<'a, 't>) =
-        AncestorType::TSInterfaceBodyBody as u16,
-    TSPropertySignatureKey(TSPropertySignatureWithoutKey<'a, 't>) =
-        AncestorType::TSPropertySignatureKey as u16,
-    TSPropertySignatureTypeAnnotation(TSPropertySignatureWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSPropertySignatureTypeAnnotation as u16,
-    TSIndexSignatureParameter(TSIndexSignatureWithoutParameter<'a, 't>) =
-        AncestorType::TSIndexSignatureParameter as u16,
-    TSIndexSignatureTypeAnnotation(TSIndexSignatureWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSIndexSignatureTypeAnnotation as u16,
-    TSCallSignatureDeclarationTypeParameters(
-        TSCallSignatureDeclarationWithoutTypeParameters<'a, 't>,
-    ) = AncestorType::TSCallSignatureDeclarationTypeParameters as u16,
-    TSCallSignatureDeclarationThisParam(TSCallSignatureDeclarationWithoutThisParam<'a, 't>) =
-        AncestorType::TSCallSignatureDeclarationThisParam as u16,
-    TSCallSignatureDeclarationParams(TSCallSignatureDeclarationWithoutParams<'a, 't>) =
-        AncestorType::TSCallSignatureDeclarationParams as u16,
-    TSCallSignatureDeclarationReturnType(TSCallSignatureDeclarationWithoutReturnType<'a, 't>) =
-        AncestorType::TSCallSignatureDeclarationReturnType as u16,
-    TSMethodSignatureKey(TSMethodSignatureWithoutKey<'a, 't>) =
-        AncestorType::TSMethodSignatureKey as u16,
-    TSMethodSignatureTypeParameters(TSMethodSignatureWithoutTypeParameters<'a, 't>) =
-        AncestorType::TSMethodSignatureTypeParameters as u16,
-    TSMethodSignatureThisParam(TSMethodSignatureWithoutThisParam<'a, 't>) =
-        AncestorType::TSMethodSignatureThisParam as u16,
-    TSMethodSignatureParams(TSMethodSignatureWithoutParams<'a, 't>) =
-        AncestorType::TSMethodSignatureParams as u16,
-    TSMethodSignatureReturnType(TSMethodSignatureWithoutReturnType<'a, 't>) =
-        AncestorType::TSMethodSignatureReturnType as u16,
-    TSConstructSignatureDeclarationTypeParameters(
-        TSConstructSignatureDeclarationWithoutTypeParameters<'a, 't>,
-    ) = AncestorType::TSConstructSignatureDeclarationTypeParameters as u16,
-    TSConstructSignatureDeclarationParams(TSConstructSignatureDeclarationWithoutParams<'a, 't>) =
-        AncestorType::TSConstructSignatureDeclarationParams as u16,
-    TSConstructSignatureDeclarationReturnType(
-        TSConstructSignatureDeclarationWithoutReturnType<'a, 't>,
-    ) = AncestorType::TSConstructSignatureDeclarationReturnType as u16,
-    TSIndexSignatureNameTypeAnnotation(TSIndexSignatureNameWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSIndexSignatureNameTypeAnnotation as u16,
-    TSInterfaceHeritageTypeName(TSInterfaceHeritageWithoutTypeName<'a, 't>) =
-        AncestorType::TSInterfaceHeritageTypeName as u16,
-    TSInterfaceHeritageTypeArguments(TSInterfaceHeritageWithoutTypeArguments<'a, 't>) =
-        AncestorType::TSInterfaceHeritageTypeArguments as u16,
-    TSTypePredicateParameterName(TSTypePredicateWithoutParameterName<'a, 't>) =
-        AncestorType::TSTypePredicateParameterName as u16,
-    TSTypePredicateTypeAnnotation(TSTypePredicateWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSTypePredicateTypeAnnotation as u16,
     TSExternalModuleDeclarationId(TSExternalModuleDeclarationWithoutId<'a, 't>) =
         AncestorType::TSExternalModuleDeclarationId as u16,
     TSExternalModuleDeclarationAttributes(TSExternalModuleDeclarationWithoutAttributes<'a, 't>) =
@@ -844,60 +590,10 @@ pub enum Ancestor<'a, 't> {
     TSModuleBlockDirectives(TSModuleBlockWithoutDirectives<'a, 't>) =
         AncestorType::TSModuleBlockDirectives as u16,
     TSModuleBlockBody(TSModuleBlockWithoutBody<'a, 't>) = AncestorType::TSModuleBlockBody as u16,
-    TSTypeLiteralMembers(TSTypeLiteralWithoutMembers<'a, 't>) =
-        AncestorType::TSTypeLiteralMembers as u16,
-    TSInferTypeTypeParameter(TSInferTypeWithoutTypeParameter<'a, 't>) =
-        AncestorType::TSInferTypeTypeParameter as u16,
-    TSTypeQueryExprName(TSTypeQueryWithoutExprName<'a, 't>) =
-        AncestorType::TSTypeQueryExprName as u16,
-    TSTypeQueryTypeArguments(TSTypeQueryWithoutTypeArguments<'a, 't>) =
-        AncestorType::TSTypeQueryTypeArguments as u16,
-    TSImportTypeSource(TSImportTypeWithoutSource<'a, 't>) = AncestorType::TSImportTypeSource as u16,
-    TSImportTypeOptions(TSImportTypeWithoutOptions<'a, 't>) =
-        AncestorType::TSImportTypeOptions as u16,
-    TSImportTypeQualifier(TSImportTypeWithoutQualifier<'a, 't>) =
-        AncestorType::TSImportTypeQualifier as u16,
-    TSImportTypeTypeArguments(TSImportTypeWithoutTypeArguments<'a, 't>) =
-        AncestorType::TSImportTypeTypeArguments as u16,
-    TSImportTypeQualifiedNameLeft(TSImportTypeQualifiedNameWithoutLeft<'a, 't>) =
-        AncestorType::TSImportTypeQualifiedNameLeft as u16,
-    TSImportTypeQualifiedNameRight(TSImportTypeQualifiedNameWithoutRight<'a, 't>) =
-        AncestorType::TSImportTypeQualifiedNameRight as u16,
-    TSFunctionTypeTypeParameters(TSFunctionTypeWithoutTypeParameters<'a, 't>) =
-        AncestorType::TSFunctionTypeTypeParameters as u16,
-    TSFunctionTypeThisParam(TSFunctionTypeWithoutThisParam<'a, 't>) =
-        AncestorType::TSFunctionTypeThisParam as u16,
-    TSFunctionTypeParams(TSFunctionTypeWithoutParams<'a, 't>) =
-        AncestorType::TSFunctionTypeParams as u16,
-    TSFunctionTypeReturnType(TSFunctionTypeWithoutReturnType<'a, 't>) =
-        AncestorType::TSFunctionTypeReturnType as u16,
-    TSConstructorTypeTypeParameters(TSConstructorTypeWithoutTypeParameters<'a, 't>) =
-        AncestorType::TSConstructorTypeTypeParameters as u16,
-    TSConstructorTypeParams(TSConstructorTypeWithoutParams<'a, 't>) =
-        AncestorType::TSConstructorTypeParams as u16,
-    TSConstructorTypeReturnType(TSConstructorTypeWithoutReturnType<'a, 't>) =
-        AncestorType::TSConstructorTypeReturnType as u16,
-    TSMappedTypeKey(TSMappedTypeWithoutKey<'a, 't>) = AncestorType::TSMappedTypeKey as u16,
-    TSMappedTypeConstraint(TSMappedTypeWithoutConstraint<'a, 't>) =
-        AncestorType::TSMappedTypeConstraint as u16,
-    TSMappedTypeNameType(TSMappedTypeWithoutNameType<'a, 't>) =
-        AncestorType::TSMappedTypeNameType as u16,
-    TSMappedTypeTypeAnnotation(TSMappedTypeWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSMappedTypeTypeAnnotation as u16,
-    TSTemplateLiteralTypeQuasis(TSTemplateLiteralTypeWithoutQuasis<'a, 't>) =
-        AncestorType::TSTemplateLiteralTypeQuasis as u16,
-    TSTemplateLiteralTypeTypes(TSTemplateLiteralTypeWithoutTypes<'a, 't>) =
-        AncestorType::TSTemplateLiteralTypeTypes as u16,
     TSAsExpressionExpression(TSAsExpressionWithoutExpression<'a, 't>) =
         AncestorType::TSAsExpressionExpression as u16,
-    TSAsExpressionTypeAnnotation(TSAsExpressionWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSAsExpressionTypeAnnotation as u16,
     TSSatisfiesExpressionExpression(TSSatisfiesExpressionWithoutExpression<'a, 't>) =
         AncestorType::TSSatisfiesExpressionExpression as u16,
-    TSSatisfiesExpressionTypeAnnotation(TSSatisfiesExpressionWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSSatisfiesExpressionTypeAnnotation as u16,
-    TSTypeAssertionTypeAnnotation(TSTypeAssertionWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::TSTypeAssertionTypeAnnotation as u16,
     TSTypeAssertionExpression(TSTypeAssertionWithoutExpression<'a, 't>) =
         AncestorType::TSTypeAssertionExpression as u16,
     TSImportEqualsDeclarationId(TSImportEqualsDeclarationWithoutId<'a, 't>) =
@@ -913,16 +609,8 @@ pub enum Ancestor<'a, 't> {
         AncestorType::DecoratorExpression as u16,
     TSExportAssignmentExpression(TSExportAssignmentWithoutExpression<'a, 't>) =
         AncestorType::TSExportAssignmentExpression as u16,
-    TSNamespaceExportDeclarationId(TSNamespaceExportDeclarationWithoutId<'a, 't>) =
-        AncestorType::TSNamespaceExportDeclarationId as u16,
     TSInstantiationExpressionExpression(TSInstantiationExpressionWithoutExpression<'a, 't>) =
         AncestorType::TSInstantiationExpressionExpression as u16,
-    TSInstantiationExpressionTypeArguments(TSInstantiationExpressionWithoutTypeArguments<'a, 't>) =
-        AncestorType::TSInstantiationExpressionTypeArguments as u16,
-    JSDocNullableTypeTypeAnnotation(JSDocNullableTypeWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::JSDocNullableTypeTypeAnnotation as u16,
-    JSDocNonNullableTypeTypeAnnotation(JSDocNonNullableTypeWithoutTypeAnnotation<'a, 't>) =
-        AncestorType::JSDocNonNullableTypeTypeAnnotation as u16,
 }
 
 impl<'a, 't> Ancestor<'a, 't> {
@@ -960,9 +648,7 @@ impl<'a, 't> Ancestor<'a, 't> {
     pub fn is_tagged_template_expression(self) -> bool {
         matches!(
             self,
-            Self::TaggedTemplateExpressionTag(_)
-                | Self::TaggedTemplateExpressionTypeArguments(_)
-                | Self::TaggedTemplateExpressionQuasi(_)
+            Self::TaggedTemplateExpressionTag(_) | Self::TaggedTemplateExpressionQuasi(_)
         )
     }
 
@@ -989,22 +675,12 @@ impl<'a, 't> Ancestor<'a, 't> {
 
     #[inline]
     pub fn is_call_expression(self) -> bool {
-        matches!(
-            self,
-            Self::CallExpressionCallee(_)
-                | Self::CallExpressionTypeArguments(_)
-                | Self::CallExpressionArguments(_)
-        )
+        matches!(self, Self::CallExpressionCallee(_) | Self::CallExpressionArguments(_))
     }
 
     #[inline]
     pub fn is_new_expression(self) -> bool {
-        matches!(
-            self,
-            Self::NewExpressionCallee(_)
-                | Self::NewExpressionTypeArguments(_)
-                | Self::NewExpressionArguments(_)
-        )
+        matches!(self, Self::NewExpressionCallee(_) | Self::NewExpressionArguments(_))
     }
 
     #[inline]
@@ -1133,12 +809,7 @@ impl<'a, 't> Ancestor<'a, 't> {
 
     #[inline]
     pub fn is_variable_declarator(self) -> bool {
-        matches!(
-            self,
-            Self::VariableDeclaratorId(_)
-                | Self::VariableDeclaratorTypeAnnotation(_)
-                | Self::VariableDeclaratorInit(_)
-        )
+        matches!(self, Self::VariableDeclaratorId(_) | Self::VariableDeclaratorInit(_))
     }
 
     #[inline]
@@ -1254,7 +925,7 @@ impl<'a, 't> Ancestor<'a, 't> {
 
     #[inline]
     pub fn is_catch_parameter(self) -> bool {
-        matches!(self, Self::CatchParameterPattern(_) | Self::CatchParameterTypeAnnotation(_))
+        matches!(self, Self::CatchParameterPattern(_))
     }
 
     #[inline]
@@ -1284,15 +955,7 @@ impl<'a, 't> Ancestor<'a, 't> {
 
     #[inline]
     pub fn is_function(self) -> bool {
-        matches!(
-            self,
-            Self::FunctionId(_)
-                | Self::FunctionTypeParameters(_)
-                | Self::FunctionThisParam(_)
-                | Self::FunctionParams(_)
-                | Self::FunctionReturnType(_)
-                | Self::FunctionBody(_)
-        )
+        matches!(self, Self::FunctionId(_) | Self::FunctionParams(_) | Self::FunctionBody(_))
     }
 
     #[inline]
@@ -1306,19 +969,13 @@ impl<'a, 't> Ancestor<'a, 't> {
             self,
             Self::FormalParameterDecorators(_)
                 | Self::FormalParameterPattern(_)
-                | Self::FormalParameterTypeAnnotation(_)
                 | Self::FormalParameterInitializer(_)
         )
     }
 
     #[inline]
     pub fn is_formal_parameter_rest(self) -> bool {
-        matches!(
-            self,
-            Self::FormalParameterRestDecorators(_)
-                | Self::FormalParameterRestRest(_)
-                | Self::FormalParameterRestTypeAnnotation(_)
-        )
+        matches!(self, Self::FormalParameterRestDecorators(_) | Self::FormalParameterRestRest(_))
     }
 
     #[inline]
@@ -1330,10 +987,7 @@ impl<'a, 't> Ancestor<'a, 't> {
     pub fn is_arrow_function_expression(self) -> bool {
         matches!(
             self,
-            Self::ArrowFunctionExpressionTypeParameters(_)
-                | Self::ArrowFunctionExpressionParams(_)
-                | Self::ArrowFunctionExpressionReturnType(_)
-                | Self::ArrowFunctionExpressionBody(_)
+            Self::ArrowFunctionExpressionParams(_) | Self::ArrowFunctionExpressionBody(_)
         )
     }
 
@@ -1348,16 +1002,14 @@ impl<'a, 't> Ancestor<'a, 't> {
             self,
             Self::ClassDecorators(_)
                 | Self::ClassId(_)
-                | Self::ClassTypeParameters(_)
                 | Self::ClassHeritage(_)
-                | Self::ClassImplements(_)
                 | Self::ClassBody(_)
         )
     }
 
     #[inline]
     pub fn is_class_heritage(self) -> bool {
-        matches!(self, Self::ClassHeritageExpression(_) | Self::ClassHeritageTypeArguments(_))
+        matches!(self, Self::ClassHeritageExpression(_))
     }
 
     #[inline]
@@ -1381,7 +1033,6 @@ impl<'a, 't> Ancestor<'a, 't> {
             self,
             Self::PropertyDefinitionDecorators(_)
                 | Self::PropertyDefinitionKey(_)
-                | Self::PropertyDefinitionTypeAnnotation(_)
                 | Self::PropertyDefinitionValue(_)
         )
     }
@@ -1397,7 +1048,6 @@ impl<'a, 't> Ancestor<'a, 't> {
             self,
             Self::AccessorPropertyDecorators(_)
                 | Self::AccessorPropertyKey(_)
-                | Self::AccessorPropertyTypeAnnotation(_)
                 | Self::AccessorPropertyValue(_)
         )
     }
@@ -1499,12 +1149,7 @@ impl<'a, 't> Ancestor<'a, 't> {
 
     #[inline]
     pub fn is_jsx_opening_element(self) -> bool {
-        matches!(
-            self,
-            Self::JSXOpeningElementName(_)
-                | Self::JSXOpeningElementTypeArguments(_)
-                | Self::JSXOpeningElementAttributes(_)
-        )
+        matches!(self, Self::JSXOpeningElementName(_) | Self::JSXOpeningElementAttributes(_))
     }
 
     #[inline]
@@ -1553,11 +1198,6 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_ts_this_parameter(self) -> bool {
-        matches!(self, Self::TSThisParameterTypeAnnotation(_))
-    }
-
-    #[inline]
     pub fn is_ts_enum_declaration(self) -> bool {
         matches!(self, Self::TSEnumDeclarationId(_) | Self::TSEnumDeclarationBody(_))
     }
@@ -1573,205 +1213,8 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_ts_type_annotation(self) -> bool {
-        matches!(self, Self::TSTypeAnnotationTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_literal_type(self) -> bool {
-        matches!(self, Self::TSLiteralTypeLiteral(_))
-    }
-
-    #[inline]
-    pub fn is_ts_conditional_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSConditionalTypeCheckType(_)
-                | Self::TSConditionalTypeExtendsType(_)
-                | Self::TSConditionalTypeTrueType(_)
-                | Self::TSConditionalTypeFalseType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_union_type(self) -> bool {
-        matches!(self, Self::TSUnionTypeTypes(_))
-    }
-
-    #[inline]
-    pub fn is_ts_intersection_type(self) -> bool {
-        matches!(self, Self::TSIntersectionTypeTypes(_))
-    }
-
-    #[inline]
-    pub fn is_ts_parenthesized_type(self) -> bool {
-        matches!(self, Self::TSParenthesizedTypeTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_type_operator(self) -> bool {
-        matches!(self, Self::TSTypeOperatorTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_array_type(self) -> bool {
-        matches!(self, Self::TSArrayTypeElementType(_))
-    }
-
-    #[inline]
-    pub fn is_ts_indexed_access_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSIndexedAccessTypeObjectType(_) | Self::TSIndexedAccessTypeIndexType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_tuple_type(self) -> bool {
-        matches!(self, Self::TSTupleTypeElementTypes(_))
-    }
-
-    #[inline]
-    pub fn is_ts_named_tuple_member(self) -> bool {
-        matches!(self, Self::TSNamedTupleMemberLabel(_) | Self::TSNamedTupleMemberElementType(_))
-    }
-
-    #[inline]
-    pub fn is_ts_optional_type(self) -> bool {
-        matches!(self, Self::TSOptionalTypeTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_rest_type(self) -> bool {
-        matches!(self, Self::TSRestTypeTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_type_reference(self) -> bool {
-        matches!(self, Self::TSTypeReferenceTypeName(_) | Self::TSTypeReferenceTypeArguments(_))
-    }
-
-    #[inline]
     pub fn is_ts_qualified_name(self) -> bool {
         matches!(self, Self::TSQualifiedNameLeft(_) | Self::TSQualifiedNameRight(_))
-    }
-
-    #[inline]
-    pub fn is_ts_type_parameter_instantiation(self) -> bool {
-        matches!(self, Self::TSTypeParameterInstantiationParams(_))
-    }
-
-    #[inline]
-    pub fn is_ts_type_parameter(self) -> bool {
-        matches!(
-            self,
-            Self::TSTypeParameterName(_)
-                | Self::TSTypeParameterConstraint(_)
-                | Self::TSTypeParameterDefault(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_type_parameter_declaration(self) -> bool {
-        matches!(self, Self::TSTypeParameterDeclarationParams(_))
-    }
-
-    #[inline]
-    pub fn is_ts_type_alias_declaration(self) -> bool {
-        matches!(
-            self,
-            Self::TSTypeAliasDeclarationId(_)
-                | Self::TSTypeAliasDeclarationTypeParameters(_)
-                | Self::TSTypeAliasDeclarationTypeAnnotation(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_class_implements(self) -> bool {
-        matches!(
-            self,
-            Self::TSClassImplementsExpression(_) | Self::TSClassImplementsTypeArguments(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_interface_declaration(self) -> bool {
-        matches!(
-            self,
-            Self::TSInterfaceDeclarationId(_)
-                | Self::TSInterfaceDeclarationTypeParameters(_)
-                | Self::TSInterfaceDeclarationExtends(_)
-                | Self::TSInterfaceDeclarationBody(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_interface_body(self) -> bool {
-        matches!(self, Self::TSInterfaceBodyBody(_))
-    }
-
-    #[inline]
-    pub fn is_ts_property_signature(self) -> bool {
-        matches!(self, Self::TSPropertySignatureKey(_) | Self::TSPropertySignatureTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_index_signature(self) -> bool {
-        matches!(self, Self::TSIndexSignatureParameter(_) | Self::TSIndexSignatureTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_call_signature_declaration(self) -> bool {
-        matches!(
-            self,
-            Self::TSCallSignatureDeclarationTypeParameters(_)
-                | Self::TSCallSignatureDeclarationThisParam(_)
-                | Self::TSCallSignatureDeclarationParams(_)
-                | Self::TSCallSignatureDeclarationReturnType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_method_signature(self) -> bool {
-        matches!(
-            self,
-            Self::TSMethodSignatureKey(_)
-                | Self::TSMethodSignatureTypeParameters(_)
-                | Self::TSMethodSignatureThisParam(_)
-                | Self::TSMethodSignatureParams(_)
-                | Self::TSMethodSignatureReturnType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_construct_signature_declaration(self) -> bool {
-        matches!(
-            self,
-            Self::TSConstructSignatureDeclarationTypeParameters(_)
-                | Self::TSConstructSignatureDeclarationParams(_)
-                | Self::TSConstructSignatureDeclarationReturnType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_index_signature_name(self) -> bool {
-        matches!(self, Self::TSIndexSignatureNameTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_ts_interface_heritage(self) -> bool {
-        matches!(
-            self,
-            Self::TSInterfaceHeritageTypeName(_) | Self::TSInterfaceHeritageTypeArguments(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_type_predicate(self) -> bool {
-        matches!(
-            self,
-            Self::TSTypePredicateParameterName(_) | Self::TSTypePredicateTypeAnnotation(_)
-        )
     }
 
     #[inline]
@@ -1800,92 +1243,18 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_ts_type_literal(self) -> bool {
-        matches!(self, Self::TSTypeLiteralMembers(_))
-    }
-
-    #[inline]
-    pub fn is_ts_infer_type(self) -> bool {
-        matches!(self, Self::TSInferTypeTypeParameter(_))
-    }
-
-    #[inline]
-    pub fn is_ts_type_query(self) -> bool {
-        matches!(self, Self::TSTypeQueryExprName(_) | Self::TSTypeQueryTypeArguments(_))
-    }
-
-    #[inline]
-    pub fn is_ts_import_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSImportTypeSource(_)
-                | Self::TSImportTypeOptions(_)
-                | Self::TSImportTypeQualifier(_)
-                | Self::TSImportTypeTypeArguments(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_import_type_qualified_name(self) -> bool {
-        matches!(
-            self,
-            Self::TSImportTypeQualifiedNameLeft(_) | Self::TSImportTypeQualifiedNameRight(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_function_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSFunctionTypeTypeParameters(_)
-                | Self::TSFunctionTypeThisParam(_)
-                | Self::TSFunctionTypeParams(_)
-                | Self::TSFunctionTypeReturnType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_constructor_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSConstructorTypeTypeParameters(_)
-                | Self::TSConstructorTypeParams(_)
-                | Self::TSConstructorTypeReturnType(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_mapped_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSMappedTypeKey(_)
-                | Self::TSMappedTypeConstraint(_)
-                | Self::TSMappedTypeNameType(_)
-                | Self::TSMappedTypeTypeAnnotation(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_ts_template_literal_type(self) -> bool {
-        matches!(self, Self::TSTemplateLiteralTypeQuasis(_) | Self::TSTemplateLiteralTypeTypes(_))
-    }
-
-    #[inline]
     pub fn is_ts_as_expression(self) -> bool {
-        matches!(self, Self::TSAsExpressionExpression(_) | Self::TSAsExpressionTypeAnnotation(_))
+        matches!(self, Self::TSAsExpressionExpression(_))
     }
 
     #[inline]
     pub fn is_ts_satisfies_expression(self) -> bool {
-        matches!(
-            self,
-            Self::TSSatisfiesExpressionExpression(_) | Self::TSSatisfiesExpressionTypeAnnotation(_)
-        )
+        matches!(self, Self::TSSatisfiesExpressionExpression(_))
     }
 
     #[inline]
     pub fn is_ts_type_assertion(self) -> bool {
-        matches!(self, Self::TSTypeAssertionTypeAnnotation(_) | Self::TSTypeAssertionExpression(_))
+        matches!(self, Self::TSTypeAssertionExpression(_))
     }
 
     #[inline]
@@ -1918,27 +1287,8 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_ts_namespace_export_declaration(self) -> bool {
-        matches!(self, Self::TSNamespaceExportDeclarationId(_))
-    }
-
-    #[inline]
     pub fn is_ts_instantiation_expression(self) -> bool {
-        matches!(
-            self,
-            Self::TSInstantiationExpressionExpression(_)
-                | Self::TSInstantiationExpressionTypeArguments(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_js_doc_nullable_type(self) -> bool {
-        matches!(self, Self::JSDocNullableTypeTypeAnnotation(_))
-    }
-
-    #[inline]
-    pub fn is_js_doc_non_nullable_type(self) -> bool {
-        matches!(self, Self::JSDocNonNullableTypeTypeAnnotation(_))
+        matches!(self, Self::TSInstantiationExpressionExpression(_))
     }
 
     #[inline]
@@ -1984,8 +1334,6 @@ impl<'a, 't> Ancestor<'a, 't> {
                 | Self::MethodDefinitionKey(_)
                 | Self::PropertyDefinitionKey(_)
                 | Self::AccessorPropertyKey(_)
-                | Self::TSPropertySignatureKey(_)
-                | Self::TSMethodSignatureKey(_)
         )
     }
 
@@ -2208,83 +1556,13 @@ impl<'a, 't> Ancestor<'a, 't> {
     }
 
     #[inline]
-    pub fn is_parent_of_ts_type(self) -> bool {
-        matches!(
-            self,
-            Self::TSTypeAnnotationTypeAnnotation(_)
-                | Self::TSConditionalTypeCheckType(_)
-                | Self::TSConditionalTypeExtendsType(_)
-                | Self::TSConditionalTypeTrueType(_)
-                | Self::TSConditionalTypeFalseType(_)
-                | Self::TSUnionTypeTypes(_)
-                | Self::TSIntersectionTypeTypes(_)
-                | Self::TSParenthesizedTypeTypeAnnotation(_)
-                | Self::TSTypeOperatorTypeAnnotation(_)
-                | Self::TSArrayTypeElementType(_)
-                | Self::TSIndexedAccessTypeObjectType(_)
-                | Self::TSIndexedAccessTypeIndexType(_)
-                | Self::TSOptionalTypeTypeAnnotation(_)
-                | Self::TSRestTypeTypeAnnotation(_)
-                | Self::TSTypeParameterInstantiationParams(_)
-                | Self::TSTypeParameterConstraint(_)
-                | Self::TSTypeParameterDefault(_)
-                | Self::TSTypeAliasDeclarationTypeAnnotation(_)
-                | Self::TSMappedTypeConstraint(_)
-                | Self::TSMappedTypeNameType(_)
-                | Self::TSMappedTypeTypeAnnotation(_)
-                | Self::TSTemplateLiteralTypeTypes(_)
-                | Self::TSAsExpressionTypeAnnotation(_)
-                | Self::TSSatisfiesExpressionTypeAnnotation(_)
-                | Self::TSTypeAssertionTypeAnnotation(_)
-                | Self::JSDocNullableTypeTypeAnnotation(_)
-                | Self::JSDocNonNullableTypeTypeAnnotation(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_parent_of_ts_literal(self) -> bool {
-        matches!(self, Self::TSLiteralTypeLiteral(_))
-    }
-
-    #[inline]
-    pub fn is_parent_of_ts_tuple_element(self) -> bool {
-        matches!(self, Self::TSTupleTypeElementTypes(_) | Self::TSNamedTupleMemberElementType(_))
-    }
-
-    #[inline]
     pub fn is_parent_of_ts_type_name(self) -> bool {
-        matches!(
-            self,
-            Self::TSTypeReferenceTypeName(_)
-                | Self::TSQualifiedNameLeft(_)
-                | Self::TSClassImplementsExpression(_)
-                | Self::TSInterfaceHeritageTypeName(_)
-        )
-    }
-
-    #[inline]
-    pub fn is_parent_of_ts_signature(self) -> bool {
-        matches!(self, Self::TSInterfaceBodyBody(_) | Self::TSTypeLiteralMembers(_))
-    }
-
-    #[inline]
-    pub fn is_parent_of_ts_type_predicate_name(self) -> bool {
-        matches!(self, Self::TSTypePredicateParameterName(_))
+        matches!(self, Self::TSQualifiedNameLeft(_))
     }
 
     #[inline]
     pub fn is_parent_of_ts_namespace_declaration_body(self) -> bool {
         matches!(self, Self::TSNamespaceDeclarationBody(_))
-    }
-
-    #[inline]
-    pub fn is_parent_of_ts_type_query_expr_name(self) -> bool {
-        matches!(self, Self::TSTypeQueryExprName(_))
-    }
-
-    #[inline]
-    pub fn is_parent_of_ts_import_type_qualifier(self) -> bool {
-        matches!(self, Self::TSImportTypeQualifier(_) | Self::TSImportTypeQualifiedNameLeft(_))
     }
 
     #[inline]
@@ -2312,7 +1590,6 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::TemplateLiteralQuasis(a) => a.address(),
             Self::TemplateLiteralExpressions(a) => a.address(),
             Self::TaggedTemplateExpressionTag(a) => a.address(),
-            Self::TaggedTemplateExpressionTypeArguments(a) => a.address(),
             Self::TaggedTemplateExpressionQuasi(a) => a.address(),
             Self::ComputedMemberExpressionObject(a) => a.address(),
             Self::ComputedMemberExpressionExpression(a) => a.address(),
@@ -2321,10 +1598,8 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::PrivateFieldExpressionObject(a) => a.address(),
             Self::PrivateFieldExpressionField(a) => a.address(),
             Self::CallExpressionCallee(a) => a.address(),
-            Self::CallExpressionTypeArguments(a) => a.address(),
             Self::CallExpressionArguments(a) => a.address(),
             Self::NewExpressionCallee(a) => a.address(),
-            Self::NewExpressionTypeArguments(a) => a.address(),
             Self::NewExpressionArguments(a) => a.address(),
             Self::SpreadElementArgument(a) => a.address(),
             Self::UpdateExpressionArgument(a) => a.address(),
@@ -2359,7 +1634,6 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::BlockStatementBody(a) => a.address(),
             Self::VariableDeclarationDeclarations(a) => a.address(),
             Self::VariableDeclaratorId(a) => a.address(),
-            Self::VariableDeclaratorTypeAnnotation(a) => a.address(),
             Self::VariableDeclaratorInit(a) => a.address(),
             Self::ExpressionStatementExpression(a) => a.address(),
             Self::IfStatementTest(a) => a.address(),
@@ -2397,7 +1671,6 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::CatchClauseParam(a) => a.address(),
             Self::CatchClauseBody(a) => a.address(),
             Self::CatchParameterPattern(a) => a.address(),
-            Self::CatchParameterTypeAnnotation(a) => a.address(),
             Self::AssignmentPatternLeft(a) => a.address(),
             Self::AssignmentPatternRight(a) => a.address(),
             Self::ObjectPatternProperties(a) => a.address(),
@@ -2408,47 +1681,35 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::ArrayPatternRest(a) => a.address(),
             Self::BindingRestElementArgument(a) => a.address(),
             Self::FunctionId(a) => a.address(),
-            Self::FunctionTypeParameters(a) => a.address(),
-            Self::FunctionThisParam(a) => a.address(),
             Self::FunctionParams(a) => a.address(),
-            Self::FunctionReturnType(a) => a.address(),
             Self::FunctionBody(a) => a.address(),
             Self::FormalParametersItems(a) => a.address(),
             Self::FormalParametersRest(a) => a.address(),
             Self::FormalParameterDecorators(a) => a.address(),
             Self::FormalParameterPattern(a) => a.address(),
-            Self::FormalParameterTypeAnnotation(a) => a.address(),
             Self::FormalParameterInitializer(a) => a.address(),
             Self::FormalParameterRestDecorators(a) => a.address(),
             Self::FormalParameterRestRest(a) => a.address(),
-            Self::FormalParameterRestTypeAnnotation(a) => a.address(),
             Self::FunctionBodyDirectives(a) => a.address(),
             Self::FunctionBodyStatements(a) => a.address(),
-            Self::ArrowFunctionExpressionTypeParameters(a) => a.address(),
             Self::ArrowFunctionExpressionParams(a) => a.address(),
-            Self::ArrowFunctionExpressionReturnType(a) => a.address(),
             Self::ArrowFunctionExpressionBody(a) => a.address(),
             Self::YieldExpressionArgument(a) => a.address(),
             Self::ClassDecorators(a) => a.address(),
             Self::ClassId(a) => a.address(),
-            Self::ClassTypeParameters(a) => a.address(),
             Self::ClassHeritage(a) => a.address(),
-            Self::ClassImplements(a) => a.address(),
             Self::ClassBody(a) => a.address(),
             Self::ClassHeritageExpression(a) => a.address(),
-            Self::ClassHeritageTypeArguments(a) => a.address(),
             Self::ClassBodyBody(a) => a.address(),
             Self::MethodDefinitionDecorators(a) => a.address(),
             Self::MethodDefinitionKey(a) => a.address(),
             Self::MethodDefinitionValue(a) => a.address(),
             Self::PropertyDefinitionDecorators(a) => a.address(),
             Self::PropertyDefinitionKey(a) => a.address(),
-            Self::PropertyDefinitionTypeAnnotation(a) => a.address(),
             Self::PropertyDefinitionValue(a) => a.address(),
             Self::StaticBlockBody(a) => a.address(),
             Self::AccessorPropertyDecorators(a) => a.address(),
             Self::AccessorPropertyKey(a) => a.address(),
-            Self::AccessorPropertyTypeAnnotation(a) => a.address(),
             Self::AccessorPropertyValue(a) => a.address(),
             Self::ImportExpressionSource(a) => a.address(),
             Self::ImportExpressionOptions(a) => a.address(),
@@ -2479,7 +1740,6 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::JSXElementChildren(a) => a.address(),
             Self::JSXElementClosingElement(a) => a.address(),
             Self::JSXOpeningElementName(a) => a.address(),
-            Self::JSXOpeningElementTypeArguments(a) => a.address(),
             Self::JSXOpeningElementAttributes(a) => a.address(),
             Self::JSXClosingElementName(a) => a.address(),
             Self::JSXFragmentOpeningFragment(a) => a.address(),
@@ -2494,70 +1754,13 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::JSXAttributeValue(a) => a.address(),
             Self::JSXSpreadAttributeArgument(a) => a.address(),
             Self::JSXSpreadChildExpression(a) => a.address(),
-            Self::TSThisParameterTypeAnnotation(a) => a.address(),
             Self::TSEnumDeclarationId(a) => a.address(),
             Self::TSEnumDeclarationBody(a) => a.address(),
             Self::TSEnumBodyMembers(a) => a.address(),
             Self::TSEnumMemberId(a) => a.address(),
             Self::TSEnumMemberInitializer(a) => a.address(),
-            Self::TSTypeAnnotationTypeAnnotation(a) => a.address(),
-            Self::TSLiteralTypeLiteral(a) => a.address(),
-            Self::TSConditionalTypeCheckType(a) => a.address(),
-            Self::TSConditionalTypeExtendsType(a) => a.address(),
-            Self::TSConditionalTypeTrueType(a) => a.address(),
-            Self::TSConditionalTypeFalseType(a) => a.address(),
-            Self::TSUnionTypeTypes(a) => a.address(),
-            Self::TSIntersectionTypeTypes(a) => a.address(),
-            Self::TSParenthesizedTypeTypeAnnotation(a) => a.address(),
-            Self::TSTypeOperatorTypeAnnotation(a) => a.address(),
-            Self::TSArrayTypeElementType(a) => a.address(),
-            Self::TSIndexedAccessTypeObjectType(a) => a.address(),
-            Self::TSIndexedAccessTypeIndexType(a) => a.address(),
-            Self::TSTupleTypeElementTypes(a) => a.address(),
-            Self::TSNamedTupleMemberLabel(a) => a.address(),
-            Self::TSNamedTupleMemberElementType(a) => a.address(),
-            Self::TSOptionalTypeTypeAnnotation(a) => a.address(),
-            Self::TSRestTypeTypeAnnotation(a) => a.address(),
-            Self::TSTypeReferenceTypeName(a) => a.address(),
-            Self::TSTypeReferenceTypeArguments(a) => a.address(),
             Self::TSQualifiedNameLeft(a) => a.address(),
             Self::TSQualifiedNameRight(a) => a.address(),
-            Self::TSTypeParameterInstantiationParams(a) => a.address(),
-            Self::TSTypeParameterName(a) => a.address(),
-            Self::TSTypeParameterConstraint(a) => a.address(),
-            Self::TSTypeParameterDefault(a) => a.address(),
-            Self::TSTypeParameterDeclarationParams(a) => a.address(),
-            Self::TSTypeAliasDeclarationId(a) => a.address(),
-            Self::TSTypeAliasDeclarationTypeParameters(a) => a.address(),
-            Self::TSTypeAliasDeclarationTypeAnnotation(a) => a.address(),
-            Self::TSClassImplementsExpression(a) => a.address(),
-            Self::TSClassImplementsTypeArguments(a) => a.address(),
-            Self::TSInterfaceDeclarationId(a) => a.address(),
-            Self::TSInterfaceDeclarationTypeParameters(a) => a.address(),
-            Self::TSInterfaceDeclarationExtends(a) => a.address(),
-            Self::TSInterfaceDeclarationBody(a) => a.address(),
-            Self::TSInterfaceBodyBody(a) => a.address(),
-            Self::TSPropertySignatureKey(a) => a.address(),
-            Self::TSPropertySignatureTypeAnnotation(a) => a.address(),
-            Self::TSIndexSignatureParameter(a) => a.address(),
-            Self::TSIndexSignatureTypeAnnotation(a) => a.address(),
-            Self::TSCallSignatureDeclarationTypeParameters(a) => a.address(),
-            Self::TSCallSignatureDeclarationThisParam(a) => a.address(),
-            Self::TSCallSignatureDeclarationParams(a) => a.address(),
-            Self::TSCallSignatureDeclarationReturnType(a) => a.address(),
-            Self::TSMethodSignatureKey(a) => a.address(),
-            Self::TSMethodSignatureTypeParameters(a) => a.address(),
-            Self::TSMethodSignatureThisParam(a) => a.address(),
-            Self::TSMethodSignatureParams(a) => a.address(),
-            Self::TSMethodSignatureReturnType(a) => a.address(),
-            Self::TSConstructSignatureDeclarationTypeParameters(a) => a.address(),
-            Self::TSConstructSignatureDeclarationParams(a) => a.address(),
-            Self::TSConstructSignatureDeclarationReturnType(a) => a.address(),
-            Self::TSIndexSignatureNameTypeAnnotation(a) => a.address(),
-            Self::TSInterfaceHeritageTypeName(a) => a.address(),
-            Self::TSInterfaceHeritageTypeArguments(a) => a.address(),
-            Self::TSTypePredicateParameterName(a) => a.address(),
-            Self::TSTypePredicateTypeAnnotation(a) => a.address(),
             Self::TSExternalModuleDeclarationId(a) => a.address(),
             Self::TSExternalModuleDeclarationAttributes(a) => a.address(),
             Self::TSExternalModuleDeclarationBody(a) => a.address(),
@@ -2566,34 +1769,8 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::TSGlobalDeclarationBody(a) => a.address(),
             Self::TSModuleBlockDirectives(a) => a.address(),
             Self::TSModuleBlockBody(a) => a.address(),
-            Self::TSTypeLiteralMembers(a) => a.address(),
-            Self::TSInferTypeTypeParameter(a) => a.address(),
-            Self::TSTypeQueryExprName(a) => a.address(),
-            Self::TSTypeQueryTypeArguments(a) => a.address(),
-            Self::TSImportTypeSource(a) => a.address(),
-            Self::TSImportTypeOptions(a) => a.address(),
-            Self::TSImportTypeQualifier(a) => a.address(),
-            Self::TSImportTypeTypeArguments(a) => a.address(),
-            Self::TSImportTypeQualifiedNameLeft(a) => a.address(),
-            Self::TSImportTypeQualifiedNameRight(a) => a.address(),
-            Self::TSFunctionTypeTypeParameters(a) => a.address(),
-            Self::TSFunctionTypeThisParam(a) => a.address(),
-            Self::TSFunctionTypeParams(a) => a.address(),
-            Self::TSFunctionTypeReturnType(a) => a.address(),
-            Self::TSConstructorTypeTypeParameters(a) => a.address(),
-            Self::TSConstructorTypeParams(a) => a.address(),
-            Self::TSConstructorTypeReturnType(a) => a.address(),
-            Self::TSMappedTypeKey(a) => a.address(),
-            Self::TSMappedTypeConstraint(a) => a.address(),
-            Self::TSMappedTypeNameType(a) => a.address(),
-            Self::TSMappedTypeTypeAnnotation(a) => a.address(),
-            Self::TSTemplateLiteralTypeQuasis(a) => a.address(),
-            Self::TSTemplateLiteralTypeTypes(a) => a.address(),
             Self::TSAsExpressionExpression(a) => a.address(),
-            Self::TSAsExpressionTypeAnnotation(a) => a.address(),
             Self::TSSatisfiesExpressionExpression(a) => a.address(),
-            Self::TSSatisfiesExpressionTypeAnnotation(a) => a.address(),
-            Self::TSTypeAssertionTypeAnnotation(a) => a.address(),
             Self::TSTypeAssertionExpression(a) => a.address(),
             Self::TSImportEqualsDeclarationId(a) => a.address(),
             Self::TSImportEqualsDeclarationModuleReference(a) => a.address(),
@@ -2601,11 +1778,7 @@ impl<'a, 't> GetAddress for Ancestor<'a, 't> {
             Self::TSNonNullExpressionExpression(a) => a.address(),
             Self::DecoratorExpression(a) => a.address(),
             Self::TSExportAssignmentExpression(a) => a.address(),
-            Self::TSNamespaceExportDeclarationId(a) => a.address(),
             Self::TSInstantiationExpressionExpression(a) => a.address(),
-            Self::TSInstantiationExpressionTypeArguments(a) => a.address(),
-            Self::JSDocNullableTypeTypeAnnotation(a) => a.address(),
-            Self::JSDocNonNullableTypeTypeAnnotation(a) => a.address(),
         }
     }
 }
@@ -3201,53 +2374,6 @@ impl<'a, 't> GetAddress for TaggedTemplateExpressionWithoutTag<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct TaggedTemplateExpressionWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TaggedTemplateExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TaggedTemplateExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TAGGED_TEMPLATE_EXPRESSION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TAGGED_TEMPLATE_EXPRESSION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn tag(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TAGGED_TEMPLATE_EXPRESSION_TAG)
-                as *const Expression<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn quasi(self) -> &'t TemplateLiteral<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TAGGED_TEMPLATE_EXPRESSION_QUASI)
-                as *const TemplateLiteral<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TaggedTemplateExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct TaggedTemplateExpressionWithoutQuasi<'a, 't>(
     pub(crate) *const TaggedTemplateExpression<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -3667,59 +2793,6 @@ impl<'a, 't> GetAddress for CallExpressionWithoutCallee<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct CallExpressionWithoutTypeArguments<'a, 't>(
-    pub(crate) *const CallExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> CallExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn callee(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_CALLEE) as *const Expression<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn arguments(self) -> &'t ArenaVec<'a, Argument<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_ARGUMENTS)
-                as *const ArenaVec<'a, Argument<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CALL_EXPRESSION_PURE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for CallExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct CallExpressionWithoutArguments<'a, 't>(
     pub(crate) *const CallExpression<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -3822,54 +2895,6 @@ impl<'a, 't> NewExpressionWithoutCallee<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for NewExpressionWithoutCallee<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct NewExpressionWithoutTypeArguments<'a, 't>(
-    pub(crate) *const NewExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> NewExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn callee(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_CALLEE) as *const Expression<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn arguments(self) -> &'t ArenaVec<'a, Argument<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_ARGUMENTS)
-                as *const ArenaVec<'a, Argument<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_NEW_EXPRESSION_PURE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for NewExpressionWithoutTypeArguments<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -5341,55 +4366,6 @@ impl<'a, 't> VariableDeclaratorWithoutId<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for VariableDeclaratorWithoutId<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct VariableDeclaratorWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const VariableDeclarator<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> VariableDeclaratorWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t BindingPattern<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_ID)
-                as *const BindingPattern<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn init(self) -> &'t Option<Expression<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_INIT)
-                as *const Option<Expression<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn definite(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_VARIABLE_DECLARATOR_DEFINITE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for VariableDeclaratorWithoutTypeAnnotation<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -7058,42 +6034,6 @@ impl<'a, 't> GetAddress for CatchParameterWithoutPattern<'a, 't> {
     }
 }
 
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct CatchParameterWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const CatchParameter<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> CatchParameterWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CATCH_PARAMETER_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CATCH_PARAMETER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn pattern(self) -> &'t BindingPattern<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CATCH_PARAMETER_PATTERN)
-                as *const BindingPattern<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for CatchParameterWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_ASSIGNMENT_PATTERN_NODE_ID: usize = offset_of!(AssignmentPattern, node_id);
 pub(crate) const OFFSET_ASSIGNMENT_PATTERN_SPAN: usize = offset_of!(AssignmentPattern, span);
 pub(crate) const OFFSET_ASSIGNMENT_PATTERN_LEFT: usize = offset_of!(AssignmentPattern, left);
@@ -7567,212 +6507,6 @@ impl<'a, 't> GetAddress for FunctionWithoutId<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct FunctionWithoutTypeParameters<'a, 't>(
-    pub(crate) *const Function<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> FunctionWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_NODE_ID) as *const Cell<NodeId>) }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t FunctionType {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE) as *const FunctionType) }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t Option<BindingIdentifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_ID)
-                as *const Option<BindingIdentifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn generator(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_GENERATOR) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#async(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_ASYNC) as *const bool) }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_DECLARE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_SCOPE_ID) as *const Cell<Option<ScopeId>>)
-        }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_PURE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn pife(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_PIFE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for FunctionWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct FunctionWithoutThisParam<'a, 't>(
-    pub(crate) *const Function<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> FunctionWithoutThisParam<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_NODE_ID) as *const Cell<NodeId>) }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t FunctionType {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE) as *const FunctionType) }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t Option<BindingIdentifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_ID)
-                as *const Option<BindingIdentifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn generator(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_GENERATOR) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#async(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_ASYNC) as *const bool) }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_DECLARE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_SCOPE_ID) as *const Cell<Option<ScopeId>>)
-        }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_PURE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn pife(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_PIFE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for FunctionWithoutThisParam<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct FunctionWithoutParams<'a, 't>(
     pub(crate) *const Function<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -7868,109 +6602,6 @@ impl<'a, 't> FunctionWithoutParams<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for FunctionWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct FunctionWithoutReturnType<'a, 't>(
-    pub(crate) *const Function<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> FunctionWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_NODE_ID) as *const Cell<NodeId>) }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t FunctionType {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE) as *const FunctionType) }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t Option<BindingIdentifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_ID)
-                as *const Option<BindingIdentifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn generator(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_GENERATOR) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#async(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_ASYNC) as *const bool) }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_DECLARE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t Option<ArenaBox<'a, FunctionBody<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_BODY)
-                as *const Option<ArenaBox<'a, FunctionBody<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FUNCTION_SCOPE_ID) as *const Cell<Option<ScopeId>>)
-        }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_PURE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn pife(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FUNCTION_PIFE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for FunctionWithoutReturnType<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -8341,81 +6972,6 @@ impl<'a, 't> GetAddress for FormalParameterWithoutPattern<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct FormalParameterWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const FormalParameter<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> FormalParameterWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn decorators(self) -> &'t ArenaVec<'a, Decorator<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_DECORATORS)
-                as *const ArenaVec<'a, Decorator<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn pattern(self) -> &'t BindingPattern<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_PATTERN)
-                as *const BindingPattern<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn initializer(self) -> &'t Option<ArenaBox<'a, Expression<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_INITIALIZER)
-                as *const Option<ArenaBox<'a, Expression<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn accessibility(self) -> &'t Option<TSAccessibility> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_ACCESSIBILITY)
-                as *const Option<TSAccessibility>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_READONLY) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#override(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_OVERRIDE) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for FormalParameterWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct FormalParameterWithoutInitializer<'a, 't>(
     pub(crate) *const FormalParameter<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -8588,51 +7144,6 @@ impl<'a, 't> GetAddress for FormalParameterRestWithoutRest<'a, 't> {
     }
 }
 
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct FormalParameterRestWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const FormalParameterRest<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> FormalParameterRestWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_REST_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_REST_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn decorators(self) -> &'t ArenaVec<'a, Decorator<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_REST_DECORATORS)
-                as *const ArenaVec<'a, Decorator<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn rest(self) -> &'t BindingRestElement<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_FORMAL_PARAMETER_REST_REST)
-                as *const BindingRestElement<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for FormalParameterRestWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_FUNCTION_BODY_NODE_ID: usize = offset_of!(FunctionBody, node_id);
 pub(crate) const OFFSET_FUNCTION_BODY_SPAN: usize = offset_of!(FunctionBody, span);
 pub(crate) const OFFSET_FUNCTION_BODY_DIRECTIVES: usize = offset_of!(FunctionBody, directives);
@@ -8733,90 +7244,6 @@ pub(crate) const OFFSET_ARROW_FUNCTION_EXPRESSION_PIFE: usize =
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct ArrowFunctionExpressionWithoutTypeParameters<'a, 't>(
-    pub(crate) *const ArrowFunctionExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> ArrowFunctionExpressionWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn r#async(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_ASYNC) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArrowFunctionBody<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_BODY)
-                as *const ArrowFunctionBody<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PURE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn pife(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PIFE) as *const bool)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for ArrowFunctionExpressionWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct ArrowFunctionExpressionWithoutParams<'a, 't>(
     pub(crate) *const ArrowFunctionExpression<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -8893,90 +7320,6 @@ impl<'a, 't> ArrowFunctionExpressionWithoutParams<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for ArrowFunctionExpressionWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct ArrowFunctionExpressionWithoutReturnType<'a, 't>(
-    pub(crate) *const ArrowFunctionExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> ArrowFunctionExpressionWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn r#async(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_ASYNC) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArrowFunctionBody<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_BODY)
-                as *const ArrowFunctionBody<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-
-    #[inline]
-    pub fn pure(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PURE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn pife(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ARROW_FUNCTION_EXPRESSION_PIFE) as *const bool)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for ArrowFunctionExpressionWithoutReturnType<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -9288,91 +7631,6 @@ impl<'a, 't> GetAddress for ClassWithoutId<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct ClassWithoutTypeParameters<'a, 't>(
-    pub(crate) *const Class<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> ClassWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_NODE_ID) as *const Cell<NodeId>) }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t ClassType {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE) as *const ClassType) }
-    }
-
-    #[inline]
-    pub fn decorators(self) -> &'t ArenaVec<'a, Decorator<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_DECORATORS)
-                as *const ArenaVec<'a, Decorator<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t Option<BindingIdentifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_ID) as *const Option<BindingIdentifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn heritage(self) -> &'t Option<ClassHeritage<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_HERITAGE) as *const Option<ClassHeritage<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn implements(self) -> &'t ArenaVec<'a, TSClassImplements<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_IMPLEMENTS)
-                as *const ArenaVec<'a, TSClassImplements<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#abstract(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_ABSTRACT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_DECLARE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_SCOPE_ID) as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for ClassWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct ClassWithoutHeritage<'a, 't>(
     pub(crate) *const Class<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -9451,91 +7709,6 @@ impl<'a, 't> ClassWithoutHeritage<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for ClassWithoutHeritage<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct ClassWithoutImplements<'a, 't>(
-    pub(crate) *const Class<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> ClassWithoutImplements<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_NODE_ID) as *const Cell<NodeId>) }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t ClassType {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE) as *const ClassType) }
-    }
-
-    #[inline]
-    pub fn decorators(self) -> &'t ArenaVec<'a, Decorator<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_DECORATORS)
-                as *const ArenaVec<'a, Decorator<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t Option<BindingIdentifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_ID) as *const Option<BindingIdentifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn heritage(self) -> &'t Option<ClassHeritage<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_HERITAGE) as *const Option<ClassHeritage<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, ClassBody<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_BODY) as *const ArenaBox<'a, ClassBody<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#abstract(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_ABSTRACT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_CLASS_DECLARE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_SCOPE_ID) as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for ClassWithoutImplements<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -9647,29 +7820,6 @@ impl<'a, 't> ClassHeritageWithoutExpression<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for ClassHeritageWithoutExpression<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct ClassHeritageWithoutTypeArguments<'a, 't>(
-    pub(crate) *const ClassHeritage<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> ClassHeritageWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn expression(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_CLASS_HERITAGE_EXPRESSION) as *const Expression<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for ClassHeritageWithoutTypeArguments<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -10190,103 +8340,6 @@ impl<'a, 't> GetAddress for PropertyDefinitionWithoutKey<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct PropertyDefinitionWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const PropertyDefinition<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> PropertyDefinitionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t PropertyDefinitionType {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_TYPE)
-                as *const PropertyDefinitionType)
-        }
-    }
-
-    #[inline]
-    pub fn decorators(self) -> &'t ArenaVec<'a, Decorator<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_DECORATORS)
-                as *const ArenaVec<'a, Decorator<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_KEY) as *const PropertyKey<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn value(self) -> &'t Option<Expression<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_VALUE)
-                as *const Option<Expression<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#static(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_STATIC) as *const bool) }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_DECLARE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#override(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_OVERRIDE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn definite(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_DEFINITE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_READONLY) as *const bool) }
-    }
-
-    #[inline]
-    pub fn accessibility(self) -> &'t Option<TSAccessibility> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_PROPERTY_DEFINITION_ACCESSIBILITY)
-                as *const Option<TSAccessibility>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for PropertyDefinitionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct PropertyDefinitionWithoutValue<'a, 't>(
     pub(crate) *const PropertyDefinition<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -10596,88 +8649,6 @@ impl<'a, 't> AccessorPropertyWithoutKey<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for AccessorPropertyWithoutKey<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct AccessorPropertyWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const AccessorProperty<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> AccessorPropertyWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#type(self) -> &'t AccessorPropertyType {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_TYPE)
-                as *const AccessorPropertyType)
-        }
-    }
-
-    #[inline]
-    pub fn decorators(self) -> &'t ArenaVec<'a, Decorator<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_DECORATORS)
-                as *const ArenaVec<'a, Decorator<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_KEY) as *const PropertyKey<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn value(self) -> &'t Option<Expression<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_VALUE)
-                as *const Option<Expression<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#static(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_STATIC) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#override(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_OVERRIDE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn definite(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_DEFINITE) as *const bool) }
-    }
-
-    #[inline]
-    pub fn accessibility(self) -> &'t Option<TSAccessibility> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_ACCESSOR_PROPERTY_ACCESSIBILITY)
-                as *const Option<TSAccessibility>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for AccessorPropertyWithoutTypeAnnotation<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -12163,50 +10134,6 @@ impl<'a, 't> GetAddress for JSXOpeningElementWithoutName<'a, 't> {
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
-pub struct JSXOpeningElementWithoutTypeArguments<'a, 't>(
-    pub(crate) *const JSXOpeningElement<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> JSXOpeningElementWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JSX_OPENING_ELEMENT_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_JSX_OPENING_ELEMENT_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn name(self) -> &'t JSXElementName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JSX_OPENING_ELEMENT_NAME)
-                as *const JSXElementName<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn attributes(self) -> &'t ArenaVec<'a, JSXAttributeItem<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JSX_OPENING_ELEMENT_ATTRIBUTES)
-                as *const ArenaVec<'a, JSXAttributeItem<'a>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for JSXOpeningElementWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
 pub struct JSXOpeningElementWithoutAttributes<'a, 't>(
     pub(crate) *const JSXOpeningElement<'a>,
     pub(crate) PhantomData<&'t ()>,
@@ -12756,45 +10683,6 @@ impl<'a, 't> GetAddress for JSXSpreadChildWithoutExpression<'a, 't> {
     }
 }
 
-pub(crate) const OFFSET_TS_THIS_PARAMETER_NODE_ID: usize = offset_of!(TSThisParameter, node_id);
-pub(crate) const OFFSET_TS_THIS_PARAMETER_SPAN: usize = offset_of!(TSThisParameter, span);
-pub(crate) const OFFSET_TS_THIS_PARAMETER_THIS_SPAN: usize = offset_of!(TSThisParameter, this_span);
-pub(crate) const OFFSET_TS_THIS_PARAMETER_TYPE_ANNOTATION: usize =
-    offset_of!(TSThisParameter, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSThisParameterWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSThisParameter<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSThisParameterWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_THIS_PARAMETER_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_THIS_PARAMETER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn this_span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_THIS_PARAMETER_THIS_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSThisParameterWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_TS_ENUM_DECLARATION_NODE_ID: usize = offset_of!(TSEnumDeclaration, node_id);
 pub(crate) const OFFSET_TS_ENUM_DECLARATION_SPAN: usize = offset_of!(TSEnumDeclaration, span);
 pub(crate) const OFFSET_TS_ENUM_DECLARATION_ID: usize = offset_of!(TSEnumDeclaration, id);
@@ -13008,849 +10896,6 @@ impl<'a, 't> GetAddress for TSEnumMemberWithoutInitializer<'a, 't> {
     }
 }
 
-pub(crate) const OFFSET_TS_TYPE_ANNOTATION_NODE_ID: usize = offset_of!(TSTypeAnnotation, node_id);
-pub(crate) const OFFSET_TS_TYPE_ANNOTATION_SPAN: usize = offset_of!(TSTypeAnnotation, span);
-pub(crate) const OFFSET_TS_TYPE_ANNOTATION_TYPE_ANNOTATION: usize =
-    offset_of!(TSTypeAnnotation, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeAnnotationWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSTypeAnnotation<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeAnnotationWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ANNOTATION_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ANNOTATION_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeAnnotationWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_LITERAL_TYPE_NODE_ID: usize = offset_of!(TSLiteralType, node_id);
-pub(crate) const OFFSET_TS_LITERAL_TYPE_SPAN: usize = offset_of!(TSLiteralType, span);
-pub(crate) const OFFSET_TS_LITERAL_TYPE_LITERAL: usize = offset_of!(TSLiteralType, literal);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSLiteralTypeWithoutLiteral<'a, 't>(
-    pub(crate) *const TSLiteralType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSLiteralTypeWithoutLiteral<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_LITERAL_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_LITERAL_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSLiteralTypeWithoutLiteral<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_NODE_ID: usize = offset_of!(TSConditionalType, node_id);
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_SPAN: usize = offset_of!(TSConditionalType, span);
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_CHECK_TYPE: usize =
-    offset_of!(TSConditionalType, check_type);
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_EXTENDS_TYPE: usize =
-    offset_of!(TSConditionalType, extends_type);
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_TRUE_TYPE: usize =
-    offset_of!(TSConditionalType, true_type);
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_FALSE_TYPE: usize =
-    offset_of!(TSConditionalType, false_type);
-pub(crate) const OFFSET_TS_CONDITIONAL_TYPE_SCOPE_ID: usize =
-    offset_of!(TSConditionalType, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConditionalTypeWithoutCheckType<'a, 't>(
-    pub(crate) *const TSConditionalType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConditionalTypeWithoutCheckType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn extends_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_EXTENDS_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn true_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_TRUE_TYPE) as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn false_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_FALSE_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConditionalTypeWithoutCheckType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConditionalTypeWithoutExtendsType<'a, 't>(
-    pub(crate) *const TSConditionalType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConditionalTypeWithoutExtendsType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn check_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_CHECK_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn true_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_TRUE_TYPE) as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn false_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_FALSE_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConditionalTypeWithoutExtendsType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConditionalTypeWithoutTrueType<'a, 't>(
-    pub(crate) *const TSConditionalType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConditionalTypeWithoutTrueType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn check_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_CHECK_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn extends_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_EXTENDS_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn false_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_FALSE_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConditionalTypeWithoutTrueType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConditionalTypeWithoutFalseType<'a, 't>(
-    pub(crate) *const TSConditionalType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConditionalTypeWithoutFalseType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn check_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_CHECK_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn extends_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_EXTENDS_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn true_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_TRUE_TYPE) as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONDITIONAL_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConditionalTypeWithoutFalseType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_UNION_TYPE_NODE_ID: usize = offset_of!(TSUnionType, node_id);
-pub(crate) const OFFSET_TS_UNION_TYPE_SPAN: usize = offset_of!(TSUnionType, span);
-pub(crate) const OFFSET_TS_UNION_TYPE_TYPES: usize = offset_of!(TSUnionType, types);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSUnionTypeWithoutTypes<'a, 't>(
-    pub(crate) *const TSUnionType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSUnionTypeWithoutTypes<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_UNION_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_UNION_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSUnionTypeWithoutTypes<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INTERSECTION_TYPE_NODE_ID: usize =
-    offset_of!(TSIntersectionType, node_id);
-pub(crate) const OFFSET_TS_INTERSECTION_TYPE_SPAN: usize = offset_of!(TSIntersectionType, span);
-pub(crate) const OFFSET_TS_INTERSECTION_TYPE_TYPES: usize = offset_of!(TSIntersectionType, types);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSIntersectionTypeWithoutTypes<'a, 't>(
-    pub(crate) *const TSIntersectionType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSIntersectionTypeWithoutTypes<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERSECTION_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INTERSECTION_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSIntersectionTypeWithoutTypes<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_PARENTHESIZED_TYPE_NODE_ID: usize =
-    offset_of!(TSParenthesizedType, node_id);
-pub(crate) const OFFSET_TS_PARENTHESIZED_TYPE_SPAN: usize = offset_of!(TSParenthesizedType, span);
-pub(crate) const OFFSET_TS_PARENTHESIZED_TYPE_TYPE_ANNOTATION: usize =
-    offset_of!(TSParenthesizedType, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSParenthesizedTypeWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSParenthesizedType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSParenthesizedTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PARENTHESIZED_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_PARENTHESIZED_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSParenthesizedTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_OPERATOR_NODE_ID: usize = offset_of!(TSTypeOperator, node_id);
-pub(crate) const OFFSET_TS_TYPE_OPERATOR_SPAN: usize = offset_of!(TSTypeOperator, span);
-pub(crate) const OFFSET_TS_TYPE_OPERATOR_OPERATOR: usize = offset_of!(TSTypeOperator, operator);
-pub(crate) const OFFSET_TS_TYPE_OPERATOR_TYPE_ANNOTATION: usize =
-    offset_of!(TSTypeOperator, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeOperatorWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSTypeOperator<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeOperatorWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_OPERATOR_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_OPERATOR_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn operator(self) -> &'t TSTypeOperatorOperator {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_OPERATOR_OPERATOR)
-                as *const TSTypeOperatorOperator)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeOperatorWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_ARRAY_TYPE_NODE_ID: usize = offset_of!(TSArrayType, node_id);
-pub(crate) const OFFSET_TS_ARRAY_TYPE_SPAN: usize = offset_of!(TSArrayType, span);
-pub(crate) const OFFSET_TS_ARRAY_TYPE_ELEMENT_TYPE: usize = offset_of!(TSArrayType, element_type);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSArrayTypeWithoutElementType<'a, 't>(
-    pub(crate) *const TSArrayType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSArrayTypeWithoutElementType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_ARRAY_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_ARRAY_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSArrayTypeWithoutElementType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INDEXED_ACCESS_TYPE_NODE_ID: usize =
-    offset_of!(TSIndexedAccessType, node_id);
-pub(crate) const OFFSET_TS_INDEXED_ACCESS_TYPE_SPAN: usize = offset_of!(TSIndexedAccessType, span);
-pub(crate) const OFFSET_TS_INDEXED_ACCESS_TYPE_OBJECT_TYPE: usize =
-    offset_of!(TSIndexedAccessType, object_type);
-pub(crate) const OFFSET_TS_INDEXED_ACCESS_TYPE_INDEX_TYPE: usize =
-    offset_of!(TSIndexedAccessType, index_type);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSIndexedAccessTypeWithoutObjectType<'a, 't>(
-    pub(crate) *const TSIndexedAccessType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSIndexedAccessTypeWithoutObjectType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEXED_ACCESS_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEXED_ACCESS_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn index_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEXED_ACCESS_TYPE_INDEX_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSIndexedAccessTypeWithoutObjectType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSIndexedAccessTypeWithoutIndexType<'a, 't>(
-    pub(crate) *const TSIndexedAccessType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSIndexedAccessTypeWithoutIndexType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEXED_ACCESS_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEXED_ACCESS_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn object_type(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEXED_ACCESS_TYPE_OBJECT_TYPE)
-                as *const TSType<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSIndexedAccessTypeWithoutIndexType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TUPLE_TYPE_NODE_ID: usize = offset_of!(TSTupleType, node_id);
-pub(crate) const OFFSET_TS_TUPLE_TYPE_SPAN: usize = offset_of!(TSTupleType, span);
-pub(crate) const OFFSET_TS_TUPLE_TYPE_ELEMENT_TYPES: usize = offset_of!(TSTupleType, element_types);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTupleTypeWithoutElementTypes<'a, 't>(
-    pub(crate) *const TSTupleType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTupleTypeWithoutElementTypes<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TUPLE_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TUPLE_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTupleTypeWithoutElementTypes<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_NAMED_TUPLE_MEMBER_NODE_ID: usize =
-    offset_of!(TSNamedTupleMember, node_id);
-pub(crate) const OFFSET_TS_NAMED_TUPLE_MEMBER_SPAN: usize = offset_of!(TSNamedTupleMember, span);
-pub(crate) const OFFSET_TS_NAMED_TUPLE_MEMBER_LABEL: usize = offset_of!(TSNamedTupleMember, label);
-pub(crate) const OFFSET_TS_NAMED_TUPLE_MEMBER_ELEMENT_TYPE: usize =
-    offset_of!(TSNamedTupleMember, element_type);
-pub(crate) const OFFSET_TS_NAMED_TUPLE_MEMBER_OPTIONAL: usize =
-    offset_of!(TSNamedTupleMember, optional);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSNamedTupleMemberWithoutLabel<'a, 't>(
-    pub(crate) *const TSNamedTupleMember<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSNamedTupleMemberWithoutLabel<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn element_type(self) -> &'t TSTupleElement<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_ELEMENT_TYPE)
-                as *const TSTupleElement<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_OPTIONAL) as *const bool)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSNamedTupleMemberWithoutLabel<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSNamedTupleMemberWithoutElementType<'a, 't>(
-    pub(crate) *const TSNamedTupleMember<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSNamedTupleMemberWithoutElementType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn label(self) -> &'t IdentifierName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_LABEL)
-                as *const IdentifierName<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMED_TUPLE_MEMBER_OPTIONAL) as *const bool)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSNamedTupleMemberWithoutElementType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_OPTIONAL_TYPE_NODE_ID: usize = offset_of!(TSOptionalType, node_id);
-pub(crate) const OFFSET_TS_OPTIONAL_TYPE_SPAN: usize = offset_of!(TSOptionalType, span);
-pub(crate) const OFFSET_TS_OPTIONAL_TYPE_TYPE_ANNOTATION: usize =
-    offset_of!(TSOptionalType, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSOptionalTypeWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSOptionalType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSOptionalTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_OPTIONAL_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_OPTIONAL_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSOptionalTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_REST_TYPE_NODE_ID: usize = offset_of!(TSRestType, node_id);
-pub(crate) const OFFSET_TS_REST_TYPE_SPAN: usize = offset_of!(TSRestType, span);
-pub(crate) const OFFSET_TS_REST_TYPE_TYPE_ANNOTATION: usize =
-    offset_of!(TSRestType, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSRestTypeWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSRestType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSRestTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_REST_TYPE_NODE_ID) as *const Cell<NodeId>) }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_REST_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSRestTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_REFERENCE_NODE_ID: usize = offset_of!(TSTypeReference, node_id);
-pub(crate) const OFFSET_TS_TYPE_REFERENCE_SPAN: usize = offset_of!(TSTypeReference, span);
-pub(crate) const OFFSET_TS_TYPE_REFERENCE_TYPE_NAME: usize = offset_of!(TSTypeReference, type_name);
-pub(crate) const OFFSET_TS_TYPE_REFERENCE_TYPE_ARGUMENTS: usize =
-    offset_of!(TSTypeReference, type_arguments);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeReferenceWithoutTypeName<'a, 't>(
-    pub(crate) *const TSTypeReference<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeReferenceWithoutTypeName<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeReferenceWithoutTypeName<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeReferenceWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TSTypeReference<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeReferenceWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_name(self) -> &'t TSTypeName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_REFERENCE_TYPE_NAME)
-                as *const TSTypeName<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeReferenceWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_TS_QUALIFIED_NAME_NODE_ID: usize = offset_of!(TSQualifiedName, node_id);
 pub(crate) const OFFSET_TS_QUALIFIED_NAME_SPAN: usize = offset_of!(TSQualifiedName, span);
 pub(crate) const OFFSET_TS_QUALIFIED_NAME_LEFT: usize = offset_of!(TSQualifiedName, left);
@@ -13921,2174 +10966,6 @@ impl<'a, 't> TSQualifiedNameWithoutRight<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for TSQualifiedNameWithoutRight<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_NODE_ID: usize =
-    offset_of!(TSTypeParameterInstantiation, node_id);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_SPAN: usize =
-    offset_of!(TSTypeParameterInstantiation, span);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_PARAMS: usize =
-    offset_of!(TSTypeParameterInstantiation, params);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeParameterInstantiationWithoutParams<'a, 't>(
-    pub(crate) *const TSTypeParameterInstantiation<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeParameterInstantiationWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_INSTANTIATION_SPAN)
-                as *const Span)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeParameterInstantiationWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_NODE_ID: usize = offset_of!(TSTypeParameter, node_id);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_SPAN: usize = offset_of!(TSTypeParameter, span);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_NAME: usize = offset_of!(TSTypeParameter, name);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_CONSTRAINT: usize =
-    offset_of!(TSTypeParameter, constraint);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_DEFAULT: usize = offset_of!(TSTypeParameter, default);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_IN: usize = offset_of!(TSTypeParameter, r#in);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_OUT: usize = offset_of!(TSTypeParameter, out);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_CONST: usize = offset_of!(TSTypeParameter, r#const);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeParameterWithoutName<'a, 't>(
-    pub(crate) *const TSTypeParameter<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeParameterWithoutName<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn constraint(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_CONSTRAINT)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn default(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DEFAULT)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#in(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_IN) as *const bool) }
-    }
-
-    #[inline]
-    pub fn out(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_OUT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#const(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_CONST) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeParameterWithoutName<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeParameterWithoutConstraint<'a, 't>(
-    pub(crate) *const TSTypeParameter<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeParameterWithoutConstraint<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn name(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_NAME)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn default(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DEFAULT)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#in(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_IN) as *const bool) }
-    }
-
-    #[inline]
-    pub fn out(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_OUT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#const(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_CONST) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeParameterWithoutConstraint<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeParameterWithoutDefault<'a, 't>(
-    pub(crate) *const TSTypeParameter<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeParameterWithoutDefault<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn name(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_NAME)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn constraint(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_CONSTRAINT)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn r#in(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_IN) as *const bool) }
-    }
-
-    #[inline]
-    pub fn out(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_OUT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#const(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_CONST) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeParameterWithoutDefault<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_DECLARATION_NODE_ID: usize =
-    offset_of!(TSTypeParameterDeclaration, node_id);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_DECLARATION_SPAN: usize =
-    offset_of!(TSTypeParameterDeclaration, span);
-pub(crate) const OFFSET_TS_TYPE_PARAMETER_DECLARATION_PARAMS: usize =
-    offset_of!(TSTypeParameterDeclaration, params);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeParameterDeclarationWithoutParams<'a, 't>(
-    pub(crate) *const TSTypeParameterDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeParameterDeclarationWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PARAMETER_DECLARATION_SPAN) as *const Span)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeParameterDeclarationWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_NODE_ID: usize =
-    offset_of!(TSTypeAliasDeclaration, node_id);
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_SPAN: usize =
-    offset_of!(TSTypeAliasDeclaration, span);
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_ID: usize =
-    offset_of!(TSTypeAliasDeclaration, id);
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_PARAMETERS: usize =
-    offset_of!(TSTypeAliasDeclaration, type_parameters);
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_ANNOTATION: usize =
-    offset_of!(TSTypeAliasDeclaration, type_annotation);
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_DECLARE: usize =
-    offset_of!(TSTypeAliasDeclaration, declare);
-pub(crate) const OFFSET_TS_TYPE_ALIAS_DECLARATION_SCOPE_ID: usize =
-    offset_of!(TSTypeAliasDeclaration, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeAliasDeclarationWithoutId<'a, 't>(
-    pub(crate) *const TSTypeAliasDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeAliasDeclarationWithoutId<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_ANNOTATION)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeAliasDeclarationWithoutId<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeAliasDeclarationWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSTypeAliasDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeAliasDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_ID)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_ANNOTATION)
-                as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeAliasDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeAliasDeclarationWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSTypeAliasDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeAliasDeclarationWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_ID)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ALIAS_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeAliasDeclarationWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_CLASS_IMPLEMENTS_NODE_ID: usize = offset_of!(TSClassImplements, node_id);
-pub(crate) const OFFSET_TS_CLASS_IMPLEMENTS_SPAN: usize = offset_of!(TSClassImplements, span);
-pub(crate) const OFFSET_TS_CLASS_IMPLEMENTS_EXPRESSION: usize =
-    offset_of!(TSClassImplements, expression);
-pub(crate) const OFFSET_TS_CLASS_IMPLEMENTS_TYPE_ARGUMENTS: usize =
-    offset_of!(TSClassImplements, type_arguments);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSClassImplementsWithoutExpression<'a, 't>(
-    pub(crate) *const TSClassImplements<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSClassImplementsWithoutExpression<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSClassImplementsWithoutExpression<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSClassImplementsWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TSClassImplements<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSClassImplementsWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn expression(self) -> &'t TSTypeName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CLASS_IMPLEMENTS_EXPRESSION)
-                as *const TSTypeName<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSClassImplementsWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_NODE_ID: usize =
-    offset_of!(TSInterfaceDeclaration, node_id);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_SPAN: usize =
-    offset_of!(TSInterfaceDeclaration, span);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_ID: usize = offset_of!(TSInterfaceDeclaration, id);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS: usize =
-    offset_of!(TSInterfaceDeclaration, type_parameters);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_EXTENDS: usize =
-    offset_of!(TSInterfaceDeclaration, extends);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_BODY: usize =
-    offset_of!(TSInterfaceDeclaration, body);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_DECLARE: usize =
-    offset_of!(TSInterfaceDeclaration, declare);
-pub(crate) const OFFSET_TS_INTERFACE_DECLARATION_SCOPE_ID: usize =
-    offset_of!(TSInterfaceDeclaration, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceDeclarationWithoutId<'a, 't>(
-    pub(crate) *const TSInterfaceDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceDeclarationWithoutId<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, TSInterfaceBody<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_BODY)
-                as *const ArenaBox<'a, TSInterfaceBody<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceDeclarationWithoutId<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceDeclarationWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSInterfaceDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_ID)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, TSInterfaceBody<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_BODY)
-                as *const ArenaBox<'a, TSInterfaceBody<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceDeclarationWithoutExtends<'a, 't>(
-    pub(crate) *const TSInterfaceDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceDeclarationWithoutExtends<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_ID)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn body(self) -> &'t ArenaBox<'a, TSInterfaceBody<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_BODY)
-                as *const ArenaBox<'a, TSInterfaceBody<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceDeclarationWithoutExtends<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceDeclarationWithoutBody<'a, 't>(
-    pub(crate) *const TSInterfaceDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceDeclarationWithoutBody<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn id(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_ID)
-                as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn extends(self) -> &'t ArenaVec<'a, TSInterfaceHeritage<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_EXTENDS)
-                as *const ArenaVec<'a, TSInterfaceHeritage<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn declare(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_DECLARE) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceDeclarationWithoutBody<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INTERFACE_BODY_NODE_ID: usize = offset_of!(TSInterfaceBody, node_id);
-pub(crate) const OFFSET_TS_INTERFACE_BODY_SPAN: usize = offset_of!(TSInterfaceBody, span);
-pub(crate) const OFFSET_TS_INTERFACE_BODY_BODY: usize = offset_of!(TSInterfaceBody, body);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceBodyWithoutBody<'a, 't>(
-    pub(crate) *const TSInterfaceBody<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceBodyWithoutBody<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_BODY_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_BODY_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceBodyWithoutBody<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_PROPERTY_SIGNATURE_NODE_ID: usize =
-    offset_of!(TSPropertySignature, node_id);
-pub(crate) const OFFSET_TS_PROPERTY_SIGNATURE_SPAN: usize = offset_of!(TSPropertySignature, span);
-pub(crate) const OFFSET_TS_PROPERTY_SIGNATURE_OPTIONAL: usize =
-    offset_of!(TSPropertySignature, optional);
-pub(crate) const OFFSET_TS_PROPERTY_SIGNATURE_READONLY: usize =
-    offset_of!(TSPropertySignature, readonly);
-pub(crate) const OFFSET_TS_PROPERTY_SIGNATURE_KEY: usize = offset_of!(TSPropertySignature, key);
-pub(crate) const OFFSET_TS_PROPERTY_SIGNATURE_TYPE_ANNOTATION: usize =
-    offset_of!(TSPropertySignature, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSPropertySignatureWithoutKey<'a, 't>(
-    pub(crate) *const TSPropertySignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSPropertySignatureWithoutKey<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_OPTIONAL) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_READONLY) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSPropertySignatureWithoutKey<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSPropertySignatureWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSPropertySignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSPropertySignatureWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_OPTIONAL) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_READONLY) as *const bool)
-        }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_PROPERTY_SIGNATURE_KEY)
-                as *const PropertyKey<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSPropertySignatureWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_NODE_ID: usize = offset_of!(TSIndexSignature, node_id);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_SPAN: usize = offset_of!(TSIndexSignature, span);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_PARAMETER: usize =
-    offset_of!(TSIndexSignature, parameter);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_TYPE_ANNOTATION: usize =
-    offset_of!(TSIndexSignature, type_annotation);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_READONLY: usize = offset_of!(TSIndexSignature, readonly);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_STATIC: usize = offset_of!(TSIndexSignature, r#static);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSIndexSignatureWithoutParameter<'a, 't>(
-    pub(crate) *const TSIndexSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSIndexSignatureWithoutParameter<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_TYPE_ANNOTATION)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_READONLY) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#static(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_STATIC) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSIndexSignatureWithoutParameter<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSIndexSignatureWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSIndexSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSIndexSignatureWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn parameter(self) -> &'t TSIndexSignatureName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_PARAMETER)
-                as *const TSIndexSignatureName<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_READONLY) as *const bool) }
-    }
-
-    #[inline]
-    pub fn r#static(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_STATIC) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSIndexSignatureWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_NODE_ID: usize =
-    offset_of!(TSCallSignatureDeclaration, node_id);
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_SPAN: usize =
-    offset_of!(TSCallSignatureDeclaration, span);
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS: usize =
-    offset_of!(TSCallSignatureDeclaration, type_parameters);
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM: usize =
-    offset_of!(TSCallSignatureDeclaration, this_param);
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS: usize =
-    offset_of!(TSCallSignatureDeclaration, params);
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE: usize =
-    offset_of!(TSCallSignatureDeclaration, return_type);
-pub(crate) const OFFSET_TS_CALL_SIGNATURE_DECLARATION_SCOPE_ID: usize =
-    offset_of!(TSCallSignatureDeclaration, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSCallSignatureDeclarationWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSCallSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSCallSignatureDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSCallSignatureDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSCallSignatureDeclarationWithoutThisParam<'a, 't>(
-    pub(crate) *const TSCallSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSCallSignatureDeclarationWithoutThisParam<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSCallSignatureDeclarationWithoutThisParam<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSCallSignatureDeclarationWithoutParams<'a, 't>(
-    pub(crate) *const TSCallSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSCallSignatureDeclarationWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSCallSignatureDeclarationWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSCallSignatureDeclarationWithoutReturnType<'a, 't>(
-    pub(crate) *const TSCallSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSCallSignatureDeclarationWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CALL_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSCallSignatureDeclarationWithoutReturnType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_NODE_ID: usize = offset_of!(TSMethodSignature, node_id);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_SPAN: usize = offset_of!(TSMethodSignature, span);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_KEY: usize = offset_of!(TSMethodSignature, key);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_OPTIONAL: usize =
-    offset_of!(TSMethodSignature, optional);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_KIND: usize = offset_of!(TSMethodSignature, kind);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS: usize =
-    offset_of!(TSMethodSignature, type_parameters);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM: usize =
-    offset_of!(TSMethodSignature, this_param);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_PARAMS: usize = offset_of!(TSMethodSignature, params);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE: usize =
-    offset_of!(TSMethodSignature, return_type);
-pub(crate) const OFFSET_TS_METHOD_SIGNATURE_SCOPE_ID: usize =
-    offset_of!(TSMethodSignature, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMethodSignatureWithoutKey<'a, 't>(
-    pub(crate) *const TSMethodSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMethodSignatureWithoutKey<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn kind(self) -> &'t TSMethodSignatureKind {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KIND)
-                as *const TSMethodSignatureKind)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMethodSignatureWithoutKey<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMethodSignatureWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSMethodSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMethodSignatureWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KEY) as *const PropertyKey<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn kind(self) -> &'t TSMethodSignatureKind {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KIND)
-                as *const TSMethodSignatureKind)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMethodSignatureWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMethodSignatureWithoutThisParam<'a, 't>(
-    pub(crate) *const TSMethodSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMethodSignatureWithoutThisParam<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KEY) as *const PropertyKey<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn kind(self) -> &'t TSMethodSignatureKind {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KIND)
-                as *const TSMethodSignatureKind)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMethodSignatureWithoutThisParam<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMethodSignatureWithoutParams<'a, 't>(
-    pub(crate) *const TSMethodSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMethodSignatureWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KEY) as *const PropertyKey<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn kind(self) -> &'t TSMethodSignatureKind {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KIND)
-                as *const TSMethodSignatureKind)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMethodSignatureWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMethodSignatureWithoutReturnType<'a, 't>(
-    pub(crate) *const TSMethodSignature<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMethodSignatureWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t PropertyKey<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KEY) as *const PropertyKey<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_OPTIONAL) as *const bool) }
-    }
-
-    #[inline]
-    pub fn kind(self) -> &'t TSMethodSignatureKind {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_KIND)
-                as *const TSMethodSignatureKind)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_METHOD_SIGNATURE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMethodSignatureWithoutReturnType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_NODE_ID: usize =
-    offset_of!(TSConstructSignatureDeclaration, node_id);
-pub(crate) const OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SPAN: usize =
-    offset_of!(TSConstructSignatureDeclaration, span);
-pub(crate) const OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS: usize =
-    offset_of!(TSConstructSignatureDeclaration, type_parameters);
-pub(crate) const OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS: usize =
-    offset_of!(TSConstructSignatureDeclaration, params);
-pub(crate) const OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_RETURN_TYPE: usize =
-    offset_of!(TSConstructSignatureDeclaration, return_type);
-pub(crate) const OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SCOPE_ID: usize =
-    offset_of!(TSConstructSignatureDeclaration, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConstructSignatureDeclarationWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSConstructSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConstructSignatureDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SPAN)
-                as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConstructSignatureDeclarationWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConstructSignatureDeclarationWithoutParams<'a, 't>(
-    pub(crate) *const TSConstructSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConstructSignatureDeclarationWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SPAN)
-                as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_RETURN_TYPE)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConstructSignatureDeclarationWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConstructSignatureDeclarationWithoutReturnType<'a, 't>(
-    pub(crate) *const TSConstructSignatureDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConstructSignatureDeclarationWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SPAN)
-                as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCT_SIGNATURE_DECLARATION_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConstructSignatureDeclarationWithoutReturnType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_NAME_NODE_ID: usize =
-    offset_of!(TSIndexSignatureName, node_id);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_NAME_SPAN: usize =
-    offset_of!(TSIndexSignatureName, span);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_NAME_NAME: usize =
-    offset_of!(TSIndexSignatureName, name);
-pub(crate) const OFFSET_TS_INDEX_SIGNATURE_NAME_TYPE_ANNOTATION: usize =
-    offset_of!(TSIndexSignatureName, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSIndexSignatureNameWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSIndexSignatureName<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSIndexSignatureNameWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_NAME_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_NAME_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn name(self) -> &'t Ident<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INDEX_SIGNATURE_NAME_NAME) as *const Ident<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSIndexSignatureNameWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INTERFACE_HERITAGE_NODE_ID: usize =
-    offset_of!(TSInterfaceHeritage, node_id);
-pub(crate) const OFFSET_TS_INTERFACE_HERITAGE_SPAN: usize = offset_of!(TSInterfaceHeritage, span);
-pub(crate) const OFFSET_TS_INTERFACE_HERITAGE_TYPE_NAME: usize =
-    offset_of!(TSInterfaceHeritage, type_name);
-pub(crate) const OFFSET_TS_INTERFACE_HERITAGE_TYPE_ARGUMENTS: usize =
-    offset_of!(TSInterfaceHeritage, type_arguments);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceHeritageWithoutTypeName<'a, 't>(
-    pub(crate) *const TSInterfaceHeritage<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceHeritageWithoutTypeName<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceHeritageWithoutTypeName<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInterfaceHeritageWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TSInterfaceHeritage<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInterfaceHeritageWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_name(self) -> &'t TSTypeName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INTERFACE_HERITAGE_TYPE_NAME)
-                as *const TSTypeName<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInterfaceHeritageWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_PREDICATE_NODE_ID: usize = offset_of!(TSTypePredicate, node_id);
-pub(crate) const OFFSET_TS_TYPE_PREDICATE_SPAN: usize = offset_of!(TSTypePredicate, span);
-pub(crate) const OFFSET_TS_TYPE_PREDICATE_PARAMETER_NAME: usize =
-    offset_of!(TSTypePredicate, parameter_name);
-pub(crate) const OFFSET_TS_TYPE_PREDICATE_ASSERTS: usize = offset_of!(TSTypePredicate, asserts);
-pub(crate) const OFFSET_TS_TYPE_PREDICATE_TYPE_ANNOTATION: usize =
-    offset_of!(TSTypePredicate, type_annotation);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypePredicateWithoutParameterName<'a, 't>(
-    pub(crate) *const TSTypePredicate<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypePredicateWithoutParameterName<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn asserts(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_ASSERTS) as *const bool) }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t Option<ArenaBox<'a, TSTypeAnnotation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_TYPE_ANNOTATION)
-                as *const Option<ArenaBox<'a, TSTypeAnnotation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypePredicateWithoutParameterName<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypePredicateWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSTypePredicate<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypePredicateWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn parameter_name(self) -> &'t TSTypePredicateName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_PARAMETER_NAME)
-                as *const TSTypePredicateName<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn asserts(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_PREDICATE_ASSERTS) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypePredicateWithoutTypeAnnotation<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -16576,1278 +11453,6 @@ impl<'a, 't> GetAddress for TSModuleBlockWithoutBody<'a, 't> {
     }
 }
 
-pub(crate) const OFFSET_TS_TYPE_LITERAL_NODE_ID: usize = offset_of!(TSTypeLiteral, node_id);
-pub(crate) const OFFSET_TS_TYPE_LITERAL_SPAN: usize = offset_of!(TSTypeLiteral, span);
-pub(crate) const OFFSET_TS_TYPE_LITERAL_MEMBERS: usize = offset_of!(TSTypeLiteral, members);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeLiteralWithoutMembers<'a, 't>(
-    pub(crate) *const TSTypeLiteral<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeLiteralWithoutMembers<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_LITERAL_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_LITERAL_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeLiteralWithoutMembers<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_INFER_TYPE_NODE_ID: usize = offset_of!(TSInferType, node_id);
-pub(crate) const OFFSET_TS_INFER_TYPE_SPAN: usize = offset_of!(TSInferType, span);
-pub(crate) const OFFSET_TS_INFER_TYPE_TYPE_PARAMETER: usize =
-    offset_of!(TSInferType, type_parameter);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInferTypeWithoutTypeParameter<'a, 't>(
-    pub(crate) *const TSInferType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInferTypeWithoutTypeParameter<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INFER_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_INFER_TYPE_SPAN) as *const Span) }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInferTypeWithoutTypeParameter<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TYPE_QUERY_NODE_ID: usize = offset_of!(TSTypeQuery, node_id);
-pub(crate) const OFFSET_TS_TYPE_QUERY_SPAN: usize = offset_of!(TSTypeQuery, span);
-pub(crate) const OFFSET_TS_TYPE_QUERY_EXPR_NAME: usize = offset_of!(TSTypeQuery, expr_name);
-pub(crate) const OFFSET_TS_TYPE_QUERY_TYPE_ARGUMENTS: usize =
-    offset_of!(TSTypeQuery, type_arguments);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeQueryWithoutExprName<'a, 't>(
-    pub(crate) *const TSTypeQuery<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeQueryWithoutExprName<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeQueryWithoutExprName<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeQueryWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TSTypeQuery<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeQueryWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn expr_name(self) -> &'t TSTypeQueryExprName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_QUERY_EXPR_NAME)
-                as *const TSTypeQueryExprName<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeQueryWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_IMPORT_TYPE_NODE_ID: usize = offset_of!(TSImportType, node_id);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_SPAN: usize = offset_of!(TSImportType, span);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_SOURCE: usize = offset_of!(TSImportType, source);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_OPTIONS: usize = offset_of!(TSImportType, options);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_QUALIFIER: usize = offset_of!(TSImportType, qualifier);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS: usize =
-    offset_of!(TSImportType, type_arguments);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSImportTypeWithoutSource<'a, 't>(
-    pub(crate) *const TSImportType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSImportTypeWithoutSource<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn options(self) -> &'t Option<ArenaBox<'a, ObjectExpression<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_OPTIONS)
-                as *const Option<ArenaBox<'a, ObjectExpression<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn qualifier(self) -> &'t Option<TSImportTypeQualifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIER)
-                as *const Option<TSImportTypeQualifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSImportTypeWithoutSource<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSImportTypeWithoutOptions<'a, 't>(
-    pub(crate) *const TSImportType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSImportTypeWithoutOptions<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn source(self) -> &'t StringLiteral<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SOURCE) as *const StringLiteral<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn qualifier(self) -> &'t Option<TSImportTypeQualifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIER)
-                as *const Option<TSImportTypeQualifier<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSImportTypeWithoutOptions<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSImportTypeWithoutQualifier<'a, 't>(
-    pub(crate) *const TSImportType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSImportTypeWithoutQualifier<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn source(self) -> &'t StringLiteral<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SOURCE) as *const StringLiteral<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn options(self) -> &'t Option<ArenaBox<'a, ObjectExpression<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_OPTIONS)
-                as *const Option<ArenaBox<'a, ObjectExpression<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_arguments(self) -> &'t Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_TYPE_ARGUMENTS)
-                as *const Option<ArenaBox<'a, TSTypeParameterInstantiation<'a>>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSImportTypeWithoutQualifier<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSImportTypeWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TSImportType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSImportTypeWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn source(self) -> &'t StringLiteral<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_SOURCE) as *const StringLiteral<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn options(self) -> &'t Option<ArenaBox<'a, ObjectExpression<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_OPTIONS)
-                as *const Option<ArenaBox<'a, ObjectExpression<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn qualifier(self) -> &'t Option<TSImportTypeQualifier<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIER)
-                as *const Option<TSImportTypeQualifier<'a>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSImportTypeWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_NODE_ID: usize =
-    offset_of!(TSImportTypeQualifiedName, node_id);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_SPAN: usize =
-    offset_of!(TSImportTypeQualifiedName, span);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_LEFT: usize =
-    offset_of!(TSImportTypeQualifiedName, left);
-pub(crate) const OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_RIGHT: usize =
-    offset_of!(TSImportTypeQualifiedName, right);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSImportTypeQualifiedNameWithoutLeft<'a, 't>(
-    pub(crate) *const TSImportTypeQualifiedName<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSImportTypeQualifiedNameWithoutLeft<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn right(self) -> &'t IdentifierName<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_RIGHT)
-                as *const IdentifierName<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSImportTypeQualifiedNameWithoutLeft<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSImportTypeQualifiedNameWithoutRight<'a, 't>(
-    pub(crate) *const TSImportTypeQualifiedName<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSImportTypeQualifiedNameWithoutRight<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn left(self) -> &'t TSImportTypeQualifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_IMPORT_TYPE_QUALIFIED_NAME_LEFT)
-                as *const TSImportTypeQualifier<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSImportTypeQualifiedNameWithoutRight<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_NODE_ID: usize = offset_of!(TSFunctionType, node_id);
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_SPAN: usize = offset_of!(TSFunctionType, span);
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS: usize =
-    offset_of!(TSFunctionType, type_parameters);
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_THIS_PARAM: usize = offset_of!(TSFunctionType, this_param);
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_PARAMS: usize = offset_of!(TSFunctionType, params);
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE: usize =
-    offset_of!(TSFunctionType, return_type);
-pub(crate) const OFFSET_TS_FUNCTION_TYPE_SCOPE_ID: usize = offset_of!(TSFunctionType, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSFunctionTypeWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSFunctionType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSFunctionTypeWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSFunctionTypeWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSFunctionTypeWithoutThisParam<'a, 't>(
-    pub(crate) *const TSFunctionType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSFunctionTypeWithoutThisParam<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSFunctionTypeWithoutThisParam<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSFunctionTypeWithoutParams<'a, 't>(
-    pub(crate) *const TSFunctionType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSFunctionTypeWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSFunctionTypeWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSFunctionTypeWithoutReturnType<'a, 't>(
-    pub(crate) *const TSFunctionType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSFunctionTypeWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn this_param(self) -> &'t Option<ArenaBox<'a, TSThisParameter<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_THIS_PARAM)
-                as *const Option<ArenaBox<'a, TSThisParameter<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_FUNCTION_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSFunctionTypeWithoutReturnType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_NODE_ID: usize = offset_of!(TSConstructorType, node_id);
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_SPAN: usize = offset_of!(TSConstructorType, span);
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_ABSTRACT: usize =
-    offset_of!(TSConstructorType, r#abstract);
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS: usize =
-    offset_of!(TSConstructorType, type_parameters);
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS: usize = offset_of!(TSConstructorType, params);
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE: usize =
-    offset_of!(TSConstructorType, return_type);
-pub(crate) const OFFSET_TS_CONSTRUCTOR_TYPE_SCOPE_ID: usize =
-    offset_of!(TSConstructorType, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConstructorTypeWithoutTypeParameters<'a, 't>(
-    pub(crate) *const TSConstructorType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConstructorTypeWithoutTypeParameters<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#abstract(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_ABSTRACT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConstructorTypeWithoutTypeParameters<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConstructorTypeWithoutParams<'a, 't>(
-    pub(crate) *const TSConstructorType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConstructorTypeWithoutParams<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#abstract(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_ABSTRACT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn return_type(self) -> &'t ArenaBox<'a, TSTypeAnnotation<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_RETURN_TYPE)
-                as *const ArenaBox<'a, TSTypeAnnotation<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConstructorTypeWithoutParams<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSConstructorTypeWithoutReturnType<'a, 't>(
-    pub(crate) *const TSConstructorType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSConstructorTypeWithoutReturnType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn r#abstract(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_ABSTRACT) as *const bool) }
-    }
-
-    #[inline]
-    pub fn type_parameters(self) -> &'t Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_TYPE_PARAMETERS)
-                as *const Option<ArenaBox<'a, TSTypeParameterDeclaration<'a>>>)
-        }
-    }
-
-    #[inline]
-    pub fn params(self) -> &'t ArenaBox<'a, FormalParameters<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_PARAMS)
-                as *const ArenaBox<'a, FormalParameters<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_CONSTRUCTOR_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSConstructorTypeWithoutReturnType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_MAPPED_TYPE_NODE_ID: usize = offset_of!(TSMappedType, node_id);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_SPAN: usize = offset_of!(TSMappedType, span);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_KEY: usize = offset_of!(TSMappedType, key);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_CONSTRAINT: usize = offset_of!(TSMappedType, constraint);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_NAME_TYPE: usize = offset_of!(TSMappedType, name_type);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_TYPE_ANNOTATION: usize =
-    offset_of!(TSMappedType, type_annotation);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_OPTIONAL: usize = offset_of!(TSMappedType, optional);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_READONLY: usize = offset_of!(TSMappedType, readonly);
-pub(crate) const OFFSET_TS_MAPPED_TYPE_SCOPE_ID: usize = offset_of!(TSMappedType, scope_id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMappedTypeWithoutKey<'a, 't>(
-    pub(crate) *const TSMappedType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMappedTypeWithoutKey<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn constraint(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_CONSTRAINT) as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn name_type(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NAME_TYPE)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_TYPE_ANNOTATION)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_OPTIONAL)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_READONLY)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMappedTypeWithoutKey<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMappedTypeWithoutConstraint<'a, 't>(
-    pub(crate) *const TSMappedType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMappedTypeWithoutConstraint<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_KEY) as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn name_type(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NAME_TYPE)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_TYPE_ANNOTATION)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_OPTIONAL)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_READONLY)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMappedTypeWithoutConstraint<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMappedTypeWithoutNameType<'a, 't>(
-    pub(crate) *const TSMappedType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMappedTypeWithoutNameType<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_KEY) as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn constraint(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_CONSTRAINT) as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn type_annotation(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_TYPE_ANNOTATION)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_OPTIONAL)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_READONLY)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMappedTypeWithoutNameType<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSMappedTypeWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSMappedType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSMappedTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn key(self) -> &'t BindingIdentifier<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_KEY) as *const BindingIdentifier<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn constraint(self) -> &'t TSType<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_CONSTRAINT) as *const TSType<'a>)
-        }
-    }
-
-    #[inline]
-    pub fn name_type(self) -> &'t Option<TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_NAME_TYPE)
-                as *const Option<TSType<'a>>)
-        }
-    }
-
-    #[inline]
-    pub fn optional(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_OPTIONAL)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn readonly(self) -> &'t Option<TSMappedTypeModifierOperator> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_READONLY)
-                as *const Option<TSMappedTypeModifierOperator>)
-        }
-    }
-
-    #[inline]
-    pub fn scope_id(self) -> &'t Cell<Option<ScopeId>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_MAPPED_TYPE_SCOPE_ID)
-                as *const Cell<Option<ScopeId>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSMappedTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_TS_TEMPLATE_LITERAL_TYPE_NODE_ID: usize =
-    offset_of!(TSTemplateLiteralType, node_id);
-pub(crate) const OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN: usize =
-    offset_of!(TSTemplateLiteralType, span);
-pub(crate) const OFFSET_TS_TEMPLATE_LITERAL_TYPE_QUASIS: usize =
-    offset_of!(TSTemplateLiteralType, quasis);
-pub(crate) const OFFSET_TS_TEMPLATE_LITERAL_TYPE_TYPES: usize =
-    offset_of!(TSTemplateLiteralType, types);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTemplateLiteralTypeWithoutQuasis<'a, 't>(
-    pub(crate) *const TSTemplateLiteralType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTemplateLiteralTypeWithoutQuasis<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn types(self) -> &'t ArenaVec<'a, TSType<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_TYPES)
-                as *const ArenaVec<'a, TSType<'a>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTemplateLiteralTypeWithoutQuasis<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTemplateLiteralTypeWithoutTypes<'a, 't>(
-    pub(crate) *const TSTemplateLiteralType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTemplateLiteralTypeWithoutTypes<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn quasis(self) -> &'t ArenaVec<'a, TemplateElement<'a>> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TEMPLATE_LITERAL_TYPE_QUASIS)
-                as *const ArenaVec<'a, TemplateElement<'a>>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTemplateLiteralTypeWithoutTypes<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_TS_AS_EXPRESSION_NODE_ID: usize = offset_of!(TSAsExpression, node_id);
 pub(crate) const OFFSET_TS_AS_EXPRESSION_SPAN: usize = offset_of!(TSAsExpression, span);
 pub(crate) const OFFSET_TS_AS_EXPRESSION_EXPRESSION: usize = offset_of!(TSAsExpression, expression);
@@ -17884,42 +11489,6 @@ impl<'a, 't> TSAsExpressionWithoutExpression<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for TSAsExpressionWithoutExpression<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSAsExpressionWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSAsExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSAsExpressionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_AS_EXPRESSION_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_AS_EXPRESSION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn expression(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_AS_EXPRESSION_EXPRESSION)
-                as *const Expression<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSAsExpressionWithoutTypeAnnotation<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }
@@ -17972,85 +11541,12 @@ impl<'a, 't> GetAddress for TSSatisfiesExpressionWithoutExpression<'a, 't> {
     }
 }
 
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSSatisfiesExpressionWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSSatisfiesExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSSatisfiesExpressionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_SATISFIES_EXPRESSION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_SATISFIES_EXPRESSION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn expression(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_SATISFIES_EXPRESSION_EXPRESSION)
-                as *const Expression<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSSatisfiesExpressionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_TS_TYPE_ASSERTION_NODE_ID: usize = offset_of!(TSTypeAssertion, node_id);
 pub(crate) const OFFSET_TS_TYPE_ASSERTION_SPAN: usize = offset_of!(TSTypeAssertion, span);
 pub(crate) const OFFSET_TS_TYPE_ASSERTION_TYPE_ANNOTATION: usize =
     offset_of!(TSTypeAssertion, type_annotation);
 pub(crate) const OFFSET_TS_TYPE_ASSERTION_EXPRESSION: usize =
     offset_of!(TSTypeAssertion, expression);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSTypeAssertionWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const TSTypeAssertion<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSTypeAssertionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ASSERTION_NODE_ID) as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ASSERTION_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn expression(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_TYPE_ASSERTION_EXPRESSION)
-                as *const Expression<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSTypeAssertionWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug)]
@@ -18331,45 +11827,6 @@ impl<'a, 't> GetAddress for TSExportAssignmentWithoutExpression<'a, 't> {
     }
 }
 
-pub(crate) const OFFSET_TS_NAMESPACE_EXPORT_DECLARATION_NODE_ID: usize =
-    offset_of!(TSNamespaceExportDeclaration, node_id);
-pub(crate) const OFFSET_TS_NAMESPACE_EXPORT_DECLARATION_SPAN: usize =
-    offset_of!(TSNamespaceExportDeclaration, span);
-pub(crate) const OFFSET_TS_NAMESPACE_EXPORT_DECLARATION_ID: usize =
-    offset_of!(TSNamespaceExportDeclaration, id);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSNamespaceExportDeclarationWithoutId<'a, 't>(
-    pub(crate) *const TSNamespaceExportDeclaration<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSNamespaceExportDeclarationWithoutId<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMESPACE_EXPORT_DECLARATION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_NAMESPACE_EXPORT_DECLARATION_SPAN)
-                as *const Span)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSNamespaceExportDeclarationWithoutId<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
 pub(crate) const OFFSET_TS_INSTANTIATION_EXPRESSION_NODE_ID: usize =
     offset_of!(TSInstantiationExpression, node_id);
 pub(crate) const OFFSET_TS_INSTANTIATION_EXPRESSION_SPAN: usize =
@@ -18412,134 +11869,6 @@ impl<'a, 't> TSInstantiationExpressionWithoutExpression<'a, 't> {
 }
 
 impl<'a, 't> GetAddress for TSInstantiationExpressionWithoutExpression<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct TSInstantiationExpressionWithoutTypeArguments<'a, 't>(
-    pub(crate) *const TSInstantiationExpression<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> TSInstantiationExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INSTANTIATION_EXPRESSION_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INSTANTIATION_EXPRESSION_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn expression(self) -> &'t Expression<'a> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_TS_INSTANTIATION_EXPRESSION_EXPRESSION)
-                as *const Expression<'a>)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for TSInstantiationExpressionWithoutTypeArguments<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_JS_DOC_NULLABLE_TYPE_NODE_ID: usize =
-    offset_of!(JSDocNullableType, node_id);
-pub(crate) const OFFSET_JS_DOC_NULLABLE_TYPE_SPAN: usize = offset_of!(JSDocNullableType, span);
-pub(crate) const OFFSET_JS_DOC_NULLABLE_TYPE_TYPE_ANNOTATION: usize =
-    offset_of!(JSDocNullableType, type_annotation);
-pub(crate) const OFFSET_JS_DOC_NULLABLE_TYPE_POSTFIX: usize =
-    offset_of!(JSDocNullableType, postfix);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct JSDocNullableTypeWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const JSDocNullableType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> JSDocNullableTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JS_DOC_NULLABLE_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_JS_DOC_NULLABLE_TYPE_SPAN) as *const Span) }
-    }
-
-    #[inline]
-    pub fn postfix(self) -> &'t bool {
-        unsafe { &*((self.0 as *const u8).add(OFFSET_JS_DOC_NULLABLE_TYPE_POSTFIX) as *const bool) }
-    }
-}
-
-impl<'a, 't> GetAddress for JSDocNullableTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    fn address(&self) -> Address {
-        unsafe { Address::from_ptr(self.0) }
-    }
-}
-
-pub(crate) const OFFSET_JS_DOC_NON_NULLABLE_TYPE_NODE_ID: usize =
-    offset_of!(JSDocNonNullableType, node_id);
-pub(crate) const OFFSET_JS_DOC_NON_NULLABLE_TYPE_SPAN: usize =
-    offset_of!(JSDocNonNullableType, span);
-pub(crate) const OFFSET_JS_DOC_NON_NULLABLE_TYPE_TYPE_ANNOTATION: usize =
-    offset_of!(JSDocNonNullableType, type_annotation);
-pub(crate) const OFFSET_JS_DOC_NON_NULLABLE_TYPE_POSTFIX: usize =
-    offset_of!(JSDocNonNullableType, postfix);
-
-#[repr(transparent)]
-#[derive(Clone, Copy, Debug)]
-pub struct JSDocNonNullableTypeWithoutTypeAnnotation<'a, 't>(
-    pub(crate) *const JSDocNonNullableType<'a>,
-    pub(crate) PhantomData<&'t ()>,
-);
-
-impl<'a, 't> JSDocNonNullableTypeWithoutTypeAnnotation<'a, 't> {
-    #[inline]
-    pub fn node_id(self) -> &'t Cell<NodeId> {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JS_DOC_NON_NULLABLE_TYPE_NODE_ID)
-                as *const Cell<NodeId>)
-        }
-    }
-
-    #[inline]
-    pub fn span(self) -> &'t Span {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JS_DOC_NON_NULLABLE_TYPE_SPAN) as *const Span)
-        }
-    }
-
-    #[inline]
-    pub fn postfix(self) -> &'t bool {
-        unsafe {
-            &*((self.0 as *const u8).add(OFFSET_JS_DOC_NON_NULLABLE_TYPE_POSTFIX) as *const bool)
-        }
-    }
-}
-
-impl<'a, 't> GetAddress for JSDocNonNullableTypeWithoutTypeAnnotation<'a, 't> {
     #[inline]
     fn address(&self) -> Address {
         unsafe { Address::from_ptr(self.0) }

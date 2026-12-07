@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    ancestor::{get_visited_fields, is_ast_type_with_visitor},
+    ancestor::{get_visited_fields, is_visited_ast_type},
     traverse_snake_name,
 };
 
@@ -25,6 +25,7 @@ pub(super) struct WalkConfig {
     pub trait_bound: TokenStream,
     pub ctx_ty: TokenStream,
     pub has_state: bool,
+    pub js_only: bool,
 }
 
 impl WalkConfig {
@@ -34,6 +35,17 @@ impl WalkConfig {
             trait_bound: quote! { Tr: Traverse<'a, State> },
             ctx_ty: quote! { TraverseCtx<'a, State> },
             has_state: true,
+            js_only: false,
+        }
+    }
+
+    pub fn traverse_js() -> Self {
+        Self {
+            use_code: quote! { use crate::{ancestor::{self, AncestorType}, Ancestor, TraverseCtx, TraverseJs}; },
+            trait_bound: quote! { Tr: TraverseJs<'a, State> },
+            ctx_ty: quote! { TraverseCtx<'a, State> },
+            has_state: true,
+            js_only: true,
         }
     }
 
@@ -49,6 +61,7 @@ impl WalkConfig {
             trait_bound: quote! { Tr: Traverse<'a> },
             ctx_ty: quote! { TraverseCtx<'a> },
             has_state: false,
+            js_only: true,
         }
     }
 }
@@ -61,7 +74,7 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
     let walk_generics = walk_generics_tokens(config);
 
     for type_def in schema.structs_and_enums() {
-        if !is_ast_type_with_visitor(type_def, schema) {
+        if !is_visited_ast_type(type_def, schema, config.js_only) {
             continue;
         }
         match type_def {
@@ -74,6 +87,17 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
         }
     }
 
+    let extra_lints = if config.js_only {
+        quote! { , clippy::match_wildcard_for_single_variants }
+    } else {
+        quote!()
+    };
+    let walk_ast_doc = if config.has_state && config.js_only {
+        " Walk AST with `TraverseJs` impl."
+    } else {
+        " Walk AST with `Traverse` impl."
+    };
+
     quote! {
         #![expect(
             clippy::semicolon_if_nothing_returned,
@@ -82,7 +106,8 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
             clippy::cast_ptr_alignment,
             clippy::borrow_as_ptr,
             clippy::match_same_arms,
-            unsafe_op_in_unsafe_fn,
+            unsafe_op_in_unsafe_fn
+            #extra_lints
         )]
 
         ///@@line_break
@@ -97,7 +122,7 @@ pub(super) fn generate_walk(schema: &Schema, config: &WalkConfig) -> TokenStream
         #use_code
 
         ///@@line_break
-        /// Walk AST with `Traverse` impl.
+        #[doc = #walk_ast_doc]
         ///
         /// # SAFETY
         /// * `program` must be a pointer to a valid `Program` which has lifetime `'a`
@@ -153,7 +178,7 @@ fn generate_walk_for_struct(
     let exit_fn_name = format_ident!("exit_{snake_name}");
     let struct_ty = struct_def.ty(schema);
 
-    let visited_fields = get_visited_fields(struct_def, schema);
+    let visited_fields = get_visited_fields(struct_def, schema, config.js_only);
 
     // Scope handling
     let (enter_scope_code, exit_scope_code, scope_id_field_exists) =
@@ -535,19 +560,20 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
     let enum_ident = enum_def.ident();
 
     let mut match_arms = quote!();
+    let mut has_unmatched_variants = false;
 
-    // Own variants
     for variant in &enum_def.variants {
-        let Some(field_type) = variant.field_type(schema) else { continue };
+        let Some(field_type) = variant.field_type(schema) else {
+            has_unmatched_variants = true;
+            continue;
+        };
         let inner_type = field_type.innermost_type(schema);
 
-        // Check inner type has a visitor
-        let has_visitor = match inner_type {
-            TypeDef::Struct(s) => s.visit.has_visitor(),
-            TypeDef::Enum(e) => e.visit.has_visitor(),
-            _ => false,
-        };
-        if !has_visitor {
+        let is_visited = inner_type
+            .as_struct_or_enum()
+            .is_some_and(|t| is_visited_ast_type(t, schema, config.js_only));
+        if !is_visited {
+            has_unmatched_variants = true;
             continue;
         }
 
@@ -566,17 +592,35 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
         });
     }
 
-    // Inherited variants
     for inherited_enum in enum_def.inherits_enums(schema) {
+        if !is_visited_ast_type(StructOrEnum::Enum(inherited_enum), schema, config.js_only) {
+            has_unmatched_variants = true;
+            continue;
+        }
+
         let inherited_snake = inherited_enum.snake_name();
         let walk_inherited_fn = format_ident!("walk_{inherited_snake}");
 
-        // Collect all variant patterns from inherited enum (recursively)
         let patterns = collect_inherited_patterns(&enum_ident, inherited_enum, schema);
         match_arms.extend(quote! {
             #(#patterns)|* => #walk_inherited_fn(traverser, node as *mut _, ctx),
         });
     }
+
+    let match_code = if match_arms.is_empty() {
+        quote!()
+    } else {
+        if has_unmatched_variants {
+            match_arms.extend(quote! {
+                _ => {}
+            });
+        }
+        quote! {
+            match &mut *node {
+                #match_arms
+            }
+        }
+    };
 
     quote! {
         ///@@line_break
@@ -586,9 +630,7 @@ fn generate_walk_for_enum(enum_def: &EnumDef, schema: &Schema, config: &WalkConf
             ctx: &mut #ctx_ty,
         ) {
             traverser.#enter_fn_name(&mut *node, ctx);
-            match &mut *node {
-                #match_arms
-            }
+            #match_code
             traverser.#exit_fn_name(&mut *node, ctx);
         }
     }

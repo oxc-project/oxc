@@ -131,7 +131,7 @@ fn enum_is_visited(enum_def: &EnumDef, schema: &Schema) -> bool {
 
 /// A node is visited by `VisitJs` if it's not a TypeScript node (not in `::ast::ts`), or it's an
 /// allowlisted TS node carrying runtime JavaScript.
-fn is_js_node(name: &str, import_path: &str) -> bool {
+pub(super) fn is_js_node(name: &str, import_path: &str) -> bool {
     import_path != "::ast::ts" || VISITED_TS_NODES.contains(&name)
 }
 

@@ -76,10 +76,12 @@ mod generated {
     pub mod ancestor;
     pub mod scopes_collector;
     pub mod traverse;
+    pub mod traverse_js;
     pub mod walk;
+    pub mod walk_js;
 }
-pub use generated::{ancestor, ancestor::Ancestor, traverse::Traverse};
-use generated::{scopes_collector, walk::walk_ast};
+pub use generated::{ancestor, ancestor::Ancestor, traverse::Traverse, traverse_js::TraverseJs};
+use generated::{scopes_collector, walk::walk_ast, walk_js::walk_ast as walk_ast_js};
 
 mod compile_fail_tests;
 
@@ -196,6 +198,48 @@ pub fn traverse_mut_with_ctx<'a, State, Tr: Traverse<'a, State>>(
     unsafe { walk_ast(traverser, program, ctx) };
 
     // Check that `TraverseAncestry`'s stack is in correct state
+    debug_assert_eq!(ctx.ancestors_depth(), 1);
+    debug_assert!(matches!(ctx.parent(), Ancestor::None));
+}
+
+/// Traverse JavaScript parts of an AST with a [`TraverseJs`] impl.
+///
+/// Like [`traverse_mut`], but skips pure TypeScript type-space nodes while still descending into
+/// JavaScript nested inside runtime-carrying TS wrapper nodes (`x as T`, decorators, enum
+/// initializers, namespace bodies, `export = expr`, `import x = require(..)`).
+pub fn traverse_js_mut<'a, State, Tr: TraverseJs<'a, State>>(
+    traverser: &mut Tr,
+    allocator: &'a Allocator,
+    program: &mut Program<'a>,
+    scoping: Scoping,
+    state: State,
+) -> Scoping {
+    let mut ctx = ReusableTraverseCtx::new(state, scoping, allocator);
+    traverse_js_mut_with_ctx(traverser, program, &mut ctx);
+    ctx.into_scoping()
+}
+
+/// Traverse JavaScript parts of an AST with a [`TraverseJs`] impl, reusing an existing
+/// [`ReusableTraverseCtx`].
+///
+/// See [`traverse_js_mut`] and [`traverse_mut_with_ctx`] for details.
+pub fn traverse_js_mut_with_ctx<'a, State, Tr: TraverseJs<'a, State>>(
+    traverser: &mut Tr,
+    program: &mut Program<'a>,
+    ctx: &mut ReusableTraverseCtx<'a, State>,
+) {
+    let program = ptr::from_mut(program);
+
+    let ctx = ctx.get_mut();
+
+    debug_assert_eq!(ctx.ancestors_depth(), 1);
+    debug_assert!(matches!(ctx.parent(), Ancestor::None));
+
+    // SAFETY: Same invariants as `traverse_mut_with_ctx`: `program` comes from `&mut Program<'a>`,
+    // `ReusableTraverseCtx` guarantees the ancestry stack starts with a single `Ancestor::None`,
+    // and generated `walk_js::walk_*` functions pair every `push_stack` with a `pop_stack`.
+    unsafe { walk_ast_js(traverser, program, ctx) };
+
     debug_assert_eq!(ctx.ancestors_depth(), 1);
     debug_assert!(matches!(ctx.parent(), Ancestor::None));
 }
