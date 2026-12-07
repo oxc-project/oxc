@@ -257,7 +257,6 @@ impl NoUselessReturn {
                         path_stopped = true;
                         break;
                     }
-                    // Match ESLint: simulate removing downstream bare returns too.
                     InstructionKind::Return(ReturnInstructionKind::ImplicitUndefined) => {
                         chained_unreachable_return = true;
                         break;
