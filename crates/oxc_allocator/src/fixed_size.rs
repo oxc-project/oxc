@@ -1,7 +1,10 @@
 //! Fixed-size allocators.
 //!
 //! - [`Allocator::new_fixed_size`]
+//! - [`FixedSizeAllocatorMetadata`]
 //! - [`RawTransferMetadata`]
+
+use std::sync::atomic::AtomicBool;
 
 use oxc_ast_macros::ast;
 
@@ -25,6 +28,24 @@ impl Allocator {
         let arena = Arena::new_fixed_size()?;
         Some(Self::from_arena(arena))
     }
+}
+
+/// Metadata about a `FixedSizeAllocator`.
+///
+/// Is stored in the memory backing the `FixedSizeAllocator`, between `RawTransferMetadata` and `ChunkFooter`.
+#[ast]
+pub struct FixedSizeAllocatorMetadata {
+    /// ID of this allocator
+    pub id: u32,
+    /// `true` if both Rust and JS currently hold references to this `FixedSizeAllocator`.
+    ///
+    /// * `false` initially.
+    /// * Set to `true` when buffer is shared with JS.
+    /// * When JS garbage collector collects the buffer, set back to `false` again.
+    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
+    /// * Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
+    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
+    pub is_double_owned: AtomicBool,
 }
 
 /// Metadata written to end of raw transfer buffer, at offset `ACTIVE_SIZE`.
