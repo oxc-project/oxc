@@ -26,6 +26,7 @@ impl ES2022<'_> {
         top_level_await: bool,
         class_transform: ClassTransform,
         remove_class_fields_without_initializer: bool,
+        legacy_decorators: bool,
     ) -> Self {
         let (class_static_block, class_properties) = match class_transform {
             ClassTransform::None => (None, None),
@@ -36,6 +37,7 @@ impl ES2022<'_> {
                     options,
                     transform_static_blocks,
                     remove_class_fields_without_initializer,
+                    legacy_decorators,
                 )),
             ),
         };

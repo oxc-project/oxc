@@ -255,6 +255,9 @@ pub struct ClassProperties<'a> {
     ///
     /// This option is controlled by [`crate::TypeScriptOptions::remove_class_fields_without_initializer`].
     remove_class_fields_without_initializer: bool,
+    /// If `true`, the legacy decorators transform is enabled, so decorated fields must keep a
+    /// readable copy of their key when their initializers are moved out of the class.
+    legacy_decorators: bool,
 
     // ----- State used during all phases of transform -----
     //
@@ -295,12 +298,14 @@ impl ClassProperties<'_> {
         options: ClassPropertiesOptions,
         transform_static_blocks: bool,
         remove_class_fields_without_initializer: bool,
+        legacy_decorators: bool,
     ) -> Self {
         Self {
             set_public_class_fields: options.loose,
             private_fields_as_properties: options.loose,
             transform_static_blocks,
             remove_class_fields_without_initializer,
+            legacy_decorators,
             classes_stack: ClassesStack::new(),
             private_field_count: 0,
             // `Vec`s and `FxHashMap`s which are reused for every class being transformed
