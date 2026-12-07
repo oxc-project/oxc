@@ -154,16 +154,4 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             None => EMPTY_ARENA_DATA_PTR,
         }
     }
-
-    /// Get pointer to end of this [`Arena`]'s current chunk (after the `ChunkFooter`).
-    ///
-    /// If `Arena` has not allocated any chunks, returns a dangling pointer aligned to `CHUNK_ALIGN`.
-    pub fn end_ptr(&self) -> NonNull<u8> {
-        match self.current_chunk_footer_ptr.get() {
-            // SAFETY: `chunk_footer_ptr` always points to a valid `ChunkFooter`, so stepping past it
-            // cannot be out of bounds of the chunk's allocation.
-            Some(chunk_footer_ptr) => unsafe { chunk_footer_ptr.add(1).cast::<u8>() },
-            None => EMPTY_ARENA_DATA_PTR,
-        }
-    }
 }
