@@ -405,11 +405,6 @@ const NON_INTERACTIVE_ROLES: [&str; 44] = [
     "row",
     "rowgroup",
     "search",
-    // The `separator` role descends from `structure`, not `widget` (see
-    // aria-query: `superClass: [["roletype", "structure"]]`), so upstream
-    // classifies it as non-interactive. It only becomes an interactive
-    // widget when made focusable, which `no_noninteractive_element_interactions`
-    // handles separately.
     "separator",
     "status",
     "table",

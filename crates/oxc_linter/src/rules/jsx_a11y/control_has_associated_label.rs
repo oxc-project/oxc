@@ -571,8 +571,6 @@ fn test_recommended() {
             ),
             None,
         ),
-        // `separator` is a non-interactive role, so no label is required,
-        // matching eslint-plugin-jsx-a11y.
         (
             r#"<div role="separator" />"#,
             Some(
@@ -2294,8 +2292,6 @@ fn test_strict() {
             ),
             None,
         ),
-        // `separator` is a non-interactive role, so no label is required,
-        // matching eslint-plugin-jsx-a11y.
         (
             r#"<div role="separator" />"#,
             Some(
