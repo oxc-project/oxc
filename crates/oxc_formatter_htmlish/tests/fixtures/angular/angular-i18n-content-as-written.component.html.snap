@@ -15,6 +15,21 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <span i18n class="aaaaaaaaaaaaaaaaaaaa">The quick brown fox jumps over the lazy dog, then <b>runs back</b></span>
 <div><span i18n>a
 b</span></div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    >Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+    ></span>
+</div>
+<span class="c" i18n="@@x"
+  >x
+  <a
+  >
+  </a
+></span>
 
 ==================== Output ====================
 ------------------
@@ -49,6 +64,20 @@ b</span></div>
   <span i18n>a
 b</span>
 </div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    >Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+    ></span>
+</div>
+<span class="c" i18n="@@x">x
+  <a
+  >
+  </a
+></span>
 
 -------------------
 { printWidth: 100 }
@@ -82,5 +111,18 @@ b</span>
   <span i18n>a
 b</span>
 </div>
+<div>
+  <span class="c" i18n="@@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Viewed on
+    <a
+    >
+      <app-icon
+      /> </a
+    ></span>
+</div>
+<span class="c" i18n="@@x">x
+  <a
+  >
+  </a
+></span>
 
 ===================== End =====================

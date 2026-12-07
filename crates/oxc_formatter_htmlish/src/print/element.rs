@@ -102,8 +102,12 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         let opening = opening_end_borrowed(t, id).then_some(soft_line_break());
         // `<pre>` keeps `</pre>` whole, as its children do
         let closing = (!item.pre_like
-            && (closing_start_borrowed(t, id) || item.borrows.last_child_closing_end))
-            .then_some(soft_line_break());
+            && (closing_start_borrowed(t, id) || item.borrows.last_child_closing_end)
+            // The content as written can already end with that break, in the whitespace before the
+            // borrowed marker (`</a⏎>`): printed raw, it is the break, and another one before the
+            // marker would add a blank line to the content on every pass
+            && !ends_with_line_break(content))
+        .then_some(soft_line_break());
         print_tag(
             f,
             &format_args!(
@@ -234,6 +238,13 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 || t.is_non_html_sfc_block(id)
         }
     }
+}
+
+/// Whether the content as written ends with a line break in its trailing whitespace
+/// (`</a⏎  >`: the borrowed `>`'s whitespace is content, ending it).
+fn ends_with_line_break(value: &str) -> bool {
+    let trimmed = value.trim_ascii_end();
+    trimmed.len() < value.len() && value[trimmed.len()..].contains('\n')
 }
 
 /// The source between the tags, adjusted for markers the edges borrow.
