@@ -201,6 +201,42 @@ fn test() {
         ("<><Foo /></>", Some(json!([{"mode": "syntax"}]))),
         ("<React.Fragment><Foo /></React.Fragment>", Some(json!(["element"]))),
         ("<React.Fragment><Foo /></React.Fragment>", Some(json!([{"mode": "element"}]))),
+        (
+            r#"const { StrictMode } = require("react");
+               const A = () => <StrictMode><Foo /></StrictMode>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r"const { Suspense } = React;
+               const A = () => <Suspense><Foo /></Suspense>;
+               export default A;",
+            None,
+        ),
+        (
+            r#"const R = require("react");
+               const A = () => <R><Foo /></R>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r"const R = React;
+               const A = () => <R><Foo /></R>;
+               export default A;",
+            None,
+        ),
+        (
+            r"const Fragment = () => <div />;
+               const A = () => <Fragment><Foo /></Fragment>;
+               export default A;",
+            None,
+        ),
+        (
+            r#"import { Fragment } from "./my-components";
+               const A = () => <Fragment><Foo /></Fragment>;
+               export default A;"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -242,6 +278,24 @@ fn test() {
             "<><Foo /></>",
             "<React.Fragment><Foo /></React.Fragment>",
             Some(json!([{"mode": "element"}])),
+        ),
+        (
+            r#"import { Fragment as Frag } from "react";
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;"#,
+            r#"import { Fragment as Frag } from "react";
+               const A = () => <><Foo /></>;
+               export default A;"#,
+            None,
+        ),
+        (
+            r#"const { Fragment: Frag } = require("react");
+               const A = () => <Frag><Foo /></Frag>;
+               export default A;"#,
+            r#"const { Fragment: Frag } = require("react");
+               const A = () => <><Foo /></>;
+               export default A;"#,
+            None,
         ),
     ];
 

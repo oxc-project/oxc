@@ -255,6 +255,43 @@ fn test() {
             }"#,
             None,
         ),
+        (
+            r#"
+            import { useState } from "react";
+            export function useColor() {
+                function useState() { return null; }
+                const result = useState();
+                return result;
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import React from "react";
+            export function useColor() {
+                const React = { useState: () => null };
+                const result = React.useState();
+                return result;
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import React from "react";
+            import useState from "someOtherUseState";
+            const [color, setFlavor] = useState();
+            "#,
+            None,
+        ),
+        (
+            r#"
+            import { useState as myState } from "react";
+            export function useColor() {
+                const result = myState();
+                return result;
+            }"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -317,6 +354,15 @@ fn test() {
             import { useState as useStateAlternativeName } from "react";
             export function useColor() {
                 const result = useStateAlternativeName();
+                return result;
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import ReactAlias from "react";
+            export function useColor() {
+                const result = ReactAlias.useState();
                 return result;
             }"#,
             None,

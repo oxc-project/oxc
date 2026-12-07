@@ -92,12 +92,12 @@ fn check_react_create_or_clone_element<'a>(
     node: &'a AstNode,
     ctx: &'a LintContext,
 ) {
-    if !is_create_or_clone_element_call(call_expr, ctx) {
-        return;
-    }
     let Some(Argument::ObjectExpression(obj_expr)) = call_expr.arguments.get(1) else {
         return;
     };
+    if !is_create_or_clone_element_call(call_expr, ctx) {
+        return;
+    }
 
     if !obj_expr.properties.iter().any(is_key_property) {
         return;
@@ -130,7 +130,7 @@ fn is_key_property(property: &ObjectPropertyKind<'_>) -> bool {
 /// identifiers resolving to a named `createElement`/`cloneElement` import
 /// from "react", like eslint-plugin-react's `isCreateCloneElement`.
 fn is_create_or_clone_element_call(call_expr: &CallExpression, ctx: &LintContext<'_>) -> bool {
-    match &call_expr.callee {
+    match call_expr.callee.get_inner_expression() {
         Expression::StaticMemberExpression(member) => {
             member.object.is_specific_id("React")
                 && matches!(member.property.name.as_ref(), "createElement" | "cloneElement")
