@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use oxc_ast::{
     AstKind,
-    ast::{Expression, ImportDeclarationSpecifier},
+    ast::{Expression, ImportDeclarationSpecifier, ModuleExportName},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -150,7 +150,7 @@ declare_oxc_lint!(
     ConsistentVitestVi,
     vitest,
     style,
-    fix,
+    conditional_fix,
     config = ConsistentVitestConfig,
     version = "1.37.0",
     short_description = "This rule triggers an error when an unexpected Vitest accessor is used.",
@@ -169,24 +169,31 @@ impl Rule for ConsistentVitestVi {
                 }
 
                 let opposite = self.function.not();
-                let Some(vitest_import) = import
-                    .specifiers
-                    .as_ref()
-                    .and_then(|specs| specs.iter().find(|spec| spec.name() == opposite.as_str()))
-                else {
+                let Some(specs) = import.specifiers.as_deref() else {
+                    return;
+                };
+                let Some(vitest_import) = specs.iter().find_map(|spec| {
+                    let ImportDeclarationSpecifier::ImportSpecifier(spec) = spec else {
+                        return None;
+                    };
+                    (matches!(
+                        &spec.imported,
+                        ModuleExportName::IdentifierName(ident) if ident.name == opposite.as_str()
+                    ) && spec.local.name == opposite.as_str())
+                    .then_some(spec)
+                }) else {
                     return;
                 };
 
-                let symbol_id = vitest_import.symbol_id();
+                let symbol_id = vitest_import.local.symbol_id();
                 let target_name = self.function.as_str();
-                let target_import = import
-                    .specifiers
-                    .as_ref()
-                    .and_then(|specs| specs.iter().find(|spec| spec.name() == target_name));
-                let target_symbol_id = target_import.and_then(|specifier| {
-                    let ImportDeclarationSpecifier::ImportSpecifier(specifier) = specifier else {
+                let target_import = specs.iter().find_map(|spec| {
+                    let ImportDeclarationSpecifier::ImportSpecifier(spec) = spec else {
                         return None;
                     };
+                    (spec.local.name == target_name).then_some(spec)
+                });
+                let target_symbol_id = target_import.and_then(|specifier| {
                     (import.import_kind.is_value()
                         && specifier.import_kind.is_value()
                         && specifier.imported.name() == target_name)
@@ -197,70 +204,63 @@ impl Rule for ConsistentVitestVi {
                         .scoping()
                         .get_binding(ctx.scoping().symbol_scope_id(symbol_id), target_name.into())
                         .is_some();
-                if !conflicts_with_binding
+                if vitest_import.import_kind.is_value()
+                    && !conflicts_with_binding
                     && is_safe_to_rename_binding(symbol_id, target_name, target_symbol_id, ctx)
                 {
                     ctx.diagnostic_with_fix(
-                        consistent_vitest_vi_diagnostic(vitest_import.span(), &self.function),
+                        consistent_vitest_vi_diagnostic(vitest_import.span, &self.function),
                         |fixer| {
                             let fixer = fixer.for_multifix();
-                            let mut specifiers_without_opposite_accessor: Vec<&str> =
-                                import.specifiers.as_ref().map_or_default(|specs| {
-                                    specs
-                                        .iter()
-                                        .filter(|spec| spec.name() != opposite.as_str())
-                                        .map(|spec| fixer.source_range(spec.span()))
-                                        .collect()
-                                });
+                            let mut specifiers_without_opposite_accessor: Vec<&str> = specs
+                                .iter()
+                                .filter_map(|spec| match spec {
+                                    ImportDeclarationSpecifier::ImportSpecifier(spec)
+                                        if spec.local.name != opposite.as_str() =>
+                                    {
+                                        Some(fixer.source_range(spec.span))
+                                    }
+                                    _ => None,
+                                })
+                                .collect();
 
                             let mut fix = if specifiers_without_opposite_accessor.is_empty() {
-                                fixer.replace(vitest_import.local().span, self.function.as_str())
+                                fixer.replace(vitest_import.local.span, target_name)
                             } else {
-                                let target_already_bound =
-                                    import.specifiers.as_ref().is_some_and(|specs| {
-                                        specs.iter().any(|spec| {
-                                            spec.name() != opposite.as_str()
-                                                && spec.name() == self.function.as_str()
-                                        })
-                                    });
-                                if !target_already_bound {
-                                    specifiers_without_opposite_accessor
-                                        .push(self.function.as_str());
+                                if target_import.is_none() {
+                                    specifiers_without_opposite_accessor.push(target_name);
                                 }
 
                                 let import_text = specifiers_without_opposite_accessor.join(", ");
 
-                                let Some(first_specifier) =
-                                    import.specifiers.as_ref().and_then(|specs| specs.first())
-                                else {
+                                let mut named_specifiers =
+                                    specs.iter().filter_map(|spec| match spec {
+                                        ImportDeclarationSpecifier::ImportSpecifier(spec) => {
+                                            Some(spec)
+                                        }
+                                        _ => None,
+                                    });
+                                let Some(first_specifier) = named_specifiers.next() else {
                                     return fixer.noop();
                                 };
+                                let last_specifier =
+                                    named_specifiers.next_back().unwrap_or(first_specifier);
 
-                                let Some(last_specifier) =
-                                    import.specifiers.as_ref().and_then(|specs| specs.last())
-                                else {
-                                    return fixer.noop();
-                                };
-
-                                let specifiers_span = Span::new(
-                                    first_specifier.span().start,
-                                    last_specifier.span().end,
-                                );
+                                let specifiers_span =
+                                    Span::new(first_specifier.span.start, last_specifier.span.end);
 
                                 fixer.replace(specifiers_span, import_text)
                             };
                             for reference in ctx.semantic().symbol_references(symbol_id) {
                                 let reference_node = ctx.nodes().get_node(reference.node_id());
-                                fix.push(
-                                    fixer.replace(reference_node.span(), self.function.as_str()),
-                                );
+                                fix.push(fixer.replace(reference_node.span(), target_name));
                             }
                             fix.with_message("Rename the Vitest import and its calls")
                         },
                     );
                 } else {
                     ctx.diagnostic(consistent_vitest_vi_diagnostic(
-                        vitest_import.span(),
+                        vitest_import.span,
                         &self.function,
                     ));
                 }
@@ -278,7 +278,8 @@ impl Rule for ConsistentVitestVi {
                     return;
                 }
 
-                if vitest_fn.name == self.function.not().as_str() {
+                let opposite = self.function.not().as_str();
+                if vitest_fn.name == opposite && vitest_fn.local == opposite {
                     let Some(member_expression) = call_expr.callee.as_member_expression() else {
                         return;
                     };
@@ -288,22 +289,24 @@ impl Rule for ConsistentVitestVi {
                         &self.function,
                     );
 
-                    if let Expression::Identifier(ident) = member_expression.object()
-                        && ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_none()
-                        && ctx
-                            .scoping()
-                            .find_binding(
-                                ctx.scoping().get_reference(ident.reference_id()).scope_id(),
-                                self.function.as_str().into(),
-                            )
-                            .is_none()
-                    {
-                        ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                            fixer.replace(member_expression.object().span(), self.function.as_str())
-                        });
-                    } else {
-                        ctx.diagnostic(diagnostic);
+                    if let Expression::Identifier(ident) = member_expression.object() {
+                        let reference = ctx.scoping().get_reference(ident.reference_id());
+                        if reference.symbol_id().is_none()
+                            && ctx
+                                .scoping()
+                                .find_binding(reference.scope_id(), self.function.as_str().into())
+                                .is_none()
+                        {
+                            ctx.diagnostic_with_fix(diagnostic, |fixer| {
+                                fixer.replace(
+                                    member_expression.object().span(),
+                                    self.function.as_str(),
+                                )
+                            });
+                            return;
+                        }
                     }
+                    ctx.diagnostic(diagnostic);
                 }
             }
             _ => {}
@@ -327,6 +330,10 @@ fn test() {
             None,
         ),
         (r#"vi.stubEnv("NODE_ENV", "production");"#, None),
+        (r#"import { expect as vitest } from "vitest";"#, None),
+        (r#"import * as vitest from "vitest";"#, None),
+        (r#"import vitest from "vitest";"#, None),
+        (r#"import { vitest as myVitest } from "vitest"; myVitest.fn();"#, None),
     ];
 
     let fail = vec![
@@ -441,6 +448,16 @@ fn test() {
         r#"import { vi } from "vitest"; vi.fn();"#,
         None,
     ));
+    fix.push((
+        r#"import def, { vitest } from "vitest"; vitest.fn();"#,
+        r#"import def, { vi } from "vitest"; vi.fn();"#,
+        None,
+    ));
+    fix.push((
+        r#"import def, { expect, vitest } from "vitest"; vitest.fn();"#,
+        r#"import def, { expect, vi } from "vitest"; vi.fn();"#,
+        None,
+    ));
     let no_fix = [
         (r#"import { vitest } from "vitest"; const mocker = vitest;"#, None),
         (r#"import { vitest } from "vitest"; const fn = vitest.fn;"#, None),
@@ -474,6 +491,8 @@ import { vitest } from "vitest";
 vitest.fn();"#,
             None,
         ),
+        (r#"import vi, { vitest } from "vitest";"#, None),
+        (r#"import { expect, type vitest } from "vitest";"#, None),
     ];
     fix.extend(no_fix.into_iter().map(|(source, config)| (source, source, config)));
     Tester::new(ConsistentVitestVi::NAME, ConsistentVitestVi::PLUGIN, pass, fail)
