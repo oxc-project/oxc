@@ -107,6 +107,20 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Make sure the title does not match the `mustNotMatch` of your config file
 
+  ⚠ vitest(valid-title): it should match (?u)^should
+   ╭─[valid_title.tsx:1:4]
+ 1 │ it('derives a thing', () => {});
+   ·    ─────────────────
+   ╰────
+  help: Make sure the title matches the `mustMatch` of your config file
+
+  ⚠ vitest(valid-title): it should match (?u)^should
+   ╭─[valid_title.tsx:1:4]
+ 1 │ it('derives a thing', () => {});
+   ·    ─────────────────
+   ╰────
+  help: Make sure the title matches the `mustMatch` of your config file
+
   ⚠ vitest(valid-title): Should not have leading or trailing spaces
    ╭─[valid_title.tsx:1:4]
  1 │ it(' leading space', () => {});

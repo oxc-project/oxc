@@ -321,6 +321,14 @@ fn test() {
             ),
         ),
         (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should"] } }])),
+        ),
+        (
+            "it('derives a thing', () => {});",
+            Some(serde_json::json!([{ "mustMatch": { "it": ["^should", ""] } }])),
+        ),
+        (
             "it(' leading space', () => {});",
             Some(serde_json::json!([{ "disallowedWords": ["should"] }])),
         ),
