@@ -257,13 +257,7 @@ impl NoUselessReturn {
                         path_stopped = true;
                         break;
                     }
-                    // A bare `return;` reached on the simulated path is itself
-                    // removed by the simulation, like ESLint does when it recurses
-                    // through the unreachable segments created by return statements.
-                    // Follow this return's own unreachable continuation instead of
-                    // treating the path as terminated (fixes false positives where
-                    // removing the return causes a fall-through into more code, e.g.
-                    // a later switch case with statements).
+                    // Match ESLint: simulate removing downstream bare returns too.
                     InstructionKind::Return(ReturnInstructionKind::ImplicitUndefined) => {
                         chained_unreachable_return = true;
                         break;
@@ -280,8 +274,6 @@ impl NoUselessReturn {
             }
 
             if chained_unreachable_return {
-                // Only continue through the unreachable edge of the removed
-                // downstream `return;`, mirroring how the walk is seeded.
                 stack.extend(graph.edges_directed(block_id, Direction::Outgoing).filter_map(
                     |edge| matches!(edge.weight(), EdgeType::Unreachable).then_some(edge.target()),
                 ));
@@ -588,8 +580,6 @@ fn test() {
         "function foo() { try { try { throw 1; } catch (e) { return; } } catch (e) { } doSomething(); }",
         // Removing the return reaches code after the finalizer
         "function foo(x, a) { switch (x) { case 1: try { if (a) return; } finally {} setStep(1); break; } }",
-        // Removing the return causes a fall-through into another case which itself
-        // falls through into code, so the return is not useless (issue #30517)
         "
         const handle = (kind) => {
             switch (kind) {
@@ -603,8 +593,6 @@ fn test() {
             }
         };
         ",
-        // The fall-through of the removed return reaches a downstream bare
-        // `return;` whose own removal reaches more code
         "
         function foo(bar) {
             switch (bar) {
@@ -648,9 +636,6 @@ fn test() {
         "function foo() { switch (bar) { case 1: if (a) return; { break; } default: doSomethingElse(); } }",
         "function foo() { switch (bar) { case 1: if (a) return; case 2: break; default: doSomethingElse(); } }",
         "function foo() { switch (bar) { case 1: if (a) return; default: break; case 2: doSomethingElse(); } }",
-        // Chained bare returns that fall through to the end of the switch are
-        // all useless (matching ESLint, which simulates removal of every return
-        // reachable by the fall-through)
         "function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; } }",
         "function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; default: return; } }",
         "function foo() { switch (bar) { case 1: doSomething(); return; case 2: return; case 3: break; } }",
