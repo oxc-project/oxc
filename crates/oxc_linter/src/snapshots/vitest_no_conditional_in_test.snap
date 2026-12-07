@@ -9,6 +9,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -17,6 +18,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -25,6 +27,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -33,6 +36,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -41,6 +45,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -49,6 +54,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -57,6 +63,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -65,6 +72,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -73,6 +81,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:25]
@@ -81,6 +90,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                         ─────────────
  5 │                       })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:25]
@@ -89,6 +99,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                         ─────────────
  5 │                       })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:7:25]
@@ -97,6 +108,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                         ─────────────
  8 │                         if ('quux') {}
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:8:25]
@@ -105,6 +117,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                         ──────────────
  9 │                       })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -114,6 +127,7 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                       }
  6 │                         })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -122,6 +136,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -130,6 +145,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -138,6 +154,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -146,6 +163,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  4 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -154,6 +172,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -162,6 +181,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
     ╭─[no_conditional_in_test.tsx:13:27]
@@ -171,6 +191,7 @@ source: crates/oxc_linter/src/tester.rs
  15 │ ╰─▶                           }
  16 │                             });
     ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:23]
@@ -180,6 +201,7 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                       }
  6 │                         });
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
     ╭─[no_conditional_in_test.tsx:10:23]
@@ -189,6 +211,7 @@ source: crates/oxc_linter/src/tester.rs
  12 │ ╰─▶                       }
  13 │                         });
     ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -197,6 +220,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:4:23]
@@ -205,6 +229,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                       ─────────────
  5 │                     })
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:5:13]
@@ -213,6 +238,7 @@ source: crates/oxc_linter/src/tester.rs
    ·             ─────────────────
  6 │         });
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
 
   ⚠ vitest(no-conditional-in-test): Remove conditional tests
    ╭─[no_conditional_in_test.tsx:3:13]
@@ -221,3 +247,32 @@ source: crates/oxc_linter/src/tester.rs
    ·             ─────────────
  4 │         });
    ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
+
+  ⚠ vitest(no-conditional-in-test): Remove conditional tests
+   ╭─[no_conditional_in_test.tsx:1:20]
+ 1 │ it('foo', (() => { if ('bar') {} }))
+   ·                    ─────────────
+   ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
+
+  ⚠ vitest(no-conditional-in-test): Remove conditional tests
+   ╭─[no_conditional_in_test.tsx:1:28]
+ 1 │ test('foo', (function () { if ('bar') {} }))
+   ·                            ─────────────
+   ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
+
+  ⚠ vitest(no-conditional-in-test): Remove conditional tests
+   ╭─[no_conditional_in_test.tsx:1:38]
+ 1 │ it('foo', { timeout: 1000 }, () => { if ('bar') {} })
+   ·                                      ─────────────
+   ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.
+
+  ⚠ vitest(no-conditional-in-test): Remove conditional tests
+   ╭─[no_conditional_in_test.tsx:1:38]
+ 1 │ test.for([1, 2])('foo', (value) => { if (value) {} })
+   ·                                      ─────────────
+   ╰────
+  help: Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.

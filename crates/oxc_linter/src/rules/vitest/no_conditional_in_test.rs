@@ -11,53 +11,58 @@ use crate::{
 };
 
 fn no_conditional_in_test(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Remove conditional tests").with_label(span)
+    OxcDiagnostic::warn("Remove conditional tests")
+        .with_help("Replace conditionals with separate test cases for each branch to keep tests deterministic and easy to understand.")
+        .with_label(span)
 }
-
-pub const DOCUMENTATION: &str = r"### What it does
-
-Disallow conditional tests.
-
-### Why is this bad?
-
-A test that contains conditionals can pass or fail depending on runtime
-conditions, which makes the test non-deterministic and harder to reason
-about. It is better to have a single unconditional test case per test.
-
-### Examples
-
-Examples of **incorrect** code for this rule:
-
-```js
-test('my test', () => {
-  if (true) {
-    doTheThing()
-  }
-})
-```
-
-Examples of **correct** code for this rule:
-
-```js
-test('my test', () => {
-  expect(true).toBe(true)
-})
-```
-
-### Notes
-
-Like [`eslint-plugin-vitest`](https://github.com/vitest-dev/eslint-plugin-vitest/blob/main/src/rules/no-conditional-in-test.ts),
-this rule only reports an `if` statement that is a direct statement of the
-`test`/`it` callback body. Conditionals in functions defined inside the test,
-and `switch` statements, ternaries, and logical expressions, are not reported.
-If you want the wider net that also reports those, use
-`jest/no-conditional-in-test` instead.
-";
 
 #[derive(Debug, Default, Clone)]
 pub struct NoConditionalInTest;
 
-declare_oxc_lint!(NoConditionalInTest, vitest, pedantic, docs = DOCUMENTATION, version = "0.8.0",);
+declare_oxc_lint!(
+    /// ### What it does
+    ///
+    /// Disallow conditional tests.
+    ///
+    /// ### Why is this bad?
+    ///
+    /// A test that contains conditionals can pass or fail depending on runtime
+    /// conditions, which makes the test non-deterministic and harder to reason
+    /// about. It is better to have a single unconditional test case per test.
+    ///
+    /// ### Examples
+    ///
+    /// Examples of **incorrect** code for this rule:
+    ///
+    /// ```js
+    /// test('my test', () => {
+    ///   if (true) {
+    ///     doTheThing()
+    ///   }
+    /// })
+    /// ```
+    ///
+    /// Examples of **correct** code for this rule:
+    ///
+    /// ```js
+    /// test('my test', () => {
+    ///   expect(true).toBe(true)
+    /// })
+    /// ```
+    ///
+    /// ### Notes
+    ///
+    /// Like [`eslint-plugin-vitest`](https://github.com/vitest-dev/eslint-plugin-vitest/blob/main/src/rules/no-conditional-in-test.ts),
+    /// this rule only reports an `if` statement that is a direct statement of the
+    /// `test`/`it` callback body. Conditionals in functions defined inside the test,
+    /// and `switch` statements, ternaries, and logical expressions, are not reported.
+    /// If you want the wider net that also reports those, use
+    /// `jest/no-conditional-in-test` instead.
+    NoConditionalInTest,
+    vitest,
+    pedantic,
+    version = "0.8.0",
+);
 
 impl Rule for NoConditionalInTest {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
@@ -76,7 +81,11 @@ impl Rule for NoConditionalInTest {
             return;
         }
 
-        let Some(call_node) = ancestors.next() else { return };
+        let Some(call_node) =
+            ancestors.find(|node| !matches!(node.kind(), AstKind::ParenthesizedExpression(_)))
+        else {
+            return;
+        };
         let AstKind::CallExpression(call_expr) = call_node.kind() else { return };
         let Some(possible_jest_node) =
             PossibleJestNode::from_call_expression(call_node, call_expr, ctx)
@@ -581,6 +590,10 @@ fn test() {
         customTest.each([true])('foo', value => {
             if (value) {}
         });",
+        "it('foo', (() => { if ('bar') {} }))",
+        "test('foo', (function () { if ('bar') {} }))",
+        "it('foo', { timeout: 1000 }, () => { if ('bar') {} })",
+        "test.for([1, 2])('foo', (value) => { if (value) {} })",
     ]);
 
     Tester::new(NoConditionalInTest::NAME, NoConditionalInTest::PLUGIN, pass, fail)
