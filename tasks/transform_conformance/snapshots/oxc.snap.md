@@ -1,6 +1,6 @@
 commit: ab263aa5
 
-Passed: 375/495
+Passed: 376/496
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -49,7 +49,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (60/77)
+# babel-plugin-transform-typescript (61/78)
 * computed-constant-value/input.ts
 x Output mismatch
 

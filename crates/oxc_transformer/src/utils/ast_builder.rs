@@ -204,8 +204,22 @@ pub fn create_super_call<'a>(
     )
 }
 
+/// `super(...arguments);`
+fn create_super_call_with_arguments<'a>(ctx: &mut TraverseCtx<'a>) -> Expression<'a> {
+    let arguments =
+        ctx.create_unbound_ident_expr(SPAN, static_ident!("arguments"), ReferenceFlags::Read);
+    Expression::new_call_expression(
+        SPAN,
+        Expression::new_super(SPAN, ctx),
+        None,
+        [Argument::new_spread_element(SPAN, arguments, ctx)],
+        false,
+        ctx,
+    )
+}
+
 /// * With super class:
-///   `constructor(..._args) { super(..._args); statements }`
+///   `constructor() { super(...arguments); statements }`
 /// * Without super class:
 //    `constructor() { statements }`
 pub fn create_class_constructor<'a, 'c>(
@@ -214,30 +228,26 @@ pub fn create_class_constructor<'a, 'c>(
     scope_id: ScopeId,
     ctx: &mut TraverseCtx<'a>,
 ) -> ClassElement<'a> {
-    // Add `super(..._args);` statement and `..._args` param if class has a super class.
-    // `constructor(..._args) { super(..._args); /* prop initialization */ }`
-    // TODO(improve-on-babel): We can use `arguments` instead of creating `_args`.
-    let mut params_rest = None;
+    // Add `super(...arguments);` statement if class has a super class.
+    // `constructor() { super(...arguments); /* prop initialization */ }`
+    //
+    // `arguments` is used instead of a temp var (e.g. `..._args`), matching TypeScript's output
+    // for `useDefineForClassFields: false`. Tools like Angular's JIT compiler inspect the source
+    // text of the constructor to detect that a derived class only passes its arguments through to
+    // the parent, and match only this form. The constructor is synthesized by us, never written
+    // by the user, so `arguments` always refers to the constructor's own arguments.
     let stmts = if has_super_class {
-        let args_binding = ctx.generate_uid("args", scope_id, SymbolFlags::FunctionScopedVariable);
-        let rest_element =
-            BindingRestElement::new(SPAN, args_binding.create_binding_pattern(ctx), ctx);
-        params_rest = Some(FormalParameterRest::boxed(SPAN, [], rest_element, None, ctx));
+        let super_call = create_super_call_with_arguments(ctx);
         ArenaVec::from_iter_in(
-            iter::once(Statement::new_expression_statement(
-                SPAN,
-                create_super_call(&args_binding, ctx),
-                ctx,
-            ))
-            .chain(stmts_iter),
+            iter::once(Statement::new_expression_statement(SPAN, super_call, ctx))
+                .chain(stmts_iter),
             ctx,
         )
     } else {
         ArenaVec::from_iter_in(stmts_iter, ctx)
     };
 
-    let params =
-        FormalParameters::boxed(SPAN, FormalParameterKind::FormalParameter, [], params_rest, ctx);
+    let params = FormalParameters::boxed(SPAN, FormalParameterKind::FormalParameter, [], None, ctx);
 
     create_class_constructor_with_params(stmts, params, scope_id, ctx)
 }
