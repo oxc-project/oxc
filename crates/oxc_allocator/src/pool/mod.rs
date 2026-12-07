@@ -13,8 +13,6 @@ use standard::StandardAllocatorPool;
 mod fixed_size;
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 use fixed_size::FixedSizeAllocatorPool;
-#[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
-pub use fixed_size::free_fixed_size_allocator;
 
 /// A thread-safe pool for reusing [`Allocator`] instances to reduce allocation overhead.
 ///

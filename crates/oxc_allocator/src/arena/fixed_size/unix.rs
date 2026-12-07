@@ -127,8 +127,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 /// Deallocate the chunk whose footer is pointed to by `footer_ptr`, when the chunk is fixed size
 /// (created via `Arena::from_raw_parts` or `Arena::new_fixed_size`).
 ///
-/// `dealloc_chunk` in `drop` module delegates to this function when chunk's `is_fixed_size` flag is set.
-/// `free_fixed_size_allocator` in `pool/fixed_size.rs` also uses this function for deallocation.
+/// `release_fixed_size_chunk` calls this function when the last owner of the chunk releases it.
 ///
 /// # SAFETY
 ///

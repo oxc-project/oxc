@@ -1,8 +1,4 @@
-use std::{
-    mem::{self, ManuallyDrop},
-    ptr::NonNull,
-    sync::{Mutex, atomic::Ordering},
-};
+use std::sync::Mutex;
 
 #[cfg(target_os = "windows")]
 use std::sync::Condvar;
@@ -11,7 +7,7 @@ use oxc_data_structures::stack::Stack;
 
 use crate::{
     Allocator,
-    arena::{CHUNK_FOOTER_SIZE, ChunkFooter, fixed_size::dealloc_fixed_size_arena_chunk},
+    arena::CHUNK_FOOTER_SIZE,
     fixed_size::{
         ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RAW_METADATA_ALIGN,
         RAW_METADATA_SIZE,
@@ -233,8 +229,7 @@ impl FixedSizeAllocatorPool {
     /// # Panics
     /// Panics if the underlying mutex is poisoned.
     pub(super) unsafe fn add(&self, allocator: Allocator) {
-        let mut fixed_size_allocator =
-            FixedSizeAllocator { allocator: ManuallyDrop::new(allocator) };
+        let mut fixed_size_allocator = FixedSizeAllocator { allocator };
         fixed_size_allocator.reset();
 
         // This is in a block so that lock (`allocators_guard`) is released before notifying the `Condvar`.
@@ -277,8 +272,7 @@ const _: () = {
 /// (via `System` allocator, or `VirtualAlloc` on Windows), bypassing any registered alternative global allocator
 /// (e.g. Mimalloc in linter). See its docs for details.
 ///
-/// Inner `Allocator` is wrapped in `ManuallyDrop` to prevent it freeing the memory itself.
-/// `FixedSizeAllocator` has a custom `Drop` impl which frees the memory, unless the buffer is currently
+/// When a `FixedSizeAllocator` is dropped, its `Allocator` frees the memory, unless the buffer is currently
 /// also held by JS. In that case, the memory is freed when JS garbage collector collects the buffer.
 ///
 /// # Regions of the block
@@ -310,10 +304,9 @@ const _: () = {
 ///
 /// The allocator's ID, and the flag which records whether the block is currently shared with JS,
 /// are stored in the `ChunkFooter`.
-#[repr(transparent)]
 struct FixedSizeAllocator {
     /// `Allocator` which utilizes part of the original allocation
-    allocator: ManuallyDrop<Allocator>,
+    allocator: Allocator,
 }
 
 impl FixedSizeAllocator {
@@ -321,11 +314,8 @@ impl FixedSizeAllocator {
     ///
     /// Returns `Err` if memory allocation fails.
     fn try_new(id: u32) -> Result<Self, ()> {
-        // Allocate the backing memory and create the `Allocator`.
-        // Wrap `Allocator` in `ManuallyDrop` so that we can control whether it's dropped in `FixedSizeAllocator`'s
-        // `Drop` impl, depending on whether the buffer is currently shared with JS.
+        // Allocate the backing memory and create the `Allocator`
         let allocator = Allocator::new_fixed_size(id).ok_or(())?;
-        let allocator = ManuallyDrop::new(allocator);
 
         // Check `CURSOR_MIN_ALIGN` is accurate. This check will be const-folded out.
         assert!(
@@ -358,77 +348,8 @@ impl FixedSizeAllocator {
     }
 
     /// Unwrap a [`FixedSizeAllocator`] into the [`Allocator`] it contains.
-    ///
-    /// Caller must ensure that the returned `Allocator` is not dropped.
-    /// It must be wrapped in another type to ensure that it's dropped correctly.
     #[inline] // Because this function is a no-op
     fn into_inner(self) -> Allocator {
-        // SAFETY: `FixedSizeAllocator` is just a wrapper around `ManuallyDrop<Allocator>`,
-        // and is `#[repr(transparent)]`, so the 2 are equivalent
-        let allocator =
-            unsafe { mem::transmute::<FixedSizeAllocator, ManuallyDrop<Allocator>>(self) };
-        ManuallyDrop::into_inner(allocator)
+        self.allocator
     }
-}
-
-impl Drop for FixedSizeAllocator {
-    fn drop(&mut self) {
-        // SAFETY: This `Allocator` was created by this `FixedSizeAllocator`, with `Allocator::new_fixed_size`
-        unsafe {
-            let block_ptr = self.allocator.fixed_size_block_ptr();
-            free_fixed_size_allocator(block_ptr);
-        }
-    }
-}
-
-/// Deallocate memory backing a `FixedSizeAllocator` if it's not double-owned
-/// (both owned by a `FixedSizeAllocator` on Rust side *and* held as a buffer on JS side).
-///
-/// If it is double-owned, don't deallocate the memory but set the flag that it's no longer double-owned
-/// so next call to this function will deallocate it.
-///
-/// # SAFETY
-///
-/// This function must be called only when either:
-/// 1. The corresponding `FixedSizeAllocator` is dropped on Rust side, or
-/// 2. The buffer on JS side corresponding to this `FixedSizeAllocator` is garbage collected.
-///
-/// Calling this function in any other circumstances would result in a double-free.
-///
-/// `block_ptr` must point to the start of the block of a `FixedSizeAllocator`.
-pub unsafe fn free_fixed_size_allocator(block_ptr: NonNull<u8>) {
-    // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block.
-    // SAFETY: Caller guarantees `block_ptr` is start of the block of a `FixedSizeAllocator`,
-    // which is `BLOCK_SIZE` bytes
-    let footer_ptr = unsafe { block_ptr.add(BLOCK_SIZE - CHUNK_FOOTER_SIZE) }.cast::<ChunkFooter>();
-
-    // Read `is_double_owned` flag in a block, so the `&AtomicBool` reference is not live
-    // during the deallocation below (the `ChunkFooter` lives in the memory we're about to free)
-    {
-        // SAFETY: Caller guarantees the block belongs to a `FixedSizeAllocator`, so `footer_ptr`
-        // points to a valid `ChunkFooter`. The reference does not outlive this block.
-        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
-
-        // * If `is_double_owned` is already `false`, then one of:
-        //   1. The `Allocator` was never sent to JS side, or
-        //   2. The `FixedSizeAllocator` was already dropped on Rust side, or
-        //   3. Garbage collector already collected it on JS side.
-        //   We can deallocate the memory.
-        //
-        // * If `is_double_owned` is `true`, set it to `false` and exit.
-        //   Memory will be freed when `FixedSizeAllocator` is dropped on Rust side
-        //   or JS garbage collector collects the buffer.
-        //
-        // Maybe a more relaxed `Ordering` would be OK, but I (@overlookmotel) am not sure,
-        // so going with `Ordering::SeqCst` to be on safe side.
-        // Deallocation only happens at the end of the whole process, so it shouldn't matter much.
-        // TODO: Figure out if can use `Ordering::Relaxed`.
-        if is_double_owned_flag.swap(false, Ordering::SeqCst) {
-            return;
-        }
-    }
-
-    // SAFETY: Caller guarantees the block belongs to a `FixedSizeAllocator`, so `footer_ptr` points to
-    // a valid `ChunkFooter` for a fixed-size chunk. `is_double_owned` was `false`, so no other owner remains.
-    unsafe { dealloc_fixed_size_arena_chunk(footer_ptr) };
 }
