@@ -1,4 +1,4 @@
-commit: 6327ae16
+commit: 7141cc0b
 
 ---
 NOTE: If you are seeing this file with Git diffs, please follow the instructions below to review the changes.
@@ -232,6 +232,7 @@ Q. Is it possible for `oxc_parser` to detect and report this error during static
 1318
 1319
 1320
+1321
 1323
 1324
 1325
@@ -771,6 +772,8 @@ Q. Is it possible for `oxc_parser` to detect and report this error during static
 2882
 2883
 2884
+4019
+4022
 4023
 4025
 4032
@@ -995,3 +998,4 @@ Q. Is it possible for `oxc_parser` to detect and report this error during static
 18120
 18133
 18139
+18140

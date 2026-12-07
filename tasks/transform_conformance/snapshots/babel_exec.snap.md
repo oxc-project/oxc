@@ -1,8 +1,8 @@
-commit: a6c5ca39
+commit: ab263aa5
 
 node: v26.12.1
 
-Passed: 354 of 617 (57.37%)
+Passed: 363 of 629 (57.71%)
 
 Failures:
 
@@ -1510,6 +1510,22 @@ SyntaxError: Invalid or unexpected token
 AssertionError: expected undefined to strictly equal 1
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-arrow-functions-implicit-var-arguments-exec.test.js:7:15
     at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-arrow-functions-implicit-var-arguments-exec.test.js:13:7
+
+./fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-assumption-newableArrowFunctions-false-parameter-default-exec-exec.test.js
+AssertionError: expected +0 to be 1 // Object.is equality
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-assumption-newableArrowFunctions-false-parameter-default-exec-exec.test.js:20:23
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-assumption-newableArrowFunctions-false-parameter-default-exec-exec.test.js:13:7
+
+./fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-in-parameter-default-exec-exec.test.js
+ReferenceError: _this is not defined
+    at read (./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-in-parameter-default-exec-exec.test.js:3:1)
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-in-parameter-default-exec-exec.test.js:9:1
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-arrow-functions-test-fixtures-in-parameter-default-exec-exec.test.js:13:7
+
+./fixtures/babel/babel-plugin-transform-async-generator-functions-test-fixtures-for-await-close-sync-iterator-on-promise-resolve-throw-exec.test.js
+AssertionError: expected [ 'next' ] to deeply equal [ 'next', 'return' ]
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-generator-functions-test-fixtures-for-await-close-sync-iterator-on-promise-resolve-throw-exec.test.js:49:13
+    at ./tasks/transform_conformance/fixtures/babel/babel-plugin-transform-async-generator-functions-test-fixtures-for-await-close-sync-iterator-on-promise-resolve-throw-exec.test.js:17:7
 
 ./fixtures/babel/babel-plugin-transform-async-to-generator-test-fixtures-async-to-generator-async-complex-params-exec.test.js
 TypeError: Cannot destructure property 'b' of 'undefined' as it is undefined.
