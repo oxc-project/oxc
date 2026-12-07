@@ -3,8 +3,8 @@ use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 
 use crate::{
-    Format, FormatTrailingCommas, JsLabels, TrailingSeparator,
-    ast_nodes::{AstNode, AstNodeKind, AstNodes},
+    Format, FormatTrailingCommas, JsLabels,
+    ast_nodes::{AstNode, AstNodeKind},
     format_args,
     formatter::{
         JsFormatter, prelude::*, separated::FormatSeparatedIter, trivia::FormatLeadingComments,
@@ -12,6 +12,7 @@ use crate::{
     print::semicolon::{FormatContentWithSemicolon, OptionalSemicolon},
     utils::{
         object::should_preserve_string_quote,
+        statement_body::{FormatBeforeOpener, write_comments_between_blocks},
         string::{FormatLiteralStringToken, StringLiteralParentKind},
     },
     write,
@@ -44,21 +45,37 @@ pub fn format_source_with_clause_and_semicolon<'a>(
 ) {
     let content = format_with(|f| {
         prefix.fmt(f);
-        source.fmt(f);
-
-        if let Some(with_clause) = with_clause {
-            if f.comments().has_comment_before(with_clause.span.start) {
-                write!(f, [space()]);
-            }
-
-            write!(f, [with_clause]);
+        if let Some(with_clause) = &with_clause {
+            write_with_clause_keyword(source, with_clause, f);
+            write!(f, with_clause);
+        } else {
+            source.fmt(f);
         }
     });
     let content_end = module_source_end(source, with_clause.as_ref().map(AsRef::as_ref));
     write!(f, FormatContentWithSemicolon::new(&content, content_end, span_end));
 }
 
-/// Where an import/export's content ends: its with-clause, else its source.
+/// Prints `source` (an import/export's, or an ambient module's name), then `with` (or `assert`),
+/// each comment around the keyword keeping its side of it, the same as before a body's `{`
+/// (DIVERGENCES.md#head-body-comment-relocation).
+/// The caller prints `with_clause` (the `{ ... }`) right after.
+pub fn write_with_clause_keyword<'a>(
+    source: &AstNode<'_, 'a, StringLiteral<'a>>,
+    with_clause: &AstNode<'_, 'a, WithClause<'a>>,
+    f: &mut JsFormatter<'_, 'a>,
+) {
+    let keyword = with_clause.keyword().as_str();
+    write!(f, [FormatBeforeOpener(source, keyword.as_bytes()[0]), space(), keyword]);
+    // `with_clause`'s span starts at `{`
+    let comments = f.context().comments().comments_before(with_clause.span.start);
+    if write_comments_between_blocks(comments, f) {
+        write!(f, space());
+    }
+}
+
+/// Where an import/export's (or a bodyless ambient module's) content ends:
+/// its with-clause, else its source.
 pub fn module_source_end(source: &StringLiteral, with_clause: Option<&WithClause>) -> u32 {
     with_clause.map_or(source.span.end, |with| with.span.end)
 }
@@ -211,19 +228,17 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, WithClause<'a>> {
             f.context_mut().push_quote_needed(quote_needed);
         }
 
-        if matches!(self.parent(), AstNodes::TSExternalModuleDeclaration(_)) {
-            ObjectLike::WithClause(self).fmt(f);
+        // The parent prints the keyword (`write_with_clause_keyword`)
+        if let [attribute] = self.with_entries.as_slice()
+            && attribute.key.as_js_str() == "type"
+            && !f.comments().has_comment_before(self.span.end)
+        {
+            // A sole `type` never breaks:
+            // no group, nor the list's trailing comma an enclosing break would print
+            let maybe_space = maybe_space(f.options().bracket_spacing.value());
+            write!(f, ["{", maybe_space, self.with_entries().first(), maybe_space, "}"]);
         } else {
-            let format_comment = format_with(|f| {
-                if self.with_entries().is_empty() {
-                    let comments = f.context().comments().comments_before(self.span.end);
-                    write!(f, [space(), FormatLeadingComments::Comments(comments)]);
-                }
-            });
-            write!(
-                f,
-                [space(), format_comment, self.keyword().as_str(), space(), self.with_entries()]
-            );
+            ObjectLike::WithClause(self).fmt(f);
         }
 
         if f.options().quote_properties.is_consistent() {
@@ -234,63 +249,11 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, WithClause<'a>> {
 
 impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, ImportAttribute<'a>>> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        if self.is_empty() {
-            return write!(f, "{}");
-        }
-
-        let format_inner = format_with(|f| {
-            let should_insert_space_around_brackets = f.options().bracket_spacing.value();
-
-            write!(f, "{");
-
-            if self.len() > 1
-                || self.first().is_some_and(|attribute| attribute.key.as_js_str() != "type")
-                || f.comments().has_comment_before(self.parent().span().end)
-            {
-                write!(
-                    f,
-                    [soft_block_indent_with_maybe_space(
-                        &format_with(|f| {
-                            let trailing_separator =
-                                FormatTrailingCommas::ES5.trailing_separator(f.options());
-
-                            f.join_with(soft_line_break_or_space())
-                                .entries_with_trailing_separator(
-                                    self.iter(),
-                                    ",",
-                                    trailing_separator,
-                                );
-                        },),
-                        should_insert_space_around_brackets
-                    )]
-                );
-            } else {
-                write!(
-                    f,
-                    [format_with(|f| {
-                        let maybe_space = maybe_space(f.options().bracket_spacing.value());
-                        write!(f, [maybe_space]);
-
-                        f.join_with(space()).entries_with_trailing_separator(
-                            self.iter(),
-                            ",",
-                            TrailingSeparator::Disallowed,
-                        );
-
-                        write!(f, [maybe_space]);
-                    })]
-                );
-            }
-
-            write!(f, "}");
-        });
-
-        let first = self.as_ref().first().unwrap();
-
-        write!(
-            f,
-            group(&format_inner)
-                .should_expand(f.source_text().has_line_terminator_before(first.span.start))
+        let trailing_separator = FormatTrailingCommas::ES5.trailing_separator(f.options());
+        f.join_nodes_with_soft_line().entries_with_trailing_separator(
+            self.iter(),
+            ",",
+            trailing_separator,
         );
     }
 }

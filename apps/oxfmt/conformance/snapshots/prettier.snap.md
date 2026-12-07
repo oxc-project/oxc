@@ -1,6 +1,6 @@
 ## javascript
 
-1185/1284 (92.29%)
+1181/1284 (91.98%)
 
 ### Failed
 
@@ -160,6 +160,14 @@
   - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
+- externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-assertions/keyword-detect.js (💥, 33.33%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-attributes/empty.js (💥, 71.43%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
+- externals/prettier/js/import-attributes/keyword-detect.js (💥, 33.33%)
+  - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/last-argument-expansion/edge_case.js (💥, 74.45%)
   - crates/oxc_formatter/DIVERGENCES.md#callee-arguments-gap-comment
 - externals/prettier/js/multiparser-css/styled-components.js (💥, 98.49%)
