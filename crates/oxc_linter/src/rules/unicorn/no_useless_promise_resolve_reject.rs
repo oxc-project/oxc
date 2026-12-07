@@ -332,9 +332,6 @@ fn generate_fix<'a>(
                 text
             }
         } else {
-            // `=> Promise.resolve({})` -> `=> ({})`
-            // The argument text can start with `{` even when the node is not a plain
-            // object literal, e.g. `({}) as Foo`, `({}) satisfies Foo`, `({}).foo`, `({} || bar)`.
             if text.starts_with('{') {
                 text = format!("({text})");
             }
@@ -1190,7 +1187,6 @@ fn test() {
         (r"async () => Promise.resolve((bar, baz))", r"async () => (bar, baz)", None),
         // Arrow function returning an object
         (r"async () => Promise.resolve({})", r"async () => ({})", None),
-        // Arrow function returning a type-cast object literal
         (
             r"async () => Promise.resolve({ ok: true } as object)",
             r"async () => ({ ok: true } as object)",
@@ -1201,7 +1197,6 @@ fn test() {
             r"async () => ({ ok: true } satisfies object)",
             None,
         ),
-        // Expressions starting with `{` also need parentheses
         (r"async () => Promise.resolve({value: 1}.value)", r"async () => ({value: 1}.value)", None),
         (r"async () => Promise.resolve({} || fallback)", r"async () => ({} || fallback)", None),
         // Try statements
