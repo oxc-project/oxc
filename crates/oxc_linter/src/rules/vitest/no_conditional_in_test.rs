@@ -61,21 +61,14 @@ declare_oxc_lint!(NoConditionalInTest, vitest, pedantic, docs = DOCUMENTATION, v
 
 impl Rule for NoConditionalInTest {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
-        // See <https://github.com/vitest-dev/eslint-plugin-vitest/blob/main/src/rules/no-conditional-in-test.ts>
-        // Only an `if` statement that is a direct statement of the `test`/`it`
-        // callback body is reported:
-        // `IfStatement` -> `FunctionBody` -> callback function -> test `CallExpression`.
         let AstKind::IfStatement(stmt) = node.kind() else { return };
 
         let mut ancestors = ctx.nodes().ancestors(node.id());
 
-        // The `if` must be a direct statement of a function body, not nested in
-        // an inner function, block, or another statement.
         if !matches!(ancestors.next().map(AstNode::kind), Some(AstKind::FunctionBody(_))) {
             return;
         }
 
-        // The body must belong to the callback function itself.
         if !matches!(
             ancestors.next().map(AstNode::kind),
             Some(AstKind::Function(_) | AstKind::ArrowFunctionExpression(_))
@@ -83,7 +76,6 @@ impl Rule for NoConditionalInTest {
             return;
         }
 
-        // The callback must be directly passed to a `test`/`it` call.
         let Some(call_node) = ancestors.next() else { return };
         let AstKind::CallExpression(call_expr) = call_node.kind() else { return };
         let Some(possible_jest_node) =
@@ -315,8 +307,6 @@ fn test() {
                     });
                   });
                 ",
-        // `switch` statements, ternaries, and logical expressions are not
-        // reported, matching eslint-plugin-vitest.
         "
                     it('foo', () => {
                       expect(bar ? foo : baz).toBe(boo);
@@ -339,7 +329,6 @@ fn test() {
                       bar && baz();
                     })
                   ",
-        // Conditionals in functions defined inside the test are not reported.
         "
                     it('foo', () => {
                       const foo = function (bar) {
@@ -392,8 +381,6 @@ fn test() {
                       }
                     });
                   ",
-        // An `if` that is not a direct statement of the test callback body is
-        // not reported.
         "
                     it('foo', () => {
                       {
