@@ -74,11 +74,6 @@ impl Rule for Scope {
             return;
         }
 
-        // Removing the `scope` prop changes observable behavior, even when its
-        // value is a plain literal: the rendered DOM attribute disappears, an
-        // earlier spread's `scope` value starts winning, and on a component
-        // mapped through `settings.jsx-a11y.components` the prop stops being
-        // passed. Offer the removal as a suggestion instead of a safe fix.
         let diagnostic = scope_diagnostic(scope_attribute.span);
 
         ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
@@ -123,9 +118,6 @@ fn test() {
     ];
 
     let fix: Vec<ExpectFixTestCase> = vec![
-        // Removing `scope` can change observable behavior (rendered DOM
-        // attribute, spread override, component prop), so all removals are
-        // suggestions rather than safe fixes.
         (r"<div scope />", r"<div  />", None, FixKind::Suggestion).into(),
         (r"<Foo scope='bar' />;", r"<Foo  />;", None, Some(settings())).into(),
         (r"<h1 scope='bar' />;", r"<h1  />;", None, FixKind::Suggestion).into(),
