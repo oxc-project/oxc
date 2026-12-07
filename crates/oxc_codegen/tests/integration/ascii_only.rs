@@ -244,3 +244,329 @@ mod sourcemap {
         }
     }
 }
+
+mod cjs_direct_exports {
+    use super::*;
+
+    #[test]
+    fn direct_property_assignments() {
+        // `exports.<non-ascii> = ...` and `module.exports.<non-ascii> = ...` become computed
+        // plain-string keys so `cjs-module-lexer` still detects the named export.
+        test("exports.café = 1;", "exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("exports.café = 1;", "exports[\"caf\\u00E9\"]=1;");
+        test("module.exports.café = 1;", "module.exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("module.exports.café = 1;", "module.exports[\"caf\\u00E9\"]=1;");
+
+        // Above-BMP identifiers (UTF-16 surrogate pairs) use ES2015 code point escapes.
+        test("exports.𠮷 = 1;", "exports[\"\\u{20BB7}\"] = 1;\n");
+        test_minify("exports.𠮷 = 1;", "exports[\"\\u{20BB7}\"]=1;");
+        test("module.exports.𠮷 = 1;", "module.exports[\"\\u{20BB7}\"] = 1;\n");
+        test_minify("module.exports.𠮷 = 1;", "module.exports[\"\\u{20BB7}\"]=1;");
+
+        // Unicode escapes in source identifiers: non-ASCII becomes a computed string key,
+        // while ASCII stays a plain dot access.
+        test("exports.caf\\u00e9 = 1;", "exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("exports.caf\\u00e9 = 1;", "exports[\"caf\\u00E9\"]=1;");
+        test("exports.\\u0061 = 1;", "exports.a = 1;\n");
+        test_minify("exports.\\u0061 = 1;", "exports.a=1;");
+
+        // Chained, parenthesized, and `void 0` assignments.
+        test(
+            "exports.café = module.exports.naïve = 1;",
+            "exports[\"caf\\u00E9\"] = module.exports[\"na\\u00EFve\"] = 1;\n",
+        );
+        test_minify(
+            "exports.café = module.exports.naïve = 1;",
+            "exports[\"caf\\u00E9\"]=module.exports[\"na\\u00EFve\"]=1;",
+        );
+        test("a = exports.café = 1;", "a = exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("a = exports.café = 1;", "a=exports[\"caf\\u00E9\"]=1;");
+        test("const f = () => exports.café = 1;", "const f = () => exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("const f = () => exports.café = 1;", "const f=()=>exports[\"caf\\u00E9\"]=1;");
+        test("exports.café = void 0;", "exports[\"caf\\u00E9\"] = void 0;\n");
+        test_minify("exports.café = void 0;", "exports[\"caf\\u00E9\"]=void 0;");
+        // Redundant parentheses around the receiver are stripped on print, so they must match too.
+        test("(exports).café = 1;", "exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("(exports).café = 1;", "exports[\"caf\\u00E9\"]=1;");
+        test("((exports)).café = 1;", "exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("((exports)).café = 1;", "exports[\"caf\\u00E9\"]=1;");
+        test("(module.exports).café = 1;", "module.exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("(module.exports).café = 1;", "module.exports[\"caf\\u00E9\"]=1;");
+        test("(module).exports.café = 1;", "module.exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("(module).exports.café = 1;", "module.exports[\"caf\\u00E9\"]=1;");
+        test("(exports.café) = 1;", "exports[\"caf\\u00E9\"] = 1;\n");
+        test_minify("(exports.café) = 1;", "exports[\"caf\\u00E9\"]=1;");
+        // TypeScript assertions stay untouched (only redundant parentheses are unwrapped).
+        test("(exports as any).café = 1;", "(exports as any).caf\\u00E9 = 1;\n");
+        test_minify("(exports as any).café = 1;", "(exports as any).caf\\u00E9=1;");
+
+        // `single_quote` is respected when not minifying.
+        test_options(
+            "exports.café = 1;",
+            "exports['caf\\u00E9'] = 1;\n",
+            CodegenOptions { single_quote: true, ..ascii() },
+        );
+        test_options(
+            "exports.café = 1;",
+            "exports[\"caf\\u00E9\"]=1;",
+            CodegenOptions { single_quote: true, ..ascii_min() },
+        );
+
+        // Existing computed string keys (including quotes, backslashes, and surrogates) remain
+        // plain strings (never backticks) under `minify`.
+        test(
+            "exports['café'] = 1; module.exports['naïve'] = 2; exports['a\"b\\'c\\\\é'] = 3; exports['\\uD842\\uDFB7'] = 4; exports['\\uD800'] = 5;",
+            "exports[\"caf\\u00E9\"] = 1;\nmodule.exports[\"na\\u00EFve\"] = 2;\nexports[\"a\\\"b'c\\\\\\u00E9\"] = 3;\nexports[\"\\u{20BB7}\"] = 4;\nexports[\"\\ud800\"] = 5;\n",
+        );
+        test_minify(
+            "exports['café'] = 1; module.exports['naïve'] = 2; exports['a\"b\\'c\\\\é'] = 3; exports['\\uD842\\uDFB7'] = 4; exports['\\uD800'] = 5;",
+            "exports[\"caf\\u00E9\"]=1;module.exports[\"na\\u00EFve\"]=2;exports[\"a\\\"b'c\\\\\\u00E9\"]=3;exports[\"\\u{20BB7}\"]=4;exports[\"\\ud800\"]=5;",
+        );
+
+        // ASCII identifiers stay dot accesses.
+        test(
+            "exports.foo = 1; module.exports.bar = 2; exports.default = 3;",
+            "exports.foo = 1;\nmodule.exports.bar = 2;\nexports.default = 3;\n",
+        );
+        test_minify(
+            "exports.foo = 1; module.exports.bar = 2; exports.default = 3;",
+            "exports.foo=1;module.exports.bar=2;exports.default=3;",
+        );
+
+        // Non-CJS objects, nested targets, reads, compound/update/for-of/destructuring
+        // assignments stay dot accesses.
+        test(
+            "foo.café = 1; obj.exports.café = 1; this.exports.café = 1; a.module.exports.café = 1; exports.café.bar = 1; exports.nested.café = 1; module.exports.nested.café = 1; module['exports'].café = 1; console.log(exports.café); exports.café++; exports.café += 1; exports.café ||= 1; exports.café ??= 1; for (exports.café of xs) {} ({ a: exports.café } = obj); [exports.café] = arr;",
+            "foo.caf\\u00E9 = 1;\nobj.exports.caf\\u00E9 = 1;\nthis.exports.caf\\u00E9 = 1;\na.module.exports.caf\\u00E9 = 1;\nexports.caf\\u00E9.bar = 1;\nexports.nested.caf\\u00E9 = 1;\nmodule.exports.nested.caf\\u00E9 = 1;\nmodule[\"exports\"].caf\\u00E9 = 1;\nconsole.log(exports.caf\\u00E9);\nexports.caf\\u00E9++;\nexports.caf\\u00E9 += 1;\nexports.caf\\u00E9 ||= 1;\nexports.caf\\u00E9 ??= 1;\nfor (exports.caf\\u00E9 of xs) {}\n({a: exports.caf\\u00E9} = obj);\n[exports.caf\\u00E9] = arr;\n",
+        );
+        test_minify(
+            "foo.café = 1; obj.exports.café = 1; this.exports.café = 1; a.module.exports.café = 1; exports.café.bar = 1; exports.nested.café = 1; module.exports.nested.café = 1; module['exports'].café = 1; console.log(exports.café); exports.café++; exports.café += 1; exports.café ||= 1; exports.café ??= 1; for (exports.café of xs) {} ({ a: exports.café } = obj); [exports.café] = arr;",
+            "foo.caf\\u00E9=1;obj.exports.caf\\u00E9=1;this.exports.caf\\u00E9=1;a.module.exports.caf\\u00E9=1;exports.caf\\u00E9.bar=1;exports.nested.caf\\u00E9=1;module.exports.nested.caf\\u00E9=1;module[`exports`].caf\\u00E9=1;console.log(exports.caf\\u00E9);exports.caf\\u00E9++;exports.caf\\u00E9+=1;exports.caf\\u00E9||=1;exports.caf\\u00E9??=1;for(exports.caf\\u00E9 of xs){}({a:exports.caf\\u00E9}=obj);[exports.caf\\u00E9]=arr;",
+        );
+
+        // Object-literal `module.exports = { ... }` (including nested re-exports) is untouched.
+        test(
+            "const café = 1, x = 2; module.exports = { ...require('./dep'), a: café, b: x };",
+            "const caf\\u00E9 = 1, x = 2;\nmodule.exports = {\n\t...require(\"./dep\"),\n\ta: caf\\u00E9,\n\tb: x\n};\n",
+        );
+        test_minify(
+            "const café = 1, x = 2; module.exports = { ...require('./dep'), a: café, b: x };",
+            "const caf\\u00E9=1,x=2;module.exports={...require(\"./dep\"),a:caf\\u00E9,b:x};",
+        );
+
+        // Without `ascii_only`, dot assignments are untouched.
+        test_options(
+            "exports.café = 1; module.exports.naïve = 2;",
+            "exports.café = 1;\nmodule.exports.naïve = 2;\n",
+            default_options(),
+        );
+        test_options(
+            "exports.café = 1; module.exports.naïve = 2;",
+            "exports.café=1;module.exports.naïve=2;",
+            CodegenOptions::minify(),
+        );
+    }
+
+    #[test]
+    fn respects_scoping_renames() {
+        let source = "function f(exports, module) { exports.café = 1; module.exports.naïve = 2; } exports.café = 3; module.exports.naïve = 4;";
+        for minify in [false, true] {
+            let allocator = Allocator::default();
+            let parsed = Source::from_str(source, SourceType::cjs(), &allocator).parse();
+            assert!(parsed.diagnostics.is_empty());
+            let semantic = SemanticBuilder::new().build(&parsed.program);
+            assert!(semantic.diagnostics.is_empty());
+            let mut scoping = semantic.semantic.into_scoping();
+            let symbol_ids: Vec<_> = scoping.symbol_ids().collect();
+            for symbol_id in symbol_ids {
+                match scoping.symbol_name(symbol_id) {
+                    "exports" => scoping.set_symbol_name(symbol_id, "e".into()),
+                    "module" => scoping.set_symbol_name(symbol_id, "m".into()),
+                    _ => {}
+                }
+            }
+            let code = Codegen::new()
+                .with_options(CodegenOptions { minify, ..ascii() })
+                .with_scoping(Some(scoping))
+                .build(&parsed.program)
+                .code;
+            let expected = if minify {
+                "function f(e,m){e.caf\\u00E9=1;m.exports.na\\u00EFve=2}exports[\"caf\\u00E9\"]=3;module.exports[\"na\\u00EFve\"]=4;"
+            } else {
+                "function f(e, m) {\n\te.caf\\u00E9 = 1;\n\tm.exports.na\\u00EFve = 2;\n}\nexports[\"caf\\u00E9\"] = 3;\nmodule.exports[\"na\\u00EFve\"] = 4;\n"
+            };
+            assert_eq!(code, expected);
+        }
+    }
+
+    #[test]
+    fn reprint_is_idempotent() {
+        let cases = [
+            "exports.café = 1;",
+            "module.exports.café = 1;",
+            "(exports).café = 1;",
+            "((exports)).café = 1;",
+            "(module.exports).café = 1;",
+            "(module).exports.café = 1;",
+            "(exports.café) = 1;",
+            "exports.𠮷 = 1;",
+            "exports.caf\\u00e9 = module.exports.naïve = 1;",
+            "exports['café'] = 1; exports['a\"b\\'c\\\\é'] = 2; exports['a\\nb\\0😀\\uD800é'] = 3;",
+            "const café = 1, x = 2; module.exports = { ...require('./dep'), a: café, b: x };",
+        ];
+        let option_sets = [
+            ascii(),
+            ascii_min(),
+            CodegenOptions { single_quote: true, ..ascii() },
+            CodegenOptions { single_quote: true, ..ascii_min() },
+        ];
+        for source in cases {
+            for opts in &option_sets {
+                let first = {
+                    let allocator = Allocator::default();
+                    let parsed = Source::from_str(source, SourceType::cjs(), &allocator).parse();
+                    assert!(parsed.diagnostics.is_empty(), "{source}: {:?}", parsed.diagnostics);
+                    Codegen::new().with_options(opts.clone()).build(&parsed.program).code
+                };
+                assert!(first.is_ascii(), "first print must be ASCII: {first:?}");
+                let second = {
+                    let allocator = Allocator::default();
+                    let parsed = Source::from_str(&first, SourceType::cjs(), &allocator).parse();
+                    assert!(parsed.diagnostics.is_empty(), "{first}: {:?}", parsed.diagnostics);
+                    Codegen::new().with_options(opts.clone()).build(&parsed.program).code
+                };
+                assert_eq!(first, second, "second print drifted for {source:?} ({opts:?})");
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(all(not(target_endian = "big"), target_pointer_width = "64"))] // we run big endian tests on docker that does not have node installed; skip 32-bit as well
+    fn node_named_import_interop() {
+        struct TempDir(std::path::PathBuf);
+        impl Drop for TempDir {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+
+        let unique =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = TempDir(
+            std::env::temp_dir()
+                .join(format!("oxc-codegen-cjs-direct-exports-{}-{unique}", std::process::id())),
+        );
+        std::fs::create_dir_all(&dir.0).unwrap();
+
+        // Helper module for verifying that `module.exports = { ...require(...) }` is unaffected.
+        std::fs::write(dir.0.join("nested.cjs"), "exports.fromNested = 42;\n").unwrap();
+
+        let cases: &[(&str, &str, &[&str])] = &[
+            ("exports_bmp", "exports.café = 1;", &["café"]),
+            ("module_exports_bmp", "module.exports.café = 2;", &["café"]),
+            ("astral_and_bmp", "exports.𠮷 = 3; module.exports.naïve = 4;", &["𠮷", "naïve"]),
+            ("chained", "exports.café = module.exports.naïve = 5;", &["café", "naïve"]),
+            ("void0_then_assign", "exports.café = void 0; exports.café = 6;", &["café"]),
+            (
+                "computed_quotes_and_escapes",
+                "exports['café'] = 7; module.exports['a\"b\\'c\\\\é'] = 8;",
+                &["café", "a\"b'c\\é"],
+            ),
+            (
+                "nested_reexport_untouched",
+                "const x = 9; module.exports = { ...require('./nested.cjs'), a: x };",
+                &["a", "fromNested"],
+            ),
+        ];
+
+        let mut manifest = Vec::new();
+        for &(name, source, expected) in cases {
+            for (label, opts) in [
+                ("utf8", default_options()),
+                ("utf8_min", CodegenOptions::minify()),
+                ("ascii", ascii()),
+                ("ascii_min", ascii_min()),
+            ] {
+                let allocator = Allocator::default();
+                let parsed = Source::from_str(source, SourceType::cjs(), &allocator).parse();
+                assert!(parsed.diagnostics.is_empty(), "{name}: {:?}", parsed.diagnostics);
+                let code = Codegen::new().with_options(opts).build(&parsed.program).code;
+                if label.starts_with("ascii") {
+                    assert!(code.is_ascii(), "{name} ({label}) must be ASCII: {code:?}");
+                }
+                let filename = format!("{name}_{label}.cjs");
+                std::fs::write(dir.0.join(&filename), &code).unwrap();
+                manifest.push((name, label, filename, expected));
+            }
+        }
+
+        // Also exercise real static ESM `import { café } from "./...cjs"` in both whitespace modes.
+        std::fs::write(
+            dir.0.join("static_import_check.mjs"),
+            "import { café as a } from './exports_bmp_ascii.cjs';\n\
+             import { café as b } from './exports_bmp_ascii_min.cjs';\n\
+             import { café as c } from './module_exports_bmp_ascii.cjs';\n\
+             import { café as d } from './module_exports_bmp_ascii_min.cjs';\n\
+             import { 𠮷 as e, naïve as f } from './astral_and_bmp_ascii_min.cjs';\n\
+             if (a !== 1 || b !== 1 || c !== 2 || d !== 2 || e !== 3 || f !== 4) {\n\
+               throw new Error(`unexpected static import values: ${[a, b, c, d, e, f]}`);\n\
+             }\n",
+        )
+        .unwrap();
+
+        let check_script = r#"
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+
+const dir = process.argv[1];
+const manifest = JSON.parse(process.argv[2]);
+const baselines = new Map();
+for (const [name, label, file, expected] of manifest) {
+  const mod = await import(pathToFileURL(path.join(dir, file)).href);
+  const actual = Object.keys(mod).filter((k) => k !== "default" && k !== "module.exports").sort();
+  const want = [...expected].sort();
+  if (JSON.stringify(actual) !== JSON.stringify(want)) {
+    throw new Error(`${file}: expected ${JSON.stringify(want)}, got ${JSON.stringify(actual)}`);
+  }
+  const modeKey = `${name}:${label.endsWith("_min") ? "min" : "pretty"}`;
+  if (label.startsWith("utf8")) {
+    baselines.set(modeKey, mod);
+  } else {
+    const base = baselines.get(modeKey);
+    for (const k of actual) {
+      if (!Object.is(mod[k], base[k])) {
+        throw new Error(`${file}[${k}]: value ${String(mod[k])} !== ${String(base[k])}`);
+      }
+    }
+  }
+}
+await import(pathToFileURL(path.join(dir, "static_import_check.mjs")).href);
+"#;
+
+        let manifest_json = format!(
+            "[{}]",
+            manifest
+                .iter()
+                .map(|(name, label, file, expected)| {
+                    let exp =
+                        expected.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(",");
+                    format!("[{name:?},{label:?},{file:?},[{exp}]]")
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        );
+
+        let output = std::process::Command::new("node")
+            .args(["--input-type=module", "--eval", check_script])
+            .arg(&dir.0)
+            .arg(&manifest_json)
+            .output()
+            .expect("node should be available");
+        assert!(
+            output.status.success(),
+            "Node CJS named-export check failed:\nstdout: {}\nstderr: {}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+    }
+}
