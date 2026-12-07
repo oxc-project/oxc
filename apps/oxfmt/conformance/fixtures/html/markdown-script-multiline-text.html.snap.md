@@ -14,6 +14,11 @@
     - x
 
     - y
+
+    <!-- prettier-ignore-start -->
+    | e | f |
+    |--|--|
+    <!-- prettier-ignore-end -->
   </script>
 </div>
 
@@ -37,6 +42,11 @@
     - x
 
     - y
+
+    <!-- prettier-ignore-start -->
+    | e | f |
+    |--|--|
+    <!-- prettier-ignore-end -->
   </script>
 </div>
 
@@ -58,6 +68,11 @@
     - x
 
     - y
+
+    <!-- prettier-ignore-start -->
+    | e | f |
+    |--|--|
+    <!-- prettier-ignore-end -->
   </script>
 </div>
 
@@ -79,6 +94,11 @@
     - x
 
     - y
+
+    <!-- prettier-ignore-start -->
+    | e | f |
+    |--|--|
+    <!-- prettier-ignore-end -->
   </script>
 </div>
 

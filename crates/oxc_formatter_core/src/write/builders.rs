@@ -91,25 +91,17 @@ pub fn exact_line_breaks(count: usize) -> Line {
 /// A forced line break that starts the next line at the marked root indention (Prettier's `literalline`).
 ///
 /// Unlike [hard_line_break]:
-/// - the pending space after content materializes as-is (never dropped)
-/// - the newline always prints, even on an empty line, which takes no indention (a blockquote's `>` trimmed)
+/// - the pending space after content prints (never dropped)
+/// - the newline always prints, and an empty line takes no indention (a blockquote's `>` trimmed)
 /// - the next line starts at the [mark_as_root] indention (column 0 when unmarked)
-///   instead of the current indention
 ///
-/// Used for verbatim multi-line content whose line structure is built element by element (e.g. YAML block scalars).
-/// For verbatim content held as ONE string,
-/// a multiline [text] already prints its embedded newlines with these semantics (see [embedded_root]).
+/// For verbatim content built line by line (YAML block scalars);
+/// a multi-line [text] prints its newlines the same way (see [embedded_root]).
 ///
-/// Known divergences from Prettier:
-/// - An empty line ended by a literal line takes no indention: Prettier writes it and never trims it
-///   (a blank line in a Markdown list item's `<pre>` block is `  ` there)
-/// - A [hard_line_break] directly after a literal line is absorbed by
-///   the printer's "only print a newline if the line isn't already empty" rule
-///   (the root indention stays pending until content claims it, so the line counts as empty;
-///   Prettier writes the indention eagerly and prints both newlines, relying on its end-of-line trimming,
-///   which this printer does not have — to drop the indention again).
-///   Use [empty_line] when the extra structural newline is required (it prints exactly one newline in this state),
-///   or [exact_line_breaks] for a precise verbatim run.
+/// Known divergences from Prettier, whose literal line writes the root indention at once and trims nothing:
+/// - An empty line takes no indention (Prettier's is `  ` in a Markdown list item's `<pre>` block)
+/// - A [hard_line_break] right after it prints no newline, as the line is still empty;
+///   use [empty_line] for that newline, or [exact_line_breaks] for a precise run
 #[inline]
 pub const fn literal_line_break() -> Line {
     Line::new(LineMode::Literal)

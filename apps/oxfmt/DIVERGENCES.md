@@ -1383,32 +1383,35 @@ const doc = markdown`
 <!-- input -->
 <div>
   <script type="text/markdown">
-    <!-- prettier-ignore -->
+    <!-- prettier-ignore-start -->
     | a | b |
     |--|--|
+    <!-- prettier-ignore-end -->
   </script>
 </div>
 
 <!-- ours -->
 <div>
   <script type="text/markdown">
-    <!-- prettier-ignore -->
+    <!-- prettier-ignore-start -->
     | a | b |
     |--|--|
+    <!-- prettier-ignore-end -->
   </script>
 </div>
 
 <!-- prettier -->
 <div>
   <script type="text/markdown">
-    <!-- prettier-ignore -->
-    | a | b |
+    <!-- prettier-ignore-start -->
+| a | b |
 |--|--|
+<!-- prettier-ignore-end -->
   </script>
 </div>
 ```
 
-A newline inside a text of the embedded markdown (a `prettier-ignore`d block) resumes at the markdown's column 0, as in a Markdown code block:
+A newline inside a text of the embedded markdown (a `prettier-ignore`d block or range) resumes at the markdown's column 0, as in a Markdown code block:
 in a `markdown` template, and in a `<script type="text/markdown">` body.
 Prettier resumes it at the host's column 0 while the text keeps its own indentation, so every pass moves the line left by the markdown's indentation: it is not a fixpoint.
 In a `<script>`, the next pass reads the body with no common indentation left, so its other lines are indented code blocks there.
@@ -1530,7 +1533,7 @@ Prettier keeps `json` / `json5` blocks as written: their parser rejects a blank 
   b`;
   ```
 
-<!-- prettier: the blank line is `  ` (`> ` in a blockquote) -->
+<!-- prettier: the blank line is `  ` -->
 - item
 
   ```js
@@ -1538,6 +1541,29 @@ Prettier keeps `json` / `json5` blocks as written: their parser rejects a blank 
   
   b`;
   ```
+`````
+
+`````markdown
+<!-- input -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- ours -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- prettier: the blank line is `> ` -->
+> ```js
+> const s = `a
+> 
+> b`;
+> ```
 `````
 
 A blank line inside a multi-line text of a code block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,

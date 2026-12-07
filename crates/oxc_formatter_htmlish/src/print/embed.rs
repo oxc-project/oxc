@@ -199,7 +199,9 @@ pub fn embedded_content<'a>(
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
     let language = content_language(t, id)?;
-    // A Markdown body starts at the line after the tag, dedented
+    // A Markdown body starts at the line after the tag, dedented: Markdown reads indentation as structure
+    // (an indented line is a code block), so its text goes from its column 0, as Prettier passes it.
+    // That column is where the body prints, which `embedded_root` below tells the printer
     let dedented = language == "markdown";
     let value = if dedented {
         let value = value
@@ -217,7 +219,7 @@ pub fn embedded_content<'a>(
     let context = embedded_in.as_ref().map(|e| e as &dyn Any);
     let ir = dispatch_fragment_ir(f, language, value, context)?;
     let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
-    // A dedented body's column 0 is where it prints, so the newlines in its texts resume there (a `prettier-ignore`d table)
+    // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
     Some(format_once(move |f| {
         if dedented {
             write!(f, embedded_root(&ir));
