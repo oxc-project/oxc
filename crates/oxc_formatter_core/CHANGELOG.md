@@ -4,6 +4,28 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### 🚀 Features
+
+- 09412d3 formatter_core,formatter,oxfmt: Format a part in the host's own language under `embeddedLanguageFormatting: off`, its syntax error reported (#30800) (Yuji Sugiura)
+- 5865752 formatter,formatter_htmlish/angular: Print every pipe expr in `oxc_formatter` (#30712) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 340cf93 formatter_htmlish/angular: Break as-written block parameters by their lines' summed width (#30609) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+
+### 📚 Documentation
+
+- 3d66b08 formatter_core: Note that a group without lines still clears a pending re-measure (#30719) (Yuji Sugiura)
+- 8471e04 formatter_core: Note past attempts to fold `propagate_expand` into the IR builder (#30667) (Yuji Sugiura)
+
 ## [0.81.0] - 2026-11-30
 
 ### 🚀 Features
