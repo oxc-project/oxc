@@ -483,7 +483,7 @@ impl Rule for ExhaustiveDeps {
 
         let (found_dependencies, refs_inside_cleanups, stale_writes) = {
             let mut found_dependencies =
-                ExhaustiveDepsVisitor::new(ctx.semantic(), Some(node.id()));
+                ExhaustiveDepsVisitor::new(ctx.semantic(), Some(callback_node.node_id()));
 
             found_dependencies.visit_formal_parameters(callback_node.parameters());
 
@@ -531,19 +531,20 @@ impl Rule for ExhaustiveDeps {
         {
             let mut stale_assignments: Vec<StaleWrite<'_>> = vec![];
             for stale_write in stale_writes {
-                if !is_identifier_a_dependency(
-                    stale_write.name,
+                if get_component_scope_declaration(
                     stale_write.reference_id,
                     stale_write.span,
                     ctx,
                     component_scope_id,
-                ) {
+                )
+                .is_none()
+                {
                     continue;
                 }
                 match stale_assignments.iter_mut().find(|stale| stale.name == stale_write.name) {
-                    // Match upstream's first-write selection order (shallower scopes before nested ones).
+                    // Match upstream's DFS scope pre-order first-write selection.
                     Some(stale) => {
-                        if (stale_write.depth, stale_write.span) < (stale.depth, stale.span) {
+                        if (stale_write.scope_id, stale_write.span) < (stale.scope_id, stale.span) {
                             *stale = stale_write;
                         }
                     }
@@ -567,7 +568,7 @@ impl Rule for ExhaustiveDeps {
         let Some(dependencies_node) = dependencies_node else {
             if is_effect {
                 let contains_set_state_call = {
-                    let mut finder = ExhaustiveDepsVisitor::new(ctx.semantic(), Some(node.id()));
+                    let mut finder = ExhaustiveDepsVisitor::new(ctx.semantic(), None);
                     if let Some(function_body) = callback_node.body() {
                         function_body.visit_root(&mut finder);
                     }
@@ -895,6 +896,13 @@ impl<'a> CallbackBody<'a, '_> {
 }
 
 impl<'a> CallbackNode<'a> {
+    fn node_id(&self) -> NodeId {
+        match self {
+            CallbackNode::Function(func) => func.node_id(),
+            CallbackNode::ArrowFunction(func) => func.node_id(),
+        }
+    }
+
     fn is_async(&self) -> bool {
         match self {
             CallbackNode::Function(func) => func.r#async,
@@ -1093,6 +1101,22 @@ fn is_identifier_a_dependency<'a>(
         &mut visited,
     )
 }
+fn get_component_scope_declaration<'a, 'b>(
+    ident_reference_id: ReferenceId,
+    ident_span: Span,
+    ctx: &'b LintContext<'a>,
+    component_scope_id: ScopeId,
+) -> Option<&'b AstNode<'a>> {
+    let declaration = get_declaration_from_reference_id(ident_reference_id, ctx)?;
+    if declaration.scope_id() != component_scope_id {
+        return None;
+    }
+    if declaration.span().contains_inclusive(ident_span) {
+        return None;
+    }
+    Some(declaration)
+}
+
 fn is_identifier_a_dependency_impl<'a>(
     ident_name: Str<'a>,
     ident_reference_id: ReferenceId,
@@ -1101,54 +1125,13 @@ fn is_identifier_a_dependency_impl<'a>(
     component_scope_id: ScopeId,
     visited: &mut FxHashSet<SymbolId>,
 ) -> bool {
-    let Some(declaration) = get_declaration_from_reference_id(ident_reference_id, ctx) else {
-        // No declaration means it's a global variable, e.g. `console` or `window`,
-        // which are not dependencies
+    let Some(declaration) =
+        get_component_scope_declaration(ident_reference_id, ident_span, ctx, component_scope_id)
+    else {
         return false;
     };
 
-    // As long as the variable is not declared inside the component, it is not a dependency.
-    if declaration.scope_id() != component_scope_id {
-        // 1. Variable was declared outside the component scope
-        // ```tsx
-        // const id = crypto.randomUUID();
-        // function MyComponent() {
-        //   useEffect(() => {
-        //     console.log(id);
-        //   }, []);
-        //   return <div />;
-        // }
-        // ```
-        //
-        // 2. Variable was declared inside a child scope
-        // ```tsx
-        // function MyComponent() {
-        //   useEffect(() => {
-        //     const id = crypto.randomUUID();
-        //     console.log(id);
-        //   }, []);
-        //  return <div />;
-        // }
-        // ```
-        return false;
-    }
-
-    if declaration.span().contains_inclusive(ident_span) {
-        return false;
-    }
-
-    if is_stable_value(
-        declaration,
-        ident_name,
-        ident_reference_id,
-        ctx,
-        component_scope_id,
-        visited,
-    ) {
-        return false;
-    }
-
-    true
+    !is_stable_value(declaration, ident_name, ident_reference_id, ctx, component_scope_id, visited)
 }
 
 // https://github.com/facebook/react/blob/fee786a057774ab687aff765345dd86fce534ab2/packages/eslint-plugin-react-hooks/src/ExhaustiveDeps.js#L164
@@ -1334,12 +1317,12 @@ struct StaleWrite<'a> {
     reference_id: ReferenceId,
     span: Span,
     write_expr_span: Span,
-    depth: usize,
+    scope_id: ScopeId,
 }
 
 struct ExhaustiveDepsVisitor<'a, 'b> {
     semantic: &'b Semantic<'a>,
-    hook_call_node_id: Option<NodeId>,
+    callback_node_id: Option<NodeId>,
     stack: Vec<AstType>,
     skip_reporting_dependency: bool,
     set_state_call: bool,
@@ -1350,10 +1333,10 @@ struct ExhaustiveDepsVisitor<'a, 'b> {
 }
 
 impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
-    fn new(semantic: &'b Semantic<'a>, hook_call_node_id: Option<NodeId>) -> Self {
+    fn new(semantic: &'b Semantic<'a>, callback_node_id: Option<NodeId>) -> Self {
         Self {
             semantic,
-            hook_call_node_id,
+            callback_node_id,
             stack: vec![],
             skip_reporting_dependency: false,
             set_state_call: false,
@@ -1365,14 +1348,29 @@ impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
     }
 
     fn record_stale_write(&mut self, ident: &IdentifierReference<'a>, reference_id: ReferenceId) {
+        let Some(callback_node_id) = self.callback_node_id else { return };
         let nodes = self.semantic.nodes();
 
         let mut write_expr_span = None;
         for ancestor in nodes.ancestors(ident.node_id()) {
-            if Some(ancestor.id()) == self.hook_call_node_id {
+            if ancestor.id() == callback_node_id {
                 break;
             }
             match ancestor.kind() {
+                AstKind::AssignmentTargetPropertyIdentifier(target)
+                    if target.binding.span == ident.span =>
+                {
+                    if let Some(init) = &target.init {
+                        write_expr_span = Some(init.span());
+                        break;
+                    }
+                }
+                AstKind::AssignmentTargetWithDefault(target)
+                    if target.binding.span().contains_inclusive(ident.span) =>
+                {
+                    write_expr_span = Some(target.init.span());
+                    break;
+                }
                 AstKind::AssignmentExpression(expr)
                     if expr.left.span().contains_inclusive(ident.span) =>
                 {
@@ -1398,29 +1396,14 @@ impl<'a, 'b> ExhaustiveDepsVisitor<'a, 'b> {
 
         let Some(write_expr_span) = write_expr_span else { return };
 
-        let depth = self
-            .stack
-            .iter()
-            .filter(|ty| {
-                matches!(
-                    ty,
-                    AstType::Function
-                        | AstType::ArrowFunctionExpression
-                        | AstType::BlockStatement
-                        | AstType::StaticBlock
-                        | AstType::SwitchStatement
-                        | AstType::CatchClause
-                        | AstType::Class
-                )
-            })
-            .count();
+        let scope_id = self.semantic.scoping().get_reference(reference_id).scope_id();
 
         self.stale_writes.push(StaleWrite {
             name: ident.name.into(),
             reference_id,
             span: ident.span,
             write_expr_span,
-            depth,
+            scope_id,
         });
     }
 }
@@ -1549,8 +1532,9 @@ impl<'a> VisitJs<'a> for ExhaustiveDepsVisitor<'a, '_> {
     fn visit_identifier_reference(&mut self, ident: &IdentifierReference<'a>) {
         if !self.skip_reporting_dependency {
             let reference_id = ident.reference_id();
-            let symbol_id = self.semantic.scoping().get_reference(reference_id).symbol_id();
-            if self.semantic.scoping().get_reference(reference_id).flags().is_write() {
+            let reference = self.semantic.scoping().get_reference(reference_id);
+            let symbol_id = reference.symbol_id();
+            if self.callback_node_id.is_some() && reference.flags().is_write() {
                 self.record_stale_write(ident, reference_id);
             }
             self.found_dependencies.insert(Dependency {
@@ -3035,6 +3019,20 @@ const Component = ({ filter }) => {
             bump();
           });
         }",
+        r"let x = 0;
+        function MyComponent() {
+          useEffect(() => { x = 1; }, []);
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { x++; }, [x]);
+        }",
+        r"function MyComponent(props) {
+          useEffect(() => { props.obj.a = 1; }, [props.obj]);
+        }",
+        r"function MyComponent(props) {
+          useEffect(() => { let x = 0; x = props.a; }, [props.a]);
+        }",
     ];
 
     let fail = vec![
@@ -3692,6 +3690,62 @@ const Component = ({ filter }) => {
         r"function MyComponent(props) {
           let x = 0;
           useEffect(() => { x = props.a; }, [props.a]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          const [, setState] = useState(0);
+          let x = 0;
+          useEffect(() => { x = props.a; setState(1); });
+          return x;
+        }",
+        r"function MyComponent() {
+          let ref = useRef(null);
+          useEffect(() => { ref = {}; }, []);
+        }",
+        r"function MyComponent() {
+          let fn = () => {};
+          useEffect(() => { fn = () => {}; }, []);
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          function cb() { x = props.a; }
+          useEffect(cb, [props.a]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { ({ x } = props); }, [props]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { ({ x = 1 } = props); }, [props]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { [x = 1] = props.items; }, [props.items]);
+          return x;
+        }",
+        r"function MyComponent(props) {
+          let x = 0;
+          useEffect(() => { for (x of props.items) {} }, [props.items]);
+          return x;
+        }",
+        r"function MyComponent({ a, b, c }) {
+          let x = 0;
+          useEffect(() => {
+            if (a) { if (b) { x = 1; } }
+            if (c) { x = 2; }
+          }, [a, b, c]);
+          return x;
+        }",
+        r"function MyComponent() {
+          let x = 0;
+          useEffect(() => {
+            for (let i = 0; i < 1; i++) x = 1;
+            x = 2;
+          }, []);
           return x;
         }",
         r"function MyComponent() {

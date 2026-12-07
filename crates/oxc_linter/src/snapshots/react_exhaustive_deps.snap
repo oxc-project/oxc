@@ -1522,6 +1522,86 @@ source: crates/oxc_linter/src/tester.rs
  4 │           return x;
    ╰────
 
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:4:33]
+ 3 │           let x = 0;
+ 4 │           useEffect(() => { x = props.a; setState(1); });
+   ·                                 ───────
+ 5 │           return x;
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'ref' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:35]
+ 2 │           let ref = useRef(null);
+ 3 │           useEffect(() => { ref = {}; }, []);
+   ·                                   ──
+ 4 │         }
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'fn' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:34]
+ 2 │           let fn = () => {};
+ 3 │           useEffect(() => { fn = () => {}; }, []);
+   ·                                  ────────
+ 4 │         }
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:31]
+ 2 │           let x = 0;
+ 3 │           function cb() { x = props.a; }
+   ·                               ───────
+ 4 │           useEffect(cb, [props.a]);
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:38]
+ 2 │           let x = 0;
+ 3 │           useEffect(() => { ({ x } = props); }, [props]);
+   ·                                      ─────
+ 4 │           return x;
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:36]
+ 2 │           let x = 0;
+ 3 │           useEffect(() => { ({ x = 1 } = props); }, [props]);
+   ·                                    ─
+ 4 │           return x;
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:34]
+ 2 │           let x = 0;
+ 3 │           useEffect(() => { [x = 1] = props.items; }, [props.items]);
+   ·                                  ─
+ 4 │           return x;
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:3:39]
+ 2 │           let x = 0;
+ 3 │           useEffect(() => { for (x of props.items) {} }, [props.items]);
+   ·                                       ───────────
+ 4 │           return x;
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:4:35]
+ 3 │           useEffect(() => {
+ 4 │             if (a) { if (b) { x = 1; } }
+   ·                                   ─
+ 5 │             if (c) { x = 2; }
+   ╰────
+
+  ⚠ react-hooks(exhaustive-deps): Assignments to the 'x' variable from inside React Hook useEffect will be lost after each render. To preserve the value over time, store it in a useRef Hook and keep the mutable value in the '.current' property. Otherwise, you can move this variable directly inside useEffect.
+   ╭─[exhaustive_deps.tsx:5:17]
+ 4 │             for (let i = 0; i < 1; i++) x = 1;
+ 5 │             x = 2;
+   ·                 ─
+ 6 │           }, []);
+   ╰────
+
   ⚠ react-hooks(exhaustive-deps): The ref's value `.current` is accessed directly in the effect cleanup function.
    ╭─[exhaustive_deps.tsx:6:26]
  5 │             myRef.current.addEventListener('mousemove', handleMove);
