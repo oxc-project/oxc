@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 211/211 (100.00%)
-Positive Passed: 211/211 (100.00%)
-Negative Passed: 355/355 (100.00%)
+AST Parsed     : 210/210 (100.00%)
+Positive Passed: 210/210 (100.00%)
+Negative Passed: 356/356 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1903,6 +1903,13 @@ Negative Passed: 355/355 (100.00%)
    ╭─[misc/fail/irregular-whitespace-nel.js:1:4]
  1 │ varx;
    ·    ─
+   ╰────
+
+  × Invalid Character `​`
+   ╭─[misc/fail/irregular-whitespace-zwsp-nel.ts:1:4]
+ 1 │ var​x;
+   ·    ─
+ 2 │ vary;
    ╰────
 
   × Invalid Character `​`

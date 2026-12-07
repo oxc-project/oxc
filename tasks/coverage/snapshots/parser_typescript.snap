@@ -3,7 +3,7 @@ commit: 7141cc0b
 parser_typescript Summary:
 AST Parsed     : 10059/10066 (99.93%)
 Positive Passed: 10047/10066 (99.81%)
-Negative Passed: 1725/2835 (60.85%)
+Negative Passed: 1727/2835 (60.92%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -435,8 +435,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/externalModuleImmutableBindings.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/externalModuleRefernceResolutionOrderInImportDeclaration.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine2.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/forInStatement7.ts
 
@@ -947,8 +945,6 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sharedMemberLayoutThisIntersectionBase.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/shorthandPropertyUndefined.ts
-
-Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/sourceMapValidationLabeled.ts
 
@@ -8652,11 +8648,18 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │ }
    ╰────
 
-  × TS(1108): A 'return' statement can only be used within a function body.
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:1]
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine2.ts:3:8]
+ 2 │ // NEL is not ECMAScript whitespace, so it should be reported as an invalid character
+ 3 │ var v =0;
+   ·        ─
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:7]
  2 │ // 0.  NEL is not ECMAScript whitespace, so it should be reported as an invalid character
  3 │ return0; 
-   · ──────
+   ·       ─
    ╰────
 
   × Expected `{` but found `<`
@@ -11180,12 +11183,11 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  5 │ }
    ╰────
 
-  × Invalid Character `᠎`
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/nonWhitespaceUnicodeSeparators.ts:3:4]
- 2 │ var​zwsp;
- 3 │ var᠎mvs;
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/nonWhitespaceUnicodeSeparators.ts:1:4]
+ 1 │ varnel;
    ·    ─
- 4 │ var a = 1;var b = 2;
+ 2 │ var​zwsp;
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -13886,6 +13888,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╭─[typescript/tsc/testdata/tests/cases/compiler/slashBeforeVariableDeclaration1.ts:1:1]
  1 │ \ declare var v;
    · ─────────
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts:1:101]
+ 1 │ var endsWithlineSeparator = 10;  var endsWithParagraphSeparator = 10;  var endsWithNextLine = 1;var endsWithLineFeed = 1;
+   ·                                                                                                 ─
+ 2 │ var endsWithCarriageReturnLineFeed = 1;
    ╰────
 
   × Expected `}` but found `EOF`
