@@ -4,6 +4,38 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 614fe8f compat: [**BREAKING**] Precompute feature bitmasks on `EngineTargets` (#30683) (Cameron)
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- 023e2e1 minifier: Drop unused inert inline class instantiations (#30911) (Dunqing)
+- d1f27a4 minifier: Inline single-use variables past function declarations (#30871) (Cameron)
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+### 🐛 Bug Fixes
+
+- b00c276 minifier,ecmascript: Skip known-method folds that print longer than the call (#30704) (Dunqing)
+- 4bd5ea1 codegen: Wrap arrows in a `for` init for JavaScriptCore (#30656) (Dunqing)
+- 583c133 minifier: Unescape dynamic template literals (#27940) (limadog9)
+- d966992 mangler: Keep names of parameters and `catch` bindings with anonymous function defaults (#27732) (baltasarblanco)
+- 55d3b1d minifier: Preserve inferred names in conditional assignments (#27921) (mika)
+- 896b7e7 minifier: Keep assignments that name an anonymous function with keepNames (#30299) (baltasarblanco)
+- 966fff5 minifier: Remove unused function declarations containing direct eval (#30256) (Lê Văn Xuân Hoàn)
+- 0523ec2 minifier: Remove unused calls to functions behind `(0, fn)` (#30602) (Jerry Zhao)
+- 3ee7b52 minifier: Drop bound console methods (#26568) (akashchamp)
+
+### ⚡ Performance
+
+- 1c0d864 ecmascript: Flatten left-nested string addition chains (#30684) (Cameron)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
 ## [0.161.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES
