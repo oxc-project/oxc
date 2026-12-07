@@ -62,9 +62,6 @@ impl Rule for AriaUnsupportedElements {
         if let AstKind::JSXOpeningElement(jsx_el) = node.kind() {
             let el_type = get_element_type(ctx, jsx_el);
             if RESERVED_HTML_TAG.contains(&el_type.as_ref()) {
-                // An explicit attribute overrides an earlier spread, so deleting
-                // it can expose the spread's value for the same prop and change
-                // program behavior. Only offer removal as a suggestion then.
                 let mut has_earlier_spread = false;
                 for attr in &jsx_el.attributes {
                     let attr = match attr {
@@ -432,40 +429,6 @@ fn test() {
             FixKind::SafeFix,
         ),
         (r"<meta aria-hidden={track()} />", r"<meta  />", None, FixKind::Suggestion),
-        // An earlier spread can supply the same prop, so removing the explicit
-        // attribute may change program behavior: no safe fix, only a suggestion.
-        (
-            r#"<meta {...props} aria-hidden="true" />"#,
-            r#"<meta {...props} aria-hidden="true" />"#,
-            None,
-            FixKind::SafeFix,
-        ),
-        (
-            r"<meta {...props} aria-hidden />",
-            r"<meta {...props} aria-hidden />",
-            None,
-            FixKind::SafeFix,
-        ),
-        (
-            r#"<meta {...props} aria-hidden="true" {...rest} />"#,
-            r#"<meta {...props} aria-hidden="true" {...rest} />"#,
-            None,
-            FixKind::SafeFix,
-        ),
-        (
-            r#"<meta {...props} aria-hidden="true" />"#,
-            r"<meta {...props}  />",
-            None,
-            FixKind::Suggestion,
-        ),
-        (r"<meta {...props} aria-hidden />", r"<meta {...props}  />", None, FixKind::Suggestion),
-        (
-            r#"<meta {...props} aria-hidden="true" {...rest} />"#,
-            r"<meta {...props}  {...rest} />",
-            None,
-            FixKind::Suggestion,
-        ),
-        (r"<meta {...props} role />", r"<meta {...props}  />", None, FixKind::Suggestion),
     ];
 
     for (source, suggested) in [
@@ -484,6 +447,10 @@ fn test() {
         ),
         (r"<meta role=<Component /> />", r"<meta  />"),
         (r"<meta role=<>{track()}</> />", r"<meta  />"),
+        (r#"<meta {...props} aria-hidden="true" />"#, r"<meta {...props}  />"),
+        (r"<meta {...props} aria-hidden />", r"<meta {...props}  />"),
+        (r#"<meta {...props} aria-hidden="true" {...rest} />"#, r"<meta {...props}  {...rest} />"),
+        (r"<meta {...props} role />", r"<meta {...props}  />"),
     ] {
         fix.push((source, source, None, FixKind::SafeFix));
         fix.push((source, suggested, None, FixKind::Suggestion));
