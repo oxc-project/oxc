@@ -3,6 +3,7 @@
 //! - [`Allocator::new_fixed_size`]
 //! - [`Allocator::from_fixed_size_block`]
 //! - [`Allocator::fixed_size_block_ptr`]
+//! - [`Allocator::set_cursor_ptr`]
 //! - [`FixedSizeAllocatorMetadata`]
 //! - [`RawTransferMetadata`]
 //! - constants describing the layout of fixed-size allocators
@@ -82,6 +83,27 @@ impl Allocator {
     pub unsafe fn fixed_size_block_ptr(&self) -> NonNull<u8> {
         // SAFETY: Safety requirements of `Arena::fixed_size_block_ptr` are the same as for this method
         unsafe { self.arena().fixed_size_block_ptr() }
+    }
+
+    /// Set cursor pointer for this [`Allocator`]'s current chunk.
+    ///
+    /// This is dangerous, and this method should not ordinarily be used.
+    /// It is only here for manually resetting the allocator.
+    ///
+    /// # SAFETY
+    ///
+    /// * Allocator must have at least 1 allocated chunk.
+    ///   It is UB to call this method on an `Allocator` which has not allocated
+    ///   i.e. fresh from `Allocator::new`.
+    /// * `ptr` must point to within the `Allocator`'s current chunk.
+    /// * `ptr` must be equal to or after start pointer for this chunk.
+    /// * `ptr` must be equal to or before the chunk's `ChunkFooter`.
+    /// * `ptr` must be aligned to the inner `Arena`'s `MIN_ALIGN`.
+    /// * `ptr` must have permission for writes.
+    /// * No live references to data in the current chunk before `ptr` can exist.
+    pub unsafe fn set_cursor_ptr(&self, ptr: NonNull<u8>) {
+        // SAFETY: Caller guarantees `Allocator` has at least 1 allocated chunk, and `ptr` is valid
+        unsafe { self.arena().set_cursor_ptr(ptr) };
     }
 }
 
