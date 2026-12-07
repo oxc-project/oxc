@@ -93,7 +93,7 @@ declare_oxc_lint!(
     jsx_a11y,
     correctness,
     recommended,
-    suggestion,
+    conditional_suggestion,
     config = NoRedundantRolesConfig,
     version = "0.2.1",
     short_description = "Enforces that code does not include a redundant `role` property, in the case that it's identical to the implicit `role` property of the element type.",
@@ -529,6 +529,7 @@ fn test() {
         (r#"<button role="  button  " />"#, "<button  />"),
         (r#"<button {...props} role="button" />"#, "<button {...props}  />"),
         (r#"<a href={undefined} role="link" />"#, "<a href={undefined}  />"),
+        (r#"<a href="/" role="link" {...noHref} />"#, r#"<a href="/"  {...noHref} />"#),
     ];
 
     let fix: Vec<(&str, &str, Option<serde_json::Value>, crate::fixer::FixKind)> = fix
