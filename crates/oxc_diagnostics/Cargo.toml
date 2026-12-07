@@ -17,6 +17,7 @@ description.workspace = true
 workspace = true
 
 [dependencies]
+oxc_simd = { workspace = true }
 oxc_span = { workspace = true }
 
 bytecount = { workspace = true }
@@ -30,6 +31,9 @@ unicode-segmentation = { workspace = true }
 unicode-width = { workspace = true }
 
 [dev-dependencies]
+# The tests use `oxc_simd`'s testing helpers, for example `#[test_cpus]`
+oxc_simd = { workspace = true, features = ["testing"] }
+
 insta = { workspace = true }
 
 [lib]

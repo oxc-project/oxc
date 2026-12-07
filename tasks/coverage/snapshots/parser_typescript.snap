@@ -13158,7 +13158,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: In `{n,m}`, the minimum `n` must be less than or equal to the maximum `m`
 
   × Invalid regular expression: Character class atom range out of order
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionCharacterClassRangeOrder.ts:7:8]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionCharacterClassRangeOrder.ts:7:6]
  6 │ const regexes: RegExp[] = [
  7 │     /[𝘈-𝘡][𝘡-𝘈]/,
    ·     ─
@@ -13167,7 +13167,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: In a character range `[a-z]`, the first character must have a smaller code point than the second
 
   × Invalid regular expression: Character class atom range out of order
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionCharacterClassRangeOrder.ts:8:19]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionCharacterClassRangeOrder.ts:8:13]
  7 │     /[𝘈-𝘡][𝘡-𝘈]/,
  8 │     /[𝘈-𝘡][𝘡-𝘈]/u,
    ·     ─
@@ -13176,7 +13176,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: In a character range `[a-z]`, the first character must have a smaller code point than the second
 
   × Invalid regular expression: Character class set range out of order
-    ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionCharacterClassRangeOrder.ts:9:15]
+    ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionCharacterClassRangeOrder.ts:9:11]
   8 │     /[𝘈-𝘡][𝘡-𝘈]/u,
   9 │     /[𝘈-𝘡][𝘡-𝘈]/v,
     ·     ─
@@ -13540,7 +13540,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Check the property name spelling or use a valid Unicode property
 
   × Unexpected flag 𝘨 in regular expression literal
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:63]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:41]
  6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
  7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
    ·                              ─
@@ -13548,7 +13548,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: The allowed flags are `gimsuydv`
 
   × Unexpected flag 𝘮 in regular expression literal
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:67]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:43]
  6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
  7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
    ·                               ─
@@ -13556,7 +13556,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: The allowed flags are `gimsuydv`
 
   × Unexpected flag 𝘶 in regular expression literal
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:71]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:45]
  6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
  7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
    ·                                ─
@@ -13564,7 +13564,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: The allowed flags are `gimsuydv`
 
   × Unexpected token
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:30]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/regularExpressionWithNonBMPFlags.ts:7:20]
  6 │ // See https://en.wikipedia.org/wiki/Mathematical_Alphanumeric_Symbols
  7 │ const 𝘳𝘦𝘨𝘦𝘹 = /(?𝘴𝘪-𝘮:^𝘧𝘰𝘰.)/𝘨𝘮𝘶;
    ·               ──────────────────
@@ -15703,7 +15703,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ╰────
 
   × Invalid Unicode escape sequence
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/unicodeEscapesInNames02.ts:1:20]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/unicodeEscapesInNames02.ts:1:18]
  1 │ import { _𐊧 as \uD800\uDEA7 } from "./extendedEscapesForAstralsInVarsAndClasses.js";
    ·                 ───────────
    ╰────
@@ -15722,7 +15722,7 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
   help: Try inserting a semicolon here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/unicodeSpellingSuggestions.ts:3:9]
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/unicodeSpellingSuggestions.ts:3:8]
  2 │ 
  3 │ classAé {
    ·        ▲

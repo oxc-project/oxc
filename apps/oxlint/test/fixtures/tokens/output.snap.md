@@ -5,7 +5,7 @@
 ```
   x tokens-plugin(tokens): Identifier ("a")
   |   regex: undefined
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ﻿a = b;
    : ^
    `----
@@ -31,7 +31,7 @@
   |     }
   |   }
   | }
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ﻿a = b;
    : ^
    `----
@@ -41,7 +41,7 @@
   | Punctuator        loc= 1:2 - 1:3    range= 2-3     "="
   | Identifier        loc= 1:4 - 1:5    range= 4-5     "b"
   | Punctuator        loc= 1:5 - 1:6    range= 5-6     ";"
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ﻿a = b;
    : ^^^^^^^
    `----
@@ -51,28 +51,28 @@
   | Punctuator        loc= 1:2 - 1:3    range= 2-3     "="
   | Identifier        loc= 1:4 - 1:5    range= 4-5     "b"
   | Punctuator        loc= 1:5 - 1:6    range= 5-6     ";"
-   ,-[files/bom.js:1:4]
+   ,-[files/bom.js:1:1]
  1 | ﻿a = b;
    : ^^^^^^^
    `----
 
   x tokens-plugin(tokens): Punctuator ("=")
   |   regex: undefined
-   ,-[files/bom.js:1:6]
+   ,-[files/bom.js:1:3]
  1 | ﻿a = b;
    :   ^
    `----
 
   x tokens-plugin(tokens): Identifier ("b")
   |   regex: undefined
-   ,-[files/bom.js:1:8]
+   ,-[files/bom.js:1:5]
  1 | ﻿a = b;
    :     ^
    `----
 
   x tokens-plugin(tokens): Punctuator (";")
   |   regex: undefined
-   ,-[files/bom.js:1:9]
+   ,-[files/bom.js:1:6]
  1 | ﻿a = b;
    :      ^
    `----

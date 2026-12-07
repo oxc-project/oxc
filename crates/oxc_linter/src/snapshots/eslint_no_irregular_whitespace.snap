@@ -167,7 +167,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:30]
+   ╭─[no_irregular_whitespace.tsx:1:28]
  1 │ var any 　 = 'thing', other 　 = 'thing';
    ·                             ──
  2 │             var third 　 = 'thing';
@@ -190,7 +190,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:27]
+   ╭─[no_irregular_whitespace.tsx:1:25]
  1 │ var any = '　', other = '';
    ·                          ─
    ╰────
@@ -204,7 +204,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:27]
+   ╭─[no_irregular_whitespace.tsx:1:25]
  1 │ var any = `　`, other = ``;
    ·                          ─
    ╰────
@@ -256,7 +256,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:14]
+   ╭─[no_irregular_whitespace.tsx:1:12]
  1 │ `　template`　
    ·             ──
    ╰────
@@ -371,14 +371,14 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:3]
+   ╭─[no_irregular_whitespace.tsx:1:2]
  1 │    
    ·  ─
    ╰────
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:6]
+   ╭─[no_irregular_whitespace.tsx:1:3]
  1 │    
    ·   ─
    ╰────
@@ -505,7 +505,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:7]
+   ╭─[no_irregular_whitespace.tsx:1:5]
  1 │ foo  
    ·     ─
    ╰────
@@ -519,7 +519,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:7]
+   ╭─[no_irregular_whitespace.tsx:1:5]
  1 │ foo  
    ·     ─
    ╰────
@@ -556,7 +556,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:8]
+   ╭─[no_irregular_whitespace.tsx:1:6]
  1 │ foo 
    ·      ─
    ╰────
@@ -584,7 +584,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:27]
+   ╭─[no_irregular_whitespace.tsx:1:25]
  1 │ var any = /　/, other = /​/;
    ·                          ─
    ╰────
@@ -598,7 +598,7 @@ source: crates/oxc_linter/src/tester.rs
   help: Try to remove the irregular whitespace
 
   ⚠ eslint(no-irregular-whitespace): Unexpected irregular whitespace
-   ╭─[no_irregular_whitespace.tsx:1:27]
+   ╭─[no_irregular_whitespace.tsx:1:25]
  1 │ var any = `　`, other = `​`;
    ·                          ─
    ╰────
