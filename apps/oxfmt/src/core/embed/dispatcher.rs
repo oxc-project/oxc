@@ -13,7 +13,7 @@ use oxc_formatter::{
     JsFormatOptions, JsRoot, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
 };
 use oxc_formatter_core::{
-    DispatchRequest, DispatchResponse, EmbeddedIr, FormatDispatcher, FormatSession,
+    DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
 };
 use oxc_formatter_core::{FormatOptions, PrinterOptions};
 use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
@@ -270,7 +270,7 @@ pub fn build_dispatcher(
         let text = request.text;
         match route_embedded(request.language) {
             Route::Native(language) => {
-                Ok(format_native(language.trace_label(), || match language {
+                Ok(format_native(&language, || match language {
                     NativeLanguage::Js(source_type) => {
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
@@ -295,7 +295,8 @@ pub fn build_dispatcher(
                         session,
                         text,
                         dispatch_config.graphql_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Css(variant) => {
                         // css-in-js (typed `CssInJsTemplate` context) is always parsed as SCSS with `${}` placeholder markers.
                         // Any other caller gets the strict standalone grammar with the fence/request language's variant.
@@ -321,17 +322,20 @@ pub fn build_dispatcher(
                             dispatch_config.css_options(variant),
                             embedded_in,
                         )
+                        .map_err(Into::into)
                     }
                     NativeLanguage::Yaml => oxc_formatter_yaml::format_to_ir(
                         session,
                         text,
                         dispatch_config.yaml_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Json(variant) => oxc_formatter_json::format_to_ir(
                         session,
                         text,
                         dispatch_config.json_options(variant),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Markdown => {
                         // `~` fences in a JS template, and in Markdown nested in one (md-in-md-in-js)
                         let in_js_template =
@@ -345,12 +349,14 @@ pub fn build_dispatcher(
                             dispatch_config.markdown_options(),
                             in_js_template,
                         )
+                        .map_err(Into::into)
                     }
                     NativeLanguage::Toml => oxc_formatter_toml::format_to_ir(
                         session,
                         text,
                         dispatch_config.toml_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Html(variant) => {
                         // Every part is embedded in its parent, but a JSDoc code block, formatted on its own
                         let html_part = request.parent_context_as::<HtmlishEmbeddedIn>();
@@ -377,6 +383,7 @@ pub fn build_dispatcher(
                             dispatch_config.htmlish_options(variant),
                             embedded_in,
                         )
+                        .map_err(Into::into)
                     }
                 }))
             }
@@ -514,15 +521,17 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     (root, JsEmbeddedIn::default())
 }
 
-/// Runs one native branch: a parse failure is a deliberate skip
-/// (the embedded part stays as-is), never an operational error.
-fn format_native<'a, E: std::fmt::Display>(
-    language: &'static str,
-    format_to_ir: impl FnOnce() -> Result<EmbeddedIr<'a>, E>,
+/// Runs one native branch: JS's syntax error is a `SyntaxError`, any other failure a deliberate skip (the part stays as written),
+/// never an operational error.
+fn format_native<'a>(
+    language: &NativeLanguage,
+    format_to_ir: impl FnOnce() -> Result<EmbeddedIr<'a>, EmbeddedError>,
 ) -> DispatchResponse<'a> {
+    let language = language.trace_label();
     debug_span!("oxfmt::embed::format_to_ir", language).in_scope(|| match format_to_ir() {
         Ok(embedded) => DispatchResponse::Formatted(embedded),
-        Err(err) => {
+        Err(EmbeddedError::Syntax(err)) => DispatchResponse::SyntaxError(err),
+        Err(EmbeddedError::Unformattable(err)) => {
             debug!("native '{language}' format_to_ir failed, part stays as-is: {err}");
             DispatchResponse::PreserveOriginal
         }
@@ -538,6 +547,7 @@ mod tests {
         CoreFormatOptions, DispatchRequest, DispatchResponse, FormatSession, InputKind,
         SessionServices,
     };
+    use oxc_formatter_htmlish::JsInVueTemplate;
 
     use super::{ResolvedDispatchConfig, build_dispatcher};
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
@@ -611,12 +621,44 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                host_language: false,
             });
             assert!(
                 matches!(response, Ok(DispatchResponse::Formatted(_))),
                 "language '{language}' did not dispatch natively"
             );
         }
+    }
+
+    /// JS's syntax error is a `SyntaxError`, its labels in the part's text (`(a +⏎)` fails at the wrapper's `)`);
+    /// code that parses but does not format is `PreserveOriginal`.
+    #[test]
+    fn js_syntax_error_is_told_from_unformattable_code() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let dispatch = |text| {
+            session.dispatch(DispatchRequest {
+                language: "js",
+                text,
+                input_kind: InputKind::Fragment,
+                // Inlined: a top-level sequence does not format
+                parent_context: Some(&JsInVueTemplate::Interpolation),
+                host_language: false,
+            })
+        };
+        assert!(matches!(dispatch("a, b"), Ok(DispatchResponse::PreserveOriginal)));
+        let Ok(DispatchResponse::SyntaxError(err)) = dispatch("a +") else {
+            panic!("`a +` is a syntax error");
+        };
+        let labels = &err.labels;
+        assert!(!labels.is_empty() && labels.iter().all(|l| l.span().end <= 3), "{labels:?}");
     }
 
     /// Pure-build criterion: the native registry dispatches YAML with no fallback installed.
@@ -637,6 +679,7 @@ mod tests {
             text: "a:   1",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            host_language: false,
         });
         assert!(matches!(response, Ok(DispatchResponse::Formatted(_))));
     }
@@ -661,6 +704,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                host_language: false,
             });
             assert!(
                 matches!(response, Ok(DispatchResponse::PreserveOriginal)),
