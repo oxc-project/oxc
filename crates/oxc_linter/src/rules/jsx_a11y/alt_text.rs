@@ -283,6 +283,7 @@ enum AltValue {
 }
 
 fn evaluate_alt_value(expr: &Expression<'_>) -> AltValue {
+    let expr = expr.get_inner_expression();
     if expr.is_null_or_undefined() {
         return AltValue::Nullish;
     }
@@ -298,6 +299,16 @@ fn evaluate_alt_value(expr: &Expression<'_>) -> AltValue {
             Some(quasi) if quasi.is_empty() => AltValue::EmptyString,
             Some(_) => AltValue::Truthy,
             None => AltValue::Unknown,
+        },
+        Expression::SequenceExpression(seq) => {
+            seq.expressions.last().map_or(AltValue::Unknown, evaluate_alt_value)
+        }
+        Expression::ConditionalExpression(cond) => match evaluate_alt_value(&cond.test) {
+            AltValue::Truthy => evaluate_alt_value(&cond.consequent),
+            AltValue::Falsy | AltValue::Nullish | AltValue::EmptyString => {
+                evaluate_alt_value(&cond.alternate)
+            }
+            AltValue::Unknown => AltValue::Unknown,
         },
         Expression::UnaryExpression(unary) => match unary.operator {
             UnaryOperator::Void => AltValue::Nullish,
@@ -478,6 +489,10 @@ fn test() {
         (r"<UX.Layout>test</UX.Layout>", None, None),
         (r#"<img alt={alt || "Alt text" } />"#, None, None),
         (r#"<img alt={undefined || ""} />"#, None, None),
+        (r#"<img alt={("")} />"#, None, None),
+        (r#"<img alt={"" as string} />"#, None, None),
+        (r#"<img alt={(0, "")} />"#, None, None),
+        (r#"<img alt={false ? "working" : ""} />"#, None, None),
         (r"<img alt={photo.caption} />;", None, None),
         (r"<img alt={bar()} />;", None, None),
         (r#"<img alt={foo.bar || ""} />"#, None, None),
@@ -573,6 +588,9 @@ fn test() {
         (r"<img alt={false} />;", None, None),
         (r"<img alt={false || false} />", None, None),
         (r"<img alt={0 || 0} />", None, None),
+        (r"<img alt={(false || false)} />", None, None),
+        (r"<img alt={(0, false)} />", None, None),
+        (r#"<img alt={undefined ? "working" : false} />"#, None, None),
         (r#"<img alt={undefined} role="presentation" />;"#, None, None),
         (r#"<img alt role="presentation" />;"#, None, None),
         (r#"<img role="presentation" />;"#, None, None),
