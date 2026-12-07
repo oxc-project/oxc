@@ -1,6 +1,6 @@
 commit: 51225612
 
-Passed: 374/494
+Passed: 375/495
 
 # All Passed:
 * babel-plugin-transform-class-static-block
@@ -211,7 +211,7 @@ x Output mismatch
 x Output mismatch
 
 
-# legacy-decorators (43/123)
+# legacy-decorators (44/124)
 * oxc/accessor/input.ts
 x Output mismatch
 
