@@ -1000,7 +1000,13 @@ impl<'a> Codegen<'a> {
     fn print_arguments(&mut self, span: Span, arguments: &[Argument<'_>], ctx: Context) {
         self.print_ascii_byte(b'(');
 
-        let has_comment_before_right_paren = span.end > 0 && self.has_comment(span.end - 1);
+        // A comment at `span.end - 1` is before `)` only when that position is past the last
+        // argument. A generated call that reuses a source span (e.g. a lowered class field
+        // `_defineProperty(this, "x", function() { /* c */ })`) ends where its last argument
+        // ends, so the comment there belongs to that argument and is printed with it.
+        let has_comment_before_right_paren = span.end > 0
+            && arguments.last().is_none_or(|last| last.span().end < span.end)
+            && self.has_comment(span.end - 1);
 
         let has_comment = has_comment_before_right_paren
             || arguments.iter().any(|item| self.has_comment(item.span().start));
