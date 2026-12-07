@@ -71,7 +71,6 @@ fn test() {
             "it('correctly sets the value', () => {});",
             Some(serde_json::json!([{ "mustMatch": {} }])),
         ),
-        // https://github.com/oxc-project/oxc/issues/30877
         (
             "it('should work', () => {});",
             Some(
@@ -290,7 +289,6 @@ fn test() {
                 serde_json::json!([{ "disallowedWords": ["should"], "mustNotMatch": { "it": "^never" } }]),
             ),
         ),
-        // https://github.com/oxc-project/oxc/issues/30877
         (
             "it('derives a thing', () => {});",
             Some(

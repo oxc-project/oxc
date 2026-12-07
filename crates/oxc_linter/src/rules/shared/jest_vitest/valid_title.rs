@@ -308,11 +308,9 @@ fn compile_matcher_patterns(
         .as_array()
         .map_or_else(
             || {
-                // for `{ "describe": "/pattern/" }`
                 let obj = matcher_patterns.as_object()?;
                 let mut map: FxHashMap<MatchKind, CompiledMatcherAndMessage> = FxHashMap::default();
                 for (key, value) in obj {
-                    // for `{ "describe": "/pattern/" }` and `{ "describe": ["/pattern/", "message"] }`
                     let pattern = match value.as_array() {
                         Some(vec) => MatcherPattern::Vec(vec),
                         None => MatcherPattern::String(value),
