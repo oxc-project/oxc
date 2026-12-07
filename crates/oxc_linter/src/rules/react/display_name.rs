@@ -456,7 +456,6 @@ fn classify_wrapper_call(
         _ => return WrapperComponentKind::NotComponent,
     }
 
-    // Handle React.memo(React.forwardRef(...)) - skip if version compatible
     if callee_name.ends_with("memo")
         && let Some(first_arg) = call.arguments.first()
         && let Some(Expression::CallExpression(inner_call)) = first_arg.as_expression()
@@ -466,12 +465,10 @@ fn classify_wrapper_call(
         return WrapperComponentKind::NotComponent;
     }
 
-    // For HOCs, check if the inner function/component has a name
-    // If the first argument is a named function or identifier, that counts as having a name
     let inner_has_name =
         call.arguments.first().is_some_and(|first_arg| match first_arg.as_expression() {
             Some(Expression::FunctionExpression(func)) => func.id.is_some(),
-            Some(Expression::Identifier(_)) => true, // Reference to named component
+            Some(Expression::Identifier(_)) => true,
             _ => false,
         });
 
@@ -519,7 +516,6 @@ fn is_react_component_node<'a>(
                         version_cache,
                         ignore_transpiler_name,
                     ) {
-                        // Return component info with name only if inner function has a name
                         WrapperComponentKind::Named => Some(ReactComponentInfo {
                             span: decl.id.span(),
                             is_context: false,
@@ -728,9 +724,6 @@ fn is_anonymous_export_component(
         ExportDefaultDeclarationKind::ClassDeclaration(class) => {
             return check_class_component(class, export.span, ctx, ignore_transpiler_name);
         }
-        // `export default memo(() => <div />)` and other wrapper calls.
-        // A named inner component gets a name from the transpiler, so only
-        // anonymous wrapped components are reported.
         ExportDefaultDeclarationKind::CallExpression(call)
             if is_component_wrapper_call(call, ctx)
                 && matches!(
