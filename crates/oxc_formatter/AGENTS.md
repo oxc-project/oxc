@@ -207,6 +207,7 @@ so a comment between a head and its body keeps its side of each, uniformly acros
 - same-line line comment keeps its line, forcing the `{` onto the next line (`while (x) // c` + break)
 - own-line comment keeps its own line
 - comments before a `}`-to-keyword gap (`else`/`catch`/`finally`/`while`) split at the keyword and keep their side
+- comments around a module's `with` / `assert` keep their side of the keyword (`write_with_clause_keyword`), for an import/export and an ambient module alike
 
 A call's callee-opener gap (callee to `?.`, `<` or `(`; `new`'s callee to `<`) follows the same policy (`FormatBeforeOpener` in `utils/statement_body.rs`, DIVERGENCES.md#callee-arguments-gap-comment),
 except the gap is not bounded at the `(` for the type arguments and `new`'s callee, nor for a chain's computed-member, call, or optional-call callee:
@@ -315,6 +316,13 @@ The second line of each item is the drift symptom.
   - the `=` is laid out for one answer and the union prints the other (hug or expand, who indents)
 - `Comments::is_quiet` (the generated `fmt` fast path) ⇄ the bound of `get_trailing_comments` (the parent's end), `is_span_suppressed`, `classify_type_cast`
   - a comment near no other one is dropped or misplaced
+
+## No Prettier baseline
+
+Syntax Prettier rejects at the pin, so a rule of ours decides; re-check each at a pin bump.
+
+- An ambient module's attributes (`declare module "*.css" with { type: "css" }`, TS 7.1) print as an import's (`,`, a sole `type` never breaks): the same `WithClause` node (prettier/prettier#20531).
+  TS parses them as a type literal; switch to its layout if the AST ever becomes one
 
 ## Known issues
 

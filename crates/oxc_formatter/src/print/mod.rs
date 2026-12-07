@@ -102,6 +102,7 @@ use self::{
     array_expression::FormatArrayExpression,
     block_statement::is_empty_block,
     class::format_grouped_parameters_with_return_type_for_method,
+    import_declaration::write_with_clause_keyword,
     object_like::ObjectLike,
     object_pattern_like::ObjectPatternLike,
     program::FormatStatementsWithImports,
@@ -1959,41 +1960,24 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSExternalModuleDeclaration<'a>> {
         }
 
         write!(f, ["module", space()]);
-        match (self.attributes(), self.body()) {
-            (Some(attributes), Some(body)) => {
-                write_ts_external_module_name_and_with(&self.id(), &attributes, f);
-                write!(f, FormatNodeWithoutTrailingComments(&attributes));
-                write_head_body_separator(body.span().start, f);
-                write!(f, body);
-            }
-            (None, Some(body)) => {
-                write!(f, FormatNodeWithoutTrailingComments(&self.id()));
-                write_head_body_separator(body.span().start, f);
-                write!(f, body);
-            }
-            (Some(attributes), None) => {
-                write_ts_external_module_name_and_with(&self.id(), &attributes, f);
-                write!(f, [attributes, OptionalSemicolon]);
-            }
-            (None, None) => write!(f, [self.id(), OptionalSemicolon]),
+        let id = self.id();
+        let attributes = self.attributes();
+        if let Some(attributes) = &attributes {
+            write_with_clause_keyword(&id, attributes, f);
         }
-    }
-}
-
-fn write_ts_external_module_name_and_with<'a>(
-    name: &AstNode<'_, 'a, StringLiteral<'a>>,
-    attributes: &AstNode<'_, 'a, WithClause<'a>>,
-    f: &mut JsFormatter<'_, 'a>,
-) {
-    write!(f, FormatNodeWithoutTrailingComments(name));
-    let comments = f.context().comments().comments_before_character(name.span.end, b'w');
-    if write_comments_between_blocks(comments, f) {
-        write!(f, space());
-    }
-    write!(f, "with");
-    let comments = f.context().comments().comments_before(attributes.span().start);
-    if write_comments_between_blocks(comments, f) {
-        write!(f, space());
+        if let Some(body) = self.body() {
+            if let Some(attributes) = &attributes {
+                write!(f, FormatNodeWithoutTrailingComments(attributes));
+            } else {
+                write!(f, FormatNodeWithoutTrailingComments(&id));
+            }
+            write_head_body_separator(body.span().start, f);
+            write!(f, body);
+        } else if let Some(attributes) = attributes {
+            write!(f, [attributes, OptionalSemicolon]);
+        } else {
+            write!(f, [id, OptionalSemicolon]);
+        }
     }
 }
 
