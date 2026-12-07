@@ -63,7 +63,8 @@ impl Rule for AriaUnsupportedElements {
             let el_type = get_element_type(ctx, jsx_el);
             if RESERVED_HTML_TAG.contains(&el_type.as_ref()) {
                 let mut has_earlier_spread = false;
-                for attr in &jsx_el.attributes {
+                let mut has_earlier_suggestion = false;
+                for (index, attr) in jsx_el.attributes.iter().enumerate() {
                     let attr = match attr {
                         JSXAttributeItem::Attribute(attr) => attr,
                         JSXAttributeItem::SpreadAttribute(_) => {
@@ -76,9 +77,22 @@ impl Rule for AriaUnsupportedElements {
                     if attr_name == "role" || is_valid_aria_property(&attr_name) {
                         let diagnostic =
                             aria_unsupported_elements_diagnostic(attr.span, &attr_name);
-                        if !has_earlier_spread && is_safe_to_delete_attribute(attr.value.as_ref()) {
+                        let overrides_earlier_attr = has_earlier_spread
+                            || (has_earlier_suggestion
+                                && jsx_el.attributes[..index].iter().any(|prev| {
+                                    matches!(
+                                        prev,
+                                        JSXAttributeItem::Attribute(prev_attr)
+                                            if get_jsx_attribute_name(&prev_attr.name)
+                                                .eq_ignore_ascii_case(&attr_name)
+                                    )
+                                }));
+                        if !overrides_earlier_attr
+                            && is_safe_to_delete_attribute(attr.value.as_ref())
+                        {
                             ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete(&attr.span));
                         } else {
+                            has_earlier_suggestion = true;
                             ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
                                 fixer.delete(&attr.span)
                             });
@@ -429,6 +443,24 @@ fn test() {
             FixKind::SafeFix,
         ),
         (r"<meta aria-hidden={track()} />", r"<meta  />", None, FixKind::Suggestion),
+        (
+            r#"<meta aria-hidden="true" {...props} aria-label="foo" />"#,
+            r#"<meta  {...props} aria-label="foo" />"#,
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            r#"<meta aria-hidden="true" {...props} aria-label="foo" />"#,
+            r#"<meta aria-hidden="true" {...props}  />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<meta aria-hidden={track()} aria-label="foo" />"#,
+            r"<meta aria-hidden={track()}  />",
+            None,
+            FixKind::SafeFix,
+        ),
     ];
 
     for (source, suggested) in [
@@ -451,6 +483,7 @@ fn test() {
         (r"<meta {...props} aria-hidden />", r"<meta {...props}  />"),
         (r#"<meta {...props} aria-hidden="true" {...rest} />"#, r"<meta {...props}  {...rest} />"),
         (r"<meta {...props} role />", r"<meta {...props}  />"),
+        (r#"<meta aria-hidden={track()} aria-hidden="true" />"#, r"<meta   />"),
     ] {
         fix.push((source, source, None, FixKind::SafeFix));
         fix.push((source, suggested, None, FixKind::Suggestion));
