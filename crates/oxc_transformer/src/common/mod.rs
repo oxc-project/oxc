@@ -5,7 +5,7 @@ use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_span::GetSpan;
 use oxc_str::static_ident;
-use oxc_traverse::{Ancestor, Traverse};
+use oxc_traverse::{Ancestor, TraverseJs};
 
 use crate::{EnvOptions, context::TraverseCtx, state::TransformState};
 use module_imports::ModuleImportsStore;
@@ -31,7 +31,7 @@ impl Common<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for Common<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for Common<'a> {
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         // Module imports: insert import/require statements.
         let source_type = ctx.state.source_type;

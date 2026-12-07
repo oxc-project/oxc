@@ -1,5 +1,5 @@
 use oxc_ast::ast::*;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -24,7 +24,7 @@ impl ES2026<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2026<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ES2026<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(explicit_resource_management) = &mut self.explicit_resource_management {
             explicit_resource_management.enter_program(program, ctx);

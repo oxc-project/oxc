@@ -31,7 +31,7 @@
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_str::{Ident, static_ident};
-use oxc_traverse::{Ancestor, Traverse};
+use oxc_traverse::{Ancestor, TraverseJs};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -45,7 +45,7 @@ impl JsxSelf {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for JsxSelf {
+impl<'a> TraverseJs<'a, TransformState<'a>> for JsxSelf {
     fn enter_jsx_opening_element(
         &mut self,
         elem: &mut JSXOpeningElement<'a>,

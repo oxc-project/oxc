@@ -1,6 +1,6 @@
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -33,7 +33,7 @@ impl ES2020<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2020<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ES2020<'a> {
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if self.options.export_namespace_from {
             self.export_namespace_from.exit_program(program, ctx);

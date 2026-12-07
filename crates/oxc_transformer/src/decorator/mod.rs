@@ -4,7 +4,7 @@ mod options;
 
 use oxc_allocator::ArenaVec;
 use oxc_ast::ast::*;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -24,7 +24,7 @@ impl Decorator<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for Decorator<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for Decorator<'a> {
     #[inline]
     fn exit_program(
         &mut self,

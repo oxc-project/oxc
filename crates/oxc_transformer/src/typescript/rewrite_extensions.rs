@@ -10,7 +10,7 @@ use oxc_ast::ast::{
     StringLiteral, TemplateLiteral,
 };
 use oxc_str::{JSStr, JSStrBuilder, Str};
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{TypeScriptOptions, context::TraverseCtx, state::TransformState};
 
@@ -117,7 +117,7 @@ impl TypeScriptRewriteExtensions {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptRewriteExtensions {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TypeScriptRewriteExtensions {
     fn enter_import_declaration(
         &mut self,
         node: &mut ImportDeclaration<'a>,

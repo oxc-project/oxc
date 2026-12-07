@@ -7,7 +7,7 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
 };
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 use rustc_hash::FxHashMap;
 
 use crate::{context::TraverseCtx, state::TransformState};
@@ -32,7 +32,7 @@ impl TypeScriptNamespace<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TypeScriptNamespace<'a> {
     // `namespace Foo { }` -> `let Foo; (function (_Foo) { })(Foo || (Foo = {}));`
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         // namespace declaration is only allowed at the top level

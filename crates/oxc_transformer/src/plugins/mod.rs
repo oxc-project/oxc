@@ -4,7 +4,7 @@ mod tagged_template_transform;
 
 pub use options::PluginsOptions;
 use oxc_ast::ast::*;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 pub use styled_components::StyledComponentsOptions;
 
 use crate::{
@@ -33,7 +33,7 @@ impl Plugins<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for Plugins<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for Plugins<'a> {
     fn enter_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(styled_components) = &mut self.styled_components {
             styled_components.enter_program(node, ctx);

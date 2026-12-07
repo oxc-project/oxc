@@ -127,7 +127,7 @@
 
 use serde::Deserialize;
 
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::state::TransformState;
 
@@ -152,4 +152,4 @@ impl ArrowFunctions {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ArrowFunctions {}
+impl<'a> TraverseJs<'a, TransformState<'a>> for ArrowFunctions {}

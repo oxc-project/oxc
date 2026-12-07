@@ -44,7 +44,7 @@ use oxc_allocator::{ArenaVec, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_semantic::SymbolFlags;
 use oxc_span::SPAN;
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 
 use crate::{
     common::helper_loader::{Helper, helper_call_expr},
@@ -57,7 +57,7 @@ const SCRIPT_TAG_LEN: usize = SCRIPT_TAG.len();
 
 pub struct TaggedTemplateTransform;
 
-impl<'a> Traverse<'a, TransformState<'a>> for TaggedTemplateTransform {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TaggedTemplateTransform {
     // `#[inline]` because this is a hot path and most `Expression`s are not `TaggedTemplateExpression`s,
     // so we want this inlined to handle the common case without a function call
     #[inline]

@@ -1,6 +1,6 @@
 use oxc_ast::ast::*;
 use oxc_diagnostics::OxcDiagnostic;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{common::class_transform::ClassTransform, context::TraverseCtx, state::TransformState};
 
@@ -43,7 +43,7 @@ impl ES2022<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2022<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ES2022<'a> {
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         if !matches!(
             stmt,

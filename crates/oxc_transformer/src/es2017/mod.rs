@@ -1,5 +1,5 @@
 use oxc_ast::ast::{Expression, Function, Statement};
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -21,7 +21,7 @@ impl<'a> ES2017<'a> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2017<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ES2017<'a> {
     fn exit_expression(&mut self, node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         if self.options.async_to_generator {
             self.async_to_generator.exit_expression(node, ctx);

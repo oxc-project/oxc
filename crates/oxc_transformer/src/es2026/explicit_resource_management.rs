@@ -43,7 +43,7 @@ use oxc_ecmascript::BoundNames;
 use oxc_semantic::{NodeId, ScopeFlags, ScopeId, SymbolFlags, SymbolId};
 use oxc_span::{GetSpan, SPAN, Span};
 use oxc_str::static_ident;
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 
 use crate::{
     Helper, common::helper_loader::helper_load, context::TraverseCtx, state::TransformState,
@@ -60,7 +60,7 @@ impl ExplicitResourceManagement<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ExplicitResourceManagement<'a> {
     /// Transform `for (using ... of ...)`, ready for `enter_statement` to do the rest.
     ///
     /// * `for (using x of y) {}` -> `for (const _x of y) { using x = _x; }`

@@ -83,7 +83,7 @@ use oxc_data_structures::stack::SparseStack;
 use oxc_semantic::{Reference, ReferenceFlags, SymbolId};
 use oxc_span::{ContentEq, SPAN};
 use oxc_str::{Ident, static_ident};
-use oxc_traverse::{MaybeBoundIdentifier, Traverse};
+use oxc_traverse::{MaybeBoundIdentifier, TraverseJs};
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -143,7 +143,7 @@ impl LegacyDecoratorMetadata<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecoratorMetadata<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for LegacyDecoratorMetadata<'a> {
     #[inline]
     fn exit_program(&mut self, _program: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {
         debug_assert!(

@@ -13,7 +13,7 @@ use oxc_syntax::{
     reference::{ReferenceFlags, ReferenceId},
     symbol::SymbolFlags,
 };
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -30,7 +30,7 @@ impl TypeScriptEnum {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptEnum {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TypeScriptEnum {
     fn exit_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,

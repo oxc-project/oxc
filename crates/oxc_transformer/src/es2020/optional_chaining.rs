@@ -53,7 +53,7 @@ use oxc_allocator::{ReplaceWith, TakeIn};
 use oxc_ast::ast::*;
 use oxc_semantic::{ScopeFlags, ScopeId};
 use oxc_span::{GetSpan, SPAN, Span};
-use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, TraverseJs};
 
 use crate::{
     common::var_declarations::VarDeclarationsStore, context::TraverseCtx, state::TransformState,
@@ -91,7 +91,7 @@ impl OptionalChaining<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for OptionalChaining<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for OptionalChaining<'a> {
     // `#[inline]` because this is a hot path
     #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

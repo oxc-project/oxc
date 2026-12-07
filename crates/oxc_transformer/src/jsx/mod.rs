@@ -1,5 +1,5 @@
 use oxc_ast::{ast::*, builder::AstBuilder};
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, es2018::ObjectRestSpreadOptions, state::TransformState};
 
@@ -65,7 +65,7 @@ impl<'a> Jsx<'a> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for Jsx<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for Jsx<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if self.enable_jsx_plugin {
             program.source_type = program.source_type.with_standard(true);

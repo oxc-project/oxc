@@ -38,7 +38,7 @@ use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_semantic::{ReferenceFlags, Scoping, SymbolFlags};
 use oxc_span::SPAN;
 use oxc_str::{Str, static_ident};
-use oxc_traverse::{BoundIdentifier, Traverse, traverse_mut};
+use oxc_traverse::{BoundIdentifier, TraverseJs, traverse_js_mut};
 
 type TraverseCtx<'a> = oxc_traverse::TraverseCtx<'a, ()>;
 
@@ -141,7 +141,7 @@ impl<'a> Relay<'a> {
         program: &mut Program<'a>,
         scoping: Scoping,
     ) -> RelayReturn {
-        let scoping = traverse_mut(&mut self, allocator, program, scoping, ());
+        let scoping = traverse_js_mut(&mut self, allocator, program, scoping, ());
         RelayReturn { scoping, diagnostics: self.diagnostics }
     }
 
@@ -162,7 +162,7 @@ impl<'a> Relay<'a> {
     }
 }
 
-impl<'a> Traverse<'a, ()> for Relay<'a> {
+impl<'a> TraverseJs<'a, ()> for Relay<'a> {
     #[inline] // Fast path: most expressions are not tagged templates.
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::TaggedTemplateExpression(tagged) = expr else { return };

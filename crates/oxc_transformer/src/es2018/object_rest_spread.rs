@@ -37,7 +37,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_ecmascript::{BoundNames, ToJsString, WithoutGlobalReferenceInformation};
 use oxc_semantic::{ScopeFlags, ScopeId, SymbolFlags};
 use oxc_span::{GetSpan, SPAN};
-use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, MaybeBoundIdentifier, TraverseJs};
 
 use crate::{
     common::helper_loader::{Helper, helper_call, helper_call_expr, helper_load},
@@ -86,7 +86,7 @@ impl<'a> ObjectRestSpread<'a> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ObjectRestSpread<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ObjectRestSpread<'a> {
     // For excluded keys when destructuring inside a function.
     // `function foo() { ({a, ...b} = c) }` -> `const _excluded = ["a"]; function foo() { ... }`
     fn exit_program(&mut self, _node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {

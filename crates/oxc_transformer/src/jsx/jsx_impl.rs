@@ -101,7 +101,7 @@ use oxc_syntax::{
     symbol::SymbolFlags,
     xml_entities::decode_entities,
 };
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 
 use crate::{
     context::TraverseCtx,
@@ -533,7 +533,7 @@ impl<'a> JsxImpl<'a> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for JsxImpl<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for JsxImpl<'a> {
     fn exit_program(&mut self, _program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         self.insert_filename_var_statement(ctx);
     }

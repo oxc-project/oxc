@@ -29,7 +29,7 @@ use oxc_allocator::{ArenaVec, TakeIn};
 use oxc_ast::ast::*;
 use oxc_semantic::SymbolFlags;
 use oxc_span::SPAN;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -41,7 +41,7 @@ impl ExportNamespaceFrom {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ExportNamespaceFrom {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ExportNamespaceFrom {
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         // Early return if there's no `export * as ns from "mod"` to transform
         let has_export_namespace = program.body.iter().any(

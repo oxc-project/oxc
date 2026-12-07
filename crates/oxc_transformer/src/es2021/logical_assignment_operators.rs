@@ -58,7 +58,7 @@ use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_semantic::ReferenceFlags;
 use oxc_span::SPAN;
-use oxc_traverse::{Ancestor, Traverse};
+use oxc_traverse::{Ancestor, TraverseJs};
 
 use crate::{
     common::duplicate::{duplicate_expression, expression_needs_temp_var},
@@ -75,7 +75,7 @@ impl LogicalAssignmentOperators {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for LogicalAssignmentOperators {
+impl<'a> TraverseJs<'a, TransformState<'a>> for LogicalAssignmentOperators {
     // `#[inline]` because this is a hot path, and most `Expression`s are not `AssignmentExpression`s
     // with a logical operator. So we want to bail out as fast as possible for everything else,
     // without the cost of a function call.

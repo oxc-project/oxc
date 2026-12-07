@@ -1,5 +1,5 @@
 use oxc_ast::ast::*;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -22,7 +22,7 @@ impl ES2021 {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2021 {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ES2021 {
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         if self.options.logical_assignment_operators {
             self.logical_assignment_operators.enter_expression(expr, ctx);

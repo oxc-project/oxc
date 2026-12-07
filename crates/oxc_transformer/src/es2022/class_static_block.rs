@@ -52,7 +52,7 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
 };
-use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, TraverseJs};
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -116,7 +116,7 @@ impl ClassStaticBlock<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ClassStaticBlock<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ClassStaticBlock<'a> {
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         match stmt {
             Statement::ClassDeclaration(class) if Self::needs_declaration_initializer(class) => {

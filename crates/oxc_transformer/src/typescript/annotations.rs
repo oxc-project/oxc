@@ -10,7 +10,7 @@ use oxc_syntax::{
     scope::{ScopeFlags, ScopeId},
     symbol::SymbolId,
 };
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{TypeScriptOptions, context::TraverseCtx, state::TransformState};
 
@@ -54,7 +54,7 @@ impl TypeScriptAnnotations<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TypeScriptAnnotations<'a> {
     fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         let mut no_modules_remaining = true;
         let mut some_modules_deleted = false;

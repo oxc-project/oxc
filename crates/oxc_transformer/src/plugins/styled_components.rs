@@ -68,7 +68,7 @@ use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_data_structures::{inline_string::InlineString, slice_iter::SliceIter};
 use oxc_semantic::SymbolId;
 use oxc_span::SPAN;
-use oxc_traverse::{Ancestor, Traverse};
+use oxc_traverse::{Ancestor, TraverseJs};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -315,7 +315,7 @@ impl StyledComponents<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for StyledComponents<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for StyledComponents<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         self.collect_styled_bindings(program, ctx);
     }

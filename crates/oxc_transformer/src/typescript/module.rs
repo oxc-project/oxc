@@ -4,7 +4,7 @@ use oxc_semantic::{Reference, SymbolFlags};
 use oxc_span::SPAN;
 use oxc_str::static_ident;
 use oxc_syntax::reference::ReferenceFlags;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use super::diagnostics;
 
@@ -22,7 +22,7 @@ impl TypeScriptModule {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TypeScriptModule {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TypeScriptModule {
     #[inline]
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         self.mark_unused_import_equals_references_as_type(&program.body, ctx);

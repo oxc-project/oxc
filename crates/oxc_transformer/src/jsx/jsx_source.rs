@@ -37,7 +37,7 @@ use oxc_ast::ast::*;
 use oxc_data_structures::rope::{Rope, get_line_column};
 use oxc_span::SPAN;
 use oxc_syntax::symbol::SymbolFlags;
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -55,7 +55,7 @@ impl JsxSource<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for JsxSource<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for JsxSource<'a> {
     fn exit_program(&mut self, _program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(stmt) = self.get_filename_var_statement(ctx) {
             ctx.state.top_level_statements.insert_statement(stmt);

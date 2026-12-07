@@ -48,7 +48,7 @@
 use oxc_ast::ast::*;
 use oxc_span::SPAN;
 use oxc_str::{Ident, JSStr, static_ident};
-use oxc_traverse::{Ancestor, Traverse};
+use oxc_traverse::{Ancestor, TraverseJs};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -60,7 +60,7 @@ impl ReactDisplayName {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ReactDisplayName {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ReactDisplayName {
     fn enter_call_expression(
         &mut self,
         call_expr: &mut CallExpression<'a>,

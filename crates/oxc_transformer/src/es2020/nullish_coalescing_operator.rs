@@ -33,7 +33,7 @@ use oxc_ast::ast::*;
 use oxc_semantic::{ScopeFlags, SymbolFlags};
 use oxc_span::SPAN;
 use oxc_syntax::operator::{AssignmentOperator, BinaryOperator, LogicalOperator};
-use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, TraverseJs};
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -45,7 +45,7 @@ impl NullishCoalescingOperator {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for NullishCoalescingOperator {
+impl<'a> TraverseJs<'a, TransformState<'a>> for NullishCoalescingOperator {
     #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         // left ?? right

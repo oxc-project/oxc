@@ -57,7 +57,7 @@ use oxc_semantic::{ReferenceFlags, ScopeFlags, Scoping, SymbolFlags, SymbolId};
 use oxc_span::SPAN;
 use oxc_str::{Ident, JSStr, static_ident};
 use oxc_syntax::identifier::is_identifier_name;
-use oxc_traverse::{Ancestor, BoundIdentifier, Traverse, traverse_mut};
+use oxc_traverse::{Ancestor, BoundIdentifier, TraverseJs, traverse_js_mut};
 
 use crate::TraverseCtx;
 
@@ -92,12 +92,12 @@ impl<'a> ModuleRunnerTransform<'a> {
         program: &mut Program<'a>,
         scoping: Scoping,
     ) -> (FxHashSet<JSStr<'a>>, FxHashSet<JSStr<'a>>) {
-        traverse_mut(&mut self, allocator, program, scoping, ());
+        traverse_js_mut(&mut self, allocator, program, scoping, ());
         (self.deps, self.dynamic_deps)
     }
 }
 
-impl<'a> Traverse<'a, ()> for ModuleRunnerTransform<'a> {
+impl<'a> TraverseJs<'a, ()> for ModuleRunnerTransform<'a> {
     #[inline]
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         self.transform_imports_and_exports(program, ctx);

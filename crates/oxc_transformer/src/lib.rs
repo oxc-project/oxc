@@ -12,7 +12,7 @@ use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_diagnostics::Diagnostics;
 use oxc_semantic::Scoping;
 use oxc_span::GetSpan;
-use oxc_traverse::{ReusableTraverseCtx, Traverse, traverse_mut_with_ctx};
+use oxc_traverse::{ReusableTraverseCtx, TraverseJs, traverse_js_mut_with_ctx};
 
 // Core
 mod common;
@@ -189,7 +189,7 @@ impl<'a> Transformer<'a> {
         };
 
         let mut reusable_ctx = ReusableTraverseCtx::new(self.state, scoping, allocator);
-        traverse_mut_with_ctx(&mut transformer, program, &mut reusable_ctx);
+        traverse_js_mut_with_ctx(&mut transformer, program, &mut reusable_ctx);
         let (mut state, scoping) = reusable_ctx.into_state_and_scoping();
         let helpers_used = std::mem::take(&mut state.helper_loader.used_helpers);
         let diagnostics = state.take_errors().into();
@@ -219,7 +219,7 @@ struct TransformerImpl<'a> {
     common: Common<'a>,
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TransformerImpl<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TransformerImpl<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if let Some(typescript) = self.x0_typescript.as_mut() {
             typescript.enter_program(program, ctx);

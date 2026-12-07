@@ -4,7 +4,7 @@ use oxc_ast_visit::VisitJs;
 use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::scope::ScopeId;
-use oxc_traverse::{BoundIdentifier, Traverse};
+use oxc_traverse::{BoundIdentifier, TraverseJs};
 
 use crate::{
     common::class_lowering::ClassLowering, context::TraverseCtx, decorator::DecoratorMode,
@@ -102,7 +102,7 @@ impl<'a> TypeScript<'a> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for TypeScript<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for TypeScript<'a> {
     fn enter_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if self.source_type_is_typescript_definition {
             // Output empty file for TS definitions

@@ -205,7 +205,7 @@ use serde::Deserialize;
 use oxc_ast::ast::*;
 use oxc_str::{Ident, IdentBuildHasher};
 use oxc_syntax::symbol::SymbolId;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -312,7 +312,7 @@ impl ClassProperties<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ClassProperties<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for ClassProperties<'a> {
     #[expect(clippy::inline_always)]
     #[inline(always)] // Because this is a no-op in release mode
     fn exit_program(&mut self, _program: &mut Program<'a>, _ctx: &mut TraverseCtx<'a>) {

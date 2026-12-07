@@ -52,7 +52,7 @@ use oxc_regular_expression::{
 use oxc_semantic::ReferenceFlags;
 use oxc_span::SPAN;
 use oxc_str::static_ident;
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::{context::TraverseCtx, state::TransformState};
 
@@ -111,7 +111,7 @@ impl RegExp {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for RegExp {
+impl<'a> TraverseJs<'a, TransformState<'a>> for RegExp {
     // `#[inline]` to avoid cost of function call for all `Expression`s which aren't `RegExpLiteral`s
     #[inline]
     fn enter_expression(&mut self, expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

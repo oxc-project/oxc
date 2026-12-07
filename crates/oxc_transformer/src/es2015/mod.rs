@@ -1,4 +1,4 @@
-use oxc_traverse::Traverse;
+use oxc_traverse::TraverseJs;
 
 use crate::state::TransformState;
 
@@ -29,4 +29,4 @@ impl ES2015<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for ES2015<'a> {}
+impl<'a> TraverseJs<'a, TransformState<'a>> for ES2015<'a> {}

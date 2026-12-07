@@ -56,7 +56,7 @@ use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::{ScopeFlags, SymbolFlags, SymbolId};
 use oxc_span::SPAN;
 use oxc_syntax::operator::AssignmentOperator;
-use oxc_traverse::{Ancestor, BoundIdentifier, Traverse};
+use oxc_traverse::{Ancestor, BoundIdentifier, TraverseJs};
 use rustc_hash::FxHashMap;
 
 use crate::{
@@ -150,7 +150,7 @@ impl LegacyDecorator<'_> {
     }
 }
 
-impl<'a> Traverse<'a, TransformState<'a>> for LegacyDecorator<'a> {
+impl<'a> TraverseJs<'a, TransformState<'a>> for LegacyDecorator<'a> {
     #[inline]
     fn exit_program(&mut self, node: &mut Program<'a>, ctx: &mut TraverseCtx<'a>) {
         if self.emit_decorator_metadata {
