@@ -1,4 +1,4 @@
-//! Methods only available when `from_raw_parts` feature is enabled.
+//! Methods only available when `fixed_size` feature is enabled.
 //! These methods are only used by raw transfer.
 
 use std::{alloc::Layout, cell::Cell, ptr::NonNull};
@@ -21,15 +21,14 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// The [`Arena`] which is returned takes ownership of the backing allocation, and it will be freed
     /// when the `Arena` is dropped, using `backing_alloc_ptr` and `layout`.
     ///
-    /// The method used to free the backing allocation depends on platform and Cargo features:
+    /// The method used to free the backing allocation depends on platform:
     /// * Linux/Mac: via [`System`] allocator
-    /// * Windows with `fixed_size` Cargo feature disabled: via [`System`] allocator
-    /// * Windows with `fixed_size` Cargo feature enabled: `VirtualFree`
+    /// * Windows: `VirtualFree`
     ///
     /// If caller wishes to prevent that happening, they must wrap the [`Arena`] in [`ManuallyDrop`].
     ///
     /// The [`Arena`] returned by this function cannot add further chunks.
-    /// On Windows with `fixed_size` Cargo feature enabled, its chunk can grow downwards by committing more memory,
+    /// On Windows, its chunk can grow downwards by committing more memory,
     /// unless `start_ptr` is aligned on `BLOCK_ALIGN`. `Arena::new_fixed_size` relies on this.
     ///
     /// # SAFETY
@@ -44,8 +43,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///   the platform-specific allocator (see list above) with that same `layout` (or caller must wrap the `Arena`
     ///   in `ManuallyDrop` and ensure the backing memory is freed correctly themselves).
     /// * `start_ptr` and `backing_alloc_ptr` must have permission for writes.
-    /// * On Windows with `fixed_size` Cargo feature enabled: Either `start_ptr` must be aligned on `BLOCK_ALIGN`,
-    ///   or the chunk region must be the committed part of a block reserved by `Arena::new_fixed_size`.
+    /// * On Windows: The chunk region must be the committed part of a block reserved by `Arena::new_fixed_size`.
     ///   Otherwise growing the chunk would commit memory outside the backing allocation.
     ///
     /// [`System`]: std::alloc::System
@@ -80,7 +78,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // Initial cursor sits at the footer, which is the end of the allocatable region.
         // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
         //
-        // Set `is_fixed_size` to `true` so `Drop` impl for `Arena` will free the backing memory via `System` allocator.
+        // Set `is_fixed_size` to `true` so `Drop` impl for `Arena` will free the backing memory
+        // via `dealloc_fixed_size_arena_chunk`.
         // `is_fixed_size: true` also prevents the `Arena` from ever getting any further chunks
         // (enforced in allocation slow path `try_alloc_layout_slow_impl`).
         // `Arena::reset` only resets the cursor pointer, and doesn't deallocate the chunk,

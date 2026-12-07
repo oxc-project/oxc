@@ -268,11 +268,6 @@ const FIXED_METADATA_OFFSET: usize = BUFFER_SIZE;
 const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 
 const _: () = {
-    // `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
-    // `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `Allocator::RAW_MIN_ALIGN` (16).
-    assert!(BLOCK_SIZE.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-    assert!(CHUNK_FOOTER_SIZE.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-
     // `FIXED_METADATA_OFFSET` is aligned for and has space for a `FixedSizeAllocatorMetadata`
     assert!(FIXED_METADATA_OFFSET.is_multiple_of(align_of::<FixedSizeAllocatorMetadata>()));
     assert!(
@@ -328,9 +323,6 @@ const _: () = {
 ///
 /// The buffer sent to JS covers the allocatable region plus `RawTransferMetadata`, and stops there.
 /// `FixedSizeAllocatorMetadata` and `ChunkFooter` are not visible to JS.
-///
-/// The end of the region used for `Allocator` chunk must be aligned on `Allocator::RAW_MIN_ALIGN` (16).
-/// `BLOCK_SIZE` is a multiple of 16.
 #[repr(transparent)]
 struct FixedSizeAllocator {
     /// `Allocator` which utilizes part of the original allocation
@@ -342,16 +334,6 @@ impl FixedSizeAllocator {
     ///
     /// Returns `Err` if memory allocation fails.
     fn try_new(id: u32) -> Result<Self, ()> {
-        // Only support little-endian systems. `Allocator::from_raw_parts` includes this same assertion.
-        // This module is only compiled on 64-bit little-endian systems, so it should be impossible for
-        // this panic to occur. But we want to make absolutely sure that if there's a mistake elsewhere,
-        // `Allocator::from_raw_parts` cannot panic, as that'd result in a large memory leak.
-        // Compiler will optimize this out.
-        #[expect(clippy::manual_assert)]
-        if cfg!(target_endian = "big") {
-            panic!("`FixedSizeAllocator` is not supported on big-endian systems.");
-        }
-
         // Allocate the backing memory and create the `Allocator`.
         // Wrap `Allocator` in `ManuallyDrop` so that we can control whether it's dropped in `FixedSizeAllocator`'s
         // `Drop` impl, depending on whether the buffer is currently shared with JS.

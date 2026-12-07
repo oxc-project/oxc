@@ -32,7 +32,7 @@ use create::DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER;
 #[cfg_attr(not(feature = "testing"), expect(clippy::redundant_pub_crate))]
 pub(crate) mod fixed_size;
 
-#[cfg(feature = "from_raw_parts")]
+#[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 mod from_raw_parts;
 
 #[cfg(test)]

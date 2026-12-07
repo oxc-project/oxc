@@ -46,7 +46,7 @@ impl Allocator {
     /// `block_ptr` is pointer to start of the block, which belongs to an [`Allocator`] created with
     /// [`Allocator::new_fixed_size`]. The block is aligned on [`BLOCK_ALIGN`].
     ///
-    /// Unlike [`Allocator::from_raw_parts`], this method does not write a new `ChunkFooter`.
+    /// This method does not write a new `ChunkFooter`.
     /// It uses the block's existing `ChunkFooter`, which records the block's backing allocation,
     /// and the start of its allocatable region (which on Windows grows as more memory is committed).
     /// So the returned [`Allocator`] can grow, and free the block, the same as the original [`Allocator`] could.
