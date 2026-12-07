@@ -112,9 +112,11 @@ impl Rule for NoUnusedPrivateClassMembers {
     fn run_once<'a>(&self, ctx: &LintContext<'a>) {
         let is_typescript = ctx.source_type().is_typescript();
         let mut members = TsPrivateMembers::default();
+        let mut classes_to_scan: Vec<(NodeId, Span)> = Vec::new();
 
         ctx.classes().iter_enumerated().for_each(|(class_id, class_node_id)| {
             let AstKind::Class(class) = ctx.nodes().kind(*class_node_id) else { return };
+            let prev_member_count = members.list.len();
             let mut push = |name: &'a str, span: Span, is_property: bool, is_static: bool| {
                 members.push(TsPrivateMember {
                     class_node_id: *class_node_id,
@@ -185,14 +187,26 @@ impl Rule for NoUnusedPrivateClassMembers {
                     push(name, key.span(), kind == ElementKind::Property, is_static);
                 }
             }
+
+            if members.list.len() > prev_member_count
+                && !classes_to_scan
+                    .last()
+                    .is_some_and(|&(_, span)| span.contains_inclusive(class.span))
+            {
+                while classes_to_scan
+                    .last()
+                    .is_some_and(|&(_, span)| class.span.contains_inclusive(span))
+                {
+                    classes_to_scan.pop();
+                }
+                classes_to_scan.push((*class_node_id, class.span));
+            }
         });
 
-        // Nodes are numbered in pre-order, so a class's descendants directly follow it. Only the
-        // outermost class with TypeScript `private` members needs scanning, as it covers nested ones.
-        let mut class_node_ids: Vec<NodeId> =
-            members.list.iter().map(|m| m.class_node_id).collect();
-        class_node_ids.dedup();
-        let mut scanned_end = 0;
+        if members.list.is_empty() {
+            return;
+        }
+
         let mut scan = |node: &AstNode<'a>| match node.kind() {
             AstKind::StaticMemberExpression(member) => {
                 mark_used(
@@ -244,12 +258,8 @@ impl Rule for NoUnusedPrivateClassMembers {
             _ => {}
         };
 
-        for class_node_id in class_node_ids {
-            let class_span = ctx.nodes().get_node(class_node_id).span();
-            if class_span.start < scanned_end {
-                continue;
-            }
-            scanned_end = class_span.end;
+        // Nodes are numbered in pre-order, so a class's descendants directly follow it.
+        for (class_node_id, class_span) in classes_to_scan {
             for node in ctx.nodes().iter().skip(class_node_id.index() + 1) {
                 if node.span().start >= class_span.end {
                     break;
@@ -1519,6 +1529,19 @@ fn test() {
               method() {
                 (this.#flag) ? doA() : doB();
                 this.otherFlag! ? doA() : doB();
+              }
+            }
+                ",
+        "
+            class Outer extends (class Base {
+              private x = 1;
+              getX() {
+                return this.x;
+              }
+            }) {
+              private y = 2;
+              getY() {
+                return this.y;
               }
             }
                 ",
