@@ -17,8 +17,6 @@ pub fn count_comment_lines(comment: &Comment, source_text: &str, skip_blank_line
             source_text[..comment_span.start as usize].lines().next_back().unwrap_or("");
         usize::from(line_has_just_comment(comment_line, "//"))
     } else {
-        // `start_line` and `end_line` are the 1-based bounds of the lines spanned by the
-        // comment, excluding lines which also contain code: `[start_line, end_line)`.
         let mut start_line = source_text[..comment_span.start as usize].lines().count();
         let comment_start_line =
             source_text[..comment_span.start as usize].lines().next_back().unwrap_or("");
@@ -136,15 +134,10 @@ mod test {
     #[test]
     fn test_count_comment_lines_skip_blank_lines() {
         let cases: Vec<(&str, SourceType, Vec<usize>)> = vec![
-            // Line comments are never blank
             ("// This is a comment\nlet x = 1;", SourceType::default(), vec![1]),
-            // Block comments - blank lines inside are not counted
             ("/*\n a\n\n\n b\n*/\nlet x = 1;", SourceType::default(), vec![4]),
-            // Block comments - blank lines inside are not counted, delimiters share lines with code
             ("let y = 2; /*\n a\n\n b\n*/ let x = 1;", SourceType::default(), vec![2]),
-            // Block comments - single line with code
             ("let x = /* comment */ 1;", SourceType::default(), vec![0]),
-            // Block comments - no blank lines, count is unchanged
             ("/*\n a\n b\n*/\nlet x = 1;", SourceType::default(), vec![4]),
         ];
 

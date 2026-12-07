@@ -390,7 +390,6 @@ fn test() {
             ),
         ),
         (
-            // Blank lines inside a block comment are excluded only once.
             "function f() {
     /*
      a
@@ -623,8 +622,6 @@ fn test() {
             ),
         ),
         (
-            // Blank lines inside a block comment are excluded only once, so this
-            // function counts 7 lines, the same as with `skipComments` alone.
             "function f() {
     /*
      a
