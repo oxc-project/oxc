@@ -25,12 +25,8 @@ impl<'a> JSDoc<'a> {
         self.parse().0
     }
 
-    /// Returns the full `/** ... */` comment span.
-    ///
-    /// [`JSDoc::span`] excludes the leading `/**` and the trailing `*/`, so it
-    /// starts after the first line of the JSDoc block. This returns the outer
-    /// comment span, anchored at the start of the block, matching where
-    /// eslint-plugin-jsdoc reports its diagnostics.
+    /// Returns the full `/** ... */` comment span, including the opening `/**`
+    /// and closing `*/` delimiters excluded from [`JSDoc::span`].
     pub fn comment_span(&self) -> Span {
         Span::new(self.span.start - 3, self.span.end + 2)
     }
