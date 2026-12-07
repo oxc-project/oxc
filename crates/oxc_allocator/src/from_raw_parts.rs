@@ -2,7 +2,6 @@
 //!
 //! * [`Allocator::from_raw_parts`]
 //! * [`Allocator::set_cursor_ptr`]
-//! * `Allocator::data_end_ptr` (private within crate)
 
 use std::{alloc::Layout, ptr::NonNull};
 
@@ -87,19 +86,5 @@ impl Allocator {
     pub unsafe fn set_cursor_ptr(&self, ptr: NonNull<u8>) {
         // SAFETY: Caller guarantees `Allocator` has at least 1 allocated chunk, and `ptr` is valid
         unsafe { self.arena().set_cursor_ptr(ptr) };
-    }
-
-    /// Get pointer to end of the data region of this [`Allocator`]'s current chunk
-    /// i.e to the start of the `ChunkFooter`.
-    ///
-    /// If the `Allocator` is empty (has no chunks), this returns a dangling pointer.
-    #[cfg(all(
-        feature = "fixed_size",
-        feature = "pool",
-        target_pointer_width = "64",
-        target_endian = "little"
-    ))]
-    pub(crate) fn data_end_ptr(&self) -> NonNull<u8> {
-        self.arena().data_end_ptr()
     }
 }
