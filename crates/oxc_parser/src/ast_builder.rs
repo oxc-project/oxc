@@ -19,6 +19,11 @@ impl<'a> ParserAstBuilder<'a> {
     pub fn new(allocator: &'a Allocator) -> Self {
         Self { allocator, next_node_id: Cell::new(1) }
     }
+
+    #[inline]
+    pub fn next_node_id(&self) -> u32 {
+        self.next_node_id.get()
+    }
 }
 
 impl<'a> AstBuild<'a> for ParserAstBuilder<'a> {
