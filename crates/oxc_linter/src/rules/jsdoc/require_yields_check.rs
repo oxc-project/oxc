@@ -1,4 +1,4 @@
-use std::ops::Deref;
+use std::{borrow::Cow, ops::Deref};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -6,14 +6,14 @@ use serde::Deserialize;
 use oxc_ast::{
     AstKind,
     ast::{
-        ArrowFunctionExpression, Class, Expression, Function, FunctionBody, FunctionType,
-        MethodDefinitionKind, Statement, StaticBlock, VariableDeclarator, YieldExpression,
+        ArrowFunctionExpression, Class, Expression, Function, FunctionBody, MethodDefinitionKind,
+        Statement, StaticBlock, VariableDeclarator, YieldExpression,
     },
 };
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{JSDoc, JSDocTag, ScopeFlags};
+use oxc_semantic::{JSDoc, ScopeFlags};
 use oxc_span::Span;
 
 use crate::{
@@ -22,9 +22,6 @@ use crate::{
     rule::{DefaultRuleConfig, Rule},
     utils::{get_function_nearest_jsdoc_node, should_ignore_as_internal, should_ignore_as_private},
 };
-
-/// <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/src/rules/requireYieldsCheck.js>
-const VOIDING_TAG_NAMES: [&str; 5] = ["abstract", "virtual", "class", "constructor", "interface"];
 
 fn yields_present_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!(
@@ -58,8 +55,8 @@ fn yields_duplicate_diagnostic(tag_name: &str, span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!("Found more than one @{tag_name} declaration.")).with_label(span)
 }
 
-fn blocked_tag_diagnostic(message: String, span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn(message).with_label(span)
+fn blocked_tag_diagnostic(message: Cow<'_, str>, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(message.into_owned()).with_label(span)
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -126,7 +123,7 @@ declare_oxc_lint!(
     correctness,
     recommended,
     config = RequireYieldsCheckConfig,
-    version = "1.97.0",
+    version = "next",
     short_description =
         "Requires that documented `@yields`/`@next` tags are backed by the function body.",
 );
@@ -139,7 +136,7 @@ impl Rule for RequireYieldsCheck {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let (body, generator) = match node.kind() {
             AstKind::Function(func) => {
-                if func.r#type == FunctionType::TSDeclareFunction {
+                if func.is_typescript_syntax() {
                     return;
                 }
                 (func.body.as_deref(), func.generator)
@@ -152,39 +149,37 @@ impl Rule for RequireYieldsCheck {
             return;
         }
 
-        let settings = &ctx.settings().jsdoc;
-
-        if class_has_tag(node, ctx, "interface") {
-            return;
-        }
-
         let Some(jsdoc_node) = get_function_nearest_jsdoc_node(node, ctx) else {
             return;
         };
-        let Some(jsdocs) = ctx.jsdoc().get_all_by_node(ctx.nodes(), jsdoc_node) else {
+        let Some(jsdoc) = ctx.jsdoc().get_one_by_node(ctx.nodes(), jsdoc_node) else {
             return;
         };
 
-        let (has_yield_value, has_yield_return_value) = if generator {
-            body.map_or((false, false), |body| find_yield_usage(body, ctx))
-        } else {
-            (false, false)
+        let settings = &ctx.settings().jsdoc;
+        if should_ignore_as_private(jsdoc, settings)
+            || should_ignore_as_internal(jsdoc, settings)
+            || jsdoc.tags().iter().any(|tag| VOIDING_TAG_NAMES.contains(&tag.kind.parsed()))
+            || class_has_tag(node, ctx, "interface")
+        {
+            return;
+        }
+
+        let mut yield_usage = None;
+        let mut get_yield_usage = |check_next: bool| {
+            let usage = *yield_usage.get_or_insert_with(|| {
+                if generator {
+                    body.map_or((false, false), |body| find_yield_usage(body, self.next, ctx))
+                } else {
+                    (false, false)
+                }
+            });
+            if check_next { usage.1 } else { usage.0 }
         };
 
-        for jsdoc in jsdocs {
-            if should_ignore_as_private(jsdoc, settings)
-                || should_ignore_as_internal(jsdoc, settings)
-                || jsdoc.tags().iter().any(|tag| {
-                    VOIDING_TAG_NAMES.contains(&tag.kind.parsed())
-                })
-            {
-                continue;
-            }
-
-            self.check_tag(jsdoc, "yields", false, generator, has_yield_value, ctx);
-            if self.next {
-                self.check_tag(jsdoc, "next", true, generator, has_yield_return_value, ctx);
-            }
+        self.check_tag(jsdoc, "yields", false, generator, &mut get_yield_usage, ctx);
+        if self.next {
+            self.check_tag(jsdoc, "next", true, generator, &mut get_yield_usage, ctx);
         }
     }
 }
@@ -201,29 +196,25 @@ impl RequireYieldsCheck {
         tag_name: &str,
         check_next: bool,
         generator: bool,
-        has_yield: bool,
+        has_yield: &mut impl FnMut(bool) -> bool,
         ctx: &LintContext<'a>,
     ) {
         let settings = &ctx.settings().jsdoc;
         let span = jsdoc.comment_span();
 
-        if settings.check_blocked_tag_name(tag_name).is_some() {
+        if let Some(reason) = settings.check_blocked_tag_name(tag_name) {
             if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == tag_name) {
-                let message = settings
-                    .blocked_tag_custom_message(tag_name)
-                    .map_or_else(|| format!("Unexpected tag `@{tag_name}`"), ToString::to_string);
-                ctx.diagnostic(blocked_tag_diagnostic(message, tag.kind.span));
+                ctx.diagnostic(blocked_tag_diagnostic(reason, tag.kind.span));
             }
             return;
         }
 
         let preferred_tag_name = settings.resolve_tag_name(tag_name);
-        let tags: Vec<&JSDocTag<'a>> =
-            jsdoc.tags().iter().filter(|tag| tag.kind.parsed() == preferred_tag_name).collect();
-        let Some(tag) = tags.first().copied() else {
+        let mut tags = jsdoc.tags().iter().filter(|tag| tag.kind.parsed() == preferred_tag_name);
+        let Some(tag) = tags.next() else {
             return;
         };
-        if tags.len() > 1 {
+        if tags.next().is_some() {
             ctx.diagnostic(yields_duplicate_diagnostic(preferred_tag_name, span));
             return;
         }
@@ -231,7 +222,7 @@ impl RequireYieldsCheck {
         let tag_type = tag.r#type().map(|tag_type| tag_type.parsed());
 
         if tag_type == Some("never") {
-            if has_yield {
+            if has_yield(check_next) {
                 let diagnostic = if check_next {
                     yields_never_with_return_value_diagnostic(preferred_tag_name, span)
                 } else {
@@ -252,7 +243,7 @@ impl RequireYieldsCheck {
             return;
         }
 
-        if !may_be_undefined_type(tag_type) && !has_yield {
+        if !may_be_undefined_type(tag_type) && !has_yield(check_next) {
             let diagnostic = if check_next {
                 yields_present_with_return_value_diagnostic(preferred_tag_name, span)
             } else {
@@ -262,6 +253,9 @@ impl RequireYieldsCheck {
         }
     }
 }
+
+/// <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/src/rules/requireYieldsCheck.js>
+const VOIDING_TAG_NAMES: [&str; 5] = ["abstract", "virtual", "class", "constructor", "interface"];
 
 /// Check if the tag type may be `undefined`: `undefined`, `void`, `*`, `any`,
 /// or a top-level union containing `undefined` or `void`.
@@ -282,30 +276,46 @@ fn may_be_undefined_type(tag_type: Option<&str>) -> bool {
 /// brackets, parentheses, brackets, and string literals.
 fn split_top_level_union(tag_type: &str) -> impl Iterator<Item = &str> {
     let mut depth = 0usize;
-    let mut in_string = false;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut in_top_level_arrow = false;
+    let mut prev = '\0';
 
     tag_type
         .split(move |ch| {
-            if in_string {
-                if ch == '"' {
-                    in_string = false;
+            let prev_ch = prev;
+            prev = ch;
+
+            if let Some(open_quote) = quote {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == open_quote {
+                    quote = None;
                 }
                 return false;
             }
             match ch {
-                '"' => {
-                    in_string = true;
+                '"' | '\'' | '`' => {
+                    quote = Some(ch);
                     false
                 }
                 '{' | '<' | '(' | '[' => {
                     depth += 1;
                     false
                 }
+                '>' if prev_ch == '=' => {
+                    if depth == 0 {
+                        in_top_level_arrow = true;
+                    }
+                    false
+                }
                 '}' | '>' | ')' | ']' => {
                     depth = depth.saturating_sub(1);
                     false
                 }
-                '|' => depth == 0,
+                '|' => depth == 0 && !in_top_level_arrow,
                 _ => false,
             }
         })
@@ -325,20 +335,39 @@ fn is_constructor(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
 fn class_has_tag(node: &AstNode<'_>, ctx: &LintContext<'_>, tag_name: &str) -> bool {
     let mut current_node = ctx.nodes().parent_node(node.id());
     loop {
-        let AstKind::Class(_) = current_node.kind() else {
-            if matches!(current_node.kind(), AstKind::Program(_)) {
-                return false;
+        match current_node.kind() {
+            AstKind::Class(_) => {
+                return get_class_nearest_jsdoc(current_node, ctx).is_some_and(|jsdoc| {
+                    jsdoc.tags().iter().any(|tag| tag.kind.parsed() == tag_name)
+                });
             }
-            current_node = ctx.nodes().parent_node(current_node.id());
-            continue;
-        };
+            AstKind::Program(_) => return false,
+            _ => current_node = ctx.nodes().parent_node(current_node.id()),
+        }
+    }
+}
 
-        let Some(jsdocs) = ctx.jsdoc().get_all_by_node(ctx.nodes(), current_node) else {
-            return false;
-        };
-        return jsdocs
-            .iter()
-            .any(|jsdoc| jsdoc.tags().iter().any(|tag| tag.kind.parsed() == tag_name));
+fn get_class_nearest_jsdoc<'a, 'b>(
+    class_node: &'b AstNode<'a>,
+    ctx: &'b LintContext<'a>,
+) -> Option<&'b JSDoc<'a>> {
+    let mut current_node = class_node;
+    loop {
+        if let Some(jsdoc) = ctx.jsdoc().get_one_by_node(ctx.nodes(), current_node) {
+            return Some(jsdoc);
+        }
+        let parent = ctx.nodes().parent_node(current_node.id());
+        match parent.kind() {
+            AstKind::ExportDeclaration(_)
+            | AstKind::ExportDefaultDeclaration(_)
+            | AstKind::VariableDeclarator(_)
+            | AstKind::VariableDeclaration(_)
+            | AstKind::AssignmentExpression(_)
+            | AstKind::ExpressionStatement(_) => {
+                current_node = parent;
+            }
+            _ => return None,
+        }
     }
 }
 
@@ -347,15 +376,15 @@ fn class_has_tag(node: &AstNode<'_>, ctx: &LintContext<'_>, tag_name: &str) -> b
 /// - a `yield` expression whose result initializes a variable, e.g. `const value = yield;`
 ///
 /// `yield` expressions inside nested functions, static blocks, or classes do not count.
-#[derive(Default)]
 struct YieldUsageFinder {
+    check_next: bool,
     has_yield_value: bool,
     has_yield_return_value: bool,
 }
 
 impl YieldUsageFinder {
     fn done(&self) -> bool {
-        self.has_yield_value && self.has_yield_return_value
+        self.has_yield_value && (!self.check_next || self.has_yield_return_value)
     }
 }
 
@@ -365,7 +394,12 @@ impl<'a> VisitJs<'a> for YieldUsageFinder {
     }
 
     fn visit_variable_declarator(&mut self, decl: &VariableDeclarator<'a>) {
-        if matches!(&decl.init, Some(Expression::YieldExpression(_))) {
+        if self.check_next
+            && matches!(
+                decl.init.as_ref().map(Expression::without_parentheses),
+                Some(Expression::YieldExpression(_))
+            )
+        {
             self.has_yield_return_value = true;
         }
         walk_js::walk_variable_declarator(self, decl);
@@ -392,12 +426,17 @@ impl<'a> VisitJs<'a> for YieldUsageFinder {
     fn visit_class(&mut self, _class: &Class<'a>) {}
 }
 
-fn find_yield_usage(body: &FunctionBody<'_>, ctx: &LintContext<'_>) -> (bool, bool) {
+fn find_yield_usage(
+    body: &FunctionBody<'_>,
+    check_next: bool,
+    ctx: &LintContext<'_>,
+) -> (bool, bool) {
     if body.statements.is_empty() || !ctx.source_range(body.span).contains("yield") {
         return (false, false);
     }
 
-    let mut finder = YieldUsageFinder::default();
+    let mut finder =
+        YieldUsageFinder { check_next, has_yield_value: false, has_yield_return_value: false };
     finder.visit_function_body(body);
     (finder.has_yield_value, finder.has_yield_return_value)
 }
@@ -417,6 +456,7 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
         (
             "
@@ -428,8 +468,18 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // A tag type that may be `undefined` does not need to be backed by the body
+        (
+            "
+            /**
+             *
+             */
+            function* quux() {}
+        ",
+            None,
+            None,
+        ),
         (
             "
             /**
@@ -437,6 +487,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -447,6 +498,17 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields { void } Foo.
+             */
+            function quux() {}
+        ",
+            None,
+            None,
         ),
         (
             "
@@ -455,6 +517,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -465,6 +528,7 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
         (
             "
@@ -473,6 +537,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -483,8 +548,18 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
-        // `@yields {never}` with no yielded value
+        (
+            "
+            /**
+             * @yields {(() => void) | undefined}
+             */
+            function* quux() {}
+        ",
+            None,
+            None,
+        ),
         (
             "
             /**
@@ -492,6 +567,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -503,6 +579,7 @@ fn test() {
                 yield;
             }
         ",
+            None,
             None,
         ),
         (
@@ -517,8 +594,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // Functions with voiding tags are exempt
         (
             "
             /**
@@ -527,6 +604,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -538,6 +616,7 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
         (
             "
@@ -547,6 +626,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -558,6 +638,7 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
         (
             "
@@ -568,8 +649,8 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
-        // Class constructors are exempt
         (
             "
             class Foo {
@@ -580,8 +661,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // Methods of a class whose JSDoc has `@interface` are exempt
         (
             "
             /**
@@ -595,8 +676,190 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // `@next` is only checked with the `next` option
+        (
+            "
+            /**
+             * @interface
+             */
+            export class Foo {
+                /**
+                 * @yields {string}
+                 */
+                *method() {}
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @interface
+             */
+            const Foo = class {
+                /**
+                 * @yields {string}
+                 */
+                *method() {}
+            };
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                try {
+                    yield true;
+                } catch (err) {}
+                yield;
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                try {
+                } finally {
+                    yield true;
+                }
+                yield;
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                try {
+                    something();
+                } catch (err) {
+                    yield true;
+                }
+                yield;
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                switch (true) {
+                    case 'abc':
+                        yield true;
+                }
+                yield;
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                for (const i of abc) {
+                    yield true;
+                }
+                yield;
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                for (const a in b) {
+                    yield true;
+                }
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                for (let i = 0; i < n; i += 1) {
+                    yield true;
+                }
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                while (true) {
+                    yield true;
+                }
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                do {
+                    yield true;
+                } while (true);
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {true}
+             */
+            function* quux() {
+                if (true) {
+                    yield;
+                } else {
+                    yield true;
+                }
+                yield;
+            }
+        ",
+            None,
+            None,
+        ),
         (
             "
             /**
@@ -606,6 +869,7 @@ fn test() {
                 yield 'a';
             }
         ",
+            None,
             None,
         ),
         (
@@ -619,6 +883,7 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -630,6 +895,7 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -641,6 +907,32 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @next {string}
+                 */
+                function* quux() {
+                    const value = (yield);
+                }
+            ",
+            Some(json!([{ "next": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @yields {string}
+                 * @next {string}
+                 */
+                function* quux() {
+                    const value = (yield 'a');
+                }
+            ",
+            Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -652,6 +944,17 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @next {never}
+                 */
+                function* quux() {}
+            ",
+            Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -661,10 +964,19 @@ fn test() {
                 function* quux() {}
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
-        // No JSDoc, no report
-        ("function* quux() {}", None),
-        // Function expressions
+        (
+            "
+                /**
+                 * @next {void}
+                 */
+                function* quux() {}
+            ",
+            Some(json!([{ "next": true }])),
+            None,
+        ),
+        ("function* quux() {}", None, None),
         (
             "
             /**
@@ -675,6 +987,79 @@ fn test() {
             };
         ",
             None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {string}
+             */
+            /**
+             * Nearest doc block has no yields tag.
+             */
+            function* quux() {}
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {string}
+             */
+            declare function quux(): Generator<string>;
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            abstract class Foo {
+                /**
+                 * @yields {string}
+                 */
+                abstract bar(): Generator<string>;
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            class Foo {
+                /**
+                 * @yields {string}
+                 */
+                bar(x: number): Generator<string>;
+                *bar(x: number) {
+                    yield String(x);
+                }
+            }
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @private
+             * @yields {string}
+             */
+            function* quux() {}
+        ",
+            None,
+            Some(json!({ "settings": { "jsdoc": { "ignorePrivate": true } } })),
+        ),
+        (
+            "
+            /**
+             * @internal
+             * @yields {string}
+             */
+            function* quux() {}
+        ",
+            None,
+            Some(json!({ "settings": { "jsdoc": { "ignoreInternal": true } } })),
         ),
     ];
 
@@ -687,8 +1072,8 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
-        // A bare `yield;` does not count
         (
             "
             /**
@@ -699,8 +1084,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // A missing type is treated as a defined type, and a bare `yield;` does not count
         (
             "
                 /**
@@ -711,8 +1096,8 @@ fn test() {
                 }
             ",
             None,
+            None,
         ),
-        // A `yield` with no value does not count, even if its result is used
         (
             "
             /**
@@ -723,8 +1108,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // A `yield` inside a nested generator does not count
         (
             "
             /**
@@ -736,6 +1121,7 @@ fn test() {
                 }
             }
         ",
+            None,
             None,
         ),
         (
@@ -750,6 +1136,7 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
         (
             "
@@ -757,12 +1144,14 @@ fn test() {
              * @yields {string}
              */
             function* quux() {
-                const inner = () => [yield 'a'];
+                const inner = () => function* () {
+                    yield 'a';
+                };
             }
         ",
             None,
+            None,
         ),
-        // A `yield` inside a nested class does not count
         (
             "
             /**
@@ -777,8 +1166,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // A nested type is not `undefined`
         (
             "
             /**
@@ -787,8 +1176,68 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
-        // A union without `undefined` or `void` is not `undefined`
+        (
+            "
+            /**
+             * @yields {Promise<void>}
+             */
+            async function* quux() {}
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {Promise<void>}
+             */
+            const quux = async function* () {};
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {Array<() => string | undefined | number>}
+             */
+            function* quux() {}
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {() => string | undefined}
+             */
+            function* quux() {}
+        ",
+            None,
+            None,
+        ),
+        (
+            "
+            /**
+             * @yields {'a|undefined|b'}
+             */
+            function* quux() {}
+        ",
+            None,
+            None,
+        ),
+        (
+            r#"
+            /**
+             * @yields {"a\"|undefined|\"b"}
+             */
+            function* quux() {}
+        "#,
+            None,
+            None,
+        ),
         (
             "
             /**
@@ -797,8 +1246,8 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
-        // A missing type is treated as a defined type
         (
             "
             /**
@@ -806,6 +1255,7 @@ fn test() {
              */
             function* quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -816,8 +1266,8 @@ fn test() {
             function* quux() {}
         ",
             None,
+            None,
         ),
-        // Non-generator functions are also checked
         (
             "
             /**
@@ -825,6 +1275,7 @@ fn test() {
              */
             function quux() {}
         ",
+            None,
             None,
         ),
         (
@@ -834,6 +1285,19 @@ fn test() {
              */
             const quux = () => {};
         ",
+            None,
+            None,
+        ),
+        (
+            "
+            class Foo {
+                /**
+                 * @yields {string}
+                 */
+                *bar() {}
+            }
+        ",
+            None,
             None,
         ),
         (
@@ -846,8 +1310,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // More than one `@yields` declaration
         (
             "
             /**
@@ -859,8 +1323,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // A destructured `yield` still yields a value
         (
             "
             /**
@@ -871,8 +1335,8 @@ fn test() {
             }
         ",
             None,
+            None,
         ),
-        // A `yield` whose result is destructured counts as having a return value
         (
             "
                 /**
@@ -883,8 +1347,20 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
-        // `checkGeneratorsOnly` reports any non-generator function with the tag
+        (
+            "
+                /**
+                 * @next {never}
+                 */
+                function* quux() {
+                    const value = (yield);
+                }
+            ",
+            Some(json!([{ "next": true }])),
+            None,
+        ),
         (
             "
                 /**
@@ -893,6 +1369,7 @@ fn test() {
                 const quux = () => {};
             ",
             Some(json!([{ "checkGeneratorsOnly": true }])),
+            None,
         ),
         (
             "
@@ -902,6 +1379,39 @@ fn test() {
                 const quux = () => {};
             ",
             Some(json!([{ "checkGeneratorsOnly": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @next
+                 */
+                function quux() {}
+            ",
+            Some(json!([{ "checkGeneratorsOnly": true, "next": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @next {SomeType}
+                 */
+                function* quux() {}
+            ",
+            Some(json!([{ "next": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @next {SomeType}
+                 */
+                function* quux() {
+                    yield;
+                }
+            ",
+            Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -913,8 +1423,8 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
-        // A `yield` whose result is only used in a sequence expression does not count
         (
             "
                 /**
@@ -925,6 +1435,7 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -936,6 +1447,7 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
         (
             "
@@ -948,8 +1460,8 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
         ),
-        // A `yield` whose result initializes a variable in a nested function does not count
         (
             "
                 /**
@@ -962,6 +1474,71 @@ fn test() {
                 }
             ",
             Some(json!([{ "next": true }])),
+            None,
+        ),
+        (
+            "
+                /**
+                 * @yield
+                 */
+                function* quux() {}
+            ",
+            None,
+            Some(
+                json!({ "settings": { "jsdoc": { "tagNamePreference": { "yields": "yield" } } } }),
+            ),
+        ),
+        (
+            "
+                /**
+                 * @yield-returns {Something}
+                 */
+                function* quux() {
+                    yield;
+                }
+            ",
+            Some(json!([{ "next": true }])),
+            Some(
+                json!({ "settings": { "jsdoc": { "tagNamePreference": { "next": "yield-returns" } } } }),
+            ),
+        ),
+        (
+            "
+                /**
+                 * @yields
+                 */
+                function* quux() {}
+            ",
+            None,
+            Some(json!({ "settings": { "jsdoc": { "tagNamePreference": { "yields": false } } } })),
+        ),
+        (
+            "
+                /**
+                 * @next
+                 */
+                function* quux() {}
+            ",
+            Some(json!([{ "next": true }])),
+            Some(json!({ "settings": { "jsdoc": { "tagNamePreference": { "next": false } } } })),
+        ),
+        (
+            "
+                /**
+                 * @yields
+                 */
+                function* quux() {}
+            ",
+            None,
+            Some(json!({
+                "settings": {
+                    "jsdoc": {
+                        "tagNamePreference": {
+                            "yields": { "message": "Do not use @yields." }
+                        }
+                    }
+                }
+            })),
         ),
     ];
 

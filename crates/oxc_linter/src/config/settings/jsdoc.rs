@@ -109,14 +109,6 @@ impl JSDocPluginSettings {
         }
     }
 
-    /// Return the custom message configured for a blocked tag, if any.
-    pub fn blocked_tag_custom_message(&self, tag_name: &str) -> Option<&str> {
-        match self.tag_name_preference.get(tag_name) {
-            Some(TagNamePreference::ObjectWithMessage { message }) => Some(message.as_str()),
-            _ => None,
-        }
-    }
-
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if replacement found or default aliased
     pub fn check_preferred_tag_name(&self, original_name: &str) -> Option<Cow<'_, str>> {
