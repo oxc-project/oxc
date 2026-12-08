@@ -13,14 +13,14 @@ use oxc_formatter::{
     JsFormatOptions, JsRoot, MarkdownInJsTemplate, ProgramLayout, ProgramSemicolons,
 };
 use oxc_formatter_core::{
-    DispatchRequest, DispatchResponse, EmbeddedIr, FormatDispatcher, FormatSession,
+    DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, FormatSession,
 };
 use oxc_formatter_core::{FormatOptions, PrinterOptions};
 use oxc_formatter_css::{CssEmbeddedIn, CssFormatOptions, CssVariant};
 use oxc_formatter_graphql::GraphqlFormatOptions;
 use oxc_formatter_htmlish::{
     CssInHtmlStyleAttribute, HtmlishEmbeddedIn, HtmlishFormatOptions, HtmlishVariant,
-    JsInAngularPiece, JsInAngularTemplate, JsInHtmlEventHandler, JsInVueTemplate,
+    JsInAngularTemplate, JsInHtmlEventHandler, JsInVueTemplate,
 };
 use oxc_formatter_json::{JsonFormatOptions, JsonVariant};
 use oxc_formatter_markdown::{MarkdownFormatOptions, XxxInMarkdownCodeBlock};
@@ -127,18 +127,8 @@ impl ResolvedDispatchConfig {
         Arc::new(dispatch_config)
     }
 
-    /// Assembles the root's `FormatDispatcher` behind the off-gate:
-    /// `None` under `embeddedLanguageFormatting: off`,
-    /// so a root cannot install the registry without honoring the off-semantics.
-    /// `fallback` is the one build-dependent datum (the napi Prettier Doc→IR path).
-    pub fn root_dispatcher(
-        self: &Arc<Self>,
-        fallback: Option<PrettierDocFallback>,
-    ) -> Option<FormatDispatcher> {
-        self.is_embedded_formatting_enabled().then(|| build_dispatcher(Arc::clone(self), fallback))
-    }
-
-    /// The single off-predicate: [`Self::root_dispatcher`] and both build's `services::for_root` definitions consult it,
+    /// The single off-predicate: both build's `services::for_root` definitions consult it
+    /// (the session's off flag, the fallback and the string embedder),
     /// so the off-semantics can never diverge between channels or builds.
     pub fn is_embedded_formatting_enabled(&self) -> bool {
         self.config.is_embedded_formatting_enabled()
@@ -276,11 +266,11 @@ pub fn build_dispatcher(
     dispatch_config: Arc<ResolvedDispatchConfig>,
     fallback: Option<PrettierDocFallback>,
 ) -> FormatDispatcher {
-    Arc::new(move |session: &FormatSession<'_>, request: DispatchRequest<'_>| {
+    into_dispatcher(move |session, request| {
         let text = request.text;
         match route_embedded(request.language) {
             Route::Native(language) => {
-                Ok(format_native(language.trace_label(), || match language {
+                Ok(format_native(&language, || match language {
                     NativeLanguage::Js(source_type) => {
                         let (root, embedded_in) = js_root_of(&request);
                         // A block's program may hold imports to sort
@@ -305,7 +295,8 @@ pub fn build_dispatcher(
                         session,
                         text,
                         dispatch_config.graphql_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Css(variant) => {
                         // css-in-js (typed `CssInJsTemplate` context) is always parsed as SCSS with `${}` placeholder markers.
                         // Any other caller gets the strict standalone grammar with the fence/request language's variant.
@@ -314,7 +305,10 @@ pub fn build_dispatcher(
                             .is_some()
                         {
                             // A JS template literal's CSS (`css`/`styled` tags, a `<style jsx>` body)
-                            (CssVariant::Scss, Some(CssEmbeddedIn::CssInJsTemplate))
+                            (
+                                CssVariant::Scss,
+                                Some(CssEmbeddedIn::CssInJsTemplate(CssInJsTemplate::PLACEHOLDER)),
+                            )
                         } else if request.parent_context_as::<CssInHtmlStyleAttribute>().is_some() {
                             // An HTML `style` attribute's declarations
                             (variant, Some(CssEmbeddedIn::HtmlStyleAttribute))
@@ -328,17 +322,20 @@ pub fn build_dispatcher(
                             dispatch_config.css_options(variant),
                             embedded_in,
                         )
+                        .map_err(Into::into)
                     }
                     NativeLanguage::Yaml => oxc_formatter_yaml::format_to_ir(
                         session,
                         text,
                         dispatch_config.yaml_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Json(variant) => oxc_formatter_json::format_to_ir(
                         session,
                         text,
                         dispatch_config.json_options(variant),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Markdown => {
                         // `~` fences in a JS template, and in Markdown nested in one (md-in-md-in-js)
                         let in_js_template =
@@ -352,12 +349,14 @@ pub fn build_dispatcher(
                             dispatch_config.markdown_options(),
                             in_js_template,
                         )
+                        .map_err(Into::into)
                     }
                     NativeLanguage::Toml => oxc_formatter_toml::format_to_ir(
                         session,
                         text,
                         dispatch_config.toml_options(),
-                    ),
+                    )
+                    .map_err(Into::into),
                     NativeLanguage::Html(variant) => {
                         // Every part is embedded in its parent, but a JSDoc code block, formatted on its own
                         let html_part = request.parent_context_as::<HtmlishEmbeddedIn>();
@@ -366,7 +365,7 @@ pub fn build_dispatcher(
                                 // A JS template literal's HTML (`html` tag, Angular's `@Component` template), its `${}` placeholders
                                 Some(HtmlishEmbeddedIn {
                                     indent_multiple_roots: c.indent_multiple_roots,
-                                    placeholder: Some(c.placeholder),
+                                    placeholder: Some(HtmlInJsTemplate::PLACEHOLDER),
                                 })
                             } else if let Some(&c) = html_part {
                                 // A `<script type="text/html">` body in one: its parent's placeholders, its own layout
@@ -384,6 +383,7 @@ pub fn build_dispatcher(
                             dispatch_config.htmlish_options(variant),
                             embedded_in,
                         )
+                        .map_err(Into::into)
                     }
                 }))
             }
@@ -411,19 +411,35 @@ pub fn build_dispatcher(
     })
 }
 
+/// Create a [`FormatDispatcher`] from a closure.
+///
+/// Passing the closure to this function gives it the signature which `FormatDispatcher` requires,
+/// where the request's text has the same lifetime as the session's arena.
+/// Rust does not infer that from type annotations on the closure's parameters.
+fn into_dispatcher<F>(dispatch: F) -> FormatDispatcher
+where
+    F: for<'a, 'r> Fn(
+            &FormatSession<'a>,
+            DispatchRequest<'a, 'r>,
+        ) -> Result<DispatchResponse<'a>, String>
+        + Send
+        + Sync
+        + 'static,
+{
+    Arc::new(dispatch)
+}
+
 /// What the JS a request carries is ([`JsRoot`]) and what it is embedded in ([`JsEmbeddedIn`]), from the parent's marker.
-fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
+fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
     // An attribute's statements, on their own lines when they break
     let in_attribute = |semicolons| JsRoot::Program { semicolons, layout: ProgramLayout::Indented };
     let expression = |layout| ExpressionRoot {
         layout,
         tailwind_classes: false,
         ends_at_double_brace: false,
-        ends_before_brace: false,
         reads_as_statements: false,
         in_parens: false,
         host_suffix: 0,
-        closes_paren: false,
     };
     if let Some(&part) = request.parent_context_as::<JsInVueTemplate>() {
         // Vue: a template's `{{ }}`, a directive's value, `v-for`'s and `v-slot`'s parts, `<script generic>`
@@ -462,17 +478,12 @@ fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
             JsEmbeddedIn { in_html_attribute, inlines_code: true, ..JsEmbeddedIn::default() },
         );
     }
-    if let Some(&JsInAngularPiece { part, closes_paren }) =
-        request.parent_context_as::<JsInAngularPiece>()
-    {
+    if let Some(&part) = request.parent_context_as::<JsInAngularTemplate>() {
         // Angular: a template's `{{ }}`, a binding's value or piece of one, a block's parameters, `@let`
         let root = match part {
-            JsInAngularTemplate::Interpolation { before_brace }
-            | JsInAngularTemplate::ValueInterpolation { before_brace } => ExpressionRoot {
-                ends_at_double_brace: true,
-                ends_before_brace: before_brace,
-                ..expression(ExpressionLayout::Bare)
-            },
+            JsInAngularTemplate::Interpolation | JsInAngularTemplate::ValueInterpolation => {
+                ExpressionRoot { ends_at_double_brace: true, ..expression(ExpressionLayout::Bare) }
+            }
             JsInAngularTemplate::Binding { tailwind_classes, .. } => ExpressionRoot {
                 tailwind_classes,
                 host_suffix: part.suffix_len(),
@@ -483,7 +494,6 @@ fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
             }
             JsInAngularTemplate::BlockPiece => expression(ExpressionLayout::Bare),
         };
-        let root = ExpressionRoot { closes_paren, ..root };
         let embedded_in = JsEmbeddedIn {
             // Every one but an interpolation's and a block's is a `"`-quoted attribute value
             in_html_attribute: part.in_html_attribute(),
@@ -491,6 +501,8 @@ fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
             inlines_code: false,
             // Its expression grammar, no trailing comma in calls and params included
             template_expressions_only: true,
+            // Its pipes, which the template's printer writes as JS reads them
+            pipes: true,
         };
         return (JsRoot::Expression(root), embedded_in);
     }
@@ -509,15 +521,17 @@ fn js_root_of(request: &DispatchRequest<'_>) -> (JsRoot, JsEmbeddedIn) {
     (root, JsEmbeddedIn::default())
 }
 
-/// Runs one native branch: a parse failure is a deliberate skip
-/// (the embedded part stays as-is), never an operational error.
-fn format_native<'a, E: std::fmt::Display>(
-    language: &'static str,
-    format_to_ir: impl FnOnce() -> Result<EmbeddedIr<'a>, E>,
+/// Runs one native branch: JS's syntax error is a `SyntaxError`, any other failure a deliberate skip (the part stays as written),
+/// never an operational error.
+fn format_native<'a>(
+    language: &NativeLanguage,
+    format_to_ir: impl FnOnce() -> Result<EmbeddedIr<'a>, EmbeddedError>,
 ) -> DispatchResponse<'a> {
+    let language = language.trace_label();
     debug_span!("oxfmt::embed::format_to_ir", language).in_scope(|| match format_to_ir() {
         Ok(embedded) => DispatchResponse::Formatted(embedded),
-        Err(err) => {
+        Err(EmbeddedError::Syntax(err)) => DispatchResponse::SyntaxError(err),
+        Err(EmbeddedError::Unformattable(err)) => {
             debug!("native '{language}' format_to_ir failed, part stays as-is: {err}");
             DispatchResponse::PreserveOriginal
         }
@@ -533,6 +547,7 @@ mod tests {
         CoreFormatOptions, DispatchRequest, DispatchResponse, FormatSession, InputKind,
         SessionServices,
     };
+    use oxc_formatter_htmlish::JsInVueTemplate;
 
     use super::{ResolvedDispatchConfig, build_dispatcher};
     use crate::core::{options::ValidatedOptions, oxfmtrc::FormatConfig};
@@ -606,12 +621,44 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                host_language: false,
             });
             assert!(
                 matches!(response, Ok(DispatchResponse::Formatted(_))),
                 "language '{language}' did not dispatch natively"
             );
         }
+    }
+
+    /// JS's syntax error is a `SyntaxError`, its labels in the part's text (`(a +⏎)` fails at the wrapper's `)`);
+    /// code that parses but does not format is `PreserveOriginal`.
+    #[test]
+    fn js_syntax_error_is_told_from_unformattable_code() {
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let dispatch = |text| {
+            session.dispatch(DispatchRequest {
+                language: "js",
+                text,
+                input_kind: InputKind::Fragment,
+                // Inlined: a top-level sequence does not format
+                parent_context: Some(&JsInVueTemplate::Interpolation),
+                host_language: false,
+            })
+        };
+        assert!(matches!(dispatch("a, b"), Ok(DispatchResponse::PreserveOriginal)));
+        let Ok(DispatchResponse::SyntaxError(err)) = dispatch("a +") else {
+            panic!("`a +` is a syntax error");
+        };
+        let labels = &err.labels;
+        assert!(!labels.is_empty() && labels.iter().all(|l| l.span().end <= 3), "{labels:?}");
     }
 
     /// Pure-build criterion: the native registry dispatches YAML with no fallback installed.
@@ -632,6 +679,7 @@ mod tests {
             text: "a:   1",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            host_language: false,
         });
         assert!(matches!(response, Ok(DispatchResponse::Formatted(_))));
     }
@@ -656,6 +704,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                host_language: false,
             });
             assert!(
                 matches!(response, Ok(DispatchResponse::PreserveOriginal)),

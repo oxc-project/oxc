@@ -39,7 +39,8 @@ pub use arrow_function_expression::{
 };
 pub use binary_like_expression::{BinaryLikeExpression, BinaryLikeOperator, should_flatten};
 pub use embedded::{
-    FormatName, FormatRoot, check_root, object_prints_double_brace, root_wrapper, split_host_suffix,
+    FormatName, FormatRoot, check_root, host_pipe, object_prints_double_brace, root_wrapper,
+    split_host_suffix,
 };
 pub use semicolon::write_comments_before_closing_paren;
 pub use template::embed_hug;
@@ -101,6 +102,7 @@ use self::{
     array_expression::FormatArrayExpression,
     block_statement::is_empty_block,
     class::format_grouped_parameters_with_return_type_for_method,
+    import_declaration::write_with_clause_keyword,
     object_like::ObjectLike,
     object_pattern_like::ObjectPatternLike,
     program::FormatStatementsWithImports,
@@ -1958,12 +1960,23 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, TSExternalModuleDeclaration<'a>> {
         }
 
         write!(f, ["module", space()]);
+        let id = self.id();
+        let attributes = self.attributes();
+        if let Some(attributes) = &attributes {
+            write_with_clause_keyword(&id, attributes, f);
+        }
         if let Some(body) = self.body() {
-            write!(f, FormatNodeWithoutTrailingComments(&self.id()));
+            if let Some(attributes) = &attributes {
+                write!(f, FormatNodeWithoutTrailingComments(attributes));
+            } else {
+                write!(f, FormatNodeWithoutTrailingComments(&id));
+            }
             write_head_body_separator(body.span().start, f);
             write!(f, body);
+        } else if let Some(attributes) = attributes {
+            write!(f, [attributes, OptionalSemicolon]);
         } else {
-            write!(f, [self.id(), OptionalSemicolon]);
+            write!(f, [id, OptionalSemicolon]);
         }
     }
 }

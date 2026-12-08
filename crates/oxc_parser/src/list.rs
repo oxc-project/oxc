@@ -163,9 +163,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         if kind != separator {
             self.set_fatal_error(diagnostics::expect_closing_or_separator(
-                close.to_str(),
-                separator.to_str(),
-                kind.to_str(),
+                close,
+                separator,
+                kind,
                 self.cur_token().span(),
                 opening_span,
             ));
@@ -211,16 +211,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     let comma_span = p.cur_token().span();
                     if kind != Kind::Comma {
                         let error = diagnostics::expect_closing_or_separator(
-                            close.to_str(),
-                            Kind::Comma.to_str(),
-                            kind.to_str(),
+                            close,
+                            Kind::Comma,
+                            kind,
                             comma_span,
                             opening_span,
                         );
                         p.set_fatal_error(error);
                         return None;
                     }
-                    p.bump_any();
+                    p.advance(Kind::Comma);
                     let kind = p.cur_kind();
                     if kind == close {
                         if rest.is_some() && !p.ctx.has_ambient() {

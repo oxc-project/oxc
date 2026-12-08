@@ -1,8 +1,8 @@
-commit: d23f81a2
+commit: b0f0d097
 
 minifier_test262 Summary:
-AST Parsed     : 45248/45248 (100.00%)
-Positive Passed: 45244/45248 (99.99%)
+AST Parsed     : 45253/45253 (100.00%)
+Positive Passed: 45249/45253 (99.99%)
 Compress: tasks/coverage/test262/test/language/statements/class/elements/private-accessor-is-visible-in-computed-properties.js
 
 Compress: tasks/coverage/test262/test/language/statements/class/elements/private-field-is-visible-in-computed-properties.js

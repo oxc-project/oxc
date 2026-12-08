@@ -2,10 +2,10 @@ use std::path::Path;
 
 use phf::phf_set;
 
+use oxc_formatter::SourceType;
 use oxc_formatter_css::CssVariant;
 use oxc_formatter_htmlish::HtmlishVariant;
 use oxc_formatter_json::JsonVariant;
-use oxc_span::SourceType;
 
 use super::language::{Language, Route};
 #[cfg(feature = "napi")]
@@ -15,12 +15,6 @@ use super::oxfmtrc::FormatConfig;
 ///
 /// Returns `None` when the file type is not a formatting target.
 pub fn classify_file(path: &Path) -> Option<FormatStrategy> {
-    // PERF: Standard JS/TS extensions are by far the most common case, so resolve them first.
-    // This relies on `EXCLUDE_FILENAMES` containing no JS/TS file, see `exclude_filenames_are_not_js_or_ts` test.
-    if let Ok(source_type) = SourceType::from_path(path) {
-        return Some(FormatStrategy::Native(NativeLanguage::Js(source_type)));
-    }
-
     let file_name = path.file_name()?.to_str()?;
     // Machine-generated files like lock files must NEVER be formatted,
     // regardless of how they reach us (CLI, API, LSP, etc).
@@ -29,6 +23,11 @@ pub fn classify_file(path: &Path) -> Option<FormatStrategy> {
     }
     let ext = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default();
 
+    if JS_EXTENSIONS.contains(ext) {
+        // Leave how to parse it (e.g. `.d.ts`) to `from_path`
+        let source_type = SourceType::from_path(path).ok()?;
+        return Some(FormatStrategy::Native(NativeLanguage::Js(source_type)));
+    }
     if is_extra_js_file(file_name, ext) {
         return Some(FormatStrategy::Native(NativeLanguage::Js(SourceType::default())));
     }
@@ -410,6 +409,12 @@ fn prettier_language(ext: &str) -> Option<PrettierLanguage> {
 
 // ---
 
+// The same as `oxc_span::VALID_EXTENSIONS` for now, but owned here on purpose:
+// a new extension the parser accepts must not start being formatted without a decision here.
+static JS_EXTENSIONS: phf::Set<&'static str> = phf_set! {
+    "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx",
+};
+
 // Additional extensions from linguist-languages, which Prettier also supports
 // - https://github.com/ikatyang-collab/linguist-languages/blob/d1dc347c7ced0f5b42dd66c7d1c4274f64a3eb6b/data/JavaScript.js
 // No special extensions for TypeScript
@@ -446,7 +451,7 @@ static SPECIAL_JS_FILENAMES: phf::Set<&'static str> = phf_set! {
     "end.frag",
 };
 
-/// Non-standard JS files that `SourceType::from_path` does not recognize, but Prettier does.
+/// Non-standard JS files, which Prettier also formats as JS.
 fn is_extra_js_file(file_name: &str, ext: &str) -> bool {
     SPECIAL_JS_FILENAMES.contains(file_name)
         || ADDITIONAL_JS_EXTENSIONS.contains(ext)
@@ -461,24 +466,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exclude_filenames_are_not_js_or_ts() {
-        // `classify_file` resolves standard JS/TS extensions (via `SourceType::from_path`)
-        // before checking `EXCLUDE_FILENAMES` for perf,
-        // so an excluded file with a JS/TS extension would bypass the exclusion entirely.
-        for name in &EXCLUDE_FILENAMES {
-            assert!(
-                SourceType::from_path(Path::new(name)).is_err(),
-                "`{name}` in EXCLUDE_FILENAMES must not be a standard JS/TS file, \
-                 otherwise it bypasses the exclusion check in `classify_file`"
-            );
-        }
-    }
-
-    #[test]
     fn test_js_or_ts_files() {
         // Standard extensions, special filenames, and Prettier's additional extensions.
         let js_or_ts_files = vec![
-            // Standard (via `SourceType::from_path`)
+            // Standard (`JS_EXTENSIONS`)
             "index.js",
             "app.tsx",
             "types.d.ts",
@@ -499,6 +490,19 @@ mod tests {
             assert!(
                 matches!(result, Some(FormatStrategy::Native(NativeLanguage::Js(_)))),
                 "`{file_name}` should be routed to oxc_formatter"
+            );
+        }
+
+        // Declaration files, told by `SourceType::from_path`
+        for file_name in ["types.d.ts", "types.d.mts", "types.d.cts", "styles.d.css.ts"] {
+            let Some(FormatStrategy::Native(NativeLanguage::Js(source_type))) =
+                classify_file(Path::new(file_name))
+            else {
+                panic!("`{file_name}` should be routed to oxc_formatter");
+            };
+            assert!(
+                source_type.is_typescript_definition(),
+                "`{file_name}` should be a declaration"
             );
         }
 

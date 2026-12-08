@@ -24,15 +24,27 @@ Content in another language goes to the session's dispatcher (`src/print/embed.r
 and in Angular (`src/print/angular.rs`) `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in another attribute's value, block parameters and `@let`.
 Vue's JS is a part in the file's script language, named by `JsInVueTemplate`;
 Angular's is TS, named by `JsInAngularTemplate`, read as the parser splits it (`AngularExpression`):
-each piece of code is dispatched on its own (the code, each pipe's argument, each statement of `(x)`, each expression of `*x` or a block's parameters),
-Angular's own syntax around them (pipes, comment, `;`, microsyntax, block parameters) prints in `src/print/angular.rs`,
-and the host tells JS what Angular reads of the code (`JsEmbeddedIn::template_expressions_only`).
+each piece of code is dispatched on its own (the code with its pipes, each statement of `(x)`, each expression of `*x` or a block's parameters),
+Angular's own syntax around them (comment, `;`, microsyntax, block parameters) prints in `src/print/angular.rs`,
+and the host tells JS what Angular reads of the code (`JsEmbeddedIn::template_expressions_only`, and `JsEmbeddedIn::pipes`:
+a pipe goes to JS as `(a) | new (~"name")((x))`, which JS prints as Angular writes it).
 The host translates either into JS's `JsRoot` and `JsEmbeddedIn`.
 An attribute's value is laid out by its language, in the layout its marker names (JS's `JsRoot`, CSS's `CssEmbeddedIn`):
 this crate only quotes it (`write_quoted`: the `"` and a group; a `"` in the value is `&quot;`, by `dispatch_attribute_value`), and knows nothing of the language's syntax,
 but Angular's own (laid out around the pieces of JS in `src/print/angular.rs`).
 A `<script>` body's output gets one HTML fact back, which no source body holds: a `</script` it prints, which would end the element, is `<\/script` (`escape_script_end`),
 the same in a JS string or template and in JSON (an html-in-js template re-cooked from `<\/script>` prints one).
+
+`embeddedLanguageFormatting: off` keeps an embedded language as written, what the dialect's oracle leaves as written there;
+the dialect's own syntax formats, a part of it another formatter lays out included (DIVERGENCES.md#class-srcset-embedded-off):
+
+| Dialect | Embedded, as written under `off`                                           |
+| ------- | -------------------------------------------------------------------------- |
+| HTML    | `<script>` / `<style>` bodies, `style` / `on*` values, a front matter body |
+| Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
+| Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
+
+A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
 
 #### What Vue reads
 
@@ -74,17 +86,17 @@ The formatter cannot see `preserveWhitespaces` (a component's, the app's, or `ng
 
 Angular reads the AST, but for its text in these places, each kept as Vue's are (a print rule, as written where none):
 
-| Where                              | What of the text                                                         | Kept by                                                                                                                                                                   |
-| ---------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `{{ }}`                            | the first `}}` outside a string ends it                                  | parens around an object (`oxc_formatter`'s AGENTS.md "js-in-xxx" names the known gap)                                                                                     |
-| every expression                   | Angular's own grammar, not TS's                                          | only what JS reads the same (`JsEmbeddedIn::template_expressions_only`); a JS reserved word as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-reserved-word-as-written) |
-| every expression                   | character references, decoded before the code is read                    | as written when it holds one, a `{{ }}` one to a quote (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written)                                                 |
-| `@let`                             | its `;` ends the value                                                   | the `;`, even under `semi: false`; a value ending in a comment as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-let-comment-as-written)                                |
-| `@placeholder` / `@loading`        | the last parameter runs to the `)`, whitespace included: an invalid time | the `)` right after it (DIVERGENCES.md#angular-time-parameter-before-paren)                                                                                               |
-| around a block's markers           | whitespace                                                               | the markers glued where it renders and there is none (DIVERGENCES.md#angular-glued-block-markers)                                                                         |
-| a block name                       | `@else⏎if` is an unknown block                                           | as written, on its own line (DIVERGENCES.md#angular-block-name-with-line-break)                                                                                           |
-| a `//` comment in a start tag      | it runs to the line break, past the tag's `>`                            | a line break after it (DIVERGENCES.md#angular-start-tag-line-comment-end)                                                                                                 |
-| i18n content, `i18n-x` values, ICU | the message ID hashes it as written                                      | as written (DIVERGENCES.md#angular-i18n-content-as-written)                                                                                                               |
+| Where                              | What of the text                                                         | Kept by                                                                                                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{{ }}`                            | the first `}}` outside a string ends it                                  | parens around an object (`oxc_formatter`'s AGENTS.md "js-in-xxx" names the known gap)                                                                                                                               |
+| every expression                   | Angular's own grammar, not TS's                                          | only what JS reads the same (`JsEmbeddedIn::template_expressions_only`); a JS reserved word as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-reserved-word-as-written), a block comment too (a regex to Angular) |
+| every expression                   | character references, decoded before the code is read                    | as written when it holds one, a `{{ }}` one to a quote (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written)                                                                                           |
+| `@let`                             | its `;` ends the value                                                   | the `;`, even under `semi: false`; a value ending in a comment as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-let-comment-as-written)                                                                          |
+| `@placeholder` / `@loading`        | the last parameter runs to the `)`, whitespace included: an invalid time | the `)` right after it (DIVERGENCES.md#angular-time-parameter-before-paren)                                                                                                                                         |
+| around a block's markers           | whitespace                                                               | the markers glued where it renders and there is none (DIVERGENCES.md#angular-glued-block-markers)                                                                                                                   |
+| a block name                       | `@else⏎if` is an unknown block                                           | as written, on its own line (DIVERGENCES.md#angular-block-name-with-line-break)                                                                                                                                     |
+| a `//` comment in a start tag      | it runs to the line break, past the tag's `>`                            | a line break after it (DIVERGENCES.md#angular-start-tag-line-comment-end)                                                                                                                                           |
+| i18n content, `i18n-x` values, ICU | the message ID hashes it as written                                      | as written (DIVERGENCES.md#angular-i18n-content-as-written)                                                                                                                                                         |
 
 An Angular release reading more of the text adds a row here, and its rule.
 

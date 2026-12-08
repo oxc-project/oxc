@@ -5,16 +5,6 @@
 // how the constituent parts of the arena fit together.
 
 /**
- * Total size of the allocator block (including metadata and allocator `ChunkFooter`).
- */
-export const BLOCK_SIZE = 2147483632;
-
-/**
- * Required alignment of the allocator block (4 GiB).
- */
-export const BLOCK_ALIGN = 4294967296;
-
-/**
  * Total size of the transfer buffer used on JS side, in bytes
  * (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
  */
@@ -25,6 +15,24 @@ export const BUFFER_SIZE = 2147483576;
  * (`BUFFER_SIZE` minus `RawTransferMetadata`).
  */
 export const ACTIVE_SIZE = 2147483560;
+
+/**
+ * Number of bytes which must be free after the source text in the buffer.
+ * Must equal `oxc_parser::Source::PADDING`.
+ */
+export const SOURCE_PADDING = 64;
+
+/**
+ * Byte offset within the buffer of the pointer to start of the buffer's committed region
+ * (`cursor_ptr` field of `ChunkFooter`).
+ *
+ * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
+ * of the start of the committed region. Memory before that offset must not be read or written.
+ *
+ * On Windows, memory is committed lazily, and the committed region grows downwards from end of the buffer.
+ * On other platforms, the OS commits memory on demand, so the offset is always 0.
+ */
+export const COMMITTED_START_POINTER_POS = 2147483616;
 
 /**
  * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).

@@ -91,23 +91,17 @@ pub fn exact_line_breaks(count: usize) -> Line {
 /// A forced line break that starts the next line at the marked root indention (Prettier's `literalline`).
 ///
 /// Unlike [hard_line_break]:
-/// - pending whitespace on the current line materializes as-is (never dropped)
-/// - the newline always prints, even on an empty line
+/// - the pending space after content prints (never dropped)
+/// - the newline always prints, and an empty line takes no indention (a blockquote's `>` trimmed)
 /// - the next line starts at the [mark_as_root] indention (column 0 when unmarked)
-///   instead of the current indention
 ///
-/// Used for verbatim multi-line content whose line structure is built element by element (e.g. YAML block scalars).
-/// For verbatim content held as ONE string,
-/// a multiline [text] already prints its embedded newlines with these semantics.
+/// For verbatim content built line by line (YAML block scalars);
+/// a multi-line [text] prints its newlines the same way (see [embedded_root]).
 ///
-/// Known divergence from Prettier:
-/// a [hard_line_break] directly after a literal line is absorbed by
-/// the printer's "only print a newline if the line isn't already empty" rule
-/// (the root indention stays pending until content claims it, so the line counts as empty;
-/// Prettier writes the indention eagerly and prints both newlines, relying on its end-of-line trimming,
-/// which this printer does not have — to drop the indention again).
-/// Use [empty_line] when the extra structural newline is required (it prints exactly one newline in this state),
-/// or [exact_line_breaks] for a precise verbatim run.
+/// Known divergences from Prettier, whose literal line writes the root indention at once and trims nothing:
+/// - An empty line takes no indention (Prettier's is `  ` in a Markdown list item's `<pre>` block)
+/// - A [hard_line_break] right after it prints no newline, as the line is still empty;
+///   use [empty_line] for that newline, or [exact_line_breaks] for a precise run
 #[inline]
 pub const fn literal_line_break() -> Line {
     Line::new(LineMode::Literal)
@@ -560,13 +554,14 @@ where
     MarkAsRoot { content: Argument::new(content), embedded: false }
 }
 
-/// A [mark_as_root] for another language's IR embedded in `content` (a Markdown code block's, a `markdown` template's).
+/// A [mark_as_root] for another language's IR embedded in `content` (a Markdown code block's, a `markdown` template's, a `<script type="text/markdown">` body's).
 ///
 /// The child's column 0 is this indention, so a newline inside a `Text` resumes here
 /// (Prettier's `markAsRoot` around `replaceEndOfLine(doc)`).
+/// A blank line inside the `Text` takes no indention, as after any literal line.
 ///
 /// Only for a child whose source text is relative to this column,
-/// i.e. the host strips the embedding's indentation before dispatching (a code block's fence, a `markdown` template's common indentation).
+/// i.e. the host strips the embedding's indentation before dispatching (a code block's fence, a `markdown` template's or a `<script>` body's common indentation).
 /// A child given its text with the absolute indentation (`css` / `html` templates) must not be wrapped:
 /// its `Text` already carries those columns, and resuming here would add the indention on every pass.
 ///
@@ -575,6 +570,7 @@ where
 /// - A `mark_as_root` the child opens moves only where its [literal_line_break] and [dedent_to_root] return,
 ///   its `Text` newlines still resume here (Prettier's markdown roots only the embedding)
 /// - A nested `embedded_root` takes over
+/// - IR a host splices into the child is no child IR: it resolves against the host's roots ([host_frame], [host_part])
 #[inline]
 pub fn embedded_root<'ast, C, Content>(content: &Content) -> MarkAsRoot<'_, 'ast, C>
 where
@@ -600,6 +596,72 @@ impl<'ast, C> Format<'ast, C> for MarkAsRoot<'_, 'ast, C> {
 impl<C> std::fmt::Debug for MarkAsRoot<'_, '_, C> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_tuple("MarkAsRoot").field(&"{{content}}").finish()
+    }
+}
+
+/// Where a host writes a child's IR that it splices pieces of its own IR into ([host_part]):
+/// the roots in effect here are the host's, which those pieces resolve against.
+///
+/// A child's roots (a Markdown code block's `embedded_root`, a list item's `mark_as_root`)
+/// are where the CHILD's `Text` newlines, literal lines and [dedent_to_root] return;
+/// a spliced piece is host IR (an html-in-js `${}`), which means the host's columns, so it must not resolve against them.
+///
+/// - Written outside every root the host adds around the child itself (its own `embedded_root`)
+/// - Keyed by the session's dispatch depth, so the host's pieces find it through the frames of hosts nested in between
+///   (a placeholder passed on into a grandchild, an html-in-js template in a code block of the child)
+/// - Changes nothing by itself
+#[inline]
+pub fn host_frame<'ast, C, Content>(content: &Content) -> HostScope<'_, 'ast, C>
+where
+    Content: Format<'ast, C>,
+{
+    HostScope { content: Argument::new(content), part: false }
+}
+
+/// A piece of host IR spliced into a child's IR (an html-in-js `${}`, css-in-js's):
+/// it resolves against the roots of the host's innermost [host_frame], not the child's.
+///
+/// - The mark root and the text root return to the frame's: the piece's `Text` newlines, literal lines and [dedent_to_root]
+///   go where they would in the host
+/// - The indention stays the child's, so the piece's own line breaks indent where it sits,
+///   but a prefix the child opened since the frame (a blockquote's `> `) prints as spaces of its width:
+///   the piece's lines are the host's code, not the child's content
+/// - Roots opened inside the piece nest as usual
+/// - Without the host's frame (a piece in a line suffix printed after it), the piece resolves where it is, as plain IR
+/// - Keyed by the session's dispatch depth (see [host_frame])
+#[inline]
+pub fn host_part<'ast, C, Content>(content: &Content) -> HostScope<'_, 'ast, C>
+where
+    Content: Format<'ast, C>,
+{
+    HostScope { content: Argument::new(content), part: true }
+}
+
+#[derive(Copy, Clone)]
+pub struct HostScope<'a, 'ast, C> {
+    content: Argument<'a, 'ast, C>,
+    part: bool,
+}
+
+impl<'ast, C> Format<'ast, C> for HostScope<'_, 'ast, C> {
+    fn fmt(&self, f: &mut Formatter<'_, 'ast, C>) {
+        let depth = f.session().dispatch_depth();
+        let (start, end) = if self.part {
+            (Tag::StartHostPart(depth), Tag::EndHostPart)
+        } else {
+            (Tag::StartHostFrame(depth), Tag::EndHostFrame)
+        };
+        f.write_element(FormatElement::Tag(start));
+        Arguments::from(&self.content).fmt(f);
+        f.write_element(FormatElement::Tag(end));
+    }
+}
+
+impl<C> std::fmt::Debug for HostScope<'_, '_, C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple(if self.part { "HostPart" } else { "HostFrame" })
+            .field(&"{{content}}")
+            .finish()
     }
 }
 

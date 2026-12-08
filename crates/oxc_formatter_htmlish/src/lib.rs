@@ -16,8 +16,5 @@ pub use crate::{
         parse_for_format,
     },
     options::{HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity},
-    print::{
-        CssInHtmlStyleAttribute, JsInAngularPiece, JsInAngularTemplate, JsInHtmlEventHandler,
-        JsInVueTemplate,
-    },
+    print::{CssInHtmlStyleAttribute, JsInAngularTemplate, JsInHtmlEventHandler, JsInVueTemplate},
 };

@@ -203,10 +203,10 @@ use oxc_data_structures::assert_unchecked;
 /// [`Allocator`] references to other tools.
 ///
 /// ```ignore
-/// use oxc::{allocator::Allocator, parser::Parser, span::SourceType};
+/// use oxc::{allocator::Allocator, parser::Source, span::SourceType};
 ///
 /// let allocator = Allocator::default();
-/// let parsed = Parser::new(&allocator, "let x = 1;", SourceType::default());
+/// let parsed = Source::from_str("let x = 1;", SourceType::default(), &allocator).parse();
 /// assert!(parsed.diagnostics.is_empty());
 /// ```
 ///
@@ -660,10 +660,10 @@ impl Allocator {
 
     /// Create [`Allocator`] from an [`Arena`].
     ///
-    /// This method is not public. Only used by [`Allocator::from_raw_parts`].
+    /// This method is not public. Only used to create fixed-size allocators.
     //
     // `#[inline(always)]` because it's a no-op
-    #[cfg(feature = "from_raw_parts")]
+    #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub(crate) fn from_arena(arena: Arena) -> Self {

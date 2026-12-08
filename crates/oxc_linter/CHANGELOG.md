@@ -4,6 +4,45 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [1.97.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+- 5b041eb ast: [**BREAKING**] Add `Elision` to `ArrayAssignmentTarget` elements (#30606) (Yuji Sugiura)
+
+### 🚀 Features
+
+- f2bbaf0 linter/jsdoc/require-hyphen-before-param-description: Enforce hyphens before descriptions (#30284) (Jonghyeon Ko)
+- 97ca2c8 linter/jsdoc/no-bad-blocks: Report incorrect JSDoc comment openers (#30287) (Jonghyeon Ko)
+- 18a2ee2 linter/jsdoc/require-asterisk-prefix: Enforce JSDoc asterisk prefixes (#30288) (Jonghyeon Ko)
+
+### 🐛 Bug Fixes
+
+- 41fd3b0 linter/jsdoc/require-returns: Report documented overloads and treat Promise<void> as valueless (#30848) (oxc-captain[bot])
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+- 403df19 linter/jsdoc/empty-tags: Allow JSDoc-block final asterisks (#30844) (oxc-captain[bot])
+- 2fec1a2 linter/jsdoc/require-yields: Report missing `@yields` once per function (#30846) (oxc-captain[bot])
+- 6586d51 linter/eslint/use-isnan: Use suggestions for NaN comparisons (#30343) (Cameron)
+- 27bfdfb linter/react/forward-ref-uses-ref: Preserve syntax when adding ref or unwrapping forwardRef (#29804) (Jingbo Chai)
+- 23e5005 linter/unicorn/prefer-at: Preserve optional chaining in fixes (#30711) (oxc-captain[bot])
+- 64eeab6 linter/eslint/no-unused-vars: Report discarded self-updates in loop bodies (#30785) (Cameron)
+- 77f9679 linter/eslint/no-unused-vars: Report self-updates in returned callbacks (#30722) (YT)
+- 590cdbb linter/eslint/no-unused-vars: Report compound assignments in another function (#30662) (YT)
+- 73a70ab linter/nextjs: Match the App Router `app` directory as a whole path segment (#30639) (oxc-captain[bot])
+- 10e51f1 react-compiler: Report upstream Todos for BigInt and tagged templates in lint mode (#30563) (Boshen)
+- 241dac4 linter/react: Lint files containing wrapped components (#30562) (Boshen)
+- de1a85a linter/vitest/hoisted-apis-on-top: Show `doMock` help only for `vi.mock` (#30577) (Mikhail Baev)
+
+### ⚡ Performance
+
+- 22e5d22 linter: Read files into `Source`, and parse sections in place (#30652) (overlookmotel)
+- 740adec linter: Precompute SCCs for import/no-cycle (#28806) (Dunqing)
+
+### 📚 Documentation
+
+- 04af477 linter/import/no-empty-named-blocks: Preserve empty named imports in examples (#30615) (Cameron)
+
 ## [1.96.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

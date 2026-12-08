@@ -2,6 +2,44 @@
 
 Admission reasons and rules: see `crates/oxc_formatter_core/FORMATTER_POLICY.md` "Known divergences".
 
+## blank-line-in-html-block-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `tests/fixtures/markdown/html-block-blank-line-in-container.md`
+
+````markdown
+<!-- input -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- ours -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- prettier: the blank line is `  ` (`> ` in a blockquote) -->
+- item
+
+  <pre>
+  a
+  
+  b
+  </pre>
+````
+
+A blank line of an HTML block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of an HTML comment block there.
+Prettier prints an HTML block's lines with literal lines, which write the container's indentation without trimming it.
+
 ## indented-code-tab
 
 - Why: uniform-rule (same construct, same output: space-indented code block)
@@ -499,7 +537,7 @@ Next to one only, every browser renders a space, so a break there is whitespace 
 ```
 
 Under `proseWrap: always`, a space next to one Chinese / Japanese character only may wrap, as between Latin words (DIVERGENCES.md#cj-line-break).
-The rule applies in HTML too (`oxc_formatter_htmlish`'s DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
+The rule applies in HTML too (crates/oxc_formatter_htmlish/DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
 
 ## wiki-link-risk-link-text
 
@@ -654,4 +692,4 @@ Prettier measures the title as one string, the widths of all its lines summed, s
 Layout-only, and only for a multi-line definition title under `always`.
 Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
 Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
-`oxc_formatter_htmlish` does so for Angular's block parameters (its DIVERGENCES.md#angular-multiline-as-written-width).
+`oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
