@@ -115,7 +115,6 @@ impl Rule for CheckAlignment {
             if !matches!(comment.content, CommentContent::Jsdoc | CommentContent::JsdocLegal) {
                 continue;
             }
-            // Only `/**` followed by whitespace is a JSDoc block.
             let body_span = comment.content_span().shrink_left(1);
             let body = ctx.source_range(body_span);
             if !body.starts_with(js_whitespace) {
@@ -138,8 +137,6 @@ impl CheckAlignment {
     fn check_block(&self, span: Span, ctx: &LintContext<'_>) {
         let text = ctx.source_range(span);
 
-        // Lazily computed indentation of the opening line: its UTF-16 column
-        // and the character to repeat up to that column.
         let mut opener: Option<(usize, char)> = None;
         let mut line_start = span.start;
         let mut first_bad: Option<Span> = None;
@@ -148,16 +145,13 @@ impl CheckAlignment {
             let start = line_start;
             line_start += u32::try_from(line.len()).unwrap() + 1;
 
-            // The line containing `/**` is never checked.
             if index == 0 {
                 continue;
             }
-            // The text before the first `*`; the whole line if there is no `*`.
             let pre_star = match line.find('*') {
                 Some(idx) => &line[..idx],
                 None => line,
             };
-            // Skip lines whose text before the first `*` is not whitespace-only.
             if !pre_star.chars().all(js_whitespace) {
                 continue;
             }
@@ -182,7 +176,6 @@ impl CheckAlignment {
                     Some(idx) => &line[..idx],
                     None => line,
                 };
-                // The opening line and skipped lines are left unchanged.
                 if index == 0 || !pre_star.chars().all(js_whitespace) {
                     replacement.push_str(line);
                     continue;
