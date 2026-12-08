@@ -6,15 +6,16 @@ use cow_utils::CowUtils;
 use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
 use proc_macro2::TokenStream;
 use quote::quote;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
-        Argument, AssignmentOperator, AssignmentTarget, BindingIdentifier, BindingPattern,
-        Expression, Function, IdentifierName, LogicalExpression, LogicalOperator, ObjectExpression,
-        ObjectMethodKind, ObjectMethodProperty, ObjectProperty, ObjectPropertyKind, Program,
-        PropertyKey, Statement, VariableDeclarationKind, VariableDeclarator,
+        Argument, AssignmentOperator, AssignmentTarget, BinaryOperator, BindingIdentifier,
+        BindingPattern, Expression, Function, IdentifierName, LogicalExpression, LogicalOperator,
+        ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
+        ObjectPropertyKind, Program, PropertyKey, Statement, VariableDeclarationKind,
+        VariableDeclarator,
     },
     builder::AstBuilder,
 };
@@ -289,6 +290,8 @@ fn generate_deserializers(
         }
     }
 
+    let mut box_deserializers = FxHashMap::default();
+
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
@@ -304,7 +307,7 @@ fn generate_deserializers(
                 generate_option(option_def, &mut code, estree_derive_id, schema);
             }
             TypeDef::Box(box_def) => {
-                generate_box(box_def, &mut code, estree_derive_id, schema);
+                generate_box(box_def, &mut code, &mut box_deserializers, estree_derive_id, schema);
             }
             TypeDef::Vec(vec_def) => {
                 generate_vec(
@@ -330,6 +333,7 @@ fn generate_deserializers(
     // irrelevant code
     struct VariantGen {
         variant_paths: Vec<String>,
+        box_deserializers: FxHashMap<String, String>,
     }
 
     impl VariantGenerator<6> for VariantGen {
@@ -378,10 +382,11 @@ fn generate_deserializers(
                 // `loc` enabled
                 LocFieldAdder::new(allocator).visit_program(program);
             }
+            InlineHelpers::new(allocator, &self.box_deserializers).visit_program(program);
         }
     }
 
-    let mut generator = VariantGen { variant_paths: vec![] };
+    let mut generator = VariantGen { variant_paths: vec![], box_deserializers };
     let codes = generator.generate(&code);
 
     let mut outputs: Vec<(String, String)> =
@@ -915,34 +920,72 @@ fn generate_enum(
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
 
-        let mut switch_cases = String::new();
-        for variant in variants {
-            write_it!(switch_cases, "case {}: ", variant.discriminant);
+        let all_boxed = variants.len() >= 2
+            && payload_offset.is_multiple_of(4)
+            && variants.iter().all(|variant| {
+                variant.estree.via.is_none()
+                    && matches!(
+                        variant.field_type(schema),
+                        Some(TypeDef::Box(_) | TypeDef::Pointer(_))
+                    )
+            });
 
-            if let Some(converter_name) = &variant.estree.via {
-                let ret = apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
-                switch_cases.push_str(&ret);
-            } else if let Some(variant_type) = variant.field_type(schema) {
-                let variant_fn_name = variant_type.deser_name(schema);
-                let payload_pos = pos_offset(payload_offset);
-                write_it!(switch_cases, "return {variant_fn_name}({payload_pos});");
-            } else {
+        let mut switch_cases = String::new();
+        if all_boxed {
+            for variant in variants {
+                let inner_fn_name = match variant.field_type(schema).unwrap() {
+                    TypeDef::Box(box_def) => box_def.inner_type(schema).deser_name(schema),
+                    TypeDef::Pointer(ptr_def) => ptr_def.inner_type(schema).deser_name(schema),
+                    _ => unreachable!(),
+                };
                 write_it!(
                     switch_cases,
-                    "return '{}';",
-                    get_fieldless_variant_value(enum_def, variant)
+                    "case {}: return {inner_fn_name}(pos);",
+                    variant.discriminant
                 );
             }
-        }
 
-        format!(
-            "
-            switch(uint8[pos]) {{
-                {switch_cases}
-                default: throw new Error(`Unexpected discriminant ${{uint8[pos]}} for {type_name}`);
-            }}
-            "
-        )
+            let ptr_pos32 = pos_offset_shift(payload_offset, 2);
+            format!(
+                "
+                const tag = uint8[pos];
+                pos = int32[{ptr_pos32}];
+                switch(tag) {{
+                    {switch_cases}
+                    default: throw new Error(`Unexpected discriminant ${{tag}} for {type_name}`);
+                }}
+                "
+            )
+        } else {
+            for variant in variants {
+                write_it!(switch_cases, "case {}: ", variant.discriminant);
+
+                if let Some(converter_name) = &variant.estree.via {
+                    let ret =
+                        apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
+                    switch_cases.push_str(&ret);
+                } else if let Some(variant_type) = variant.field_type(schema) {
+                    let variant_fn_name = variant_type.deser_name(schema);
+                    let payload_pos = pos_offset(payload_offset);
+                    write_it!(switch_cases, "return {variant_fn_name}({payload_pos});");
+                } else {
+                    write_it!(
+                        switch_cases,
+                        "return '{}';",
+                        get_fieldless_variant_value(enum_def, variant)
+                    );
+                }
+            }
+
+            format!(
+                "
+                switch(uint8[pos]) {{
+                    {switch_cases}
+                    default: throw new Error(`Unexpected discriminant ${{uint8[pos]}} for {type_name}`);
+                }}
+                "
+            )
+        }
     });
 
     #[rustfmt::skip]
@@ -1162,7 +1205,13 @@ fn get_option_none_condition_and_offset(
 }
 
 /// Generate deserialize function for a `Box`.
-fn generate_box(box_def: &BoxDef, code: &mut String, estree_derive_id: DeriveId, schema: &Schema) {
+fn generate_box(
+    box_def: &BoxDef,
+    code: &mut String,
+    box_deserializers: &mut FxHashMap<String, String>,
+    estree_derive_id: DeriveId,
+    schema: &Schema,
+) {
     let inner_type = box_def.inner_type(schema);
     if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
         return;
@@ -1177,6 +1226,8 @@ fn generate_box(box_def: &BoxDef, code: &mut String, estree_derive_id: DeriveId,
             return {inner_fn_name}(int32[pos >> 2]);
         }}
     ");
+
+    box_deserializers.insert(fn_name, inner_fn_name);
 }
 
 /// Generate deserialize function for a `Vec`.
@@ -2193,5 +2244,180 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
 
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
         assert!(!ident.name.starts_with("node$"), "`{}` clashes with temp vars", ident.name);
+    }
+}
+
+/// Visitor to inline trivial primitive and `Box` deserializer helpers at their call sites.
+///
+/// Unused helper definitions are subsequently removed by `oxc_minifier`.
+struct InlineHelpers<'a, 'b> {
+    ast: AstBuilder<'a>,
+    box_deserializers: &'b FxHashMap<String, String>,
+}
+
+impl<'a, 'b> InlineHelpers<'a, 'b> {
+    fn new(allocator: &'a Allocator, box_deserializers: &'b FxHashMap<String, String>) -> Self {
+        Self { ast: AstBuilder::new(allocator), box_deserializers }
+    }
+
+    fn can_inline(&self, callee_name: &str) -> bool {
+        matches!(
+            callee_name,
+            "deserializeBool"
+                | "deserializeU8"
+                | "deserializeI32"
+                | "deserializeU32"
+                | "deserializeF64"
+        ) || self.box_deserializers.contains_key(callee_name)
+    }
+
+    fn inline_call(&self, callee_name: &str, arg: Expression<'a>) -> Expression<'a> {
+        match callee_name {
+            "deserializeBool" => Expression::new_binary_expression(
+                SPAN,
+                self.make_indexed("uint8", arg),
+                BinaryOperator::StrictEquality,
+                Expression::new_numeric_literal(SPAN, 1.0, None, &self.ast),
+                &self.ast,
+            ),
+            "deserializeU8" => self.make_indexed("uint8", arg),
+            "deserializeI32" => self.make_indexed("int32", self.shift_pos(arg, 2)),
+            "deserializeU32" => Expression::new_binary_expression(
+                SPAN,
+                self.make_indexed("int32", self.shift_pos(arg, 2)),
+                BinaryOperator::ShiftRightZeroFill,
+                Expression::new_numeric_literal(SPAN, 0.0, None, &self.ast),
+                &self.ast,
+            ),
+            "deserializeF64" => self.make_indexed("float64", self.shift_pos(arg, 3)),
+            _ => {
+                let inner_fn_name = self.box_deserializers.get(callee_name).unwrap();
+                let ptr = self.make_indexed("int32", self.shift_pos(arg, 2));
+                if self.can_inline(inner_fn_name) {
+                    self.inline_call(inner_fn_name, ptr)
+                } else {
+                    let callee = Expression::new_identifier(
+                        SPAN,
+                        self.ast.allocator().alloc_str(inner_fn_name),
+                        &self.ast,
+                    );
+                    Expression::new_call_expression(
+                        SPAN,
+                        callee,
+                        None,
+                        ArenaVec::from_iter_in([Argument::from(ptr)], &self.ast),
+                        false,
+                        &self.ast,
+                    )
+                }
+            }
+        }
+    }
+
+    fn make_indexed(&self, array_name: &'static str, index: Expression<'a>) -> Expression<'a> {
+        Expression::new_computed_member_expression(
+            SPAN,
+            Expression::new_identifier(SPAN, array_name, &self.ast),
+            index,
+            false,
+            &self.ast,
+        )
+    }
+
+    fn make_shift_right(&self, expr: Expression<'a>, shift: u32) -> Expression<'a> {
+        Expression::new_binary_expression(
+            SPAN,
+            expr,
+            BinaryOperator::ShiftRight,
+            Expression::new_numeric_literal(SPAN, f64::from(shift), None, &self.ast),
+            &self.ast,
+        )
+    }
+
+    /// Generate `expr >> shift`, folding aligned constant byte offsets before shifting
+    /// (e.g. `(pos + 8) >> 2` -> `(pos >> 2) + 2`).
+    fn shift_pos(&self, expr: Expression<'a>, shift: u32) -> Expression<'a> {
+        let expr = expr.into_inner_expression();
+        let align = 1_u32 << shift;
+        match expr {
+            Expression::NumericLiteral(lit) => {
+                let value = lit.value;
+                #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                if value >= 0.0 && value <= f64::from(u32::MAX) && value.fract() == 0.0 {
+                    let offset = value as u32;
+                    if offset.is_multiple_of(align) {
+                        return Expression::new_numeric_literal(
+                            SPAN,
+                            f64::from(offset >> shift),
+                            None,
+                            &self.ast,
+                        );
+                    }
+                }
+                self.make_shift_right(Expression::NumericLiteral(lit), shift)
+            }
+            Expression::BinaryExpression(bin_expr)
+                if bin_expr.operator == BinaryOperator::Addition =>
+            {
+                if let Expression::NumericLiteral(lit) = bin_expr.right.get_inner_expression() {
+                    let value = lit.value;
+                    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    if value >= 0.0 && value <= f64::from(u32::MAX) && value.fract() == 0.0 {
+                        let offset = value as u32;
+                        if offset.is_multiple_of(align) {
+                            let left = self.shift_pos(bin_expr.unbox().left, shift);
+                            let shifted_offset = offset >> shift;
+                            if shifted_offset == 0 {
+                                return left;
+                            }
+                            return Expression::new_binary_expression(
+                                SPAN,
+                                left,
+                                BinaryOperator::Addition,
+                                Expression::new_numeric_literal(
+                                    SPAN,
+                                    f64::from(shifted_offset),
+                                    None,
+                                    &self.ast,
+                                ),
+                                &self.ast,
+                            );
+                        }
+                    }
+                }
+                self.make_shift_right(Expression::BinaryExpression(bin_expr), shift)
+            }
+            other => self.make_shift_right(other, shift),
+        }
+    }
+}
+
+impl<'a> VisitMut<'a> for InlineHelpers<'a, '_> {
+    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
+        walk_mut::walk_expression(self, expr);
+
+        let Expression::CallExpression(call_expr) = expr else {
+            return;
+        };
+        if call_expr.optional
+            || call_expr.arguments.len() != 1
+            || call_expr.arguments[0].is_spread()
+        {
+            return;
+        }
+        let Expression::Identifier(callee) = &call_expr.callee else {
+            return;
+        };
+        if !self.can_inline(callee.name.as_str()) {
+            return;
+        }
+
+        expr.replace_with(|expr| {
+            let Expression::CallExpression(call_expr) = expr else { unreachable!() };
+            let mut call_expr = call_expr.unbox();
+            let Expression::Identifier(callee) = call_expr.callee else { unreachable!() };
+            let arg = call_expr.arguments.pop().unwrap().into_expression();
+            self.inline_call(callee.name.as_str(), arg)
+        });
     }
 }
