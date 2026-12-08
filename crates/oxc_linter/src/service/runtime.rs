@@ -982,6 +982,7 @@ impl Runtime {
 
                         // Store the disable directives for this file
                         if let Some(mut disable_directives) = disable_directives {
+                            disable_directives.set_has_bom(dep.source_text.starts_with('\u{feff}'));
                             if me.linter.options().fix.is_some() {
                                 disable_directives.record_source(dep.source_text);
                             }
@@ -1069,7 +1070,7 @@ impl Runtime {
                 |me, mut module_to_lint| {
                     module_to_lint.content.with_dependent_mut(
                         |allocator_guard,
-                         ModuleContentDependent { source_text: _, section_contents }| {
+                         ModuleContentDependent { source_text, section_contents }| {
                             assert_eq!(
                                 module_to_lint.section_module_records.len(),
                                 section_contents.len()
@@ -1121,7 +1122,8 @@ impl Runtime {
                                     None,
                                 );
 
-                            if let Some(disable_directives) = disable_directives {
+                            if let Some(mut disable_directives) = disable_directives {
+                                disable_directives.set_has_bom(source_text.starts_with('\u{feff}'));
                                 me.directives_store.insert(path.to_path_buf(), disable_directives);
                             }
 

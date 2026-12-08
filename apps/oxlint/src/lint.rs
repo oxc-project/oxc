@@ -2545,6 +2545,59 @@ export { redundant };
     }
 
     #[test]
+    #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
+    fn test_type_aware_file_with_bom() {
+        // The backend reads files without their byte order mark (BOM), so its offsets are 3 bytes
+        // too small for the text that Oxlint uses.
+        let tester = Tester::new().with_cwd("fixtures/cli/type_aware_bom".into());
+        tester.test_and_snapshot(&["--type-aware"]);
+
+        let (stdout, result) = tester.test_output(&[
+            "--type-aware",
+            "--report-unused-disable-directives",
+            "--deny-warnings",
+            "suppressed_col1.ts",
+            "type_exports_suppressed.ts",
+        ]);
+        assert!(
+            matches!(result, CliRunResult::LintSucceeded),
+            "Expected disable directives on BOM diagnostics to suppress and count as used, got {result:?}:\n{stdout}"
+        );
+
+        // Test `--fix-suggestions` alone (without `--fix`) on a BOM file.
+        let bom_path = std::env::current_dir().unwrap().join("fixtures/cli/type_aware_bom/bom.ts");
+        let bom_before = "\u{feff}async function run(): Promise<void> {}\nrun();\n";
+        tester.test(&["--fix-suggestions", "--type-aware", "bom.ts"]);
+        #[expect(clippy::disallowed_methods)]
+        let bom_after = std::fs::read_to_string(&bom_path).unwrap().replace("\r\n", "\n");
+        std::fs::write(&bom_path, bom_before).unwrap();
+        assert_eq!(bom_after, "\u{feff}async function run(): Promise<void> {}\nvoid run();\n");
+
+        // Regular pass rewrites the file first (`let` -> `const`, keeping BOM), then type-aware
+        // applies a multi-edit `--fix` on a `0..0` label-only diagnostic.
+        tester.test_fix_with_args(
+            "type_exports_reported.ts",
+            "\u{feff}interface A { a: string }\ninterface B { b: string }\nlet value = 1;\nexport { A, B, value };\n",
+            "\u{feff}interface A { a: string }\ninterface B { b: string }\nconst value = 1;\nexport { type A, type B, value };\n",
+            &["--type-aware", "-D", "prefer-const"],
+        );
+        // Regular pass removes the BOM first (`unicode-bom`), so type-aware offsets must not shift
+        // by 3 bytes afterward, while pre-fix disable directives still suppress disabled lines.
+        tester.test_fix_with_args(
+            "bom.ts",
+            bom_before,
+            "async function run(): Promise<void> {}\nvoid run();\n",
+            &["--fix-suggestions", "--type-aware", "-D", "unicode-bom"],
+        );
+        tester.test_fix_with_args(
+            "suppressed_col1.ts",
+            "\u{feff}async function run(): Promise<void> {}\n// oxlint-disable-next-line typescript/no-floating-promises\nrun();\n",
+            "async function run(): Promise<void> {}\n// oxlint-disable-next-line typescript/no-floating-promises\nrun();\n",
+            &["--fix-suggestions", "--type-aware", "-D", "unicode-bom"],
+        );
+    }
+
+    #[test]
     fn test_invalid_config_invalid_config_enum() {
         Tester::new().with_cwd("fixtures/cli/invalid_config_enum".into()).test_and_snapshot(&[]);
     }

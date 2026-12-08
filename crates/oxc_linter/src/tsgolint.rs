@@ -283,6 +283,7 @@ impl TsGoLintRun {
                                         &disable_directives_map,
                                         path,
                                         &tsgolint_diagnostic,
+                                        true,
                                     ) {
                                         continue;
                                     }
@@ -566,6 +567,7 @@ impl TsGoLintState {
                                         .expect("disable_directives_map mutex poisoned"),
                                     &path,
                                     &tsgolint_diagnostic,
+                                    false,
                                 ) {
                                     continue;
                                 }
@@ -710,6 +712,49 @@ impl TsGoLintState {
             report_syntactic: self.type_check,
             report_semantic: self.type_check,
         }
+    }
+}
+
+/// Length in bytes of a UTF-8 byte order mark (`U+FEFF`, `[0xEF, 0xBB, 0xBF]`).
+///
+/// The type-aware backend reads files from disk without their BOM, so its offsets are positions in
+/// the text without the BOM. Oxlint uses the text with the BOM, so the offsets of files that start
+/// with a BOM must move by [`UTF8_BOM_LEN`].
+///
+/// When Oxlint sends the source text in `source_overrides`, the text keeps its BOM, and the
+/// offsets are already right. Use the BOM helpers below only for files that the backend reads from
+/// disk.
+#[expect(clippy::cast_possible_truncation)]
+const UTF8_BOM_LEN: u32 = '\u{feff}'.len_utf8() as u32;
+
+fn has_utf8_bom(source_text: &str) -> bool {
+    source_text.starts_with('\u{feff}')
+}
+
+fn move_rule_diagnostic_for_bom(diagnostic: &mut TsGoLintRuleDiagnostic) {
+    // A report with labels can have no main range. Its span `0..0` is not a position, so it must
+    // stay `0..0`: the report then uses its first label, for example for directives.
+    let label_only = diagnostic.span.is_unspanned() && !diagnostic.labeled_ranges.is_empty();
+    if !label_only {
+        diagnostic.span = diagnostic.span.move_right(UTF8_BOM_LEN);
+    }
+    for labeled_range in &mut diagnostic.labeled_ranges {
+        labeled_range.range.move_right(UTF8_BOM_LEN);
+    }
+    for fix in diagnostic
+        .fixes
+        .iter_mut()
+        .chain(diagnostic.suggestions.iter_mut().flat_map(|suggestion| &mut suggestion.fixes))
+    {
+        fix.range.move_right(UTF8_BOM_LEN);
+    }
+}
+
+fn move_internal_diagnostic_for_bom(diagnostic: &mut TsGoLintInternalDiagnostic) {
+    if diagnostic.file_path.is_some()
+        && let Some(span) = &mut diagnostic.span
+    {
+        *span = span.move_right(UTF8_BOM_LEN);
     }
 }
 
@@ -977,6 +1022,13 @@ pub struct Range {
     pub end: u32,
 }
 
+impl Range {
+    fn move_right(&mut self, offset: u32) {
+        self.pos = self.pos.saturating_add(offset);
+        self.end = self.end.saturating_add(offset);
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RuleMessage {
     pub id: String,
@@ -1170,11 +1222,14 @@ impl DiagnosticHandler {
 
     fn handle_rule_diagnostic(
         &mut self,
-        diagnostic: TsGoLintRuleDiagnostic,
+        mut diagnostic: TsGoLintRuleDiagnostic,
         severity: AllowWarnDeny,
         ignore_suppression: bool,
     ) {
         let path = diagnostic.file_path.clone();
+        if has_utf8_bom(self.get_source_text(&path)) {
+            move_rule_diagnostic_for_bom(&mut diagnostic);
+        }
         let has_fixes =
             self.should_fix && (!diagnostic.fixes.is_empty() || !diagnostic.suggestions.is_empty());
 
@@ -1197,20 +1252,21 @@ impl DiagnosticHandler {
         }
     }
 
-    fn handle_internal_diagnostic(&mut self, e: TsGoLintInternalDiagnostic) {
-        let file_path = e.file_path.clone();
-        let oxc_diagnostic: OxcDiagnostic = e.into();
-
-        let diagnostics = if let Some(ref file_path) = file_path {
-            let source_text = self.get_source_text(file_path).to_string();
+    fn handle_internal_diagnostic(&mut self, mut e: TsGoLintInternalDiagnostic) {
+        let diagnostics = if let Some(file_path) = e.file_path.clone() {
+            let source_text = self.get_source_text(&file_path).to_string();
+            if has_utf8_bom(&source_text) {
+                move_internal_diagnostic_for_bom(&mut e);
+            }
+            let oxc_diagnostic: OxcDiagnostic = e.into();
             DiagnosticService::wrap_diagnostics(
                 &self.cwd,
-                file_path,
+                &file_path,
                 &source_text,
                 vec![oxc_diagnostic],
             )
         } else {
-            vec![oxc_diagnostic.into()]
+            vec![OxcDiagnostic::from(e).into()]
         };
 
         self.error_sender.send(diagnostics).expect("Failed to send diagnostics");
@@ -1254,7 +1310,12 @@ impl DiagnosticHandler {
         if !diff_manager.skip() {
             for path in paths {
                 if let Some(messages) = self.messages_not_requiring_fixes.get(&path) {
-                    let source_text = source_text_cache.0.remove(&path).unwrap_or_else(|| {
+                    let source_text = if messages_requiring_fixes.contains_key(&path) {
+                        source_text_cache.0.get(&path).cloned()
+                    } else {
+                        source_text_cache.0.remove(&path)
+                    }
+                    .unwrap_or_else(|| {
                         if !silent || should_fix {
                             read_to_string(&path).unwrap_or_default()
                         } else {
@@ -1320,8 +1381,9 @@ fn should_skip_diagnostic(
     disable_directives_map: &FxHashMap<PathBuf, DisableDirectives>,
     path: &Path,
     tsgolint_diagnostic: &TsGoLintRuleDiagnostic,
+    shift_for_bom: bool,
 ) -> bool {
-    let span = if tsgolint_diagnostic.span.is_unspanned() {
+    let mut span = if tsgolint_diagnostic.span.is_unspanned() {
         tsgolint_diagnostic
             .labeled_ranges
             .first()
@@ -1331,6 +1393,9 @@ fn should_skip_diagnostic(
     };
 
     if let Some(directives) = disable_directives_map.get(path) {
+        if shift_for_bom && directives.has_bom() {
+            span = span.move_right(UTF8_BOM_LEN);
+        }
         directives.contains(&tsgolint_diagnostic.rule, span)
             || directives.contains(&format!("typescript-eslint/{}", tsgolint_diagnostic.rule), span)
             || directives
@@ -1917,5 +1982,208 @@ mod test {
 
         // Identical rules should be deduplicated
         assert_eq!(rules.len(), 1, "BTreeSet should deduplicate identical rules");
+    }
+
+    #[test]
+    fn test_move_rule_diagnostic_for_bom() {
+        use std::path::PathBuf;
+
+        use super::{has_utf8_bom, move_rule_diagnostic_for_bom};
+
+        assert!(has_utf8_bom("\u{feff}const x = 1;"));
+        assert!(!has_utf8_bom("const x = 1;"));
+        assert!(!has_utf8_bom("const s = \"\u{feff}\";"));
+
+        let mut diagnostic = TsGoLintRuleDiagnostic {
+            span: Span::new(1, 6),
+            rule: "no-floating-promises".into(),
+            message: RuleMessage { id: "id".into(), description: "desc".into(), help: None },
+            fixes: vec![Fix { text: "void ".into(), range: Range { pos: 1, end: 1 } }],
+            suggestions: vec![Suggestion {
+                message: RuleMessage {
+                    id: "sug".into(),
+                    description: "Add await".into(),
+                    help: None,
+                },
+                fixes: vec![Fix { text: "await ".into(), range: Range { pos: 1, end: 1 } }],
+            }],
+            labeled_ranges: vec![LabeledRange {
+                label: "unhandled".into(),
+                range: Range { pos: 1, end: 6 },
+            }],
+            file_path: PathBuf::from("bom.ts"),
+        };
+        move_rule_diagnostic_for_bom(&mut diagnostic);
+
+        assert_eq!(diagnostic.span, Span::new(4, 9));
+        assert_eq!(diagnostic.labeled_ranges[0].range.pos, 4);
+        assert_eq!(diagnostic.labeled_ranges[0].range.end, 9);
+        assert_eq!(diagnostic.fixes[0].range.pos, 4);
+        assert_eq!(diagnostic.fixes[0].range.end, 4);
+        assert_eq!(diagnostic.suggestions[0].fixes[0].range.pos, 4);
+        assert_eq!(diagnostic.suggestions[0].fixes[0].range.end, 4);
+
+        let mut max_range = Range { pos: u32::MAX - 1, end: u32::MAX };
+        max_range.move_right(3);
+        assert_eq!(max_range.pos, u32::MAX);
+        assert_eq!(max_range.end, u32::MAX);
+    }
+
+    #[test]
+    fn test_keep_label_only_rule_span_unspanned_for_bom() {
+        use std::path::PathBuf;
+
+        use super::move_rule_diagnostic_for_bom;
+
+        // Label-only reports use `0..0` as a sentinel for "no main range"; keep `0..0` while
+        // moving labels, fixes, and suggestions.
+        let mut label_only = TsGoLintRuleDiagnostic {
+            span: Span::new(0, 0),
+            rule: "consistent-type-exports".into(),
+            message: RuleMessage { id: "id".into(), description: "desc".into(), help: None },
+            fixes: vec![
+                Fix { text: "type A".into(), range: Range { pos: 9, end: 10 } },
+                Fix { text: "type B".into(), range: Range { pos: 12, end: 13 } },
+            ],
+            suggestions: vec![],
+            labeled_ranges: vec![
+                LabeledRange { label: "type".into(), range: Range { pos: 9, end: 10 } },
+                LabeledRange { label: "type".into(), range: Range { pos: 12, end: 13 } },
+            ],
+            file_path: PathBuf::from("bom.ts"),
+        };
+        move_rule_diagnostic_for_bom(&mut label_only);
+
+        assert!(label_only.span.is_unspanned());
+        assert_eq!(label_only.labeled_ranges[0].range.pos, 12);
+        assert_eq!(label_only.labeled_ranges[1].range.pos, 15);
+
+        let message =
+            Message::from_tsgo_lint_diagnostic(label_only, "\u{feff}export { A, B, v };\n");
+        assert_eq!(message.error.labels.len(), 2);
+        assert_eq!(message.span, Span::new(12, 13));
+        assert_eq!(
+            message.fixes,
+            PossibleFixes::Single(crate::fixer::Fix {
+                content: "type A, type B".into(),
+                span: Span::new(12, 16),
+                message: None,
+                kind: FixKind::Fix,
+            })
+        );
+
+        // Without `labeled_ranges`, `0..0` is a real point position at the start of the text
+        // after the BOM, so it moves to `3..3`.
+        let mut point_at_start = TsGoLintRuleDiagnostic {
+            span: Span::new(0, 0),
+            rule: "some-rule".into(),
+            message: RuleMessage { id: "id".into(), description: "desc".into(), help: None },
+            fixes: vec![Fix { text: "// header\n".into(), range: Range { pos: 0, end: 0 } }],
+            suggestions: vec![],
+            labeled_ranges: vec![],
+            file_path: PathBuf::from("bom.ts"),
+        };
+        move_rule_diagnostic_for_bom(&mut point_at_start);
+        assert_eq!(point_at_start.span, Span::new(3, 3));
+        assert_eq!(point_at_start.fixes[0].range.pos, 3);
+        assert_eq!(point_at_start.fixes[0].range.end, 3);
+    }
+
+    #[test]
+    fn test_move_internal_diagnostic_for_bom() {
+        use super::{TsGoLintInternalDiagnostic, move_internal_diagnostic_for_bom};
+
+        let make_msg =
+            || RuleMessage { id: "TS2322".into(), description: "Type error".into(), help: None };
+
+        let mut with_span = TsGoLintInternalDiagnostic {
+            message: make_msg(),
+            span: Some(Span::new(10, 15)),
+            file_path: Some("bom.ts".into()),
+        };
+        move_internal_diagnostic_for_bom(&mut with_span);
+        assert_eq!(with_span.span, Some(Span::new(13, 18)));
+
+        let mut zero_span = TsGoLintInternalDiagnostic {
+            message: make_msg(),
+            span: Some(Span::new(0, 0)),
+            file_path: Some("bom.ts".into()),
+        };
+        move_internal_diagnostic_for_bom(&mut zero_span);
+        assert_eq!(zero_span.span, Some(Span::new(3, 3)));
+
+        let mut none_span = TsGoLintInternalDiagnostic {
+            message: make_msg(),
+            span: None,
+            file_path: Some("bom.ts".into()),
+        };
+        move_internal_diagnostic_for_bom(&mut none_span);
+        assert_eq!(none_span.span, None);
+
+        let mut none_path = TsGoLintInternalDiagnostic {
+            message: make_msg(),
+            span: Some(Span::new(10, 15)),
+            file_path: None,
+        };
+        move_internal_diagnostic_for_bom(&mut none_path);
+        assert_eq!(none_path.span, Some(Span::new(10, 15)));
+    }
+
+    #[test]
+    fn test_should_skip_diagnostic_uses_directives_bom_state() {
+        use std::path::{Path, PathBuf};
+
+        use oxc_allocator::Allocator;
+        use oxc_parser::Source;
+        use oxc_semantic::SemanticBuilder;
+        use oxc_span::SourceType;
+        use rustc_hash::FxHashMap;
+
+        use crate::disable_directives::DisableDirectivesBuilder;
+
+        use super::should_skip_diagnostic;
+
+        let build_directives = |source_text: &str| {
+            let allocator = Allocator::default();
+            let parsed = Source::from_str(source_text, SourceType::ts(), &allocator).parse();
+            let semantic = SemanticBuilder::new().build(&parsed.program).semantic;
+            DisableDirectivesBuilder::new().build(source_text, semantic.comments())
+        };
+
+        // Line 1 has a BOM and `disable-next-line`; line 2 starts `run();` at column 1 (byte 60
+        // without BOM, byte 63 with BOM). Unshifted offset 60 precedes the disabled interval
+        // `[62, 69)`, so `shift_for_bom: true` is decisive.
+        let bom_source =
+            "\u{feff}// oxlint-disable-next-line typescript/no-floating-promises\nrun();\n";
+        let bom_path = PathBuf::from("bom.ts");
+        let map = FxHashMap::from_iter([(bom_path.clone(), build_directives(bom_source))]);
+        let unshifted_diag = TsGoLintRuleDiagnostic {
+            span: Span::new(60, 65),
+            rule: "no-floating-promises".into(),
+            message: RuleMessage { id: "id".into(), description: "desc".into(), help: None },
+            fixes: vec![],
+            suggestions: vec![],
+            labeled_ranges: vec![],
+            file_path: bom_path,
+        };
+        assert!(should_skip_diagnostic(&map, Path::new("bom.ts"), &unshifted_diag, true));
+        assert!(!should_skip_diagnostic(&map, Path::new("bom.ts"), &unshifted_diag, false));
+
+        // When directives were collected from a BOM-free file (for example, before `unicode-bom:
+        // "always"` inserted a BOM during `--fix`), `has_bom()` is `false` and a 2-byte line `p;`
+        // stays suppressed.
+        let no_bom_source = "// oxlint-disable-next-line typescript/no-floating-promises\np;\n";
+        let no_bom_path = PathBuf::from("no_bom.ts");
+        let map = FxHashMap::from_iter([(no_bom_path.clone(), build_directives(no_bom_source))]);
+        let short_line_diag = TsGoLintRuleDiagnostic {
+            span: Span::new(60, 61),
+            rule: "no-floating-promises".into(),
+            message: RuleMessage { id: "id".into(), description: "desc".into(), help: None },
+            fixes: vec![],
+            suggestions: vec![],
+            labeled_ranges: vec![],
+            file_path: no_bom_path,
+        };
+        assert!(should_skip_diagnostic(&map, Path::new("no_bom.ts"), &short_line_diag, true));
     }
 }

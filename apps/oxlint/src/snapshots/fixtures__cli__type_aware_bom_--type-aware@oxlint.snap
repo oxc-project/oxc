@@ -1,0 +1,30 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: --type-aware
+working directory: fixtures/cli/type_aware_bom
+----------
+
+  x typescript(no-floating-promises): Promises must be awaited.
+   ,-[bom.ts:2:1]
+ 1 | ﻿async function run(): Promise<void> {}
+ 2 | run();
+   : ^^|^^^
+   :   `-- This promise is not handled.
+   `----
+
+  x typescript(consistent-type-exports): All exports in the declaration are only used as types.
+   ,-[type_exports_reported.ts:4:10]
+ 3 | let value = 1;
+ 4 | export { A, B, value };
+   :          |  |
+   :          |  `-- type
+   :          `-- type
+   `----
+
+Found 0 warnings and 2 errors.
+Finished in <variable>ms on 4 files with 2 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------

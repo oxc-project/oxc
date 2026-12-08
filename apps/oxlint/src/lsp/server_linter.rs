@@ -1531,6 +1531,61 @@ mod test {
 
     #[test]
     #[cfg(not(target_endian = "big"))]
+    fn test_tsgo_lint_with_bom() {
+        use tower_lsp_server::gen_lsp_types::{Code, CodeActionResponse};
+
+        // `lint_source` sends the file or editor text (including its BOM) via `source_overrides`,
+        // so backend offsets already include the BOM and must not shift a second time, even when
+        // the underlying file on disk also starts with a BOM.
+        let tester = Tester::new(
+            "fixtures/lsp/tsgolint",
+            json!({
+                "typeAware": true,
+                "fixKind": "all"
+            }),
+        );
+        let linter = tester.create_linter();
+        let uri = tester.get_file_uri("no-floating-promises/bom.ts");
+        for text in [None, Some("\u{feff}async function run(): Promise<void> {}\nrun();\n")] {
+            let diagnostics = linter
+                .run_diagnostic(TextDocument {
+                    uri: &uri,
+                    version: None,
+                    language_id: LanguageId::default(),
+                    text: text.map(Into::into),
+                })
+                .unwrap();
+
+            let floating = diagnostics
+                .iter()
+                .flat_map(|(_, list)| list)
+                .find(|d| {
+                    matches!(&d.code, Some(Code::String(code)) if code == "typescript(no-floating-promises)")
+                })
+                .expect("expected `no-floating-promises` diagnostic");
+            assert_eq!(floating.range, Range::new(Position::new(1, 0), Position::new(1, 5)));
+
+            let actions = linter.get_code_actions_or_commands(code_action_params(
+                &uri,
+                floating.range,
+                CodeActionContext::default(),
+            ));
+            let void_edit = actions
+                .into_iter()
+                .find_map(|action| match action {
+                    CodeActionResponse::CodeAction(ca) if ca.title.contains("void") => {
+                        ca.edit?.changes?.remove(&uri)?.into_iter().next()
+                    }
+                    _ => None,
+                })
+                .expect("expected `void` suggestion code action");
+            assert_eq!(void_edit.range, Range::new(Position::new(1, 0), Position::new(1, 0)));
+            assert_eq!(void_edit.new_text, "void ");
+        }
+    }
+
+    #[test]
+    #[cfg(not(target_endian = "big"))]
     fn test_config_file_type_aware_used_when_lsp_not_set() {
         let tester = Tester::new("fixtures/lsp/tsgolint/type_aware_config", json!({}));
         tester.test_and_snapshot_single_file("test.ts");
