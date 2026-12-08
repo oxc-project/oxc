@@ -1082,7 +1082,7 @@ The `on` triggers print as Angular's compiler splits them (`OnTriggerParser`): `
 (as written inside: `timer(500 ms)` is no time), the keywords one space apart; a parameter it does not split so prints as written (`hydrate never`).
 Prettier prints `@defer`'s parameters as written.
 Under `embeddedLanguageFormatting: off`, or where an expression in them does not format, the parameters print as written
-(`oxc_formatter_htmlish`'s DIVERGENCES.md#angular-multiline-as-written-width).
+(crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
 
 ## js-in-angular-unread-code-as-written
 
@@ -1345,10 +1345,10 @@ Prettier falls back to the source shape when the content fails to format, while 
 The verbatim content cannot be re-indented, so its source indentation stays and may look misaligned once hugged (as with any verbatim template Prettier hugs).
 Under `embeddedLanguageFormatting: off`, the source shape still decides, like Prettier.
 
-## md-in-js-text-newline-column
+## embedded-markdown-text-newline-column
 
 - Why: invariant
-- Pin: `conformance/fixtures/md-in-js/ignored-block-in-list.js`, `conformance/fixtures/xxx-in-md/multiline-text-in-nested-root.md`
+- Pin: `conformance/fixtures/md-in-js/ignored-block-in-list.js`, `conformance/fixtures/xxx-in-md/multiline-text-in-nested-root.md`, `conformance/fixtures/html/markdown-script-multiline-text.html`
 
 ```js
 /* input */
@@ -1379,8 +1379,42 @@ const doc = markdown`
 `;
 ```
 
-A newline inside a text of the embedded markdown (a `prettier-ignore`d block) resumes at the markdown's column 0, as in a Markdown code block.
-Prettier resumes it at the JS column 0 while the text keeps its own indentation, so every pass moves the line left by the template's indentation: it is not a fixpoint.
+```html
+<!-- input -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+    | a | b |
+    |--|--|
+    <!-- prettier-ignore-end -->
+  </script>
+</div>
+
+<!-- ours -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+    | a | b |
+    |--|--|
+    <!-- prettier-ignore-end -->
+  </script>
+</div>
+
+<!-- prettier -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+| a | b |
+|--|--|
+<!-- prettier-ignore-end -->
+  </script>
+</div>
+```
+
+A newline inside a text of the embedded markdown (a `prettier-ignore`d block or range) resumes at the markdown's column 0, as in a Markdown code block:
+in a `markdown` template, and in a `<script type="text/markdown">` body.
+Prettier resumes it at the host's column 0 while the text keeps its own indentation, so every pass moves the line left by the markdown's indentation: it is not a fixpoint.
+In a `<script>`, the next pass reads the body with no common indentation left, so its other lines are indented code blocks there.
 
 ## line-ranged-code-block
 
@@ -1472,6 +1506,69 @@ Prettier looks it up in linguist, where `lwc` is an alias of its Lightning Web C
 
 A blank `.json` file formats to an empty one, and so does a code block of blank lines, an empty block like `jsonc` / `css` / `js` in Prettier too.
 Prettier keeps `json` / `json5` blocks as written: their parser rejects a blank document inside Markdown.
+
+## blank-line-in-text-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `conformance/fixtures/xxx-in-md/blank-line-in-text-in-container.md`
+- Conformance:
+  - `externals/prettier/markdown/code/0-indent-js.md`
+
+`````markdown
+<!-- input -->
+- item
+
+  ```js
+  const s = `a
+
+  b`;
+  ```
+
+<!-- ours -->
+- item
+
+  ```js
+  const s = `a
+
+  b`;
+  ```
+
+<!-- prettier: the blank line is `  ` -->
+- item
+
+  ```js
+  const s = `a
+  
+  b`;
+  ```
+`````
+
+`````markdown
+<!-- input -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- ours -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- prettier: the blank line is `> ` -->
+> ```js
+> const s = `a
+> 
+> b`;
+> ```
+`````
+
+A blank line inside a multi-line text of a code block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of a code block whose language it does not format (` ```text `).
+Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, which write the container's indentation without trimming it.
 
 ## multiline-text-in-code-block-fits
 
@@ -1627,6 +1724,87 @@ On the next parse (Prettier's and ours), the block closes there and the rest of 
 
 An HTML `<script>` body never prints `</script`: one the formatting produces (an embedded template part printed from its cooked value, html-in-js or gql-in-js) prints as `<\/script`.
 Prettier keeps it in html-in-js, css-in-js and markdown-in-js, but a gql-in-js part prints the cooked `</script`, which closes the `<script>` there.
+
+## host-part-in-child-root
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-child-root.js`, `conformance/fixtures/xxx-in-md/host-part-in-code-block.md`
+
+````js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+\`\`\`js
+foo(${`first
+last`});
+\`\`\`
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+    last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+````
+
+A `${}` keeps its own columns inside a root of the child (here the Markdown code block's), so its template literal's value stays `first⏎last`.
+Prettier substitutes the expression's doc into the child's, where its literal lines return to the child's root: the value gains the code block's indentation.
+
+## host-part-in-blockquote
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-blockquote.js`
+
+```js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+> quote ${() => { a(); b(); }}
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+        a();
+        b();
+      }}
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+    >   a();
+    >   b();
+    > }}
+  </script>
+</div>`;
+```
+
+The lines of a `${}` that breaks inside a blockquote of the child are JS code, which takes the blockquote's `>` as spaces of its width.
+Prettier prints the `>` on them, and the output does not parse.
 
 ## style-attribute-last-semicolon-comment
 

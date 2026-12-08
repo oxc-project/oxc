@@ -8,8 +8,9 @@ let rawTransferIsSupported = null;
  * Raw transfer is only supported on 64-bit little-endian systems,
  * and NodeJS >= v22.0.0 or Deno >= v2.0.0.
  *
- * Versions of NodeJS prior to v22.0.0 do not support creating an `ArrayBuffer` larger than 4 GiB.
- * Bun (as at v1.2.4) also does not support creating an `ArrayBuffer` larger than 4 GiB.
+ * These restrictions date from when the buffer was a 6 GiB `ArrayBuffer` created on JS side.
+ * Versions of NodeJS prior to v22.0.0, and Bun (as at v1.2.4), could not create an `ArrayBuffer` that large.
+ * Buffers are now created on Rust side, so they may no longer be a problem, but they have not been re-tested.
  * Support on Deno v1 is unknown and it's EOL, so treating Deno before v2.0.0 as unsupported.
  *
  * No easy way to determining pointer width (64 bit or 32 bit) in JS,

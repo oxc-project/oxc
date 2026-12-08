@@ -544,15 +544,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ModifierKinds::all_except([
                 ModifierKind::Async,
                 ModifierKind::Declare,
+                ModifierKind::Readonly,
                 ModifierKind::Accessor,
             ]),
             false,
-            |modifier, allowed| {
-                if modifier.kind == ModifierKind::Accessor {
-                    diagnostics::accessor_only_on_property_declaration(modifier, allowed)
-                } else {
-                    diagnostics::modifier_cannot_be_used_here(modifier, allowed)
+            |modifier, allowed| match modifier.kind {
+                ModifierKind::Readonly => {
+                    diagnostics::modifier_only_on_property_declaration_or_index_signature(
+                        modifier, allowed,
+                    )
                 }
+                ModifierKind::Accessor => {
+                    diagnostics::accessor_only_on_property_declaration(modifier, allowed)
+                }
+                _ => diagnostics::modifier_cannot_be_used_here(modifier, allowed),
             },
         );
         ClassElement::MethodDefinition(method_definition)

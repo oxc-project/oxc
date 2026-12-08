@@ -1,19 +1,137 @@
 // oxlint-disable no-console, no-await-in-loop -- Complete native calls before reusing their input and profile buffers.
-import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isMainThread } from "node:worker_threads";
-import { readShard } from "./corpus.mjs";
-import { largeStackWorker, root } from "./utils.mjs";
+import { readShard } from "./corpus.ts";
+import type { CorpusManifest, CorpusRecord, SourceLang } from "./corpus.ts";
+import { getErrorMessage, largeStackWorker, root } from "./utils.ts";
 
-const parserJson = { name: "json", options: {} };
-const transformDefault = { name: "default", options: {} };
-const transformSourcemap = { name: "sourcemap", options: { sourcemap: true } };
-const jsxLanguages = ["jsx", "tsx"];
-const typescriptLanguages = ["ts", "tsx"];
-const minifyTarget = { compress: { target: "es2019" }, mangle: { keepNames: true } };
-const schedules = {
+export type PackageName = "parser" | "transform" | "minify";
+
+export interface TrainResult {
+  processed: number;
+  skipped: number;
+  diagnostics: number;
+  downlevelSkipped: number;
+  workloads: Record<string, number>;
+}
+
+interface ParserWorkloadOptions {
+  experimentalRawTransfer?: boolean;
+  experimentalLazy?: boolean;
+  range?: boolean;
+  preserveParens?: boolean;
+  astType?: "js" | "ts";
+  showSemanticErrors?: boolean;
+}
+
+interface TransformWorkloadOptions {
+  target?: string;
+  sourcemap?: boolean;
+  jsx?: "preserve" | { development?: boolean };
+  typescript?: {
+    declaration?: { stripInternal?: boolean };
+    onlyRemoveTypeImports?: boolean;
+  };
+}
+
+interface MinifyWorkloadOptions {
+  module?: boolean;
+  compress?: boolean | { target?: string };
+  mangle?: boolean | { keepNames?: boolean };
+  codegen?: {
+    removeWhitespace?: boolean;
+    asciiOnly?: boolean;
+    legalComments?: string;
+  };
+  sourcemap?: boolean;
+}
+
+interface Workload<Options> {
+  name: string;
+  languages?: readonly SourceLang[];
+  options: Options;
+}
+
+type ParserWorkload = Workload<ParserWorkloadOptions>;
+type TransformWorkload = Workload<TransformWorkloadOptions>;
+type MinifyWorkload = Workload<MinifyWorkloadOptions>;
+type AnyWorkload = ParserWorkload | TransformWorkload | MinifyWorkload;
+
+interface ParserOutput {
+  program: { type: string };
+  errors: unknown[];
+}
+
+interface TransformOutput {
+  code: string;
+  map?: unknown;
+  declaration?: string;
+  declarationMap?: unknown;
+  errors: unknown[];
+}
+
+interface MinifyOutput {
+  code: string;
+  map?: unknown;
+  errors: unknown[];
+}
+
+interface ParserBinding {
+  parse: (
+    filename: string,
+    code: string,
+    options: Record<string, unknown>,
+  ) => Promise<ParserOutput>;
+  parseSync: (filename: string, code: string, options: Record<string, unknown>) => ParserOutput;
+}
+
+interface TransformBinding {
+  transform: (
+    filename: string,
+    code: string,
+    options: Record<string, unknown>,
+  ) => Promise<TransformOutput>;
+  transformSync: (
+    filename: string,
+    code: string,
+    options: Record<string, unknown>,
+  ) => TransformOutput;
+  isolatedDeclaration: (
+    filename: string,
+    code: string,
+    options: Record<string, unknown>,
+  ) => Promise<TransformOutput>;
+  isolatedDeclarationSync: (
+    filename: string,
+    code: string,
+    options: Record<string, unknown>,
+  ) => TransformOutput;
+}
+
+interface MinifyBinding {
+  minify: (filename: string, code: string, options: MinifyWorkloadOptions) => Promise<MinifyOutput>;
+  minifySync: (filename: string, code: string, options: MinifyWorkloadOptions) => MinifyOutput;
+}
+
+type Binding = ParserBinding | TransformBinding | MinifyBinding;
+
+const parserJson: ParserWorkload = { name: "json", options: {} };
+const transformDefault: TransformWorkload = { name: "default", options: {} };
+const transformSourcemap: TransformWorkload = { name: "sourcemap", options: { sourcemap: true } };
+const jsxLanguages: readonly SourceLang[] = ["jsx", "tsx"];
+const typescriptLanguages: readonly SourceLang[] = ["ts", "tsx"];
+const minifyTarget: MinifyWorkloadOptions = {
+  compress: { target: "es2019" },
+  mangle: { keepNames: true },
+};
+const schedules: {
+  parser: ParserWorkload[];
+  transform: TransformWorkload[];
+  minify: MinifyWorkload[];
+} = {
   parser: [
     parserJson,
     { name: "raw", options: { experimentalRawTransfer: true } },
@@ -55,7 +173,7 @@ const schedules = {
     { name: "compress-target", options: minifyTarget },
   ],
 };
-const bundleSchedule = [
+const bundleSchedule: MinifyWorkload[] = [
   {
     name: "bundle-minify",
     options: { ...minifyTarget, codegen: { legalComments: "eof" }, sourcemap: true },
@@ -79,30 +197,43 @@ const bundleSchedule = [
   },
 ];
 
-async function trainRecord(name, binding, record, workload, asynchronous, smoke = false) {
+function isPackageName(value: string | undefined): value is PackageName {
+  return value === "parser" || value === "transform" || value === "minify";
+}
+
+async function trainRecord(
+  name: PackageName,
+  binding: Binding,
+  record: CorpusRecord,
+  workload: AnyWorkload,
+  asynchronous: boolean,
+  smoke = false,
+): Promise<{ workload: string; diagnostics: boolean; downlevelSkipped: boolean }> {
   const { filename, code, options } = record;
   if (workload.languages && !workload.languages.includes(options.lang)) {
     workload = name === "parser" ? parserJson : transformSourcemap;
   }
-  let result;
+  let result: ParserOutput | TransformOutput | MinifyOutput;
   let downlevelSkipped = false;
   if (name === "parser") {
-    const parse = asynchronous ? binding.parse : binding.parseSync;
-    const parseOptions = { ...options, ...workload.options };
+    const parserBinding = binding as ParserBinding;
+    const parserWorkload = workload as ParserWorkload;
+    const parse = asynchronous ? parserBinding.parse : parserBinding.parseSync;
+    const parseOptions = { ...options, ...parserWorkload.options };
     try {
       result = await parse(filename, code, parseOptions);
     } catch (error) {
       if (
         parseOptions.experimentalRawTransfer
         || parseOptions.experimentalLazy
-        || error.message !== "Failed to convert rust `String` into napi `string`"
+        || getErrorMessage(error) !== "Failed to convert rust `String` into napi `string`"
       ) {
         throw error;
       }
       // Node-API reports an AST that exceeds V8's string limit as a failed
       // conversion. Raw transfer avoids creating the JSON string.
       result = await parse(filename, code, { ...parseOptions, experimentalRawTransfer: true });
-      workload = { ...workload, name: "raw-json-overflow" };
+      workload = { ...parserWorkload, name: "raw-json-overflow" };
     }
     // The default wrapper already takes the serialized AST from Rust. Only
     // materialize the JSON AST in the smoke test, since V8 isn't instrumented.
@@ -110,28 +241,38 @@ async function trainRecord(name, binding, record, workload, asynchronous, smoke 
       throw new Error("Invalid parser AST");
     }
   } else if (name === "transform") {
+    const transformBinding = binding as TransformBinding;
+    let transformWorkload = workload as TransformWorkload;
     // Preparation already ran ordinary transform. Only send inputs that
     // passed it to declaration emit, which assumes a well-formed AST.
     const hasDiagnostics = record.hasTransformDiagnostics ?? record.minify === null;
     if (
       hasDiagnostics
-      && (workload.name === "declarations" || workload.options.typescript?.declaration)
+      && (transformWorkload.name === "declarations"
+        || transformWorkload.options.typescript?.declaration)
     ) {
-      workload = transformSourcemap;
+      transformWorkload = transformSourcemap;
     }
-    if (workload.name === "declarations") {
-      const emit = asynchronous ? binding.isolatedDeclaration : binding.isolatedDeclarationSync;
-      result = await emit(filename, code, workload.options);
+    if (transformWorkload.name === "declarations") {
+      const emit = asynchronous
+        ? transformBinding.isolatedDeclaration
+        : transformBinding.isolatedDeclarationSync;
+      result = await emit(filename, code, { ...transformWorkload.options });
     } else {
       // Keep private auto-accessors away from targets that can lower class fields.
-      if (workload.options.target && /\baccessor\b/.test(code)) {
+      if (transformWorkload.options.target && /\baccessor\b/.test(code)) {
         downlevelSkipped = true;
-        workload = workload.options.sourcemap ? transformSourcemap : transformDefault;
+        transformWorkload = transformWorkload.options.sourcemap
+          ? transformSourcemap
+          : transformDefault;
       }
-      const transform = asynchronous ? binding.transform : binding.transformSync;
-      result = await transform(filename, code, { ...options, ...workload.options });
+      const transform = asynchronous ? transformBinding.transform : transformBinding.transformSync;
+      result = await transform(filename, code, { ...options, ...transformWorkload.options });
     }
+    workload = transformWorkload;
   } else {
+    const minifyBinding = binding as MinifyBinding;
+    const minifyWorkload = workload as MinifyWorkload;
     // Preserve script/CommonJS versus module parsing after TS and JSX lowering.
     const module = options.sourceType === "module";
     const suffix = module
@@ -139,30 +280,37 @@ async function trainRecord(name, binding, record, workload, asynchronous, smoke 
       : ["script", "commonjs"].includes(options.sourceType)
         ? ".cjs"
         : ".js";
-    const minify = asynchronous ? binding.minify : binding.minifySync;
-    const minifyOptions = module ? { ...workload.options, module: true } : workload.options;
+    const minify = asynchronous ? minifyBinding.minify : minifyBinding.minifySync;
+    const minifyOptions = module
+      ? { ...minifyWorkload.options, module: true }
+      : minifyWorkload.options;
     result = await minify(filename + suffix, record.minify ?? code, minifyOptions);
   }
-  if (!Array.isArray(result.errors) || (name !== "parser" && typeof result.code !== "string")) {
+  if (
+    !Array.isArray(result.errors)
+    || (name !== "parser" && typeof (result as TransformOutput | MinifyOutput).code !== "string")
+  ) {
     throw new Error(`Invalid ${name} result for ${workload.name}`);
   }
-  if (smoke && !result.errors.length) {
-    if (workload.options.sourcemap && !result.map) {
+  if (smoke && !result.errors.length && name !== "parser") {
+    const codeResult = result as TransformOutput;
+    const { sourcemap } = workload.options as { sourcemap?: boolean };
+    if (sourcemap && !codeResult.map) {
       throw new Error(`Missing ${name} source map for ${workload.name}`);
     }
     if (
       workload.name === "declarations-with-js"
-      && (!result.code || !result.declaration || !result.declarationMap)
+      && (!codeResult.code || !codeResult.declaration || !codeResult.declarationMap)
     ) {
       throw new Error("Missing combined declaration output or source map");
     }
-    if (workload.name === "jsx-preserve" && !result.code.includes("<span>")) {
+    if (workload.name === "jsx-preserve" && !codeResult.code.includes("<span>")) {
       throw new Error("Missing preserved JSX");
     }
-    if (workload.name === "bundle-readable" && !result.code.includes("@license")) {
+    if (workload.name === "bundle-readable" && !codeResult.code.includes("@license")) {
       throw new Error("Missing inline license comment");
     }
-    if (workload.name === "bundle-ascii" && result.code.includes("é")) {
+    if (workload.name === "bundle-ascii" && codeResult.code.includes("é")) {
       throw new Error("Expected ASCII code");
     }
   }
@@ -173,8 +321,11 @@ async function trainRecord(name, binding, record, workload, asynchronous, smoke 
   };
 }
 
-async function runBinding() {
+async function runBinding(): Promise<void> {
   const [name, library, directory, shardFile, offset = "0"] = process.argv.slice(2);
+  if (!isPackageName(name) || !library) {
+    throw new Error(`Invalid training arguments: ${process.argv.slice(2).join(" ")}`);
+  }
   const schedule = schedules[name];
   // Loading the precise .node first prevents a loader fallback from disguising a
   // broken instrumented library as a successful WASM training run.
@@ -182,23 +333,26 @@ async function runBinding() {
   process.env.NAPI_RS_NATIVE_LIBRARY_PATH = library;
   process.env.NAPI_RS_FORCE_WASI = "false";
   const entry = name === "parser" ? "napi/parser/src-js/index.js" : `napi/${name}/index.js`;
-  const binding = await import(pathToFileURL(join(root, entry)));
+  const binding = (await import(pathToFileURL(join(root, entry)).href)) as Binding;
   // Without corpus arguments, smoke-test each workload through the public API.
   if (directory === undefined) {
-    const record =
+    const record: CorpusRecord =
       name === "parser"
         ? {
+            suite: "smoke",
             filename: "smoke.jsx",
             code: "export function Answer() { return <span>{42}</span>; }",
             options: { lang: "jsx", sourceType: "module" },
           }
         : {
+            suite: "smoke",
             filename: "smoke.tsx",
             code: "export function Answer(): JSX.Element { return <span>{42}</span>; }",
             options: { lang: "tsx", sourceType: "module" },
             minify: "/*! @license smoke */\nexport const answer = ({ value: 'é' })?.value;",
           };
-    const workloads = name === "minify" ? [...schedule, ...bundleSchedule] : schedule;
+    const workloads: AnyWorkload[] =
+      name === "minify" ? [...schedule, ...bundleSchedule] : schedule;
     for (const workload of new Set(workloads)) {
       for (const asynchronous of [false, true]) {
         const result = await trainRecord(name, binding, record, workload, asynchronous, true);
@@ -209,14 +363,16 @@ async function runBinding() {
     }
     return;
   }
-  const manifest = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8"));
+  const manifest = JSON.parse(
+    await readFile(join(directory, "manifest.json"), "utf8"),
+  ) as CorpusManifest;
   const shard = manifest.shards.find((item) => item.file === shardFile);
   if (!shard) throw new Error(`Unknown shard: ${shardFile}`);
   let processed = 0,
     skipped = 0,
     diagnostics = 0,
     downlevelSkipped = 0;
-  const workloads = {};
+  const workloads: Record<string, number> = {};
   const start = Number(offset);
   for await (const record of readShard(directory, shard)) {
     const index = start + processed + skipped;
@@ -229,7 +385,7 @@ async function runBinding() {
       // Sample independently of the workload schedule. Keep larger inputs on
       // the training worker's stack instead of libuv's fixed-size stacks.
       const asynchronous = index % 7 === 0 && code.length < 16 * 1024;
-      const workload =
+      const workload: AnyWorkload =
         name === "minify" && record.bundleIndex !== undefined
           ? bundleSchedule[record.bundleIndex % bundleSchedule.length]
           : schedule[index % schedule.length];
@@ -242,11 +398,12 @@ async function runBinding() {
       throw new Error(`${name}: ${record.filename}`, { cause: error });
     }
   }
-  console.log(JSON.stringify({ processed, skipped, diagnostics, downlevelSkipped, workloads }));
+  const output: TrainResult = { processed, skipped, diagnostics, downlevelSkipped, workloads };
+  console.log(JSON.stringify(output));
 }
 
 if (isMainThread) {
-  await largeStackWorker(new URL("./train.mjs", import.meta.url), { argv: process.argv.slice(2) });
+  await largeStackWorker(new URL("./train.ts", import.meta.url), { argv: process.argv.slice(2) });
 } else {
   await runBinding();
 }

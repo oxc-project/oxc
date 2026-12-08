@@ -7,6 +7,7 @@ packages:
   - tasks/e2e
   - tasks/transform_conformance
   - tasks/compat_data
+  - tasks/pgo
   - tasks/sprout
 
 catalog:

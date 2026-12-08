@@ -27,17 +27,13 @@ pub use types::*;
 mod raw_transfer;
 mod raw_transfer_types;
 #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-pub use raw_transfer::{get_buffer_offset, parse_raw, parse_raw_sync};
+pub use raw_transfer::{commit_buffer, create_buffer, parse_raw, parse_raw_sync};
 
 mod generated {
     // Note: We intentionally don't import `generated/derive_estree.rs`. It's not needed.
     #[cfg(debug_assertions)]
     mod assert_layouts;
-    #[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-    pub mod raw_transfer_constants;
 }
-#[cfg(all(target_pointer_width = "64", target_endian = "little"))]
-use generated::raw_transfer_constants;
 
 #[cfg(all(
     feature = "allocator",

@@ -570,7 +570,7 @@ mod tests_slow_path_validation {
         }));
 
         let path = Path::new("src/test.ts");
-        let strategy = FormatStrategy::Native(NativeLanguage::Js(oxc_span::SourceType::ts()));
+        let strategy = FormatStrategy::Native(NativeLanguage::Js(oxc_formatter::SourceType::ts()));
         let err = resolver.resolve(path, strategy).unwrap_err();
         assert!(err.contains("tabWidth"), "expected tabWidth validation error, got: {err}");
     }

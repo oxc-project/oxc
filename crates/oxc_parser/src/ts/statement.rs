@@ -18,13 +18,24 @@ pub(super) enum CallOrConstructorSignature {
 
 impl<'a, C: Config> ParserImpl<'a, C> {
     /* ------------------- Enum ------------------ */
+    pub(crate) fn parse_ts_enum_statement(&mut self, stmt_ctx: StatementContext) -> Statement<'a> {
+        let start = self.cur_start();
+        let decl = self.context_remove(Context::Await, |p| {
+            p.parse_ts_enum_declaration(start, &Modifiers::empty(), false)
+        });
+        if stmt_ctx.is_single_statement() {
+            self.error(diagnostics::declaration_single_statement(decl.span));
+        }
+        Statement::TSEnumDeclaration(decl)
+    }
+
     /// `https://www.typescriptlang.org/docs/handbook/enums.html`
     pub(crate) fn parse_ts_enum_declaration(
         &mut self,
         start: u32,
         modifiers: &Modifiers,
         r#const: bool,
-    ) -> Declaration<'a> {
+    ) -> ArenaBox<'a, TSEnumDeclaration<'a>> {
         self.bump_any(); // bump `enum`
         let id = self.parse_ts_type_binding_identifier("Enum");
         let body = self.parse_ts_enum_body();
@@ -35,14 +46,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             true,
             diagnostics::modifier_cannot_be_used_here,
         );
-        Declaration::new_ts_enum_declaration(
-            span,
-            id,
-            body,
-            r#const,
-            modifiers.contains_declare(),
-            self,
-        )
+        TSEnumDeclaration::boxed(span, id, body, r#const, modifiers.contains_declare(), self)
     }
 
     pub(crate) fn parse_ts_enum_body(&mut self) -> TSEnumBody<'a> {
@@ -129,11 +133,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         Some(TSTypeAnnotation::boxed(self.end_span(start), type_annotation, self))
     }
 
+    pub(crate) fn parse_ts_type_alias_statement(
+        &mut self,
+        stmt_ctx: StatementContext,
+    ) -> Statement<'a> {
+        let start = self.cur_start();
+        if self.eat_if_next(|next| next.kind().is_binding_identifier() && !next.is_on_new_line()) {
+            let decl = self.context_remove(Context::Await, |p| {
+                p.parse_ts_type_alias_declaration(start, &Modifiers::empty())
+            });
+            if stmt_ctx.is_single_statement() {
+                self.error(diagnostics::declaration_single_statement(decl.span));
+            }
+            return Statement::TSTypeAliasDeclaration(decl);
+        }
+        self.parse_expression_or_labeled_statement()
+    }
+
     pub(crate) fn parse_ts_type_alias_declaration(
         &mut self,
         start: u32,
         modifiers: &Modifiers,
-    ) -> Declaration<'a> {
+    ) -> ArenaBox<'a, TSTypeAliasDeclaration<'a>> {
         let id = self.parse_ts_type_binding_identifier("Type alias");
         let params = self.parse_ts_type_parameters_with_variance();
         // A `const` modifier is only valid on a type parameter of a function, method, or class
@@ -164,14 +185,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             diagnostics::modifier_cannot_be_used_here,
         );
 
-        Declaration::new_ts_type_alias_declaration(
-            span,
-            id,
-            params,
-            ty,
-            modifiers.contains_declare(),
-            self,
-        )
+        TSTypeAliasDeclaration::boxed(span, id, params, ty, modifiers.contains_declare(), self)
     }
 
     /* ---------------------  Interface  ------------------------ */
@@ -228,6 +242,23 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         ) {
             self.error(diagnostics::reserved_type_name(span, kind.to_str(), syntax_name));
         }
+    }
+
+    pub(crate) fn parse_ts_interface_statement(
+        &mut self,
+        stmt_ctx: StatementContext,
+    ) -> Statement<'a> {
+        let start = self.cur_start();
+        if self.eat_if_next(|next| next.kind().is_binding_identifier() && !next.is_on_new_line()) {
+            let decl = self.context_remove(Context::Await, |p| {
+                p.parse_ts_interface_declaration(start, &Modifiers::empty())
+            });
+            if stmt_ctx.is_single_statement() {
+                self.error(diagnostics::declaration_single_statement(decl.span));
+            }
+            return Statement::TSInterfaceDeclaration(decl);
+        }
+        self.parse_expression_or_labeled_statement()
     }
 
     pub(crate) fn parse_ts_interface_declaration(
@@ -386,20 +417,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
+        if self.parse_contextual_modifier(Kind::Get) {
+            return self.parse_getter_setter_signature_member(
+                start,
+                TSMethodSignatureKind::Get,
+                &modifiers,
+            );
+        }
+
+        if self.parse_contextual_modifier(Kind::Set) {
+            return self.parse_getter_setter_signature_member(
+                start,
+                TSMethodSignatureKind::Set,
+                &modifiers,
+            );
+        }
+
         self.verify_modifiers(
             &modifiers,
             ModifierKinds::new([ModifierKind::Readonly]),
             true,
             diagnostics::cannot_appear_on_a_type_member,
         );
-
-        if self.parse_contextual_modifier(Kind::Get) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Get);
-        }
-
-        if self.parse_contextual_modifier(Kind::Set) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Set);
-        }
 
         self.parse_property_or_method_signature(start, &modifiers)
     }
@@ -723,7 +762,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let decl_kind = self.get_variable_declaration_kind();
                 self.bump_any();
                 if kind == Kind::Const && self.is_ts && self.at(Kind::Enum) {
-                    return self.parse_ts_enum_declaration(start, modifiers, true);
+                    return Declaration::TSEnumDeclaration(
+                        self.parse_ts_enum_declaration(start, modifiers, true),
+                    );
                 }
                 self.verify_modifiers(
                     modifiers,
@@ -794,9 +835,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Kind::Type if self.is_ts => {
                 self.bump_any();
-                self.parse_ts_type_alias_declaration(start, modifiers)
+                Declaration::TSTypeAliasDeclaration(
+                    self.parse_ts_type_alias_declaration(start, modifiers),
+                )
             }
-            Kind::Enum if self.is_ts => self.parse_ts_enum_declaration(start, modifiers, false),
+            Kind::Enum if self.is_ts => Declaration::TSEnumDeclaration(
+                self.parse_ts_enum_declaration(start, modifiers, false),
+            ),
             Kind::Interface if self.is_ts => {
                 self.bump_any();
                 Declaration::TSInterfaceDeclaration(

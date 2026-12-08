@@ -182,7 +182,7 @@ fn parse_root<'a>(
     options: ParserOptions,
 ) -> Result<ParsedHtmlish<'a>, OxcDiagnostic> {
     // The printer slices verbatim text from the source, and the IR forbids `\r`.
-    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, ['\r'], allocator);
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
     // Blanked byte for byte, so every span still indexes the same source.
     let front_matter = parse_front_matter(unblanked);
     let source: &'a str = match &front_matter {

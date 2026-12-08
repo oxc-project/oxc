@@ -2,24 +2,28 @@
 import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { verifyCorpus } from "./corpus.mjs";
-import { git, largeStackWorker, profileEnvironment, root, run, sha256 } from "./utils.mjs";
+import { verifyCorpus } from "./corpus.ts";
+import type { PackageName, TrainResult } from "./train.ts";
+import { git, largeStackWorker, profileEnvironment, root, run, sha256 } from "./utils.ts";
 
-const packages = ["parser", "transform", "minify"];
-const platforms = {
+const packages: readonly PackageName[] = ["parser", "transform", "minify"];
+type Command = PackageName | "all" | "prepare";
+
+const platforms: Record<string, string> = {
   "x86_64-unknown-linux-gnu": "linux-x64-gnu",
   "aarch64-unknown-linux-gnu": "linux-arm64-gnu",
   "x86_64-apple-darwin": "darwin-x64",
   "aarch64-apple-darwin": "darwin-arm64",
   "x86_64-pc-windows-msvc": "win32-x64-msvc",
 };
-const pgoRustflags = [
-  // LLVM 23 can add uninitialized enum payloads to select counters. Until the
-  // pinned toolchain includes the fix, collect branch counts without selects.
-  // https://github.com/rust-lang/rust/issues/163616
-  "-Cllvm-args=-pgo-instr-select=false",
-  "-Cllvm-args=-vp-counters-per-site=16",
-];
+const pgoRustflags = ["-Cllvm-args=-vp-counters-per-site=16"];
+
+function isCommand(value: string | undefined): value is Command {
+  return (
+    value !== undefined
+    && (value === "all" || value === "prepare" || (packages as readonly string[]).includes(value))
+  );
+}
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -39,25 +43,28 @@ Install the pinned toolchain's profiler with: rustup component add llvm-tools-pr
   process.exit(0);
 }
 const [command] = positionals;
-if (positionals.length !== 1 || ![...packages, "all", "prepare"].includes(command)) {
+if (positionals.length !== 1 || !isCommand(command)) {
   throw new Error("Choose parser, transform, minify, all, or prepare; see --help");
 }
 const directory = resolve(root, values.corpus ?? "target/pgo/corpus");
 if (command === "prepare") {
-  await largeStackWorker(new URL("./prepare.mjs", import.meta.url), {
+  await largeStackWorker(new URL("./prepare.ts", import.meta.url), {
     workerData: { directory },
   });
+  process.exit(0);
 }
-if (command === "prepare") process.exit(0);
 const revision = await git(root, ["rev-parse", "HEAD"]);
 const manifest = await verifyCorpus(directory, revision);
 const rustc = await run("rustc", ["-vV"], { capture: true });
 const host = /^host: (.+)$/m.exec(rustc)?.[1];
-const target = values.target ?? host;
-const platform = platforms[target];
-if (!platform || target !== host) {
-  throw new Error(`PGO requires a matching native host/target; host=${host}, target=${target}`);
+const requestedTarget = values.target ?? host;
+const platform = requestedTarget ? platforms[requestedTarget] : undefined;
+if (!host || !requestedTarget || !platform || requestedTarget !== host) {
+  throw new Error(
+    `PGO requires a matching native host/target; host=${host}, target=${requestedTarget}`,
+  );
 }
+const target = requestedTarget;
 const sysroot = await run("rustc", ["--print", "sysroot"], { capture: true });
 const profdata = join(
   sysroot,
@@ -73,7 +80,8 @@ try {
 }
 // Invoke the CLI with Node rather than a shell shim, including on Windows.
 const napi = join(root, "node_modules/@napi-rs/cli/dist/cli.js");
-for (const name of command === "all" ? packages : [command]) {
+const selectedPackages: readonly PackageName[] = command === "all" ? packages : [command];
+for (const name of selectedPackages) {
   const work = join(root, "target/pgo", name, target);
   const raw = join(work, "raw");
   const profile = join(work, "merged.profdata");
@@ -84,7 +92,7 @@ for (const name of command === "all" ? packages : [command]) {
   await rm(raw, { force: true, recursive: true });
   await rm(profile, { force: true });
   await mkdir(raw);
-  async function build(phase, flag) {
+  async function build(phase: "instrumented" | "optimized", flag: string): Promise<string> {
     const stage = join(work, phase);
     await mkdir(stage, { recursive: true });
     const config = join(work, `${phase}.toml`);
@@ -124,13 +132,14 @@ for (const name of command === "all" ? packages : [command]) {
     diagnostics = 0,
     downlevelSkipped = 0,
     offset = 0;
-  const workloads = {};
-  for (const shard of manifest.shards) {
+  const workloads: Record<string, number> = {};
+  const totalShards = manifest.shards.length;
+  for (const [index, shard] of manifest.shards.entries()) {
     const result = JSON.parse(
       await run(
         process.execPath,
         [
-          join(root, "tasks/pgo/train.mjs"),
+          join(root, "tasks/pgo/train.ts"),
           name,
           instrumented,
           directory,
@@ -142,7 +151,7 @@ for (const name of command === "all" ? packages : [command]) {
           capture: true,
         },
       ),
-    );
+    ) as TrainResult;
     trained += result.processed;
     skipped += result.skipped;
     diagnostics += result.diagnostics;
@@ -151,8 +160,10 @@ for (const name of command === "all" ? packages : [command]) {
     for (const [workload, count] of Object.entries(result.workloads)) {
       workloads[workload] = (workloads[workload] ?? 0) + count;
     }
+    const completed = index + 1;
+    const percent = ((completed / totalShards) * 100).toFixed(1);
     console.log(
-      `${name}: ${shard.file}: ${result.processed} trained (${result.diagnostics} diagnostics), ${result.skipped} skipped`,
+      `${name} [${completed}/${totalShards}, ${percent}%]: ${shard.file}: ${result.processed} trained (${result.diagnostics} diagnostics), ${result.skipped} skipped`,
     );
   }
   if (!trained) throw new Error(`No ${name} training inputs`);
@@ -194,7 +205,7 @@ for (const name of command === "all" ? packages : [command]) {
       2,
     ) + "\n",
   );
-  await run(process.execPath, [join(root, "tasks/pgo/train.mjs"), name, optimized]);
+  await run(process.execPath, [join(root, "tasks/pgo/train.ts"), name, optimized]);
   await copyFile(optimized, destination);
   console.log(`Validated PGO binding: ${destination}`);
 }

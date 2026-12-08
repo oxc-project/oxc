@@ -87,7 +87,7 @@ In a text, whitespace between two Chinese / Japanese characters (letters or CJK 
 a line break stays one, and a space never becomes one.
 Firefox 159 drops such a line break and Chrome 138 renders a space (CSS Text 3 leaves it to the browser), so either change renders differently in one of them.
 Next to one only (Latin, Korean, an element's edge), every browser renders a line break as a space, and the text wraps as usual.
-Markdown keeps it the same way (`oxc_formatter_markdown`'s DIVERGENCES.md#cj-line-break).
+Markdown keeps it the same way (crates/oxc_formatter_markdown/DIVERGENCES.md#cj-line-break).
 
 ## doctype-case
 
@@ -242,6 +242,51 @@ Prettier's srcset parser treats a zero density as absent and drops it.
 `class` and `srcset` values are HTML's own syntax, so they format under `embeddedLanguageFormatting: off` too.
 Only embedded languages stay as written: `<script>` / `<style>` bodies, `style` / `on*` attributes and a front matter body.
 Prettier prints `class` and `srcset` in its embed step, which `off` skips together with the embedded languages.
+
+## verbatim-embedded-body
+
+- Why: semantics (a body's lines are its code's: indenting them changes a multi-line string's value)
+- Pin: `tests/fixtures/html/verbatim-embedded-body.html`
+- Conformance:
+  - `externals/prettier/html/js/something-else.html`
+  - `externals/prettier/html/multiparser/unknown/unknown-lang.html`
+  - `externals/prettier/html/script/script.html`
+  - `externals/prettier/html/svg/embeded/svg.html`
+  - `externals/prettier/html/svg/embeded/svg.svg`
+  - `externals/prettier/html/whitespace/snippet: *` (`U+2005` should indent like `U+005F`, its body indented with a U+2005)
+  - `externals/prettier/misc/embedded-language-formatting/in-html/test.html`
+  - `externals/prettier/vue/multiparser/unknown/unknown.vue`
+  - `externals/prettier/vue/vue/interpolations.vue`
+
+```html
+<!-- input (a body that does not format: `embeddedLanguageFormatting: off`, an unknown type, a parse failure) -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+</div>
+
+<!-- ours -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+b`
+  </script>
+</div>
+
+<!-- prettier -->
+<div>
+  <script type="text/x-unknown">
+    const s = `a
+    b`
+  </script>
+</div>
+```
+
+A `<script>` / `<style>` body that does not format prints as written with its element, its lines and the whitespace at its edges included:
+the formatter cannot tell a line inside a string or a template literal from one between statements.
+Prettier dedents the body and indents it as the element's children, which writes spaces into the value of `` `a⏎b` ``.
 
 ## script-display-none
 
@@ -445,6 +490,8 @@ HTML makes it a parse error that browsers ignore in text (or replace with U+FFFD
 
 A `prettier-ignore`d last child whose closing `>` its parent borrows prints its source without that `>`.
 Prettier strips it only when the next sibling borrows it, so the parent prints it a second time.
+A `prettier-ignore`d self-closing element lends nothing: its source's own end (`<br>`, `<br />`) prints with it, as written,
+where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore --><br /></b>` prints `<br />/></b>`).
 
 ## line-break-before-borrowed-end
 

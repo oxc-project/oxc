@@ -60,12 +60,31 @@ export declare const enum Severity {
 export declare function applyFixes(sourceText: string, fixesJson: string): string | null
 
 /**
- * Get offset within a `Uint8Array` which is aligned on `BLOCK_ALIGN`.
+ * Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
  *
- * Does not check that the offset is within bounds of `buffer`.
- * To ensure it always is, provide a `Uint8Array` of at least `BLOCK_SIZE + BLOCK_ALIGN` bytes.
+ * See [`raw_transfer::commit_buffer`].
+ *
+ * # SAFETY
+ *
+ * Caller must ensure the buffer was created by `createBuffer`.
+ *
+ * # Panics
+ *
+ * Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
  */
-export declare function getBufferOffset(buffer: Uint8Array): number
+export declare function commitBuffer(buffer: ArrayBuffer, offset: number): void
+
+/**
+ * Create a buffer for raw transfer, and return it as an `ArrayBuffer`.
+ *
+ * See [`raw_transfer::create_buffer`].
+ *
+ * # Errors
+ *
+ * Returns an error if allocating the buffer fails, or the JS runtime does not support
+ * external `ArrayBuffer`s.
+ */
+export declare function createBuffer(): ArrayBuffer
 
 /** JS callback to create a workspace. */
 export type JsCreateWorkspaceCb = ((arg: string) => Promise<undefined>)
@@ -102,7 +121,7 @@ export type JsSetupRuleConfigsCb = ((arg: string) => string | null)
 export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, setupRuleConfigs: JsSetupRuleConfigsCb, lintFile: JsLintFileCb, createWorkspace: JsCreateWorkspaceCb, destroyWorkspace: JsDestroyWorkspaceCb, loadJsConfigs: JsLoadJsConfigsCb): Promise<boolean>
 
 /**
- * Parse AST into provided `Uint8Array` buffer, synchronously.
+ * Parse AST into provided `ArrayBuffer`, synchronously.
  *
  * Source text must be written into somewhere towards end of the buffer.
  * - `source_start` is position of first byte of source text in buffer
@@ -117,6 +136,9 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  * # SAFETY
  *
  * Caller must ensure:
+ * * The buffer was created by `createBuffer`.
+ * * The buffer's committed region starts at or before `source_start`.
+ *   On Windows, that may require calling `commitBuffer` first.
  * * Source text is written into the buffer.
  * * Start of source text is at `source_start` bytes from the start of the buffer.
  * * Source text's UTF-8 byte length is `source_len`.
@@ -131,7 +153,7 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  *
  * Panics if source text is too long, or AST takes more memory than is available in the buffer.
  */
-export declare function parseRawSync(filename: string, buffer: Uint8Array, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
+export declare function parseRawSync(filename: string, buffer: ArrayBuffer, sourceStart: number, sourceLen: number, options?: ParserOptions | undefined | null): void
 
 export interface ParserOptions {
   /** Treat the source text as `js`, `jsx`, `ts`, `tsx` or `dts`. */

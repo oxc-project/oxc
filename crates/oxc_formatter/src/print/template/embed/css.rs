@@ -14,9 +14,13 @@ use crate::{
 
 /// Print `${expr}` like a plain template expression, minus source-indentation preservation.
 /// Default options (zero indention) are exactly that (same as graphql.rs).
+/// Host IR spliced into the child's (`host_part`), as every host's splice is (CSS opens no roots today)
 fn write_expression<'a>(expr: AstNode<'_, 'a, Expression<'a>>, f: &mut JsFormatter<'_, 'a>) {
     let te = TemplateExpression::Expression(expr);
-    FormatTemplateExpression::new(&te, FormatTemplateExpressionOptions::default()).fmt(f);
+    write!(
+        f,
+        host_part(&FormatTemplateExpression::new(&te, FormatTemplateExpressionOptions::default()))
+    );
 }
 
 /// Format a CSS-in-JS template literal via the Doc→IR path with placeholder replacement.
@@ -140,6 +144,6 @@ pub(super) fn format_css_doc<'a>(
         }
     });
 
-    write!(f, ["`", block_indent(&format_content), "`"]);
+    write!(f, ["`", block_indent(&host_frame(&format_content)), "`"]);
     true
 }

@@ -227,6 +227,8 @@ impl Builder<'_> {
             return Borrows::default();
         }
         let in_block = item.parent.is_some_and(|parent| t.is_block(parent));
+        // A suppressed self-closing element lends no `/>`: its source's own end prints with it (`<br>`, `<br />`)
+        let lends_closing_end = |id: NodeId| !(t[id].suppressed && t[id].self_closing);
         Borrows {
             parent_opening_end: item.prev.is_none() && item.glued_before() && !in_block,
             prev_closing_end: item.prev.is_some_and(|prev| {
@@ -236,9 +238,13 @@ impl Builder<'_> {
                     // Its `{` is lent like `{{`, so a fill measures it with the word glued before it, as Prettier does
                     && !t.is_icu(prev)
                     && !t[prev].text_like
+                    && lends_closing_end(prev)
             }) && item.glued_before(),
             last_child_closing_end: item.last_child.is_some_and(|last| {
-                t[last].glued_after() && !t[last].ends_in_text_like && !t.is_block(last)
+                t[last].glued_after()
+                    && !t[last].ends_in_text_like
+                    && !t.is_block(last)
+                    && lends_closing_end(last)
             }) && !item.pre_like,
             parent_closing_start: item.next.is_none()
                 && item.glued_after()

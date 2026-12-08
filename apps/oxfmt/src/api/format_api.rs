@@ -2,8 +2,8 @@ use std::{env, path::Path};
 
 use serde_json::Value;
 
+use oxc_formatter::SourceType;
 use oxc_napi::{NapiSource, OxcError};
-use oxc_span::SourceType;
 
 use crate::core::{
     ExternalServices, FormatResult, JsFormatEmbeddedDocCb, JsFormatFileCb, JsSortTailwindClassesCb,

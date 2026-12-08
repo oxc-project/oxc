@@ -7,10 +7,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use oxc_formatter::SourceType;
 use oxc_formatter_css::CssVariant;
 use oxc_formatter_htmlish::HtmlishVariant;
 use oxc_formatter_json::JsonVariant;
-use oxc_span::{FileExtension, SourceType};
 
 use super::support::{NativeLanguage, PrettierLanguage};
 
@@ -146,10 +146,18 @@ impl Language {
     /// Which formatter serves this language.
     pub fn route(self) -> Route {
         match self {
-            Self::Javascript => Route::Native(NativeLanguage::Js(FileExtension::Js.into())),
-            Self::Jsx => Route::Native(NativeLanguage::Js(FileExtension::Jsx.into())),
-            Self::Typescript => Route::Native(NativeLanguage::Js(FileExtension::Ts.into())),
-            Self::Tsx => Route::Native(NativeLanguage::Js(FileExtension::Tsx.into())),
+            Self::Javascript => {
+                Route::Native(NativeLanguage::Js(SourceType::from_extension("js").unwrap()))
+            }
+            Self::Jsx => {
+                Route::Native(NativeLanguage::Js(SourceType::from_extension("jsx").unwrap()))
+            }
+            Self::Typescript => {
+                Route::Native(NativeLanguage::Js(SourceType::from_extension("ts").unwrap()))
+            }
+            Self::Tsx => {
+                Route::Native(NativeLanguage::Js(SourceType::from_extension("tsx").unwrap()))
+            }
             Self::Json => Route::Native(NativeLanguage::Json(JsonVariant::Json)),
             Self::Jsonc => Route::Native(NativeLanguage::Json(JsonVariant::Jsonc)),
             Self::Json5 => Route::Native(NativeLanguage::Json(JsonVariant::Json5)),

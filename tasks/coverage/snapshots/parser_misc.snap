@@ -1,7 +1,7 @@
 parser_misc Summary:
 AST Parsed     : 214/214 (100.00%)
 Positive Passed: 214/214 (100.00%)
-Negative Passed: 355/355 (100.00%)
+Negative Passed: 357/357 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -1903,6 +1903,13 @@ Negative Passed: 355/355 (100.00%)
    ╭─[misc/fail/irregular-whitespace-nel.js:1:4]
  1 │ varx;
    ·    ─
+   ╰────
+
+  × Invalid Character `​`
+   ╭─[misc/fail/irregular-whitespace-zwsp-nel.ts:1:4]
+ 1 │ var​x;
+   ·    ─
+ 2 │ vary;
    ╰────
 
   × Invalid Character `​`
@@ -5815,6 +5822,38 @@ Negative Passed: 355/355 (100.00%)
    · ┬                ┬
    · │                ╰── `,` or `>` expected
    · ╰── Opened here
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:2:3]
+ 1 │ interface I {
+ 2 │   readonly get x(): number;
+   ·   ────────
+ 3 │   readonly set x(value: number);
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:3:3]
+ 2 │   readonly get x(): number;
+ 3 │   readonly set x(value: number);
+   ·   ────────
+ 4 │   public get y(): number;
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:4:3]
+ 3 │   readonly set x(value: number);
+ 4 │   public get y(): number;
+   ·   ──────
+ 5 │ }
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:8:3]
+ 7 │ type T = {
+ 8 │   readonly get z(): number;
+   ·   ────────
+ 9 │ };
    ╰────
 
   × Expected `:` but found `[`
