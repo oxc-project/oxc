@@ -335,29 +335,17 @@ impl<'a, 'env> OxcContext<'a, 'env> {
     /// unlike `synthesize_name`, which returns the same name for the same input.
     fn fresh_temp_name(&mut self, is_jsx_tag: bool) -> Ident<'a> {
         let (prefix, counter) = if is_jsx_tag {
-            (b'T', &mut self.next_jsx_temp_index)
+            ('T', &mut self.next_jsx_temp_index)
         } else {
-            (b't', &mut self.next_temp_index)
+            ('t', &mut self.next_temp_index)
         };
-        let mut buf = [0u8; 11];
+        let allocator = self.env.allocator;
         loop {
-            let mut value = *counter;
+            let index = *counter;
             *counter += 1;
-            let mut pos = buf.len();
-            loop {
-                pos -= 1;
-                buf[pos] = b'0' + (value % 10) as u8;
-                value /= 10;
-                if value == 0 {
-                    break;
-                }
-            }
-            buf[pos - 1] = prefix;
-            let candidate = std::str::from_utf8(&buf[pos - 1..]).unwrap();
-            if !self.unique_identifiers.contains(candidate) {
-                let ident = Ident::from_str_in(candidate, &self.env.allocator);
-                self.unique_identifiers.insert(ident);
-                return ident;
+            let candidate = format_ident!(allocator, "{prefix}{index}");
+            if self.unique_identifiers.insert(candidate) {
+                return candidate;
             }
         }
     }
