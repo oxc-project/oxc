@@ -655,7 +655,9 @@ fn ox_identifier_name<'a>(
     identifier_id: IdentifierId,
 ) -> Result<Ident<'a>, OxcDiagnostic> {
     let ident = &cx.env.identifiers[identifier_id];
-    if let Some(&name) = cx.hoisted_names.get(&ident.declaration_id) {
+    if !cx.hoisted_names.is_empty()
+        && let Some(&name) = cx.hoisted_names.get(&ident.declaration_id)
+    {
         return Ok(name);
     }
     match ident.name {
