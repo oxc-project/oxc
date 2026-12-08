@@ -201,7 +201,7 @@ impl<'a> CheckASTNodes<'a> {
         for comment in &program.comments {
             self.visit_span(&comment.span);
             assert!(
-                self.node_ids.contains(&comment.node_id.get()),
+                comment.node_id.get().is_some_and(|id| self.node_ids.contains(&id)),
                 "Comment owner is not in the AST: {:?} in {}",
                 comment.span.source_text(self.source_text),
                 self.driver.path.display()

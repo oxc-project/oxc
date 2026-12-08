@@ -1848,8 +1848,8 @@ const _: () = {
     assert!(size_of::<Comment>() == 24);
     assert!(align_of::<Comment>() == 8);
     assert!(offset_of!(Comment, span) == 0);
-    assert!(offset_of!(Comment, node_id) == 8);
-    assert!(offset_of!(Comment, attached_to) == 12);
+    assert!(offset_of!(Comment, attached_to) == 8);
+    assert!(offset_of!(Comment, node_id) == 12);
     assert!(offset_of!(Comment, placement) == 16);
     assert!(offset_of!(Comment, kind) == 17);
     assert!(offset_of!(Comment, position) == 18);
@@ -3698,8 +3698,8 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(size_of::<Comment>() == 24);
     assert!(align_of::<Comment>() == 4);
     assert!(offset_of!(Comment, span) == 0);
-    assert!(offset_of!(Comment, node_id) == 8);
-    assert!(offset_of!(Comment, attached_to) == 12);
+    assert!(offset_of!(Comment, attached_to) == 8);
+    assert!(offset_of!(Comment, node_id) == 12);
     assert!(offset_of!(Comment, placement) == 16);
     assert!(offset_of!(Comment, kind) == 17);
     assert!(offset_of!(Comment, position) == 18);

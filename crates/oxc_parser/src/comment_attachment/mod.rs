@@ -186,7 +186,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let lexed =
             if cur_follows_comment { trivia.token_comments_start as usize } else { comments_len };
         debug_assert!(
-            trivia.comments[lexed..comments_len].iter().all(|c| c.node_id.get() == NodeId::ROOT)
+            trivia.comments[lexed..comments_len].iter().all(|c| c.node_id.get().is_none())
         );
         let pending = self.unassigned_comments().wrapping_sub(list.outside) as usize;
         let span = element.span();
@@ -206,9 +206,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 && comments[start].span.start >= from
                 && (start == 0 || comments[start - 1].span.start < from)
                 && !element.starts_before_span()
-                && comments[start..end].iter().all(|comment| comment.node_id.get() == NodeId::ROOT)
+                && comments[start..end].iter().all(|comment| comment.node_id.get().is_none())
             {
-                debug_assert!(comments[end..lexed].iter().all(|c| c.node_id.get() != NodeId::ROOT));
+                debug_assert!(comments[end..lexed].iter().all(|c| c.node_id.get().is_some()));
                 let trivia = &mut self.lexer.trivia_builder;
                 assign_between_range(&mut trivia.comments, start..end, sibling, node_id);
                 #[expect(
@@ -265,7 +265,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         let unassigned_leading = comments[leading_start..inside_start]
             .iter()
-            .filter(|comment| comment.node_id.get() == NodeId::ROOT)
+            .filter(|comment| comment.node_id.get().is_none())
             .count();
         if element.starts_before_span() || inside_start > comments_before {
             // Comments before decorators preceding the span are assigned by walking the enclosing
@@ -297,8 +297,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn assign_comment(&mut self, index: usize, node_id: NodeId, placement: CommentPlacement) {
         let trivia = &mut self.lexer.trivia_builder;
         let comment = &mut trivia.comments[index];
-        debug_assert_eq!(comment.node_id.get(), NodeId::ROOT);
-        comment.node_id.set(node_id);
+        debug_assert_eq!(comment.node_id.get(), None);
+        comment.node_id.set(Some(node_id));
         comment.placement = placement;
         trivia.unassigned_comments -= 1;
     }
@@ -362,7 +362,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let end = self.lexer.trivia_builder.comments.len();
         debug_assert_eq!(start, self.leading_comments_start() as usize);
         for index in start..end {
-            if self.lexer.trivia_builder.comments[index].node_id.get() == NodeId::ROOT {
+            if self.lexer.trivia_builder.comments[index].node_id.get().is_none() {
                 self.assign_comment(index, node_id, CommentPlacement::Trailing);
             }
         }
@@ -450,7 +450,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if span.start == to && self.cur_token().start() != to {
             for index in range {
                 let comment = &self.lexer.trivia_builder.comments[index];
-                if comment.node_id.get() == NodeId::ROOT && !is_unapplied_annotation(comment) {
+                if comment.node_id.get().is_none() && !is_unapplied_annotation(comment) {
                     self.assign_comment(index, node_id, CommentPlacement::Leading);
                 }
             }
@@ -511,10 +511,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if comment.span.start >= span.end {
                 break;
             }
-            if comment.node_id.get() != NodeId::ROOT
+            if comment.node_id.get().is_some()
                 && !(keep_annotations && (comment.is_pure() || comment.is_no_side_effects()))
             {
-                comment.node_id.set(NodeId::ROOT);
+                comment.node_id.set(None);
                 trivia.unassigned_comments += 1;
             }
         }
@@ -545,11 +545,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             .rev()
             .take_while(|comment| comment.span.start >= prev_token_end)
         {
-            if comment.node_id.get() != NodeId::ROOT
+            if comment.node_id.get().is_some()
                 && (comment.span.start >= token_start
                     || comment.placement != CommentPlacement::Trailing)
             {
-                comment.node_id.set(NodeId::ROOT);
+                comment.node_id.set(None);
                 trivia.unassigned_comments += 1;
             }
         }
@@ -570,7 +570,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// interface I extends a, /* @__PURE__ */ f() {}
     ///                       ^                ^^^
     ///                       checkpoint       invalid heritage, discarded
-    /// /* @__PURE__ */ -> ROOT (pending) -> eligible for the enclosing walk
+    /// /* @__PURE__ */ -> None (pending) -> eligible for the enclosing walk
     /// ```
     pub(crate) fn discard_comments(&mut self, checkpoint: CommentCheckpoint) {
         if self.assigned_comments_count() != checkpoint.assigned_comments {
@@ -598,7 +598,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         for index in start as usize..end as usize {
             let comment = &self.lexer.trivia_builder.comments[index];
             if matches!(comment.content, CommentContent::Pure | CommentContent::NoSideEffects)
-                && comment.node_id.get() == NodeId::ROOT
+                && comment.node_id.get().is_none()
             {
                 self.assign_comment(index, node_id, CommentPlacement::Leading);
             }
@@ -643,7 +643,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 /// ```
 pub fn attach_comments_to_program(comments: &mut [Comment]) {
     for comment in comments {
-        comment.node_id.set(NodeId::ROOT);
+        comment.node_id.set(Some(NodeId::ROOT));
         comment.placement = CommentPlacement::Dangling;
     }
 }
@@ -672,16 +672,16 @@ fn assign_between_range(
     let mut assigned = 0;
     if let Some(sibling) = sibling {
         for comment in &mut comments[range.start..trailing_end] {
-            if comment.node_id.get() == NodeId::ROOT {
-                comment.node_id.set(sibling);
+            if comment.node_id.get().is_none() {
+                comment.node_id.set(Some(sibling));
                 comment.placement = CommentPlacement::Trailing;
                 assigned += 1;
             }
         }
     }
     for comment in &mut comments[trailing_end..range.end] {
-        if comment.node_id.get() == NodeId::ROOT {
-            comment.node_id.set(node_id);
+        if comment.node_id.get().is_none() {
+            comment.node_id.set(Some(node_id));
             comment.placement = CommentPlacement::Leading;
             assigned += 1;
         }

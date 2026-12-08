@@ -47,7 +47,7 @@ impl CommentAttacher {
     ) -> u32 {
         let mut pending = BufferedVec::<&mut Vec<u32>, INLINE_PENDING>::new(&mut self.pending);
         for index in range {
-            if comments[index].node_id.get() == NodeId::ROOT {
+            if comments[index].node_id.get().is_none() {
                 pending.push(index as u32);
             }
         }
@@ -330,7 +330,7 @@ impl<'w> Walker<'w, '_> {
                 (false, false) => (frame.node_id, CommentPlacement::Dangling),
             };
             let comment = &mut self.comments[index];
-            comment.node_id.set(node_id);
+            comment.node_id.set(Some(node_id));
             comment.placement = placement;
         }
     }

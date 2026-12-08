@@ -171,9 +171,9 @@ fn comments_with_owner_indices(program: &Program) -> Vec<(Option<usize>, Comment
         .comments
         .iter()
         .map(|comment| {
-            let owner = nodes.0.get(&comment.node_id.get()).copied();
+            let owner = comment.node_id.get().and_then(|id| nodes.0.get(&id).copied());
             let comment = comment.clone();
-            comment.node_id.set(NodeId::DUMMY);
+            comment.node_id.set(None);
             (owner, comment)
         })
         .collect()
