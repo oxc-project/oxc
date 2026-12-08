@@ -77,7 +77,7 @@ function setupRuleConfigsWrapper(optionsJSON: string): string | null {
 function lintFileWrapper(
   filePath: string,
   bufferId: number,
-  buffer: Uint8Array | null | undefined,
+  buffer: ArrayBuffer | null | undefined,
   ruleIds: number[],
   optionsIds: number[],
   settingsJSON: string,

@@ -140,7 +140,7 @@ pub enum LintFileReturnValue {
 
 /// Wrap `lintFile` JS callback as a normal Rust function.
 ///
-/// The returned function creates a `Uint8Array` referencing the memory of the given `Allocator`,
+/// The returned function creates an `ArrayBuffer` referencing the memory of the given `Allocator`,
 /// and passes it to JS side, unless the `Allocator`'s buffer has already been sent to JS.
 ///
 /// Unlike `loadPlugin`, `lintFile` JS callback is not async. But `ThreadsafeFunction` executes the callback
@@ -227,14 +227,14 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
 }
 
 /// Get buffer ID of the `Allocator` and, if it hasn't already been sent to JS,
-/// create a [`RawTransferBuffer`] for the `Allocator`'s memory, which is passed to JS as a `Uint8Array`.
+/// create a [`RawTransferBuffer`] for the `Allocator`'s memory, which is passed to JS as an `ArrayBuffer`.
 ///
 /// Each buffer is sent over to JS only once.
 /// JS side stores them in an array (indexed by buffer ID), and holds them until process ends.
 /// This means there's only ever 1 instance of a buffer on Rust side, and 1 on JS side,
 /// which makes it simpler to avoid use-after-free or double-free problems.
 ///
-/// So only create a `Uint8Array` if it's not already sent to JS.
+/// So only create an `ArrayBuffer` if it's not already sent to JS.
 ///
 /// Whether the buffer has already been sent to JS is tracked by the number of owners of the `Allocator`'s block
 /// (see [`RawTransferBuffer::acquire`]). Once JS holds the buffer, the block has 2 owners - the `Allocator`,
@@ -258,7 +258,7 @@ unsafe fn get_buffer(
     // Acquire a 2nd ownership of the block, for JS.
     // If the block already has 2 owners, the buffer has already been sent to JS, and JS still holds it.
     // In that case, `acquire` returns `None`, and the buffer is not sent again.
-    // The `RawTransferBuffer` transfers its ownership to the `ArrayBuffer` backing the `Uint8Array` sent to JS.
+    // The `RawTransferBuffer` transfers its ownership to the `ArrayBuffer` sent to JS.
     //
     // SAFETY:
     // Caller guarantees `Allocator` was created by a `FixedSizeAllocator`, which creates it with
@@ -276,8 +276,9 @@ unsafe fn get_buffer(
     //
     // This is all a bit wavy, but such is the way with sharing memory outside of Rust.
     //
-    // The `Uint8Array` shared with JS covers the allocatable region plus `RawTransferMetadata`.
-    // It does not include `ChunkFooter`, which sits at the end of the block.
+    // The `ArrayBuffer` shared with JS covers the whole block, including `ChunkFooter`,
+    // which sits at the end of the block. JS only creates views of the first `BUFFER_SIZE` bytes
+    // (the allocatable region plus `RawTransferMetadata`), so it cannot overwrite `ChunkFooter`.
     let buffer = unsafe { RawTransferBuffer::acquire(allocator) };
 
     (buffer_id, buffer)
