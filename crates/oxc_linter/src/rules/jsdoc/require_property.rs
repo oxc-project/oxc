@@ -8,12 +8,19 @@ use crate::{
     utils::{should_ignore_as_internal, should_ignore_as_private},
 };
 
-fn require_property_diagnostic(span: Span) -> OxcDiagnostic {
+fn require_property_diagnostic(span: Span, tag_name: &str) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Missing JSDoc `@{tag_name}`."))
+        .with_help(format!(
+            "Consider adding a `@{tag_name}` tag or replacing it with a more specific type."
+        ))
+        .and_label(span)
+}
+
+fn prohibited_property_diagnostic() -> OxcDiagnostic {
     OxcDiagnostic::warn(
-        "The `@typedef` and `@namespace` tags must include a `@property` tag with the type Object.",
+        "Cannot prohibit `@property` in the `tagNamePreference` setting while using the `require-property` rule.",
     )
-    .with_help("Consider adding a `@property` tag or replacing it with a more specific type.")
-    .and_label(span)
+    .and_label(Span::new(0, 0))
 }
 
 #[derive(Debug, Default, Clone)]
@@ -60,7 +67,7 @@ declare_oxc_lint!(
     jsdoc,
     correctness,
     recommended,
-    pending,
+    fix,
     version = "0.2.18",
     short_description = "Requires that all `@typedef` and `@namespace` tags have `@property` tags when their type is a plain object.",
 );
@@ -78,8 +85,26 @@ impl Rule for RequireProperty {
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
+            let tags = jsdoc.tags();
+
+            let has_associated_tag = tags.iter().any(|tag| {
+                let tag_name = tag.kind.parsed();
+                tag_name == resolved_typedef_tag_name || tag_name == resolved_namespace_tag_name
+            });
+            if !has_associated_tag {
+                continue;
+            }
+
+            // Mirror the upstream rule: report a dedicated diagnostic when `@property` is
+            // prohibited by the `tagNamePreference` setting, regardless of the
+            // `@typedef`/`@namespace` type.
+            if settings.is_tag_name_prohibited("property") {
+                ctx.diagnostic(prohibited_property_diagnostic());
+                continue;
+            }
+
             let mut should_report = None;
-            for tag in jsdoc.tags() {
+            for tag in tags {
                 let tag_name = tag.kind.parsed();
 
                 if tag_name == resolved_typedef_tag_name || tag_name == resolved_namespace_tag_name
@@ -88,7 +113,10 @@ impl Rule for RequireProperty {
                     // - This JSDoc has multiple `@typedef` or `@namespace` tags
                     // - And previous `@typedef` or `@namespace` tag did not have `@property` tag
                     if let Some(span) = should_report {
-                        ctx.diagnostic(require_property_diagnostic(span));
+                        ctx.diagnostic(require_property_diagnostic(
+                            span,
+                            resolved_property_tag_name,
+                        ));
                     }
 
                     let (Some(type_part), _, _) = tag.type_name_comment() else {
@@ -108,7 +136,37 @@ impl Rule for RequireProperty {
             }
 
             if let Some(span) = should_report {
-                ctx.diagnostic(require_property_diagnostic(span));
+                ctx.diagnostic_with_fix(
+                    require_property_diagnostic(span, resolved_property_tag_name),
+                    |fixer| {
+                        // `jsdoc.span.end` is the offset of the closing `*/`.
+                        // Insert `<indent>* @property` as a new comment line before `*/`,
+                        // reusing the indentation of the closing line.
+                        let source = ctx.source_text();
+                        let close = jsdoc.span.end as usize;
+                        let comment_start = jsdoc.comment_span().start as usize;
+                        let insert_text = source[comment_start..close].rfind('\n').map_or_else(
+                            || format!(" * @{resolved_property_tag_name} "),
+                            |line_break_pos| {
+                                let line_break_pos = comment_start + line_break_pos;
+                                let indent = &source[line_break_pos + 1..close];
+                                let line_break = if line_break_pos > 0
+                                    && source.as_bytes()[line_break_pos - 1] == b'\r'
+                                {
+                                    "\r\n"
+                                } else {
+                                    "\n"
+                                };
+                                if indent.bytes().all(|b| b == b' ' || b == b'\t') {
+                                    format!("* @{resolved_property_tag_name}{line_break}{indent}")
+                                } else {
+                                    format!(" * @{resolved_property_tag_name} ")
+                                }
+                            },
+                        );
+                        fixer.insert_text_before_range(Span::empty(jsdoc.span.end), insert_text)
+                    },
+                );
             }
         }
     }
@@ -297,7 +355,67 @@ fn test() {
             None,
             None,
         ),
+        (
+            "
+			        /**
+			         * @typedef {{id: string}} Something
+			         *
+			         * @return {{xyz: Something[]}}
+			         */
+			        function foo( abc ) {
+			        }
+			      ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "property": false,
+                },
+              } },
+            })),
+        ),
     ];
 
-    Tester::new(RequireProperty::NAME, RequireProperty::PLUGIN, pass, fail).test_and_snapshot();
+    let fix = vec![
+        (
+            "/**\n * @typedef {object} SomeTypedef\n */",
+            "/**\n * @typedef {object} SomeTypedef\n * @property\n */",
+            None,
+            None,
+        ),
+        (
+            "class Test {\n/**\n * @typedef {object} SomeTypedef\n */\nquux () {}\n}",
+            "class Test {\n/**\n * @typedef {object} SomeTypedef\n * @property\n */\nquux () {}\n}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @typedef {PlainObject} SomeTypedef\n */",
+            "/**\n * @typedef {PlainObject} SomeTypedef\n * @prop\n */",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "property": "prop",
+                },
+              } },
+            })),
+        ),
+        (
+            "/**\n * @namespace {Object} SomeName\n */",
+            "/**\n * @namespace {Object} SomeName\n * @property\n */",
+            None,
+            None,
+        ),
+        (
+            "/** @typedef {object} Options */",
+            "/** @typedef {object} Options  * @property */",
+            None,
+            None,
+        ),
+    ];
+
+    Tester::new(RequireProperty::NAME, RequireProperty::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
 }
