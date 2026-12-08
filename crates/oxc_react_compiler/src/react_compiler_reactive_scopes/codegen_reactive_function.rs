@@ -264,7 +264,7 @@ struct OxcContext<'a, 'env> {
     next_cache_index: u32,
     declarations: FxHashSet<DeclarationId>,
     /// Bindings hoisted out of value blocks for a function-top `let` declaration.
-    hoisted: Vec<(Span, Ident<'a>)>,
+    hoisted: Vec<Ident<'a>>,
     hoisted_names: FxHashMap<DeclarationId, Ident<'a>>,
     next_temp_index: u32,
     next_jsx_temp_index: u32,
@@ -510,10 +510,10 @@ fn ox_codegen_reactive_function<'a>(
     if !hoisted.is_empty() {
         let mut declarators: oxc_allocator::Vec<'a, oxc_ast::ast::VariableDeclarator<'a>> =
             oxc_allocator::ArenaVec::with_capacity_in(hoisted.len(), &cx.ast);
-        for &(span, name) in &hoisted {
+        for &name in &hoisted {
             declarators.push(oxc_ast::ast::VariableDeclarator::new(
-                span,
-                oxc_ast::ast::BindingPattern::new_binding_identifier(span, name, &cx.ast),
+                SPAN,
+                oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name, &cx.ast),
                 None,
                 None,
                 false,
@@ -1866,12 +1866,12 @@ fn ox_hoist_value_block_declarations<'a>(
                 if matches!(lvalue.kind, InstructionKind::Let | InstructionKind::Const)
                     && instr.lvalue.is_none() =>
             {
-                Some((lvalue.place, lvalue.place.span.or(instr.span)))
+                Some(lvalue.place)
             }
             ReactiveValue::Instruction(InstructionValue::StoreContext { lvalue, .. })
                 if matches!(lvalue.kind, InstructionKind::Reassign) =>
             {
-                instr.lvalue.map(|lvalue| (lvalue, instr.span))
+                instr.lvalue
             }
             ReactiveValue::Instruction(
                 InstructionValue::StoreLocal { .. }
@@ -1885,9 +1885,9 @@ fn ox_hoist_value_block_declarations<'a>(
                 | InstructionValue::TSEnumDeclaration { .. }
                 | InstructionValue::ObjectMethod { .. },
             ) => None,
-            _ => instr.lvalue.map(|lvalue| (lvalue, instr.span)),
+            _ => instr.lvalue,
         };
-        let Some((place, span)) = place else { continue };
+        let Some(place) = place else { continue };
         let ident = &cx.env.identifiers[place.identifier];
         let Some(orig_name) = ident.name else { continue };
         if cx.has_declared(place.identifier) {
@@ -1900,7 +1900,7 @@ fn ox_hoist_value_block_declarations<'a>(
         let is_jsx_tag = !orig_name.value().as_bytes().first().is_some_and(u8::is_ascii_lowercase);
         let name = cx.fresh_temp_name(is_jsx_tag);
         cx.hoisted_names.insert(decl_id, name);
-        cx.hoisted.push((span.unwrap_or_default(), name));
+        cx.hoisted.push(name);
         cx.declare(place.identifier);
     }
 }
