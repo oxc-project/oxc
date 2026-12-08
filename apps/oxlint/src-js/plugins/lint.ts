@@ -142,9 +142,9 @@ export function lintFileImpl(
   timings: RuleTiming[] | null = null,
 ): void {
   // If new buffer, add it to `buffers` array. Otherwise, get existing buffer from array.
-  // Do this before checks below, to make sure buffer doesn't get garbage collected when not expected
-  // if there's an error.
-  // TODO: Is this enough to guarantee soundness?
+  // Do this before checks below, so the buffer is stored even if there's an error.
+  // Rust only sends each buffer once, so if it wasn't stored, later calls with this `bufferId`
+  // would find no buffer.
   let buffer: BufferWithArrays;
   if (arrayBuffer === null) {
     // Rust will only send a `bufferId` alone, if it previously sent a buffer with this same ID
