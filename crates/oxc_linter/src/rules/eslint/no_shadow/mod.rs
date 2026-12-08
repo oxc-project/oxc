@@ -561,6 +561,7 @@ impl NoShadow {
             ctx.nodes().ancestor_ids(variable_scope_node_id).find_map(|ancestor_id| {
                 match ctx.nodes().kind(ancestor_id) {
                     AstKind::CallExpression(call_expression) => Some(call_expression.span.end),
+                    AstKind::NewExpression(new_expression) => Some(new_expression.span.end),
                     _ => None,
                 }
             });

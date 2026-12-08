@@ -1447,3 +1447,77 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
   help: Consider renaming 'Example' to avoid shadowing the variable from the outer scope.
   note: Enum members are added to the enum scope, so references to 'Example' in enum member initializers resolve to this member instead of the declaration in the upper scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:7]
+ 1 │ const x = new Promise(x => x);
+   ·       ┬               ┬
+   ·       │               ╰── 'x' is declared here
+   ·       ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'a' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:10]
+ 1 │ function a() {}
+   ·          ┬
+   ·          ╰── shadowed declaration is here
+ 2 │ new Foo(a => {});
+   ·         ┬
+   ·         ╰── 'a' is declared here
+   ╰────
+  help: Consider renaming 'a' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:7]
+ 1 │ const x = () => { new Foo(x => x); }
+   ·       ┬                   ┬
+   ·       │                   ╰── 'x' is declared here
+   ·       ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:25]
+ 1 │ const foo = () => { let x; new Bar(x => x); }
+   ·                         ┬          ┬
+   ·                         │          ╰── 'x' is declared here
+   ·                         ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:23]
+ 1 │ new Foo(() => { const x = x => x; });
+   ·                       ┬   ┬
+   ·                       │   ╰── 'x' is declared here
+   ·                       ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:24]
+ 1 │ new function() { const x = x => x; };
+   ·                        ┬   ┬
+   ·                        │   ╰── 'x' is declared here
+   ·                        ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:14]
+ 1 │ const foo = (x) => { new Bar(x => {}) }
+   ·              ┬               ┬
+   ·              │               ╰── 'x' is declared here
+   ·              ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
+
+  ⚠ eslint(no-shadow): 'x' is already declared in the upper scope.
+   ╭─[no_shadow.tsx:1:7]
+ 1 │ const x = new Foo(() => { return { bar(x) {} }; });
+   ·       ┬                                ┬
+   ·       │                                ╰── 'x' is declared here
+   ·       ╰── shadowed declaration is here
+   ╰────
+  help: Consider renaming 'x' to avoid shadowing the variable from the outer scope.
