@@ -154,6 +154,11 @@ pub struct Environment<'a> {
     // via DeclareContext to avoid duplicate hoisting.
     hoisted_identifiers: FxHashSet<SymbolId>,
 
+    // Declarations whose pre-rename identifier was `IdentifierName::Promoted`.
+    // Populated during `rename_variables` so codegen can distinguish compiler
+    // temporaries from user declarations in `for` initializers.
+    pub(crate) promoted_declarations: FxHashSet<DeclarationId>,
+
     // Config flags for validation passes (kept for backwards compat with existing pipeline code)
     pub validate_preserve_existing_memoization_guarantees: bool,
     pub validate_no_set_state_in_render: bool,
@@ -261,6 +266,7 @@ impl<'a> Environment<'a> {
             memo_cache_name: None,
             renames: FxHashMap::default(),
             hoisted_identifiers: FxHashSet::default(),
+            promoted_declarations: FxHashSet::default(),
             validate_preserve_existing_memoization_guarantees: config
                 .validate_preserve_existing_memoization_guarantees,
             validate_no_set_state_in_render: config.validate_no_set_state_in_render,
@@ -282,6 +288,10 @@ impl<'a> Environment<'a> {
         let id = BlockId::from_usize(self.next_block_id_counter as usize);
         self.next_block_id_counter += 1;
         id
+    }
+
+    pub fn is_promoted_declaration(&self, declaration_id: DeclarationId) -> bool {
+        self.promoted_declarations.contains(&declaration_id)
     }
 
     /// Create a new MutableRange with a unique ID.
