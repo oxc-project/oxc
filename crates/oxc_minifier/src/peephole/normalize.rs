@@ -498,7 +498,6 @@ impl<'a> Normalize {
                     ValueType::Boolean,
                     ValueType::BigInt,
                     ValueType::String,
-                    ValueType::Boolean,
                     ValueType::Object,
                 ],
             ),
