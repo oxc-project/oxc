@@ -1,0 +1,306 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** the  */
+   · ───────────
+ 2 │ let myValue = 3;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** The user id. */
+   · ───────────────────
+ 2 │ let userId: string;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** the my value */
+   · ───────────────────
+ 2 │ let myValue = 3;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** value **/
+   · ─────────────
+ 2 │ let myValue,
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ let myValue,
+ 2 │ /** count **/
+   · ─────────────
+ 3 │ count = 3;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * the foo.
+ 3 │ ╰─▶  */
+ 4 │     function foo() {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * the value foo.
+ 3 │ ╰─▶  */
+ 4 │     const value = function foo() {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │     const value = {
+ 2 │ ╭─▶ /**
+ 3 │ │    * the  prop.
+ 4 │ ╰─▶  */
+ 5 │     prop: true,
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * name
+ 3 │ ╰─▶  */
+ 4 │     class Name {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * abc def
+ 3 │ ╰─▶  */
+ 4 │     const abc = class Def {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** the abc def! */
+   · ───────────────────
+ 3 │ def;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ const _ = class Abc {
+ 2 │ /** the abc def! */
+   · ───────────────────
+ 3 │ def;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** the abc def! */
+   · ───────────────────
+ 3 │ def() {};}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ accessor def;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ def() {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ abstract accessor def;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ abstract def();
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ abstract def;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** abc */
+   · ──────────
+ 2 │ namespace Abc {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ def();
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** abc */
+   · ──────────
+ 2 │ declare function abc();
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** abc */
+   · ──────────
+ 2 │ enum Abc {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ enum Abc {
+ 2 │ /** def */
+   · ──────────
+ 3 │ def,
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** def */
+   · ──────────
+ 2 │ interface Def {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** def */
+   · ──────────
+ 2 │ type Def = {};
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:4:1]
+ 3 │  *
+ 4 │  * @description the value
+   · ▲
+ 5 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** @param {number} param - the param */
+   · ▲
+ 2 │ function takesOne(param) {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** @other param - takes one */
+   · ▲
+ 2 │ function takesOne(param) {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:1]
+ 2 │  * takes one
+ 3 │  * @other param - takes one
+   · ▲
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * takes one
+ 3 │ │    * @other param - takes one
+ 4 │ ╰─▶  */
+ 5 │     function takesOne(param) {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:1]
+ 2 │  * - takes one
+ 3 │  * @other param - takes one
+   · ▲
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * - takes one
+ 3 │ │    * @other param - takes one
+ 4 │ ╰─▶  */
+ 5 │     function takesOne(param) {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** A smiley/winkey. */
+   · ───────────────────────
+ 2 │ let emoji;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * package name from path
+ 3 │ ╰─▶  */
+ 4 │     export function packageNameFromPath(path) {
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * package name from path
+ 3 │ ╰─▶  */
+ 4 │     export default function packageNameFromPath(path) {
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** The user id. */
+   · ───────────────────
+ 2 │ let userId;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ /**
+ 2 │  * @param {number} count - The count.
+   · ▲
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:1]
+ 2 │  * The value.
+ 3 │  * @param {number} value - The value.
+   · ▲
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * The value.
+ 3 │ │    * @param {number} value - The value.
+ 4 │ ╰─▶  */
+ 5 │     function value(value) {}
+   ╰────
