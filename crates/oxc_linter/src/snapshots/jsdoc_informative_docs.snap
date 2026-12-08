@@ -89,6 +89,54 @@ source: crates/oxc_linter/src/tester.rs
 
   ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
    ╭─[informative_docs.tsx:2:1]
+ 1 │ class Abc {
+ 2 │ /** The count. */
+   · ─────────────────
+ 3 │ #count = 0;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ interface User {
+ 2 │ /** The user id. */
+   · ───────────────────
+ 3 │ userId: string;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ interface User {
+ 2 │ /** The user. */
+   · ────────────────
+ 3 │ id: string;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ type User = {
+ 2 │ /** The user id. */
+   · ───────────────────
+ 3 │ userId: string;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ type User = {
+ 2 │ /** The user. */
+   · ────────────────
+ 3 │ id: string;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
+ 1 │ interface Counter {
+ 2 │ /** Reset. */
+   · ─────────────
+ 3 │ reset(): void;
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:1]
  1 │ const _ = class Abc {
  2 │ /** the abc def! */
    · ───────────────────
@@ -195,33 +243,25 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
 
   ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:4:1]
+   ╭─[informative_docs.tsx:4:17]
  3 │  *
  4 │  * @description the value
-   · ▲
+   ·                 ─────────
  5 │  */
    ╰────
 
   ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:1:1]
+   ╭─[informative_docs.tsx:1:27]
  1 │ /** @param {number} param - the param */
-   · ▲
+   ·                           ───────────
  2 │ function takesOne(param) {}
    ╰────
 
   ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:1:1]
+   ╭─[informative_docs.tsx:1:18]
  1 │ /** @other param - takes one */
-   · ▲
+   ·                  ───────────
  2 │ function takesOne(param) {}
-   ╰────
-
-  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:3:1]
- 2 │  * takes one
- 3 │  * @other param - takes one
-   · ▲
- 4 │  */
    ╰────
 
   ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
@@ -234,10 +274,10 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
 
   ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:3:1]
- 2 │  * - takes one
+   ╭─[informative_docs.tsx:3:17]
+ 2 │  * takes one
  3 │  * @other param - takes one
-   · ▲
+   ·                 ───────────
  4 │  */
    ╰────
 
@@ -248,6 +288,14 @@ source: crates/oxc_linter/src/tester.rs
  3 │ │    * @other param - takes one
  4 │ ╰─▶  */
  5 │     function takesOne(param) {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:17]
+ 2 │  * - takes one
+ 3 │  * @other param - takes one
+   ·                 ───────────
+ 4 │  */
    ╰────
 
   ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
@@ -281,19 +329,11 @@ source: crates/oxc_linter/src/tester.rs
    ╰────
 
   ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:2:1]
+   ╭─[informative_docs.tsx:2:26]
  1 │ /**
  2 │  * @param {number} count - The count.
-   · ▲
+   ·                          ────────────
  3 │  */
-   ╰────
-
-  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
-   ╭─[informative_docs.tsx:3:1]
- 2 │  * The value.
- 3 │  * @param {number} value - The value.
-   · ▲
- 4 │  */
    ╰────
 
   ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
@@ -303,4 +343,40 @@ source: crates/oxc_linter/src/tester.rs
  3 │ │    * @param {number} value - The value.
  4 │ ╰─▶  */
  5 │     function value(value) {}
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:3:26]
+ 2 │  * The value.
+ 3 │  * @param {number} value - The value.
+   ·                          ────────────
+ 4 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This tag description only repeats the name it describes.
+   ╭─[informative_docs.tsx:2:25]
+ 1 │ /**
+ 2 │  * @param "quoted name" - quoted name
+   ·                         ─────────────
+ 3 │  */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** fn */
+   · ─────────
+ 2 │ // line comment
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:1]
+ 1 │ /** fn */
+   · ─────────
+ 2 │ /* block comment */
+   ╰────
+
+  ⚠ jsdoc(informative-docs): This description only repeats the name it describes.
+   ╭─[informative_docs.tsx:1:16]
+ 1 │ export default /** expr */ (function expr() {});
+   ·                ───────────
    ╰────

@@ -288,6 +288,9 @@ impl<'a> JSDocTagTypeNamePart<'a> {
             let inner = self.raw.trim_start_matches('[').trim_end_matches(']').trim();
             return inner.split_once('=').map_or(inner, |(v, _)| v.trim());
         }
+        if let Some(quoted) = self.raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+            return quoted;
+        }
 
         self.raw
     }
@@ -443,6 +446,7 @@ mod test {
             ("[ opt2 ]", "opt2"),
             ("[def1 = [ 1 ]]", "def1"),
             (r#"[def2 = "foo bar"]"#, "def2"),
+            (r#""quoted name""#, "quoted name"),
         ] {
             // `Span` is not used in this test
             let type_name_part = JSDocTagTypeNamePart::new(actual, SPAN);

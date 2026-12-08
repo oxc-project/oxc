@@ -1,8 +1,6 @@
-use std::borrow::Cow;
-
 use cow_utils::CowUtils;
 
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -149,40 +147,20 @@ impl Rule for InformativeDocs {
 
         let source_text = ctx.source_text();
         let settings = &ctx.settings().jsdoc;
+        let nodes = ctx.nodes();
+        let jsdoc_finder = ctx.jsdoc();
 
-        let mut names_by_jsdoc: FxHashMap<u32, String> = FxHashMap::default();
-        for node in ctx.nodes().iter() {
-            if !matches!(
-                node.kind(),
-                AstKind::VariableDeclaration(_)
-                    | AstKind::VariableDeclarator(_)
-                    | AstKind::Function(_)
-                    | AstKind::Class(_)
-                    | AstKind::MethodDefinition(_)
-                    | AstKind::PropertyDefinition(_)
-                    | AstKind::AccessorProperty(_)
-                    | AstKind::ObjectProperty(_)
-                    | AstKind::ObjectMethodProperty(_)
-                    | AstKind::TSEnumDeclaration(_)
-                    | AstKind::TSEnumMember(_)
-                    | AstKind::TSInterfaceDeclaration(_)
-                    | AstKind::TSNamespaceDeclaration(_)
-                    | AstKind::TSTypeAliasDeclaration(_)
-                    | AstKind::ExportDeclaration(_)
-                    | AstKind::ExportDefaultDeclaration(_)
-                    | AstKind::Decorator(_)
-            ) {
+        let mut names_by_jsdoc: FxHashMap<u32, Vec<&str>> = FxHashMap::default();
+        for node in nodes.iter() {
+            if !nodes.flags(node.id()).has_jsdoc() {
                 continue;
             }
-
-            let Some(jsdocs) = ctx.jsdoc().get_all_by_node(ctx.nodes(), node) else {
+            let Some(jsdoc) = jsdoc_finder.get_one_by_node(nodes, node) else {
                 continue;
             };
 
             let node_start = node.kind().span().start;
-            if jsdocs.iter().all(|jsdoc| {
-                !is_within_max_lines(source_text, jsdoc.comment_span().end, node_start)
-            }) {
+            if !is_within_max_lines(source_text, jsdoc.comment_span().end, node_start) {
                 continue;
             }
 
@@ -191,138 +169,206 @@ impl Rule for InformativeDocs {
                 continue;
             }
 
-            let names_text = names.join(" ");
-            for jsdoc in jsdocs {
-                if is_within_max_lines(source_text, jsdoc.comment_span().end, node_start) {
-                    names_by_jsdoc.entry(jsdoc.span.start).or_insert_with(|| names_text.clone());
-                }
-            }
+            names_by_jsdoc.entry(jsdoc.span.start).or_insert(names);
         }
 
-        for jsdoc in ctx
-            .jsdoc()
+        let mut word_buf = String::new();
+        let mut node_name_words = Vec::new();
+        let mut tag_name_words = Vec::new();
+
+        for jsdoc in jsdoc_finder
             .iter_all()
             .filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
-            let Some(names) = names_by_jsdoc.get(&jsdoc.span.start) else {
-                self.check_jsdoc(ctx, jsdoc, "");
-                continue;
-            };
-            self.check_jsdoc(ctx, jsdoc, names);
+            let names = names_by_jsdoc.get(&jsdoc.span.start).map_or(&[][..], Vec::as_slice);
+            self.check_jsdoc(
+                ctx,
+                jsdoc,
+                names,
+                &mut word_buf,
+                &mut node_name_words,
+                &mut tag_name_words,
+            );
         }
     }
 }
 
 impl InformativeDocs {
-    fn check_jsdoc(&self, ctx: &LintContext, jsdoc: &JSDoc, names: &str) {
+    fn check_jsdoc(
+        &self,
+        ctx: &LintContext,
+        jsdoc: &JSDoc,
+        names: &[&str],
+        word_buf: &mut String,
+        node_name_words: &mut Vec<String>,
+        tag_name_words: &mut Vec<String>,
+    ) {
         let source_text = ctx.source_text();
+
+        node_name_words.clear();
+        for name in names {
+            collect_words(name, &self.0.aliases, word_buf, node_name_words);
+        }
+
+        let block_comment = jsdoc.comment();
+        if !self.has_informative_word(
+            block_comment.span.source_text(source_text),
+            node_name_words,
+            &[],
+            word_buf,
+        ) && !block_comment.parsed().is_empty()
+        {
+            ctx.diagnostic(uninformative_description_diagnostic(jsdoc.comment_span()));
+        }
 
         for tag in jsdoc.tags() {
             let tag_name = tag.kind.parsed();
-            if self.0.excluded_tags.iter().any(|excluded| excluded == tag_name) {
+            if tag_name == "example"
+                || self.0.excluded_tags.iter().any(|excluded| excluded == tag_name)
+            {
                 continue;
             }
 
-            let (name_part, comment_part) = tag_description_and_name(tag);
-            let tag_names = match name_part {
-                Some(name) if !names.is_empty() => Cow::Owned(format!("{name} {names}")),
-                Some(name) => Cow::Borrowed(name),
-                None => Cow::Borrowed(names),
+            let (name_part, comment_part) = if is_nameless_untyped_tag(tag_name, tag, source_text) {
+                (None, tag.comment())
+            } else if is_nameless_typed_tag(tag_name) {
+                (None, tag.type_comment().1)
+            } else {
+                let (_, name_part, comment_part) = tag.type_name_comment();
+                (name_part.map(|name| name.parsed()), comment_part)
             };
 
-            let description = comment_part;
-            if !description.is_empty() && !self.is_informative(&description, &tag_names) {
-                let line_start = line_start_offset(source_text, tag.span.start);
-                ctx.diagnostic(uninformative_tag_description_diagnostic(Span::empty(line_start)));
+            tag_name_words.clear();
+            if let Some(name) = name_part {
+                collect_words(name, &self.0.aliases, word_buf, tag_name_words);
             }
-        }
 
-        let description = jsdoc.comment().parsed();
-        if !description.is_empty() && !self.is_informative(&description, names) {
-            ctx.diagnostic(uninformative_description_diagnostic(jsdoc.comment_span()));
+            if !self.has_informative_word(
+                comment_part.span.source_text(source_text),
+                node_name_words,
+                tag_name_words,
+                word_buf,
+            ) && !comment_part.parsed().is_empty()
+            {
+                ctx.diagnostic(uninformative_tag_description_diagnostic(
+                    comment_part.span_trimmed_first_line(),
+                ));
+            }
         }
     }
 
-    /// Checks whether `description` introduces at least one word that is not part of
-    /// `names`, an alias of one of those words, or a useless word.
+    /// Returns `true` if `raw` introduces at least one word that is not part of
+    /// `node_name_words`, `tag_name_words`, or `useless_words`.
     ///
     /// Mirrors `are-docs-informative`: words are split on any character other than
     /// letters, numbers and `_`, and on `camelCase` boundaries, then compared
     /// case-insensitively.
-    fn is_informative(&self, description: &str, names: &str) -> bool {
-        let mut words: FxHashSet<String> = self.split_into_words(description).into_iter().collect();
-        for name_word in self.split_into_words(names) {
-            words.remove(&name_word);
+    fn has_informative_word(
+        &self,
+        raw: &str,
+        node_name_words: &[String],
+        tag_name_words: &[String],
+        word_buf: &mut String,
+    ) -> bool {
+        if raw.is_empty() {
+            return false;
         }
-        for useless_word in &self.0.useless_words {
-            words.remove(useless_word);
-        }
-        !words.is_empty()
-    }
-
-    fn split_into_words(&self, text: &str) -> Vec<String> {
-        let mut words = Vec::new();
-        let mut current = String::new();
-        let mut chars = text.chars().peekable();
-        while let Some(c) = chars.next() {
-            if !c.is_alphanumeric() && c != '_' {
-                push_word(&mut current, &self.0.aliases, &mut words);
-                continue;
-            }
-            if c.is_lowercase() && chars.peek().is_some_and(|next| next.is_uppercase()) {
-                current.push(c);
-                push_word(&mut current, &self.0.aliases, &mut words);
-                continue;
-            }
-            current.push(c);
-        }
-        push_word(&mut current, &self.0.aliases, &mut words);
-        words
+        for_each_word(raw, &self.0.aliases, word_buf, |word| {
+            !self.0.useless_words.iter().any(|useless| useless == word)
+                && !node_name_words.iter().any(|name| name == word)
+                && !tag_name_words.iter().any(|name| name == word)
+        })
     }
 }
 
-fn push_word(
-    current: &mut String,
+fn collect_words(
+    text: &str,
     aliases: &FxHashMap<String, Vec<String>>,
-    words: &mut Vec<String>,
+    buf: &mut String,
+    out: &mut Vec<String>,
 ) {
-    if current.is_empty() {
-        return;
-    }
-    let lowercased = current.cow_to_lowercase();
-    match aliases.get(lowercased.as_ref()) {
-        Some(aliases) => words.extend(aliases.iter().cloned()),
-        None => words.push(lowercased.into_owned()),
-    }
-    current.clear();
+    for_each_word(text, aliases, buf, |word| {
+        out.push(word.to_owned());
+        false
+    });
 }
 
-/// Splits a JSDoc tag into its optional name and its description.
-///
-/// Mirrors `@es-joy/jsdoccomment`'s `parseComment`: some tags are parsed without a
-/// name (`defaultNoNames`), with their body (minus a leading `{type}` for typed
-/// ones) being the whole description.
-fn tag_description_and_name<'a>(tag: &JSDocTag<'a>) -> (Option<&'a str>, String) {
-    let kind = tag.kind.parsed();
+fn for_each_word<F: FnMut(&str) -> bool>(
+    text: &str,
+    aliases: &FxHashMap<String, Vec<String>>,
+    buf: &mut String,
+    mut on_word: F,
+) -> bool {
+    buf.clear();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if !c.is_alphanumeric() && c != '_' {
+            if flush_word(buf, aliases, &mut on_word) {
+                return true;
+            }
+            continue;
+        }
+        if c.is_lowercase() && chars.peek().is_some_and(|next| next.is_uppercase()) {
+            buf.push(c);
+            if flush_word(buf, aliases, &mut on_word) {
+                return true;
+            }
+            continue;
+        }
+        buf.push(c);
+    }
+    flush_word(buf, aliases, &mut on_word)
+}
 
-    let nameless_untyped = kind == "see" && tag.comment().parsed().contains("{@link")
+fn flush_word<F: FnMut(&str) -> bool>(
+    buf: &mut String,
+    aliases: &FxHashMap<String, Vec<String>>,
+    on_word: &mut F,
+) -> bool {
+    if buf.is_empty() {
+        return false;
+    }
+    let matched = if buf.is_ascii() {
+        buf.make_ascii_lowercase();
+        match aliases.get(buf.as_str()) {
+            Some(synonyms) => {
+                synonyms.iter().any(|synonym| !synonym.is_empty() && on_word(synonym))
+            }
+            None => on_word(buf.as_str()),
+        }
+    } else {
+        let lowercased = buf.cow_to_lowercase();
+        match aliases.get(lowercased.as_ref()) {
+            Some(synonyms) => {
+                synonyms.iter().any(|synonym| !synonym.is_empty() && on_word(synonym))
+            }
+            None => on_word(lowercased.as_ref()),
+        }
+    };
+    buf.clear();
+    matched
+}
+
+/// Mirrors `@es-joy/jsdoccomment`'s `parseComment`: some tags are parsed without a
+/// name (`defaultNoNames`), with their body being the whole description.
+fn is_nameless_untyped_tag(kind: &str, tag: &JSDocTag<'_>, source_text: &str) -> bool {
+    (kind == "see" && tag.comment().span.source_text(source_text).contains("{@link"))
         || matches!(
             kind,
             "default"
                 | "defaultvalue"
                 | "description"
-                | "example"
                 | "file"
                 | "fileoverview"
                 | "license"
                 | "overview"
                 | "summary"
-        );
-    if nameless_untyped {
-        return (None, tag.comment().parsed());
-    }
-    if matches!(
+        )
+}
+
+fn is_nameless_typed_tag(kind: &str) -> bool {
+    matches!(
         kind,
         "access"
             | "author"
@@ -334,36 +380,65 @@ fn tag_description_and_name<'a>(tag: &JSDocTag<'a>) -> (Option<&'a str>, String)
             | "throws"
             | "version"
             | "variation"
-    ) {
-        let (_, comment_part) = tag.type_comment();
-        return (None, comment_part.parsed());
-    }
-
-    let (_, name_part, comment_part) = tag.type_name_comment();
-    (name_part.map(|name| name.parsed()), comment_part.parsed())
+    )
 }
 
 /// Whether at most one line break (upstream's default `maxLines`) separates the JSDoc
-/// block from the node it documents.
+/// block from the node it documents, allowing intervening non-JSDoc comments with no
+/// blank lines between them.
 fn is_within_max_lines(source_text: &str, comment_end: u32, node_start: u32) -> bool {
-    source_text[comment_end as usize..node_start as usize]
-        .bytes()
-        .filter(|byte| *byte == b'\n')
-        .count()
-        <= 1
-}
-
-fn line_start_offset(source_text: &str, position: u32) -> u32 {
-    let prefix = &source_text[..position as usize];
-    match prefix.rfind('\n') {
-        Some(index) => u32::try_from(index + 1).unwrap_or_default(),
-        None => 0,
+    let Some(between) = source_text.get(comment_end as usize..node_start as usize) else {
+        return false;
+    };
+    let bytes = between.as_bytes();
+    let mut index = 0;
+    let mut newlines = 0u8;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\n' => {
+                newlines += 1;
+                if newlines > 1 {
+                    return false;
+                }
+                index += 1;
+            }
+            b'\r' => {
+                newlines += 1;
+                if newlines > 1 {
+                    return false;
+                }
+                index += 1;
+                if bytes.get(index) == Some(&b'\n') {
+                    index += 1;
+                }
+            }
+            b'/' if bytes.get(index + 1) == Some(&b'/') => {
+                index += 2;
+                while index < bytes.len() && !matches!(bytes[index], b'\n' | b'\r') {
+                    index += 1;
+                }
+                newlines = 0;
+            }
+            b'/' if bytes.get(index + 1) == Some(&b'*') => {
+                index += 2;
+                while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/')
+                {
+                    index += 1;
+                }
+                index = (index + 2).min(bytes.len());
+                newlines = 0;
+            }
+            _ => {
+                index += 1;
+            }
+        }
     }
+    true
 }
 
 /// Collects the names of the node a JSDoc block is attached to, mirroring
 /// `getNamesFromNode` from `eslint-plugin-jsdoc`.
-fn names_from_node<'a>(ctx: &LintContext<'a>, node: &AstNode<'a>) -> Vec<Cow<'a, str>> {
+fn names_from_node<'a>(ctx: &LintContext<'a>, node: &AstNode<'a>) -> Vec<&'a str> {
     match node.kind() {
         AstKind::VariableDeclaration(declaration) => {
             declaration.declarations.first().map_or_else(Vec::new, declarator_names)
@@ -371,16 +446,16 @@ fn names_from_node<'a>(ctx: &LintContext<'a>, node: &AstNode<'a>) -> Vec<Cow<'a,
         AstKind::VariableDeclarator(declarator) => declarator_names(declarator),
         AstKind::Function(function) => binding_identifier_names(function.id.as_ref()),
         AstKind::Class(class) => binding_identifier_names(class.id.as_ref()),
-        AstKind::MethodDefinition(method) => class_member_names(ctx, node, &method.key),
-        AstKind::PropertyDefinition(property) => class_member_names(ctx, node, &property.key),
-        AstKind::AccessorProperty(property) => class_member_names(ctx, node, &property.key),
+        AstKind::MethodDefinition(method) => member_names(ctx, node, &method.key),
+        AstKind::PropertyDefinition(property) => member_names(ctx, node, &property.key),
+        AstKind::AccessorProperty(property) => member_names(ctx, node, &property.key),
+        AstKind::TSPropertySignature(property) => member_names(ctx, node, &property.key),
+        AstKind::TSMethodSignature(method) => member_names(ctx, node, &method.key),
         AstKind::ObjectProperty(property) => property_key_names(&property.key),
         AstKind::ObjectMethodProperty(property) => property_key_names(&property.key),
         AstKind::TSEnumDeclaration(declaration) => binding_identifier_names(Some(&declaration.id)),
         AstKind::TSEnumMember(member) => match &member.id {
-            TSEnumMemberName::Identifier(identifier) => {
-                vec![Cow::Borrowed(identifier.name.as_str())]
-            }
+            TSEnumMemberName::Identifier(identifier) => vec![identifier.name.as_str()],
             _ => Vec::new(),
         },
         AstKind::TSInterfaceDeclaration(declaration) => {
@@ -396,52 +471,50 @@ fn names_from_node<'a>(ctx: &LintContext<'a>, node: &AstNode<'a>) -> Vec<Cow<'a,
         AstKind::ExportDefaultDeclaration(declaration) => {
             default_export_names(&declaration.declaration)
         }
+        AstKind::ParenthesizedExpression(paren) => expression_names(&paren.expression),
         AstKind::Decorator(_) => names_from_node(ctx, ctx.nodes().parent_node(node.id())),
         _ => Vec::new(),
     }
 }
 
-fn declarator_names<'a>(declarator: &'a VariableDeclarator<'a>) -> Vec<Cow<'a, str>> {
+fn declarator_names<'a>(declarator: &'a VariableDeclarator<'a>) -> Vec<&'a str> {
     let mut names = Vec::new();
     if let BindingPattern::BindingIdentifier(identifier) = &declarator.id {
-        names.push(Cow::Borrowed(identifier.name.as_str()));
+        names.push(identifier.name.as_str());
     }
     if let Some(init) = &declarator.init {
-        match init {
-            Expression::Identifier(identifier) => {
-                names.push(Cow::Borrowed(identifier.name.as_str()));
-            }
-            Expression::FunctionExpression(function) => {
-                names.extend(binding_identifier_names(function.id.as_ref()));
-            }
-            Expression::ClassExpression(class) => {
-                names.extend(binding_identifier_names(class.id.as_ref()));
-            }
-            _ => {}
-        }
+        names.extend(expression_names(init));
     }
     names
 }
 
-fn class_member_names<'a>(
+fn expression_names<'a>(expression: &'a Expression<'a>) -> Vec<&'a str> {
+    match expression.get_inner_expression() {
+        Expression::Identifier(identifier) => vec![identifier.name.as_str()],
+        Expression::FunctionExpression(function) => binding_identifier_names(function.id.as_ref()),
+        Expression::ClassExpression(class) => binding_identifier_names(class.id.as_ref()),
+        _ => Vec::new(),
+    }
+}
+
+fn member_names<'a>(
     ctx: &LintContext<'a>,
     node: &AstNode<'a>,
     key: &'a PropertyKey<'a>,
-) -> Vec<Cow<'a, str>> {
-    let mut names = Vec::new();
+) -> Vec<&'a str> {
     let nodes = ctx.nodes();
     let parent = nodes.parent_node(node.id());
-    if matches!(parent.kind(), AstKind::ClassBody(_))
-        && let AstKind::Class(class) = nodes.parent_node(parent.id()).kind()
-        && let Some(id) = class.id.as_ref()
-    {
-        names.push(Cow::Borrowed(id.name.as_str()));
-    }
+    let mut names = match parent.kind() {
+        AstKind::ClassBody(_) | AstKind::TSInterfaceBody(_) | AstKind::TSTypeLiteral(_) => {
+            names_from_node(ctx, nodes.parent_node(parent.id()))
+        }
+        _ => Vec::new(),
+    };
     names.extend(property_key_names(key));
     names
 }
 
-fn declaration_names<'a>(declaration: &'a Declaration<'a>) -> Vec<Cow<'a, str>> {
+fn declaration_names<'a>(declaration: &'a Declaration<'a>) -> Vec<&'a str> {
     match declaration {
         Declaration::VariableDeclaration(declaration) => {
             declaration.declarations.first().map_or_else(Vec::new, declarator_names)
@@ -466,38 +539,30 @@ fn declaration_names<'a>(declaration: &'a Declaration<'a>) -> Vec<Cow<'a, str>> 
     }
 }
 
-fn default_export_names<'a>(
-    declaration: &'a ExportDefaultDeclarationKind<'a>,
-) -> Vec<Cow<'a, str>> {
+fn default_export_names<'a>(declaration: &'a ExportDefaultDeclarationKind<'a>) -> Vec<&'a str> {
     match declaration {
-        ExportDefaultDeclarationKind::FunctionDeclaration(function)
-        | ExportDefaultDeclarationKind::FunctionExpression(function) => {
+        ExportDefaultDeclarationKind::FunctionDeclaration(function) => {
             binding_identifier_names(function.id.as_ref())
         }
-        ExportDefaultDeclarationKind::ClassDeclaration(class)
-        | ExportDefaultDeclarationKind::ClassExpression(class) => {
+        ExportDefaultDeclarationKind::ClassDeclaration(class) => {
             binding_identifier_names(class.id.as_ref())
         }
         ExportDefaultDeclarationKind::TSInterfaceDeclaration(declaration) => {
             binding_identifier_names(Some(&declaration.id))
         }
-        ExportDefaultDeclarationKind::Identifier(identifier) => {
-            vec![Cow::Borrowed(identifier.name.as_str())]
-        }
-        _ => Vec::new(),
+        _ => declaration.as_expression().map_or_else(Vec::new, expression_names),
     }
 }
 
-fn binding_identifier_names<'a>(id: Option<&'a BindingIdentifier<'a>>) -> Vec<Cow<'a, str>> {
-    id.map_or_else(Vec::new, |id| vec![Cow::Borrowed(id.name.as_str())])
+fn binding_identifier_names<'a>(id: Option<&'a BindingIdentifier<'a>>) -> Vec<&'a str> {
+    id.map_or_else(Vec::new, |id| vec![id.name.as_str()])
 }
 
-fn property_key_names<'a>(key: &'a PropertyKey<'a>) -> Vec<Cow<'a, str>> {
+fn property_key_names<'a>(key: &'a PropertyKey<'a>) -> Vec<&'a str> {
     match key {
-        PropertyKey::StaticIdentifier(identifier) => {
-            vec![Cow::Borrowed(identifier.name.as_str())]
-        }
-        PropertyKey::Identifier(identifier) => vec![Cow::Borrowed(identifier.name.as_str())],
+        PropertyKey::StaticIdentifier(identifier) => vec![identifier.name.as_str()],
+        PropertyKey::PrivateIdentifier(identifier) => vec![identifier.name.as_str()],
+        PropertyKey::Identifier(identifier) => vec![identifier.name.as_str()],
         _ => Vec::new(),
     }
 }
@@ -509,6 +574,11 @@ fn test() {
     let pass = vec![
         ("/**   */\nlet myValue = 3;", None),
         ("/** count */\nlet myValue = 3;", None),
+        ("/** Informative info user id. */\nlet userId: string;", None),
+        (
+            "/**\n * Resets all counters to zero.\n * @example\n * reset();\n */\nfunction reset () {}",
+            None,
+        ),
         ("let myValue,\n/** count value **/\ncount = 3;", None),
         ("/**\n * Does X Y Z work.\n */\nfunction foo() {}", None),
         ("const value = {\n/**\n * the truthiness of the prop.\n */\nprop: true,\n}", None),
@@ -543,6 +613,8 @@ fn test() {
         ),
         ("/**\n * The\n */", Some(serde_json::json!([{ "uselessWords": ["an"] }]))),
         ("/** The value. */\n\n\nlet value;", None),
+        ("/** fn */\n\n// line comment\nfunction fn() {}", None),
+        ("/** The foo. */ /** Does real work. */\nfunction foo() {}", None),
     ];
 
     let fail = vec![
@@ -557,6 +629,12 @@ fn test() {
         ("/**\n * name\n */\nclass Name {}", None),
         ("/**\n * abc def\n */\nconst abc = class Def {}", None),
         ("class Abc {\n/** the abc def! */\ndef;\n}", None),
+        ("class Abc {\n/** The count. */\n#count = 0;\n}", None),
+        ("interface User {\n/** The user id. */\nuserId: string;\n}", None),
+        ("interface User {\n/** The user. */\nid: string;\n}", None),
+        ("type User = {\n/** The user id. */\nuserId: string;\n};", None),
+        ("type User = {\n/** The user. */\nid: string;\n};", None),
+        ("interface Counter {\n/** Reset. */\nreset(): void;\n}", None),
         ("const _ = class Abc {\n/** the abc def! */\ndef;\n}", None),
         ("class Abc {\n/** the abc def! */\ndef() {};}", None),
         ("class Abc {\n/** def */\naccessor def;\n}", None),
@@ -597,6 +675,10 @@ fn test() {
             "/**\n * The value.\n * @param {number} value - The value.\n */\nfunction value(value) {}",
             None,
         ),
+        ("/**\n * @param \"quoted name\" - quoted name\n */\nfunction quoted(opts) {}", None),
+        ("/** fn */\n// line comment\nfunction fn() {}", None),
+        ("/** fn */\n/* block comment */\nfunction fn() {}", None),
+        ("export default /** expr */ (function expr() {});", None),
     ];
 
     Tester::new(InformativeDocs::NAME, InformativeDocs::PLUGIN, pass, fail).test_and_snapshot();

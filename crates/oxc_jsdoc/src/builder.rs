@@ -206,6 +206,8 @@ fn should_attach_jsdoc(kind: &AstKind) -> bool {
         | AstKind::TSEnumMember(_)
         | AstKind::TSTypeAliasDeclaration(_)
         | AstKind::TSInterfaceDeclaration(_)
+        | AstKind::TSPropertySignature(_)
+        | AstKind::TSMethodSignature(_)
         | AstKind::TSNamespaceDeclaration(_)
 
         // Maybe other JSX related kinds should be added?
