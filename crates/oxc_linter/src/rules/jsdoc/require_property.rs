@@ -95,9 +95,6 @@ impl Rule for RequireProperty {
                 continue;
             }
 
-            // Mirror the upstream rule: report a dedicated diagnostic when `@property` is
-            // prohibited by the `tagNamePreference` setting, regardless of the
-            // `@typedef`/`@namespace` type.
             if settings.is_tag_name_prohibited("property") {
                 ctx.diagnostic(prohibited_property_diagnostic());
                 continue;
@@ -109,9 +106,6 @@ impl Rule for RequireProperty {
 
                 if tag_name == resolved_typedef_tag_name || tag_name == resolved_namespace_tag_name
                 {
-                    // If this is `true`:
-                    // - This JSDoc has multiple `@typedef` or `@namespace` tags
-                    // - And previous `@typedef` or `@namespace` tag did not have `@property` tag
                     if let Some(span) = should_report {
                         ctx.diagnostic(require_property_diagnostic(
                             span,
@@ -130,7 +124,6 @@ impl Rule for RequireProperty {
                 }
 
                 if tag_name == resolved_property_tag_name {
-                    // At least 1 `@property` tag is found
                     should_report = None;
                 }
             }
@@ -139,9 +132,6 @@ impl Rule for RequireProperty {
                 ctx.diagnostic_with_fix(
                     require_property_diagnostic(span, resolved_property_tag_name),
                     |fixer| {
-                        // `jsdoc.span.end` is the offset of the closing `*/`.
-                        // Insert `<indent>* @property` as a new comment line before `*/`,
-                        // reusing the indentation of the closing line.
                         let source = ctx.source_text();
                         let close = jsdoc.span.end as usize;
                         let comment_start = jsdoc.comment_span().start as usize;
