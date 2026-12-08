@@ -839,7 +839,7 @@ impl<'a> PeepholeOptimizations {
         e: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        let Expression::AssignmentExpression(assign_expr) = &*e else { return false };
+        let Expression::AssignmentExpression(assign_expr) = e else { return false };
         if matches!(
             ctx.options().unused,
             CompressOptionsUnused::Keep | CompressOptionsUnused::KeepAssign
@@ -847,19 +847,12 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         // Member expression assignments (e.g. `A.from = () => {}`) use a different path.
-        if !matches!(
-            assign_expr.left.as_simple_assignment_target(),
-            Some(SimpleAssignmentTarget::AssignmentTargetIdentifier(_))
-        ) {
-            return Self::remove_unused_member_assignment(e, ctx);
-        }
-        // Identifier assignments (e.g. `A = expr`).
-        let Expression::AssignmentExpression(assign_expr) = e else { unreachable!() };
         let Some(SimpleAssignmentTarget::AssignmentTargetIdentifier(ident)) =
             assign_expr.left.as_simple_assignment_target()
         else {
-            unreachable!()
+            return Self::remove_unused_member_assignment(e, ctx);
         };
+        // Identifier assignments (e.g. `A = expr`).
         if Self::is_script_root_scope(ctx) {
             return false;
         }
@@ -919,13 +912,13 @@ impl<'a> PeepholeOptimizations {
         if Self::is_script_root_scope(ctx) {
             return false;
         }
-        let Expression::AssignmentExpression(assign_expr) = &*e else { unreachable!() };
+        let Expression::AssignmentExpression(assign_expr) = e else { unreachable!() };
 
         let Some(symbol_id) = Self::resolve_member_assign_object_symbol(assign_expr, ctx) else {
             return false;
         };
 
-        if !e.may_have_side_effects(ctx) {
+        if !assign_expr.may_have_side_effects(ctx) {
             // Opt-in path (`property_write_side_effects: false`) — with a pure
             // RHS the whole assignment is free; only the binding check remains.
             return Self::is_member_assign_to_unused_binding(symbol_id, ctx);
@@ -939,7 +932,6 @@ impl<'a> PeepholeOptimizations {
         if ctx.current_scope_flags().contains_direct_eval() {
             return false;
         }
-        let Expression::AssignmentExpression(assign_expr) = &*e else { unreachable!() };
         // Compound / logical assignments READ the property (getters, coercion).
         if assign_expr.operator != AssignmentOperator::Assign {
             return false;
@@ -972,7 +964,6 @@ impl<'a> PeepholeOptimizations {
         // live; `replace_expression`'s `DroppedSubtreeCollector` walk then marks only the LHS
         // refs dead). Safe in value positions too — a plain `=` assignment's
         // value IS the RHS value.
-        let Expression::AssignmentExpression(assign_expr) = e else { unreachable!() };
         let span = assign_expr.span;
         let new_expr = assign_expr.right.take_in(ctx);
         // `(b.x = o.f)()` => `(0, o.f)()`
