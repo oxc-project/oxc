@@ -501,6 +501,11 @@ A union type claims the after-operator comments as its leading comments and plac
 
 - Why: invariant (prettier/prettier#19894, prettier/prettier#12880, prettier/prettier#7745, prettier/prettier#5900)
 - Pin: see the per-shape list below
+- Conformance:
+  - `externals/prettier/js/import-assertions/empty.js` (an import's `with`)
+  - `externals/prettier/js/import-assertions/keyword-detect.js` (an import's `with`)
+  - `externals/prettier/js/import-attributes/empty.js` (an import's `with`)
+  - `externals/prettier/js/import-attributes/keyword-detect.js` (an import's `with`)
 
 The head-body comment policy family (see AGENTS.md "Head-body and operator gaps (class 3)"): comments between a head and its body keep their position, where Prettier's attachment relocates them across the delimiters (a body's braces, a head's parens), user content.
 The invariant: an own-line comment pulled inside braces or parens, or hoisted above a label, no longer has the code after it starting its next line (a `-next-line` target lost), and the for-in/for-of head is not a fixpoint.
@@ -535,6 +540,9 @@ The shapes, each pinned by its fixture:
   - `tests/fixtures/js/comments/for-head-slots.js`
 - Comments between a `}` and a following `else`/`catch`/`finally`/`while` keep their side of the keyword; Prettier pulls them into the next block (or past a do-while's whole `while (x);` head)
   - `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/js/comments/do-while-head.js`
+- Comments around a module's `with` (`assert`) keep their side of the keyword, and one in its empty `{}` stays inside;
+  Prettier moves them before the keyword (`"m" /* c */ with {}`), a line comment past the statement's `;`
+  - `tests/fixtures/js/import-attributes/keyword-comments.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`
 - A line comment inside a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
 - A blank line between an own-line comment and a following `else` is preserved like any other leading position; Prettier collapses it

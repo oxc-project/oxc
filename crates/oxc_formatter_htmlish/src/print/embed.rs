@@ -8,7 +8,7 @@ use oxc_allocator::{ArenaVec, StringBuilder};
 use oxc_formatter_core::{
     Format, FormatElement, FormatOptions,
     builders::{
-        exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
+        embedded_root, exact_line_breaks, expand_parent, group, soft_line_indent_or_space,
         soft_space_or_block_indent, space, text,
     },
     dispatch_fragment_ir, map_text_in_ir, write,
@@ -16,7 +16,7 @@ use oxc_formatter_core::{
 use oxc_htmlish_parser::ast::NodeId;
 
 use super::{
-    HtmlishFormatter, attribute::quoted_piece, format_ir, tag::closing_end_borrowed,
+    HtmlishFormatter, attribute::quoted_piece, format_ir, format_once, tag::closing_end_borrowed,
     text::dedent_string,
 };
 use crate::{context::HtmlishFormatContext, tree::Tree};
@@ -163,7 +163,7 @@ pub fn write_quoted<'a>(
 pub fn dispatch_attribute_value<'a>(
     language: &str,
     parent_context: &dyn Any,
-    value: &str,
+    value: &'a str,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     if holds_character_reference(value) {
@@ -190,17 +190,20 @@ fn holds_character_reference(value: &str) -> bool {
     })
 }
 
-/// Writes the body of `<script>` / `<style>` element `id` formatted in its language;
-/// `false` when it has none or the dispatcher leaves it as written.
-pub fn write_embedded_content<'a>(
+/// The body of `<script>` / `<style>` element `id` formatted in its language, written once;
+/// `None` when it has none or the dispatcher leaves it as written.
+pub fn embedded_content<'a>(
     t: &'a Tree<'a>,
     id: NodeId,
     value: &'a str,
-    f: &mut HtmlishFormatter<'_, 'a>,
-) -> bool {
-    let Some(language) = content_language(t, id) else { return false };
-    // A Markdown body starts at the line after the tag, dedented
-    let value = if language == "markdown" {
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
+    let language = content_language(t, id)?;
+    // A Markdown body starts at the line after the tag, dedented: Markdown reads indentation as structure
+    // (an indented line is a code block), so its text goes from its column 0, as Prettier passes it.
+    // That column is where the body prints, which `embedded_root` below tells the printer
+    let dedented = language == "markdown";
+    let value = if dedented {
         let value = value
             .find('\n')
             .filter(|&lf| value[..lf].trim_ascii().is_empty())
@@ -214,10 +217,16 @@ pub fn write_embedded_content<'a>(
     let embedded_in =
         f.context().embedded_in().filter(|e| language == "html" && e.placeholder.is_some());
     let context = embedded_in.as_ref().map(|e| e as &dyn Any);
-    let Some(ir) = dispatch_fragment_ir(f, language, value, context) else { return false };
-    let ir = if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir };
-    f.write_elements(ir);
-    true
+    let ir = dispatch_fragment_ir(f, language, value, context)?;
+    let ir = format_ir(if t.tag(id) == "script" { escape_script_end(ir, value, f) } else { ir });
+    // The body is dedented above, so the newlines in its texts resume where it prints (a `prettier-ignore`d table)
+    Some(format_once(move |f| {
+        if dedented {
+            write!(f, embedded_root(&ir));
+        } else {
+            write!(f, ir);
+        }
+    }))
 }
 
 /// The first `</script` ends a `<script>` body, so the source `body` holds none:

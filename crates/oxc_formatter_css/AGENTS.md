@@ -7,14 +7,6 @@ Known divergences live in DIVERGENCES.md.
 
 Prettier compatible CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
-- Built on `oxc_formatter_core` for the language-agnostic IR + Printer + builders + macros
-  - See `crates/oxc_formatter_core/AGENTS.md` for the IR/pipeline details
-- Entry points:
-  - `format()`: standalone files, on a service-less session
-  - `format_with_session()`: standalone, on the caller's `FormatSession`
-  - `format_to_ir()`: embedded use via the dispatcher, parsing a fragment (`CssRoot`; `template_placeholders` = the css-in-js parse mode)
-  - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
-
 ### Forked parser
 
 Parses with [`oxc-css-parser`](https://crates.io/crates/oxc-css-parser), a `raffia` fork pinned via the workspace `Cargo.toml`.
@@ -104,14 +96,14 @@ The shared rules (FORMATTER_POLICY.md "Comment placement") apply; this section r
 
 Unlike other formatters that normalize locally where needed, CSS has too many verbatim slices to handle case by case.
 And without this, raw `\r` reaching the core `text()` builder would panic.
-Parse and print both use the normalized arena copy, so spans stay consistent.
+Parse and print both use the normalized source, so spans stay consistent.
 
 The configured `end_of_line` option still applies, the printer emits the chosen line ending when materializing multiline `Text` IR.
 
 ### css-in-js specifics
 
-`format_to_ir()` accepts SCSS-like source with `` `oxfmt_css_N` `` markers in place of `${}` interpolations.
-`oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix). Backtick is invalid SCSS, so the marker can never be confused with real syntax (see the `TEMPLATE_PLACEHOLDER` const in `lib.rs`, an `oxc_formatter_core::Placeholder`).
+`format_to_ir()` accepts SCSS-like source with the host's markers in place of `${}` interpolations (`oxc_formatter`'s `CssInJsTemplate::PLACEHOLDER`, handed over as `CssEmbeddedIn::CssInJsTemplate`).
+`oxc-css-parser` tokenizes each as a typed `Token::Placeholder` via the fork option `template_placeholder` (`format.rs` passes the inner affix; the backticks are the parser's, see "The fork adds").
 
 Each parses into a typed node that the printer emits as a `FormatElement::EmbedPlaceholder(N)` marker (`print/mod.rs::write_placeholder`), plus a `Text` for any glued suffix; the JS host (`oxc_formatter/embed/css.rs`) substitutes `${exprN}` back. No output-side string protocol — the index is carried structurally.
 

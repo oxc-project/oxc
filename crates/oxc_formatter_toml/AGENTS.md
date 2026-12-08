@@ -8,9 +8,6 @@ TOML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
   - `oxc-toml` also ships a string formatter for its other users; this crate does not use it
   - A CST shape that needs a workaround here is fixed in `oxc-toml` instead
 - Prettier has no TOML support (`prettier-plugin-toml` runs Taplo), so `tests/fixtures/` is the spec
-- Entry points:
-  - `format()`: standalone files
-  - `format_to_ir()`: embedded use via the dispatcher (TOML front matter, Markdown code blocks)
 
 ### Layout
 
@@ -41,10 +38,5 @@ Not aligned on purpose:
 - `bracketSpacing` is ignored (`prettier-plugin-toml` does not pass it)
 
 ## Verification
-
-```sh
-cargo c -p oxc_formatter_toml
-cargo test -p oxc_formatter_toml  # fixture snapshots, review with `cargo insta review`
-```
 
 Embedded behavior is covered by `apps/oxfmt`'s fixtures (`apps/oxfmt/conformance/fixtures/front-matter/`, `apps/oxfmt/conformance/fixtures/xxx-in-md/`).

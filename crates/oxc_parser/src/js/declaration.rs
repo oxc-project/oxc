@@ -109,9 +109,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let (type_annotation, definite_start) = if self.is_ts {
             // const x!: number = 1
             //        ^ definite
-            let definite_start = if id.is_binding_identifier()
+            let definite_start = if self.at(Kind::Bang)
+                && id.is_binding_identifier()
                 && !self.cur_token().is_on_new_line()
-                && self.at(Kind::Bang)
             {
                 let definite_start = self.cur_token().start();
                 self.bump_any();

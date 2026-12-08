@@ -14,6 +14,7 @@
 mod context;
 mod envelope;
 pub mod format_element;
+mod normalize_newlines;
 mod printer;
 mod session;
 mod source;
@@ -39,15 +40,15 @@ pub use format_element::tag::{
     self, Align, Condition, DedentMode, Group, GroupMode, Label, LabelId, Prefix, Tag, TagKind,
 };
 pub use format_element::{
-    BestFittingElement, FormatElement, FormatElements, Interned, LINE_TERMINATORS, LineMode,
-    PrintMode, normalize_newlines, text_width,
+    BestFittingElement, FormatElement, FormatElements, Interned, LineMode, PrintMode, text_width,
 };
+pub use normalize_newlines::{normalize_newlines, normalize_newlines_in};
 pub use printer::error::{ActualStart, InvalidDocumentError, PrintError};
 pub use printer::{PrintResult, PrintWidth, Printed, PrinterOptions};
 // Consumers print through `Document::print`, which finalizes the document first.
 pub(crate) use printer::Printer;
 pub use session::embedded::{
-    DispatchRequest, DispatchResponse, EmbeddedIr, FormatDispatcher, any_text_in_ir,
+    DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, any_text_in_ir,
     dispatch_fragment_ir, dispatch_ir, map_text_in_ir,
 };
 pub use session::placeholder::{Placeholder, PlaceholderPiece};

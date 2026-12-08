@@ -1,6 +1,6 @@
 use oxc_ast::{
     AstKind,
-    ast::{Expression, ForInStatement, ForOfStatement, VariableDeclarator},
+    ast::{BindingPattern, Expression, ForInStatement, ForOfStatement, VariableDeclarator},
 };
 use oxc_semantic::NodeId;
 use oxc_span::{GetSpan, Span};
@@ -13,6 +13,8 @@ impl NoUnusedVars {
     ///
     /// - Variable declarations will only be deleted if they have 0 references of any kind.
     /// - Renaming is only attempted if this is not the case.
+    /// - A property next to a referenced rest element is not deleted, since that
+    ///   changes the rest element (`const { unused, ...rest } = obj; f(rest)`).
     /// - Fixing is skipped for the following cases:
     ///   * Function expressions and arrow functions declared in the root scope
     ///     (`const x = function () {}`)
@@ -80,6 +82,15 @@ impl NoUnusedVars {
                     return fixer.delete_range(span).dangerously();
                 }
                 BindingInfo::MultiDestructure(mut span, is_object, is_last) => {
+                    // Deleting a property adds it to the rest element.
+                    if let BindingPattern::ObjectPattern(obj) = &decl.id
+                        && let Some(rest) = &obj.rest
+                        && let Some(rest_id) = rest.argument.get_binding_identifier()
+                        && !symbol.scoping().symbol_is_unused(rest_id.symbol_id())
+                    {
+                        return fixer.noop();
+                    }
+
                     let source_after = &fixer.source_text()[(span.end as usize)..];
                     // remove trailing commas
                     span = span.expand_right(count_whitespace_or_commas(source_after.chars()));

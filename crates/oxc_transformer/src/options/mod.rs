@@ -156,10 +156,7 @@ impl TransformOptions {
 
 impl From<ESTarget> for TransformOptions {
     fn from(target: ESTarget) -> Self {
-        use oxc_compat::ESVersion;
-        let mut engine_targets = EngineTargets::default();
-        engine_targets.insert(Engine::Es, target.version());
-        let env = EnvOptions::from(engine_targets);
+        let env = EnvOptions::from(EngineTargets::from(target));
         Self { env, ..Self::default() }
     }
 }

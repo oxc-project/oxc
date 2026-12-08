@@ -1,5 +1,5 @@
 formatter_misc Summary:
-AST Parsed     : 209/209 (100.00%)
-Positive Passed: 208/209 (99.52%)
+AST Parsed     : 211/211 (100.00%)
+Positive Passed: 210/211 (99.53%)
 Mismatch: tasks/coverage/misc/pass/for-using-escaped-of.js
 

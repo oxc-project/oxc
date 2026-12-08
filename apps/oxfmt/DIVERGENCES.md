@@ -755,7 +755,7 @@ Prettier does it for a property's value only.
 
 ## js-in-angular-root-chain-not-indented
 
-- Why: uniform-rule (same construct, same output: Vue's `{{ }}` and Angular's `[x]`, as Prettier prints them)
+- Why: uniform-rule (same construct, same output: Vue's `{{ }}`, Angular's `[x]` and a lone expression of `*x`, as Prettier prints them)
 - Pin: `conformance/fixtures/js-in-angular/root-chain-not-indented.component.html`
 - Conformance:
   - `externals/prettier/angular/angular/attributes.component.html`
@@ -764,11 +764,13 @@ Prettier does it for a property's value only.
   - `externals/prettier/angular/expression/logical-expressions.html`
   - `externals/ng-zorro-antd/components/transfer/transfer-list.component.ts`
   - `externals/bitwarden-web/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.html`
+  - `externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html`
 
 ```html
 <!-- input -->
 <p>{{ firstCondition && secondCondition && thirdCondition && fourthCondition && fifthConditionThatIsLong }}</p>
 <p [title]="firstCondition && secondCondition && thirdCondition && fourthCondition && fifthConditionThatIsLong"></p>
+<p *ngIf="firstCondition && secondCondition && thirdCondition && fourthCondition && fifthConditionThatIsLong; else other"></p>
 
 <!-- ours -->
 <p>
@@ -787,6 +789,16 @@ Prettier does it for a property's value only.
     thirdCondition &&
     fourthCondition &&
     fifthConditionThatIsLong
+  "
+></p>
+<p
+  *ngIf="
+    firstCondition &&
+    secondCondition &&
+    thirdCondition &&
+    fourthCondition &&
+    fifthConditionThatIsLong;
+    else other
   "
 ></p>
 
@@ -809,20 +821,51 @@ Prettier does it for a property's value only.
     fifthConditionThatIsLong
   "
 ></p>
+<p
+  *ngIf="
+    firstCondition &&
+      secondCondition &&
+      thirdCondition &&
+      fourthCondition &&
+      fifthConditionThatIsLong;
+    else other
+  "
+></p>
 ```
 
-A binary chain at the root of a `{{ }}` or an action (`(click)`) does not indent its operands after the first,
-as Prettier prints it at the root of Vue's `{{ }}` and `@click`, and of a binding (`[title]`):
+A binary chain at the root of a `{{ }}`, an action (`(click)`) or an expression of `*x` before more of it (`; else x`) does not indent its operands after the first,
+as Prettier prints it at the root of Vue's `{{ }}` and `@click`, of a binding (`[title]`) and of a lone expression of `*x`:
 the host's delimiters already indent them (as for Vue's `|`: DIVERGENCES.md#js-in-vue-bitwise-or).
-Prettier indents it in Angular's `{{ }}` and actions only (an action's in the parens it adds: DIVERGENCES.md#js-in-angular-action-without-parens).
+Prettier indents it in Angular's `{{ }}` and actions only (an action's in the parens it adds: DIVERGENCES.md#js-in-angular-action-without-parens),
+and in `*x` when more follows the expression.
+
+## js-in-angular-assigned-pipe-in-parens
+
+- Why: semantics
+- Pin: `conformance/fixtures/js-in-angular/assigned-pipe-in-parens.component.html`
+
+```html
+<!-- input -->
+<p [x]="items[0] = (value | normalize)"></p>
+<p [x]="items[0] = items[1] = (value | normalize)"></p>
+
+<!-- ours -->
+<p [x]="items[0] = (value | normalize)"></p>
+<p [x]="items[0] = items[1] = (value | normalize)"></p>
+
+<!-- prettier -->
+<p [x]="(items[0] = value | normalize)"></p>
+<p [x]="(items[0] = items[1] = value | normalize)"></p>
+```
+
+A pipe that is an assignment's value prints in parens, as written:
+Angular's pipe binds looser than its assignment, so without them it reads as the assignment piped (`(items[0] = value) | normalize`, `@angular/compiler` 22.2.5),
+which assigns the value before the pipe.
 
 ## js-in-angular-pipe-operand-as-root
 
 - Why: uniform-rule (same construct, same output: the chain without the pipe)
 - Pin: `conformance/fixtures/js-in-angular/pipe-operand-as-root.component.html`
-- Conformance:
-  - `externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html`
-  - `externals/bitwarden-web/billing/organizations/organization-plans.component.html`
 
 ```html
 <!-- input -->
@@ -905,50 +948,11 @@ Prettier indents it when a pipe follows, in a `{{ }}` and a binding (`[title]`) 
 An action's statement prints as the expression it is, as Prettier prints a Vue handler's and a binding's value.
 Prettier wraps one without a side effect (neither an assignment nor a call) in parens, which Angular reads alike, to make a possible mistake visible (`foo == $event`).
 
-## js-in-angular-nested-pipe-as-name
+## js-in-angular-unsplit-pipe-as-written
 
 - Why: cost
-- Pin: `conformance/fixtures/js-in-angular/nested-pipe.component.html`
-- Conformance:
-  - `externals/prettier/angular/angular/attributes.component.html`
-  - `externals/prettier/angular/angular/interpolation.component.html`
-
-```html
-<!-- input -->
-<p [x]="f(x, {aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | pppp})"></p>
-
-<!-- ours -->
-<p
-  [x]="
-    f(x, {
-      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-        | pppp,
-    })
-  "
-></p>
-
-<!-- prettier -->
-<p
-  [x]="
-    f(x, {
-      aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:
-        bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb | pppp,
-    })
-  "
-></p>
-```
-
-A pipe below the root (`(x$ | async).level`, `f(a | p)`, `{k: a | p}`) formats, a name of its own standing for it while JS lays the code out:
-where JS decides the layout by a node's kind, it decides for a name, which it does not break after a property's `:` nor before a `.` (`).level`),
-where Prettier breaks a pipe there.
-Doubled parens around one at the root keep one (`((a | p)) | q`).
-Matching would need JS to read Angular's pipe (`NGPipeExpression` in Prettier's estree).
-
-## js-in-angular-nested-pipe-as-written
-
-- Why: cost
-- Pin: `conformance/fixtures/js-in-angular/nested-pipe-as-written.component.html`
-- Drop when: the parser reads these pipes as nested ones (`AngularCode::nested`)
+- Pin: `conformance/fixtures/js-in-angular/unsplit-pipe-as-written.component.html`
+- Drop when: the parser splits these pipes from the code (`AngularCode::nested`)
 
 ```html
 <!-- input -->
@@ -967,7 +971,7 @@ Matching would need JS to read Angular's pipe (`NGPipeExpression` in Prettier's 
 <p>{{ `${(a | p)}` }}</p>
 ```
 
-A pipe in a conditional's alternate (at the root too) or in a template literal's `${}` prints as written, as the parser does not split it from the code (the other nested ones format: DIVERGENCES.md#js-in-angular-nested-pipe-as-name):
+A pipe in a conditional's alternate (at the root too) or in a template literal's `${}` prints as written, as the parser does not split it from the code:
 TS reads its `|` as a bitwise or, which Angular does not read.
 None was found in about 1400 real templates.
 Matching would need the parser to read the alternate's pipe (after the conditional's last `:`) and a template literal's `${}`, which its lexer skips.
@@ -994,7 +998,8 @@ Matching would need the parser to read the alternate's pipe (after the condition
 ```
 
 Code naming a JS reserved word prints as written: Angular reads it as a name (its keywords are only 14), and the code is formatted as TS, which does not parse it.
-Matching would need the names replaced before the TS parse, as a nested pipe is (DIVERGENCES.md#js-in-angular-nested-pipe-as-name):
+A pipe's name formats (`a | default: b`): the code holds it as a string (`JsEmbeddedIn::pipes`).
+Matching would need the names replaced before the TS parse:
 the parser would have to know JS's reserved words to find them, for code real templates rarely hold (a `delete(…)` mostly).
 
 ## js-in-angular-for-let-formatted
@@ -1077,7 +1082,7 @@ The `on` triggers print as Angular's compiler splits them (`OnTriggerParser`): `
 (as written inside: `timer(500 ms)` is no time), the keywords one space apart; a parameter it does not split so prints as written (`hydrate never`).
 Prettier prints `@defer`'s parameters as written.
 Under `embeddedLanguageFormatting: off`, or where an expression in them does not format, the parameters print as written
-(`oxc_formatter_htmlish`'s DIVERGENCES.md#angular-multiline-as-written-width).
+(crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
 
 ## js-in-angular-unread-code-as-written
 
@@ -1340,10 +1345,10 @@ Prettier falls back to the source shape when the content fails to format, while 
 The verbatim content cannot be re-indented, so its source indentation stays and may look misaligned once hugged (as with any verbatim template Prettier hugs).
 Under `embeddedLanguageFormatting: off`, the source shape still decides, like Prettier.
 
-## md-in-js-text-newline-column
+## embedded-markdown-text-newline-column
 
 - Why: invariant
-- Pin: `conformance/fixtures/md-in-js/ignored-block-in-list.js`, `conformance/fixtures/xxx-in-md/multiline-text-in-nested-root.md`
+- Pin: `conformance/fixtures/md-in-js/ignored-block-in-list.js`, `conformance/fixtures/xxx-in-md/multiline-text-in-nested-root.md`, `conformance/fixtures/html/markdown-script-multiline-text.html`
 
 ```js
 /* input */
@@ -1374,8 +1379,42 @@ const doc = markdown`
 `;
 ```
 
-A newline inside a text of the embedded markdown (a `prettier-ignore`d block) resumes at the markdown's column 0, as in a Markdown code block.
-Prettier resumes it at the JS column 0 while the text keeps its own indentation, so every pass moves the line left by the template's indentation: it is not a fixpoint.
+```html
+<!-- input -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+    | a | b |
+    |--|--|
+    <!-- prettier-ignore-end -->
+  </script>
+</div>
+
+<!-- ours -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+    | a | b |
+    |--|--|
+    <!-- prettier-ignore-end -->
+  </script>
+</div>
+
+<!-- prettier -->
+<div>
+  <script type="text/markdown">
+    <!-- prettier-ignore-start -->
+| a | b |
+|--|--|
+<!-- prettier-ignore-end -->
+  </script>
+</div>
+```
+
+A newline inside a text of the embedded markdown (a `prettier-ignore`d block or range) resumes at the markdown's column 0, as in a Markdown code block:
+in a `markdown` template, and in a `<script type="text/markdown">` body.
+Prettier resumes it at the host's column 0 while the text keeps its own indentation, so every pass moves the line left by the markdown's indentation: it is not a fixpoint.
+In a `<script>`, the next pass reads the body with no common indentation left, so its other lines are indented code blocks there.
 
 ## line-ranged-code-block
 
@@ -1467,6 +1506,69 @@ Prettier looks it up in linguist, where `lwc` is an alias of its Lightning Web C
 
 A blank `.json` file formats to an empty one, and so does a code block of blank lines, an empty block like `jsonc` / `css` / `js` in Prettier too.
 Prettier keeps `json` / `json5` blocks as written: their parser rejects a blank document inside Markdown.
+
+## blank-line-in-text-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `conformance/fixtures/xxx-in-md/blank-line-in-text-in-container.md`
+- Conformance:
+  - `externals/prettier/markdown/code/0-indent-js.md`
+
+`````markdown
+<!-- input -->
+- item
+
+  ```js
+  const s = `a
+
+  b`;
+  ```
+
+<!-- ours -->
+- item
+
+  ```js
+  const s = `a
+
+  b`;
+  ```
+
+<!-- prettier: the blank line is `  ` -->
+- item
+
+  ```js
+  const s = `a
+  
+  b`;
+  ```
+`````
+
+`````markdown
+<!-- input -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- ours -->
+> ```js
+> const s = `a
+>
+> b`;
+> ```
+
+<!-- prettier: the blank line is `> ` -->
+> ```js
+> const s = `a
+> 
+> b`;
+> ```
+`````
+
+A blank line inside a multi-line text of a code block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of a code block whose language it does not format (` ```text `).
+Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, which write the container's indentation without trimming it.
 
 ## multiline-text-in-code-block-fits
 
@@ -1622,6 +1724,87 @@ On the next parse (Prettier's and ours), the block closes there and the rest of 
 
 An HTML `<script>` body never prints `</script`: one the formatting produces (an embedded template part printed from its cooked value, html-in-js or gql-in-js) prints as `<\/script`.
 Prettier keeps it in html-in-js, css-in-js and markdown-in-js, but a gql-in-js part prints the cooked `</script`, which closes the `<script>` there.
+
+## host-part-in-child-root
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-child-root.js`, `conformance/fixtures/xxx-in-md/host-part-in-code-block.md`
+
+````js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+\`\`\`js
+foo(${`first
+last`});
+\`\`\`
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    \`\`\`js
+    foo(
+      ${`first
+    last`},
+    );
+    \`\`\`
+  </script>
+</div>`;
+````
+
+A `${}` keeps its own columns inside a root of the child (here the Markdown code block's), so its template literal's value stays `first⏎last`.
+Prettier substitutes the expression's doc into the child's, where its literal lines return to the child's root: the value gains the code block's indentation.
+
+## host-part-in-blockquote
+
+- Why: semantics
+- Pin: `conformance/fixtures/html-in-js/host-part-in-blockquote.js`
+
+```js
+// input
+const t = html`<div>
+  <script type="text/markdown">
+> quote ${() => { a(); b(); }}
+  </script>
+</div>`;
+
+// ours
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+        a();
+        b();
+      }}
+  </script>
+</div>`;
+
+// prettier
+const t = html`<div>
+  <script type="text/markdown">
+    > quote ${() => {
+    >   a();
+    >   b();
+    > }}
+  </script>
+</div>`;
+```
+
+The lines of a `${}` that breaks inside a blockquote of the child are JS code, which takes the blockquote's `>` as spaces of its width.
+Prettier prints the `>` on them, and the output does not parse.
 
 ## style-attribute-last-semicolon-comment
 

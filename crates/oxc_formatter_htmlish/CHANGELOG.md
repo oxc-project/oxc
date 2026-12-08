@@ -4,6 +4,27 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### 🚀 Features
+
+- 5865752 formatter,formatter_htmlish/angular: Print every pipe expr in `oxc_formatter` (#30712) (Yuji Sugiura)
+- 258e01d formatter_htmlish/angular: Format `@defer`'s `when` expressions and `viewport` options (#30618) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- 0614a09 formatter_htmlish: Print a `prettier-ignore`d self-closing element as written when its parent borrows its end (#30918) (Yuji Sugiura)
+- 191f00c formatter_htmlish: Print a `<script>` / `<style>` body that does not format as written, its lines untouched (#30798) (Yuji Sugiura)
+- 1399a21 formatter_htmlish/angular: Break before the word glued to an Angular ICU expression (#30773) (Yuji Sugiura)
+- 8f385df formatter_htmlish/angular: Keep an Angular ICU expression glued to its neighbors, lending no tag marker (#30772) (Yuji Sugiura)
+- 340cf93 formatter_htmlish/angular: Break as-written block parameters by their lines' summed width (#30609) (Yuji Sugiura)
+- 3fd7afa formatter_htmlish/angular: Format the tags of an `i18n` element, keeping its content as written (#30603) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+
 ## [0.81.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

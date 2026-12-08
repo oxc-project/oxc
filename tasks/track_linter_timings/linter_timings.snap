@@ -247,8 +247,11 @@ jsdoc/check-property-names                              |      7
 jsdoc/check-tag-names                                   |      7
 jsdoc/empty-tags                                        |      7
 jsdoc/implements-on-classes                             |  16812
+jsdoc/no-bad-blocks                                     |      7
 jsdoc/no-blank-blocks                                   |      7
 jsdoc/no-defaults                                       |  16812
+jsdoc/require-asterisk-prefix                           |      7
+jsdoc/require-hyphen-before-param-description           |      7
 jsdoc/require-param                                     |  16812
 jsdoc/require-param-description                         |  16812
 jsdoc/require-param-name                                |  16812
@@ -263,7 +266,7 @@ jsdoc/require-returns-type                              |  16812
 jsdoc/require-template-description                      |      7
 jsdoc/require-throws-description                        |      7
 jsdoc/require-throws-type                               |      7
-jsdoc/require-yields                                    |  14339
+jsdoc/require-yields                                    |  14283
 jsdoc/require-yields-description                        |      7
 jsdoc/require-yields-type                               |      7
 jsx_a11y/alt-text                                       |    452

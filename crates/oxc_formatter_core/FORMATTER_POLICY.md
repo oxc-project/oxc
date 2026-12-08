@@ -73,11 +73,9 @@ Rules:
       each language crate where it shows has its own entry and pin fixture, citing that section
   - The pin fixture is minimal and lives in the owning layer, distilled from whatever exposed the divergence; a file of an external suite (`conformance/externals/`) is never the pin fixture, it stays a regression net
   - The entry's `Pin:` names the fixture, which needs no link back; the why and the deviating lines live in the entry
-- `DIVERGENCES.md#<slug>` is the one form for referring to an entry (docs, source, fixtures); never a quoted or bare slug, never an upstream issue alone
-- Entry format, with OUR behavior as the spec
-  - H2 slug: the stable anchor
-  - `Why:` required; the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
-  - `Pin:` required; the fixture path
+- Refer to an entry as `DIVERGENCES.md#<slug>`, never by a quoted or bare slug or an upstream issue alone
+- Entry format, with OUR behavior as the spec (the slug, `Why:` keyword, `Pin:` path and every reference are checked by this crate's `tests/divergences.rs`)
+  - `Why:` the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
   - `Conformance:` optional; the files failing `apps/oxfmt`'s conformance on the entry, one per sub-item (a note may follow it), as `externals/` paths under `apps/oxfmt/conformance/`; a path ending in `*` covers every path it starts with (e.g. a group of snippets)
   - `Drop when:` optional; only for a condition more specific than the pin-bump default
   - Body: an input/ours/prettier code example
@@ -174,6 +172,16 @@ Printed text is measured by its display width (`TextWidth` / `text_width`, via `
 This holds for the printer's line width and for every heuristic comparing text with a column budget (`tabWidth`, a share of `printWidth`, a short object key, ...),
 never a byte or UTF-16 length, even where Prettier uses a JS `.length`.
 
+## Blank lines
+
+An empty line takes no indention: a container's prefixes print up to the last visible one, trimmed (a blockquote's `>`).
+A whitespace-only line of verbatim content is content, and keeps its whitespace.
+
+- The printer writes an empty line's indention only when content claims it, whatever line break ends the line:
+  a hard line, a literal line, or a newline inside a multi-line `Text` (`oxc_formatter_core`'s AGENTS.md "The printer never trims")
+- Prettier trims at its hard lines only: after a literal line (a verbatim block, an embedded part's strings in a container)
+  it writes the indention on a blank line (each language crate's entry where it shows)
+
 ## Shrinking the IR
 
 A perf change may write adjacent pieces as one text (a source slice), or drop a group / fill that decides nothing, when the output stays byte-identical.
@@ -181,7 +189,12 @@ The printer cannot tell:
 
 - Widths add up across a boundary with an ASCII character other than a keycap base (`#`, `*`, a digit) on either side ([Text width](#text-width))
 - `fits_text` measures a multiline text up to its first line break and `print_text` tracks the column through it, joined or not
-- A group around a single group, or one with no line break inside, decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
+- A group around a single group decides as its content does (its id still has to exist where a condition reads it); so does a fill of one entry, with no separator to decide
+
+A group with no line break inside still decides something:
+its start, printed in break mode, measures the rest of the line and clears a pending re-measure (`measured_group_fits`, Prettier's `shouldRemeasure`),
+which a line break or a multiline text printed in flat mode leaves behind.
+Without it, the next flat group measures instead and can break where it printed flat, so `oxc_formatter`'s `tests/fixtures/js/jsx/issue-27496.jsx` changes when such groups are dropped.
 
 What walks the texts after formatting (every `map_text_in_ir` caller, and placeholder substitution) sees them one by one,
 so a joined boundary must not form or split what it looks for (a `${` to escape, a placeholder's sentinel, ...).
@@ -198,14 +211,6 @@ A parse error is a SAFE failure (the input is left as-is); silent token corrupti
 When triaging a report: don't corrupt → then accept → then pretty-print.
 
 ## Verification
-
-Every crate:
-
-```sh
-cargo c -p <crate>        # plus any crate-specific feature configs listed in its AGENTS.md
-```
-
-Run `clippy` for the same configurations and resolve all warnings.
 
 Whenever comparing output against Prettier (fixture verification, manual checks), use the oxfmt-bundled one:
 

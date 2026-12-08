@@ -135,7 +135,7 @@ impl WalkRunner {
         }
 
         // Create `SourceFormatter` instance
-        let source_formatter = SourceFormatter::new(num_of_threads);
+        let source_formatter = SourceFormatter::new();
         #[cfg(feature = "napi")]
         let source_formatter = source_formatter.with_external_services(self.external_services);
 
@@ -146,7 +146,8 @@ impl WalkRunner {
         // Spawn formatting service on a dedicated thread so it doesn't occupy the rayon pool.
         // It just blocks on `rx_entry` waiting for entries; `par_bridge()` inside still uses rayon.
         std::thread::spawn(move || {
-            let format_service = FormatService::new(cwd_for_format, format_mode, source_formatter);
+            let format_service =
+                FormatService::new(cwd_for_format, format_mode, source_formatter, num_of_threads);
             format_service.run_streaming(rx_entry, &tx_error_for_format, &tx_success);
         });
 
