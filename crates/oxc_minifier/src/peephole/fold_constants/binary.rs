@@ -163,23 +163,13 @@ impl<'a> PeepholeOptimizations {
                         .and_then(|_| ctx.eval_binary(e))
                 })
             }
-            BinaryOperator::ShiftLeft => {
+            BinaryOperator::ShiftLeft | BinaryOperator::ShiftRightZeroFill => {
                 Self::extract_numeric_values(e, ctx).and_then(|(left, right)| {
                     let result = e.evaluate_value(ctx)?.into_number()?;
                     let left_len = Self::approximate_printed_int_char_count(left);
                     let right_len = Self::approximate_printed_int_char_count(right);
                     let result_len = Self::approximate_printed_int_char_count(result);
-                    (result_len <= left_len + 2 + right_len)
-                        .then(|| ctx.value_to_expr(span, ConstantValue::Number(result)))
-                })
-            }
-            BinaryOperator::ShiftRightZeroFill => {
-                Self::extract_numeric_values(e, ctx).and_then(|(left, right)| {
-                    let result = e.evaluate_value(ctx)?.into_number()?;
-                    let left_len = Self::approximate_printed_int_char_count(left);
-                    let right_len = Self::approximate_printed_int_char_count(right);
-                    let result_len = Self::approximate_printed_int_char_count(result);
-                    (result_len <= left_len + 3 + right_len)
+                    (result_len <= left_len + e.operator.as_str().len() + right_len)
                         .then(|| ctx.value_to_expr(span, ConstantValue::Number(result)))
                 })
             }
