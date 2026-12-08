@@ -1354,6 +1354,20 @@
         }
       ]
     },
+    "CheckAlignmentConfig": {
+      "type": "object",
+      "properties": {
+        "innerIndent": {
+          "description": "Number of spaces between the column of the opening `/**` and the\nasterisks of the remaining lines. `0` aligns the asterisks with the\n`/` of `/**`.",
+          "default": 1,
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0.0,
+          "markdownDescription": "Number of spaces between the column of the opening `/**` and the\nasterisks of the remaining lines. `0` aligns the asterisks with the\n`/` of `/**`."
+        }
+      },
+      "additionalProperties": false
+    },
     "CheckLoops": {
       "type": "string",
       "enum": [
@@ -3671,6 +3685,26 @@
         },
         "jsdoc/check-access": {
           "$ref": "#/definitions/RuleNoConfig"
+        },
+        "jsdoc/check-alignment": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/CheckAlignmentConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
         },
         "jsdoc/check-property-names": {
           "$ref": "#/definitions/RuleNoConfig"

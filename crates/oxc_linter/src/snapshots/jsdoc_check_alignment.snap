@@ -1,0 +1,203 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │         /**
+ 3 │           * @param {Number} foo
+   · ▲
+ 4 │          */
+   ╰────
+  help: Replace `/**
+                  * @param {Number} foo
+                 */` with `/**
+                 * @param {Number} foo
+                 */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │         /**
+ 3 │          * @param {Number} foo
+   · ▲
+ 4 │          */
+   ╰────
+  help: Replace `/**
+                 * @param {Number} foo
+                 */` with `/**
+                * @param {Number} foo
+                */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:2:1]
+ 1 │                 /**
+ 2 │                   * @param {Number} foo
+   · ▲
+ 3 │                  */
+   ╰────
+  help: Replace `/**
+        				  * @param {Number} foo
+        				 */` with `/**
+        				 * @param {Number} foo
+        				 */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │ /**
+ 3 │   * @param {Number} foo
+   · ▲
+ 4 │  */
+   ╰────
+  help: Replace `/**
+          * @param {Number} foo
+         */` with `/**
+         * @param {Number} foo
+         */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │ /**
+ 3 │ * @param {Number} foo
+   · ▲
+ 4 │ */
+   ╰────
+  help: Replace `/**
+        * @param {Number} foo
+        */` with `/**
+         * @param {Number} foo
+         */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:4:1]
+ 3 │          * @param {Number} foo
+ 4 │           */
+   · ▲
+ 5 │         function quux (foo) {
+   ╰────
+  help: Replace `/**
+                 * @param {Number} foo
+                  */` with `/**
+                 * @param {Number} foo
+                 */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │          /**
+ 3 │          * @param {Number} foo
+   · ▲
+ 4 │          */
+   ╰────
+  help: Replace `/**
+                 * @param {Number} foo
+                 */` with `/**
+                  * @param {Number} foo
+                  */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:4:1]
+ 3 │           * @param {Number} foo
+ 4 │          */
+   · ▲
+ 5 │         function quux (foo) {
+   ╰────
+  help: Replace `/**
+                  * @param {Number} foo
+                 */` with `/**
+                  * @param {Number} foo
+                  */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │        /**
+ 3 │          * @param {Number} foo
+   · ▲
+ 4 │          */
+   ╰────
+  help: Replace `/**
+                 * @param {Number} foo
+                 */` with `/**
+                * @param {Number} foo
+                */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │         /**
+ 3 │            * A JSDoc not attached to any node.
+   · ▲
+ 4 │          */
+   ╰────
+  help: Replace `/**
+                   * A JSDoc not attached to any node.
+                 */` with `/**
+                 * A JSDoc not attached to any node.
+                 */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:5:1]
+ 4 │            *  Some method
+ 5 │             * @param a
+   · ▲
+ 6 │            */
+   ╰────
+  help: Replace `/**
+                   *  Some method
+                    * @param a
+                   */` with `/**
+                   *  Some method
+                   * @param a
+                   */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │ export const myVar = {/**
+ 3 │   * This is JSDoc
+   · ▲
+ 4 │   */
+   ╰────
+  help: Replace `/**
+          * This is JSDoc
+          */` with `/**
+                               * This is JSDoc
+                               */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:6:1]
+ 5 │         @access private
+ 6 │          */
+   · ▲
+ 7 │         function quux (foo) {
+   ╰────
+  help: Replace `/**
+                Some desc.
+                @param {Number} foo
+                @access private
+                 */` with `/**
+                Some desc.
+                @param {Number} foo
+                @access private
+                */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:2:1]
+ 1 │ /**
+ 2 │ */
+   · ▲
+   ╰────
+  help: Replace `/**
+        */` with `/**
+         */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │         /**
+ 3 │           * @param {Number} foo
+   · ▲
+ 4 │           * @private
+   ╰────
+  help: Replace `/**
+                  * @param {Number} foo
+                  * @private
+                 */` with `/**
+                 * @param {Number} foo
+                 * @private
+                 */`.
