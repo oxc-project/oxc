@@ -76,30 +76,26 @@ impl Rule for CheckAccess {
     fn run_once(&self, ctx: &LintContext) {
         let settings = &ctx.settings().jsdoc;
         let resolved_access_tag_name = settings.resolve_tag_name("access");
+        let blocked_access_message = settings.blocked_tag_message("access");
 
         for jsdoc in
             ctx.jsdoc().iter_all().filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
         {
             let mut access_tags_count = 0;
             let mut access_level_tags_count = 0;
+            let mut first_access_tag_span = None;
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
                 if tag_name == "access" {
                     access_tags_count += 1;
+                    if blocked_access_message.is_some() && first_access_tag_span.is_none() {
+                        first_access_tag_span = Some(tag.kind.span);
+                    }
                 } else if ACCESS_LEVELS.contains(&tag_name) {
                     access_level_tags_count += 1;
                 }
-            }
 
-            if let Some(message) = settings.blocked_tag_message("access") {
-                if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == "access") {
-                    ctx.diagnostic(blocked_access_tag(&message, tag.kind.span));
-                }
-            } else {
-                for tag in jsdoc.tags() {
-                    if tag.kind.parsed() != resolved_access_tag_name {
-                        continue;
-                    }
+                if blocked_access_message.is_none() && tag_name == resolved_access_tag_name {
                     let comment = tag.comment();
                     if !ACCESS_LEVELS.contains(&comment.parsed().as_str()) {
                         ctx.diagnostic(invalid_access_level(
@@ -108,6 +104,10 @@ impl Rule for CheckAccess {
                         ));
                     }
                 }
+            }
+
+            if let (Some(message), Some(span)) = (&blocked_access_message, first_access_tag_span) {
+                ctx.diagnostic(blocked_access_tag(message, span));
             }
 
             if 0 < access_tags_count && 0 < access_level_tags_count {

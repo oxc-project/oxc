@@ -103,7 +103,7 @@ impl JSDocPluginSettings {
     /// Return `Some(message)` if the tag is blocked
     pub fn blocked_tag_message(&self, tag_name: &str) -> Option<Cow<'_, str>> {
         match self.tag_name_preference.get(tag_name) {
-            Some(TagNamePreference::FalseOnly(_)) => {
+            Some(TagNamePreference::FalseOnly(false)) => {
                 Some(Cow::Owned(format!("Unexpected tag `@{tag_name}`")))
             }
             Some(TagNamePreference::ObjectWithMessage { message }) => Some(Cow::Borrowed(message)),
@@ -310,7 +310,8 @@ mod test {
             "tagNamePreference": {
                 "foo": false,
                 "bar": { "message": "do not use bar" },
-                "baz": { "message": "baz is noop now", "replacement": "noop" }
+                "baz": { "message": "baz is noop now", "replacement": "noop" },
+                "qux": true
             }
         }))
         .unwrap();
@@ -320,6 +321,7 @@ mod test {
         );
         assert_eq!(settings.blocked_tag_message("bar"), Some(Cow::Borrowed("do not use bar")));
         assert_eq!(settings.blocked_tag_message("baz"), None);
+        assert_eq!(settings.blocked_tag_message("qux"), None);
     }
 
     #[test]
