@@ -29,6 +29,38 @@ The only differences between Oxc's AST and ESTree / TS-ESTree are:
 That aside, the AST should completely align with Acorn's ESTree AST or TS-ESLint's TS-ESTree.
 Any deviation would be considered a bug.
 
+### Raw transfer
+
+`rawTransfer: true` uses a much faster method to transfer AST from Rust to JS, typically producing
+a 3x - 5x speed-up.
+
+By default, the AST is serialized to JSON on Rust side, and deserialized with `JSON.parse` on JS side.
+
+With the `rawTransfer: true` option, Rust writes the AST into a buffer which is shared with JS,
+and JS reads the AST directly from that buffer. As well as being much faster, this also avoids V8's
+limit on the length of strings, so it can handle huge ASTs which are too large to transfer as JSON.
+
+The AST is the same, whichever method is used to transfer it.
+
+Raw transfer is supported on almost all systems and runtimes, but there are a few exceptions.
+Unsupported:
+
+- 32-bit systems (including WASM32).
+- Big-endian systems.
+- JS runtimes which do not support external `ArrayBuffer`s (e.g. Electron).
+
+Use `rawTransferSupported()` to check if it's supported, before enabling `rawTransfer`:
+
+```js
+import { parseSync, rawTransferSupported } from "oxc-parser";
+
+const rawTransfer = rawTransferSupported();
+const result = parseSync(filename, code, { rawTransfer });
+```
+
+We expect raw transfer to become the default on systems that support it in the near future.
+For now it is not enabled by default to gather user feedback.
+
 #### Property order
 
 ESTree and TS-ESTree do not define an order for node properties. `oxc-parser` emits them in this
@@ -126,6 +158,9 @@ parseSync(filename: string, sourceText: string, options?: ParserOptions): ParseR
 
 // Asynchronous parsing
 parse(filename: string, sourceText: string, options?: ParserOptions): Promise<ParseResult>
+
+// Check if raw transfer is supported on this platform (see "Raw transfer" above)
+rawTransferSupported(): boolean
 ```
 
 Prefer `parseSync` for most workloads. `parse` moves Rust parsing to a worker-pool thread,
@@ -185,3 +220,4 @@ All options are optional.
 - `range`: `true` | `false`. If `true`, AST nodes contain a `range` field. Defaults to `false`.
 - `preserveParens`: `true` | `false`. If `true`, parenthesized expressions are represented by (non-standard) `ParenthesizedExpression` and `TSParenthesizedType` AST nodes. Defaults to `true`.
 - `showSemanticErrors`: `true` | `false`. If `true`, check file for semantic errors which parser does not otherwise emit e.g. `let x; let x;`. Has a small performance cost. Defaults to `false`.
+- `rawTransfer`: `true` | `false`. If `true`, transfer the AST from Rust to JS via raw transfer, instead of via JSON. Much faster, but not supported on all platforms - see [Raw transfer](#raw-transfer). Defaults to `false`.

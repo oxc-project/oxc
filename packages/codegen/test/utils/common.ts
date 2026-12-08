@@ -119,8 +119,7 @@ export function checkFixture(
       lang,
       sourceType,
       astType,
-      // @ts-expect-error `experimentalRawTransfer` is experimental, so is not in `ParserOptions`
-      experimentalRawTransfer: true,
+      rawTransfer: true,
     });
 
     // Rust parsed it cleanly, so this should not happen - if it does, it is a parser difference

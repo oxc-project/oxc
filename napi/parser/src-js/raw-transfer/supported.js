@@ -3,7 +3,7 @@ import { rawTransferSupported as rawTransferSupportedBinding } from "../bindings
 let rawTransferIsSupported = null;
 
 /**
- * Returns `true` if `experimentalRawTransfer` is option is supported.
+ * Returns `true` if `rawTransfer` option is supported.
  *
  * Raw transfer is only supported on 64-bit little-endian systems.
  * It also requires the JS runtime to support external `ArrayBuffer`s (e.g. Electron does not).
