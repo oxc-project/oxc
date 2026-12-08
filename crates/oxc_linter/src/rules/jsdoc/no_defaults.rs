@@ -5,6 +5,7 @@ use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
+use oxc_syntax::line_terminator::is_line_terminator;
 
 use crate::{
     AstNode,
@@ -88,8 +89,7 @@ impl Rule for NoDefaults {
 
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         match node.kind() {
-            AstKind::Function(f) if f.is_function_declaration() || f.is_expression() => {}
-            AstKind::ArrowFunctionExpression(_) => {}
+            AstKind::Function(_) | AstKind::ArrowFunctionExpression(_) => {}
             _ => return,
         }
 
@@ -129,40 +129,85 @@ impl Rule for NoDefaults {
                         (false, true) => ctx.diagnostic_with_fix(
                             defaults_diagnostic(name_part.span, tag_name),
                             |fixer| {
-                                name_part.raw().find('=').map_or_else(
-                                    || fixer.noop(),
-                                    |offset| {
-                                        fixer.delete_range(Span::new(
-                                            name_part.span.start
-                                                + u32::try_from(offset).unwrap_or_default(),
-                                            name_part.span.end - 1,
-                                        ))
-                                    },
-                                )
+                                fixer.replace(name_part.span, format!("[{}]", name_part.parsed()))
                             },
                         ),
                         (false, false) => {}
                     }
                 } else if matches!(tag_name, "default" | "defaultvalue") {
                     let comment = tag.comment();
-                    let value = comment.parsed();
-                    if value.is_empty() {
+                    let Some((diag_span, delete_span)) = find_default_value_spans(
+                        ctx.source_range(comment.span),
+                        comment.span.start,
+                    ) else {
                         continue;
-                    }
+                    };
 
-                    let span = comment.span_trimmed_first_line();
-                    ctx.diagnostic_with_fix(default_values_diagnostic(span, tag_name), |fixer| {
-                        // Deleting a multiline value wholesale would eat
-                        // the `*` line leaders, so leave those unfixed.
-                        if value.contains('\n') {
-                            return fixer.noop();
-                        }
-                        fixer.delete_range(Span::new(comment.span.start, span.end))
-                    });
+                    ctx.diagnostic_with_fix(
+                        default_values_diagnostic(diag_span, tag_name),
+                        |fixer| fixer.delete_range(delete_span),
+                    );
                 }
             }
         }
     }
+}
+
+fn find_default_value_spans(raw: &str, base: u32) -> Option<(Span, Span)> {
+    let mut first_content: Option<(usize, usize)> = None;
+    let mut last_delete_end: Option<usize> = None;
+
+    let mut pos = 0;
+    let mut line_index = 0;
+    while pos <= raw.len() {
+        let rest = &raw[pos..];
+        let (line, next_pos, has_newline) = match rest
+            .char_indices()
+            .find(|&(_, ch)| is_line_terminator(ch))
+        {
+            Some((idx, ch)) => {
+                let term_len =
+                    if ch == '\r' && rest[idx + 1..].starts_with('\n') { 2 } else { ch.len_utf8() };
+                (&rest[..idx], pos + idx + term_len, true)
+            }
+            None => (rest, raw.len() + 1, false),
+        };
+
+        let leading_ws = line.len() - line.trim_start().len();
+        let trimmed_start = &line[leading_ws..];
+        let (content_offset, content) = if line_index > 0
+            && let Some(after_star) = trimmed_start.strip_prefix('*')
+            && !after_star.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+        {
+            let after_star_trimmed = after_star.trim_start();
+            let star_and_ws = 1 + (after_star.len() - after_star_trimmed.len());
+            (leading_ws + star_and_ws, after_star_trimmed.trim_end())
+        } else {
+            (leading_ws, trimmed_start.trim_end())
+        };
+
+        if !content.is_empty() {
+            let content_start = pos + content_offset;
+            let content_end = content_start + content.len();
+            if first_content.is_none() {
+                first_content = Some((content_start, content_end));
+            }
+            last_delete_end = Some(if has_newline { pos + line.len() } else { content_end });
+        }
+
+        pos = next_pos;
+        line_index += 1;
+    }
+
+    let (diag_start, diag_end) = first_content?;
+    let delete_end = last_delete_end?;
+    Some((
+        Span::new(
+            base + u32::try_from(diag_start).unwrap_or_default(),
+            base + u32::try_from(diag_end).unwrap_or_default(),
+        ),
+        Span::new(base, base + u32::try_from(delete_end).unwrap_or_default()),
+    ))
 }
 
 #[test]
@@ -294,6 +339,8 @@ fn test() {
             None,
             None,
         ),
+        ("/** @default */ function quux () {}", None, None),
+        ("/**\n * @default\n *\n * @param {number} foo\n */\nfunction quux (foo) {}", None, None),
         // (
         //     "
         // 			          /**
@@ -444,6 +491,17 @@ fn test() {
         },
       } })),
         ),
+        (
+            "/** @param {number} [foo=\"7\"] */ declare function quux(foo?: number): void;",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @default {\n *   a: 1\n * }\n * @param {number} foo\n */\nfunction quux(foo) {}",
+            None,
+            None,
+        ),
+        ("/**\n * @default\n *\n * 1000\n */\nfunction quux() {}", None, None),
         //   (
         //       r#"
         // 			          /**
@@ -640,6 +698,66 @@ fn test() {
 
 			          }
 			      ",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @param {number} [bar = 1]\n */\nfunction quux(bar) {}",
+            "/**\n * @param {number} [bar]\n */\nfunction quux(bar) {}",
+            None,
+            None,
+        ),
+        (
+            "class Test {\n  /**\n   * @param {number} [foo=\"7\"]\n   */\n  quux(foo) {}\n}",
+            "class Test {\n  /**\n   * @param {number} [foo]\n   */\n  quux(foo) {}\n}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @arg {number} [foo=\"7\"]\n */\nfunction quux(foo) {}",
+            "/**\n * @arg {number} [foo]\n */\nfunction quux(foo) {}",
+            None,
+            None,
+        ),
+        (
+            "/** @param {number} [foo=\"7\"] */ declare function quux(foo?: number): void;",
+            "/** @param {number} [foo] */ declare function quux(foo?: number): void;",
+            None,
+            None,
+        ),
+        (
+            "/** @default 1000 */ function quux() {}",
+            "/** @default */ function quux() {}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @default 1000   \n */\nfunction quux() {}",
+            "/**\n * @default\n */\nfunction quux() {}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @default\n * 1000\n */\nfunction quux() {}",
+            "/**\n * @default\n */\nfunction quux() {}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @default\n *\n * 1000\n */\nfunction quux() {}",
+            "/**\n * @default\n */\nfunction quux() {}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @default {\n *   a: 1\n * }\n */\nfunction quux() {}",
+            "/**\n * @default\n */\nfunction quux() {}",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @default {\n *   a: 1\n * }\n * @param {number} foo\n */\nfunction quux(foo) {}",
+            "/**\n * @default\n * @param {number} foo\n */\nfunction quux(foo) {}",
             None,
             None,
         ),

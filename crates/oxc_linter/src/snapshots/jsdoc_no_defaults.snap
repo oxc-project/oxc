@@ -9,7 +9,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                                          ─────────
  4 │                        */
    ╰────
-  help: Delete this code.
+  help: Replace `[foo="7"]` with `[foo]`.
 
   ⚠ jsdoc(no-defaults): Defaults are not permitted on @param.
    ╭─[no_defaults.tsx:4:33]
@@ -18,7 +18,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                                          ─────────
  5 │                        */
    ╰────
-  help: Delete this code.
+  help: Replace `[bar = 1]` with `[bar]`.
 
   ⚠ jsdoc(no-defaults): Defaults are not permitted on @param.
    ╭─[no_defaults.tsx:4:33]
@@ -27,7 +27,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                                          ─────────
  5 │                        */
    ╰────
-  help: Delete this code.
+  help: Replace `[foo="7"]` with `[foo]`.
 
   ⚠ jsdoc(no-defaults): Optional param names are not permitted on @param.
    ╭─[no_defaults.tsx:3:33]
@@ -54,7 +54,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                                        ─────────
  4 │                        */
    ╰────
-  help: Delete this code.
+  help: Replace `[foo="7"]` with `[foo]`.
 
   ⚠ jsdoc(no-defaults): Defaults are not permitted on @argument.
    ╭─[no_defaults.tsx:3:36]
@@ -63,7 +63,7 @@ source: crates/oxc_linter/src/tester.rs
    ·                                             ─────────
  4 │                        */
    ╰────
-  help: Delete this code.
+  help: Replace `[foo="7"]` with `[foo]`.
 
   ⚠ jsdoc(no-defaults): Default values are not permitted on @default.
    ╭─[no_defaults.tsx:3:26]
@@ -80,5 +80,30 @@ source: crates/oxc_linter/src/tester.rs
  3 │                        * @defaultvalue {}
    ·                                        ──
  4 │                        */
+   ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(no-defaults): Defaults are not permitted on @param.
+   ╭─[no_defaults.tsx:1:21]
+ 1 │ /** @param {number} [foo="7"] */ declare function quux(foo?: number): void;
+   ·                     ─────────
+   ╰────
+  help: Replace `[foo="7"]` with `[foo]`.
+
+  ⚠ jsdoc(no-defaults): Default values are not permitted on @default.
+   ╭─[no_defaults.tsx:2:13]
+ 1 │ /**
+ 2 │  * @default {
+   ·             ─
+ 3 │  *   a: 1
+   ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(no-defaults): Default values are not permitted on @default.
+   ╭─[no_defaults.tsx:4:4]
+ 3 │  *
+ 4 │  * 1000
+   ·    ────
+ 5 │  */
    ╰────
   help: Delete this code.
