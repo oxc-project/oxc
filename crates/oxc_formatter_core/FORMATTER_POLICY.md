@@ -73,11 +73,9 @@ Rules:
       each language crate where it shows has its own entry and pin fixture, citing that section
   - The pin fixture is minimal and lives in the owning layer, distilled from whatever exposed the divergence; a file of an external suite (`conformance/externals/`) is never the pin fixture, it stays a regression net
   - The entry's `Pin:` names the fixture, which needs no link back; the why and the deviating lines live in the entry
-- `DIVERGENCES.md#<slug>` is the one form for referring to an entry (docs, source, fixtures); never a quoted or bare slug, never an upstream issue alone
-- Entry format, with OUR behavior as the spec
-  - H2 slug: the stable anchor
-  - `Why:` required; the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
-  - `Pin:` required; the fixture path
+- Refer to an entry as `DIVERGENCES.md#<slug>`, never by a quoted or bare slug or an upstream issue alone
+- Entry format, with OUR behavior as the spec (the slug, `Why:` keyword, `Pin:` path and every reference are checked by this crate's `tests/divergences.rs`)
+  - `Why:` the reason keyword, its parenthetical, then upstream issues as bare references: `uniform-rule (same construct, same output: X; prettier/prettier#NNNN)`
   - `Conformance:` optional; the files failing `apps/oxfmt`'s conformance on the entry, one per sub-item (a note may follow it), as `externals/` paths under `apps/oxfmt/conformance/`; a path ending in `*` covers every path it starts with (e.g. a group of snippets)
   - `Drop when:` optional; only for a condition more specific than the pin-bump default
   - Body: an input/ours/prettier code example
@@ -213,14 +211,6 @@ A parse error is a SAFE failure (the input is left as-is); silent token corrupti
 When triaging a report: don't corrupt → then accept → then pretty-print.
 
 ## Verification
-
-Every crate:
-
-```sh
-cargo c -p <crate>        # plus any crate-specific feature configs listed in its AGENTS.md
-```
-
-Run `clippy` for the same configurations and resolve all warnings.
 
 Whenever comparing output against Prettier (fixture verification, manual checks), use the oxfmt-bundled one:
 

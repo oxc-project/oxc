@@ -212,9 +212,5 @@ Quote-style options, comment rules, and the like are likewise consumer-owned.
 
 ## Verification
 
-```sh
-cargo c -p oxc_formatter_core
-```
-
 This crate has basic tests only of its own, it is exercised through its consumers' fixture tests and oxfmt's conformance.
 The fixture-test infrastructure those consumers use lives in `crates/oxc_formatter_tests`.

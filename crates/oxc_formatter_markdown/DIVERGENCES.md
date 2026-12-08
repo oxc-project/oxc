@@ -537,7 +537,7 @@ Next to one only, every browser renders a space, so a break there is whitespace 
 ```
 
 Under `proseWrap: always`, a space next to one Chinese / Japanese character only may wrap, as between Latin words (DIVERGENCES.md#cj-line-break).
-The rule applies in HTML too (`oxc_formatter_htmlish`'s DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
+The rule applies in HTML too (crates/oxc_formatter_htmlish/DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
 
 ## wiki-link-risk-link-text
 
@@ -692,4 +692,4 @@ Prettier measures the title as one string, the widths of all its lines summed, s
 Layout-only, and only for a multi-line definition title under `always`.
 Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
 Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
-`oxc_formatter_htmlish` does so for Angular's block parameters (its DIVERGENCES.md#angular-multiline-as-written-width).
+`oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).

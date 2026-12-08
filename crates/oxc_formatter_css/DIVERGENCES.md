@@ -1185,7 +1185,7 @@ A spaced `/` is not part of this: it glues to its left operand and breaks after,
 ## grammar-owner-rejected
 
 - Why: uniform-rule (acceptance: the grammar owner decides)
-- Pin: `tests/fixtures/mod.rs::parse_error_is_err` (parser-level: the rejection is asserted directly)
+- Pin: `tests/fixtures/mod.rs` (parser-level: the rejection is asserted directly by its parse_error_is_err test)
 - Conformance:
   - `externals/prettier/css/atrule/charset.css`
   - `externals/prettier/css/atrule/import.css`

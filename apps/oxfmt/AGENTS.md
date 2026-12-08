@@ -149,14 +149,6 @@ The languages Prettier formats (Svelte, Astro, ...) sort with `prettier-plugin-t
 
 ## Verification
 
-```sh
-cargo c
-cargo c --no-default-features
-cargo c --features detect_code_removal
-```
-
-Also run `clippy` for the same configurations and resolve all warnings.
-
 Run tests with:
 
 ```sh
@@ -235,7 +227,5 @@ Shared helpers are in `utils.ts` at the `test/lsp/` level.
 
 When modifying the `Oxfmtrc` struct (and configuration options):
 
-- Run `just formatter-schema-json` to update `npm/oxfmt/configuration_schema.json`
-- Run `just formatter-config-ts` to regenerate `src-js/config.generated.ts` from the schema
-- Run `cargo test -p website_formatter` to update schema markdown snapshots
-  - Then, `cargo insta accept`
+- Run `just formatter-schema-json`, then `just formatter-config-ts` to regenerate `src-js/config.generated.ts` from it
+  - `cargo test -p website_formatter` fails until the schema and its markdown snapshot are updated
