@@ -682,10 +682,10 @@ impl Allocator {
 
     /// Create [`Allocator`] from an [`Arena`].
     ///
-    /// This method is not public. Only used by [`Allocator::from_raw_parts`].
+    /// This method is not public. Only used to create fixed-size allocators.
     //
     // `#[inline(always)]` because it's a no-op
-    #[cfg(feature = "from_raw_parts")]
+    #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
     #[expect(clippy::inline_always)]
     #[inline(always)]
     pub(crate) fn from_arena(arena: Arena) -> Self {

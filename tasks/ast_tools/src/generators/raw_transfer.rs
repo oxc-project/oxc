@@ -55,6 +55,11 @@ const ARENA_CURSOR_MIN_ALIGN: u32 = 1;
 /// Code in `oxc_allocator` crate checks that this is correct.
 const CHUNK_FOOTER_SIZE: u32 = 48;
 
+/// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+/// For a fixed-size allocator, this field holds pointer to start of the committed region of the buffer.
+/// Code in `oxc_allocator` crate checks that this is correct.
+const CHUNK_FOOTER_CURSOR_PTR_OFFSET: u32 = 32;
+
 /// Number of bytes which must be free after the source text in the buffer.
 /// Must equal `oxc_parser::Source::PADDING`.
 /// Code in `napi/parser` and `apps/oxlint` checks that this is correct.
@@ -106,14 +111,6 @@ impl Generator for RawTransferGenerator {
                 // This file is also valid as TS
                 path: format!("{OXLINT_APP_PATH}/src-js/generated/constants.ts"),
                 code: constants_js,
-            },
-            Output::Rust {
-                path: format!("{NAPI_PARSER_PACKAGE_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
-            },
-            Output::Rust {
-                path: format!("{OXLINT_APP_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
             },
             Output::Rust {
                 path: format!("{ALLOCATOR_CRATE_PATH}/src/generated/fixed_size_constants.rs"),
@@ -1552,20 +1549,14 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let tokens_offset_pos_32 = tokens_offset_pos / 4;
     let tokens_len_pos_32 = tokens_len_pos / 4;
 
+    // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block
+    let committed_start_pointer_pos =
+        BLOCK_SIZE - CHUNK_FOOTER_SIZE + CHUNK_FOOTER_CURSOR_PTR_OFFSET;
+
     #[rustfmt::skip]
     let js_output = format!("
         // See `crates/oxc_allocator/src/pool/fixed_size.rs` for a diagram showing
         // how the constituent parts of the arena fit together.
-
-        /**
-         * Total size of the allocator block (including metadata and allocator `ChunkFooter`).
-         */
-        export const BLOCK_SIZE = {BLOCK_SIZE};
-
-        /**
-         * Required alignment of the allocator block (4 GiB).
-         */
-        export const BLOCK_ALIGN = {BLOCK_ALIGN};
 
         /**
          * Total size of the transfer buffer used on JS side, in bytes
@@ -1584,6 +1575,18 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * Must equal `oxc_parser::Source::PADDING`.
          */
         export const SOURCE_PADDING = {SOURCE_PADDING};
+
+        /**
+         * Byte offset within the buffer of the pointer to start of the buffer's committed region
+         * (`cursor_ptr` field of `ChunkFooter`).
+         *
+         * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
+         * of the start of the committed region. Memory before that offset must not be read or written.
+         *
+         * On Windows, memory is committed lazily, and the committed region grows downwards from end of the buffer.
+         * On other platforms, the OS commits memory on demand, so the offset is always 0.
+         */
+        export const COMMITTED_START_POINTER_POS = {committed_start_pointer_pos};
 
         /**
          * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
@@ -1672,6 +1675,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let raw_metadata_size = number_lit(raw_metadata_size);
     let raw_metadata_align = number_lit(raw_metadata_align);
     let chunk_footer_size = number_lit(CHUNK_FOOTER_SIZE);
+    let chunk_footer_cursor_ptr_offset = number_lit(CHUNK_FOOTER_CURSOR_PTR_OFFSET);
     let arena_cursor_min_align = number_lit(ARENA_CURSOR_MIN_ALIGN);
 
     let rust_output = quote! {
@@ -1721,6 +1725,10 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         ///@@line_break
         /// Size of `ChunkFooter` struct in bytes.
         pub const CHUNK_FOOTER_SIZE: usize = #chunk_footer_size;
+
+        ///@@line_break
+        /// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+        pub const CHUNK_FOOTER_CURSOR_PTR_OFFSET: usize = #chunk_footer_cursor_ptr_offset;
 
         ///@@line_break
         /// Minimum alignment requirement for `Arena`'s cursor pointer (`ARENA::MIN_ALIGN`).

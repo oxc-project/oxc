@@ -36,14 +36,21 @@ const _: () = {
     assert!(TYPICAL_PAGE_SIZE <= (usize::MAX / 8) + 1);
 };
 
-// Check the hard-coded value in `ast_tools` raw transfer generator is accurate.
+// Check the hard-coded values in `ast_tools` raw transfer generator are accurate.
 // We can only do this check if we're on a 64-bit little-endian platform with the `fixed_size` feature enabled,
-// because the `fixed_size_constants` module is only compiled under those conditions.
-// That's good enough, as the size of `ChunkFooter` only matters in that case anyway (Oxlint JS plugins).
+// because the `fixed_size` module is only compiled under those conditions.
+// That's good enough, as the layout of `ChunkFooter` only matters in that case anyway (raw transfer).
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 const _: () = {
-    use crate::generated::fixed_size_constants::CHUNK_FOOTER_SIZE as EXPECTED_CHUNK_FOOTER_SIZE;
+    use std::mem::offset_of;
+
+    use crate::{
+        fixed_size::CHUNK_FOOTER_SIZE as EXPECTED_CHUNK_FOOTER_SIZE,
+        generated::fixed_size_constants::CHUNK_FOOTER_CURSOR_PTR_OFFSET,
+    };
+
     assert!(CHUNK_FOOTER_SIZE == EXPECTED_CHUNK_FOOTER_SIZE);
+    assert!(offset_of!(ChunkFooter, cursor_ptr) == CHUNK_FOOTER_CURSOR_PTR_OFFSET);
 };
 
 /// Maximum typical overhead per allocation imposed by allocators.
@@ -532,11 +539,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         debug_assert!(is_pointer_aligned_to(start_ptr, align));
         debug_assert!(is_pointer_aligned_to(footer_ptr, CHUNK_ALIGN));
 
-        // Initial cursor sits at the footer, which is the end of the allocatable region.
-        // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
-        let cursor_ptr = footer_ptr.cast::<u8>();
-        debug_assert!(is_pointer_aligned_to(cursor_ptr, MIN_ALIGN));
-
         // SAFETY: `footer_ptr + size_of::<ChunkFooter>()` is the end of the allocation we just made,
         // and `footer_ptr` is aligned for `ChunkFooter`
         unsafe {
@@ -544,7 +546,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
                 backing_alloc_ptr: start_ptr,
                 layout,
                 previous_chunk_footer_ptr: Cell::new(previous_chunk_footer_ptr),
-                cursor_ptr: Cell::new(cursor_ptr),
+                // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
+                cursor_ptr: Cell::new(start_ptr),
                 is_fixed_size: false,
             });
         }

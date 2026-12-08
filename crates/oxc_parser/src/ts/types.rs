@@ -320,22 +320,42 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     }
 
     fn parse_type_operator_or_higher(&mut self) -> TSType<'a> {
-        match self.cur_kind() {
-            Kind::KeyOf => self.parse_type_operator(TSTypeOperatorOperator::Keyof),
-            Kind::Unique => self.parse_type_operator(TSTypeOperatorOperator::Unique),
-            Kind::Readonly => self.parse_type_operator(TSTypeOperatorOperator::Readonly),
-            Kind::Infer => self.parse_infer_type(),
-            _ => self.context_remove(
+        let token = self.cur_token();
+        if !matches!(token.kind(), Kind::KeyOf | Kind::Unique | Kind::Readonly | Kind::Infer)
+            // Escaped keywords are valid identifiers in qualified type names, and `bump_any()`
+            // would report an escaped-keyword error while `token_source()` returns raw text.
+            || (token.escaped() && self.lexer.peek_token().kind() == Kind::Dot)
+        {
+            return self.context_remove(
                 Context::DisallowConditionalTypes,
                 Self::parse_postfix_type_or_higher,
-            ),
+            );
+        }
+        let span = token.span();
+        self.bump_any();
+        if self.at(Kind::Dot) {
+            return self.context_remove(Context::DisallowConditionalTypes, |p| {
+                let ident = p.ident(p.token_source(&token));
+                let name = TSTypeName::new_identifier_reference(span, ident, p);
+                let name = p.parse_ts_qualified_type_name(span.start, name);
+                let ty = p.parse_type_reference_with_name(span.start, name);
+                p.parse_postfix_type_rest(span.start, ty)
+            });
+        }
+        match token.kind() {
+            Kind::KeyOf => self.parse_type_operator(span, TSTypeOperatorOperator::Keyof),
+            Kind::Unique => self.parse_type_operator(span, TSTypeOperatorOperator::Unique),
+            Kind::Readonly => self.parse_type_operator(span, TSTypeOperatorOperator::Readonly),
+            Kind::Infer => self.parse_infer_type(span.start),
+            _ => unreachable!(),
         }
     }
 
-    fn parse_type_operator(&mut self, operator: TSTypeOperatorOperator) -> TSType<'a> {
-        let start = self.cur_start();
-        self.bump_any(); // bump operator
-        let operator_span = self.end_span(start);
+    fn parse_type_operator(
+        &mut self,
+        operator_span: Span,
+        operator: TSTypeOperatorOperator,
+    ) -> TSType<'a> {
         let ty = self.parse_type_operator_or_higher();
         if operator == TSTypeOperatorOperator::Readonly
             && !matches!(ty, TSType::TSArrayType(_))
@@ -343,12 +363,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         {
             self.error(diagnostics::readonly_in_array_or_tuple_type(operator_span));
         }
-        TSType::new_ts_type_operator_type(self.end_span(start), operator, ty, self)
+        TSType::new_ts_type_operator_type(self.end_span(operator_span.start), operator, ty, self)
     }
 
-    fn parse_infer_type(&mut self) -> TSType<'a> {
-        let start = self.cur_start();
-        self.bump_any(); // bump `infer`
+    fn parse_infer_type(&mut self, start: u32) -> TSType<'a> {
         let type_parameter = self.parse_type_parameter_of_infer_type();
         TSType::new_ts_infer_type(self.end_span(start), type_parameter, self)
     }
@@ -1788,7 +1806,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         kind: TSMethodSignatureKind,
+        modifiers: &Modifiers,
     ) -> TSSignature<'a> {
+        // TypeScript does not start a type member at modifiers followed by `get x`,
+        // so any modifier on a getter or setter signature is a syntax error.
+        if let Some(first) = modifiers.iter().min_by_key(|modifier| modifier.start) {
+            self.error(diagnostics::ts_property_or_signature_expected(first.span()));
+        }
         let key = self.parse_property_name();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);

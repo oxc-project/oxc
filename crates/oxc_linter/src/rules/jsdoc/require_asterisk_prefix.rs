@@ -90,7 +90,7 @@ declare_oxc_lint!(
     style,
     fix,
     config = RequireAsteriskPrefixConfig,
-    version = "next",
+    version = "1.97.0",
     short_description = "Require a consistent asterisk prefix on JSDoc lines.",
 );
 

@@ -4,10 +4,22 @@ import { createReadStream } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import type { WorkerOptions } from "node:worker_threads";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-export function largeStackWorker(url, options = {}) {
+export interface RunOptions {
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+  capture?: boolean;
+  input?: string | Uint8Array;
+}
+
+export function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function largeStackWorker(url: string | URL, options: WorkerOptions = {}): Promise<void> {
   // The full corpus contains generated inputs with hundreds of thousands of
   // nested statements. Reserve stack address space; pages are committed on demand.
   const worker = new Worker(url, {
@@ -24,20 +36,32 @@ export function largeStackWorker(url, options = {}) {
 }
 
 // Use argument arrays throughout: filenames and corpus paths must never be shell code.
+export function run(
+  command: string,
+  args: readonly string[],
+  options: RunOptions & { capture: true },
+): Promise<string>;
+export function run(
+  command: string,
+  args: readonly string[],
+  options?: RunOptions & { capture?: false },
+): Promise<void>;
 export async function run(
-  command,
-  args,
-  { cwd = root, env = process.env, capture = false, input } = {},
-) {
+  command: string,
+  args: readonly string[],
+  { cwd = root, env = process.env, capture = false, input }: RunOptions = {},
+): Promise<string | void> {
   const child = spawn(command, args, {
     cwd,
     env,
     stdio: [input === undefined ? "ignore" : "pipe", capture ? "pipe" : "inherit", "inherit"],
   });
-  const chunks = [];
-  if (capture) child.stdout.on("data", (chunk) => chunks.push(chunk));
-  if (input !== undefined) child.stdin.end(input);
-  await new Promise((resolvePromise, reject) => {
+  const chunks: Buffer[] = [];
+  if (capture && child.stdout) {
+    child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+  }
+  if (input !== undefined && child.stdin) child.stdin.end(input);
+  await new Promise<void>((resolvePromise, reject) => {
     child.on("error", reject);
     child.on("close", (code, signal) => {
       if (code === 0) resolvePromise();
@@ -47,18 +71,27 @@ export async function run(
   return capture ? Buffer.concat(chunks).toString("utf8").trimEnd() : undefined;
 }
 
-export function git(directory, args, options = {}) {
+export function git(
+  directory: string,
+  args: readonly string[],
+  options: Omit<RunOptions, "capture"> = {},
+): Promise<string> {
   return run("git", ["-C", directory, ...args], { ...options, capture: true });
 }
 
-export async function sha256(path) {
+export async function sha256(path: string): Promise<string> {
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest("hex");
 }
 
-export function profileEnvironment(target, flags, configPath, base = process.env) {
-  const env = { ...base };
+export function profileEnvironment(
+  target: string,
+  flags: readonly string[],
+  configPath: string,
+  base: NodeJS.ProcessEnv = process.env,
+): { env: NodeJS.ProcessEnv; cargoOptions: string[] } {
+  const env: NodeJS.ProcessEnv = { ...base };
   if (target.endsWith("apple-darwin") || target.endsWith("linux-gnu")) {
     // cc-rs forwards Rust's PGO flags to C/C++ dependencies. Their compiler may
     // use a different profile layout than Rust's LLVM runtime (notably Apple
@@ -83,6 +116,6 @@ export function profileEnvironment(target, flags, configPath, base = process.env
   if (separator === " " && flags.some((flag) => /\s/.test(flag))) {
     throw new Error(`PGO paths cannot contain whitespace with ${flagKey} set`);
   }
-  env[flagKey] += separator + flags.join(separator);
+  env[flagKey] = `${env[flagKey] ?? ""}${separator}${flags.join(separator)}`;
   return { env, cargoOptions: [] };
 }

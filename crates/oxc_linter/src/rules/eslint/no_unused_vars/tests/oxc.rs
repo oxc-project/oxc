@@ -600,8 +600,138 @@ fn test_vars_destructure() {
             None,
             FixKind::DangerousSuggestion,
         ),
+        // deleting a property would add it to a referenced rest element
+        (
+            "const { a, ...rest } = obj; f(rest)",
+            "const { a, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a, b, ...rest } = obj; f(a, rest)",
+            "const { a, b, ...rest } = obj; f(a, rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a = 1, ...rest } = obj; f(rest)",
+            "const { a = 1, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a: foo, ...rest } = obj; f(rest)",
+            "const { a: foo, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { [key]: a, ...rest } = obj; f(rest)",
+            "const { [key]: a, ...rest } = obj; f(rest)",
+            None,
+            FixKind::All,
+        ),
+        (
+            "const { a, ...rest } = obj, b = 1; f(rest, b)",
+            "const { a, ...rest } = obj, b = 1; f(rest, b)",
+            None,
+            FixKind::All,
+        ),
+        // unchanged: an unused rest element, its siblings, and array elements
+        (
+            "const { a, ...rest } = obj; f(a)",
+            "const { a, } = obj; f(a)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "const { a, b, ...rest } = obj; f(a)",
+            "const { a, ...rest } = obj; f(a)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
+        (
+            "const [a, ...rest] = arr; f(rest)",
+            "const [,...rest] = arr; f(rest)",
+            None,
+            FixKind::DangerousSuggestion,
+        ),
         // TODO: destructures in VariableDeclarations with more than one declarator
         (r#"const l="",{e}=r"#, r"const {e}=r", None, FixKind::All),
+        // renames keep the key of a shorthand property
+        (
+            "let { x, ...rest } = obj; x = 2; f(rest);",
+            "let { x: _x, ...rest } = obj; _x = 2; f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let { x = 1, ...rest } = obj; x = 2; f(rest);",
+            "let { x: _x = 1, ...rest } = obj; _x = 2; f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let { a: { x } } = obj; x = 2;",
+            "let { a: { x: _x } } = obj; _x = 2;",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let [{ x } = {}] = arr; x = 2;",
+            "let [{ x: _x } = {}] = arr; _x = 2;",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let { x }: { x: number } = obj; x = 2;",
+            "let { x: _x }: { x: number } = obj; _x = 2;",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "for (const { x, ...rest } of arr) f(rest);",
+            "for (const { x: _x, ...rest } of arr) f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let x, rest; ({ x, ...rest } = obj); f(rest);",
+            "let _x, rest; ({ x: _x, ...rest } = obj); f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let x, rest; ({ x = 1, ...rest } = obj); f(rest);",
+            "let _x, rest; ({ x: _x = 1, ...rest } = obj); f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let a: number | { a: number } = 0; a = { a };",
+            "let _a: number | { a: number } = 0; _a = { a: _a };",
+            None,
+            FixKind::DangerousFix,
+        ),
+        // renames of other destructured bindings are unchanged
+        (
+            "let x, y; x = ({ y = x } = obj); f(y);",
+            "let _x, y; _x = ({ y = _x } = obj); f(y);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let [x, ...rest] = arr; x = 2; f(rest);",
+            "let [_x, ...rest] = arr; _x = 2; f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
+        (
+            "let { x: y, ...rest } = obj; y = 2; f(rest);",
+            "let { x: _y, ...rest } = obj; _y = 2; f(rest);",
+            None,
+            FixKind::DangerousFix,
+        ),
     ];
 
     Tester::new(NoUnusedVars::NAME, NoUnusedVars::PLUGIN, pass, fail)

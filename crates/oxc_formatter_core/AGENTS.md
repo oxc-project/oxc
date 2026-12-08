@@ -25,6 +25,7 @@ A newline inside a `Text` has two readings, and the IR keeps the `Text` one elem
 
 - Raw (the default): it prints as is, at column 0, as Prettier prints a string
 - Inside an `embedded_root` (a host around another language's IR): it resumes at the embedding, as Prettier's `replaceEndOfLine()` makes it a literal line
+  - A blank line takes no indention there, as after any literal line (Prettier's literal line writes it, never trimmed)
   - A host never rewrites a child's `Text` into lines: that would drop its `without_expand_parent()`, which `map_text_in_ir` keeps on the texts it rewrites
 
 A `Text`'s line break is `\n` only:
@@ -131,6 +132,13 @@ The core is parameterized over a consumer-supplied context so it stays language-
   - A marker of one form is a `Placeholder` const; one composed per dispatch passes its prefix and a test for a whole one instead (html-in-js's, its dispatch depth in it)
   - A child that reads a parent's learns it from the dispatch context (html-in-js's, which an HTML part passes on to an HTML body in it as its own marker);
     a host that finds its own coming back through another child needs none (JS knows html-in-js's in a `<script>`, `is_html_placeholder`)
+- A host's IR written inside a child's is the host's, not the child's: it resolves against the host's roots (`builders::host_frame`, `builders::host_part`)
+  - Root-relative IR (a multi-line `Text`'s newlines, `literal_line_break`, `dedent_to_root`) resolves by its position at print time, its meaning is its emitter's:
+    a host's `${}` substituted inside a child's root (a Markdown code block's `embedded_root`) would move on every pass
+  - Every host piece written inside child IR is a `host_part`, whatever puts it there (html-in-js's `Text` placeholders, css-in-js's `EmbedPlaceholder`)
+  - Every dispatch whose child IR receives parts is wrapped in a `host_frame` where the host writes it, outside any root the host adds for that child:
+    only the host knows which roots are its own, so neither the dispatch nor the substitution can place it
+  - Both carry the host's dispatch depth, so a part finds its own host's frame through the frames of hosts nested in between
 
 ## What belongs in core (the boundary)
 
@@ -203,10 +211,6 @@ core owns the span-ordered cursor mechanics; what the items mean (comments) and 
 Quote-style options, comment rules, and the like are likewise consumer-owned.
 
 ## Verification
-
-```sh
-cargo c -p oxc_formatter_core
-```
 
 This crate has basic tests only of its own, it is exercised through its consumers' fixture tests and oxfmt's conformance.
 The fixture-test infrastructure those consumers use lives in `crates/oxc_formatter_tests`.

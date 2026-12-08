@@ -255,6 +255,91 @@ fn test_new_constructor_side_effect() {
 }
 
 #[test]
+fn test_drop_unused_inline_class_instantiations() {
+    for options in [CompressOptions::smallest(), CompressOptions::dce()] {
+        for source in [
+            "new class {}",
+            "new class extends Error { name = `StaleReactionError`; message = 'stale'; }",
+            "var unused = new class extends Error { field; }",
+            "var Base = class { parse() {} }; new class extends Base { tokenize() {} };",
+            "var Base = class { parse() {} }; var unused = new class extends Base { tokenize() {} };",
+            "var Base = class {}; new class extends Base { field = 1; get x() { effect(); } };",
+        ] {
+            test_options(source, "", &options);
+        }
+        test_options(
+            "var Base = class {}; (new class extends Base {}, after());",
+            "after()",
+            &options,
+        );
+        test_options(
+            "export function f() { var Base = class {}; new class extends Base { parse() {} }; }",
+            "export function f() {}",
+            &options,
+        );
+        test_options(
+            "var Base = class {}; var Mid = class extends Base {}; new class extends Mid {};",
+            "",
+            &options,
+        );
+        test_same_options("use(new class extends Error {});", &options);
+        test_same_options("throw new class extends Error {};", &options);
+    }
+}
+
+#[test]
+fn test_keep_inline_class_construction_effects() {
+    let options = CompressOptions::dce();
+    for source in [
+        "new class extends Base {}; var Base = class {};",
+        "new class extends Base {}; let Base = class {};",
+        "var Base = class {}; new class extends Base {}; Base = unknown; use(Base);",
+        "var Base = class {}; do { new class extends Base {}; var Base = 0; } while (repeat());",
+        "if (condition) var Base = class {}; new class extends Base {};",
+        "f(); var Base = class {}; function f() { new class extends Base {}; }",
+        "export function f(Base) { new class extends Base {}; }",
+        "export function f(Error) { new class extends Error {}; }",
+        "import Base from 'base'; new class extends Base {};",
+        "var Base = class {}; eval(code); new class extends Base {};",
+        "var Base = function() {}; new class extends Base {};",
+        "var Base = class extends Base {}; new class extends Base {};",
+        "var Base = class extends Mid {}; var Mid = class extends Base {}; new class extends Mid {};",
+        "var Base = class {}; var Mid = class extends Base {}; mutate(Mid); new class extends Mid {};",
+        "var Base = class {}; export var Mid = class extends Base {}; new class extends Mid {};",
+        "new class extends Unknown {};",
+        "new class extends null {};",
+        "new class extends Error { constructor() {} };",
+        "new class { field = effect(); };",
+        "new class { [effect()] = 1; };",
+        "new class { static { effect(); } };",
+        "new class { static method() {} };",
+        "new (@dec class {});",
+        "new class { @dec field = 1; };",
+        "new class {}(effect());",
+        "new class {}(...args);",
+        "new class extends Error {}(Symbol());",
+        "var Base = class { constructor() { effect(); } }; new class extends Base {};",
+        "var Base = class { field = effect(); }; new class extends Base {};",
+        "var Base = class { [effect()]() {} }; new class extends Base {};",
+        "var Base = class { static { effect(); } }; new class extends Base {};",
+    ] {
+        test_same_options(source, &options);
+    }
+    test_options(
+        "var x = new class extends Base {}, Base = class {};",
+        "new class extends Base {}; var Base = class {};",
+        &options,
+    );
+    for source in [
+        "var Base = class {}; replaceGlobal(); new class extends Base {};",
+        "function f(obj) { var Base = class {}; with (obj) new class extends Base {}; }",
+        "function f(code) { eval(code); new class extends Error {}; }",
+    ] {
+        test_same_options_source_type(source, SourceType::script(), &options);
+    }
+}
+
+#[test]
 fn test_array_literal() {
     test("([])", "");
     test("([1])", "");

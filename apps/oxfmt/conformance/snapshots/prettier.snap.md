@@ -1,8 +1,27 @@
+## Summary
+
+| language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
+| :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| javascript | 911/997 | 91.37% | 1 | 7 | 13 | 1 |  | 64 |
+| jsx | 44/44 | 100.00% |  |  |  |  |  |  |
+| typescript | 558/607 | 91.93% |  | 1 | 9 |  | 1 | 38 |
+| tsx | 19/19 | 100.00% |  |  |  |  |  |  |
+| json | 169/169 | 100.00% |  |  |  |  |  |  |
+| json5 | 172/172 | 100.00% |  |  |  |  |  |  |
+| jsonc | 158/158 | 100.00% |  |  |  |  |  |  |
+| css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
+| scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
+| less | 224/252 | 88.89% | 2 | 2 | 24 |  |  |  |
+| graphql | 116/116 | 100.00% |  |  |  |  |  |  |
+| yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
+| markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
+| html | 154/166 | 92.77% | 11 |  | 1 |  |  |  |
+| angular-html | 64/87 | 73.56% | 11 | 1 | 10 | 1 |  |  |
+| vue | 79/93 | 84.95% | 9 |  | 5 |  |  |  |
+
 ## javascript
 
-1181/1284 (91.98%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/js/arrow-function/comments/multiple-comments-before-arrow.js (💥, 71.43%)
   - ❓unclassified
@@ -195,15 +214,9 @@
 - externals/prettier/js/shebang/shebang.js (BOM)
 - externals/prettier/js/shebang/snippet: Empty file with shebang (BOM)
 
-## jsx
-
-44/44 (100.00%)
-
 ## typescript
 
-647/699 (92.56%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/typescript/as/as-const/as-const.ts (💥, 66.67%)
   - ❓unclassified
@@ -313,27 +326,9 @@
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
 
-## tsx
-
-21/21 (100.00%)
-
-## json
-
-367/367 (100.00%)
-
-## json5
-
-193/193 (100.00%)
-
-## jsonc
-
-169/169 (100.00%)
-
 ## css
 
-138/164 (84.15%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/css/atrule/supports.css (💥, 95.22%)
   - crates/oxc_formatter_css/DIVERGENCES.md#supports-declaration-as-in-rule
@@ -398,9 +393,7 @@
 
 ## scss
 
-116/153 (75.82%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
@@ -467,9 +460,7 @@
 
 ## less
 
-224/252 (88.89%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
@@ -536,15 +527,9 @@
 - externals/prettier/less/parens/parens.less: Syntax error: expect token `;`, but found `{`
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
 
-## graphql
-
-119/119 (100.00%)
-
 ## yaml
 
-1605/1625 (98.77%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/yaml/block-value/snippet: "foo: >+\n" (💥💥💥, 0.00%)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#eof-blank-lines
@@ -579,14 +564,14 @@
 
 ## markdown
 
-1489/1501 (99.20%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/markdown/blockquote/ignore-code.md (💥✨✨, 99.67%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#ignored-block-trailing-quote-line
 - externals/prettier/markdown/blockquote/notext-end.md (💥💥✨, 94.07%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#line-shapes
+- externals/prettier/markdown/code/0-indent-js.md (💥, 90.00%)
+  - apps/oxfmt/DIVERGENCES.md#blank-line-in-text-in-container
 - externals/prettier/markdown/code/lwc/lwc.md (💥✨, 90.00%)
   - apps/oxfmt/DIVERGENCES.md#lwc-code-block
 - externals/prettier/markdown/commonmark-test-suite/snippet: example-2.md (Tabs) (💥, 0.00%)
@@ -606,9 +591,7 @@
 
 ## html
 
-224/237 (94.51%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/html/basics/broken-html.html (💥, 88.89%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
@@ -638,9 +621,7 @@
 
 ## angular-html
 
-82/128 (64.06%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/angular/angular/angularjs.html (💥💥💥💥💥, 54.99%)
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-angularjs-attributes-as-written
@@ -699,9 +680,7 @@
 
 ## vue
 
-165/187 (88.24%)
-
-### Failed
+### Differs from Prettier
 
 - externals/prettier/vue/event-binding/assignment.vue (💥, 55.88%)
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-handler-lone-statement

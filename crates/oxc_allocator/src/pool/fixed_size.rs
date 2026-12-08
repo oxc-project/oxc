@@ -15,10 +15,9 @@ use oxc_data_structures::stack::Stack;
 use crate::{
     Allocator,
     arena::{CHUNK_FOOTER_SIZE, ChunkFooter, fixed_size::dealloc_fixed_size_arena_chunk},
-    fixed_size::FixedSizeAllocatorMetadata,
-    generated::fixed_size_constants::{
-        ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RAW_METADATA_ALIGN,
-        RAW_METADATA_SIZE,
+    fixed_size::{
+        ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, FixedSizeAllocatorMetadata,
+        RAW_METADATA_ALIGN, RAW_METADATA_SIZE,
     },
 };
 
@@ -269,11 +268,6 @@ const FIXED_METADATA_OFFSET: usize = BUFFER_SIZE;
 const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 
 const _: () = {
-    // `ChunkFooter` lives in the last `CHUNK_FOOTER_SIZE` bytes of the block and must be aligned on `CHUNK_ALIGN` (16).
-    // `BLOCK_SIZE` and `CHUNK_FOOTER_SIZE` are both multiples of `Allocator::RAW_MIN_ALIGN` (16).
-    assert!(BLOCK_SIZE.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-    assert!(CHUNK_FOOTER_SIZE.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-
     // `FIXED_METADATA_OFFSET` is aligned for and has space for a `FixedSizeAllocatorMetadata`
     assert!(FIXED_METADATA_OFFSET.is_multiple_of(align_of::<FixedSizeAllocatorMetadata>()));
     assert!(
@@ -294,33 +288,30 @@ const _: () = {
 ///
 /// # Allocation strategy
 ///
-/// To achieve this, we manually allocate memory to back the `Allocator`'s single chunk,
-/// and to store other metadata.
+/// The `Allocator` is created with [`Allocator::new_fixed_size`], which obtains memory directly from the system
+/// (via `System` allocator, or `VirtualAlloc` on Windows), bypassing any registered alternative global allocator
+/// (e.g. Mimalloc in linter). See its docs for details.
 ///
-/// We over-allocate 4 GiB, and then use only half of that allocation - either the 1st half,
-/// or the 2nd half, depending on the alignment of the allocation received from `alloc.alloc()`.
-/// One of those halves will be aligned on 4 GiB, and that's the one we use.
+/// Inner `Allocator` is wrapped in `ManuallyDrop` to prevent it freeing the memory itself.
+/// `FixedSizeAllocator` has a custom `Drop` impl which frees the memory, unless the buffer is currently
+/// also held by JS. In that case, the memory is freed when JS garbage collector collects the buffer.
 ///
-/// Inner `Allocator` is wrapped in `ManuallyDrop` to prevent it freeing the memory itself,
-/// and `FixedSizeAllocator` has a custom `Drop` impl which frees the whole of the original allocation.
+/// # Regions of the block
 ///
-/// We allocate via `System` allocator, bypassing any registered alternative global allocator
-/// (e.g. Mimalloc in linter). Mimalloc complains that it cannot serve allocations with high alignment,
-/// and presumably it's pointless to try to obtain such large allocations from a thread-local heap,
-/// so better to go direct to the system allocator anyway.
+/// The `Allocator` uses a single block of `BLOCK_SIZE` (2 GiB - 16) bytes, aligned on 4 GiB.
 ///
-/// # Regions of the allocated memory
+/// On Windows, memory in the block is committed lazily. The `Arena`'s chunk covers only the committed part
+/// at the end of the block, and grows downwards as more memory is committed.
+/// On other platforms, the chunk fills the whole block.
 ///
-/// 2 GiB of the allocated memory is not used at all (see above).
-///
-/// The remaining 2 GiB - 16 bytes, which *is* used, is split up as follows:
+/// The block is split up as follows:
 ///
 /// ```txt
 ///                                                         WHOLE BLOCK - size 2 GiB - 16, aligned on 4 GiB
-/// <-----------------------------------------------------> Allocated block (`BLOCK_SIZE` bytes)
+/// <-----------------------------------------------------> Block (`BLOCK_SIZE` bytes)
 ///
 ///                                                         ARENA
-/// <-----------------------------------------------------> Chunk (fills whole block)
+/// <-----------------------------------------------------> Chunk (see above)
 /// <-------------------------------------->                Allocatable region for AST (`ACTIVE_SIZE` bytes)
 ///                                         <--->           `RawTransferMetadata`
 ///                                              <--->      `FixedSizeAllocatorMetadata`
@@ -332,9 +323,6 @@ const _: () = {
 ///
 /// The buffer sent to JS covers the allocatable region plus `RawTransferMetadata`, and stops there.
 /// `FixedSizeAllocatorMetadata` and `ChunkFooter` are not visible to JS.
-///
-/// The end of the region used for `Allocator` chunk must be aligned on `Allocator::RAW_MIN_ALIGN` (16).
-/// `BLOCK_SIZE` is a multiple of 16.
 #[repr(transparent)]
 struct FixedSizeAllocator {
     /// `Allocator` which utilizes part of the original allocation
@@ -346,16 +334,6 @@ impl FixedSizeAllocator {
     ///
     /// Returns `Err` if memory allocation fails.
     fn try_new(id: u32) -> Result<Self, ()> {
-        // Only support little-endian systems. `Allocator::from_raw_parts` includes this same assertion.
-        // This module is only compiled on 64-bit little-endian systems, so it should be impossible for
-        // this panic to occur. But we want to make absolutely sure that if there's a mistake elsewhere,
-        // `Allocator::from_raw_parts` cannot panic, as that'd result in a large memory leak.
-        // Compiler will optimize this out.
-        #[expect(clippy::manual_assert)]
-        if cfg!(target_endian = "big") {
-            panic!("`FixedSizeAllocator` is not supported on big-endian systems.");
-        }
-
         // Allocate the backing memory and create the `Allocator`.
         // Wrap `Allocator` in `ManuallyDrop` so that we can control whether it's dropped in `FixedSizeAllocator`'s
         // `Drop` impl, depending on whether the buffer is currently shared with JS.
@@ -365,7 +343,8 @@ impl FixedSizeAllocator {
         // Pointer to the start of the chunk. `data_end_ptr` is the start of the `ChunkFooter`,
         // which sits at the end of the chunk, `BLOCK_SIZE - CHUNK_FOOTER_SIZE` bytes after `chunk_ptr`.
         // SAFETY: `BLOCK_SIZE > CHUNK_FOOTER_SIZE`, and the resulting pointer is within the chunk.
-        let chunk_ptr = unsafe { allocator.data_end_ptr().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
+        let chunk_ptr =
+            unsafe { allocator.arena().data_end_ptr().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
 
         // Check `CURSOR_MIN_ALIGN` is accurate. This check will be const-folded out.
         assert!(
@@ -403,7 +382,7 @@ impl FixedSizeAllocator {
         // which lies within the chunk, and is aligned to `Arena::MIN_ALIGN`.
         unsafe {
             let cursor_ptr =
-                self.allocator.data_end_ptr().sub(FIXED_METADATA_SIZE + RAW_METADATA_SIZE);
+                self.allocator.arena().data_end_ptr().sub(FIXED_METADATA_SIZE + RAW_METADATA_SIZE);
             debug_assert!(cursor_ptr.addr().get().is_multiple_of(CURSOR_MIN_ALIGN));
             self.allocator.set_cursor_ptr(cursor_ptr);
         }
@@ -502,6 +481,11 @@ impl Allocator {
         //
         // We never create `&mut` references to `FixedSizeAllocatorMetadata`,
         // and it's not part of the buffer sent to JS, so no danger of aliasing violations.
-        unsafe { self.data_end_ptr().sub(FIXED_METADATA_SIZE).cast::<FixedSizeAllocatorMetadata>() }
+        unsafe {
+            self.arena()
+                .data_end_ptr()
+                .sub(FIXED_METADATA_SIZE)
+                .cast::<FixedSizeAllocatorMetadata>()
+        }
     }
 }

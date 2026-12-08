@@ -1,9 +1,9 @@
-commit: 6327ae16
+commit: 7141cc0b
 
 parser_typescript Summary:
-AST Parsed     : 10044/10050 (99.94%)
-Positive Passed: 10032/10050 (99.82%)
-Negative Passed: 1722/2829 (60.87%)
+AST Parsed     : 10060/10066 (99.94%)
+Positive Passed: 10048/10066 (99.82%)
+Negative Passed: 1727/2835 (60.92%)
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration3.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/FunctionDeclaration4.ts
@@ -35,6 +35,8 @@ Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentCompatFunctionsWithOptionalArgs.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/assignmentToAnyArrayRestParameters.ts
+
+Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/asyncGeneratorInvalidThenable.ts
 
 Expect Syntax Error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/augmentExportEquals1_1.ts
 
@@ -6229,6 +6231,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  15 │     }
     ╰────
 
+  × Declaration cannot appear in a single-statement context
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInaccessibleHeritageType.ts:1:8]
+ 1 │ label: interface I {}
+   ·        ──────────────
+ 2 │ export interface J extends I {}
+   ╰────
+  help: Wrap this declaration in a block statement
+
   × TS(2499): An interface can only extend an identifier/qualified-name with optional type arguments.
    ╭─[typescript/tsc/testdata/tests/cases/compiler/declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts:2:25]
  1 │ class A { }
@@ -8628,11 +8638,18 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │ }
    ╰────
 
-  × TS(1108): A 'return' statement can only be used within a function body.
-   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:1]
- 2 │ // 0.  It should be counted as a space and should not trigger ASI
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine2.ts:3:8]
+ 2 │ // NEL is not ECMAScript whitespace, so it should be reported as an invalid character
+ 3 │ var v =0;
+   ·        ─
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/fileWithNextLine3.ts:3:7]
+ 2 │ // 0.  NEL is not ECMAScript whitespace, so it should be reported as an invalid character
  3 │ return0; 
-   · ──────
+   ·       ─
    ╰────
 
   × Expected `{` but found `<`
@@ -11154,6 +11171,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    ·                 ┬
    ·                 ╰── It can not be redeclared here
  5 │ }
+   ╰────
+
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/nonWhitespaceUnicodeSeparators.ts:1:4]
+ 1 │ varnel;
+   ·    ─
+ 2 │ var​zwsp;
    ╰────
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
@@ -13856,6 +13880,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
    · ─────────
    ╰────
 
+  × Invalid Character ``
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMap-LineBreaks.ts:1:101]
+ 1 │ var endsWithlineSeparator = 10;  var endsWithParagraphSeparator = 10;  var endsWithNextLine = 1;var endsWithLineFeed = 1;
+   ·                                                                                                 ─
+ 2 │ var endsWithCarriageReturnLineFeed = 1;
+   ╰────
+
   × Expected `}` but found `EOF`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/sourceMapUnclosedBlock.ts:1:2]
  1 │ {
@@ -13883,6 +13914,14 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ·     ────
  44 │         i = 2;
     ╰────
+
+  × Expected `from` but found `string`
+   ╭─[typescript/tsc/testdata/tests/cases/compiler/sourcePhaseImports.ts:1:15]
+ 1 │ import source "./mod";
+   ·               ───┬───
+   ·                  ╰── `from` expected
+ 2 │ import source * as namespaceImport from "./mod";
+   ╰────
 
   × Expected `,` or `}` but found `?`
    ╭─[typescript/tsc/testdata/tests/cases/compiler/spaceBeforeQuestionMarkInPropertyAssignment.ts:1:12]
@@ -19185,6 +19224,22 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
 
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:23:5]
+ 22 │     protected set #bazProp(value: number) {  }   // Error
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+    ·     ────────
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ╰────
+
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:24:5]
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ·     ────────
+ 25 │     declare get #whatProp()                      // Error
+    ╰────
+
   × 'declare' modifier cannot be used here.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:25:5]
  24 │     readonly set #quxProp(value: number) {  }    // Error
@@ -22109,7 +22164,25 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  35 │     constructor() {
  36 │         super<number, string, T> `hello world`;
     ·         ─────
- 37 │     }
+ 37 │         super<T> `x`.foo;
+    ╰────
+  help: Replace with `super()` or `super.prop` or `super[prop]`
+
+  × 'super' can only be used with function calls or in property accesses
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/templates/taggedTemplatesWithTypeArguments2.ts:37:9]
+ 36 │         super<number, string, T> `hello world`;
+ 37 │         super<T> `x`.foo;
+    ·         ─────
+ 38 │         super<T> `a``b`;
+    ╰────
+  help: Replace with `super()` or `super.prop` or `super[prop]`
+
+  × 'super' can only be used with function calls or in property accesses
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/es6/templates/taggedTemplatesWithTypeArguments2.ts:38:9]
+ 37 │         super<T> `x`.foo;
+ 38 │         super<T> `a``b`;
+    ·         ─────
+ 39 │     }
     ╰────
   help: Replace with `super()` or `super.prop` or `super[prop]`
 
@@ -27246,13 +27319,13 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
  4 │     }
    ╰────
 
-  × `for await` loops are only allowed within async functions and at the top levels of modules
-   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:5]
- 1 │ for await (const x of y) {
-   ·     ─────
+  × await can only be used in conjunction with `for...of` statements
+   ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2018/forAwait/parser.forAwait.es2018.ts:1:1]
+ 1 │ for await (const x in y) {
+   · ────────────────────────
  2 │ }
    ╰────
-  help: Either remove this `await` or add the `async` keyword to the enclosing function
+  help: Did you mean to use a for...of statement?
 
   × Numeric separators must appear between digits
    ╭─[typescript/tsc/testdata/tests/cases/conformance/parser/ecmascript2021/numericSeparators/parser.numericSeparators.binaryNegative.ts:1:5]

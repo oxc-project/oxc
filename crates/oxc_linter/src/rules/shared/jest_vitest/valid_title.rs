@@ -107,8 +107,8 @@ interface Options {
     ignoreTypeOfDescribeName?: boolean;
     allowArguments?: boolean;
     disallowedWords?: string[];
-    mustNotMatch?: Partial<Record<'describe' | 'test' | 'it', string>> | string;
-    mustMatch?: Partial<Record<'describe' | 'test' | 'it', string>> | string;
+    mustNotMatch?: Partial<Record<'describe' | 'test' | 'it', string | [string, string?]>> | string | [string, string?];
+    mustMatch?: Partial<Record<'describe' | 'test' | 'it', string | [string, string?]>> | string | [string, string?];
 }
 ```
 ";
@@ -284,12 +284,6 @@ enum MatchKind {
     Test,
 }
 
-#[derive(Copy, Clone)]
-enum MatcherPattern<'a> {
-    String(&'a serde_json::Value),
-    Vec(&'a Vec<serde_json::Value>),
-}
-
 impl MatchKind {
     fn from(name: &str) -> Option<Self> {
         match name {
@@ -304,89 +298,53 @@ impl MatchKind {
 fn compile_matcher_patterns(
     matcher_patterns: &serde_json::Value,
 ) -> Option<FxHashMap<MatchKind, CompiledMatcherAndMessage>> {
-    matcher_patterns
-        .as_array()
-        .map_or_else(
-            || {
-                // for `{ "describe": "/pattern/" }`
-                let obj = matcher_patterns.as_object()?;
-                let mut map: FxHashMap<MatchKind, CompiledMatcherAndMessage> = FxHashMap::default();
-                for (key, value) in obj {
-                    let Some(v) = compile_matcher_pattern(MatcherPattern::String(value)) else {
-                        continue;
-                    };
-                    if let Some(kind) = MatchKind::from(key) {
-                        map.insert(kind, v);
-                    }
-                }
+    if let Some(obj) = matcher_patterns.as_object() {
+        let mut map = FxHashMap::default();
+        for (key, value) in obj {
+            let Some(kind) = MatchKind::from(key) else {
+                continue;
+            };
+            if let Some(compiled) = compile_matcher_pattern(value) {
+                map.insert(kind, compiled);
+            }
+        }
+        return Some(map);
+    }
 
-                Some(map)
-            },
-            |value| {
-                // for `["/pattern/", "message"]`
-                let mut map: FxHashMap<MatchKind, CompiledMatcherAndMessage> = FxHashMap::default();
-                let v = &compile_matcher_pattern(MatcherPattern::Vec(value))?;
-                map.insert(MatchKind::Describe, v.clone());
-                map.insert(MatchKind::Test, v.clone());
-                map.insert(MatchKind::It, v.clone());
-                Some(map)
-            },
-        )
-        .map_or_else(
-            || {
-                // for `"/pattern/"`
-                let string = matcher_patterns.as_str()?;
-                let mut map: FxHashMap<MatchKind, CompiledMatcherAndMessage> = FxHashMap::default();
-                let v = &compile_matcher_pattern(MatcherPattern::String(
-                    &serde_json::Value::String(string.to_string()),
-                ))?;
-                map.insert(MatchKind::Describe, v.clone());
-                map.insert(MatchKind::Test, v.clone());
-                map.insert(MatchKind::It, v.clone());
-                Some(map)
-            },
-            Some,
-        )
+    let compiled = compile_matcher_pattern(matcher_patterns)?;
+    let mut map = FxHashMap::default();
+    map.insert(MatchKind::Describe, compiled.clone());
+    map.insert(MatchKind::Test, compiled.clone());
+    map.insert(MatchKind::It, compiled);
+    Some(map)
 }
 
-fn compile_matcher_pattern(pattern: MatcherPattern) -> Option<CompiledMatcherAndMessage> {
-    match pattern {
-        MatcherPattern::String(pattern) => {
-            let pattern_str = pattern.as_str()?;
-
-            // Check for JS regex literal: /pattern/flags
-            if let Some(stripped) = pattern_str.strip_prefix('/')
-                && let Some(end) = stripped.rfind('/')
-            {
-                let (pat, _flags) = stripped.split_at(end);
-                // For now, ignore flags and just use the pattern
-                let regex = Regex::new(pat).ok()?;
-                return Some((regex, None));
-            }
-
-            // Fallback: treat as a normal Rust regex with Unicode support
-            let reg_str = format!("(?u){pattern_str}");
-            let reg = Regex::new(&reg_str).ok()?;
-            Some((reg, None))
+fn compile_matcher_pattern(value: &serde_json::Value) -> Option<CompiledMatcherAndMessage> {
+    let (pattern_str, message) = match value {
+        serde_json::Value::String(pattern_str) => (pattern_str.as_str(), None),
+        serde_json::Value::Array(pattern) => {
+            let pattern_str = pattern.first().and_then(serde_json::Value::as_str)?;
+            let message = pattern
+                .get(1)
+                .and_then(serde_json::Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(CompactStr::from);
+            (pattern_str, message)
         }
-        MatcherPattern::Vec(pattern) => {
-            let pattern_str = pattern.first().and_then(|v| v.as_str())?;
+        _ => return None,
+    };
 
-            // Check for JS regex literal: /pattern/flags
-            let regex = if let Some(stripped) = pattern_str.strip_prefix('/')
-                && let Some(end) = stripped.rfind('/')
-            {
-                let (pat, _flags) = stripped.split_at(end);
-                Regex::new(pat).ok()?
-            } else {
-                let reg_str = format!("(?u){pattern_str}");
-                Regex::new(&reg_str).ok()?
-            };
+    let regex = if let Some(stripped) = pattern_str.strip_prefix('/')
+        && let Some(end) = stripped.rfind('/')
+    {
+        let (pat, _flags) = stripped.split_at(end);
+        Regex::new(pat).ok()?
+    } else {
+        let reg_str = format!("(?u){pattern_str}");
+        Regex::new(&reg_str).ok()?
+    };
 
-            let message = pattern.get(1).and_then(serde_json::Value::as_str).map(CompactStr::from);
-            Some((regex, message))
-        }
-    }
+    Some((regex, message))
 }
 
 fn can_trim_raw_title(cooked: impl Iterator<Item = JSChar>, raw: &str) -> bool {

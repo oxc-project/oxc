@@ -39,5 +39,8 @@ pub const RAW_METADATA_ALIGN: usize = 4;
 /// Size of `ChunkFooter` struct in bytes.
 pub const CHUNK_FOOTER_SIZE: usize = 48;
 
+/// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+pub const CHUNK_FOOTER_CURSOR_PTR_OFFSET: usize = 32;
+
 /// Minimum alignment requirement for `Arena`'s cursor pointer (`ARENA::MIN_ALIGN`).
 pub const CURSOR_MIN_ALIGN: usize = 1;

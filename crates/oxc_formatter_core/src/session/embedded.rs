@@ -161,6 +161,7 @@ pub fn dispatch_ir<'a, C: FormatContext>(
 /// The `Text`s it pushes itself (not inside a pushed subtree) in place of a `text(..).without_expand_parent()` keep that flag.
 /// A shared `Interned` subtree is rebuilt once and the rebuilt element re-shared.
 /// Nothing is rebuilt until the first change, an IR with none is returned as is.
+/// The texts of an inner host's parts (`host_part`) in the IR are mapped too: they are the child's content to this host.
 pub fn map_text_in_ir<'a, F>(
     ir: ArenaVec<'a, FormatElement<'a>>,
     allocator: &'a Allocator,

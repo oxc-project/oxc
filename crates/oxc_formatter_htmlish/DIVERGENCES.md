@@ -87,7 +87,7 @@ In a text, whitespace between two Chinese / Japanese characters (letters or CJK 
 a line break stays one, and a space never becomes one.
 Firefox 159 drops such a line break and Chrome 138 renders a space (CSS Text 3 leaves it to the browser), so either change renders differently in one of them.
 Next to one only (Latin, Korean, an element's edge), every browser renders a line break as a space, and the text wraps as usual.
-Markdown keeps it the same way (`oxc_formatter_markdown`'s DIVERGENCES.md#cj-line-break).
+Markdown keeps it the same way (crates/oxc_formatter_markdown/DIVERGENCES.md#cj-line-break).
 
 ## doctype-case
 
@@ -490,6 +490,8 @@ HTML makes it a parse error that browsers ignore in text (or replace with U+FFFD
 
 A `prettier-ignore`d last child whose closing `>` its parent borrows prints its source without that `>`.
 Prettier strips it only when the next sibling borrows it, so the parent prints it a second time.
+A `prettier-ignore`d self-closing element lends nothing: its source's own end (`<br>`, `<br />`) prints with it, as written,
+where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore --><br /></b>` prints `<br />/></b>`).
 
 ## line-break-before-borrowed-end
 
