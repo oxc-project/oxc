@@ -112,6 +112,17 @@ impl<'a> JSDocTag<'a> {
         (type_part, comment_part)
     }
 
+    /// Returns the normalized comment after an optional leading type expression.
+    /// If the type ends on a later line, the remaining comment starts with a newline.
+    pub fn parsed_type_comment_preserving_lines(&self) -> String {
+        let mut body = self.comment().parsed_preserving_whitespace();
+        if let Some((_, end)) = utils::find_type_range(&body) {
+            let first_line = if body[..end].contains('\n') { "\n" } else { "" };
+            body.replace_range(..end, first_line);
+        }
+        body
+    }
+
     /// Use for `@param`, `@property`, `@typedef`, ...etc.
     /// Comment can be multiline.
     ///
@@ -149,34 +160,40 @@ impl<'a> JSDocTag<'a> {
                 None => (None, self.body_raw, self.body_span.start),
             };
 
-        let (name_part, comment_part) = match utils::find_type_name_range(name_comment_content) {
-            Some((n_start, n_end)) => {
-                // Include whitespace for comment trimming
-                let c_start = n_end;
-                (
-                    Some(JSDocTagTypeNamePart::new(
-                        &name_comment_content[n_start..n_end],
-                        Span::new(
-                            span_start + u32::try_from(n_start).unwrap_or_default(),
-                            span_start + u32::try_from(n_end).unwrap_or_default(),
+        let (name_part, comment_part) = {
+            let leader_len = utils::skip_leading_line_leaders(name_comment_content);
+            let name_search_content = &name_comment_content[leader_len..];
+            let name_search_span_start = span_start + u32::try_from(leader_len).unwrap_or_default();
+
+            match utils::find_type_name_range(name_search_content) {
+                Some((n_start, n_end)) => {
+                    // Include whitespace for comment trimming
+                    let c_start = n_end;
+                    (
+                        Some(JSDocTagTypeNamePart::new(
+                            &name_search_content[n_start..n_end],
+                            Span::new(
+                                name_search_span_start + u32::try_from(n_start).unwrap_or_default(),
+                                name_search_span_start + u32::try_from(n_end).unwrap_or_default(),
+                            ),
+                        )),
+                        JSDocCommentPart::new(
+                            &name_search_content[c_start..],
+                            Span::new(
+                                name_search_span_start + u32::try_from(c_start).unwrap_or_default(),
+                                self.body_span.end,
+                            ),
                         ),
-                    )),
+                    )
+                }
+                None => (
+                    None,
                     JSDocCommentPart::new(
-                        &name_comment_content[c_start..],
-                        Span::new(
-                            span_start + u32::try_from(c_start).unwrap_or_default(),
-                            self.body_span.end,
-                        ),
+                        name_comment_content,
+                        Span::new(span_start, self.body_span.end),
                     ),
-                )
-            }
-            None => (
-                None,
-                JSDocCommentPart::new(
-                    name_comment_content,
-                    Span::new(span_start, self.body_span.end),
                 ),
-            ),
+            }
         };
 
         (type_part, name_part, comment_part)

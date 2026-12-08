@@ -1,10 +1,10 @@
 use std::panic::Location;
 
-use crate::simd::{Vec128, Vec256};
+use crate::simd::{CpuSimd, Vec128, Vec256};
 
 use crate::{cpu_multiversion, cpu_version};
 
-use super::{Avx2, BASELINE, Cpu, DynCpu, Neon, to_dyn};
+use super::{Avx2, BASELINE, Const, Cpu, DynCpu, Neon, Simd128};
 
 #[cpu_multiversion]
 const fn add_one(x: u32, _cpu: impl Cpu) -> u32 {
@@ -165,6 +165,13 @@ fn caller_line(_cpu: impl Cpu) -> u32 {
     Location::caller().line()
 }
 
+// The same, as a `const fn`. Called with `Const`, it goes through `__const`, not an entry point.
+#[cpu_multiversion]
+#[track_caller]
+const fn const_caller_line(_cpu: impl Cpu) -> u32 {
+    Location::caller().line()
+}
+
 struct Counter(u32);
 
 impl Counter {
@@ -240,7 +247,15 @@ impl Counter {
 
     #[cpu_multiversion]
     #[track_caller]
+    #[expect(clippy::unused_self, reason = "tests `#[track_caller]` on a method")]
     fn caller_line(&self, _cpu: impl Cpu) -> u32 {
+        Location::caller().line()
+    }
+
+    #[cpu_multiversion]
+    #[track_caller]
+    #[expect(clippy::unused_self, reason = "tests `#[track_caller]` on a method")]
+    const fn const_caller_line(&self, _cpu: impl Cpu) -> u32 {
         Location::caller().line()
     }
 
@@ -269,7 +284,7 @@ impl<W: Copy> Wrapper<W> {
 }
 
 /// [`BASELINE`] as a [`DynCpu`].
-const BASELINE_DYN: DynCpu = to_dyn(BASELINE);
+const BASELINE_DYN: DynCpu = DynCpu::from(BASELINE);
 
 /// Calls to `const` functions made with `#[cpu_multiversion]`, evaluated at compile time.
 const AT_COMPILE_TIME: [u32; 13] = {
@@ -297,10 +312,47 @@ const AT_COMPILE_TIME: [u32; 13] = {
 const SIZES_AT_COMPILE_TIME: [usize; 2] =
     [size::<u64>(BASELINE_DYN), Counter(1).plus_size::<u16>(BASELINE)];
 
+/// The same calls as [`AT_COMPILE_TIME`], with [`Const`].
+///
+/// A `const` function made with `#[cpu_multiversion]` calls its original function directly
+/// when called with a `Const`. An `#[inline(always)]` one (`add_two`, `minus`) has no entry
+/// points, so doesn't dispatch at all.
+const WITH_CONST: [u32; 12] = {
+    let bytes: [u8; 2] = [1, 2];
+    [
+        add_one(1, Const),
+        Counter(100).plus(1, Const),
+        // SAFETY: Pointer is valid for reads of 1 byte
+        unsafe { read_byte(&raw const bytes[1], Const) } as u32,
+        // SAFETY: Pointer is valid for reads of 1 byte
+        unsafe { Counter(100).plus_byte(&raw const bytes[1], Const) },
+        *larger(&bytes[0], &bytes[1], Const) as u32,
+        *larger_at::<0>(&bytes, &[3, 0], Const) as u32,
+        *Counter(1).at::<0>(&bytes, Const) as u32,
+        first([4, 5], Const),
+        add_two(1, Const),
+        Counter(100).minus(1, Const),
+        Counter::of(5, Const).0,
+        Counter::double_of(6, Const),
+    ]
+};
+
+/// The same calls as [`SIZES_AT_COMPILE_TIME`], with [`Const`].
+const SIZES_WITH_CONST: [usize; 2] = [size::<u64>(Const), Counter(1).plus_size::<u16>(Const)];
+
+/// `#[track_caller]` functions called with [`Const`], each with the line it's called on.
+const CALLER_LINES_WITH_CONST: [[u32; 2]; 2] =
+    [[const_caller_line(Const), line!()], [Counter(5).const_caller_line(Const), line!()]];
+
 #[test]
 fn const_fn_at_compile_time() {
     assert_eq!(AT_COMPILE_TIME, [2, 11, 101, 2, 102, 2, 3, 2, 4, 3, 99, 5, 12]);
     assert_eq!(SIZES_AT_COMPILE_TIME, [8, 3]);
+    assert_eq!(WITH_CONST, [2, 101, 2, 102, 2, 3, 2, 4, 3, 99, 5, 12]);
+    assert_eq!(SIZES_WITH_CONST, [8, 3]);
+    for [caller_line, line] in CALLER_LINES_WITH_CONST {
+        assert_eq!(caller_line, line);
+    }
 }
 
 #[test]
@@ -326,9 +378,10 @@ fn const_fn_at_runtime() {
     assert_eq!(Counter::of(5, cpu).0, 5);
     assert_eq!(Counter::double_of(6, cpu), 12);
 
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => assert_eq!(add_one(1, cpu), 2),
         DynCpu::Neon(cpu) => assert_eq!(add_one(1, cpu), 2),
+        DynCpu::Simd128(cpu) => assert_eq!(add_one(1, cpu), 2),
         DynCpu::Generic(cpu) => assert_eq!(add_one(1, cpu), 2),
     }
 }
@@ -373,6 +426,8 @@ fn attributes() {
         assert_eq!(Counter(5).plus_unused(1, cpu), 5);
         assert_eq!(Counter(5).plus_unused_cfg_attr(1, cpu), 5);
         assert_eq!(Counter(5).caller_line(cpu), line!());
+        assert_eq!(const_caller_line(cpu), line!());
+        assert_eq!(Counter(5).const_caller_line(cpu), line!());
     }
 }
 
@@ -388,18 +443,25 @@ fn double_neon(x: u32, _cpu: Neon) -> u32 {
     x * 2
 }
 
+#[cpu_version(Simd128)]
+#[inline]
+fn double_simd128(x: u32, _cpu: Simd128) -> u32 {
+    x * 2
+}
+
 #[cpu_version(Generic)]
 #[inline]
 fn double_generic(x: u32) -> u32 {
     x * 2
 }
 
-/// `double_avx2` and `double_neon` have a parameter which proves the CPU supports the feature set,
-/// so calling them is safe.
+/// `double_avx2`, `double_neon` and `double_simd128` have a parameter which proves the CPU
+/// supports the feature set, so calling them is safe.
 fn double(x: u32, cpu: impl Cpu) -> u32 {
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => double_avx2(x, cpu),
         DynCpu::Neon(cpu) => double_neon(x, cpu),
+        DynCpu::Simd128(cpu) => double_simd128(x, cpu),
         DynCpu::Generic(_) => double_generic(x),
     }
 }
@@ -418,12 +480,20 @@ fn triple_neon(x: u32, _cpu: Neon) -> u32 {
     x * 3
 }
 
-/// `triple_avx2` and `triple_neon` are `#[inline(always)]`, so have no `#[target_feature]`,
-/// and calling them is safe.
+#[cpu_version(Simd128)]
+#[expect(clippy::inline_always, reason = "tests an `#[inline(always)]` function")]
+#[inline(always)]
+fn triple_simd128(x: u32, _cpu: Simd128) -> u32 {
+    x * 3
+}
+
+/// `triple_avx2`, `triple_neon` and `triple_simd128` are `#[inline(always)]`,
+/// so have no `#[target_feature]`, and calling them is safe.
 fn triple(x: u32, cpu: impl Cpu) -> u32 {
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => triple_avx2(x, cpu),
         DynCpu::Neon(cpu) => triple_neon(x, cpu),
+        DynCpu::Simd128(cpu) => triple_simd128(x, cpu),
         DynCpu::Generic(_) => x * 3,
     }
 }
@@ -441,10 +511,17 @@ fn quadruple_neon(_cpu: Neon, x: u32) -> u32 {
     x * 4
 }
 
+#[cpu_version(Simd128)]
+#[inline]
+fn quadruple_simd128(_cpu: Simd128, x: u32) -> u32 {
+    x * 4
+}
+
 fn quadruple(x: u32, cpu: impl Cpu) -> u32 {
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => quadruple_avx2(cpu, x),
         DynCpu::Neon(cpu) => quadruple_neon(cpu, x),
+        DynCpu::Simd128(cpu) => quadruple_simd128(cpu, x),
         DynCpu::Generic(_) => x * 4,
     }
 }
@@ -462,10 +539,17 @@ fn is_zero_neon(v: Vec128<Neon>) -> bool {
     v.is_zero()
 }
 
+#[cpu_version(Simd128)]
+#[inline]
+fn is_zero_simd128(v: Vec128<Simd128>) -> bool {
+    v.is_zero()
+}
+
 fn is_zero(cpu: impl Cpu) -> bool {
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => is_zero_avx2(Vec128::splat(0, cpu)),
         DynCpu::Neon(cpu) => is_zero_neon(Vec128::splat(0, cpu)),
+        DynCpu::Simd128(cpu) => is_zero_simd128(Vec128::splat(0, cpu)),
         DynCpu::Generic(_) => true,
     }
 }
@@ -485,15 +569,23 @@ fn add_if_zero_neon(x: u32, v: Vec256<Neon>, y: u32) -> u32 {
     if v.into_halves().0.is_zero() { x + y } else { x }
 }
 
+#[cpu_version(Simd128)]
+#[expect(clippy::inline_always, reason = "tests an `#[inline(always)]` function")]
+#[inline(always)]
+fn add_if_zero_simd128(x: u32, v: Vec256<Simd128>, y: u32) -> u32 {
+    if v.is_zero() { x + y } else { x }
+}
+
 fn add_if_zero(x: u32, y: u32, cpu: impl Cpu) -> u32 {
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         DynCpu::Avx2(cpu) => add_if_zero_avx2(x, Vec256::splat(0, cpu), y),
         DynCpu::Neon(cpu) => add_if_zero_neon(x, Vec256::splat(0, cpu), y),
+        DynCpu::Simd128(cpu) => add_if_zero_simd128(x, Vec256::splat(0, cpu), y),
         DynCpu::Generic(_) => x + y,
     }
 }
 
-/// An `unsafe` function isn't wrapped, so it has `#[target_feature]`, as well as being unsafe.
+/// An `unsafe` function's wrapper is unsafe too, so calling it needs an `unsafe` block.
 #[cpu_version(Avx2)]
 #[inline]
 unsafe fn halve_avx2(x: u32, _cpu: Avx2) -> u32 {
@@ -506,12 +598,20 @@ unsafe fn halve_neon(x: u32, _cpu: Neon) -> u32 {
     x / 2
 }
 
+#[cpu_version(Simd128)]
+#[inline]
+unsafe fn halve_simd128(x: u32, _cpu: Simd128) -> u32 {
+    x / 2
+}
+
 fn halve(x: u32, cpu: impl Cpu) -> u32 {
-    match to_dyn(cpu) {
+    match DynCpu::from(cpu) {
         // SAFETY: `Avx2` type guarantees the CPU supports the features `halve_avx2` uses
         DynCpu::Avx2(cpu) => unsafe { halve_avx2(x, cpu) },
         // SAFETY: `Neon` type guarantees the CPU supports the features `halve_neon` uses
         DynCpu::Neon(cpu) => unsafe { halve_neon(x, cpu) },
+        // SAFETY: `Simd128` type guarantees the CPU supports the features `halve_simd128` uses
+        DynCpu::Simd128(cpu) => unsafe { halve_simd128(x, cpu) },
         DynCpu::Generic(_) => x / 2,
     }
 }
@@ -671,9 +771,10 @@ macro_rules! wrapped_tests {
             #[test]
             fn wrapped() {
                 // This module can see the CPU types' private fields. So where a SIMD feature set
-                // is enabled at compile time (Neon on aarch64, or AVX2 on x86_64), rustc knows that
-                // `Generic` and the other SIMD feature set are uninhabited, and for that SIMD
-                // feature set this always matches. `allow`, not `expect`, because it doesn't always.
+                // is enabled at compile time (Neon on little-endian aarch64, SIMD128 on wasm32,
+                // or AVX2 on x86_64), rustc knows that `Generic` and the other SIMD feature sets
+                // are uninhabited, and for that SIMD feature set this always matches.
+                // `allow`, not `expect`, because it doesn't always.
                 #[allow(irrefutable_let_patterns, clippy::allow_attributes)]
                 let DynCpu::$cpu(cpu) = DynCpu::detect() else { return };
 
@@ -704,6 +805,7 @@ macro_rules! wrapped_tests {
 
 wrapped_tests!(wrapped_avx2, Avx2);
 wrapped_tests!(wrapped_neon, Neon);
+wrapped_tests!(wrapped_simd128, Simd128);
 
 /// Takes a `DynCpu`, and passes it to code which picks an implementation at runtime.
 #[cpu_version(Generic)]
@@ -743,6 +845,79 @@ fn cpu_version_fns() {
     assert_eq!(double_dyn(21, cpu), 42);
     assert_eq!(nth_mapped::<_, _, 1>([1, 2], |byte| byte + 1), 3);
     assert_eq!(Counter(100).plus_generic(1), 101);
+}
+
+#[cpu_multiversion]
+fn simd_add(x: u32, y: u32, _cpu: impl CpuSimd) -> u32 {
+    x + y
+}
+
+#[cpu_multiversion]
+#[expect(clippy::inline_always, reason = "tests an `#[inline(always)]` function")]
+#[inline(always)]
+fn simd_double(x: u32, cpu: impl CpuSimd) -> u32 {
+    simd_add(x, x, cpu)
+}
+
+#[cpu_multiversion]
+const fn simd_triple(x: u32, _cpu: impl CpuSimd) -> u32 {
+    x * 3
+}
+
+#[cpu_multiversion]
+fn splat_is_zero(n: u8, cpu: impl CpuSimd) -> bool {
+    Vec128::splat(n, cpu).is_zero()
+}
+
+/// Functions with both a `CpuSimd` and a `Cpu` bound, in both orders. Both are SIMD-only.
+mod both_bounds {
+    #![expect(
+        clippy::implied_bounds_in_impls,
+        reason = "tests `CpuSimd` and `Cpu` bounds together"
+    )]
+
+    use super::{Cpu, CpuSimd, cpu_multiversion};
+
+    #[cpu_multiversion]
+    pub fn simd_and_cpu(x: u32, _cpu: impl CpuSimd + Cpu) -> u32 {
+        x + 1
+    }
+
+    #[cpu_multiversion]
+    pub const fn cpu_and_simd(x: u32, _cpu: impl Cpu + CpuSimd) -> u32 {
+        x + 2
+    }
+}
+
+impl Counter {
+    #[cpu_multiversion]
+    fn simd_plus(&self, x: u32, _cpu: impl CpuSimd) -> u32 {
+        self.0 + x
+    }
+}
+
+/// Functions which take `cpu: impl CpuSimd` have no generic version,
+/// so they only run where the CPU supports a SIMD feature set.
+#[test]
+fn cpu_simd_fns() {
+    #[cpu_multiversion]
+    fn check(cpu: impl CpuSimd) {
+        assert_eq!(simd_add(1, 2, cpu), 3);
+        assert_eq!(simd_double(21, cpu), 42);
+        assert_eq!(simd_triple(5, cpu), 15);
+        assert!(splat_is_zero(0, cpu));
+        assert!(!splat_is_zero(1, cpu));
+        assert_eq!(Counter(100).simd_plus(1, cpu), 101);
+        assert_eq!(both_bounds::simd_and_cpu(1, cpu), 2);
+        assert_eq!(both_bounds::cpu_and_simd(1, cpu), 3);
+    }
+
+    match DynCpu::detect() {
+        DynCpu::Avx2(cpu) => check(cpu),
+        DynCpu::Neon(cpu) => check(cpu),
+        DynCpu::Simd128(cpu) => check(cpu),
+        DynCpu::Generic(_) => {}
+    }
 }
 
 /// Check [`DynCpu::detect`] returns [`Avx2`] only if the CPU supports AVX2, BMI2 and POPCNT.

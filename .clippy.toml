@@ -1,3 +1,6 @@
+# The contents of this file is duplicated in `oxc_lexer` crate.
+# If any changes are made here, make them there too.
+
 avoid-breaking-exported-api = false
 
 ignore-interior-mutability = ["oxc_linter::rules::RuleEnum"]
@@ -9,6 +12,7 @@ disallowed-methods = [
   { path = "str::to_uppercase", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_to_uppercase` instead." },
   { path = "str::replace", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_replace` instead." },
   { path = "str::replacen", reason = "To avoid memory allocation, use `cow_utils::CowUtils::cow_replacen` instead." },
+  { path = "oxc_parser::Parser::new", reason = "`Parser` is to be deprecated. Create a `oxc_parser::Source` and parse that instead." },
 ]
 
 disallowed-types = [

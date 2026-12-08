@@ -135,11 +135,6 @@ mod modifiers {
         }
 
         #[inline]
-        pub fn contains_const(&self) -> bool {
-            self.kinds.contains(ModifierKind::Const)
-        }
-
-        #[inline]
         pub fn contains_declare(&self) -> bool {
             self.kinds.contains(ModifierKind::Declare)
         }
@@ -491,42 +486,43 @@ mod modifier_kinds {
 pub use modifier_kinds::ModifierKinds;
 
 impl<C: Config> ParserImpl<'_, C> {
+    #[inline]
     pub(crate) fn eat_modifiers_before_declaration(&mut self) -> Modifiers {
+        let cur_kind = self.cur_kind();
+        if !cur_kind.is_modifier_kind() || cur_kind == Kind::Const {
+            return Modifiers::empty();
+        }
+        self.eat_modifiers_before_declaration_impl()
+    }
+
+    fn eat_modifiers_before_declaration_impl(&mut self) -> Modifiers {
         let mut modifiers = Modifiers::empty();
-        while let Some(modifier_kind) = self.get_modifier() {
-            let modifier = Modifier::new(self.cur_start(), modifier_kind);
-            self.bump_any();
+        while let Some(modifier) = self.eat_modifier_before_declaration() {
             self.check_modifier(modifiers.kinds(), modifier);
             modifiers.add(modifier.kind, modifier.start);
         }
         modifiers
     }
 
-    fn get_modifier(&mut self) -> Option<ModifierKind> {
+    fn eat_modifier_before_declaration(&mut self) -> Option<Modifier> {
         let cur_kind = self.cur_kind();
+        if cur_kind == Kind::Const {
+            return None;
+        }
         let modifier_kind = ModifierKind::try_from(cur_kind).ok()?;
-        // Peek the token after the modifier keyword to decide whether the keyword really is a
-        // modifier (e.g. distinguish `static x` from `static` used as an identifier).
-        // `peek_token` performs a single lexer-level re-lex, avoiding the heavier parser-level
-        // `lookahead` (checkpoint + `bump_any` + rewind) that this previously used.
-        let next = self.lexer.peek_token();
-        let next_kind = next.kind();
-        let is_modifier = match cur_kind {
-            Kind::Const => next_kind == Kind::Enum,
-            // These modifiers can cross line.
-            Kind::Accessor | Kind::Static => Self::can_follow_modifier(next_kind),
-            // Rest modifiers cannot cross line
-            _ => Self::can_follow_modifier(next_kind) && !next.is_on_new_line(),
-        };
-        if is_modifier { Some(modifier_kind) } else { None }
-    }
-
-    fn modifier(&mut self, kind: Kind, start: u32) -> Modifier {
-        let modifier_kind = ModifierKind::try_from(kind).unwrap_or_else(|()| {
-            self.set_unexpected();
-            ModifierKind::Abstract // Dummy value
+        let start = self.cur_start();
+        // The token after the keyword decides whether the keyword really is a modifier
+        // (e.g. distinguish `static x` from `static` used as an identifier).
+        let is_modifier = self.eat_if_next(|next| {
+            let next_kind = next.kind();
+            match cur_kind {
+                // These modifiers can cross line.
+                Kind::Accessor | Kind::Static => Self::can_follow_modifier(next_kind),
+                // Rest modifiers cannot cross line
+                _ => Self::can_follow_modifier(next_kind) && !next.is_on_new_line(),
+            }
         });
-        Modifier::new(start, modifier_kind)
+        if is_modifier { Some(Modifier::new(start, modifier_kind)) } else { None }
     }
 
     #[inline]
@@ -535,7 +531,7 @@ impl<C: Config> ParserImpl<'_, C> {
         permit_const_as_modifier: bool,
         stop_on_start_of_class_static_block: bool,
     ) -> Modifiers {
-        if self.at(Kind::Ident) {
+        if !self.cur_kind().is_modifier_kind() {
             return Modifiers::empty();
         }
         self.parse_modifiers_impl(permit_const_as_modifier, stop_on_start_of_class_static_block)
@@ -572,85 +568,60 @@ impl<C: Config> ParserImpl<'_, C> {
             return None;
         }
 
+        let modifier_kind = ModifierKind::try_from(self.cur_kind()).ok()?;
         let start = self.cur_start();
-        let kind = self.cur_kind();
 
-        if kind == Kind::Const {
-            if !permit_const_as_modifier {
-                return None;
-            }
+        let is_modifier = match modifier_kind {
+            ModifierKind::Const => {
+                if !permit_const_as_modifier {
+                    return None;
+                }
 
-            // We need to ensure that any subsequent modifiers appear on the same line
-            // so that when 'const' is a standalone declaration, we don't issue
-            // an error.
-            if !self.next_token_is_on_same_line_and_can_follow_modifier() {
-                return None;
+                // We need to ensure that any subsequent modifiers appear on the same line
+                // so that when 'const' is a standalone declaration, we don't issue
+                // an error.
+                self.eat_if_next(|next| {
+                    !next.is_on_new_line() && Self::can_follow_modifier(next.kind())
+                })
             }
-            self.bump_any();
-        } else if kind == Kind::Static {
-            // ClassStaticBlock : `static { ClassStaticBlockBody }`   e.g. `static { x = 1; }`
-            // member named `static`                                  e.g. `static() {}`, `static = 1`, `static;`
-            // repeated `static`                                      e.g. `static static x`
-            //
-            // Peek once and reuse it — `peek_token` is not cached, so checking `== LCurly` separately
-            // from the peek inside `next_token_can_follow_modifier` re-lexed this token twice.
-            let next_kind = self.lexer.peek_token().kind();
-            if (stop_on_start_of_class_static_block && next_kind == Kind::LCurly)
-                || seen_modifier_kinds.contains(ModifierKind::Static)
-                || !Self::can_follow_modifier(next_kind)
-            {
-                return None;
+            ModifierKind::Static => {
+                // ClassStaticBlock : `static { ClassStaticBlockBody }`   e.g. `static { x = 1; }`
+                // member named `static`                                  e.g. `static() {}`, `static = 1`, `static;`
+                // repeated `static`                                      e.g. `static static x`
+                // JS auto-accessor named `static`, ended by ASI          e.g. `accessor static\n x`
+                // In TypeScript it stays a misplaced modifier, as in tsc.
+                let after_js_accessor =
+                    !self.is_ts && seen_modifier_kinds.contains(ModifierKind::Accessor);
+                !seen_modifier_kinds.contains(ModifierKind::Static)
+                    && self.eat_if_next(|next| {
+                        let next_kind = next.kind();
+                        !((stop_on_start_of_class_static_block && next_kind == Kind::LCurly)
+                            || (after_js_accessor && next.is_on_new_line()))
+                            && Self::can_follow_modifier(next_kind)
+                    })
             }
-            self.bump_any();
-        } else if !self.parse_any_contextual_modifier() {
-            // next token is not a modifier
-            return None;
-        }
-        Some(self.modifier(kind, start))
+            _ => self.eat_if_next_can_follow_modifier(),
+        };
+
+        if is_modifier { Some(Modifier::new(start, modifier_kind)) } else { None }
     }
 
     pub(crate) fn parse_contextual_modifier(&mut self, kind: Kind) -> bool {
-        if self.at(kind) && !self.cur_token().escaped() && self.next_token_can_follow_modifier() {
-            self.bump_any();
-            true
-        } else {
-            false
-        }
+        self.at(kind) && !self.cur_token().escaped() && self.eat_if_next_can_follow_modifier()
     }
 
-    fn parse_any_contextual_modifier(&mut self) -> bool {
-        if self.cur_kind().is_modifier_kind() && self.next_token_can_follow_modifier() {
-            self.bump_any();
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Returns `true` if the token following the current (modifier) token can follow a modifier,
-    /// i.e. the current token really is a modifier rather than an identifier/expression.
-    ///
-    /// Inspects the single peeked next token via `peek_token` (one lexer-level re-lex) instead of
-    /// the heavier parser-level `lookahead` (checkpoint + `bump_any` + rewind). The result is
-    /// identical: the speculative `bump_any` in the old form could push an escaped-keyword error,
-    /// but `lookahead`'s rewind always discarded it, and the real error still fires on the
-    /// non-speculative bump performed by the caller once this returns `true`.
-    pub(crate) fn next_token_can_follow_modifier(&mut self) -> bool {
+    /// Consume the current keyword if the token after it shows that the keyword is a modifier
+    /// rather than a name: `readonly x` but not `readonly: T`, `get x() {}` but not `get() {}`.
+    fn eat_if_next_can_follow_modifier(&mut self) -> bool {
         let cur_kind = self.cur_kind();
-        let next = self.lexer.peek_token();
-        let next_kind = next.kind();
-        match cur_kind {
-            Kind::Const => next_kind == Kind::Enum,
-            Kind::Static => Self::can_follow_modifier(next_kind),
-            Kind::Get | Kind::Set => Self::can_follow_get_or_set_keyword(next_kind),
-            // Other modifiers cannot cross a line.
-            _ => !next.is_on_new_line() && Self::can_follow_modifier(next_kind),
-        }
-    }
-
-    fn next_token_is_on_same_line_and_can_follow_modifier(&mut self) -> bool {
-        let next = self.lexer.peek_token();
-        !next.is_on_new_line() && Self::can_follow_modifier(next.kind())
+        self.eat_if_next(|next| {
+            let next_kind = next.kind();
+            match cur_kind {
+                Kind::Get | Kind::Set => Self::can_follow_get_or_set_keyword(next_kind),
+                // Other modifiers cannot cross a line.
+                _ => !next.is_on_new_line() && Self::can_follow_modifier(next_kind),
+            }
+        })
     }
 
     fn can_follow_modifier(kind: Kind) -> bool {
@@ -731,9 +702,11 @@ const fn get_illegal_preceding_modifiers(kind: ModifierKind) -> ModifierKinds {
             ModifierKind::Abstract,
             ModifierKind::Async,
         ]),
-        ModifierKind::Declare => {
-            ModifierKinds::new([ModifierKind::Declare, ModifierKind::Override])
-        }
+        ModifierKind::Declare => ModifierKinds::new([
+            ModifierKind::Declare,
+            ModifierKind::Override,
+            ModifierKind::Abstract,
+        ]),
         _ => ModifierKinds::new([kind]),
     }
 }

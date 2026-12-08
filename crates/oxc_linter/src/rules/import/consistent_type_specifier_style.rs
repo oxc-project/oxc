@@ -1,5 +1,9 @@
 use std::{path::Path, str::FromStr};
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
 use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_ast::{
     AstKind,
@@ -11,9 +15,6 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{FileExtension, GetSpan, SPAN, Span};
 use oxc_str::JSStr;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::{
     AstNode,
@@ -118,7 +119,7 @@ declare_oxc_lint!(
     ConsistentTypeSpecifierStyle,
     import,
     style,
-    conditional_fix,
+    conditional_fix_suggestion,
     config = Mode,
     version = "0.16.11",
     short_description = "Enforces or bans the use of inline type-only markers for named imports.",
@@ -163,8 +164,18 @@ impl Rule for ConsistentTypeSpecifierStyle {
                 return;
             }
 
+            if value_specifiers.is_empty() && import_decl.with_clause.is_some() {
+                return;
+            }
+
+            let fix_kind = if import_decl.with_clause.is_some() {
+                FixKind::Suggestion
+            } else {
+                FixKind::SafeFix
+            };
+
             let report = |diagnostic| {
-                ctx.diagnostic_with_fix(diagnostic, |fixer| {
+                ctx.diagnostic_with_fix_of_kind(diagnostic, fix_kind, |fixer| {
                     let mut import_source = String::new();
 
                     if !value_specifiers.is_empty() {
@@ -196,7 +207,7 @@ impl Rule for ConsistentTypeSpecifierStyle {
                 }
             }
         } else if self.0 == Mode::Inline && import_decl.import_kind.is_type() {
-            if is_declaration_file_import(import_decl) {
+            if is_declaration_file_import(import_decl) || import_decl.with_clause.is_some() {
                 return;
             }
             ctx.diagnostic_with_fix(
@@ -305,7 +316,7 @@ fn gen_type_import_declaration<'c, 'a: 'c>(
         Some(ArenaVec::from_iter_in(specifiers, &ast_builder)),
         import_decl.source.clone_in(&alloc),
         None,
-        import_decl.with_clause.clone_in(&alloc),
+        None,
         ImportOrExportKind::Type,
         &ast_builder,
     );
@@ -350,8 +361,9 @@ fn is_declaration_file_js_path(source: JSStr) -> bool {
 
 #[test]
 fn test() {
-    use crate::tester::Tester;
     use serde_json::json;
+
+    use crate::tester::{ExpectFixTestCase, Tester};
 
     let pass = vec![
         // Lone surrogates are part of the value.
@@ -431,6 +443,38 @@ fn test() {
             "import type { Foo } from './index.d.ts';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
         ),
+        (
+            "import type { Foo } from 'some-package' with { 'resolution-mode': 'import' };",
+            Some(json!(["prefer-inline"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' with { 'resolution-mode': 'require' };",
+            Some(json!(["prefer-inline"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' assert { 'resolution-mode': 'import' };",
+            Some(json!(["prefer-inline"])),
+        ),
+        (
+            "import type { Foo } from 'some-package' with { 'resolution-mode': 'import' };",
+            Some(json!(["prefer-top-level"])),
+        ),
+        (
+            "import { type Foo } from 'Foo' with { 'some-attribute': 'value' };",
+            Some(json!(["prefer-top-level"])),
+        ),
+        (
+            "import { type Foo, type Bar } from 'Foo' with { type: 'json' };",
+            Some(json!(["prefer-top-level"])),
+        ),
+        (
+            "import { type Foo } from 'Foo' with { 'some-attribute': 'value' };",
+            Some(json!(["prefer-top-level-if-only-type-imports"])),
+        ),
+        (
+            "import { type Foo } from 'Foo' assert { type: 'json' };",
+            Some(json!(["prefer-top-level"])),
+        ),
     ];
 
     let fail = vec![
@@ -469,34 +513,51 @@ fn test() {
             "import { Foo, type Bar } from './index.d.ts';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
         ),
+        (
+            "import { Foo, type Bar } from 'Foo' with { 'some-attribute': 'value' };",
+            Some(json!(["prefer-top-level"])),
+        ),
+        (
+            "import Foo, { type Bar } from 'Foo' with { 'some-attribute': 'value' };",
+            Some(json!(["prefer-top-level"])),
+        ),
+        (
+            "import { Foo, type Bar } from 'Foo' assert { type: 'json' };",
+            Some(json!(["prefer-top-level"])),
+        ),
     ];
 
-    let fix = vec![
+    let fix: Vec<ExpectFixTestCase> = vec![
         (
             "import type { foo, bar } from 'foo'",
             "import  { type foo, type bar } from 'foo'",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             "import type{ foo } from 'foo'",
             "import { type foo } from 'foo'",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             "import type /** comment */{ foo } from 'foo'",
             "import  /** comment */{ type foo } from 'foo'",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             "import type { foo, /** comments */ bar } from 'foo'",
             "import  { type foo, /** comments */ type bar } from 'foo'",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             "import /* type */ type { foo } from 'foo'",
             "import /* type */  { type foo } from 'foo'",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             r"
                 import type {
@@ -509,77 +570,127 @@ fn test() {
                 } from 'foo'
             ",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo } from 'Foo';",
             "import type { Foo } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo as Bar } from 'Foo';",
             "import type { Foo as Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo, type Bar } from 'Foo';",
             "import type { Foo, Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo, type Bar } from 'Foo';",
             "import type { Foo, Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { Foo, type Bar } from 'Foo';",
             "import { Foo } from 'Foo';\nimport type { Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo, Bar } from 'Foo';",
             "import { Bar } from 'Foo';\nimport type { Foo } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import Foo, { type Bar } from 'Foo';",
             "import Foo from 'Foo';\nimport type { Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import Foo, { type Bar, Baz } from 'Foo';",
             "import Foo, { Baz } from 'Foo';\nimport type { Bar } from 'Foo';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo } from 'index.d.ts';",
             "import type { Foo } from 'index.d.ts';",
             Some(json!(["prefer-top-level"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo } from 'index.d.ts';",
             "import type { Foo } from 'index.d.ts';",
             Some(json!(["prefer-inline"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo } from 'Foo';",
             "import type { Foo } from 'Foo';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo as Bar } from 'Foo';",
             "import type { Foo as Bar } from 'Foo';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
-        ),
+        )
+            .into(),
         (
             "import { type Foo, type Bar } from 'Foo';",
             "import type { Foo, Bar } from 'Foo';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
-        ),
+        )
+            .into(),
         (
             "import { Foo, type Bar } from './index.d.ts';",
             "import { Foo } from './index.d.ts';\nimport type { Bar } from './index.d.ts';",
             Some(json!(["prefer-top-level-if-only-type-imports"])),
-        ),
+        )
+            .into(),
+        (
+            "import { Foo, type Bar } from 'Foo' with { 'some-attribute': 'value' };",
+            "import { Foo, type Bar } from 'Foo' with { 'some-attribute': 'value' };",
+            Some(json!(["prefer-top-level"])),
+            FixKind::SafeFix,
+        )
+            .into(),
+        (
+            "import { Foo, type Bar } from 'Foo' with { 'some-attribute': 'value' };",
+            "import { Foo } from 'Foo' with { 'some-attribute': 'value' };\nimport type { Bar } from 'Foo';",
+            Some(json!(["prefer-top-level"])),
+            FixKind::Suggestion,
+        )
+            .into(),
+        (
+            r#"import { type Foo, Bar } from "Foo" with { type: "json" };"#,
+            "import { Bar } from 'Foo' with { type: 'json' };\nimport type { Foo } from 'Foo';",
+            Some(json!(["prefer-top-level"])),
+            FixKind::Suggestion,
+        )
+            .into(),
+        (
+            "import Foo, { type Bar } from 'Foo' with { 'some-attribute': 'value' };",
+            "import Foo from 'Foo' with { 'some-attribute': 'value' };\nimport type { Bar } from 'Foo';",
+            Some(json!(["prefer-top-level"])),
+            FixKind::Suggestion,
+        )
+            .into(),
+        (
+            "import { Foo, type Bar } from 'Foo' assert { type: 'json' };",
+            "import { Foo } from 'Foo' assert { type: 'json' };\nimport type { Bar } from 'Foo';",
+            Some(json!(["prefer-top-level"])),
+            FixKind::Suggestion,
+        )
+            .into(),
     ];
 
     Tester::new(

@@ -1,6 +1,6 @@
 [package]
 name = "oxc"
-version = "0.157.0"
+version = "0.162.0"
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -69,11 +69,11 @@ ast_visit = ["oxc_ast_visit"]
 regular_expression = ["oxc_regular_expression", "oxc_parser/regular_expression"]
 
 serialize = [
-  "oxc_allocator/from_raw_parts",
   "oxc_ast/serialize",
   "oxc_ast_visit/serialize",
   "oxc_semantic?/serialize",
   "oxc_span/serialize",
+  "oxc_str/serialize",
   "oxc_syntax/serialize",
 ]
 

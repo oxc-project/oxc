@@ -1,9 +1,9 @@
-commit: 6161772c
+commit: 7141cc0b
 
 estree_typescript_tokens Summary:
-AST Parsed     : 9803/9805 (99.98%)
-Positive Passed: 9803/9805 (99.98%)
+AST Parsed     : 9968/9970 (99.98%)
+Positive Passed: 9968/9970 (99.98%)
+Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/indexSignatureMissingType.ts
+An index signature must have a type annotation.
 Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/jsdocThisTagWithThisParameter.ts
 Identifier expected. 'this' is a reserved word that cannot be used here.
-Fatal error: tasks/coverage/typescript/tsc/testdata/tests/cases/compiler/malformedDestructuringAssignmentTransformVariants.ts
-Cannot assign to this expression

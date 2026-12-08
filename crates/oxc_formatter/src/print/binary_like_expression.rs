@@ -7,7 +7,7 @@ use crate::{
     Format,
     ast_nodes::{AstNode, AstNodeKind, AstNodes},
     formatter::JsFormatter,
-    print::unary_argument_takes_comment_parens,
+    print::{host_pipe, unary_argument_takes_comment_parens},
     utils::typecast::is_cast_target,
 };
 
@@ -140,6 +140,11 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
         }
     }
 
+    /// A host's pipe ([`host_pipe::is_pipe`]).
+    fn is_pipe(&self, f: &JsFormatter<'_, '_>) -> bool {
+        matches!(self, Self::BinaryExpression(binary) if host_pipe::is_pipe(binary, f))
+    }
+
     fn should_inline_logical_expression(&self) -> bool {
         let Self::LogicalExpression(logical) = self else {
             return false;
@@ -167,10 +172,16 @@ impl<'a, 'b> BinaryLikeExpression<'a, 'b> {
         f: &JsFormatter<'_, 'a>,
     ) -> bool {
         match parent {
-            // An embedded expression's root, which the host's delimiters indent (apps/oxfmt/DIVERGENCES.md#js-in-vue-bitwise-or)
-            parent if f.context().is_embedded_root(parent) => true,
+            // An embedded expression's root, which the host's delimiters indent (apps/oxfmt/DIVERGENCES.md#js-in-vue-bitwise-or),
+            // but for a pipe chain, which indents its pipes as Prettier does
+            parent if f.context().is_embedded_root(parent) => !self.is_pipe(f),
+            // A pipe's left side, laid out as the same code without the pipe
+            parent if host_pipe::is_left_of_pipe(self.span(), parent, f) => self
+                .should_not_indent_if_parent_indents(host_pipe::outside_pipe_chain(parent, f), f),
+            // The parent already indents a broken expression
             AstNodes::ReturnStatement(_)
             | AstNodes::ThrowStatement(_)
+            | AstNodes::YieldExpression(_)
             | AstNodes::ForStatement(_)
             | AstNodes::TemplateLiteral(_)
             | AstNodes::ArrowFunctionExpression(_) => true,
@@ -274,7 +285,6 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLikeExpression<'a, '_> {
         let parts = split_into_left_and_right_sides(*self, false, f);
         // Every operator of the flattened chain inlines its right side (`a ?? [..] ?? [..]`),
         // so the chain never breaks at an operator and an indent would only shift the last literal.
-        // See DIVERGENCES.md#inline-logical-chain-indent
         let inline_chain = inline_logical_expression
             && parts.iter().all(|part| match part {
                 BinaryLeftOrRightSide::Left { .. } => true,
@@ -485,6 +495,9 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                 let right = binary_like_expression.right();
 
                 let operator_and_right_expression = format_with(|f| {
+                    if binary_like_expression.is_pipe(f) {
+                        return host_pipe::write_pipe(&right, f);
+                    }
                     if binary_like_expression.should_inline_logical_expression() {
                         write!(f, [space(), binary_like_expression.operator(), space()]);
 
@@ -510,12 +523,12 @@ impl<'a> Format<'a, JsFormatContext<'a>> for BinaryLeftOrRightSide<'a, '_> {
                 let right_ast_nodes = &right_kind.as_ast_nodes();
 
                 // Doesn't match prettier that only distinguishes between logical and binary
+                let same_kind =
+                    |other| is_same_binary_expression_kind(binary_like_expression, other, f);
                 let should_group =
-                    !(is_same_binary_expression_kind(
-                        binary_like_expression,
-                        binary_like_expression.parent(),
-                    ) || is_same_binary_expression_kind(binary_like_expression, left_ast_nodes)
-                        || is_same_binary_expression_kind(binary_like_expression, right_ast_nodes)
+                    !(same_kind(host_pipe::parent_as_read(binary_like_expression.parent(), f))
+                        || same_kind(left_ast_nodes)
+                        || same_kind(right_ast_nodes)
                         || (*inside_parenthesis && logical_operator.is_some()));
 
                 match left_kind {
@@ -648,6 +661,7 @@ fn should_indent_if_parent_inlines(parent: &AstNodes<'_, '_>) -> bool {
         parent,
         AstNodes::AssignmentExpression(_)
             | AstNodes::ObjectProperty(_)
+            | AstNodes::ObjectMethodProperty(_)
             | AstNodes::VariableDeclarator(_)
             | AstNodes::PropertyDefinition(_)
     )
@@ -656,13 +670,15 @@ fn should_indent_if_parent_inlines(parent: &AstNodes<'_, '_>) -> bool {
 fn is_same_binary_expression_kind(
     binary: BinaryLikeExpression<'_, '_>,
     other: &AstNodes<'_, '_>,
+    f: &JsFormatter<'_, '_>,
 ) -> bool {
     match binary {
         BinaryLikeExpression::LogicalExpression(_) => {
             matches!(other, AstNodes::LogicalExpression(_))
         }
-        BinaryLikeExpression::BinaryExpression(_) => {
-            matches!(other, AstNodes::BinaryExpression(_))
+        // A pipe is a kind of its own, as Prettier's `NGPipeExpression` is
+        BinaryLikeExpression::BinaryExpression(binary) => {
+            matches!(other, AstNodes::BinaryExpression(other) if host_pipe::is_pipe(other, f) == host_pipe::is_pipe(binary, f))
         }
     }
 }
@@ -675,7 +691,14 @@ pub fn should_flatten(parent_operator: BinaryLikeOperator, operator: BinaryLikeO
         return false;
     }
 
-    match (parent_operator.precedence(), operator.precedence()) {
+    match (parent_precedence, precedence) {
+        // `(a < b) > c`: TypeScript reads `a < b > (c)` as a call of `a<b>`
+        (Precedence::Compare, Precedence::Compare)
+            if parent_operator == BinaryOperator::GreaterThan.into()
+                && operator == BinaryOperator::LessThan.into() =>
+        {
+            false
+        }
         // `**` is right associative
         (Precedence::Exponentiation, _) |
         // `a == b == c` => `(a == b) == c`

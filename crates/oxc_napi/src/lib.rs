@@ -1,10 +1,16 @@
 mod comment;
 mod error;
 mod js_reg_exp;
+mod source;
+
+// Raw transfer is only supported on 64-bit little-endian platforms at present
+#[cfg(all(feature = "raw_transfer", target_pointer_width = "64", target_endian = "little"))]
+pub mod raw_transfer;
 
 pub use comment::*;
 pub use error::*;
 pub use js_reg_exp::*;
+pub use source::NapiSource;
 
 use oxc_ast::{CommentKind, ast::Program};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;

@@ -11,7 +11,7 @@ use oxc_ecmascript::{
         MayHaveSideEffects, MayHaveSideEffectsContext, PropertyReadSideEffects, is_pure_function,
     },
 };
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 struct Ctx {
@@ -84,7 +84,7 @@ fn test(source_text: &str, expected: bool) {
 fn test_ts(source_text: &str, expected: bool) {
     let ctx = Ctx::default();
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::tsx()).parse();
+    let ret = Source::from_str(source_text, SourceType::tsx(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -117,7 +117,7 @@ fn test_with_target(source_text: &str, target: &str, expected: bool) {
 #[track_caller]
 fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -131,7 +131,7 @@ fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
 fn test_in_function(source_text: &str, expected: bool) {
     let ctx = Ctx::default();
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -163,7 +163,7 @@ fn test_assign_target_with_global_variables(
         ..Default::default()
     };
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -481,7 +481,7 @@ fn closure_compiler_tests() {
     // Try the string RegExp ops.
     test("''.match('a')", true);
     test("''.match(/(a)/)", true);
-    test("''.replace('a')", true);
+    test("''.replace('a')", false); // a string search value runs no RegExp code
     test("''.search('a')", true);
     test("''.split('a')", true);
 
@@ -1012,6 +1012,7 @@ fn test_new_expressions() {
     test("new ReferenceError", false);
     // RegExp() with no arguments is valid (returns /(?:)/)
     test("new RegExp", false);
+    test("new RegExp('x', 'g', foo())", true);
     test("new SyntaxError", false);
     test("new TypeError", false);
     test("new URIError", false);
@@ -1068,6 +1069,7 @@ fn test_new_expressions() {
     // --- ArrayBuffer: ToIndex -> ToNumber, Symbol and BigInt throw ---
     test("new ArrayBuffer()", false);
     test("new ArrayBuffer(16)", false);
+    test("new ArrayBuffer(void foo())", true);
     test("new ArrayBuffer(x)", true); // unknown -> could be Symbol or BigInt
     test("new ArrayBuffer(0n)", true); // ToNumber(BigInt) throws
 
@@ -1287,6 +1289,16 @@ fn test_call_expressions() {
     test("Uint8Array.of()", false);
     test("Uint8ClampedArray.of()", false);
 
+    // `String.prototype` methods folded at build time, on a string literal.
+    test("'a'.replaceAll('a', 1)", false);
+    test("'a'.replace(/a/, 'b')", true); // `Symbol.replace` and `lastIndex`
+    test("'a'.replace('a', () => {})", true); // replacer function
+    test("'a'.replace({ toString() {} }, 'b')", true); // `ToString` calls user code
+    test("'a'.slice(1n)", true); // `ToNumber(1n)` throws
+    test("'a'.replace(foo, 'b')", true); // unknown argument type
+    test("`${a}`.replace('a', 'b')", true); // not a string literal receiver
+    test("'a'.at(0)", true); // not folded
+
     // may have side effects if shadowed
     test_with_global_variables("Date()", &[], true);
     test_with_global_variables("Object.create()", &[], true);
@@ -1383,6 +1395,10 @@ fn test_throwing_global_calls() {
     test("String.fromCodePoint(-1)", true);
     test("String.fromCodePoint(1.5)", true);
     test("String.fromCodePoint(0x110000)", true);
+    test("String.fromCodePoint('3.14')", true);
+    test("String.fromCodePoint(+'3.14')", true);
+    test("String.fromCodePoint(undefined)", true);
+    test("String.fromCodePoint(-Infinity)", true);
     test("String.fromCodePoint(65)", false);
     test("String.fromCodePoint(0, 0x10FFFF)", false);
     test("String.fromCodePoint(0, -1)", true);
@@ -1677,4 +1693,39 @@ fn test_property_write_side_effects_support() {
     // Sub-expression side effects still propagate
     test_with_ctx("(foo()).b = 1", &no_side_effects_ctx, true);
     test_with_ctx("a[foo()] = 1", &no_side_effects_ctx, true);
+}
+
+#[test]
+fn throwing_buffer_lengths_and_uri_arguments() {
+    for source in [
+        "new ArrayBuffer(-1)",
+        "new ArrayBuffer('-1')",
+        "new ArrayBuffer(-Infinity)",
+        "new ArrayBuffer(0n)",
+        "new ArrayBuffer(...[])",
+        "new ArrayBuffer(Infinity)",
+        "new ArrayBuffer(9007199254740992)",
+        "new ArrayBuffer(0, { get maxByteLength() { foo(); } })",
+        "decodeURI('%')",
+        "decodeURIComponent('%')",
+        "decodeURIComponent('%C0%AF')",
+        "decodeURIComponent(...[])",
+        "decodeURIComponent('%ED%A0%80')",
+        r#"encodeURI("\uD800")"#,
+        r#"encodeURIComponent("\uDC00")"#,
+        "decodeURIComponent(x)",
+        "encodeURI(x)",
+    ] {
+        test(source, true);
+    }
+    for source in [
+        "new ArrayBuffer(-0.5)",
+        "new ArrayBuffer(NaN)",
+        "decodeURI('hello')",
+        "decodeURIComponent(123)",
+        r#"encodeURI("\uD83D\uDE00")"#,
+        "encodeURIComponent(123)",
+    ] {
+        test(source, false);
+    }
 }

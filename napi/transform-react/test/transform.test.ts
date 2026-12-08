@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { transform, transformSync } from "../index";
@@ -14,6 +15,70 @@ export function Component(props: Props) {
   return <button onClick={() => setCount(count + 1)}>{props.text}: {count}</button>;
 }
 `;
+
+describe("compilation outcomes", () => {
+  const mixed = readFileSync(
+    new URL("./fixtures/compilation-outcomes/input.tsx", import.meta.url),
+    "utf8",
+  );
+
+  it("reports opt-in outcomes in source order with original UTF-16 spans", () => {
+    const baseline = transformSync("mixed.tsx", mixed, {
+      reactCompiler: { compilationMode: "all" },
+    });
+    const reported = transformSync("mixed.tsx", mixed, {
+      reactCompiler: { compilationMode: "all", reportCompilationOutcomes: true },
+    });
+
+    expect(baseline.compilationOutcomes).toBeUndefined();
+    expect(reported.fatal).toBe(false);
+    expect(reported.code).toBe(baseline.code);
+    expect(reported.errors).toEqual(baseline.errors);
+    expect(reported.compilationOutcomes?.map(({ kind }) => kind)).toEqual([
+      "compiled",
+      "skipped",
+      "optedOut",
+      "bailout",
+      "compiled",
+    ]);
+    expect(reported.compilationOutcomes?.[0]).toMatchObject({
+      start: mixed.indexOf("function ZeroSlots"),
+      memoSlots: 0,
+    });
+    expect(reported.compilationOutcomes?.[1]?.reason).toContain("using");
+    expect(reported.compilationOutcomes?.[2]?.reason).toBe("use no memo");
+  });
+
+  it("reports read-only analysis and keeps unsupported-syntax reasons in lint mode", () => {
+    const result = transformSync("mixed.tsx", mixed, {
+      reactCompiler: {
+        compilationMode: "all",
+        outputMode: "lint",
+        reportCompilationOutcomes: true,
+      },
+    });
+    expect(result.compilationOutcomes?.[0]?.kind).toBe("analyzed");
+    expect(result.compilationOutcomes?.[1]?.kind).toBe("skipped");
+    expect(result.code).not.toContain("_c(");
+  });
+
+  it("reports that a fatal bailout discarded earlier compiler output", () => {
+    const result = transformSync("mixed.tsx", mixed, {
+      reactCompiler: {
+        compilationMode: "all",
+        panicThreshold: "all_errors",
+        reportCompilationOutcomes: true,
+      },
+    });
+    expect(result.fatal).toBe(true);
+    expect(result.code).toBe("");
+    expect(result.compilationOutcomes?.[0]).toMatchObject({
+      kind: "skipped",
+      reason: "File compilation aborted",
+    });
+    expect(result.compilationOutcomes?.at(-1)?.kind).toBe("bailout");
+  });
+});
 
 describe("transformSync", () => {
   it("runs React Compiler before TypeScript and JSX transforms", () => {
@@ -133,6 +198,7 @@ export function Component({ value }: { value: string }) {
     expect(result.code).toBe("");
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].message).toContain(`Invalid React Compiler \`${option}\` option`);
+    expect(result.errors[0].codeframe).toBeNull();
   });
 
   it("marks parse errors as fatal", () => {
@@ -204,7 +270,7 @@ export function Component({ value }: { value: string }) {
     expect(result.code).toContain("import { CSS_VAR }");
   });
 
-  it("honors ESLint suppressions when internal validations are enabled", () => {
+  it("ignores ESLint suppressions when internal validations are enabled", () => {
     const result = transformSync(
       "Counter.jsx",
       `import { useEffect, useRef, useState } from "react";
@@ -228,11 +294,11 @@ export function Component({ value }: { value: string }) {
 
     expect(result.fatal).toBe(false);
     expect(result.errors).toEqual([]);
-    expect(result.code).not.toContain("react/compiler-runtime");
-    expect(result.code).not.toContain("_c(");
+    expect(result.code).toContain("react/compiler-runtime");
+    expect(result.code).toContain("_c(");
   });
 
-  it("honors ESLint suppressions by default", () => {
+  it("ignores ESLint suppressions by default", () => {
     const result = transformSync(
       "Component.tsx",
       `function Component({ value }: { value: number }) {
@@ -244,8 +310,27 @@ export function Component({ value }: { value: string }) {
 
     expect(result.fatal).toBe(false);
     expect(result.errors).toEqual([]);
-    expect(result.code).not.toContain("react/compiler-runtime");
+    expect(result.code).toContain("react/compiler-runtime");
   });
+
+  it.each(["validateHooksUsage", "validateExhaustiveMemoizationDependencies"] as const)(
+    "honors ESLint suppressions when %s is disabled",
+    (validation) => {
+      const result = transformSync(
+        "Component.tsx",
+        `function Component({ value }: { value: number }) {
+          // eslint-disable-next-line react-hooks/exhaustive-deps
+          const doubled = value * 2;
+          return <div>{doubled}</div>;
+        }`,
+        { reactCompiler: { environment: { [validation]: false } } },
+      );
+
+      expect(result.fatal).toBe(false);
+      expect(result.errors).toEqual([]);
+      expect(result.code).not.toContain("react/compiler-runtime");
+    },
+  );
 
   it("allows ESLint suppression bailouts to be disabled", () => {
     const result = transformSync(
@@ -258,6 +343,7 @@ export function Component({ value }: { value: string }) {
       {
         reactCompiler: {
           eslintSuppressionRules: [],
+          environment: { validateExhaustiveMemoizationDependencies: false },
         },
       },
     );
@@ -367,6 +453,7 @@ export function Component({ value }: { value: string }) {
       export function Component(props: { text: string }) {
         return <span>{props.text}</span>;
       }`,
+      { reactCompiler: { environment: { validateExhaustiveMemoizationDependencies: false } } },
     );
 
     expect(result.fatal).toBe(false);
@@ -386,12 +473,13 @@ export function Component({ value }: { value: string }) {
       return <span>{props.text}</span>;
     }`;
 
-    const silent = transformSync("Components.tsx", source);
+    const environment = { validateExhaustiveMemoizationDependencies: false };
+    const silent = transformSync("Components.tsx", source, { reactCompiler: { environment } });
     expect(silent.fatal).toBe(false);
     expect(silent.errors).toEqual([]);
 
     const reported = transformSync("Components.tsx", source, {
-      reactCompiler: { reportDiagnostics: true },
+      reactCompiler: { reportDiagnostics: true, environment },
     });
     expect(reported.fatal).toBe(false);
     expect(reported.code).toBe(silent.code);
@@ -422,7 +510,12 @@ export function Component({ value }: { value: string }) {
       export function Component(props: { text: string }) {
         return <span>{props.text}</span>;
       }`,
-      { reactCompiler: { reportDiagnostics: true } },
+      {
+        reactCompiler: {
+          reportDiagnostics: true,
+          environment: { validateExhaustiveMemoizationDependencies: false },
+        },
+      },
     );
 
     expect(result.fatal).toBe(false);
@@ -441,7 +534,13 @@ export function Component({ value }: { value: string }) {
         const doubled = value * 2;
         return <div>{doubled}</div>;
       }`,
-      { reactCompiler: { outputMode: "lint", reportDiagnostics: true } },
+      {
+        reactCompiler: {
+          outputMode: "lint",
+          reportDiagnostics: true,
+          environment: { validateExhaustiveMemoizationDependencies: false },
+        },
+      },
     );
 
     expect(result.fatal).toBe(false);
@@ -449,6 +548,10 @@ export function Component({ value }: { value: string }) {
     expect(result.code).not.toContain(": number");
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].message).toBe("React rule suppression prevents optimization");
+    expect(result.errors[0].code).toMatchObject({
+      scope: "react-compiler",
+      name: expect.any(String),
+    });
   });
 
   it.each(["critical_errors", "all_errors"] as const)(
@@ -464,6 +567,7 @@ export function Component({ value }: { value: string }) {
         {
           reactCompiler: {
             panicThreshold,
+            environment: { validateExhaustiveMemoizationDependencies: false },
           },
         },
       );

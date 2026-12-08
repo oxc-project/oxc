@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use oxc_ast::{AstKind, ast::*};
 use oxc_span::{GetSpan, Span};
 use oxc_str::CompactStr;
@@ -73,14 +75,31 @@ impl<'s, 'a> Symbol<'s, 'a> {
     }
 
     fn rename_fixes(&self, new_name: &CompactStr) -> Option<Vec<Fix>> {
+        // A shorthand property must keep its key: `{ x }` -> `{ x: _x }`.
+        let replacement = |is_shorthand: bool| -> Cow<'static, str> {
+            if is_shorthand {
+                Cow::Owned(format!("{}: {new_name}", self.name()))
+            } else {
+                new_name.clone().into()
+            }
+        };
+
         let mut fixes: Vec<Fix> = vec![];
         let decl_span = self.span();
-        fixes.push(Fix::new(new_name.clone(), decl_span));
+        fixes.push(Fix::new(replacement(self.is_shorthand_declaration()), decl_span));
 
         for reference in self.references() {
             match self.nodes().get_node(reference.node_id()).kind() {
                 AstKind::IdentifierReference(id) => {
-                    fixes.push(Fix::new(new_name.clone(), id.span()));
+                    let is_shorthand = match self.nodes().parent_kind(reference.node_id()) {
+                        // Not the default value in `({ y = x } = obj)`.
+                        AstKind::AssignmentTargetPropertyIdentifier(prop) => {
+                            prop.binding.node_id() == reference.node_id()
+                        }
+                        AstKind::ObjectProperty(prop) => prop.shorthand,
+                        _ => false,
+                    };
+                    fixes.push(Fix::new(replacement(is_shorthand), id.span()));
                 }
                 AstKind::TSTypeReference(ty) => {
                     fixes.push(Fix::new(new_name.clone(), ty.type_name.span()));
@@ -92,6 +111,38 @@ impl<'s, 'a> Symbol<'s, 'a> {
         }
 
         Some(fixes)
+    }
+
+    /// Is the binding at `self.span()` a shorthand property, as in `let { x } = obj`?
+    ///
+    /// This checks the span, not the symbol, because `var { a: x, x } = obj`
+    /// binds the same symbol twice.
+    fn is_shorthand_declaration(&self) -> bool {
+        match self.declaration().kind() {
+            AstKind::VariableDeclarator(decl) => self.is_shorthand_in(&decl.id),
+            _ => false,
+        }
+    }
+
+    fn is_shorthand_in(&self, pattern: &BindingPattern<'a>) -> bool {
+        match pattern {
+            BindingPattern::BindingIdentifier(_) => false,
+            BindingPattern::AssignmentPattern(assignment) => self.is_shorthand_in(&assignment.left),
+            BindingPattern::ArrayPattern(arr) => {
+                arr.elements
+                    .iter()
+                    .filter_map(ArrayPatternElement::as_binding_pattern)
+                    .any(|el| self.is_shorthand_in(el))
+                    || arr.rest.as_ref().is_some_and(|rest| self.is_shorthand_in(&rest.argument))
+            }
+            BindingPattern::ObjectPattern(obj) => obj.properties.iter().any(|prop| {
+                if prop.shorthand {
+                    prop.value.get_binding_identifier().is_some_and(|id| id.span == self.span())
+                } else {
+                    self.is_shorthand_in(&prop.value)
+                }
+            }),
+        }
     }
 
     fn finish_rename_fix(fix: RuleFix, name: &str, new_name: &CompactStr) -> RuleFix {
@@ -110,8 +161,11 @@ impl<'s, 'a> Symbol<'s, 'a> {
                     BindingInfo::multi_or_single(arr.rest.as_ref().map(|r| (r.span, true)), true)
                 }
                 1 => {
-                    let own_span =
-                        arr.elements.iter().filter_map(|el| el.as_ref()).find(|el| self == *el);
+                    let own_span = arr
+                        .elements
+                        .iter()
+                        .filter_map(ArrayPatternElement::as_binding_pattern)
+                        .find(|el| self == *el);
                     if let Some(rest) = arr.rest.as_ref() {
                         if rest.span.contains_inclusive(self.span()) {
                             // spreads are after all elements, otherwise it
@@ -130,7 +184,7 @@ impl<'s, 'a> Symbol<'s, 'a> {
                         arr.elements
                             .iter()
                             .enumerate()
-                            .filter_map(|(idx, el)| el.as_ref().map(|el| (idx, el)))
+                            .filter_map(|(idx, el)| el.as_binding_pattern().map(|el| (idx, el)))
                             .find_map(|(idx, el)| {
                                 if self == el {
                                     Some((el.span(), arr.rest.is_none() && idx == last_position))

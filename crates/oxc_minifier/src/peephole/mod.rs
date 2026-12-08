@@ -405,7 +405,11 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        // Statement-list rewrites can revisit a statement after later declarators were
+        // traversed, so the in-order initialization proof must stay conservative here.
+        let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.reprocessing_statements = was_reprocessing;
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -459,10 +463,15 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::minimize_expression_in_boolean_context(&mut s.test, ctx);
                 }
                 Statement::TryStatement(_) => Self::try_fold_try(stmt, ctx),
-                Statement::LabeledStatement(_) => Self::try_fold_labeled(stmt, ctx),
+                Statement::LabeledStatement(_) => {
+                    Self::try_fold_labeled(stmt, ctx);
+                    Self::remove_unused_label(stmt, ctx);
+                }
                 Statement::SwitchStatement(_) => {
                     Self::drop_unreachable_switch_cases(stmt, ctx);
+                    Self::merge_identical_switch_cases(stmt, ctx);
                     Self::try_fold_switch(stmt, ctx);
+                    Self::fold_switch_with_default_to_if(stmt, ctx);
                 }
                 Statement::FunctionDeclaration(f) => {
                     Self::init_function_declaration_symbol_value(f.id.as_ref(), ctx);
@@ -573,6 +582,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             match expr {
                 Expression::TemplateLiteral(t) => {
                     Self::inline_template_literal(t, ctx);
+                    Self::inline_nested_template_literals(t, ctx);
                     Self::substitute_template_literal(expr, ctx);
                 }
                 Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
@@ -701,6 +711,17 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
             return;
         }
         Self::substitute_object_property(prop, ctx);
+    }
+
+    fn exit_object_method_property(
+        &mut self,
+        prop: &mut ObjectMethodProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if ctx.is_tree_shake_only() {
+            return;
+        }
+        Self::substitute_object_method_property(prop, ctx);
     }
 
     fn exit_assignment_target_property(

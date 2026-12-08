@@ -47,7 +47,7 @@ declare_oxc_lint!(
     jsx_a11y,
     correctness,
     recommended,
-    fix,
+    fix = suggestion,
     version = "0.0.19",
     short_description = "The scope prop should be used only on `<th>` elements.",
 );
@@ -74,7 +74,9 @@ impl Rule for Scope {
             return;
         }
 
-        ctx.diagnostic_with_fix(scope_diagnostic(scope_attribute.span), |fixer| {
+        let diagnostic = scope_diagnostic(scope_attribute.span);
+
+        ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
             fixer.delete_range(scope_attribute.span)
         });
     }
@@ -82,7 +84,10 @@ impl Rule for Scope {
 
 #[test]
 fn test() {
-    use crate::tester::{ExpectFixTestCase, Tester};
+    use crate::{
+        fixer::FixKind,
+        tester::{ExpectFixTestCase, Tester},
+    };
 
     fn settings() -> serde_json::Value {
         serde_json::json!({
@@ -106,13 +111,19 @@ fn test() {
         (r"<TableHeader scope='row' />", None, Some(settings())),
     ];
 
-    let fail =
-        vec![(r"<div scope />", None, None), (r"<Foo scope='bar' />;", None, Some(settings()))];
+    let fail = vec![
+        (r"<div scope />", None, None),
+        (r"<Foo scope='bar' />;", None, Some(settings())),
+        (r"<div scope={track()} />", None, None),
+    ];
 
     let fix: Vec<ExpectFixTestCase> = vec![
-        (r"<div scope />", r"<div  />", None).into(),
+        (r"<div scope />", r"<div  />", None, FixKind::Suggestion).into(),
         (r"<Foo scope='bar' />;", r"<Foo  />;", None, Some(settings())).into(),
-        (r"<h1 scope='bar' />;", r"<h1  />;", None).into(),
+        (r"<h1 scope='bar' />;", r"<h1  />;", None, FixKind::Suggestion).into(),
+        (r"<div scope={'col'} />", r"<div  />", None, FixKind::Suggestion).into(),
+        (r"<div scope={track()} />", r"<div  />", None, FixKind::Suggestion).into(),
+        (r"<div {...cell} scope='col' />", r"<div {...cell}  />", None, FixKind::Suggestion).into(),
     ];
 
     Tester::new(Scope::NAME, Scope::PLUGIN, pass, fail).expect_fix(fix).test_and_snapshot();

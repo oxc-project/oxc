@@ -4,6 +4,72 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- ee6af97 parser: Support attributes on ambient modules (#26247) (Cameron)
+
+### 🐛 Bug Fixes
+
+- a9b7122 linter/jsdoc/require-param: Check rest params, TS parameter properties, and continuation-line tag names (#30849) (oxc-captain[bot])
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 💥 BREAKING CHANGES
+
+- b7dd935 ast: [**BREAKING**] Split object methods into `ObjectMethodProperty` (#29951) (Cameron)
+
+### 🐛 Bug Fixes
+
+- ad66bdb parser: Reject decorator calls after parenthesized and non-member expressions (#30213) (Dunqing)
+- dae2f74 semantic: Skip auto-increment for ambient non-const enums (#30172) (Cameron)
+- 597169d semantic: Allow omitted initializers in ambient non-const enums (#30171) (Cameron)
+- 59b196f semantic: Allow type queries on `arguments` in class fields and static blocks (#30169) (Cameron)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 💥 BREAKING CHANGES
+
+- 2bc8e89 diagnostics: [**BREAKING**] `NamedSource` support `&str` as name (#29851) (overlookmotel)
+
+### 🐛 Bug Fixes
+
+- 41dbc08 mangler: Keep names set by redeclarations with keepNames (#30055) (Dunqing)
+- 0167451 parser: Treat `import x = require()` as module syntax (#29908) (camc314)
+- e27f727 semantic: Align JSDoc nullable type suggestions with TypeScript (#29947) (camc314)
+- e4e2ac4 parser,semantic: Reject invalid types in type arguments (#29945) (camc314)
+- 2f6a11f semantic: Keep catch parameters in the catch clause scope (#29635) (Dunqing)
+- f860f1b semantic: Resolve a private name to the enclosing class that declares it (#29714) (Nadir Ali)
+
+### ⚡ Performance
+
+- 27777a9 diagnostics: Loosen lifetime bound on `OxcDiagnostic::with_source_code` (#29849) (overlookmotel)
+- ec4090d semantic: Size the `Scoping` arena from symbol, reference and scope counts (#29809) (Boshen)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🚀 Features
+
+- 750033a semantic: Resolve labels to label IDs (#29612) (camc314)
+
+### 🐛 Bug Fixes
+
+- 1dc0ee9 semantic: Preserve catch and var binding identities (#28739) (Dunqing)
+
+## [0.158.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- a791a5b cfg: Resolve continues through stacked loop labels (#29016) (camc314)
+- ec327aa semantic: Keep block type bindings separate from hoisted vars (#28601) (YT)
+
 ## [0.157.0] - 2026-11-02
 
 ### 🐛 Bug Fixes

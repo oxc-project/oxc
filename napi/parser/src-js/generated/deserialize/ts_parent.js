@@ -68,7 +68,8 @@ function deserializeProgram(pos) {
       parent: null,
     });
   program.hashbang = deserializeOptionHashbang(pos + 56);
-  (program.body = deserializeVecDirective(pos + 88)).push(...deserializeVecStatement(pos + 112));
+  let body = (program.body = deserializeVecDirective(pos + 88));
+  deserializeVecStatement(pos + 112, body);
   parent = null;
   return program;
 }
@@ -365,6 +366,8 @@ function deserializeObjectPropertyKind(pos) {
     case 0:
       return deserializeBoxObjectProperty(pos + 8);
     case 1:
+      return deserializeBoxObjectMethodProperty(pos + 8);
+    case 2:
       return deserializeBoxSpreadElement(pos + 8);
     default:
       throw Error(`Unexpected discriminant ${uint8[pos]} for ObjectPropertyKind`);
@@ -375,12 +378,12 @@ function deserializeObjectProperty(pos) {
   let previousParent = parent,
     node = (parent = {
       type: "Property",
-      kind: deserializePropertyKind(pos + 12),
+      kind: "init",
       key: null,
       value: null,
-      method: deserializeBool(pos + 13),
-      shorthand: deserializeBool(pos + 14),
-      computed: deserializeBool(pos + 15),
+      method: false,
+      shorthand: deserializeBool(pos + 12),
+      computed: uint8[pos + 16] < 64,
       optional: false,
       start: deserializeI32(pos),
       end: deserializeI32(pos + 4),
@@ -390,6 +393,40 @@ function deserializeObjectProperty(pos) {
   node.value = deserializeExpression(pos + 32);
   parent = previousParent;
   return node;
+}
+
+function deserializeObjectMethodProperty(pos) {
+  let previousParent = parent,
+    node = (parent = {
+      type: "Property",
+      kind: deserializeObjectMethodKind(pos + 12),
+      key: null,
+      value: null,
+      method: uint8[pos + 12] === 0,
+      shorthand: false,
+      computed: uint8[pos + 16] < 64,
+      optional: false,
+      start: deserializeI32(pos),
+      end: deserializeI32(pos + 4),
+      parent,
+    });
+  node.key = deserializePropertyKey(pos + 16);
+  node.value = deserializeBoxFunction(pos + 32);
+  parent = previousParent;
+  return node;
+}
+
+function deserializeObjectMethodKind(pos) {
+  switch (uint8[pos]) {
+    case 0:
+      return "init";
+    case 1:
+      return "get";
+    case 2:
+      return "set";
+    default:
+      throw Error(`Unexpected discriminant ${uint8[pos]} for ObjectMethodKind`);
+  }
 }
 
 function deserializePropertyKey(pos) {
@@ -485,22 +522,15 @@ function deserializePropertyKey(pos) {
     case 64:
       return deserializeBoxIdentifierName(pos + 8);
     case 65:
+      return deserializeBoxStringLiteral(pos + 8);
+    case 66:
+      return deserializeBoxNumericLiteral(pos + 8);
+    case 67:
+      return deserializeBoxBigIntLiteral(pos + 8);
+    case 68:
       return deserializeBoxPrivateIdentifier(pos + 8);
     default:
       throw Error(`Unexpected discriminant ${uint8[pos]} for PropertyKey`);
-  }
-}
-
-function deserializePropertyKind(pos) {
-  switch (uint8[pos]) {
-    case 0:
-      return "init";
-    case 1:
-      return "get";
-    case 2:
-      return "set";
-    default:
-      throw Error(`Unexpected discriminant ${uint8[pos]} for PropertyKind`);
   }
 }
 
@@ -1017,7 +1047,7 @@ function deserializeArrayAssignmentTarget(pos) {
       end: deserializeI32(pos + 4),
       parent,
     }),
-    elements = deserializeVecOptionAssignmentTargetMaybeDefault(pos + 16),
+    elements = deserializeVecArrayAssignmentTargetElement(pos + 16),
     rest = deserializeOptionBoxAssignmentTargetRest(pos + 40);
   rest !== null && elements.push(rest);
   node.elements = elements;
@@ -1061,6 +1091,37 @@ function deserializeAssignmentTargetRest(pos) {
   node.argument = deserializeAssignmentTarget(pos + 16);
   parent = previousParent;
   return node;
+}
+
+function deserializeArrayAssignmentTargetElement(pos) {
+  switch (uint8[pos]) {
+    case 0:
+      return deserializeBoxIdentifierReference(pos + 8);
+    case 1:
+      return deserializeBoxTSAsExpression(pos + 8);
+    case 2:
+      return deserializeBoxTSSatisfiesExpression(pos + 8);
+    case 3:
+      return deserializeBoxTSNonNullExpression(pos + 8);
+    case 4:
+      return deserializeBoxTSTypeAssertion(pos + 8);
+    case 8:
+      return deserializeBoxArrayAssignmentTarget(pos + 8);
+    case 9:
+      return deserializeBoxObjectAssignmentTarget(pos + 8);
+    case 16:
+      return deserializeBoxAssignmentTargetWithDefault(pos + 8);
+    case 48:
+      return deserializeBoxComputedMemberExpression(pos + 8);
+    case 49:
+      return deserializeBoxStaticMemberExpression(pos + 8);
+    case 50:
+      return deserializeBoxPrivateFieldExpression(pos + 8);
+    case 65:
+      return deserializeBoxElision(pos + 8);
+    default:
+      throw Error(`Unexpected discriminant ${uint8[pos]} for ArrayAssignmentTargetElement`);
+  }
 }
 
 function deserializeAssignmentTargetMaybeDefault(pos) {
@@ -1182,7 +1243,7 @@ function deserializeAssignmentTargetPropertyProperty(pos) {
       value: null,
       method: false,
       shorthand: false,
-      computed: deserializeBool(pos + 12),
+      computed: uint8[pos + 16] < 64,
       optional: false,
       start: deserializeI32(pos),
       end: deserializeI32(pos + 4),
@@ -1981,7 +2042,7 @@ function deserializeBindingProperty(pos) {
       value: null,
       method: false,
       shorthand: deserializeBool(pos + 12),
-      computed: deserializeBool(pos + 13),
+      computed: uint8[pos + 16] < 64,
       optional: false,
       start: deserializeI32(pos),
       end: deserializeI32(pos + 4),
@@ -2005,12 +2066,29 @@ function deserializeArrayPattern(pos) {
       end: deserializeI32(pos + 4),
       parent,
     }),
-    elements = deserializeVecOptionBindingPattern(pos + 16),
+    elements = deserializeVecArrayPatternElement(pos + 16),
     rest = deserializeOptionBoxBindingRestElement(pos + 40);
   rest !== null && elements.push(rest);
   node.elements = elements;
   parent = previousParent;
   return node;
+}
+
+function deserializeArrayPatternElement(pos) {
+  switch (uint8[pos]) {
+    case 0:
+      return deserializeBoxBindingIdentifier(pos + 8);
+    case 1:
+      return deserializeBoxObjectPattern(pos + 8);
+    case 2:
+      return deserializeBoxArrayPattern(pos + 8);
+    case 3:
+      return deserializeBoxAssignmentPattern(pos + 8);
+    case 65:
+      return deserializeBoxElision(pos + 8);
+    default:
+      throw Error(`Unexpected discriminant ${uint8[pos]} for ArrayPatternElement`);
+  }
 }
 
 function deserializeBindingRestElement(pos) {
@@ -2226,7 +2304,7 @@ function deserializeFunctionBody(pos) {
       parent,
     }),
     body = deserializeVecDirective(pos + 16);
-  body.push(...deserializeVecStatement(pos + 40));
+  deserializeVecStatement(pos + 40, body);
   node.body = body;
   parent = previousParent;
   return node;
@@ -2450,11 +2528,11 @@ function deserializeMethodDefinition(pos) {
       key: null,
       value: null,
       kind: deserializeMethodDefinitionKind(pos + 13),
-      computed: deserializeBool(pos + 14),
-      static: deserializeBool(pos + 15),
-      override: deserializeBool(pos + 64),
-      optional: deserializeBool(pos + 65),
-      accessibility: deserializeOptionTSAccessibility(pos + 66),
+      computed: uint8[pos + 40] < 64,
+      static: deserializeBool(pos + 14),
+      override: deserializeBool(pos + 15),
+      optional: deserializeBool(pos + 64),
+      accessibility: deserializeOptionTSAccessibility(pos + 65),
       start: deserializeI32(pos),
       end: deserializeI32(pos + 4),
       parent,
@@ -2485,14 +2563,14 @@ function deserializePropertyDefinition(pos) {
       key: null,
       typeAnnotation: null,
       value: null,
-      computed: deserializeBool(pos + 13),
-      static: deserializeBool(pos + 14),
-      declare: deserializeBool(pos + 15),
-      override: deserializeBool(pos + 80),
-      optional: deserializeBool(pos + 81),
-      definite: deserializeBool(pos + 82),
-      readonly: deserializeBool(pos + 83),
-      accessibility: deserializeOptionTSAccessibility(pos + 84),
+      computed: uint8[pos + 40] < 64,
+      static: deserializeBool(pos + 13),
+      declare: deserializeBool(pos + 14),
+      override: deserializeBool(pos + 15),
+      optional: deserializeBool(pos + 80),
+      definite: deserializeBool(pos + 81),
+      readonly: deserializeBool(pos + 82),
+      accessibility: deserializeOptionTSAccessibility(pos + 83),
       start: deserializeI32(pos),
       end: deserializeI32(pos + 4),
       parent,
@@ -2574,11 +2652,11 @@ function deserializeAccessorProperty(pos) {
       key: null,
       typeAnnotation: null,
       value: null,
-      computed: deserializeBool(pos + 13),
-      static: deserializeBool(pos + 14),
-      override: deserializeBool(pos + 15),
-      definite: deserializeBool(pos + 80),
-      accessibility: deserializeOptionTSAccessibility(pos + 81),
+      computed: uint8[pos + 40] < 64,
+      static: deserializeBool(pos + 13),
+      override: deserializeBool(pos + 14),
+      definite: deserializeBool(pos + 15),
+      accessibility: deserializeOptionTSAccessibility(pos + 80),
       declare: false,
       optional: false,
       readonly: false,
@@ -3605,7 +3683,6 @@ function deserializeTSEnumMemberName(pos) {
     case 0:
       return deserializeBoxIdentifierName(pos + 8);
     case 1:
-      return deserializeBoxStringLiteral(pos + 8);
     case 2:
       return deserializeBoxStringLiteral(pos + 8);
     case 3:
@@ -4352,9 +4429,9 @@ function deserializeTSPropertySignature(pos) {
   let previousParent = parent,
     node = (parent = {
       type: "TSPropertySignature",
-      computed: deserializeBool(pos + 12),
-      optional: deserializeBool(pos + 13),
-      readonly: deserializeBool(pos + 14),
+      computed: uint8[pos + 16] < 64,
+      optional: deserializeBool(pos + 12),
+      readonly: deserializeBool(pos + 13),
       key: null,
       typeAnnotation: null,
       accessibility: null,
@@ -4444,9 +4521,9 @@ function deserializeTSMethodSignature(pos) {
     node = (parent = {
       type: "TSMethodSignature",
       key: null,
-      computed: deserializeBool(pos + 64),
-      optional: deserializeBool(pos + 65),
-      kind: deserializeTSMethodSignatureKind(pos + 66),
+      computed: uint8[pos + 16] < 64,
+      optional: deserializeBool(pos + 64),
+      kind: deserializeTSMethodSignatureKind(pos + 65),
       typeParameters: null,
       params: null,
       returnType: null,
@@ -4585,12 +4662,14 @@ function deserializeTSTypePredicateName(pos) {
 function deserializeTSExternalModuleDeclaration(pos) {
   let start = deserializeI32(pos),
     end = deserializeI32(pos + 4),
-    declare = deserializeBool(pos + 72),
+    declare = deserializeBool(pos + 80),
     previousParent = parent,
-    body = deserializeOptionBoxTSModuleBlock(pos + 64),
+    withClause = deserializeOptionBoxWithClause(pos + 64),
+    body = deserializeOptionBoxTSModuleBlock(pos + 72),
     node = (parent = {
       type: "TSModuleDeclaration",
       id: null,
+      ...(withClause !== null && { attributes: withClause.attributes }),
       ...(body !== null && { body }),
       kind: "module",
       declare,
@@ -4600,6 +4679,7 @@ function deserializeTSExternalModuleDeclaration(pos) {
       parent,
     });
   node.id = deserializeStringLiteral(pos + 16);
+  if (withClause !== null) for (let attribute of withClause.attributes) attribute.parent = node;
   body !== null && (body.parent = node);
   parent = previousParent;
   return node;
@@ -4734,7 +4814,7 @@ function deserializeTSModuleBlock(pos) {
       parent,
     }),
     body = deserializeVecDirective(pos + 16);
-  body.push(...deserializeVecStatement(pos + 40));
+  deserializeVecStatement(pos + 40, body);
   node.body = body;
   parent = previousParent;
   return node;
@@ -5159,11 +5239,9 @@ function deserializeCommentKind(pos) {
     case 0:
       return "Line";
     case 1:
-      return "Block";
     case 2:
       return "Block";
     case 3:
-      return "Line";
     case 4:
       return "Line";
     default:
@@ -5245,6 +5323,14 @@ function deserializeImportImportName(pos) {
         start,
         end,
       };
+    case 3:
+      var { start, end } = deserializeSpan(pos + 8);
+      return {
+        kind: "Source",
+        name: null,
+        start,
+        end,
+      };
     default:
       throw Error(`Unexpected discriminant ${uint8[pos]} for ImportImportName`);
   }
@@ -5292,6 +5378,14 @@ function deserializeExportImportName(pos) {
         name: null,
         start: null,
         end: null,
+      };
+    case 4:
+      var { start, end } = deserializeSpan(pos + 8);
+      return {
+        kind: "Source",
+        name: null,
+        start,
+        end,
       };
     default:
       throw Error(`Unexpected discriminant ${uint8[pos]} for ExportImportName`);
@@ -5512,11 +5606,19 @@ function deserializeRawTransferData(pos) {
 
 function deserializeError(pos) {
   return {
-    severity: deserializeErrorSeverity(pos + 72),
+    severity: deserializeErrorSeverity(pos + 80),
     message: deserializeStr(pos),
     labels: deserializeVecErrorLabel(pos + 16),
     helpMessage: deserializeOptionStr(pos + 40),
     codeframe: deserializeStr(pos + 56),
+    code: deserializeOptionBoxErrorCode(pos + 72),
+  };
+}
+
+function deserializeErrorCode(pos) {
+  return {
+    scope: deserializeOptionStr(pos),
+    name: deserializeOptionStr(pos + 16),
   };
 }
 
@@ -5599,9 +5701,8 @@ function deserializeStr(pos) {
   return fromCharCode.apply(null, arr);
 }
 
-function deserializeVecComment(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecComment(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 24;
   for (; pos !== endPos;) {
@@ -5617,9 +5718,8 @@ function deserializeOptionHashbang(pos) {
     : deserializeHashbang(pos);
 }
 
-function deserializeVecDirective(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecDirective(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 80;
   for (; pos !== endPos;) {
@@ -5629,9 +5729,8 @@ function deserializeVecDirective(pos) {
   return arr;
 }
 
-function deserializeVecStatement(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecStatement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -5805,9 +5904,8 @@ function deserializeBoxV8IntrinsicExpression(pos) {
   return deserializeV8IntrinsicExpression(int32[pos >> 2]);
 }
 
-function deserializeVecArrayExpressionElement(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecArrayExpressionElement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -5825,9 +5923,8 @@ function deserializeBoxElision(pos) {
   return deserializeElision(int32[pos >> 2]);
 }
 
-function deserializeVecObjectPropertyKind(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecObjectPropertyKind(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -5839,6 +5936,10 @@ function deserializeVecObjectPropertyKind(pos) {
 
 function deserializeBoxObjectProperty(pos) {
   return deserializeObjectProperty(int32[pos >> 2]);
+}
+
+function deserializeBoxObjectMethodProperty(pos) {
+  return deserializeObjectMethodProperty(int32[pos >> 2]);
 }
 
 function deserializeBool(pos) {
@@ -5853,9 +5954,8 @@ function deserializeBoxPrivateIdentifier(pos) {
   return deserializePrivateIdentifier(int32[pos >> 2]);
 }
 
-function deserializeVecTemplateElement(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTemplateElement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 48;
   for (; pos !== endPos;) {
@@ -5865,9 +5965,8 @@ function deserializeVecTemplateElement(pos) {
   return arr;
 }
 
-function deserializeVecExpression(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecExpression(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -5931,9 +6030,8 @@ function deserializeBoxPrivateFieldExpression(pos) {
   return deserializePrivateFieldExpression(int32[pos >> 2]);
 }
 
-function deserializeVecArgument(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecArgument(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -5951,17 +6049,12 @@ function deserializeBoxObjectAssignmentTarget(pos) {
   return deserializeObjectAssignmentTarget(int32[pos >> 2]);
 }
 
-function deserializeOptionAssignmentTargetMaybeDefault(pos) {
-  return uint8[pos] === 255 ? null : deserializeAssignmentTargetMaybeDefault(pos);
-}
-
-function deserializeVecOptionAssignmentTargetMaybeDefault(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecArrayAssignmentTargetElement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
-    arr.push(deserializeOptionAssignmentTargetMaybeDefault(pos));
+    arr.push(deserializeArrayAssignmentTargetElement(pos));
     pos += 16;
   }
   return arr;
@@ -5977,9 +6070,8 @@ function deserializeOptionBoxAssignmentTargetRest(pos) {
     : deserializeBoxAssignmentTargetRest(pos);
 }
 
-function deserializeVecAssignmentTargetProperty(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecAssignmentTargetProperty(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6109,9 +6201,8 @@ function deserializeBoxTSImportEqualsDeclaration(pos) {
   return deserializeTSImportEqualsDeclaration(int32[pos >> 2]);
 }
 
-function deserializeVecVariableDeclarator(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecVariableDeclarator(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 56;
   for (; pos !== endPos;) {
@@ -6145,9 +6236,8 @@ function deserializeOptionLabelIdentifier(pos) {
     : deserializeLabelIdentifier(pos);
 }
 
-function deserializeVecSwitchCase(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecSwitchCase(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 56;
   for (; pos !== endPos;) {
@@ -6193,9 +6283,8 @@ function deserializeBoxAssignmentPattern(pos) {
   return deserializeAssignmentPattern(int32[pos >> 2]);
 }
 
-function deserializeVecBindingProperty(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecBindingProperty(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 48;
   for (; pos !== endPos;) {
@@ -6215,17 +6304,12 @@ function deserializeOptionBoxBindingRestElement(pos) {
     : deserializeBoxBindingRestElement(pos);
 }
 
-function deserializeOptionBindingPattern(pos) {
-  return uint8[pos] === 255 ? null : deserializeBindingPattern(pos);
-}
-
-function deserializeVecOptionBindingPattern(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecArrayPatternElement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
-    arr.push(deserializeOptionBindingPattern(pos));
+    arr.push(deserializeArrayPatternElement(pos));
     pos += 16;
   }
   return arr;
@@ -6271,9 +6355,8 @@ function deserializeOptionBoxFunctionBody(pos) {
     : deserializeBoxFunctionBody(pos);
 }
 
-function deserializeVecFormalParameter(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecFormalParameter(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 72;
   for (; pos !== endPos;) {
@@ -6283,9 +6366,8 @@ function deserializeVecFormalParameter(pos) {
   return arr;
 }
 
-function deserializeVecDecorator(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecDecorator(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 5);
   for (; pos !== endPos;) {
@@ -6309,9 +6391,8 @@ function deserializeOptionTSAccessibility(pos) {
   return uint8[pos] === 255 ? null : deserializeTSAccessibility(pos);
 }
 
-function deserializeVecTSClassImplements(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSClassImplements(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 40;
   for (; pos !== endPos;) {
@@ -6325,9 +6406,8 @@ function deserializeBoxClassBody(pos) {
   return deserializeClassBody(int32[pos >> 2]);
 }
 
-function deserializeVecClassElement(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecClassElement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6393,9 +6473,8 @@ function deserializeOptionImportPhase(pos) {
   return uint8[pos] === 2 ? null : deserializeImportPhase(pos);
 }
 
-function deserializeVecImportDeclarationSpecifier(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecImportDeclarationSpecifier(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6433,9 +6512,8 @@ function deserializeBoxImportNamespaceSpecifier(pos) {
   return deserializeImportNamespaceSpecifier(int32[pos >> 2]);
 }
 
-function deserializeVecImportAttribute(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecImportAttribute(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 120;
   for (; pos !== endPos;) {
@@ -6445,9 +6523,8 @@ function deserializeVecImportAttribute(pos) {
   return arr;
 }
 
-function deserializeVecExportSpecifier(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecExportSpecifier(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 7);
   for (; pos !== endPos;) {
@@ -6477,9 +6554,8 @@ function deserializeBoxJSXOpeningElement(pos) {
   return deserializeJSXOpeningElement(int32[pos >> 2]);
 }
 
-function deserializeVecJSXChild(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecJSXChild(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6499,9 +6575,8 @@ function deserializeOptionBoxJSXClosingElement(pos) {
     : deserializeBoxJSXClosingElement(pos);
 }
 
-function deserializeVecJSXAttributeItem(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecJSXAttributeItem(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6551,9 +6626,8 @@ function deserializeBoxJSXSpreadChild(pos) {
   return deserializeJSXSpreadChild(int32[pos >> 2]);
 }
 
-function deserializeVecTSEnumMember(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSEnumMember(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 48;
   for (; pos !== endPos;) {
@@ -6711,9 +6785,8 @@ function deserializeBoxJSDocUnknownType(pos) {
   return deserializeJSDocUnknownType(int32[pos >> 2]);
 }
 
-function deserializeVecTSType(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSType(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6723,9 +6796,8 @@ function deserializeVecTSType(pos) {
   return arr;
 }
 
-function deserializeVecTSTupleElement(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSTupleElement(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6751,9 +6823,8 @@ function deserializeOptionTSType(pos) {
   return uint8[pos] === 255 ? null : deserializeTSType(pos);
 }
 
-function deserializeVecTSTypeParameter(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSTypeParameter(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 80;
   for (; pos !== endPos;) {
@@ -6763,9 +6834,8 @@ function deserializeVecTSTypeParameter(pos) {
   return arr;
 }
 
-function deserializeVecTSInterfaceHeritage(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSInterfaceHeritage(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 40;
   for (; pos !== endPos;) {
@@ -6779,9 +6849,8 @@ function deserializeBoxTSInterfaceBody(pos) {
   return deserializeTSInterfaceBody(int32[pos >> 2]);
 }
 
-function deserializeVecTSSignature(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecTSSignature(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6853,21 +6922,19 @@ function deserializeOptionNameSpan(pos) {
     : deserializeNameSpan(pos);
 }
 
-function deserializeVecError(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecError(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
-  let endPos = pos + int32[pos32 + 2] * 80;
+  let endPos = pos + int32[pos32 + 2] * 88;
   for (; pos !== endPos;) {
     arr.push(deserializeError(pos));
-    pos += 80;
+    pos += 88;
   }
   return arr;
 }
 
-function deserializeVecErrorLabel(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecErrorLabel(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 24;
   for (; pos !== endPos;) {
@@ -6877,9 +6944,16 @@ function deserializeVecErrorLabel(pos) {
   return arr;
 }
 
-function deserializeVecStaticImport(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeBoxErrorCode(pos) {
+  return deserializeErrorCode(int32[pos >> 2]);
+}
+
+function deserializeOptionBoxErrorCode(pos) {
+  return int32[pos >> 2] === 0 && int32[(pos >> 2) + 1] === 0 ? null : deserializeBoxErrorCode(pos);
+}
+
+function deserializeVecStaticImport(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 56;
   for (; pos !== endPos;) {
@@ -6889,9 +6963,8 @@ function deserializeVecStaticImport(pos) {
   return arr;
 }
 
-function deserializeVecStaticExport(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecStaticExport(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 5);
   for (; pos !== endPos;) {
@@ -6901,9 +6974,8 @@ function deserializeVecStaticExport(pos) {
   return arr;
 }
 
-function deserializeVecDynamicImport(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecDynamicImport(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 4);
   for (; pos !== endPos;) {
@@ -6913,9 +6985,8 @@ function deserializeVecDynamicImport(pos) {
   return arr;
 }
 
-function deserializeVecSpan(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecSpan(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + (int32[pos32 + 2] << 3);
   for (; pos !== endPos;) {
@@ -6925,9 +6996,8 @@ function deserializeVecSpan(pos) {
   return arr;
 }
 
-function deserializeVecImportEntry(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecImportEntry(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 96;
   for (; pos !== endPos;) {
@@ -6937,9 +7007,8 @@ function deserializeVecImportEntry(pos) {
   return arr;
 }
 
-function deserializeVecExportEntry(pos) {
-  let arr = [],
-    pos32 = pos >> 2;
+function deserializeVecExportEntry(pos, arr = []) {
+  let pos32 = pos >> 2;
   pos = int32[pos32];
   let endPos = pos + int32[pos32 + 2] * 144;
   for (; pos !== endPos;) {

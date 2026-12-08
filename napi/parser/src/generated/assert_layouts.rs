@@ -17,24 +17,21 @@ const _: () = {
     assert!(offset_of!(RawTransferData, module) == 168);
     assert!(offset_of!(RawTransferData, errors) == 272);
 
-    // Padding: 1 bytes
-    assert!(size_of::<RawTransferMetadata>() == 16);
-    assert!(align_of::<RawTransferMetadata>() == 4);
-    assert!(offset_of!(RawTransferMetadata, data_offset) == 0);
-    assert!(offset_of!(RawTransferMetadata, tokens_offset) == 4);
-    assert!(offset_of!(RawTransferMetadata, tokens_len) == 8);
-    assert!(offset_of!(RawTransferMetadata, is_ts) == 12);
-    assert!(offset_of!(RawTransferMetadata, is_jsx) == 13);
-    assert!(offset_of!(RawTransferMetadata, has_bom) == 14);
-
     // Padding: 7 bytes
-    assert!(size_of::<Error>() == 80);
+    assert!(size_of::<Error>() == 88);
     assert!(align_of::<Error>() == 8);
     assert!(offset_of!(Error, message) == 0);
     assert!(offset_of!(Error, labels) == 16);
     assert!(offset_of!(Error, help_message) == 40);
     assert!(offset_of!(Error, codeframe) == 56);
-    assert!(offset_of!(Error, severity) == 72);
+    assert!(offset_of!(Error, code) == 72);
+    assert!(offset_of!(Error, severity) == 80);
+
+    // Padding: 0 bytes
+    assert!(size_of::<ErrorCode>() == 32);
+    assert!(align_of::<ErrorCode>() == 8);
+    assert!(offset_of!(ErrorCode, scope) == 0);
+    assert!(offset_of!(ErrorCode, name) == 16);
 
     assert!(size_of::<ErrorSeverity>() == 1);
     assert!(align_of::<ErrorSeverity>() == 1);
@@ -78,24 +75,21 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(RawTransferData, module) == 112);
     assert!(offset_of!(RawTransferData, errors) == 180);
 
-    // Padding: 1 bytes
-    assert!(size_of::<RawTransferMetadata>() == 16);
-    assert!(align_of::<RawTransferMetadata>() == 4);
-    assert!(offset_of!(RawTransferMetadata, data_offset) == 0);
-    assert!(offset_of!(RawTransferMetadata, tokens_offset) == 4);
-    assert!(offset_of!(RawTransferMetadata, tokens_len) == 8);
-    assert!(offset_of!(RawTransferMetadata, is_ts) == 12);
-    assert!(offset_of!(RawTransferMetadata, is_jsx) == 13);
-    assert!(offset_of!(RawTransferMetadata, has_bom) == 14);
-
     // Padding: 3 bytes
-    assert!(size_of::<Error>() == 44);
+    assert!(size_of::<Error>() == 48);
     assert!(align_of::<Error>() == 4);
     assert!(offset_of!(Error, message) == 0);
     assert!(offset_of!(Error, labels) == 8);
     assert!(offset_of!(Error, help_message) == 24);
     assert!(offset_of!(Error, codeframe) == 32);
-    assert!(offset_of!(Error, severity) == 40);
+    assert!(offset_of!(Error, code) == 40);
+    assert!(offset_of!(Error, severity) == 44);
+
+    // Padding: 0 bytes
+    assert!(size_of::<ErrorCode>() == 16);
+    assert!(align_of::<ErrorCode>() == 4);
+    assert!(offset_of!(ErrorCode, scope) == 0);
+    assert!(offset_of!(ErrorCode, name) == 8);
 
     assert!(size_of::<ErrorSeverity>() == 1);
     assert!(align_of::<ErrorSeverity>() == 1);

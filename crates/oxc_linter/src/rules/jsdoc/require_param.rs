@@ -1,16 +1,16 @@
 use lazy_regex::Regex;
-use oxc_span::Span;
 use rustc_hash::FxHashSet;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use oxc_ast::{
     AstKind,
-    ast::{FormalParameters, MethodDefinitionKind, TSType},
+    ast::{FormalParameters, MethodDefinitionKind, ObjectMethodKind, TSType},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{AstNode, JSDoc, NodeId};
+use oxc_span::Span;
 
 use crate::{
     context::LintContext,
@@ -36,11 +36,11 @@ struct RequireParamConfig {
     /// List of JSDoc tags that exempt functions from `@param` checking.
     #[serde(default = "default_exempted_by")]
     exempted_by: Vec<String>,
-    /// Whether to check constructor methods.
+    /// Whether to check constructor methods. Defaults to `true`.
     check_constructors: bool,
-    /// Whether to check getter methods.
+    /// Whether to check getter methods. Defaults to `false`.
     check_getters: bool,
-    /// Whether to check setter methods.
+    /// Whether to check setter methods. Defaults to `false`.
     check_setters: bool,
     /// Whether to check destructured parameters when you have code like
     /// `function doSomething({ a, b }) { ... }`. Because there is no named
@@ -68,9 +68,9 @@ impl Default for RequireParamConfig {
     fn default() -> Self {
         Self {
             exempted_by: default_exempted_by(),
-            check_constructors: false,
-            check_getters: true,
-            check_setters: true,
+            check_constructors: true,
+            check_getters: false,
+            check_setters: false,
             check_destructured_roots: true,
             check_destructured: true,
             check_rest_property: false,
@@ -112,7 +112,8 @@ declare_oxc_lint!(
     pending,
     config = RequireParamConfig,
     version = "0.4.3",
-    short_description = "Requires that all function parameters are documented with JSDoc `@param` tags.",
+    short_description =
+        "Requires that all function parameters are documented with JSDoc `@param` tags.",
 );
 
 impl Rule for RequireParam {
@@ -163,25 +164,19 @@ impl Rule for RequireParam {
         let settings = &ctx.settings().jsdoc;
 
         // If config disabled checking, skip
-        if let AstKind::MethodDefinition(method_def) = func_def_node.kind() {
-            match method_def.kind {
-                MethodDefinitionKind::Get => {
-                    if !config.check_getters {
-                        return;
-                    }
-                }
-                MethodDefinitionKind::Set => {
-                    if !config.check_setters {
-                        return;
-                    }
-                }
-                MethodDefinitionKind::Constructor => {
-                    if !config.check_constructors {
-                        return;
-                    }
-                }
-                MethodDefinitionKind::Method => {}
-            }
+        match func_def_node.kind() {
+            AstKind::MethodDefinition(method_def) => match method_def.kind {
+                MethodDefinitionKind::Get if !config.check_getters => return,
+                MethodDefinitionKind::Set if !config.check_setters => return,
+                MethodDefinitionKind::Constructor if !config.check_constructors => return,
+                _ => {}
+            },
+            AstKind::ObjectMethodProperty(prop) => match prop.kind {
+                ObjectMethodKind::Get if !config.check_getters => return,
+                ObjectMethodKind::Set if !config.check_setters => return,
+                _ => {}
+            },
+            _ => {}
         }
 
         // If there is a `@type` tag for this function, then `@param` is not required
@@ -218,10 +213,6 @@ impl Rule for RequireParam {
         for (idx, param) in params_to_check.iter().enumerate() {
             match param {
                 ParamKind::Single(param) => {
-                    if !config.check_rest_property && param.is_rest {
-                        continue;
-                    }
-
                     if !tags_to_check.iter().any(|(name, _)| **name == param.name) {
                         violations.push(param.span);
                     }
@@ -250,7 +241,7 @@ impl Rule for RequireParam {
                     let root_name = matched_param_tag.map_or("", |(name, _)| name);
                     let mut not_checking_names = FxHashSet::default();
                     for param in params {
-                        if !config.check_rest_property && param.is_rest {
+                        if !config.check_rest_property && param.is_rest_property {
                             continue;
                         }
 
@@ -296,7 +287,7 @@ fn default_exempted_by() -> Vec<String> {
 }
 
 const DEFAULT_CHECK_TYPES_PATTERN: &str =
-    "^(?:[oO]bject|[aA]rray|PlainObject|Generic(?:Object|Array))$"; // spellchecker:disable-line
+    "^(?:[oO]bject|[aA]rray|PlainObject|Generic(?:Object|Array))$";
 
 fn default_check_types_pattern_str() -> String {
     DEFAULT_CHECK_TYPES_PATTERN.to_string()
@@ -366,14 +357,10 @@ fn is_first_fn_param_typed(params: &FormalParameters) -> bool {
 }
 
 fn is_parent_fn_typed(node_id: NodeId, ctx: &LintContext) -> bool {
-    if matches!(
+    matches!(
         ctx.nodes().parent_node(node_id).kind(),
         AstKind::VariableDeclarator(var) if var.type_annotation.is_some()
-    ) {
-        return true;
-    }
-
-    false
+    )
 }
 
 #[test]
@@ -981,6 +968,72 @@ fn test() {
             None,
             Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
         ),
+        // https://github.com/oxc-project/oxc/issues/28859
+        (
+            r#"
+            /**
+             * For example, if the map looks like this `{ "domain1.com": "test.local" }
+             *
+             * @param p the param
+             */
+            export function f(p: string): void {
+                void p;
+            }
+            "#,
+            None,
+            Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
+        ),
+        // https://github.com/oxc-project/oxc/issues/30839
+        (
+            "
+            /**
+             * @param {string}
+             *   foo The foo.
+             */
+            export function x(foo) {
+              console.log(foo);
+            }
+            ",
+            None,
+            None,
+        ),
+        (
+            "
+			      /**
+			       * @param a
+			       * @param extra
+			       */
+			      function baar (a, ...extra) {
+			        //
+			      }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+            export class SomeClass {
+              /**
+               * Desc.
+               */
+              set bar(value) {}
+            }
+            ",
+            None,
+            None,
+        ),
+        (
+            "
+            const obj = {
+              /**
+               * Desc.
+               */
+              set bar(value) {},
+            };
+            ",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -1441,7 +1494,7 @@ fn test() {
 			        //
 			      }
 			      "#,
-            Some(serde_json::json!([{ "checkRestProperty": true }])),
+            None,
             None,
         ),
         (
@@ -1453,7 +1506,7 @@ fn test() {
 			        //
 			      }
 			      ",
-            Some(serde_json::json!([{ "checkRestProperty": true }])),
+            None,
             None,
         ),
         (
@@ -1642,6 +1695,35 @@ fn test() {
 				          }
 				      ",
             Some(serde_json::json!([{ "interfaceExemptsParamsCheck": true }])),
+            None,
+        ),
+        // https://github.com/oxc-project/oxc/issues/28859
+        (
+            "
+            /**
+             * Example { a
+             *
+             * @param p the param
+             */
+            export function f(p: string, q: string): void {
+                void p;
+                void q;
+            }
+            ",
+            None,
+            Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "typescript" } } })),
+        ),
+        // https://github.com/oxc-project/oxc/issues/30839
+        (
+            "
+            export class SomeClass {
+              /**
+               * @param property
+               */
+              constructor(private property: string, private foo: number) {}
+            }
+            ",
+            None,
             None,
         ),
     ];

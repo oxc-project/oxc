@@ -168,25 +168,37 @@ fn test_inline_single_use_variable() {
         "function wrapper(arg0, arg1) { let x = arg0.foo; new x[bar]()}",
         "function wrapper(arg0, arg1) { new arg0.foo[bar]();}",
     );
-    test_same("function wrapper(arg0, arg1) { let x = arg0.foo; new x()}");
-    test_same("function wrapper(arg0, arg1) { let x = arg0[foo]; new x()}");
-    test_same("function wrapper(arg0, arg1) { let x = arg0?.foo; new x()}");
-    test_same("function wrapper(arg0, arg1) { let x = arg0?.[foo]; new x()}");
+    test(
+        "function wrapper(arg0, arg1) { let x = arg0.foo; new x()}",
+        "function wrapper(arg0, arg1) { new arg0.foo();}",
+    );
+    test(
+        "function wrapper(arg0, arg1) { let x = arg0[foo]; new x()}",
+        "function wrapper(arg0, arg1) { new arg0[foo]();}",
+    );
+    test(
+        "function wrapper(arg0, arg1) { let x = arg0?.foo; new x()}",
+        "function wrapper(arg0, arg1) { new (arg0?.foo)();}",
+    );
+    test(
+        "function wrapper(arg0, arg1) { let x = arg0?.[foo]; new x()}",
+        "function wrapper(arg0, arg1) { new (arg0?.[foo])();}",
+    );
     test(
         "function wrapper(arg0, arg1) { let x = arg0.foo; new (0, x)()}",
-        "function wrapper(arg0, arg1) { let x = arg0.foo; new x();}",
+        "function wrapper(arg0, arg1) { new arg0.foo();}",
     );
     test(
         "function wrapper(arg0, arg1) { let x = arg0[foo]; new (0, x)()}",
-        "function wrapper(arg0, arg1) { let x = arg0[foo]; new x();}",
+        "function wrapper(arg0, arg1) { new arg0[foo]();}",
     );
     test(
         "function wrapper(arg0, arg1) { let x = arg0?.foo; new (0, x)()}",
-        "function wrapper(arg0, arg1) { let x = arg0?.foo; new x();}",
+        "function wrapper(arg0, arg1) { new (arg0?.foo)();}",
     );
     test(
         "function wrapper(arg0, arg1) { let x = arg0?.[foo]; new (0, x)()}",
-        "function wrapper(arg0, arg1) { let x = arg0?.[foo]; new x();}",
+        "function wrapper(arg0, arg1) { new (arg0?.[foo])();}",
     );
     test(
         "function wrapper(arg0, arg1) { let x = arg0; return (x(), 1);}",
@@ -320,6 +332,21 @@ fn test_inline_past_readonly_variable() {
 }
 
 #[test]
+fn keep_object_spread_with_getter_in_place() {
+    // Spreading an object calls its getters, so the spread must not move past `r`.
+    test_same("function f() { let r = 0, o = { ...{ get p() { r = 1 } } }; log(r, o) }");
+    test(
+        "function f() { let r = 0, o = { ...{ ...{ get p() { r = 1 } } } }; log(r, o) }",
+        "function f() { let r = 0, o = { ...{ get p() { r = 1 } } }; log(r, o) }",
+    );
+    // A spread setter is not called.
+    test(
+        "function f() { let r = 0, o = { ...{ set p(v) { r = 1 } } }; log(r, o) }",
+        "function f() { let r = 0; log(r, { ...{ set p(v) { r = 1 } } }) }",
+    );
+}
+
+#[test]
 fn test_inline_into_tag_keeps_this() {
     test("function f(a) { let c = a?.b; return c`` }", "function f(a) { return (0, a?.b)`` }");
     test("function f(a) { let c = a[b]; return c`` }", "function f(a) { return (0, a[b])`` }");
@@ -328,6 +355,84 @@ fn test_inline_into_tag_keeps_this() {
         "function f(a, t) { return t`${a.b}` }",
     );
     test("function f(a) { let c = a; return c.b`` }", "function f(a) { return a.b`` }");
+}
+
+#[test]
+fn test_inline_into_call_arguments() {
+    test("function f(o, g) { var a = o.a; return g(a) }", "function f(o, g) { return g(o.a) }");
+    test(
+        "function f(o, g) { var a = o.a; return g(a, o.c) }",
+        "function f(o, g) { return g(o.a, o.c) }",
+    );
+    test(
+        "function f(o, g) { var a = o.a, b = o.b; return g(a, b) }",
+        "function f(o, g) { return g(o.a, o.b) }",
+    );
+    test(
+        "function f(o, g) { let a = o.a; return g(a, o.c) }",
+        "function f(o, g) { return g(o.a, o.c) }",
+    );
+    test(
+        "function f(o, g) { var a = o.a; return g(...a) }",
+        "function f(o, g) { return g(...o.a) }",
+    );
+    // Earlier member reads could run getters that change `o.a`.
+    test_same("function f(o, g) { var a = o.a; return g(o.b, a) }");
+    test_same("function f(o, g) { var a = o.a; return g.h(a) }");
+    // An optional call can skip evaluating its arguments.
+    test_same("function f(o, g) { var a = o.a; return g?.(a) }");
+}
+
+#[test]
+fn test_inline_eval_alias_stays_indirect() {
+    for kind in ["const", "let", "var"] {
+        test(
+            &format!("function f(a) {{ {kind} e = eval; return e('typeof a'); }}"),
+            "function f(a) { return (0, eval)('typeof a'); }",
+        );
+    }
+    test_same("function f(a) { return (0, eval)('typeof a'); }");
+    test_same("const e = eval; function f(a) { return e('typeof a'); }");
+    test(
+        "function f(a) { const e = eval; return e?.('typeof a'); }",
+        "function f(a) { return eval?.('typeof a'); }",
+    );
+    test_script(
+        "function f(a, eval) { const e = eval; return e('typeof a'); }",
+        "function f(a, eval) { return (0, eval)('typeof a'); }",
+    );
+}
+
+#[test]
+fn test_inline_into_callee_keeps_this() {
+    test("function f(o) { var c = o.m; return c(1) }", "function f(o) { return (0, o.m)(1) }");
+    test("function f(o) { var c = o?.m; return c(1) }", "function f(o) { return (0, o?.m)(1) }");
+    test("function f(o) { var c = o.m; return c?.(1) }", "function f(o) { return (0, o.m)?.(1) }");
+    test("function f(o) { var c = o?.(); return c(1) }", "function f(o) { return (o?.())(1) }");
+    test(
+        "function f(o) { var c = o.m; return c.call(o, 1) }",
+        "function f(o) { return o.m.call(o, 1) }",
+    );
+    test(
+        "function f(o) { var c = o.m, a = o.a; return c(a) }",
+        "function f(o) { return (0, o.m)(o.a) }",
+    );
+    test(
+        "function f(o) { var a = o.a, c = o.m; return c(a) }",
+        "function f(o) { var a = o.a; return (0, o.m)(a) }",
+    );
+}
+
+#[test]
+fn test_inline_into_new_arguments() {
+    test(
+        "function f(o, C) { var a = o.a; return new C(a) }",
+        "function f(o, C) { return new C(o.a) }",
+    );
+    test(
+        "function f(o) { var C = o.C, a = o.a; return new C(a) }",
+        "function f(o) { return new o.C(o.a) }",
+    );
 }
 
 #[test]
@@ -519,6 +624,32 @@ fn keep_script_root_var_in_nested_statement() {
 }
 
 #[test]
+fn keep_block_var_read_by_outer_direct_eval() {
+    test(
+        "function f(a, b) { { var x = a; b(x); } return eval('x') }",
+        "function f(a, b) { var x = a; return b(x), eval('x') }",
+    );
+    test_same("function f(a, b) { if (a) { var x = a; b(x); } return eval('x') }");
+    test(
+        "function f(a, b) { switch (a) { case 0: break; default: var x = a; b(x); } return eval('x') }",
+        "function f(a, b) { if (a !== 0) { var x = a; b(x); } return eval('x') }",
+    );
+    test(
+        "function f(a, b) { { var x = a, y = x; b(y); } return eval('x') }",
+        "function f(a, b) { var x = a, y = x; return b(y), eval('x') }",
+    );
+    test(
+        "function f(a, b) { { var x = a; b(x); } return () => eval('x') }",
+        "function f(a, b) { var x = a; return b(x), () => eval('x') }",
+    );
+    // A block-scoped `let` is not visible to an eval outside the block.
+    test(
+        "function f(a, b) { { let x = a; b(x); } return eval('x') }",
+        "function f(a, b) { return b(a), eval('x') }",
+    );
+}
+
+#[test]
 fn keep_names() {
     test(
         "var x = function() {}; var y = x; console.log(y.name)",
@@ -598,4 +729,126 @@ fn pure_comment_for_pure_global_constructors_after_inline() {
         "export function f() { var ab = new ArrayBuffer(1); var dv = new DataView(ab); foo(dv); }",
         "export function f() { var dv = /* @__PURE__ */ new DataView(/* @__PURE__ */ new ArrayBuffer(1)); foo(dv); }",
     );
+}
+
+#[test]
+fn inline_single_use_variable_past_function_declarations() {
+    test(
+        "export function lib(exports, props) {
+            var group = { props, beforeMount: function () { return 1; } };
+            function record(c) { return c * 2; }
+            function helper(c) { return c + 1; }
+            var components = { group };
+            exports.a = record;
+            exports.b = record;
+            exports.c = helper;
+            exports.d = helper;
+            exports.components = components;
+        }",
+        "export function lib(exports, props) {
+            function record(c) { return c * 2; }
+            function helper(c) { return c + 1; }
+            var components = {
+                group: { props, beforeMount: function () { return 1; } }
+            };
+            exports.a = record, exports.b = record, exports.c = helper, exports.d = helper, exports.components = components;
+        }",
+    );
+
+    test(
+        "export function f(p) {
+            var a = { x: p };
+            function h1() { return 1; }
+            function h2() { return 2; }
+            var b = { y: p };
+            function h3() { return 3; }
+            return [a, b, h1, h1, h2, h2, h3, h3];
+        }",
+        "export function f(p) {
+            function h1() { return 1; }
+            function h2() { return 2; }
+            function h3() { return 3; }
+            return [{ x: p }, { y: p }, h1, h1, h2, h2, h3, h3];
+        }",
+    );
+
+    test(
+        "export function f(p) {
+            var keep = sideEffect(), a = { x: p };
+            function h() { return 1; }
+            return [a, keep, h, h];
+        }",
+        "export function f(p) {
+            var keep = sideEffect();
+            function h() { return 1; }
+            return [{ x: p }, keep, h, h];
+        }",
+    );
+
+    test(
+        "var a = { x: 1 }; function h() { return 1; } use(a, h, h);",
+        "function h() { return 1; } use({ x: 1 }, h, h);",
+    );
+    test_options_source_type(
+        "var a = { x: 1 }; function h() { return 1; } use(a, h, h);",
+        "function h() { return 1; } use({ x: 1 }, h, h);",
+        SourceType::cjs(),
+        &default_options(),
+    );
+
+    test_script(
+        "function f(p) {
+            var a = { x: p };
+            function h() { return 1; }
+            return [a, h, h];
+        }",
+        "function f(p) {
+            function h() { return 1; }
+            return [{ x: p }, h, h];
+        }",
+    );
+
+    // Strict-mode block scope: block function declarations have no Annex B copy.
+    test(
+        "export function f(cond) {
+            if (cond) {
+                const a = { x: 1 };
+                function h() { return 1; }
+                use(a, h, h);
+            }
+        }",
+        "export function f(cond) {
+            if (cond) {
+                function h() { return 1; }
+                use({ x: 1 }, h, h);
+            }
+        }",
+    );
+
+    // Sloppy-mode block scope: Annex B copies block `f` to outer `var f` when
+    // execution reaches the declaration, so `readF()` must stay before `function f`.
+    test_options_source_type(
+        "function outer(cond) {
+            function readF() { return f; }
+            if (cond) {
+                var x = readF();
+                function f() {}
+                return x;
+            }
+        }
+        outer(true);",
+        "function outer(cond) {
+            function readF() { return f; }
+            if (cond) {
+                var x = readF();
+                function f() {}
+                return x;
+            }
+        }
+        outer(!0);",
+        SourceType::cjs(),
+        &default_options(),
+    );
+
+    test_script_same("var a = { x: 1 }; function h() { return 1; } use(a, h);");
 }

@@ -1,6 +1,6 @@
 [package]
 name = "oxc_formatter_core"
-version = "0.77.0"
+version = "0.82.0"
 authors.workspace = true
 categories.workspace = true
 edition.workspace = true
@@ -19,12 +19,16 @@ workspace = true
 [dependencies]
 oxc_allocator = { workspace = true }
 oxc_data_structures = { workspace = true, features = ["code_buffer"] }
+oxc_diagnostics = { workspace = true }
 oxc_span = { workspace = true }
 
 cow-utils = { workspace = true }
 memchr = { workspace = true }
 rustc-hash = { workspace = true }
 unicode-width = { workspace = true }
+
+[dev-dependencies]
+ignore = { workspace = true }
 
 [lib]
 doctest = false

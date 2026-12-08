@@ -3,7 +3,7 @@ use std::{
     ptr::NonNull,
 };
 
-use crate::generated::fixed_size_constants::{BLOCK_ALIGN, BLOCK_SIZE};
+use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 
 use super::super::{Arena, ChunkFooter};
 
@@ -97,7 +97,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// # SAFETY
     ///
-    /// * `Arena` must be fixed-size (created via `Arena::new_fixed_size`).
+    /// * `Arena` must be fixed-size (created via `Arena::new_fixed_size`, or via `Arena::from_fixed_size_block`).
     /// * Arena must not be able to accommodate an allocation of `layout` within current chunk, prior to growing it.
     #[expect(unused_variables)]
     #[cfg_attr(not(debug_assertions), expect(clippy::unused_self))]

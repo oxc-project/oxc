@@ -1,5 +1,9 @@
 use cow_utils::CowUtils;
-use oxc_ast::{AstKind, ast::JSXAttributeItem};
+
+use oxc_ast::{
+    AstKind,
+    ast::{JSXAttributeItem, JSXAttributeValue, JSXExpression},
+};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
@@ -39,9 +43,10 @@ declare_oxc_lint!(
     jsx_a11y,
     correctness,
     recommended,
-    fix,
+    conditional_fix_suggestion,
     version = "0.1.1",
-    short_description = "Enforces that reserved DOM elements do not contain ARIA roles, states, or properties.",
+    short_description =
+        "Enforces that reserved DOM elements do not contain ARIA roles, states, or properties.",
 );
 
 #[derive(Debug, Default, Clone)]
@@ -58,18 +63,41 @@ impl Rule for AriaUnsupportedElements {
         if let AstKind::JSXOpeningElement(jsx_el) = node.kind() {
             let el_type = get_element_type(ctx, jsx_el);
             if RESERVED_HTML_TAG.contains(&el_type.as_ref()) {
-                for attr in &jsx_el.attributes {
+                let mut has_earlier_spread = false;
+                let mut has_earlier_suggestion = false;
+                for (index, attr) in jsx_el.attributes.iter().enumerate() {
                     let attr = match attr {
                         JSXAttributeItem::Attribute(attr) => attr,
-                        JSXAttributeItem::SpreadAttribute(_) => continue,
+                        JSXAttributeItem::SpreadAttribute(_) => {
+                            has_earlier_spread = true;
+                            continue;
+                        }
                     };
                     let attr_name = get_jsx_attribute_name(&attr.name);
                     let attr_name = attr_name.cow_to_ascii_lowercase();
                     if attr_name == "role" || is_valid_aria_property(&attr_name) {
-                        ctx.diagnostic_with_fix(
-                            aria_unsupported_elements_diagnostic(attr.span, &attr_name),
-                            |fixer| fixer.delete(&attr.span),
-                        );
+                        let diagnostic =
+                            aria_unsupported_elements_diagnostic(attr.span, &attr_name);
+                        let overrides_earlier_attr = has_earlier_spread
+                            || (has_earlier_suggestion
+                                && jsx_el.attributes[..index].iter().any(|prev| {
+                                    matches!(
+                                        prev,
+                                        JSXAttributeItem::Attribute(prev_attr)
+                                            if get_jsx_attribute_name(&prev_attr.name)
+                                                .eq_ignore_ascii_case(&attr_name)
+                                    )
+                                }));
+                        if !overrides_earlier_attr
+                            && is_safe_to_delete_attribute(attr.value.as_ref())
+                        {
+                            ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete(&attr.span));
+                        } else {
+                            has_earlier_suggestion = true;
+                            ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
+                                fixer.delete(&attr.span)
+                            });
+                        }
                     }
                 }
             }
@@ -77,9 +105,20 @@ impl Rule for AriaUnsupportedElements {
     }
 }
 
+fn is_safe_to_delete_attribute(value: Option<&JSXAttributeValue<'_>>) -> bool {
+    match value {
+        None | Some(JSXAttributeValue::StringLiteral(_)) => true,
+        Some(JSXAttributeValue::ExpressionContainer(container)) => match &container.expression {
+            JSXExpression::EmptyExpression(_) => true,
+            expr => expr.to_expression().get_inner_expression().is_literal(),
+        },
+        Some(JSXAttributeValue::Element(_) | JSXAttributeValue::Fragment(_)) => false,
+    }
+}
+
 #[test]
 fn test() {
-    use crate::tester::Tester;
+    use crate::{fixer::FixKind, tester::Tester};
 
     let pass = vec![
         (r"<a role />", None),
@@ -375,15 +414,81 @@ fn test() {
         (r#"<style aria-hidden aria-role="none" {...props} />"#, None),
         (r#"<title aria-hidden aria-role="none" {...props} />"#, None),
         (r#"<track aria-hidden aria-role="none" {...props} />"#, None),
+        (r"<meta aria-hidden={track()} />", None),
+        (r#"<meta {...props} aria-hidden="true" />"#, None),
+        (r"<meta {...props} role />", None),
     ];
 
-    let fix = vec![
-        (r"<col role {...props} />", r"<col  {...props} />"),
+    let mut fix = vec![
+        (r"<col role {...props} />", r"<col  {...props} />", None, FixKind::SafeFix),
         (
             r#"<meta aria-hidden aria-role="none" {...props} />"#,
             r#"<meta  aria-role="none" {...props} />"#,
+            None,
+            FixKind::SafeFix,
+        ),
+        (r"<meta aria-hidden />", r"<meta  />", None, FixKind::SafeFix),
+        (r#"<meta aria-hidden="true" />"#, r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta aria-hidden={true} />", r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta aria-hidden={null} />", r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta aria-hidden={0} />", r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta aria-hidden={1n} />", r"<meta  />", None, FixKind::SafeFix),
+        (r#"<meta role={"none"} />"#, r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta role={/none/} />", r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta aria-hidden={(true)} />", r"<meta  />", None, FixKind::SafeFix),
+        (r"<meta aria-hidden={true as boolean} />", r"<meta  />", None, FixKind::SafeFix),
+        (
+            r"<meta aria-hidden={track()} />",
+            r"<meta aria-hidden={track()} />",
+            None,
+            FixKind::SafeFix,
+        ),
+        (r"<meta aria-hidden={track()} />", r"<meta  />", None, FixKind::Suggestion),
+        (
+            r#"<meta aria-hidden="true" {...props} aria-label="foo" />"#,
+            r#"<meta  {...props} aria-label="foo" />"#,
+            None,
+            FixKind::SafeFix,
+        ),
+        (
+            r#"<meta aria-hidden="true" {...props} aria-label="foo" />"#,
+            r#"<meta aria-hidden="true" {...props}  />"#,
+            None,
+            FixKind::Suggestion,
+        ),
+        (
+            r#"<meta aria-hidden={track()} aria-label="foo" />"#,
+            r"<meta aria-hidden={track()}  />",
+            None,
+            FixKind::SafeFix,
         ),
     ];
+
+    for (source, suggested) in [
+        (
+            r"const value = { valueOf() { track(); return 0; } }; <meta aria-hidden={value < 1} />",
+            r"const value = { valueOf() { track(); return 0; } }; <meta  />",
+        ),
+        (r"<meta aria-hidden={pending} />; let pending = true;", r"<meta  />; let pending = true;"),
+        (
+            r#"const key = { toString() { track(); return "hidden"; } }; <meta aria-hidden={{ [key]: true }} />"#,
+            r#"const key = { toString() { track(); return "hidden"; } }; <meta  />"#,
+        ),
+        (
+            r"const value = { get hidden() { track(); return true; } }; <meta aria-hidden={value.hidden} />",
+            r"const value = { get hidden() { track(); return true; } }; <meta  />",
+        ),
+        (r"<meta role=<Component /> />", r"<meta  />"),
+        (r"<meta role=<>{track()}</> />", r"<meta  />"),
+        (r#"<meta {...props} aria-hidden="true" />"#, r"<meta {...props}  />"),
+        (r"<meta {...props} aria-hidden />", r"<meta {...props}  />"),
+        (r#"<meta {...props} aria-hidden="true" {...rest} />"#, r"<meta {...props}  {...rest} />"),
+        (r"<meta {...props} role />", r"<meta {...props}  />"),
+        (r#"<meta aria-hidden={track()} aria-hidden="true" />"#, r"<meta   />"),
+    ] {
+        fix.push((source, source, None, FixKind::SafeFix));
+        fix.push((source, suggested, None, FixKind::Suggestion));
+    }
 
     Tester::new(AriaUnsupportedElements::NAME, AriaUnsupportedElements::PLUGIN, pass, fail)
         .expect_fix(fix)

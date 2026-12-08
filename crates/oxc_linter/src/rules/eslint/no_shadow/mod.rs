@@ -6,10 +6,11 @@ mod tests;
 use std::path::Path;
 
 use javascript_globals::GLOBALS;
+
 use oxc_allocator::GetAddress;
 use oxc_ast::{
     AstKind,
-    ast::{BindingPattern, Expression, FunctionType},
+    ast::{ArrayPatternElement, BindingPattern, Expression, FunctionType},
 };
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
@@ -102,7 +103,8 @@ declare_oxc_lint!(
     suspicious,
     config = NoShadowConfig,
     version = "1.48.0",
-    short_description = "Disallows variable declarations from shadowing variables declared in the outer scope.",
+    short_description =
+        "Disallows variable declarations from shadowing variables declared in the outer scope.",
 );
 
 impl Rule for NoShadow {
@@ -780,9 +782,9 @@ fn pattern_initializer_contains_location(
             })
         }
         BindingPattern::ArrayPattern(pattern) => {
-            pattern.elements.iter().flatten().any(|element| {
-                pattern_initializer_contains_location(element, symbol_span, location)
-            }) || pattern.rest.as_ref().is_some_and(|rest| {
+            pattern.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern).any(
+                |element| pattern_initializer_contains_location(element, symbol_span, location),
+            ) || pattern.rest.as_ref().is_some_and(|rest| {
                 pattern_initializer_contains_location(&rest.argument, symbol_span, location)
             })
         }
@@ -815,7 +817,9 @@ fn find_pattern_initializer_for_symbol<'a>(
                 .and_then(|rest| find_pattern_initializer_for_symbol(&rest.argument, symbol_span))
         }
         BindingPattern::ArrayPattern(pattern) => {
-            for element in pattern.elements.iter().flatten() {
+            for element in
+                pattern.elements.iter().filter_map(ArrayPatternElement::as_binding_pattern)
+            {
                 if let Some(initializer) = find_pattern_initializer_for_symbol(element, symbol_span)
                 {
                     return Some(initializer);

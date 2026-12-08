@@ -11,7 +11,10 @@ use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
 
 pub use base54::base54;
 use oxc_allocator::{Allocator, ArenaVec, BitSet};
-use oxc_ast::ast::{Declaration, Program, Statement};
+use oxc_ast::{
+    AstKind,
+    ast::{Declaration, Program, Statement},
+};
 use oxc_data_structures::inline_string::InlineString;
 use oxc_ecmascript::BoundNames;
 use oxc_semantic::{AstNodes, Reference, Scoping, Semantic, SemanticBuilder, Stats, SymbolId};
@@ -20,6 +23,7 @@ use oxc_str::{ArenaIdentHashSet, CompactStr, Ident};
 
 pub(crate) mod base54;
 mod keep_names;
+mod labels;
 
 pub use keep_names::MangleOptionsKeepNames;
 
@@ -102,15 +106,18 @@ pub struct ManglerReturn {
 ///
 /// ```rust,ignore
 /// use oxc_codegen::Codegen;
-/// use oxc_parser::Parser;
+/// use oxc_parser::Source;
 /// use oxc_allocator::Allocator;
 /// use oxc_span::SourceType;
 /// use oxc_mangler::{MangleOptions, Mangler, ManglerReturn};
 ///
+/// let source_text = "const result = 1 + 2;";
+///
 /// let allocator = Allocator::default();
-/// let source = "const result = 1 + 2;";
-/// let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
+/// let source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+/// let parsed = source.parse();
 /// assert!(parsed.diagnostics.is_empty());
+/// let program = parsed.program;
 ///
 /// let ManglerReturn { scoping, class_private_mappings } = Mangler::new()
 ///     .with_options(MangleOptions {
@@ -118,12 +125,12 @@ pub struct ManglerReturn {
 ///         debug: true,
 ///         ..MangleOptions::default()
 ///     })
-///     .build(&parsed.program);
+///     .build(&program);
 ///
 /// let js = Codegen::new()
 ///     .with_scoping(Some(scoping))
 ///     .with_private_member_mappings(Some(class_private_mappings))
-///     .build(&parsed.program);
+///     .build(&program);
 /// // this will be `const a = 1 + 2;` if debug = false
 /// assert_eq!(js.code, "const slot_0 = 1 + 2;\n");
 /// ```
@@ -257,16 +264,18 @@ impl<'t> Mangler<'t> {
     /// ```rust
     /// use oxc_allocator::Allocator;
     /// use oxc_mangler::Mangler;
-    /// use oxc_parser::Parser;
+    /// use oxc_parser::Source;
     /// use oxc_span::SourceType;
+    ///
+    /// let source_text = "function myFunction(param) { return param + 1; }";
     ///
     /// let allocator = Allocator::default();
     /// let mut temp_allocator = Allocator::default();
-    /// let source = "function myFunction(param) { return param + 1; }";
     ///
-    /// let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
-    /// let mangled_symbols = Mangler::new_with_temp_allocator(&temp_allocator)
-    ///     .build(&parsed.program);
+    /// let source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+    /// let program = source.parse().program;
+    /// let mangler = Mangler::new_with_temp_allocator(&temp_allocator);
+    /// let mangled_symbols = mangler.build(&program);
     ///
     /// // Reset the allocator to free temporary memory
     /// temp_allocator.reset();
@@ -277,16 +286,17 @@ impl<'t> Mangler<'t> {
     /// ```rust
     /// # use oxc_allocator::Allocator;
     /// # use oxc_mangler::Mangler;
-    /// # use oxc_parser::Parser;
+    /// # use oxc_parser::Source;
     /// # use oxc_span::SourceType;
     /// let allocator = Allocator::default();
     /// let mut temp_allocator = Allocator::default();
+    ///
     /// let files = ["function foo() {}", "function bar() {}"];
     ///
-    /// for source in files {
-    ///     let parsed = Parser::new(&allocator, source, SourceType::mjs()).parse();
-    ///     let mangled_symbols = Mangler::new_with_temp_allocator(&temp_allocator)
-    ///         .build(&parsed.program);
+    /// for source_text in files {
+    ///     let parsed = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
+    ///     let mangler = Mangler::new_with_temp_allocator(&temp_allocator);
+    ///     let mangled_symbols = mangler.build(&parsed.program);
     ///     temp_allocator.reset(); // Free memory between files
     /// }
     /// ```
@@ -315,9 +325,9 @@ impl<'t> Mangler<'t> {
         self
     }
 
-    /// Mangles the program, returning scoping information with the mangled symbol names.
+    /// Mangles the program, returning scoping information with the mangled symbol and label names.
     ///
-    /// Semantic analysis renumbers the node IDs in `program`, but does not rewrite its symbol names.
+    /// Semantic analysis renumbers the node and label IDs in `program`, but does not rewrite its names.
     /// Pass the returned scoping and class private mappings to `oxc_codegen` to generate the mangled code.
     #[must_use]
     pub fn build(self, program: &Program<'_>) -> ManglerReturn {
@@ -338,18 +348,17 @@ impl<'t> Mangler<'t> {
         semantic: &mut Semantic<'_>,
         program: &Program<'_>,
     ) -> IndexVec<ClassId, FxHashMap<String, CompactStr>> {
-        let class_private_mappings = Self::collect_private_members_from_semantic(semantic);
         if self.options.debug {
-            self.build_with_semantic_impl(semantic, program, debug_name);
+            self.build_with_semantic_impl(semantic, program, debug_name)
         } else {
-            self.build_with_semantic_impl(semantic, program, base54);
+            self.build_with_semantic_impl(semantic, program, base54)
         }
-        class_private_mappings
     }
 
-    /// Mangle the program: rewrite local bindings to the shortest legal names.
+    /// Mangle the program: rewrite local bindings and labels to the shortest legal names.
     ///
-    /// Runs as a five-stage pipeline; each stage is one method and feeds the next:
+    /// Labels have their own namespace, so a final phase names them by nesting depth.
+    /// Local bindings run as a five-stage pipeline; each stage is one method and feeds the next:
     ///
     /// ```text
     ///  collect constraints → assign slots → tally frequencies → generate names → apply names
@@ -394,7 +403,9 @@ impl<'t> Mangler<'t> {
         semantic: &mut Semantic<'_>,
         program: &Program<'_>,
         generate_name: G,
-    ) {
+    ) -> IndexVec<ClassId, FxHashMap<String, CompactStr>> {
+        let class_private_mappings =
+            Self::collect_private_members_from_semantic(semantic, &generate_name);
         let (scoping, ast_nodes) = semantic.scoping_mut_and_nodes();
         let allocator = self.temp_allocator.as_ref();
 
@@ -407,15 +418,20 @@ impl<'t> Mangler<'t> {
         let ranking = SlotRanking::tally(allocator, scoping, &slots);
         // ── Phase 4: generate that many short, collision-free names. ──
         let names =
-            NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, generate_name);
+            NameTable::generate(allocator, scoping, &constraints, &ranking, &slots, &generate_name);
         // ── Phase 5: give each slot its name and rewrite every reference. ──
         names.apply(allocator, scoping, &ranking);
+        // ── Phase 6: name labels by nesting depth. ──
+        labels::mangle_labels(allocator, scoping, generate_name);
+
+        class_private_mappings
     }
 
     /// Collects and generates mangled names for private members using semantic information
     /// Returns a Vec where each element corresponds to a class in declaration order
-    fn collect_private_members_from_semantic(
+    fn collect_private_members_from_semantic<const CAPACITY: usize>(
         semantic: &Semantic<'_>,
+        generate_name: impl Fn(u32) -> InlineString<CAPACITY, u8>,
     ) -> IndexVec<ClassId, FxHashMap<String, CompactStr>> {
         let classes = semantic.classes();
 
@@ -451,7 +467,7 @@ impl<'t> Mangler<'t> {
                     // We can improve this by reusing names that are not used in child classes,
                     // but nesting a class inside another class is not common
                     // and that would require liveness analysis.
-                    base54((parent_private_member_count + next_index) as u32).as_str(),
+                    generate_name((parent_private_member_count + next_index) as u32).as_str(),
                 );
                 entry.insert(mangled);
             }
@@ -463,6 +479,12 @@ impl<'t> Mangler<'t> {
 
 fn is_special_name(name: &str) -> bool {
     matches!(name, "arguments")
+}
+
+/// Parameters of Node's CommonJS module wrapper. A top-level binding with one of these
+/// names in a CommonJS file is the same binding as the parameter.
+fn is_commonjs_wrapper_name(name: &str) -> bool {
+    matches!(name, "exports" | "require" | "module" | "__filename" | "__dirname")
 }
 
 #[derive(Debug)]
@@ -498,6 +520,9 @@ struct Constraints<'a> {
     /// Names preserved by the `keep_names` option (function / class names).
     keep_name_names: ArenaIdentHashSet<'a>,
     keep_name_symbols: Option<BitSet<'a>>,
+    /// Whether the program is CommonJS. Its top-level `var exports` / `var require` etc.
+    /// redeclare the module wrapper's parameters, so they must keep their names.
+    is_commonjs: bool,
 }
 
 /// Phase 2 output — each symbol's slot, plus the names a direct `eval` can see.
@@ -537,10 +562,14 @@ impl<'a> Constraints<'a> {
         };
         let (keep_name_names, keep_name_symbols) =
             collect_keep_name_symbols(options.keep_names, allocator, scoping, ast_nodes);
-        let reserved = ArenaIdentHashSet::from_iter_in(
+        let mut reserved = ArenaIdentHashSet::from_iter_in(
             options.reserved.iter().map(|name| Ident::from(name.as_str())),
             allocator,
         );
+        // A `var` that redeclares a catch parameter prints one name for two bindings (see
+        // `Scoping::catch_var_binding`), and a block function in that catch can assign the same
+        // name (Annex B.3.3). Keep every binding with that name, as for `options.reserved`.
+        reserved.extend(scoping.catch_var_bindings().map(|(catch, _)| scoping.symbol_ident(catch)));
         Self {
             top_level,
             reserved,
@@ -548,6 +577,7 @@ impl<'a> Constraints<'a> {
             exported_symbols,
             keep_name_names,
             keep_name_symbols,
+            is_commonjs: program.source_type.is_commonjs(),
         }
     }
 
@@ -577,6 +607,9 @@ impl<'a> Constraints<'a> {
                 || self.exported_symbols.as_ref().is_some_and(|e| e.has_bit(symbol_id.index())))
             || scoping.scope_flags(scope_id).contains_direct_eval()
             || self.is_kept_name(scoping.symbol_ident(symbol_id))
+            || (self.is_commonjs
+                && scope_id == scoping.root_scope_id()
+                && is_commonjs_wrapper_name(scoping.symbol_ident(symbol_id).as_str()))
             || self.keep_name_symbols.as_ref().is_some_and(|keep| keep.has_bit(symbol_id.index())))
     }
 }
@@ -680,6 +713,18 @@ impl<'a> SlotAssignment<'a> {
                 ancestor_set.set_bit(ancestor_id.index());
             }
 
+            // Catch parameters are bound in the catch clause scope, but a lexical declaration
+            // directly in the catch body must not take a parameter's name
+            // (`catch (e) { let e }` is a SyntaxError), even when the parameter is never
+            // referenced in the body. Treat every parameter as live in the body scope.
+            let catch_body_scope_id = if scoping.scope_flags(scope_id).is_catch_clause()
+                && let AstKind::CatchClause(clause) = ast_nodes.kind(scoping.get_node_id(scope_id))
+            {
+                Some(clause.body.scope_id())
+            } else {
+                None
+            };
+
             let scope_id_index = scope_id.index();
             for (&symbol_id, &assigned_slot) in tmp_bindings.iter().zip(&reusable_slots) {
                 debug_assert!(constraints.is_mangle_candidate(symbol_id, scoping));
@@ -701,7 +746,8 @@ impl<'a> SlotAssignment<'a> {
                 let slot_liveness_bitset = &mut slot_liveness[assigned_slot as usize];
                 for used_scope_id in referenced_scope_ids
                     .chain(redeclared_scope_ids)
-                    .chain([scope_id, declared_scope_id])
+                    .chain([declared_scope_id])
+                    .chain(catch_body_scope_id)
                 {
                     for ancestor_id in scoping.scope_ancestors(used_scope_id) {
                         let ancestor_index = ancestor_id.index();

@@ -8,8 +8,8 @@ mod thin;
 // #[cfg(target_pointer_width = "64")]
 // use biome_rowan::static_assert;
 use std::hash::{Hash, Hasher};
+use std::ops::Deref;
 use std::ptr;
-use std::{borrow::Cow, ops::Deref};
 
 use unicode_width::UnicodeWidthStr;
 
@@ -112,6 +112,8 @@ pub enum LineMode {
     HardWithoutExpand,
     /// See [crate::builders::empty_line] for documentation.
     Empty,
+    /// See [crate::builders::Line::without_expand_parent] for documentation.
+    EmptyWithoutExpand,
     /// See [crate::builders::exact_line_breaks] for documentation.
     ExactLineBreaks(std::num::NonZeroU32),
     /// See [crate::builders::literal_line_break] for documentation.
@@ -119,12 +121,6 @@ pub enum LineMode {
 }
 
 impl LineMode {
-    /// Exactly [Self::Hard], excludes [Self::HardWithoutExpand];
-    /// ask [Self::will_break] for "does this always print a newline".
-    pub const fn is_hard(self) -> bool {
-        matches!(self, LineMode::Hard)
-    }
-
     /// The line always prints as a line break, regardless of print mode.
     pub const fn will_break(self) -> bool {
         matches!(
@@ -132,6 +128,7 @@ impl LineMode {
             LineMode::Hard
                 | LineMode::HardWithoutExpand
                 | LineMode::Empty
+                | LineMode::EmptyWithoutExpand
                 | LineMode::ExactLineBreaks(_)
                 | LineMode::Literal
         )
@@ -139,9 +136,15 @@ impl LineMode {
 
     /// The line forces enclosing groups to expand at build time.
     /// See `Document::propagate_expand`:
-    /// every always-breaking mode except [Self::HardWithoutExpand].
+    /// every always-breaking mode except the `without_expand_parent` ones.
     pub const fn propagates_expand(self) -> bool {
-        self.will_break() && !matches!(self, LineMode::HardWithoutExpand)
+        self.will_break()
+            && !matches!(self, LineMode::HardWithoutExpand | LineMode::EmptyWithoutExpand)
+    }
+
+    /// [Self::Empty] or [Self::EmptyWithoutExpand]: prints like [crate::builders::empty_line].
+    pub const fn is_empty_line(self) -> bool {
+        matches!(self, LineMode::Empty | LineMode::EmptyWithoutExpand)
     }
 }
 
@@ -194,63 +197,6 @@ impl<'a> Deref for Interned<'a> {
     fn deref(&self) -> &Self::Target {
         self.0.get()
     }
-}
-
-const LINE_SEPARATOR: char = '\u{2028}';
-
-const PARAGRAPH_SEPARATOR: char = '\u{2029}';
-
-pub const LINE_TERMINATORS: [char; 3] = ['\r', LINE_SEPARATOR, PARAGRAPH_SEPARATOR];
-
-/// Replace the line terminators matching the provided list with "\n"
-/// since its the only line break type supported by the printer
-pub fn normalize_newlines<const N: usize>(text: &str, terminators: [char; N]) -> Cow<'_, str> {
-    // Searched by the terminators' first UTF-8 bytes, all at once:
-    // a `[char; N]` pattern would decode every char in between
-    const { assert!(N >= 1 && N <= 3) };
-    let bytes = text.as_bytes();
-    let first_bytes = terminators.map(|c| c.encode_utf8(&mut [0; 4]).as_bytes()[0]);
-    let find = |from: usize| {
-        let found = if N == 1 {
-            memchr::memchr(first_bytes[0], &bytes[from..])
-        } else {
-            let byte = |i: usize| first_bytes[i.min(N - 1)];
-            memchr::memchr3(byte(0), byte(1), byte(2), &bytes[from..])
-        };
-        found.map(|i| from + i)
-    };
-
-    let mut result = String::new();
-    let mut last_end = 0;
-    let mut from = 0;
-    while let Some(start) = find(from) {
-        // A first UTF-8 byte starts a char, so `start` is a char boundary
-        let Some(terminator) = terminators.into_iter().find(|&c| text[start..].starts_with(c))
-        else {
-            // Another char with the same first byte
-            from = start + 1;
-            continue;
-        };
-        if last_end == 0 {
-            // Never longer than `text`
-            result.reserve(text.len());
-        }
-        result.push_str(&text[last_end..start]);
-        result.push('\n');
-        last_end = start + terminator.len_utf8();
-        // `\r\n` is one line break
-        if terminator == '\r' && bytes.get(last_end) == Some(&b'\n') {
-            last_end += 1;
-        }
-        from = last_end;
-    }
-
-    // Nothing matched
-    if last_end == 0 {
-        return Cow::Borrowed(text);
-    }
-    result.push_str(&text[last_end..]);
-    Cow::Owned(result)
 }
 
 impl<'a> FormatElement<'a> {
@@ -574,9 +520,9 @@ impl TextWidth {
     }
 
     /// Returns true if the text forces enclosing groups to expand:
-    /// it contains newlines and is not marked [`Self::without_expand_parent`].
+    /// it contains newlines and is not marked `without_expand_parent`.
     #[inline]
-    pub(crate) const fn propagates_expand(self) -> bool {
+    pub const fn propagates_expand(self) -> bool {
         (self.flags & (Self::MULTILINE_MASK | Self::NO_EXPAND_MASK)) == Self::MULTILINE_MASK
     }
 }
@@ -591,43 +537,10 @@ pub fn text_width(text: &str, indent_width: IndentWidth) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use cow_utils::CowUtils;
-
     use super::*;
 
     fn indent_width(value: u8) -> IndentWidth {
         IndentWidth::try_from(value).expect("valid indent width")
-    }
-
-    #[test]
-    fn normalize_newlines_edge_cases() {
-        let texts = [
-            "",
-            "a",
-            "a\nb",
-            "\r",
-            "\r\n",
-            "\n\r",
-            "\r\r",
-            "\r\r\n",
-            "\r\n\r\n",
-            "a\rb\r\nc\nd",
-            "a\r",
-            "\ra",
-            "あ\r\nい\rう",
-            "\u{2028}\r\u{2029}",
-            "\u{2028}\n",
-            "…€\u{2028}…",
-        ];
-        for text in texts {
-            let crlf = text.cow_replace("\r\n", "\n");
-            let cr = crlf.cow_replace('\r', "\n");
-            assert_eq!(normalize_newlines(text, ['\r']), cr, "{text:?}");
-            let all = cr.cow_replace(&LINE_TERMINATORS[..], "\n");
-            assert_eq!(normalize_newlines(text, LINE_TERMINATORS), all, "{text:?}");
-        }
-        // Chars sharing a terminator's first byte (`0xE2`) are not terminators
-        assert!(matches!(normalize_newlines("a…€b", LINE_TERMINATORS), Cow::Borrowed(_)));
     }
 
     #[test]

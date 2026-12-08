@@ -48,7 +48,6 @@
 //   - When OXC has limited support for these, we cannot ignore it by error code alone
 //     - We have to ignore by file path, then manually add some parts separately to `misc` cases
 
-// spellchecker:off
 pub static NOT_SUPPORTED_TEST_PATHS: phf::Set<&'static str> = phf::phf_set![
     // TSC: "use strict" with non-simple parameter list is allowed in ES5
     // OXC: Always ESNext, so not allowed
@@ -76,6 +75,8 @@ pub static NOT_SUPPORTED_TEST_PATHS: phf::Set<&'static str> = phf::phf_set![
     // TSC: Exporting JSDoc type annotations from `.js` file
     // OXC: Does not support JSDoc types
     "importingExportingTypes.ts",
+    // TS1005 is reported only inside JSDoc type annotations, which Oxc does not parse.
+    "jsdocNestedPropertyTagInvalidType.ts",
     // TSC: Reports TS5052(complains compilerOptions are invalid), also implies TS2564 but NOT reported
     // OXC: We do not care about compiler options and report TS2564 correctly
     "esDecorators-emitDecoratorMetadata.ts",
@@ -89,6 +90,12 @@ pub static NOT_SUPPORTED_TEST_PATHS: phf::Set<&'static str> = phf::phf_set![
     // TSC: Does not report errors since `.js` file with `checkJs: false`
     // OXC: Reports errors
     "plainJSRedeclare3.ts",
+    // TS2339 checks which exports are available after resolving attributed ambient modules.
+    // Do not exclude TS2339 globally: Oxc supports some syntax-level instances of this code.
+    "importAttributeArbitraryExtension.ts",
+    "importAttributeModuleAugmentations.ts",
+    "importAttributeTypesJsImports.ts",
+    "patternAmbientModuleAugmentationMergedSymbol.ts",
     // TSC: Allows import+const redeclaration in `.js` file with `allowJs: true`
     // OXC: Reports redeclaration error per ES spec
     "usedImportNotElidedInJs.ts",
@@ -102,9 +109,7 @@ pub static NOT_SUPPORTED_TEST_PATHS: phf::Set<&'static str> = phf::phf_set![
     // OXC: Rejects per TC39 spec — `using` is not allowed at the top level of scripts
     "usingDeclarations.14.ts",
 ];
-// spellchecker:on
 
-// spellchecker:off
 pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "1006",  // A file cannot have a reference to itself.
     "1055", // Type 'PromiseAlias' is not a valid async function return type in ES5 because it does not refer to a Promise-compatible constructor value.
@@ -192,6 +197,8 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "1542", // Type import of an ECMAScript module from a CommonJS module must have a 'resolution-mode' attribute.
     "1543", // Importing a JSON file into an ECMAScript module requires a 'type: "json"' import attribute when 'module' is set to 'Node18'.
     "1544", // Named imports from a JSON file into an ECMAScript module are not allowed when 'module' is set to 'Node16'.
+    "1550", // An ambient module declaration with import attributes must use a pattern name with an '*' character.
+    "1551", // Import attributes are not allowed on a module augmentation.
     "2011", // Cannot convert 'string' to 'number'.
     "2209", // The project root is ambiguous, but is required to resolve export map entry '.' in file 'package.json'. Supply the `rootDir` compiler option to disambiguate.
     "2210", // The project root is ambiguous, but is required to resolve import map entry '.' in file 'package.json'. Supply the `rootDir` compiler option to disambiguate.
@@ -648,8 +655,9 @@ pub static NOT_SUPPORTED_ERROR_CODES: phf::Set<&'static str> = phf::phf_set![
     "18057", // String literal import and export names are not supported when the '--module' flag is set to 'es2015' or 'es2020'.
     "18062", // Regular expression pattern modifiers are only available when targeting 'es2025' or later.
     "18063", // Duplicate named capturing groups are only available when targeting 'es2025' or later.
+    "18133", // Non-literal import paths cannot be rewritten when a content mapper uses both 'include' and an 'outputExtensions' mapping. Set 'disableDynamicImportExtensionRewriting' to disable rewriting of non-literal import paths.
+    "18139", // This relative import path is unsafe to rewrite because it appears not to match the content mapper's 'include', but does after resolution with 'rootDirs' and 'moduleSuffixes'.
 ];
-// spellchecker:on
 
 /// Error messages that can be suppressed by `@ts-ignore` or `@ts-expect-error` comments.
 /// These are errors that TypeScript would normally report, but are intentionally ignored

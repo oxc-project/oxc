@@ -113,6 +113,8 @@ enum StartTagInfo {
     LineSuffix,
     Labelled,
     MarkAsRoot,
+    /// A `host_frame` or `host_part`
+    HostScope,
 }
 
 /// Simulates a subset of the `oxc_formatter` printer's runtime state.
@@ -156,12 +158,25 @@ struct PrinterState {
 enum LineState {
     /// Content was emitted since the last line break.
     Content,
+    /// A literal line (or a text's trailing newline) was just emitted:
+    /// the printer's line is empty with the root pending, where a further literal line writes nothing.
+    /// Known gap: every other line and a `Space` take it as `Content`, where the printer absorbs a hard line,
+    /// prints one newline for an empty line, drops the space and skips a broken soft line
+    /// (see `literal_line_break`'s divergence notes); no real IR is known to hit them.
+    AfterLiteral,
     /// A line break was just emitted:
     /// further `Hard`s are suppressed (the line is already broken),
     /// an `Empty` emits only its second newline.
     Hardline,
     /// A blank line was just emitted: further `Empty`s emit nothing at all.
     Blank,
+}
+
+impl LineState {
+    /// Content or a literal line ends the line: a hard line breaks it
+    fn has_content(self) -> bool {
+        matches!(self, Self::Content | Self::AfterLiteral)
+    }
 }
 
 impl PrinterState {
@@ -192,7 +207,7 @@ fn convert_elements(
         match element {
             FormatElement::Space => {
                 // `Space` at the start of a line is dropped, never made pending
-                if printer.line == LineState::Content {
+                if printer.line.has_content() {
                     printer.pending_space = true;
                 }
             }
@@ -201,10 +216,16 @@ fn convert_elements(
                 concat_string(current_children_mut(&mut stack)?, text);
                 printer.line = LineState::Content;
             }
-            FormatElement::Text { text, .. } => {
+            FormatElement::Text { text, width } => {
                 printer.flush_pending_space(&mut stack)?;
-                push_text(current_children_mut(&mut stack)?, text);
-                printer.line = LineState::Content;
+                push_text(
+                    current_children_mut(&mut stack)?,
+                    text,
+                    width.propagates_expand(),
+                    &mut state.has_root_dedent,
+                );
+                printer.line =
+                    if text.ends_with('\n') { LineState::AfterLiteral } else { LineState::Content };
             }
             FormatElement::Line(mode) => {
                 match mode {
@@ -227,15 +248,18 @@ fn convert_elements(
                         // In the printer, the LAST line element decides the pending indention.
                         // The hardline's `break-parent` stays in place, keeping the enclosing groups broken so the soft line is guaranteed to break.
                         let children = current_children_mut(&mut stack)?;
-                        let replaced_hard_line = printer.line != LineState::Content
-                            && strip_trailing_hard_line(children);
+                        let replaced_hard_line =
+                            !printer.line.has_content() && strip_trailing_hard_line(children);
                         push_line(children, *mode);
                         if !replaced_hard_line {
                             printer.line = LineState::Content;
                         }
                         // else: `printer.line` stays as-is — the output is still at a line start
                     }
-                    LineMode::Hard | LineMode::HardWithoutExpand | LineMode::Empty => {
+                    LineMode::Hard
+                    | LineMode::HardWithoutExpand
+                    | LineMode::Empty
+                    | LineMode::EmptyWithoutExpand => {
                         printer.flush_pending_space(&mut stack)?;
                         // Mimic the printer's `line_width > 0` guard and `has_empty_line` cap:
                         // the printer only emits a newline when the line has content,
@@ -244,17 +268,20 @@ fn convert_elements(
                         // (the first is redundant since the line is already broken),
                         // and nothing at all when a blank line was already emitted.
                         match printer.line {
-                            LineState::Content => {
+                            LineState::Content | LineState::AfterLiteral => {
                                 push_line(current_children_mut(&mut stack)?, *mode);
-                                printer.line = if *mode == LineMode::Empty {
+                                printer.line = if mode.is_empty_line() {
                                     LineState::Blank
                                 } else {
                                     LineState::Hardline
                                 };
                             }
                             LineState::Hardline => {
-                                if *mode == LineMode::Empty {
-                                    push_line(current_children_mut(&mut stack)?, LineMode::Hard);
+                                if mode.is_empty_line() {
+                                    push_line(
+                                        current_children_mut(&mut stack)?,
+                                        hard_of_empty(*mode),
+                                    );
                                     printer.line = LineState::Blank;
                                 }
                                 // `Hard` after `Hard` → skip (line already broken).
@@ -273,11 +300,8 @@ fn convert_elements(
                         // expands this to `count` hardlines, which Prettier's own
                         // printer never collapses).
                         push_line(current_children_mut(&mut stack)?, *mode);
-                        // A blank is left behind from the start of a line always,
+                        // A blank is left behind from the start of a line always (the printer's `line_width == 0`),
                         // mid-line only when a break remains after the line-ending one.
-                        // NOTE: `line != Content` approximates the printer's `line_width == 0`,
-                        // they diverge right after a `Literal` (blank there, mid-line here).
-                        // Real IR always emits `ExactLineBreaks` after content, where they agree.
                         printer.line = if printer.line != LineState::Content || count.get() > 1 {
                             LineState::Blank
                         } else {
@@ -289,8 +313,14 @@ fn convert_elements(
                         // preserves the pending space (the printer never trims it away),
                         // matching a `\n` embedded in `FormatElement::Text` below.
                         printer.flush_pending_space(&mut stack)?;
-                        push_line(current_children_mut(&mut stack)?, *mode);
-                        printer.line = LineState::Content;
+                        let children = current_children_mut(&mut stack)?;
+                        if printer.line == LineState::Content {
+                            push_line(children, *mode);
+                        } else {
+                            push_root_hard_line(children, &mut state.has_root_dedent);
+                            children.push(json!({"type": "break-parent"}));
+                        }
+                        printer.line = LineState::AfterLiteral;
                     }
                 }
             }
@@ -450,6 +480,8 @@ fn convert_elements(
 /// Converts `Interned` / `BestFitting` contents:
 /// they are emitted once and reused at arbitrary positions,
 /// so they convert under the mid-line (`Content`) assumption.
+/// Known gap: a literal line opening one on an empty line, or right after one ending in a literal line,
+/// stays a `literalline`, which writes the indention the printer leaves pending; no real IR is known to hit it.
 fn convert_shared_elements(
     elements: &[FormatElement],
     state: &mut ConvertState,
@@ -467,10 +499,11 @@ fn interned_cache_key(elements: &[FormatElement]) -> InternedCacheKey {
     (elements.as_ptr() as usize, elements.len())
 }
 
-fn push_text(children: &mut Vec<Value>, text: &str) {
+fn push_text(children: &mut Vec<Value>, text: &str, expands: bool, has_root_dedent: &mut bool) {
     // `FormatElement::Text` may contain embedded newlines (e.g., template literals).
-    // Convert them to Prettier's `literalline` docs instead of raw '\n' in strings,
-    // so parent groups can remeasure and break correctly.
+    // Convert them to literal lines instead of raw '\n' in strings, so parent groups remeasure:
+    // the printer resumes them at the root inside an `embedded_root`, as a literal line does,
+    // and at column 0 elsewhere; the two differ only under a `mark_as_root` of the IR itself (md-in-js).
     if !text.as_bytes().iter().any(|b| *b == b'\n' || *b == b'\r') {
         concat_string(children, text);
         return;
@@ -483,18 +516,12 @@ fn push_text(children: &mut Vec<Value>, text: &str) {
     while i < bytes.len() {
         match bytes[i] {
             b'\n' => {
-                if segment_start < i {
-                    concat_string(children, &text[segment_start..i]);
-                }
-                push_literal_line(children);
+                push_text_line(children, text, segment_start, i, has_root_dedent);
                 i += 1;
                 segment_start = i;
             }
             b'\r' => {
-                if segment_start < i {
-                    concat_string(children, &text[segment_start..i]);
-                }
-                push_literal_line(children);
+                push_text_line(children, text, segment_start, i, has_root_dedent);
                 i += 1;
                 // Treat CRLF as a single line break.
                 if i < bytes.len() && bytes[i] == b'\n' {
@@ -510,6 +537,10 @@ fn push_text(children: &mut Vec<Value>, text: &str) {
 
     if segment_start < bytes.len() {
         concat_string(children, &text[segment_start..]);
+    }
+    // A `without_expand_parent` text is Prettier's `literallineWithoutBreakParent`
+    if expands {
+        children.push(json!({"type": "break-parent"}));
     }
 }
 
@@ -528,12 +559,10 @@ fn push_line(children: &mut Vec<Value>, mode: LineMode) {
         LineMode::HardWithoutExpand => {
             children.push(json!({"type": "line", "hard": true}));
         }
-        LineMode::Empty => {
+        LineMode::Empty | LineMode::EmptyWithoutExpand => {
             // hardline x2
-            children.push(json!({"type": "line", "hard": true}));
-            children.push(json!({"type": "break-parent"}));
-            children.push(json!({"type": "line", "hard": true}));
-            children.push(json!({"type": "break-parent"}));
+            push_line(children, hard_of_empty(mode));
+            push_line(children, hard_of_empty(mode));
         }
         LineMode::ExactLineBreaks(count) => {
             // hardline x count: Prettier's own printer never collapses hardlines,
@@ -544,14 +573,48 @@ fn push_line(children: &mut Vec<Value>, mode: LineMode) {
             }
         }
         LineMode::Literal => {
-            push_literal_line(children);
+            push_literal_line(children, true);
         }
     }
 }
 
-fn push_literal_line(children: &mut Vec<Value>) {
+/// One of the two hardlines an empty line prints, with its `break-parent` only when it expands
+const fn hard_of_empty(mode: LineMode) -> LineMode {
+    if mode.propagates_expand() { LineMode::Hard } else { LineMode::HardWithoutExpand }
+}
+
+/// A `Text`'s line `text[start..end]` and the literal line ending it, at the root as [push_root_hard_line] for a blank line inside it
+fn push_text_line(
+    children: &mut Vec<Value>,
+    text: &str,
+    start: usize,
+    end: usize,
+    has_root_dedent: &mut bool,
+) {
+    if start < end {
+        concat_string(children, &text[start..end]);
+    } else if start > 0 {
+        push_root_hard_line(children, has_root_dedent);
+        return;
+    }
+    push_literal_line(children, false);
+}
+
+/// A literal line ending an empty line: the printer leaves the root pending there,
+/// where Prettier's literal line would write it and never trim it.
+/// A `hardline` at the root trims the line instead
+/// (a `dedent-to-root`, its `n` as [StartTagInfo::Dedent] writes it; without its `break-parent`).
+fn push_root_hard_line(children: &mut Vec<Value>, has_root_dedent: &mut bool) {
+    children.push(json!({"type": "align", "n": null, "contents": {"type": "line", "hard": true}}));
+    *has_root_dedent = true;
+}
+
+/// Prettier's `literalline`, or `literallineWithoutBreakParent` without `break_parent`
+fn push_literal_line(children: &mut Vec<Value>, break_parent: bool) {
     children.push(json!({"type": "line", "hard": true, "literal": true}));
-    children.push(json!({"type": "break-parent"}));
+    if break_parent {
+        children.push(json!({"type": "break-parent"}));
+    }
 }
 
 fn extract_start_tag_info(tag: &Tag) -> StartTagInfo {
@@ -572,7 +635,8 @@ fn extract_start_tag_info(tag: &Tag) -> StartTagInfo {
         Tag::StartEntry => StartTagInfo::Entry,
         Tag::StartLineSuffix => StartTagInfo::LineSuffix,
         Tag::StartLabelled(_) => StartTagInfo::Labelled,
-        Tag::StartMarkAsRoot => StartTagInfo::MarkAsRoot,
+        Tag::StartMarkAsRoot(_) => StartTagInfo::MarkAsRoot,
+        Tag::StartHostFrame(_) | Tag::StartHostPart(_) => StartTagInfo::HostScope,
         _ => unreachable!("end tags should not be passed to `extract_start_tag_info()`"),
     }
 }
@@ -669,7 +733,9 @@ fn build_doc(start_info: Option<&StartTagInfo>, children: Vec<Value>) -> Value {
         // NOTE: Prettier's `label` doc wraps contents
         // with an arbitrary label value used by doc utilities (e.g., `stripTrailingHardline`).
         // We drop the label here since `LabelId` is opaque and the printer ignores it.
-        StartTagInfo::Labelled => normalize_array(children),
+        // Known gap: Prettier's doc has no "the root of an earlier point", so a host part reads the child's roots there
+        // (Prettier's own behavior: a spliced `${}` inside a child's `markAsRoot` changes its template literal's value)
+        StartTagInfo::Labelled | StartTagInfo::HostScope => normalize_array(children),
     }
 }
 
@@ -827,7 +893,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use oxc_formatter_core::{DedentMode, FormatElement, LineMode, Prefix, Tag};
+    use oxc_formatter_core::{DedentMode, FormatElement, IndentWidth, LineMode, Prefix, Tag};
 
     use super::{format_elements_to_prettier_doc, is_hard_line};
 
@@ -851,8 +917,51 @@ mod tests {
     }
     const A: FormatElement<'static> = FormatElement::token("a");
     const HARD: FormatElement<'static> = FormatElement::Line(LineMode::Hard);
+    const LITERAL: FormatElement<'static> = FormatElement::Line(LineMode::Literal);
     const EMPTY: FormatElement<'static> = FormatElement::Line(LineMode::Empty);
     const SPACE: FormatElement<'static> = FormatElement::Space;
+
+    #[test]
+    fn host_scopes_are_transparent() {
+        let doc = to_doc(&[
+            FormatElement::Tag(Tag::StartHostFrame(0)),
+            A,
+            FormatElement::Tag(Tag::StartHostPart(0)),
+            A,
+            FormatElement::Tag(Tag::EndHostPart),
+            FormatElement::Tag(Tag::EndHostFrame),
+        ]);
+        assert_eq!(doc["doc"], json!(["a", "a"]));
+    }
+
+    #[test]
+    fn text_blank_lines_end_with_a_hardline_at_the_root() {
+        // Each trims the root indention the line break before it wrote
+        let doc = to_doc(&[FormatElement::text("a\n\n\nb", IndentWidth::default())]);
+        let literal = json!({"type": "line", "hard": true, "literal": true});
+        let blank = json!({"type": "align", "n": null, "contents": {"type": "line", "hard": true}});
+        assert_eq!(doc["doc"], json!(["a", literal, blank, blank, "b", {"type": "break-parent"}]));
+        assert_eq!(doc["hasRootDedent"], true);
+    }
+
+    #[test]
+    fn literal_line_ending_an_empty_line_is_a_hardline_at_the_root() {
+        // As a text's blank line: the printer writes no indention on the empty line
+        let doc = to_doc(&[A, LITERAL, LITERAL, A]);
+        let break_parent = json!({"type": "break-parent"});
+        assert_eq!(
+            doc["doc"],
+            json!([
+                "a",
+                {"type": "line", "hard": true, "literal": true},
+                break_parent,
+                {"type": "align", "n": null, "contents": {"type": "line", "hard": true}},
+                break_parent,
+                "a"
+            ])
+        );
+        assert_eq!(doc["hasRootDedent"], true);
+    }
 
     #[test]
     fn exact_line_breaks_expand_to_that_many_hardlines() {
@@ -877,6 +986,13 @@ mod tests {
         // (no break is consumed as a line ending), capping the Empty too.
         let doc = to_doc(&[A, HARD, exact(1), EMPTY, A]);
         assert_eq!(count_hardlines(&doc), 2);
+    }
+
+    #[test]
+    fn empty_without_expand_has_no_break_parent() {
+        let doc = to_doc(&[A, FormatElement::Line(LineMode::EmptyWithoutExpand), A]);
+        assert_eq!(count_hardlines(&doc), 2);
+        assert!(!doc.to_string().contains("break-parent"), "{doc}");
     }
 
     #[test]

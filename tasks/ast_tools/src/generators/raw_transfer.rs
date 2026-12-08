@@ -13,8 +13,8 @@ use oxc_ast::{
     ast::{
         Argument, AssignmentOperator, AssignmentTarget, BindingIdentifier, BindingPattern,
         Expression, Function, IdentifierName, LogicalExpression, LogicalOperator, ObjectExpression,
-        ObjectProperty, ObjectPropertyKind, Program, PropertyKey, PropertyKind, Statement,
-        VariableDeclarationKind, VariableDeclarator,
+        ObjectMethodKind, ObjectMethodProperty, ObjectProperty, ObjectPropertyKind, Program,
+        PropertyKey, Statement, VariableDeclarationKind, VariableDeclarator,
     },
     builder::AstBuilder,
 };
@@ -54,6 +54,16 @@ const ARENA_CURSOR_MIN_ALIGN: u32 = 1;
 /// Size of `ChunkFooter` struct.
 /// Code in `oxc_allocator` crate checks that this is correct.
 const CHUNK_FOOTER_SIZE: u32 = 48;
+
+/// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+/// For a fixed-size allocator, this field holds pointer to start of the committed region of the buffer.
+/// Code in `oxc_allocator` crate checks that this is correct.
+const CHUNK_FOOTER_CURSOR_PTR_OFFSET: u32 = 32;
+
+/// Number of bytes which must be free after the source text in the buffer.
+/// Must equal `oxc_parser::Source::PADDING`.
+/// Code in `napi/parser` and `apps/oxlint` checks that this is correct.
+const SOURCE_PADDING: u32 = 64;
 
 /// Minimum alignment requirement for end of `Allocator`'s chunk
 const ALLOCATOR_CHUNK_END_ALIGN: u32 = 16;
@@ -101,14 +111,6 @@ impl Generator for RawTransferGenerator {
                 // This file is also valid as TS
                 path: format!("{OXLINT_APP_PATH}/src-js/generated/constants.ts"),
                 code: constants_js,
-            },
-            Output::Rust {
-                path: format!("{NAPI_PARSER_PACKAGE_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
-            },
-            Output::Rust {
-                path: format!("{OXLINT_APP_PATH}/src/generated/raw_transfer_constants.rs"),
-                tokens: constants_rust.clone(),
             },
             Output::Rust {
                 path: format!("{ALLOCATOR_CRATE_PATH}/src/generated/fixed_size_constants.rs"),
@@ -708,7 +710,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                                 .push(format!("const {field_name} = {field_fn}({field_pos});"));
                         } else {
                             self.assignments_preamble
-                                .push(format!("{field_name}.push(...{field_fn}({field_pos}));"));
+                                .push(format!("{field_fn}({field_pos}, {field_name});"));
                         }
                     }
                     TypeDef::Option(option_def) => {
@@ -1136,6 +1138,8 @@ fn generate_box(box_def: &BoxDef, code: &mut String, estree_derive_id: DeriveId,
 }
 
 /// Generate deserialize function for a `Vec`.
+///
+/// Elements are pushed onto `arr` if it is provided, or onto a new array otherwise.
 fn generate_vec(vec_def: &VecDef, code: &mut String, estree_derive_id: DeriveId, schema: &Schema) {
     let inner_type = vec_def.inner_type(schema);
     if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
@@ -1158,9 +1162,8 @@ fn generate_vec(vec_def: &VecDef, code: &mut String, estree_derive_id: DeriveId,
 
     #[rustfmt::skip]
     write_it!(code, "
-        function {fn_name}(pos) {{
-            const arr = [],
-                pos32 = pos >> 2;
+        function {fn_name}(pos, arr = []) {{
+            const pos32 = pos >> 2;
             pos = int32[{ptr_pos32}];
             const endPos = pos + {end_pos_offset};
             while (pos !== endPos) {{
@@ -1546,20 +1549,14 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let tokens_offset_pos_32 = tokens_offset_pos / 4;
     let tokens_len_pos_32 = tokens_len_pos / 4;
 
+    // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block
+    let committed_start_pointer_pos =
+        BLOCK_SIZE - CHUNK_FOOTER_SIZE + CHUNK_FOOTER_CURSOR_PTR_OFFSET;
+
     #[rustfmt::skip]
     let js_output = format!("
         // See `crates/oxc_allocator/src/pool/fixed_size.rs` for a diagram showing
         // how the constituent parts of the arena fit together.
-
-        /**
-         * Total size of the allocator block (including metadata and allocator `ChunkFooter`).
-         */
-        export const BLOCK_SIZE = {BLOCK_SIZE};
-
-        /**
-         * Required alignment of the allocator block (4 GiB).
-         */
-        export const BLOCK_ALIGN = {BLOCK_ALIGN};
 
         /**
          * Total size of the transfer buffer used on JS side, in bytes
@@ -1572,6 +1569,24 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
          * (`BUFFER_SIZE` minus `RawTransferMetadata`).
          */
         export const ACTIVE_SIZE = {active_size};
+
+        /**
+         * Number of bytes which must be free after the source text in the buffer.
+         * Must equal `oxc_parser::Source::PADDING`.
+         */
+        export const SOURCE_PADDING = {SOURCE_PADDING};
+
+        /**
+         * Byte offset within the buffer of the pointer to start of the buffer's committed region
+         * (`cursor_ptr` field of `ChunkFooter`).
+         *
+         * Read the bottom 32 bits of the pointer as an `int32`. That's the offset within the buffer
+         * of the start of the committed region. Memory before that offset must not be read or written.
+         *
+         * On Windows, memory is committed lazily, and the committed region grows downwards from end of the buffer.
+         * On other platforms, the OS commits memory on demand, so the offset is always 0.
+         */
+        export const COMMITTED_START_POINTER_POS = {committed_start_pointer_pos};
 
         /**
          * Byte offset of the data pointer within the buffer, divided by 4 (for `Int32Array` indexing).
@@ -1656,9 +1671,11 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
     let block_align = number_lit(BLOCK_ALIGN);
     let buffer_size = number_lit(buffer_size);
     let active_size = number_lit(active_size);
+    let source_padding = number_lit(SOURCE_PADDING);
     let raw_metadata_size = number_lit(raw_metadata_size);
     let raw_metadata_align = number_lit(raw_metadata_align);
     let chunk_footer_size = number_lit(CHUNK_FOOTER_SIZE);
+    let chunk_footer_cursor_ptr_offset = number_lit(CHUNK_FOOTER_CURSOR_PTR_OFFSET);
     let arena_cursor_min_align = number_lit(ARENA_CURSOR_MIN_ALIGN);
 
     let rust_output = quote! {
@@ -1693,6 +1710,11 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         pub const ACTIVE_SIZE: usize = #active_size;
 
         ///@@line_break
+        /// Number of bytes which must be free after the source text in the buffer.
+        /// Must equal `oxc_parser::Source::PADDING`.
+        pub const SOURCE_PADDING: usize = #source_padding;
+
+        ///@@line_break
         /// Size of `RawTransferMetadata` in bytes.
         pub const RAW_METADATA_SIZE: usize = #raw_metadata_size;
 
@@ -1705,6 +1727,10 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
         pub const CHUNK_FOOTER_SIZE: usize = #chunk_footer_size;
 
         ///@@line_break
+        /// Offset of `cursor_ptr` field in `ChunkFooter` struct.
+        pub const CHUNK_FOOTER_CURSOR_PTR_OFFSET: usize = #chunk_footer_cursor_ptr_offset;
+
+        ///@@line_break
         /// Minimum alignment requirement for `Arena`'s cursor pointer (`ARENA::MIN_ALIGN`).
         pub const CURSOR_MIN_ALIGN: usize = #arena_cursor_min_align;
     };
@@ -1715,39 +1741,6 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
 /// Calculate constants.
 fn get_constants(schema: &Schema) -> Constants {
     let raw_metadata_struct = schema.type_by_name("RawTransferMetadata").as_struct().unwrap();
-    let raw_metadata2_struct = schema.type_by_name("RawTransferMetadata2").as_struct().unwrap();
-
-    // Check layout and fields of `RawTransferMetadata` and `RawTransferMetadata2` are identical
-    assert_eq!(raw_metadata_struct.layout, raw_metadata2_struct.layout);
-    assert_eq!(raw_metadata_struct.fields.len(), raw_metadata2_struct.fields.len());
-
-    let mut data_offset_field = None;
-    let mut is_ts_field = None;
-    let mut is_jsx_field = None;
-    let mut has_bom_field = None;
-    let mut tokens_offset_field = None;
-    let mut tokens_len_field = None;
-    for (field1, field2) in raw_metadata_struct.fields.iter().zip(&raw_metadata2_struct.fields) {
-        assert_eq!(field1.name(), field2.name());
-        assert_eq!(field1.type_id, field2.type_id);
-        assert_eq!(field1.offset_64(), field2.offset_64());
-        match field1.name() {
-            "data_offset" => data_offset_field = Some(field1),
-            "is_ts" => is_ts_field = Some(field1),
-            "is_jsx" => is_jsx_field = Some(field1),
-            "has_bom" => has_bom_field = Some(field1),
-            "tokens_offset" => tokens_offset_field = Some(field1),
-            "tokens_len" => tokens_len_field = Some(field1),
-            _ => {}
-        }
-    }
-    let data_offset_field = data_offset_field.unwrap();
-    let is_ts_field = is_ts_field.unwrap();
-    let is_jsx_field = is_jsx_field.unwrap();
-    let has_bom_field = has_bom_field.unwrap();
-    let tokens_offset_field = tokens_offset_field.unwrap();
-    let tokens_len_field = tokens_len_field.unwrap();
-
     let raw_metadata_size = raw_metadata_struct.layout_64().size;
     let raw_metadata_align = raw_metadata_struct.layout_64().align;
 
@@ -1766,12 +1759,15 @@ fn get_constants(schema: &Schema) -> Constants {
     // `RawTransferMetadata` sits immediately before `FixedSizeAllocatorMetadata`, which sits immediately before
     // `ChunkFooter` (which lives in the last `CHUNK_FOOTER_SIZE` bytes of the buffer).
     let raw_metadata_pos = active_size;
-    let data_pointer_pos = raw_metadata_pos + data_offset_field.offset_64();
-    let is_ts_pos = raw_metadata_pos + is_ts_field.offset_64();
-    let is_jsx_pos = raw_metadata_pos + is_jsx_field.offset_64();
-    let has_bom_pos = raw_metadata_pos + has_bom_field.offset_64();
-    let tokens_offset_pos = raw_metadata_pos + tokens_offset_field.offset_64();
-    let tokens_len_pos = raw_metadata_pos + tokens_len_field.offset_64();
+    let data_pointer_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("data_offset").offset_64();
+    let is_ts_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_ts").offset_64();
+    let is_jsx_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("is_jsx").offset_64();
+    let has_bom_pos = raw_metadata_pos + raw_metadata_struct.field_by_name("has_bom").offset_64();
+    let tokens_offset_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_offset").offset_64();
+    let tokens_len_pos =
+        raw_metadata_pos + raw_metadata_struct.field_by_name("tokens_len").offset_64();
 
     let program_offset = schema
         .type_by_name("RawTransferData")
@@ -1904,7 +1900,6 @@ impl<'a> LocFieldAdder<'a> {
 
         for prop in obj_expr.properties {
             match prop {
-                ObjectPropertyKind::ObjectProperty(prop) => exprs.push(self.define(prop, temp)),
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     // `...(cond && { a, b })` -> `cond && (node$0.a = a, node$0.b = b)`
                     let Expression::LogicalExpression(logical_expr) =
@@ -1924,9 +1919,7 @@ impl<'a> LocFieldAdder<'a> {
 
                     let mut assignments = ArenaVec::new_in(&self.ast);
                     for prop in obj_expr.unbox().properties {
-                        let ObjectPropertyKind::ObjectProperty(prop) = prop else {
-                            panic!("Unsupported spread in object literal");
-                        };
+                        assert!(!prop.is_spread(), "Unsupported spread in object literal");
                         assignments.push(self.define(prop, temp));
                     }
                     let right = if assignments.len() == 1 {
@@ -1942,6 +1935,7 @@ impl<'a> LocFieldAdder<'a> {
                         &self.ast,
                     ));
                 }
+                prop => exprs.push(self.define(prop, temp)),
             }
         }
 
@@ -1954,19 +1948,11 @@ impl<'a> LocFieldAdder<'a> {
     /// * `foo: value` -> `node$0.foo = value`
     /// * `get foo() {}` ->
     ///   `Object.defineProperty(node$0, 'foo', { get() {}, enumerable: true, configurable: true })`
-    fn define(&self, prop: ArenaBox<'a, ObjectProperty<'a>>, temp: Ident<'a>) -> Expression<'a> {
-        assert!(!prop.computed && !prop.method, "Unsupported property in object literal");
-        let PropertyKey::StaticIdentifier(key) = &prop.key else {
-            panic!("Unsupported property in object literal");
-        };
-        let key_name = key.name.as_str();
-        // Assigning these would hit a getter / setter on prototype chain, instead of defining a property
-        assert!(!matches!(key_name, "loc" | "__proto__"), "Unsupported property `{key_name}`");
-
-        match prop.kind {
-            PropertyKind::Init => {
+    fn define(&self, prop: ObjectPropertyKind<'a>, temp: Ident<'a>) -> Expression<'a> {
+        match prop {
+            ObjectPropertyKind::ObjectProperty(prop) => {
                 let ObjectProperty { key, value, .. } = prop.unbox();
-                let PropertyKey::StaticIdentifier(key) = key else { unreachable!() };
+                let key = Self::define_key(key);
                 let target = AssignmentTarget::new_static_member_expression(
                     SPAN,
                     Expression::new_identifier(SPAN, temp, &self.ast),
@@ -1982,16 +1968,21 @@ impl<'a> LocFieldAdder<'a> {
                     &self.ast,
                 )
             }
-            PropertyKind::Get => {
+            ObjectPropertyKind::MethodProperty(prop) => {
+                let ObjectMethodProperty { kind, key, value, .. } = prop.unbox();
+                match kind {
+                    ObjectMethodKind::Get => {}
+                    ObjectMethodKind::Method => panic!("Unsupported property in object literal"),
+                    ObjectMethodKind::Set => panic!("Unsupported setter in object literal"),
+                }
+                let key_name = Self::define_key(key).name.as_str();
+
                 // Same attributes as a getter in an object literal
-                let descriptor_prop = |name, value, method| {
+                let descriptor_prop = |name, value| {
                     ObjectPropertyKind::new_object_property(
                         SPAN,
-                        PropertyKind::Init,
                         PropertyKey::new_static_identifier(SPAN, name, &self.ast),
                         value,
-                        method,
-                        false,
                         false,
                         &self.ast,
                     )
@@ -2000,16 +1991,20 @@ impl<'a> LocFieldAdder<'a> {
                     SPAN,
                     ArenaVec::from_iter_in(
                         [
-                            descriptor_prop("get", prop.unbox().value, true),
+                            ObjectPropertyKind::new_method_property(
+                                SPAN,
+                                ObjectMethodKind::Method,
+                                PropertyKey::new_static_identifier(SPAN, "get", &self.ast),
+                                value,
+                                &self.ast,
+                            ),
                             descriptor_prop(
                                 "enumerable",
                                 Expression::new_boolean_literal(SPAN, true, &self.ast),
-                                false,
                             ),
                             descriptor_prop(
                                 "configurable",
                                 Expression::new_boolean_literal(SPAN, true, &self.ast),
-                                false,
                             ),
                         ],
                         &self.ast,
@@ -2037,8 +2032,20 @@ impl<'a> LocFieldAdder<'a> {
                     &self.ast,
                 )
             }
-            PropertyKind::Set => panic!("Unsupported setter in object literal"),
+            ObjectPropertyKind::SpreadProperty(_) => {
+                panic!("Unsupported spread in object literal")
+            }
         }
+    }
+
+    fn define_key(key: PropertyKey<'a>) -> ArenaBox<'a, IdentifierName<'a>> {
+        let PropertyKey::StaticIdentifier(key) = key else {
+            panic!("Unsupported property in object literal");
+        };
+        let key_name = key.name.as_str();
+        // Assigning these would hit a getter / setter on prototype chain, instead of defining a property
+        assert!(!matches!(key_name, "loc" | "__proto__"), "Unsupported property `{key_name}`");
+        key
     }
 }
 

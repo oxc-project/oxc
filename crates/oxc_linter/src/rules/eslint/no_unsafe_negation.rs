@@ -1,10 +1,11 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::AstKind;
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::UnaryOperator;
-use schemars::JsonSchema;
-use serde::Deserialize;
 
 use crate::{
     AstNode,
@@ -70,7 +71,7 @@ declare_oxc_lint!(
     eslint,
     correctness,
     recommended,
-    fix,
+    suggestion,
     config = NoUnsafeNegation,
     version = "0.0.3",
     short_description = "Disallow negating the left side of relational operators.",
@@ -104,17 +105,11 @@ impl Rule for NoUnsafeNegation {
 
             let fix_producer = |fixer: RuleFixer<'_, 'a>| {
                 // modify `!a instance of B` to `!(a instanceof B)`
-                let modified_code = {
-                    let left = ctx.source_range(left.argument.span());
-                    let operator = expr.operator.as_str();
-                    let right = ctx.source_range(expr.right.span());
-
-                    format!("!({left} {operator} {right})")
-                };
-                fixer.replace(expr.span, modified_code)
+                let span = Span::new(left.span.start + 1, expr.span.end);
+                fixer.replace(span, format!("({})", ctx.source_range(span).trim_start()))
             };
 
-            ctx.diagnostic_with_fix(diagnostic, fix_producer);
+            ctx.diagnostic_with_suggestion(diagnostic, fix_producer);
         }
     }
 }
@@ -196,9 +191,37 @@ fn test() {
             "!(a <= b)",
             Some(serde_json::json!([{ "enforceForOrderingRelations": true }])),
         ),
+        ("!/* rationale */ key in obj;", "!(/* rationale */ key in obj);", None),
+        ("!a /* c */ instanceof /* d */ b", "!(a /* c */ instanceof /* d */ b)", None),
     ];
 
     Tester::new(NoUnsafeNegation::NAME, NoUnsafeNegation::PLUGIN, pass, fail)
         .expect_fix(fix)
         .test_and_snapshot();
+}
+
+#[test]
+fn test_suggestion_only() {
+    use crate::{fixer::FixKind, tester::Tester};
+
+    let cases = [
+        (
+            r#"const key = "a"; const obj = {}; console.log(!key in obj);"#,
+            r#"const key = "a"; const obj = {}; console.log(!(key in obj));"#,
+            None,
+        ),
+        ("!a instanceof b", "!(a instanceof b)", None),
+        ("!a < b", "!(a < b)", Some(serde_json::json!([{ "enforceForOrderingRelations": true }]))),
+    ];
+
+    let fix = cases.into_iter().flat_map(|(source, expected, config)| {
+        [
+            (source, source, config.clone(), FixKind::SafeFix),
+            (source, expected, config, FixKind::Suggestion),
+        ]
+    });
+
+    Tester::new::<&str>(NoUnsafeNegation::NAME, NoUnsafeNegation::PLUGIN, vec![], vec![])
+        .expect_fix(fix.collect::<Vec<_>>())
+        .test();
 }

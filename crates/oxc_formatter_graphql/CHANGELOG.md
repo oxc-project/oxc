@@ -4,6 +4,51 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### 🐛 Bug Fixes
+
+- 4c16782 formatter,formatter_json,formatter_graphql: Keep LS / PS as written in verbatim text (#30907) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 5008f71 formatter_graphql: Print comments inside a type after it and never merge two comments (#30451) (Yuji Sugiura)
+- 8797d0e formatter_graphql: Keep a comment in front of a list type outside its brackets (#30396) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- 791327e formatter_graphql: Print verbatim names, values and strings as source slices (#28455) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+No significant changes.
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 21e1fc1 formatter_graphql: Support empty selection sets and braced unicode escapes (#29345) (leaysgur)
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
+## [0.78.0] - 2026-11-09
+
+### 🐛 Bug Fixes
+
+- 5e1e02c formatter_graphql: Allow empty document (#28898) (leaysgur)
+
 ## [0.76.0] - 2026-11-02
 
 ### ⚡ Performance

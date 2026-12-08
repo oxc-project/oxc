@@ -735,22 +735,18 @@ fn generate_size_align_assertions(layout: &PlatformLayout, ident: &Ident) -> Tok
 
 /// Generate output for a crate.
 fn template(krate: &str, assertions_64: &TokenStream, assertions_32: &TokenStream) -> TokenStream {
-    #[expect(clippy::match_same_arms)]
     let imports = match krate {
-        "oxc_ast" => quote! {
-            use crate::ast::*;
+        "oxc_allocator" => quote! {
+            use crate::{fixed_size::*, *};
         },
-        "oxc_regular_expression" => quote! {
+        "oxc_ast" | "oxc_regular_expression" => quote! {
             use crate::ast::*;
-        },
-        "oxc_span" => quote! {
-            use crate::*;
         },
         "oxc_syntax" => quote! {
             use nonmax::NonMaxU32;
 
             ///@@line_break
-            use crate::{module_record::*, node::*, number::*, operator::*, reference::*, scope::*, symbol::*};
+            use crate::{label::*, module_record::*, node::*, operator::*, reference::*, scope::*, symbol::*};
         },
         "napi/parser" => quote! {
             use crate::raw_transfer_types::*;

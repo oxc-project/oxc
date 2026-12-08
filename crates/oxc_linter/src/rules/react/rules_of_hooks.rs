@@ -6,7 +6,7 @@ use smallvec::SmallVec;
 
 use oxc_ast::{
     AstKind, FunctionKind,
-    ast::{ArrowFunctionExpression, CallExpression, Function, NewExpression},
+    ast::{ArrowFunctionExpression, CallExpression, Expression, Function, NewExpression},
 };
 use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_cfg::{ControlFlowGraph, EdgeType, ErrorEdgeKind, InstructionKind, graph::visit::EdgeRef};
@@ -19,7 +19,10 @@ use crate::{
     AstNode,
     context::LintContext,
     rule::Rule,
-    utils::{is_react_component_or_hook_name, is_react_function_call, is_react_hook},
+    utils::{
+        is_react_component_name, is_react_component_or_hook_name, is_react_function_call,
+        is_react_hook,
+    },
 };
 
 mod diagnostics {
@@ -356,12 +359,12 @@ impl Rule for RulesOfHooks {
                 //         useState(0);
                 //     }
                 // }
-                if ident.is_some_and(|name| !is_react_component_or_hook_name(&name)) {
+                if let Some(name) = ident.filter(|name| !is_react_component_or_hook_name(name)) {
                     return ctx.diagnostic(diagnostics::function_error(
                         call.callee.span(),
                         *span,
                         hook_name,
-                        "Anonymous",
+                        name.as_ref(),
                     ));
                 }
             }
@@ -865,9 +868,26 @@ fn is_effect_or_effect_event_call(
         || is_react_function_call(call, "useInsertionEffect")
         || is_react_function_call(call, "useEffectEvent")
         || additional_effect_hooks.is_some_and(|regex| {
-            call.callee_name()
-                .is_some_and(|name| is_react_function_call(call, name) && regex.is_match(name))
+            additional_effect_hook_name(&call.callee).is_some_and(|name| regex.is_match(name))
         })
+}
+
+/// Returns the name to match against `settings["react-hooks"].additionalEffectHooks`.
+///
+/// Accepts a bare call (`useMyEffect()`) and a call on a PascalCase namespace
+/// (`EffectHooks.useMyEffect()`, `React.useMyEffect()`, `React['useMyEffect']()`),
+/// which is the same namespace form this rule recognizes for hook calls
+/// (see [`is_react_hook`]).
+fn additional_effect_hook_name<'a>(callee: &'a Expression<'a>) -> Option<&'a str> {
+    if let Expression::Identifier(ident) = callee {
+        return Some(ident.name.as_str());
+    }
+    let member = callee.as_member_expression()?;
+    let object = member.object().get_identifier_reference()?;
+    if !is_react_component_name(&object.name) {
+        return None;
+    }
+    member.static_property_name()?.as_str()
 }
 
 fn is_reference_call_callee(nodes: &AstNodes<'_>, node_id: NodeId, span: Span) -> bool {
@@ -945,16 +965,26 @@ fn get_declaration_identifier<'a>(
                     expr.left.get_identifier_name().map(std::convert::Into::into)
                 }
                 // const {useHook = () => {}} = {};
-                // ({useHook = () => {}} = {});
                 AstKind::AssignmentPattern(patt) => {
                     patt.left.get_identifier_name().map(|id| Cow::Borrowed(id.as_str()))
                 }
+                // ({useHook = () => {}} = {});
+                AstKind::AssignmentTargetPropertyIdentifier(target) => {
+                    Some(Cow::Borrowed(target.binding.name.as_str()))
+                }
+                // ({a: useHook = () => {}} = {});
+                // [useHook = () => {}] = [];
+                AstKind::AssignmentTargetWithDefault(target) => {
+                    target.binding.get_identifier_name().map(Cow::Borrowed)
+                }
                 // { useHook: () => {} }
                 // { useHook() {} }
-                AstKind::ObjectProperty(prop) => {
-                    let name = prop.key.name()?;
-                    // The name is only classified as a component or hook name. A lone surrogate
-                    // is neither an uppercase letter nor a digit, and neither is U+FFFD.
+                AstKind::ObjectProperty(oxc_ast::ast::ObjectProperty { key, .. })
+                | AstKind::ObjectMethodProperty(oxc_ast::ast::ObjectMethodProperty {
+                    key, ..
+                }) => {
+                    let name = key.name()?;
+                    // Replace lone surrogates with U+FFFD without affecting component/hook classification.
                     let replaced = name.as_str().is_none().then(|| {
                         name.as_js_str()
                             .chars()
@@ -1717,10 +1747,16 @@ fn test() {
                 });
             }
         ",
+        r"({ useHook = () => { useState(); } } = {});",
+        r"({ Component = () => { useState(); } } = {});",
+        r"({ a: useHook = () => { useState(); } } = {});",
+        r"({ a: Component = () => { useState(); } } = {});",
+        r"[Component = () => { useState(); }] = [];",
     ];
 
-    let pass_additional_effect_hooks = vec![(
-        r"
+    let pass_additional_effect_hooks = vec![
+        (
+            r"
             function MyComponent({ theme }) {
               const onClick = useEffectEvent(() => {
                 showNotification(theme);
@@ -1733,15 +1769,54 @@ fn test() {
               });
             }
         ",
-        None,
-        Some(serde_json::json!({
-            "settings": {
-                "react-hooks": {
-                    "additionalEffectHooks": "(useMyEffect|useServerEffect)"
+            None,
+            Some(serde_json::json!({
+                "settings": {
+                    "react-hooks": {
+                        "additionalEffectHooks": "(useMyEffect|useServerEffect)"
+                    }
                 }
+            })),
+        ),
+        (
+            r"
+            function MyComponent({ theme }) {
+              const onClick = useEffectEvent(() => {
+                showNotification(theme);
+              });
+              EffectHooks.useMyEffect(() => {
+                onClick();
+              });
+              React.useMyEffect(() => {
+                onClick();
+              });
+              React['useMyEffect'](() => {
+                onClick();
+              });
+              EffectHooks['useMyEffect'](() => {
+                onClick();
+              });
+              (React).useMyEffect(() => {
+                onClick();
+              });
+              (React as typeof React).useMyEffect(() => {
+                onClick();
+              });
+              React!.useMyEffect(() => {
+                onClick();
+              });
             }
-        })),
-    )];
+        ",
+            None,
+            Some(serde_json::json!({
+                "settings": {
+                    "react-hooks": {
+                        "additionalEffectHooks": "^useMyEffect$"
+                    }
+                }
+            })),
+        ),
+    ];
 
     let fail = vec![
         // Invalid because it's dangerous and might not warn otherwise.
@@ -2631,10 +2706,13 @@ fn test() {
   const onEvent = useEffectEvent(() => {});
   return onEvent;
 }",
+        r"({ a: k = () => { useState(); } } = {});",
+        r"[k = () => { useState(); }] = [];",
     ];
 
-    let fail_additional_effect_hooks = vec![(
-        r"
+    let fail_additional_effect_hooks = vec![
+        (
+            r"
             function MyComponent({ theme }) {
               const onClick = useEffectEvent(() => {
                 showNotification(theme);
@@ -2644,15 +2722,39 @@ fn test() {
               });
             }
         ",
-        None,
-        Some(serde_json::json!({
-            "settings": {
-                "react-hooks": {
-                    "additionalEffectHooks": "useMyEffect"
+            None,
+            Some(serde_json::json!({
+                "settings": {
+                    "react-hooks": {
+                        "additionalEffectHooks": "useMyEffect"
+                    }
                 }
+            })),
+        ),
+        (
+            r"
+            function MyComponent({ theme }) {
+              const onClick = useEffectEvent(() => {
+                showNotification(theme);
+              });
+              effectHooks.useMyEffect(() => {
+                onClick();
+              });
+              Hooks.Effects.useMyEffect(() => {
+                onClick();
+              });
             }
-        })),
-    )];
+        ",
+            None,
+            Some(serde_json::json!({
+                "settings": {
+                    "react-hooks": {
+                        "additionalEffectHooks": "useMyEffect"
+                    }
+                }
+            })),
+        ),
+    ];
 
     Tester::new(
         RulesOfHooks::NAME,

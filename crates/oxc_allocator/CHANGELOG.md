@@ -4,6 +4,60 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 🚀 Features
+
+- 91573cb data_structures: Use `MaybeUninit` and borrowed backing in `BufferedVec` (#30679) (Cameron)
+
+### ⚡ Performance
+
+- 372cc02 allocator: Hoist locals in `Vec::extend_desugared` and specialize `extend_from_slice` / `Extend<&T>` (#30827) (Cameron)
+- 38dd119 allocator/bitset: Iterate `BitSet::ones` word-at-a-time (#30825) (Cameron)
+- 6c55fb8 napi/parser, linter/plugins: Raw transfer create `Source` from source text in buffer without copying (#30706) (overlookmotel)
+
+### 📚 Documentation
+
+- dd3ecaf allocator: Update docs for `Source` instead of `Parser` (#29960) (overlookmotel)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 🚀 Features
+
+- 45c9e9a allocator: Allow arena chunks to come from a parent allocator (#29903) (YT)
+
+### 🐛 Bug Fixes
+
+- 875da63 parser: Discard dynamic imports and `import.meta`s recorded by a rewound parse (#30507) (Cameron)
+
+### 📚 Documentation
+
+- e6e00d6 allocator: Clarify comments about parent allocators (#30360) (overlookmotel)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- 4fb4887 allocator: Require Sync allocator for Drain Send (#26152) (Cameron)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
+## [0.159.0] - 2026-11-16
+
+### 🚀 Features
+
+- bfe9a81 data_structures: Add buffered vector batch reservations (#29365) (Boshen)
+
+## [0.158.0] - 2026-11-09
+
+### 📚 Documentation
+
+- 261c4a2 allocator: Clarify arena storage and memory reclamation (#29066) (camc314)
+
 ## [0.149.0] - 2026-09-07
 
 ### 🚀 Features

@@ -4,6 +4,66 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### 🐛 Bug Fixes
+
+- ad24f9d formatter_css/less: Print a raw Less variable value verbatim (#30663) (Yuji Sugiura)
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+
+## [0.81.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- 376a30c formatter_css: Assert in debug builds that no comment is left unclaimed (#30550) (Yuji Sugiura)
+- 4a7dc86 formatter_css: Claim comments at five positions that dropped or moved them (#30546) (Yuji Sugiura)
+- 9fb1043 formatter_css: Print a comment inside `!important` after it, and keep a mixin call's tail comment (#30528) (Yuji Sugiura)
+- b944f13 formatter_css: Keep the content after a block comment ending its line on the next line (#30452) (Yuji Sugiura)
+- 68fdb4c formatter_css: Bump oxc-css-parser to 0.0.24 and keep SCSS at-rule names and the Less keyword `-` as written (#30395) (Yuji Sugiura)
+- 6995724 formatter_css: Make `/` spacing symmetric and space math-function operators (#30392) (Yuji Sugiura)
+- a6dbdae formatter_css: Space block comments around a declaration's `:` as in a media feature (#30312) (Yuji Sugiura)
+- 5d44160 formatter_css: Print a commented `@import` prelude as an uncommented one (#30309) (Yuji Sugiura)
+- 570f5bc formatter_css: Print a commented `@media` query as an uncommented one (#30308) (Yuji Sugiura)
+- f7d158d formatter_css: Print a commented `@supports` declaration as in a rule (#30307) (Yuji Sugiura)
+- 043c39c formatter_css: Keep comments around a Less `@import`'s options in place (#30304) (Yuji Sugiura)
+- 328b70a formatter_css: Keep a comment before an at-rule prelude in front of it (#30245) (Yuji Sugiura)
+- ed7a80a formatter_css: Print a commented `@supports` term like an uncommented one (#30244) (Yuji Sugiura)
+- 1622c5f formatter_css: Print a commented `@layer` list like an uncommented one (#30236) (Yuji Sugiura)
+- 4efe4a9 formatter_css: Print a commented `@media` feature as Prettier does (#30235) (Yuji Sugiura)
+- 25113df formatter_css: Keep a commented at-rule prelude's strings and comments as written (#30229) (Yuji Sugiura)
+- 0520d5d formatter,formatter_css: Keep strings as written in a css-in-js selector holding `${}` (#30227) (Yuji Sugiura)
+
+### 📚 Documentation
+
+- 29f6ea9 formatter: Reclassify comment divergences under the revised placement policy (#30450) (Yuji Sugiura)
+- 32fdfc1 formatter_core: Reframe comment placement as MUST meaning rules and best-effort position (#30449) (Yuji Sugiura)
+- c925a91 formatter_css: Merge the divergences sharing a rule (#30313) (Yuji Sugiura)
+- ce03f24 formatter_css: Refer to divergences in the policy form and note the prelude comment flush (#30246) (Yuji Sugiura)
+
+## [0.80.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- b373412 formatter_css: Preserve glued numbers (#29941) (leaysgur)
+
+### 📚 Documentation
+
+- c5790e2 formatter_css: Record multi-line value comment expanding its group as a divergence (#29950) (leaysgur)
+
+## [0.79.0] - 2026-11-16
+
+### 🚀 Features
+
+- 292f216 oxfmt: Bump prettier to 3.10.1 (#29333) (leaysgur)
+
+### 🐛 Bug Fixes
+
+- f9f2385 formatter_css: Print `@supports selector()` like rule selector (#29343) (leaysgur)
+
 ## [0.77.0] - 2026-11-06
 
 ### 🐛 Bug Fixes

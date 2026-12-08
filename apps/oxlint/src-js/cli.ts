@@ -9,7 +9,7 @@ let setupRuleConfigs: typeof import("./plugins/index.ts").setupRuleConfigs | nul
 let lintFile: typeof import("./plugins/index.ts").lintFile | null = null;
 let createWorkspace: typeof import("./workspace/index.ts").createWorkspace | null = null;
 let destroyWorkspace: typeof import("./workspace/index.ts").destroyWorkspace | null = null;
-// Lazy-loaded JS/TS config loader (experimental)
+
 let resolvedConfigLoader: import("./js_config.ts").ConfigLoader | null = null;
 
 /**
@@ -140,8 +140,9 @@ function destroyWorkspaceWrapper(workspace: string): undefined {
   debugAssertIsNonNull(destroyWorkspace);
   destroyWorkspace(workspace);
 }
+
 /**
- * Load JavaScript/TypeScript config files (experimental).
+ * Load JavaScript/TypeScript config files.
  *
  * Lazy-loads the js_config module on first call.
  * Uses native Node.js TypeScript support to import config files.
@@ -150,6 +151,8 @@ function destroyWorkspaceWrapper(workspace: string): undefined {
  * @returns JSON-stringified result with all configs or error
  */
 function loadJsConfigsWrapper(paths: string[]): Promise<string> {
+  // Use promises here instead of making `loadJsConfigsWrapper` an async function,
+  // to avoid a micro-tick and extra wrapper `Promise` in all later calls to `loadJsConfigsWrapper`
   if (resolvedConfigLoader === null) {
     return import("./js_config.ts").then(({ loadJsConfigs, loadVitePlusConfigs }) => {
       resolvedConfigLoader = process.env.VP_VERSION ? loadVitePlusConfigs : loadJsConfigs;

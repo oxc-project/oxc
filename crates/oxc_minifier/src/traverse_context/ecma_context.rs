@@ -18,16 +18,12 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
-    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue},
+    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue, ValueOrigin},
 };
 
 use oxc_ast_visit::Visit;
 
 use super::{TraverseCtx, dropped_subtree_collector::DroppedSubtreeCollector};
-
-pub fn is_exact_int64(num: f64) -> bool {
-    num.fract() == 0.0
-}
 
 impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
@@ -173,6 +169,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// This follows [`oxc_compat::EngineTargets::has_feature`] semantics. Side-effect analysis uses
     /// the stricter [`oxc_compat::EngineTargets::supports_es_feature`] capability query instead.
+    #[inline]
     pub fn supports_feature(&self, feature: ESFeature) -> bool {
         !self.options().target.has_feature(feature)
     }
@@ -256,12 +253,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// constant must be materialized where its global name is shadowed.
     fn non_finite_to_division_expr(&self, span: Span, n: f64) -> Expression<'a> {
         let numerator = if n.is_nan() { 0.0 } else { 1.0 };
-        let mut left =
-            Expression::new_numeric_literal(span, numerator, None, NumberBase::Decimal, self);
+        let mut left = Expression::new_numeric_literal(span, numerator, None, self);
         if n == f64::NEG_INFINITY {
             left = Expression::new_unary_expression(span, UnaryOperator::UnaryNegation, left, self);
         }
-        let right = Expression::new_numeric_literal(span, 0.0, None, NumberBase::Decimal, self);
+        let right = Expression::new_numeric_literal(span, 0.0, None, self);
         Expression::new_binary_expression(span, left, BinaryOperator::Division, right, self)
     }
 
@@ -271,13 +267,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 if !n.is_finite() && self.non_finite_global_shadowed(n) {
                     return self.non_finite_to_division_expr(span, n);
                 }
-                let number_base =
-                    if is_exact_int64(n) { NumberBase::Decimal } else { NumberBase::Float };
-                Expression::new_numeric_literal(span, n, None, number_base, self)
+                Expression::new_numeric_literal(span, n, None, self)
             }
             ConstantValue::BigInt(bigint) => {
                 let value = format_str!(self.allocator(), "{bigint}");
-                Expression::new_big_int_literal(span, value, None, BigintBase::Decimal, self)
+                Expression::new_big_int_literal(span, value, None, self)
             }
             ConstantValue::String(s) => Expression::new_string_literal(span, s, None, self),
             ConstantValue::Boolean(b) => Expression::new_boolean_literal(span, b, self),
@@ -298,10 +292,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     #[inline]
     pub fn is_identifier_undefined(&self, ident: &IdentifierReference) -> bool {
-        if ident.name == "undefined" && ident.is_global_reference(self.scoping()) {
-            return true;
-        }
-        false
+        ident.name == "undefined" && ident.is_global_reference(self.scoping())
     }
 
     pub fn init_value(
@@ -311,7 +302,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         kind: FreshValueKind,
         falsy_init: bool,
         implicit_undefined_source: bool,
-    ) -> &mut SymbolValue<'a> {
+        origin: ValueOrigin,
+    ) {
         let mut references = ReferenceCounts::default();
         for reference in self.scoping().get_resolved_references(symbol_id) {
             references.record(reference.flags());
@@ -361,15 +353,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let implicit_undefined = implicit_undefined_source
             && initialized_constant.as_ref().is_some_and(ConstantValue::is_undefined);
 
+        let origin = match origin {
+            ValueOrigin::InertClass { .. }
+                if references.has_writes() || scope_flags.contains_direct_eval() =>
+            {
+                ValueOrigin::Other
+            }
+            _ => origin,
+        };
         let symbol_value = SymbolValue {
+            origin,
             initialized_constant,
-            allow_constant_inlining: true,
             implicit_undefined,
             references,
             kind: if has_multiple_value_declarations { FreshValueKind::None } else { kind },
             boolean_falsy,
         };
-        self.state.symbols.init_value(symbol_id, symbol_value)
+        self.state.symbols.init_value(symbol_id, symbol_value);
     }
 
     /// If two expressions are equal.
@@ -436,7 +436,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Used by the `replace_*` / `drop_*` helpers.
     #[inline]
     fn dropped_subtree_collector(&mut self) -> DroppedSubtreeCollector<'a, '_> {
-        DroppedSubtreeCollector::new(&mut self.state.pass_changes)
+        DroppedSubtreeCollector::new(&mut self.state.pass_changes, self.scoping.scoping())
     }
 
     /// Replace an expression slot. Marks the pass as having mutated the AST.

@@ -13,7 +13,7 @@ use oxc::{
     codegen::{CodegenOptions, CodegenReturn},
     diagnostics::{Diagnostics, OxcDiagnostic},
     minifier::CompressOptions,
-    parser::{ParseOptions, ParserReturn},
+    parser::{ParseOptions, ParserReturn, Source},
     regular_expression::{ConstructorParser, LiteralParser, Options},
     semantic::SemanticBuilderReturn,
     span::{ContentEq, SourceType, Span},
@@ -150,7 +150,9 @@ impl Driver {
 
     pub fn run(&mut self, source_text: &str, source_type: SourceType) {
         let path = self.path.clone();
-        self.compile(source_text, source_type, &path);
+        let allocator = Allocator::default();
+        let source = Source::from_str(source_text, source_type, &allocator);
+        self.compile_source(source, &path);
     }
 
     fn check_comments(&mut self, comments: &[Comment]) -> bool {
@@ -195,6 +197,10 @@ impl<'a> CheckASTNodes<'a> {
 
     fn check(&mut self, program: &Program<'a>) {
         self.visit_program(program);
+        // Comments are not included in the AST walk.
+        for comment in &program.comments {
+            self.visit_span(&comment.span);
+        }
     }
 }
 
@@ -230,15 +236,9 @@ impl<'a> Visit<'a> for CheckASTNodes<'a> {
         assert!(self.node_ids.insert(id), "Duplicate parser node ID: {kind:?}");
     }
 
-    // TODO: This is too slow
-    // fn visit_span(&mut self, span: &Span) {
-    // let Span { start, end, .. } = span;
-    // if *end >= *start {
-    // self.driver.errors.push(
-    // OxcDiagnostic::error(format!("Span end {end} >= start {start}",)).with_label(*span),
-    // );
-    // }
-    // }
+    fn visit_span(&mut self, span: &Span) {
+        assert!(span.start <= span.end, "Invalid span: {span:?}");
+    }
 
     /// Idempotency test for printing regular expressions.
     fn visit_reg_exp_literal(&mut self, literal: &RegExpLiteral<'a>) {
