@@ -42,7 +42,7 @@
 //!
 //! impl<'a> MyAstProcessor<'a> {
 //!     pub fn new(allocator: &'a Allocator) -> Self {
-//!         let builder = AstBuilder::new(allocator);
+//!         let builder = AstBuilder::new_fresh(allocator);
 //!         Self { builder }
 //!     }
 //!
@@ -76,7 +76,9 @@
 //! Explanation of the motivation for this change here: <https://github.com/oxc-project/oxc/issues/23043>.
 
 use oxc_allocator::{Allocator, GetAllocator};
-use oxc_syntax::node::NodeId;
+use oxc_syntax::node::{NodeId, NodeIdCounter};
+
+use crate::ast::Program;
 
 mod custom;
 
@@ -120,30 +122,63 @@ pub trait GetAstBuilder<'a> {
     fn builder(&self) -> &Self::Builder;
 }
 
-/// AST builder which assigns dummy [`NodeId`]s to AST nodes.
+/// AST builder which allocates unique [`NodeId`]s from a [`NodeIdCounter`].
 ///
-/// For use where no `NodeId`s are required on AST nodes as they are built
-/// e.g. generated nodes whose IDs will be assigned when rebuilding `Semantic`.
+/// Construct via [`AstBuilder::from_program`] to allocate IDs in the same sequence as an existing
+/// [`Program`], [`AstBuilder::from_counter`] to share an existing counter, or
+/// [`AstBuilder::new_fresh`] when building a new AST before a [`Program`] exists.
+///
+/// For detached AST snippets or tests that intentionally want [`NodeId::DUMMY`], use
+/// [`DummyAstBuilder`].
 pub struct AstBuilder<'a> {
     /// The memory allocator used to allocate AST nodes in the arena.
     allocator: &'a Allocator,
+    /// Shared counter used to assign unique [`NodeId`]s to newly built AST nodes.
+    next_node_id: NodeIdCounter<'a>,
 }
 
 impl<'a> AstBuilder<'a> {
-    /// Create a new [`AstBuilder`] that will allocate AST types in the provided [`Allocator`].
+    /// Create an [`AstBuilder`] that allocates AST nodes in `allocator` and draws
+    /// unique [`NodeId`]s from `program.next_node_id`.
+    ///
+    /// Does not keep `program` borrowed because [`NodeIdCounter`] is arena-backed and [`Copy`].
     #[inline]
-    pub fn new(allocator: &'a Allocator) -> Self {
-        Self { allocator }
+    pub fn from_program(allocator: &'a Allocator, program: &Program<'a>) -> Self {
+        Self { allocator, next_node_id: program.next_node_id }
+    }
+
+    /// Create an [`AstBuilder`] backed by a specific [`NodeIdCounter`].
+    #[inline]
+    pub fn from_counter(allocator: &'a Allocator, next_node_id: NodeIdCounter<'a>) -> Self {
+        Self { allocator, next_node_id }
+    }
+
+    /// Create an [`AstBuilder`] with a fresh [`NodeIdCounter`] starting at `1`.
+    ///
+    /// Use when constructing a new AST from scratch before a [`Program`] exists.
+    #[inline]
+    pub fn new_fresh(allocator: &'a Allocator) -> Self {
+        Self { allocator, next_node_id: NodeIdCounter::new_in(allocator) }
+    }
+
+    /// Get the [`NodeIdCounter`] backing this builder.
+    #[inline]
+    pub fn counter(&self) -> NodeIdCounter<'a> {
+        self.next_node_id
+    }
+
+    /// Switch this builder to allocate [`NodeId`]s from `next_node_id`.
+    #[inline]
+    pub fn set_counter(&mut self, next_node_id: NodeIdCounter<'a>) {
+        self.next_node_id = next_node_id;
     }
 }
 
 impl<'a> AstBuild<'a> for AstBuilder<'a> {
     /// Get [`NodeId`] to assign to an AST node.
-    ///
-    /// [`AstBuilder`] does not assign real `NodeId`s - it always returns [`NodeId::DUMMY`].
     #[inline]
     fn node_id(&self) -> NodeId {
-        NodeId::DUMMY
+        self.next_node_id.next_id()
     }
 }
 
@@ -167,7 +202,7 @@ impl<'a> GetAllocator<'a> for AstBuilder<'a> {
 /// AST builder which assigns [`NodeId::DUMMY`] to all AST nodes.
 ///
 /// For detached AST snippets, unit tests, and codegen-only helpers that do not attach
-/// built nodes to a [`Program`](crate::ast::Program).
+/// built nodes to a [`Program`].
 pub struct DummyAstBuilder<'a> {
     /// The memory allocator used to allocate AST nodes in the arena.
     allocator: &'a Allocator,

@@ -2327,7 +2327,7 @@ impl<'a> CompileOutput<'a> {
     /// saw. Afterwards any previously computed `Semantic`/`Scoping` is stale.
     pub fn transform(self, program: &mut Program<'a>) {
         let CompileOutput { replacements, mut context } = self;
-        let ast = AstBuilder::new(context.allocator());
+        let ast = AstBuilder::from_program(context.allocator(), program);
         ox_transform_program(&ast, program, replacements, &mut context);
         // Diagnostics were extracted at the end of compilation; nothing in the
         // transform phase may add more.
@@ -3389,7 +3389,7 @@ pub fn compile_program<'a, const EMIT: bool>(
 
     // The codegen back-end builds oxc nodes directly via this `AstBuilder`; `scope`
     // is a read-through view over `Semantic` for binding/reference lookups.
-    let ast = AstBuilder::new(allocator);
+    let ast = AstBuilder::from_program(allocator, program);
     let scope = ScopeResolver::new(semantic, allocator);
 
     if EMIT {
