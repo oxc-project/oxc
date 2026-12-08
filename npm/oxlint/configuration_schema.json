@@ -3954,6 +3954,26 @@
             }
           ]
         },
+        "jsdoc/require-yields-check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireYieldsCheckConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
         "jsdoc/require-yields-description": {
           "$ref": "#/definitions/RuleNoConfig"
         },
@@ -19084,6 +19104,24 @@
             }
           ],
           "markdownDescription": "The `u` flag may be preferred in environments that do not support the `v` flag.\n\nExamples of **incorrect** code for this rule with the `{ \"requireFlag\": \"u\" }` option:\n```js\nconst fooEmpty = /foo/;\nconst fooEmptyRegexp = new RegExp('foo');\nconst foo = /foo/v;\nconst fooRegexp = new RegExp('foo', 'v');\n```\n\nExamples of **correct** code for this rule with the `{ \"requireFlag\": \"u\" }` option:\n```js\nconst foo = /foo/u;\nconst fooRegexp = new RegExp('foo', 'u');\n```\n\nThe `v` flag may be a better choice when it is supported because it has more features than the `u` flag (e.g., the ability to test Unicode properties of strings).\nIt does have a stricter syntax, however (e.g., the need to escape certain characters within character classes).\n\nExamples of **incorrect** code for this rule with the `{ \"requireFlag\": \"v\" }` option:\n```js\nconst fooEmpty = /foo/;\nconst fooEmptyRegexp = new RegExp('foo');\nconst foo = /foo/u;\nconst fooRegexp = new RegExp('foo', 'u');\n```\n\nExamples of **correct** code for this rule with the `{ \"requireFlag\": \"v\" }` option:\n```js\nconst foo = /foo/v;\nconst fooRegexp = new RegExp('foo', 'v');\n```"
+        }
+      },
+      "additionalProperties": false
+    },
+    "RequireYieldsCheckConfig": {
+      "type": "object",
+      "properties": {
+        "checkGeneratorsOnly": {
+          "description": "Report `@yields`/`@next` on any non-generator function, without checking the body.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Report `@yields`/`@next` on any non-generator function, without checking the body."
+        },
+        "next": {
+          "description": "Also check `@next` tags against `yield` expressions whose result is used.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Also check `@next` tags against `yield` expressions whose result is used."
         }
       },
       "additionalProperties": false
