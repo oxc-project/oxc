@@ -417,20 +417,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
+        let accessor_kind = if self.parse_contextual_modifier(Kind::Get) {
+            Some(TSMethodSignatureKind::Get)
+        } else if self.parse_contextual_modifier(Kind::Set) {
+            Some(TSMethodSignatureKind::Set)
+        } else {
+            None
+        };
+        if let Some(kind) = accessor_kind {
+            // TypeScript does not start a type member at modifiers followed by `get x`,
+            // so any modifier on a getter or setter signature is a syntax error.
+            if let Some(first) = modifiers.iter().min_by_key(|modifier| modifier.start) {
+                self.error(diagnostics::ts_property_or_signature_expected(first.span()));
+            }
+            return self.parse_getter_setter_signature_member(start, kind);
+        }
+
         self.verify_modifiers(
             &modifiers,
             ModifierKinds::new([ModifierKind::Readonly]),
             true,
             diagnostics::cannot_appear_on_a_type_member,
         );
-
-        if self.parse_contextual_modifier(Kind::Get) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Get);
-        }
-
-        if self.parse_contextual_modifier(Kind::Set) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Set);
-        }
 
         self.parse_property_or_method_signature(start, &modifiers)
     }
