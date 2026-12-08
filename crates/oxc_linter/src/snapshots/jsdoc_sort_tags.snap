@@ -1,7 +1,530 @@
 ---
 source: crates/oxc_linter/src/tester.rs
-assertion_line: 527
 ---
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:2:1]
+ 1 │ /**
+ 2 │  * @param a A
+   · ─────────────
+ 3 │  * @example quux(a);
+   ╰────
+  help: Replace `` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @returns {string}
+   · ────────────────────
+ 4 │  * @param b
+   ╰────
+  help: Replace ` * @returns {string}
+         * @param b
+         * @param a
+        ` with ` * @param b
+         * @param a
+         * @returns {string}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * Some description
+ 4 │  * @returns {string}
+   · ────────────────────
+ 5 │  * @param b
+   ╰────
+  help: Replace ` * @returns {string}
+         * @param b
+         * @param a
+        ` with ` * @param b
+         * @param a
+         * @returns {string}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @returns {string}
+   · ────────────────────
+ 4 │  * @param b A long
+   ╰────
+  help: Replace ` * @returns {string}
+         * @param b A long
+         *   description
+         * @param a
+        ` with ` * @param b A long
+         *   description
+         * @param a
+         * @returns {string}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * Some description
+ 4 │  * @returns {string}
+   · ────────────────────
+ 5 │  * @param b A long
+   ╰────
+  help: Replace ` * @returns {string}
+         * @param b A long
+         *   description
+         * @param a
+        ` with ` * @param b A long
+         *   description
+         * @param a
+         * @returns {string}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:5:1]
+ 4 │  *   description
+ 5 │  * @returns {string}
+   · ────────────────────
+ 6 │  * @param a
+   ╰────
+  help: Replace ` * @returns {string}
+         * @param a
+        ` with ` * @param a
+         * @returns {string}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @typedef Foo<T>
+   · ──────────────────
+ 4 │  * @template {Object} T
+   ╰────
+  help: Replace ` * @typedef Foo<T>
+         * @template {Object} T
+         * @prop {T} bar
+        ` with ` * @template {Object} T
+         * @typedef Foo<T>
+         * @prop {T} bar
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @def
+   · ───────
+ 4 │  * @xyz
+   ╰────
+  help: Replace ` * @def
+         * @xyz
+         * @abc
+        ` with ` * @abc
+         * @def
+         * @xyz
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: def, xyz, abc
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @xyz
+   · ───────
+ 4 │  * @def
+   ╰────
+  help: Replace ` * @xyz
+         * @def
+         * @abc
+        ` with ` * @def
+         * @xyz
+         * @abc
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: def, xyz, abc
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @xyz
+   · ───────
+ 4 │  * @def
+   ╰────
+  help: Replace ` * @xyz
+         * @def
+         * @abc
+        ` with ` * @def
+         * @xyz
+         * @abc
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @returns {string}
+   · ────────────────────
+ 4 │  * @ignore
+   ╰────
+  help: Replace ` * @returns {string}
+         * @ignore
+         * @param b A long
+         *   description
+         * @param a
+         * @module
+        ` with ` * @module
+         * @param b A long
+         *   description
+         * @param a
+         * @returns {string}
+         * @ignore
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @xyz
+   · ───────
+ 4 │  * @abc
+   ╰────
+  help: Replace ` * @xyz
+         * @abc
+         * @abc
+         * @def
+         * @xyz
+        ` with ` * @abc
+         * @abc
+         * @def
+         * @xyz
+         * @xyz
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @param b A long
+   · ──────────────────
+ 4 │  *   description
+   ╰────
+  help: Replace ` * @param b A long
+         *   description
+         * @module
+        ` with ` * @module
+         * @param b A long
+         *   description
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * @def
+ 4 │  * @xyz
+   · ───────
+ 5 │  * @abc
+   ╰────
+  help: Replace `` with ` *
+         *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * @def
+ 4 │  * @xyz
+   · ───────
+ 5 │  *
+   ╰────
+  help: Replace ` *
+         *
+        ` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * @def
+ 4 │  * @xyz A multiline
+   · ───────────────────
+ 5 │  * description
+   ╰────
+  help: Replace `` with ` *
+         *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:5:1]
+ 4 │  * @xyz
+ 5 │  * @xyz
+   · ───────
+ 6 │  *
+   ╰────
+  help: Replace ` *
+         *
+        ` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: since, access, class, augments, mixes, alias, memberof, see, link, global, fires, listens, param, yields, returns
+   ╭─[sort_tags.tsx:5:1]
+ 4 │  *
+ 5 │  * @param {(
+   · ────────────
+ 6 │  *  req: express.Request,
+   ╰────
+  help: Replace ` * @param {(
+         *  req: express.Request,
+         *  done: (error: any, user?: any, info?: any) => void
+         * ) => void} verify - callback to excute custom authentication logic
+         * @see https://github.com/jaredhanson/passport/blob/v0.4.1/lib/middleware/authenticate.js#L...` with ` * @see https://github.com/jaredhanson/passport/blob/v0.4.1/lib/middleware/authenticate.js#L217
+         *
+         * @param {(
+         *  req: express.Request,
+         *  done: (error: any, user?: any, info?: any) => void
+         * ) => void} verify - callback to excute custom authentication...`.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: since, access, class, augments, mixes, alias, memberof, see, link, global, fires, listens, param, yields, returns
+    ╭─[sort_tags.tsx:19:1]
+ 18 │  *
+ 19 │  * @tutorial Asd
+    · ────────────────
+ 20 │  * @license MIT
+    ╰────
+  help: Replace ` * @tutorial Asd
+         * @license MIT
+         *
+         * @fires   eventName
+         * @fires   className#eventName
+         * @listens event:eventName
+         * @listens className~event:eventName
+         *
+         * @tutorial Asd
+         * @license MIT
+         *
+         * @yields {string} Yielded value description.
+         *
+         * @param {...` with ` * @fires   eventName
+         * @fires   className#eventName
+         * @listens event:eventName
+         * @listens className~event:eventName
+         *
+         * @param {string} var1 - Description.
+         * @param {string} var2 - Description of optional variable.
+         * @param {string} var3 - Descript...`.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+    ╭─[sort_tags.tsx:32:1]
+ 31 │  *
+ 32 │  * @returns {string} Return value description.
+    · ──────────────────────────────────────────────
+ 33 │  * @tutorial Asd
+    ╰────
+  help: Replace `` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+    ╭─[sort_tags.tsx:35:1]
+ 34 │  * @tutorial Asd
+ 35 │  * @license MIT
+    · ───────────────
+ 36 │  *
+    ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+    ╭─[sort_tags.tsx:19:1]
+ 18 │  *
+ 19 │  * @fires   eventName
+    · ─────────────────────
+ 20 │  *
+    ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+    ╭─[sort_tags.tsx:21:1]
+ 20 │  * @fires   className#eventName
+ 21 │  * @listens event:eventName
+    · ───────────────────────────
+ 22 │  *
+    ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+    ╭─[sort_tags.tsx:22:1]
+ 21 │  * @tutorial Asd
+ 22 │  * @license MIT
+    · ───────────────
+ 23 │  *
+    ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * @def
+ 4 │  * @zzz
+   · ───────
+ 5 │  * @abc
+   ╰────
+  help: Replace `` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+    ╭─[sort_tags.tsx:21:1]
+ 20 │  * @fires   className#eventName
+ 21 │  * @tutorial Asd
+    · ────────────────
+ 22 │  *
+    ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * Makes an A.
+ 4 │  * @constructor A
+   · ─────────────────
+ 5 │  *
+   ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: (alphabetical)
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @xyz
+   · ───────
+ 4 │  * @def
+   ╰────
+  help: Replace ` * @xyz
+         * @def
+         * @abc
+        ` with ` * @abc
+         * @def
+         * @xyz
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @example
+   · ───────────
+ 4 │  * enum Color { Red, Green, Blue }
+   ╰────
+  help: Replace `` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+   ╭─[sort_tags.tsx:6:1]
+ 5 │  * @returns {string}
+ 6 │  * @example abc
+   · ───────────────
+ 7 │  *
+   ╰────
+  help: Delete this code.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:2:9]
+ 1 │ 
+ 2 │         /** @returns {string}
+   ·         ─────────────────────
+ 3 │          * @param b
+   ╰────
+  help: Replace `/** @returns {string}
+                 * @param b
+                 * @param a
+        ` with `/**
+                 * @param b
+                 * @param a
+                 * @returns {string}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:2:9]
+ 1 │ 
+ 2 │         /** @example abc
+   ·         ────────────────
+ 3 │          * @param b
+   ╰────
+  help: Replace `/** @example abc
+                 * @param b
+                 * @param a
+                 * @returns {string}
+        ` with `/**
+                 * @param b
+                 * @param a
+                 * @returns {string}
+                 * @example abc
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:2:9]
+ 1 │ 
+ 2 │         /** @returns {number} The sum
+   ·         ─────────────────────────────
+ 3 │          *   of both numbers.
+   ╰────
+  help: Replace `/** @returns {number} The sum
+                 *   of both numbers.
+                 * @param {number} a The a.
+        ` with `/**
+                 * @param {number} a The a.
+                 * @returns {number} The sum
+                 *   of both numbers.
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │         /**
+ 3 │          * @returns {string} The result
+   · ───────────────────────────────────────
+ 4 │          * @param a The a
+   ╰────
+  help: Replace `         * @returns {string} The result
+                 * @param a The a
+                 *   more about a */` with `         * @param a The a
+                 *   more about a
+                 * @returns {string} The result
+                 */`.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │         /**
+ 3 │          * @returns {string} The result
+   · ───────────────────────────────────────
+ 4 │          * @param a The a */
+   ╰────
+  help: Replace `         * @returns {string} The result
+                 * @param a The a */` with `         * @param a The a
+                 * @returns {string} The result
+                 */`.
 
   ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
   │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
@@ -38,10 +561,7 @@ assertion_line: 527
    · ─────────────────────
  6 │  *
    ╰────
-  help: Replace ` *
-         *
-        ` with ` *
-        `.
+  help: Delete this code.
 
   ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: (alphabetical)
    ╭─[sort_tags.tsx:3:1]
@@ -57,3 +577,32 @@ assertion_line: 527
          * @beta
          * @zeta
         `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │   @param a *bold* 日本語
+   · ────────────────────────
+ 4 │   @returns {number}
+   ╰────
+  help: Replace `` with `  *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:2:1]
+ 1 │ 
+ 2 │ /** @param a
+   · ────────────
+ 3 │  * @returns {number}
+   ╰────
+  help: Replace `` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @param a First paragraph.
+   · ────────────────────────────
+ 4 │  *
+   ╰────
+  help: Delete this code.

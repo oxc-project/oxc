@@ -1,4 +1,4 @@
-use std::cmp::Ordering;
+use std::{borrow::Cow, cmp::Ordering};
 
 use rustc_hash::FxHashMap;
 use schemars::JsonSchema;
@@ -8,6 +8,7 @@ use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_semantic::JSDoc;
 use oxc_span::Span;
+use oxc_syntax::{identifier::is_white_space, line_terminator::is_line_terminator};
 
 use crate::{
     context::LintContext,
@@ -316,17 +317,12 @@ declare_oxc_lint!(
     /// [`settings.jsdoc.ignorePrivate`](/docs/guide/usage/linter/config-file-reference.html#settings-jsdoc)
     /// is enabled, and blocks with `@internal` are skipped when
     /// `settings.jsdoc.ignoreInternal` is enabled.
-    ///
-    /// ### Limitations
-    ///
-    /// Blocks are processed line by line, so blocks where a tag does not start its
-    /// own line, or where `*/` shares a line with other content, are skipped.
     SortTags,
     jsdoc,
     style,
     fix,
     config = SortTagsConfig,
-    version = "1.97.0",
+    version = "next",
     short_description = "Sorts tags by a specified sequence according to tag name, optionally adding line breaks between tag groups.",
 );
 
@@ -350,6 +346,10 @@ impl Rule for SortTags {
 
 impl SortTags {
     fn check_jsdoc(&self, ctx: &LintContext<'_>, jsdoc: &JSDoc<'_>) {
+        if !ctx.source_range(jsdoc.span).starts_with(is_js_whitespace) {
+            return;
+        }
+
         let tags = jsdoc.tags();
         if tags.len() < 2 {
             return;
@@ -362,8 +362,16 @@ impl SortTags {
         let mut tag_lines = Vec::with_capacity(tags.len());
         for tag in tags {
             let Some(line) = lines.line_of(tag.kind.span.start) else { return };
-            let prefix = &source[lines.line_start(line) as usize..tag.kind.span.start as usize];
-            if !prefix.bytes().all(|byte| matches!(byte, b' ' | b'\t' | b'*')) {
+            let valid_prefix = if line == 0 {
+                let after_opener = (comment_span.start + 3) as usize;
+                let tag_start = tag.kind.span.start as usize;
+                tag_start >= after_opener
+                    && source[after_opener..tag_start].chars().all(is_js_whitespace)
+            } else {
+                let prefix = &source[lines.line_start(line) as usize..tag.kind.span.start as usize];
+                prefix.bytes().all(|byte| matches!(byte, b' ' | b'\t' | b'*'))
+            };
+            if !valid_prefix {
                 return;
             }
             if tag_lines.last().is_some_and(|&last| last >= line) {
@@ -373,11 +381,7 @@ impl SortTags {
         }
 
         let close_line = lines.line_count() - 1;
-        if tag_lines.last().is_some_and(|&last| last >= close_line)
-            || !lines.is_closing_delimiter_only(close_line)
-        {
-            return;
-        }
+        let closing_is_own_line = lines.is_closing_delimiter_only(close_line);
 
         let config = &self.0;
         let tag_names = tags.iter().map(|tag| tag.kind.parsed()).collect::<Vec<&str>>();
@@ -387,6 +391,10 @@ impl SortTags {
             .flat_map(|group| group.tags.iter().map(String::as_str))
             .collect::<Vec<&str>>();
         let end_pos = tag_list.iter().position(|tag| *tag == "-other").unwrap_or(tag_list.len());
+        let tag_positions = tag_names
+            .iter()
+            .map(|name| tag_list.iter().position(|tag| tag == name))
+            .collect::<Vec<Option<usize>>>();
 
         let mut order = (0..tags.len()).collect::<Vec<usize>>();
         order.sort_by(|&a, &b| {
@@ -394,8 +402,8 @@ impl SortTags {
             if new_name == old_name {
                 return Ordering::Equal;
             }
-            let new_pos = tag_list.iter().position(|tag| *tag == new_name);
-            let old_pos = tag_list.iter().position(|tag| *tag == old_name);
+            let new_pos = tag_positions[a];
+            let old_pos = tag_positions[b];
             match new_pos.unwrap_or(end_pos).cmp(&old_pos.unwrap_or(end_pos)) {
                 Ordering::Equal if config.alphabetize_extras && new_pos.is_none() => {
                     new_name.cmp(old_name)
@@ -417,22 +425,70 @@ impl SortTags {
             let tag_lines = &tag_lines;
             let order = &order;
             ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                let start = Span::new(
-                    lines.line_start(tag_lines[first_diff]),
-                    lines.line_start(close_line),
-                );
-                let mut text = String::new();
-                for &tag in &order[first_diff..] {
-                    let end = if tag + 1 < tags.len() {
-                        lines.line_start(tag_lines[tag + 1])
-                    } else {
-                        lines.line_start(close_line)
-                    };
-                    text.push_str(
-                        fixer.source_range(Span::new(lines.line_start(tag_lines[tag]), end)),
-                    );
+                let line_ending = lines.line_ending(0);
+                let move_opening = first_diff == 0 && tag_lines[0] == 0;
+                let closing_indent = if closing_is_own_line {
+                    let (start, end) = lines.line(close_line);
+                    let line = &source[start as usize..end as usize];
+                    let whitespace_len = line.len() - line.trim_start().len();
+                    Cow::Borrowed(&line[..whitespace_len])
+                } else {
+                    let line_start = source[..comment_span.start as usize]
+                        .rfind(is_line_terminator)
+                        .map_or(0, |pos| {
+                            pos + source[pos..].chars().next().map_or(0, char::len_utf8)
+                        });
+                    let before_comment = &source[line_start..comment_span.start as usize];
+                    let whitespace_len = before_comment.len() - before_comment.trim_start().len();
+                    Cow::Owned(format!("{} ", &before_comment[..whitespace_len]))
+                };
+                let start = if move_opening {
+                    comment_span.start
+                } else {
+                    lines.line_start(tag_lines[first_diff])
+                };
+                let end = if closing_is_own_line {
+                    lines.line_start(close_line)
+                } else {
+                    comment_span.end
+                };
+                let mut text = String::with_capacity((end - start) as usize + 16);
+                if move_opening {
+                    text.push_str("/**");
+                    text.push_str(line_ending);
                 }
-                fixer.replace(start, text)
+                for &tag in &order[first_diff..] {
+                    if tag == 0 && tag_lines[0] == 0 {
+                        text.push_str(&closing_indent);
+                        text.push('*');
+                        let tag_end = lines.line_start(tag_lines[1]);
+                        text.push_str(
+                            fixer.source_range(Span::new(comment_span.start + 3, tag_end)),
+                        );
+                    } else if tag + 1 == tags.len() && !closing_is_own_line {
+                        let content_end = lines.closing_content_end(close_line);
+                        text.push_str(fixer.source_range(Span::new(
+                            lines.line_start(tag_lines[tag]),
+                            content_end,
+                        )));
+                        text.push_str(line_ending);
+                    } else {
+                        let tag_end = if tag + 1 < tags.len() {
+                            lines.line_start(tag_lines[tag + 1])
+                        } else {
+                            lines.line_start(close_line)
+                        };
+                        text.push_str(
+                            fixer
+                                .source_range(Span::new(lines.line_start(tag_lines[tag]), tag_end)),
+                        );
+                    }
+                }
+                if !closing_is_own_line {
+                    text.push_str(&closing_indent);
+                    text.push_str("*/");
+                }
+                fixer.replace(Span::new(start, end), text)
             });
             return;
         }
@@ -448,28 +504,18 @@ impl SortTags {
         let mut bad_last_tags = Vec::new();
         let mut idx = 0;
         for group in &config.tag_sequence {
+            let has_other = group.tags.iter().any(|tag| tag == "-other");
             let mut last_tag = None;
-            loop {
-                if idx >= tags.len() {
-                    idx += 1;
-                    break;
-                }
+            while idx < tags.len() {
                 let name = tag_names[idx];
-                if !group.tags.iter().any(|tag| tag == name) {
-                    let has_other = group.tags.iter().any(|tag| tag == "-other");
-                    let in_any_group = config
-                        .tag_sequence
-                        .iter()
-                        .any(|group| group.tags.iter().any(|tag| tag == name));
-                    if !has_other || in_any_group {
-                        idx += 1;
-                        break;
-                    }
+                let in_group = group.tags.iter().any(|tag| tag == name)
+                    || (has_other && tag_positions[idx].is_none());
+                if !in_group {
+                    break;
                 }
                 last_tag = Some(idx);
                 idx += 1;
             }
-            idx -= 1;
             if let Some(last_tag) = last_tag {
                 last_tags_of_group.push(last_tag);
                 if idx < tags.len() && blank_lines_after(last_tag) != config.lines_between as usize
@@ -521,27 +567,18 @@ impl SortTags {
                 .with_label(lines.line_span(tag_lines[index]));
             let tag_lines = &tag_lines;
             ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                let tag_line = tag_lines[index];
                 let next_line = tag_lines[index + 1];
-                let start = Span::new(lines.line_start(tag_line + 1), lines.line_start(next_line));
-                let mut kept_from_end = 0;
-                let mut text = String::new();
-                let mut kept = Vec::with_capacity(next_line - tag_line - 1);
-                for line in (tag_line + 1..next_line).rev() {
-                    if lines.is_blank(line) && kept_from_end >= allowed {
-                        continue;
-                    }
-                    kept_from_end += usize::from(lines.is_blank(line));
-                    kept.push(line);
-                }
-                kept.reverse();
-                for line in kept {
-                    text.push_str(lines.full_line(line));
-                }
-                fixer.replace(start, text)
+                let remove_count = blank_count - allowed;
+                let remove_start = lines.line_start(next_line - remove_count);
+                let remove_end = lines.line_start(next_line);
+                fixer.delete_range(Span::new(remove_start, remove_end))
             });
         }
     }
+}
+
+fn is_js_whitespace(ch: char) -> bool {
+    is_white_space(ch) || is_line_terminator(ch)
 }
 
 /// Replace the blank lines before the tag on line `next_line` with `target`
@@ -558,15 +595,13 @@ fn fix_blank_lines(
     let next_start = lines.line_start(next_line);
 
     let blank_line = if blank_count > 0 {
-        lines.full_line(next_line - blank_count).to_string()
+        Cow::Borrowed(lines.full_line(next_line - blank_count))
     } else {
-        let (start, end) = lines.line(next_line - 1);
+        let line_ending = lines.line_ending(next_line - 1);
+        let (start, end) = lines.line(next_line);
         let line = &source[start as usize..end as usize];
-        let trimmed = line.trim_start();
-        let whitespace_len = line.len() - trimmed.len();
-        let prefix_len =
-            trimmed.find('*').map_or(whitespace_len + 1, |star| whitespace_len + star + 1);
-        format!("{}{}", &line[..prefix_len], lines.line_ending(next_line - 1))
+        let whitespace_len = line.len() - line.trim_start().len();
+        Cow::Owned(format!("{}*{line_ending}", &line[..whitespace_len]))
     };
 
     let mut text = String::with_capacity(blank_line.len() * target);
@@ -677,14 +712,312 @@ impl<'a> CommentLines<'a> {
         let Some(delimiters) = content.strip_suffix("*/") else { return false };
         delimiters.chars().all(|char| char == '*' || char.is_whitespace())
     }
+
+    fn closing_content_end(&self, index: usize) -> u32 {
+        let (start, end) = self.line(index);
+        let line = &self.text[start as usize..end as usize];
+        let before_close = line.strip_suffix("*/").unwrap_or(line);
+        let trimmed = before_close.trim_end_matches([' ', '\t']);
+        start + u32::try_from(trimmed.len()).unwrap()
+    }
 }
 
 #[test]
 fn test() {
     use crate::tester::Tester;
 
+    let tag_sequence_user = serde_json::json!([
+        { "tags": ["since", "access"] },
+        { "tags": ["class", "augments", "mixes"] },
+        { "tags": ["alias", "memberof"] },
+        { "tags": ["see", "link", "global"] },
+        { "tags": ["fires", "listens"] },
+        { "tags": ["param"] },
+        { "tags": ["yields"] },
+        { "tags": ["returns"] },
+    ]);
+
+    let tag_sequence_user_2 = serde_json::json!([
+        { "tags": ["since", "access"] },
+        { "tags": ["class", "augments", "mixes"] },
+        { "tags": ["alias", "memberof"] },
+        { "tags": ["see", "link", "global"] },
+        { "tags": ["fires", "-other", "listens"] },
+        { "tags": ["param"] },
+        { "tags": ["yields"] },
+        { "tags": ["returns"] },
+    ]);
+
+    let tag_sequence_faker = serde_json::json!([
+        { "tags": ["internal"] },
+        { "tags": ["template", "param"] },
+        { "tags": ["returns"] },
+        { "tags": ["throws"] },
+        { "tags": ["see"] },
+        { "tags": ["example"] },
+        { "tags": ["since"] },
+        { "tags": ["deprecated"] },
+    ]);
+
     let pass = vec![
-        // Tags already in the default order
+        (
+            r"
+/**
+ * @param b
+ * @param a
+ * @returns {string}
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @abc
+ * @def
+ * @xyz
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": false }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "tagSequence": [{ "tags": ["def", "xyz", "abc"] }] }])),
+            None,
+        ),
+        (
+            r"
+/** @def */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz A multiline
+ * description
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Foo
+ *
+ * @see https://github.com/jaredhanson/passport/blob/v0.4.1/lib/middleware/authenticate.js#L217
+ *
+ * @param {(
+ *  req: express.Request,
+ *  done: (error: any, user?: any, info?: any) => void
+ * ) => void} verify - callback to excute custom authentication logic
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Constructor.
+ *
+ * @public
+ *
+ * @param {string} [message] - Error message.
+ */
+",
+            Some(serde_json::json!([{
+                "tagSequence": [
+                    { "tags": ["since", "access"] },
+                    { "tags": ["class", "augments", "mixes"] },
+                    { "tags": ["alias", "memberof"] },
+                    { "tags": ["public", "protected", "private", "override"] },
+                    { "tags": ["override", "async"] },
+                    { "tags": ["see", "link", "global"] },
+                    { "tags": ["param"] },
+                    { "tags": ["yields"] },
+                    { "tags": ["returns"] },
+                    { "tags": ["fires", "-other", "listens"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @param options.mode The mode to generate the birthdate. Supported modes are `'age'` and `'year'` .
+ *
+ * There are two modes available `'age'` and `'year'`:
+ * - `'age'`: The min and max options define the age of the person (e.g. `18` - `42`).
+ * - `'year'`: The min and max options define the range the birthdate may be in (e.g. `1900` - `2000`).
+ *
+ * Defaults to `year`.
+ *
+ * @example
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_faker }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @example
+ * enum Color { Red, Green, Blue }
+ * faker.helpers.enumValue(Color) // 1 (Green)
+ *
+ * enum Direction { North = 'North', South = 'South'}
+ * faker.helpers.enumValue(Direction) // 'South'
+ *
+ * enum HttpStatus { Ok = 200, Created = 201, BadRequest = 400, Unauthorized = 401 }
+ * faker.helpers.enumValue(HttpStatus) // 200 (Ok)
+ *
+ * @since 8.0.0
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_faker }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 2,
+                "reportTagGroupSpacing": false,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{
+                "reportIntraTagGroupSpacing": false,
+                "tagSequence": tag_sequence_user,
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @param b
+ * @param a
+ * @returns {string}
+ * @example abc
+ *
+ * @example def
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "linesBetween": 0, "tagExceptions": { "example": 1 } }])),
+            None,
+        ),
         (
             r"
 /**
@@ -699,7 +1032,6 @@ export function add(a, b) {
             None,
             None,
         ),
-        // Tag groups separated by the expected number of lines
         (
             r"
 /**
@@ -720,7 +1052,6 @@ export function add(a, b) {
             ])),
             None,
         ),
-        // Intra-group blank lines allowed by `tagExceptions`
         (
             r"
 /**
@@ -739,8 +1070,6 @@ export function add(a, b) {
             ])),
             None,
         ),
-        // Tags not in any group keep their original order, with a blank line
-        // separating the group from them
         (
             r"
 /**
@@ -757,7 +1086,6 @@ export function add(a) {
             ])),
             None,
         ),
-        // `alphabetizeExtras` with an empty tag sequence, already alphabetical
         (
             r"
 /**
@@ -771,7 +1099,6 @@ function quux() {}
             ])),
             None,
         ),
-        // Blocks with a single tag are never reported
         (
             r"
 /** @returns {number} */
@@ -780,7 +1107,6 @@ function quux() {}
             None,
             None,
         ),
-        // `settings.jsdoc.ignorePrivate`
         (
             r"
 /**
@@ -795,7 +1121,6 @@ function quux(a) {}
               "settings": { "jsdoc": { "ignorePrivate": true } },
             })),
         ),
-        // `settings.jsdoc.ignoreInternal`
         (
             r"
 /**
@@ -810,10 +1135,719 @@ function quux(a) {}
               "settings": { "jsdoc": { "ignoreInternal": true } },
             })),
         ),
+        (
+            r"
+/***
+ * @returns {string}
+ * @param a
+ */
+function quux() {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**@returns {string}
+ * @param a
+ */
+function quux() {}
+",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
-        // Out of order against the default tag sequence
+        (
+            "/**\r\n * @param a A\r\n * @example quux(a);\r\n */\r\nfunction quux (a) {}\r\n",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [{ "tags": ["param"] }, { "tags": ["example"] }],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @returns {string}
+ * @param b
+ * @param a
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * Some description
+ * @returns {string}
+ * @param b
+ * @param a
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @returns {string}
+ * @param b A long
+ *   description
+ * @param a
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * Some description
+ * @returns {string}
+ * @param b A long
+ *   description
+ * @param a
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @param b A long
+ *   description
+ * @returns {string}
+ * @param a
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @typedef Foo<T>
+ * @template {Object} T
+ * @prop {T} bar
+ */
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @def
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "tagSequence": [{ "tags": ["def", "xyz", "abc"] }] }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @def
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "tagSequence": [{ "tags": ["def", "xyz"] }, { "tags": ["abc"] }],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @returns {string}
+ * @ignore
+ * @param b A long
+ *   description
+ * @param a
+ * @module
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @abc
+ * @abc
+ * @def
+ * @xyz
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @param b A long
+ *   description
+ * @module
+ */
+function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 2,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ *
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz A multiline
+ * description
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 2,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @xyz
+ *
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Foo
+ *
+ * @param {(
+ *  req: express.Request,
+ *  done: (error: any, user?: any, info?: any) => void
+ * ) => void} verify - callback to excute custom authentication logic
+ * @see https://github.com/jaredhanson/passport/blob/v0.4.1/lib/middleware/authenticate.js#L217
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @returns {string} Return value description.
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ *
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ *
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user_2 }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @zzz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "-other", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @tutorial Asd
+ *
+ * @license MIT
+ *
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user_2 }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * Makes an A.
+ * @constructor A
+ *
+ * @param a The a.
+ */
+function A (a) {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @def
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true, "tagSequence": [] }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @example
+ * enum Color { Red, Green, Blue }
+ * faker.helpers.enumValue(Color) // 1 (Green)
+ *
+ * enum Direction { North = 'North', South = 'South'}
+ * faker.helpers.enumValue(Direction) // 'South'
+ *
+ * enum HttpStatus { Ok = 200, Created = 201, BadRequest = 400, Unauthorized = 401 }
+ * faker.helpers.enumValue(HttpStatus) // 200 (Ok)
+ * @since 8.0.0
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_faker }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @param b
+ * @param a
+ * @returns {string}
+ * @example abc
+ *
+ *
+ * @example def
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "linesBetween": 0, "tagExceptions": { "example": 1 } }])),
+            None,
+        ),
+        (
+            r"
+        /** @returns {string}
+         * @param b
+         * @param a
+         */
+        function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+        /** @example abc
+         * @param b
+         * @param a
+         * @returns {string}
+         */
+        function quux () {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+        /** @returns {number} The sum
+         *   of both numbers.
+         * @param {number} a The a.
+         */
+        function quux (a) {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @returns {string} The result
+         * @param a The a
+         *   more about a */
+        function quux (a) {}
+",
+            None,
+            None,
+        ),
+        (
+            r"
+        /**
+         * @returns {string} The result
+         * @param a The a */
+        function quux (a) {}
+",
+            None,
+            None,
+        ),
         (
             r"
 /**
@@ -828,7 +1862,6 @@ export function add(a, b) {
             None,
             None,
         ),
-        // Missing blank line between tag groups
         (
             r"
 /**
@@ -848,7 +1881,6 @@ export function add(a, b) {
             ])),
             None,
         ),
-        // Too many blank lines inside a tag group
         (
             r"
 /**
@@ -868,7 +1900,6 @@ export function add(a, b) {
             ])),
             None,
         ),
-        // Tags not in any group are reported when `alphabetizeExtras` is set
         (
             r"
 /**
@@ -883,9 +1914,1231 @@ function quux() {}
             ])),
             None,
         ),
+        (
+            r"
+/**
+  @param a *bold* 日本語
+  @returns {number}
+ */
+function quux(a) {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [{ "tags": ["param"] }, { "tags": ["returns"] }],
+            }])),
+            None,
+        ),
+        (
+            r"
+/** @param a
+ * @returns {number}
+ */
+function quux(a) {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [{ "tags": ["param"] }, { "tags": ["returns"] }],
+            }])),
+            None,
+        ),
+        (
+            r"
+/**
+ * @param a First paragraph.
+ *
+ * Second paragraph.
+ *
+ * @param b
+ */
+function quux(a, b) {}
+",
+            None,
+            None,
+        ),
     ];
 
     let fix = vec![
+        (
+            "/**\r\n * @param a A\r\n * @example quux(a);\r\n */\r\nfunction quux (a) {}\r\n",
+            "/**\r\n * @param a A\r\n *\r\n * @example quux(a);\r\n */\r\nfunction quux (a) {}\r\n",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [{ "tags": ["param"] }, { "tags": ["example"] }],
+            }])),
+        ),
+        (
+            r"
+/**
+ * @returns {string}
+ * @param b
+ * @param a
+ */
+function quux () {}
+",
+            r"
+/**
+ * @param b
+ * @param a
+ * @returns {string}
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * Some description
+ * @returns {string}
+ * @param b
+ * @param a
+ */
+function quux () {}
+",
+            r"
+/**
+ * Some description
+ * @param b
+ * @param a
+ * @returns {string}
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @returns {string}
+ * @param b A long
+ *   description
+ * @param a
+ */
+function quux () {}
+",
+            r"
+/**
+ * @param b A long
+ *   description
+ * @param a
+ * @returns {string}
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * Some description
+ * @returns {string}
+ * @param b A long
+ *   description
+ * @param a
+ */
+function quux () {}
+",
+            r"
+/**
+ * Some description
+ * @param b A long
+ *   description
+ * @param a
+ * @returns {string}
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @param b A long
+ *   description
+ * @returns {string}
+ * @param a
+ */
+function quux () {}
+",
+            r"
+/**
+ * @param b A long
+ *   description
+ * @param a
+ * @returns {string}
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @typedef Foo<T>
+ * @template {Object} T
+ * @prop {T} bar
+ */
+",
+            r"
+/**
+ * @template {Object} T
+ * @typedef Foo<T>
+ * @prop {T} bar
+ */
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @abc
+ * @def
+ * @xyz
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true }])),
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @def
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "tagSequence": [{ "tags": ["def", "xyz", "abc"] }] }])),
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @def
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "tagSequence": [{ "tags": ["def", "xyz"] }, { "tags": ["abc"] }],
+            }])),
+        ),
+        (
+            r"
+/**
+ * @returns {string}
+ * @ignore
+ * @param b A long
+ *   description
+ * @param a
+ * @module
+ */
+function quux () {}
+",
+            r"
+/**
+ * @module
+ * @param b A long
+ *   description
+ * @param a
+ * @returns {string}
+ * @ignore
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @abc
+ * @abc
+ * @def
+ * @xyz
+ */
+function quux () {}
+",
+            r"
+/**
+ * @abc
+ * @abc
+ * @def
+ * @xyz
+ * @xyz
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true }])),
+        ),
+        (
+            r"
+/**
+ * @param b A long
+ *   description
+ * @module
+ */
+function quux () {}
+",
+            r"
+/**
+ * @module
+ * @param b A long
+ *   description
+ */
+function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @xyz
+ *
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 2,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ *
+ *
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @xyz
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz A multiline
+ * description
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @xyz A multiline
+ * description
+ *
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 2,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+        ),
+        (
+            r"
+/**
+ * @def
+ * @xyz
+ * @xyz
+ *
+ *
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @xyz
+ * @xyz
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+        ),
+        (
+            r"
+/**
+ * Foo
+ *
+ * @param {(
+ *  req: express.Request,
+ *  done: (error: any, user?: any, info?: any) => void
+ * ) => void} verify - callback to excute custom authentication logic
+ * @see https://github.com/jaredhanson/passport/blob/v0.4.1/lib/middleware/authenticate.js#L217
+ *
+ */
+",
+            r"
+/**
+ * Foo
+ *
+ * @see https://github.com/jaredhanson/passport/blob/v0.4.1/lib/middleware/authenticate.js#L217
+ *
+ * @param {(
+ *  req: express.Request,
+ *  done: (error: any, user?: any, info?: any) => void
+ * ) => void} verify - callback to excute custom authentication logic
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @returns {string} Return value description.
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ *
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ *
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ *
+ * @tutorial Asd
+ * @license MIT
+ * @tutorial Asd
+ * @license MIT
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @tutorial Asd
+ * @license MIT
+ *
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @tutorial Asd
+ * @license MIT
+ * @listens event:eventName
+ * @listens className~event:eventName
+ *
+ * @param {string} var1 - Description.
+ * @param {string} var2 - Description of optional variable.
+ * @param {string} var3 - Description of optional variable with default variable.
+ * @param {object} objectVar - Description.
+ * @param {string} objectVar.key - Description of a key in the objectVar parameter.
+ *
+ * @yields {string} Yielded value description.
+ *
+ * @returns {string} Return value description.
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user_2 }])),
+        ),
+        (
+            r"
+/**
+ * @def
+ * @zzz
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @def
+ * @zzz
+ *
+ * @abc
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [
+                    { "tags": ["qrs"] },
+                    { "tags": ["def", "-other", "xyz"] },
+                    { "tags": ["abc"] },
+                ],
+            }])),
+        ),
+        (
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @tutorial Asd
+ *
+ * @license MIT
+ *
+ *
+ */
+",
+            r"
+/**
+ * Summary. (use period)
+ *
+ * Description. (use period)
+ *
+ * @since      1.0.1
+ * @access     private
+ *
+ * @class
+ * @mixes    mixin
+ *
+ * @alias    realName
+ * @memberof namespace
+ *
+ * @see  Function/class relied on
+ * @global
+ *
+ * @fires   eventName
+ * @fires   className#eventName
+ * @tutorial Asd
+ * @license MIT
+ *
+ *
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_user_2 }])),
+        ),
+        (
+            r"
+/**
+ * Makes an A.
+ * @constructor A
+ *
+ * @param a The a.
+ */
+function A (a) {}
+",
+            r"
+/**
+ * Makes an A.
+ * @constructor A
+ * @param a The a.
+ */
+function A (a) {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @xyz
+ * @def
+ * @abc
+ */
+function quux () {}
+",
+            r"
+/**
+ * @abc
+ * @def
+ * @xyz
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "alphabetizeExtras": true, "tagSequence": [] }])),
+        ),
+        (
+            r"
+/**
+ * @example
+ * enum Color { Red, Green, Blue }
+ * faker.helpers.enumValue(Color) // 1 (Green)
+ *
+ * enum Direction { North = 'North', South = 'South'}
+ * faker.helpers.enumValue(Direction) // 'South'
+ *
+ * enum HttpStatus { Ok = 200, Created = 201, BadRequest = 400, Unauthorized = 401 }
+ * faker.helpers.enumValue(HttpStatus) // 200 (Ok)
+ * @since 8.0.0
+ */
+",
+            r"
+/**
+ * @example
+ * enum Color { Red, Green, Blue }
+ * faker.helpers.enumValue(Color) // 1 (Green)
+ *
+ * enum Direction { North = 'North', South = 'South'}
+ * faker.helpers.enumValue(Direction) // 'South'
+ *
+ * enum HttpStatus { Ok = 200, Created = 201, BadRequest = 400, Unauthorized = 401 }
+ * faker.helpers.enumValue(HttpStatus) // 200 (Ok)
+ *
+ * @since 8.0.0
+ */
+",
+            Some(serde_json::json!([{ "tagSequence": tag_sequence_faker }])),
+        ),
+        (
+            r"
+/**
+ * @param b
+ * @param a
+ * @returns {string}
+ * @example abc
+ *
+ *
+ * @example def
+ */
+function quux () {}
+",
+            r"
+/**
+ * @param b
+ * @param a
+ * @returns {string}
+ * @example abc
+ *
+ * @example def
+ */
+function quux () {}
+",
+            Some(serde_json::json!([{ "linesBetween": 0, "tagExceptions": { "example": 1 } }])),
+        ),
+        (
+            r"
+        /** @returns {string}
+         * @param b
+         * @param a
+         */
+        function quux () {}
+",
+            r"
+        /**
+         * @param b
+         * @param a
+         * @returns {string}
+         */
+        function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+        /** @example abc
+         * @param b
+         * @param a
+         * @returns {string}
+         */
+        function quux () {}
+",
+            r"
+        /**
+         * @param b
+         * @param a
+         * @returns {string}
+         * @example abc
+         */
+        function quux () {}
+",
+            None,
+        ),
+        (
+            r"
+        /** @returns {number} The sum
+         *   of both numbers.
+         * @param {number} a The a.
+         */
+        function quux (a) {}
+",
+            r"
+        /**
+         * @param {number} a The a.
+         * @returns {number} The sum
+         *   of both numbers.
+         */
+        function quux (a) {}
+",
+            None,
+        ),
+        (
+            r"
+        /**
+         * @returns {string} The result
+         * @param a The a
+         *   more about a */
+        function quux (a) {}
+",
+            r"
+        /**
+         * @param a The a
+         *   more about a
+         * @returns {string} The result
+         */
+        function quux (a) {}
+",
+            None,
+        ),
+        (
+            r"
+        /**
+         * @returns {string} The result
+         * @param a The a */
+        function quux (a) {}
+",
+            r"
+        /**
+         * @param a The a
+         * @returns {string} The result
+         */
+        function quux (a) {}
+",
+            None,
+        ),
+        (
+            r"
+        /** @returns {string} The result
+         * @param a The a */
+        function quux (a) {}
+",
+            r"
+        /**
+         * @param a The a
+         * @returns {string} The result
+         */
+        function quux (a) {}
+",
+            None,
+        ),
         (
             r"
 /**
@@ -968,7 +3221,6 @@ export function add(a, b) {
               { "linesBetween": 0, "tagExceptions": { "example": 1 } },
             ])),
         ),
-        // Reordering moves multi-line descriptions along with the tag
         (
             r"
 /**
@@ -993,6 +3245,96 @@ export function add(a) {
 }
 ",
             None,
+        ),
+        (
+            r"
+/**
+  @param a *bold* 日本語
+  @returns {number}
+ */
+function quux(a) {}
+",
+            r"
+/**
+  @param a *bold* 日本語
+  *
+  @returns {number}
+ */
+function quux(a) {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [{ "tags": ["param"] }, { "tags": ["returns"] }],
+            }])),
+        ),
+        (
+            r"
+/** @param a
+ * @returns {number}
+ */
+function quux(a) {}
+",
+            r"
+/** @param a
+ *
+ * @returns {number}
+ */
+function quux(a) {}
+",
+            Some(serde_json::json!([{
+                "linesBetween": 1,
+                "tagSequence": [{ "tags": ["param"] }, { "tags": ["returns"] }],
+            }])),
+        ),
+        (
+            r"
+/**
+ * @param a First paragraph.
+ *
+ * Second paragraph.
+ *
+ * @param b
+ */
+function quux(a, b) {}
+",
+            r"
+/**
+ * @param a First paragraph.
+ *
+ * Second paragraph.
+ * @param b
+ */
+function quux(a, b) {}
+",
+            None,
+        ),
+        (
+            r"
+/**
+ * @example
+ * foo();
+ *
+ * bar();
+ *
+ *
+ * @example
+ * baz();
+ */
+function quux() {}
+",
+            r"
+/**
+ * @example
+ * foo();
+ *
+ * bar();
+ *
+ * @example
+ * baz();
+ */
+function quux() {}
+",
+            Some(serde_json::json!([{ "linesBetween": 0, "tagExceptions": { "example": 1 } }])),
         ),
     ];
 
