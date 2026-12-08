@@ -1,0 +1,75 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/update-expression-member-to-numeric-in-value-block.js
+---
+import { c as _c } from "react/compiler-runtime";
+// `++`/`--` on a member inside a value block (a ternary arm) must keep the
+// component compiling (gh-30982) while preserving ToNumeric semantics: a string
+// becomes a number and a BigInt stays a BigInt, unlike the upstream lowering
+// `obj.p = obj.p + 1` (gh-27424).
+function Component(t0) {
+	const $ = _c(11);
+	let t8, t9, t10, t11;
+	const { c, initial } = t0;
+	let before;
+	let counter;
+	let t1;
+	if ($[0] !== c || $[1] !== initial) {
+		counter = { current: initial };
+		before = c ? (t8 = counter.current, t9 = t8++, counter.current = t8, t9) : 0;
+		t1 = c ? (t10 = counter.current, t11 = ++t10, counter.current = t10, t11) : 0;
+		$[0] = c;
+		$[1] = initial;
+		$[2] = before;
+		$[3] = counter;
+		$[4] = t1;
+	} else {
+		before = $[2];
+		counter = $[3];
+		t1 = $[4];
+	}
+	const after = t1;
+	const t2 = typeof before;
+	const t3 = String(before);
+	const t4 = typeof after;
+	const t5 = String(after);
+	const t6 = String(counter.current);
+	let t7;
+	if ($[5] !== t2 || $[6] !== t3 || $[7] !== t4 || $[8] !== t5 || $[9] !== t6) {
+		t7 = <div>{t2}:{t3}|{t4}:{t5}|{t6}</div>;
+		$[5] = t2;
+		$[6] = t3;
+		$[7] = t4;
+		$[8] = t5;
+		$[9] = t6;
+		$[10] = t7;
+	} else {
+		t7 = $[10];
+	}
+	return t7;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		c: true,
+		initial: "5"
+	}],
+	sequentialRenders: [
+		{
+			c: true,
+			initial: "5"
+		},
+		{
+			c: true,
+			initial: 5n
+		},
+		{
+			c: true,
+			initial: 1.5
+		},
+		{
+			c: false,
+			initial: "5"
+		}
+	]
+};
