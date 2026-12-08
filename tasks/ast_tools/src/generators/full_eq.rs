@@ -221,6 +221,8 @@ fn generate_primitive_body(primitive_def: &PrimitiveDef) -> Option<TokenStream> 
     match primitive_def.name() {
         // Private type
         "PointerAlign" => None,
+        // `NodeIdCounter` depends on allocation/speculation order, same as `NodeId`
+        "NodeIdCounter" => Some(quote!(true)),
         // `Atomic*` types do not implement `PartialEq`
         name if name.starts_with("Atomic") => None,
         // See `ContentEq` impl for why `.to_bits()`

@@ -61,7 +61,7 @@ function deserializeProgram(pos) {
     program = (parent = {
       type: "Program",
       body: null,
-      sourceType: deserializeModuleKind(pos + 137),
+      sourceType: deserializeModuleKind(pos + 145),
       hashbang: null,
       start,
       end,
@@ -6185,9 +6185,9 @@ function deserializeUpdateOperator(pos) {
 function deserializeRawTransferData(pos) {
   return {
     program: deserializeProgram(pos),
-    comments: deserializeVecComment(pos + 144),
-    module: deserializeEcmaScriptModule(pos + 168),
-    errors: deserializeVecError(pos + 272),
+    comments: deserializeVecComment(pos + 152),
+    module: deserializeEcmaScriptModule(pos + 176),
+    errors: deserializeVecError(pos + 280),
   };
 }
 

@@ -71,7 +71,7 @@ function deserializeProgram(pos) {
       ((node$0 = Object.create(NodeProto)),
       (node$0.type = "Program"),
       (node$0.body = null),
-      (node$0.sourceType = deserializeModuleKind(pos + 137)),
+      (node$0.sourceType = deserializeModuleKind(pos + 145)),
       Object.defineProperty(node$0, "comments", {
         get() {
           comments === null && initComments();

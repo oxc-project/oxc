@@ -49,7 +49,7 @@ impl Def for PrimitiveDef {
     /// Get if type has a lifetime.
     #[expect(unused_variables)]
     fn has_lifetime(&self, schema: &Schema) -> bool {
-        matches!(self.name(), "&str" | "Str" | "Ident" | "JSStr")
+        matches!(self.name(), "&str" | "Str" | "Ident" | "JSStr" | "NodeIdCounter")
     }
 
     /// Get type signature (including lifetimes).
@@ -83,6 +83,13 @@ impl Def for PrimitiveDef {
                     quote!(JSStr<'_>)
                 } else {
                     quote!(JSStr<'a>)
+                }
+            }
+            "NodeIdCounter" => {
+                if anon {
+                    quote!(NodeIdCounter<'_>)
+                } else {
+                    quote!(NodeIdCounter<'a>)
                 }
             }
             _ => {

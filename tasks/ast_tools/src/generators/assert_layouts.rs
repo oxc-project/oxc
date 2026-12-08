@@ -597,6 +597,8 @@ impl LayoutCalculator<'_> {
             "AtomicIsize" => usize_layout,
             // `AtomicPtr` has no niche - like `*mut T`, not `NonNull<T>`
             "AtomicPtr" => usize_layout,
+            // `NodeIdCounter<'a>` is `#[repr(transparent)]` around `&'a Cell<u32>`
+            "NodeIdCounter" => non_zero_usize_layout,
             "PointerAlign" => Layout {
                 layout_64: PlatformLayout::from_size_align(0, 8),
                 layout_32: PlatformLayout::from_size_align(0, 4),
