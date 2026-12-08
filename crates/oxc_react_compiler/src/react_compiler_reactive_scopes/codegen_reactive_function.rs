@@ -264,9 +264,7 @@ struct OxcContext<'a, 'env> {
     env: &'env mut Environment<'a>,
     next_cache_index: u32,
     declarations: FxHashSet<DeclarationId>,
-    /// Lvalues of declaration-producing instructions hoisted out of value
-    /// blocks (see [`ox_hoist_value_block_declarations`]), emitted as a single
-    /// `let` declaration at the top of the enclosing function body.
+    /// Bindings hoisted out of value blocks for a function-top `let` declaration.
     hoisted: Vec<(Span, Ident<'a>)>,
     temp: OxcTemporaries<'a>,
     object_methods: FxHashMap<IdentifierId, (InstructionValue<'a>, Option<Span>)>,
@@ -498,9 +496,6 @@ fn ox_codegen_reactive_function<'a>(
     let params = ox_convert_parameters(cx, &func.params)?;
     let mut statements = ox_codegen_block(cx, &func.body)?;
 
-    // Emit the value-block-hoisted lvalues (see `ox_hoist_value_block_declarations`)
-    // as a single `let` declaration at the top of the body, before their
-    // assignment expressions inside value blocks.
     let hoisted = std::mem::take(&mut cx.hoisted);
     if !hoisted.is_empty() {
         let mut declarators: oxc_allocator::Vec<'a, oxc_ast::ast::VariableDeclarator<'a>> =
@@ -1791,33 +1786,13 @@ fn ox_codegen_instruction_value_to_expression<'a>(
     Ok(ox_convert_value_to_expression(&cx.ast, value))
 }
 
-/// Hoist declaration-producing instructions of a value block out of it:
-/// register the lvalue as already declared so
-/// [`ox_codegen_instruction`] emits an assignment expression (`name = value`)
-/// instead of a `let`/`const` declaration statement (which is not representable
-/// as an expression), and record the binding so the enclosing function body
-/// starts with a single `let name;` declaration for it.
-///
-/// Unlike the TS implementation, this hoists instead of raising
-/// "Cannot declare variables in a value block": the oxc-only member-update
-/// lowering (ToNumeric semantics for `++obj.p`) creates promoted temporaries
-/// inside value blocks (e.g. ternary arms), which upstream lowers to a single
-/// expression and therefore never declares there. The hoisted temporaries are
-/// compiler-generated, assigned before every use, so a function-level `let` is
-/// safe.
+/// Hoist declaration-producing instructions in a value block to function scope
+/// so codegen emits assignment expressions instead of `VariableDeclaration`s.
 fn ox_hoist_value_block_declarations<'a>(
     cx: &mut OxcContext<'a, '_>,
     instructions: &[ReactiveInstruction<'a>],
 ) {
     for instr in instructions {
-        // Collect the lvalue that this instruction would declare: either a
-        // `Let`/`Const` `StoreLocal` value (the member-update lowering), or the
-        // instruction's own lvalue on the generic codegen path (`const name = expr`,
-        // e.g. an SSA copy bound to a promoted temporary). Instruction kinds with
-        // their own statement codegen (`ox_codegen_instruction_nullable`) never
-        // reach that path, `Reassign` stores already codegen as assignments, and
-        // unnamed temporaries are inlined via `cx.temp`, so only these need
-        // hoisting.
         let generic_path = !matches!(
             &instr.value,
             ReactiveValue::Instruction(
@@ -1850,12 +1825,8 @@ fn ox_hoist_value_block_declarations<'a>(
             && !cx.has_declared(place.identifier)
             && let Some(span) = span
         {
-            // Give the hoisted temporary a fresh function-level name: reactive
-            // scopes rename their locals independently and sibling scopes may
-            // reuse the same names, but the hoisted `let` is emitted at
-            // function level where they would collide. Rename every identifier
-            // sharing the declaration, since SSA gives each definition its own
-            // identifier id.
+            // Sibling reactive scopes may reuse local names, so give the
+            // function-level hoisted binding a fresh name.
             let name = cx.fresh_name("t");
             let decl_id = cx.env.identifiers[place.identifier].declaration_id;
             for ident in cx.env.identifiers.iter_mut() {
@@ -1893,13 +1864,10 @@ fn ox_codegen_instruction_value<'a>(
             )))
         }
         ReactiveValue::SequenceExpression { instructions, value, .. } => {
-            // Unlike the TS implementation, which bails out with a Todo when a
-            // declaration reaches a value block, hoist the declaration to the top
-            // of the enclosing function and codegen the store as an assignment
-            // expression. The oxc-only member-update lowering (ToNumeric
-            // semantics for `++obj.p`) creates promoted temporaries inside value
-            // blocks such as ternary arms, which upstream lowers to a single
-            // expression and therefore never declares there.
+            // Unlike the TS implementation, hoist compiler-generated value-block
+            // declarations to function scope instead of bailing out with a Todo;
+            // oxc's ToNumeric member-update and reused-operand lowerings emit
+            // promoted temporaries inside value blocks.
             ox_hoist_value_block_declarations(cx, instructions);
             let block_items = oxc_allocator::Vec::from_iter_in(
                 instructions
