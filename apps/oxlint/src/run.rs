@@ -12,6 +12,28 @@ use napi_derive::napi;
 
 use crate::{init::init_tracing, lint::CliRunner, result::CliRunResult};
 
+// Type of buffer passed to `lintFile` JS callback.
+//
+// `RawTransferBuffer` is passed to JS as a `Uint8Array`. NAPI-RS's TypeScript type def generator
+// doesn't know `RawTransferBuffer`, so uses its name as-is in the type of `JsLintFileCb`.
+// `RawTransferBufferTsDef` below defines `RawTransferBuffer` as `Uint8Array` in the type defs.
+//
+// JS plugins are only supported on 64-bit little-endian platforms, and `RawTransferBuffer` only exists
+// on those platforms. On other platforms, `lintFile` is never called, so use NAPI-RS's `Uint8Array`.
+cfg_select! {
+    all(target_pointer_width = "64", target_endian = "little") => {
+        use oxc_napi::raw_transfer::RawTransferBuffer;
+    }
+    _ => {
+        type RawTransferBuffer = Uint8Array;
+    }
+}
+
+// Only defines `RawTransferBuffer` type in the TypeScript type defs (see above). Not used in Rust.
+/// Raw transfer buffer. Passed to JS as a `Uint8Array`.
+#[napi(js_name = "RawTransferBuffer")]
+pub type RawTransferBufferTsDef = Uint8Array;
+
 /// JS callback to load a JS plugin.
 #[napi]
 pub type JsLoadPluginCb = ThreadsafeFunction<
@@ -43,15 +65,15 @@ pub type JsLoadPluginCb = ThreadsafeFunction<
 pub type JsLintFileCb = ThreadsafeFunction<
     // Arguments
     FnArgs<(
-        String,             // Absolute path of file to lint
-        u32,                // Buffer ID
-        Option<Uint8Array>, // Buffer (optional)
-        Vec<u32>,           // Array of rule IDs
-        Vec<u32>,           // Array of options IDs
-        String,             // Settings for the file, as JSON string
-        String,             // Globals for the file, as JSON string
-        bool,               // Whether to collect per-rule timing information
-        Option<String>,     // Workspace URI (`None` in CLI mode, `Some` in LSP mode)
+        String,                    // Absolute path of file to lint
+        u32,                       // Buffer ID
+        Option<RawTransferBuffer>, // Buffer (optional)
+        Vec<u32>,                  // Array of rule IDs
+        Vec<u32>,                  // Array of options IDs
+        String,                    // Settings for the file, as JSON string
+        String,                    // Globals for the file, as JSON string
+        bool,                      // Whether to collect per-rule timing information
+        Option<String>,            // Workspace URI (`None` in CLI mode, `Some` in LSP mode)
     )>,
     // Return value
     Option<String>, // Success or failure payload serialized to JSON, or `None` if no output
@@ -59,7 +81,7 @@ pub type JsLintFileCb = ThreadsafeFunction<
     FnArgs<(
         String,
         u32,
-        Option<Uint8Array>,
+        Option<RawTransferBuffer>,
         Vec<u32>,
         Vec<u32>,
         String,
