@@ -79,7 +79,7 @@ mod test {
 
     use oxc_allocator::Allocator;
     use oxc_ast::ast::Statement;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
 
@@ -92,7 +92,7 @@ mod test {
 
     fn assert_is_temporary_array(source: &str, expected: bool) {
         let allocator = Allocator::default();
-        let parser_ret = Parser::new(&allocator, source, SourceType::ts()).parse();
+        let parser_ret = Source::from_str(source, SourceType::ts(), &allocator).parse();
         assert!(parser_ret.diagnostics.is_empty(), "Parse error in: {source}");
         let program = allocator.alloc(parser_ret.program);
         let Some(Statement::ExpressionStatement(statement)) = program.body.last() else {
