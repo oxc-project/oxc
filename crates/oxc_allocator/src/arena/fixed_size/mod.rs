@@ -6,8 +6,7 @@
 //!
 //! [`Arena::from_fixed_size_block`] constructs an [`Arena`] which uses an existing fixed-size block.
 //! [`Arena::fixed_size_block_ptr`] gets pointer to the block of a fixed-size [`Arena`].
-//! [`Arena::fixed_size_id`] and [`Arena::fixed_size_is_double_owned_flag`] access metadata stored
-//! in the block's `ChunkFooter`.
+//! [`Arena::fixed_size_id`] accesses metadata stored in the block's `ChunkFooter`.
 //! They are the same on all platforms.
 //!
 //! Allocating directly from the system bypasses any registered alternative global allocator
@@ -170,21 +169,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // with a valid `ChunkFooter`
         let footer = unsafe { self.current_chunk_footer_ptr.get().unwrap_unchecked().as_ref() };
         footer.id
-    }
-
-    /// Get reference to `is_double_owned` flag of this fixed-size [`Arena`].
-    ///
-    /// # SAFETY
-    ///
-    /// This [`Arena`] must have been created with [`Arena::new_fixed_size`] or [`Arena::from_fixed_size_block`].
-    pub unsafe fn fixed_size_is_double_owned_flag(&self) -> &AtomicBool {
-        // SAFETY: Caller guarantees this is a fixed-size `Arena`, so it has a current chunk,
-        // with a valid `ChunkFooter`. The `ChunkFooter` lives as long as the `Arena`,
-        // so the returned `&AtomicBool` lives as long as the borrow of `&self`.
-        unsafe {
-            let footer_ptr = self.current_chunk_footer_ptr.get().unwrap_unchecked();
-            ChunkFooter::is_double_owned_flag(footer_ptr)
-        }
     }
 }
 
@@ -375,9 +359,10 @@ mod tests {
         let arena = Arena::new_fixed_size(0).unwrap();
         let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
 
-        // Add a 2nd owner of the block
-        // SAFETY: `arena` was created with `Arena::new_fixed_size`
-        let is_double_owned_flag = unsafe { arena.fixed_size_is_double_owned_flag() };
+        // Add a 2nd owner of the block.
+        // SAFETY: `footer_ptr` points to `arena`'s `ChunkFooter`,
+        // and the reference is not used after `arena` is dropped.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
         let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
         assert!(!was_double_owned);
 
@@ -410,10 +395,12 @@ mod tests {
         let arena = Arena::new_fixed_size(0).unwrap();
         // SAFETY: `arena` was created with `Arena::new_fixed_size`
         let block_ptr = unsafe { arena.fixed_size_block_ptr() };
+        let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
 
-        // Add a 2nd owner of the block
-        // SAFETY: `arena` was created with `Arena::new_fixed_size`
-        let is_double_owned_flag = unsafe { arena.fixed_size_is_double_owned_flag() };
+        // Add a 2nd owner of the block.
+        // SAFETY: `footer_ptr` points to the block's `ChunkFooter`, which is not freed until both owners
+        // have released the block, and the reference is not used after that.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
         let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
         assert!(!was_double_owned);
 
@@ -427,8 +414,6 @@ mod tests {
         // The 2nd owner holds one of the block's ownerships, and transfers it to `owner`.
         // No other `Arena` using the block exists. No references to data in the block exist.
         let owner: Arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
-        // SAFETY: `owner` was created with `Arena::from_fixed_size_block`
-        let is_double_owned_flag = unsafe { owner.fixed_size_is_double_owned_flag() };
         assert!(!is_double_owned_flag.load(Ordering::SeqCst));
         write_to_arena(&owner);
 
