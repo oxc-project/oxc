@@ -1,0 +1,59 @@
+---
+source: crates/oxc_linter/src/tester.rs
+assertion_line: 527
+---
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: summary, typeSummary, module, exports, file, fileoverview, overview, import, template, typedef, interface, record, name, kind, type, alias, external, host, callback, func, function, method, class, constructor, modifies, mixes, mixin, mixinClass, mixinFunction, namespace, borrows, constructs, lends, implements, requires, desc,
+  │ description, classdesc, tutorial, copyright, license, internal, overload, const, constant, final, global, readonly, abstract, virtual, var, member, memberof, memberof!, inner, instance, inheritdoc, inheritDoc, override, hideconstructor, param, arg, argument, prop, property, return, returns, async, generator, default, defaultvalue, enum, augments, extends, throws, exception, yield, yields,
+  │ event, fires, emits, listens, this, satisfies, static, private, protected, public, access, package, -other, see, example, closurePrimitive, customElement, expose, hidden, idGenerator, meaning, ngInject, owner, wizaction, define, dict, export, externs, implicitCast, noalias, nocollapse, nocompile, noinline, nosideeffects, polymer, polymerBehavior, preserve, struct, suppress, unrestricted,
+  │ category, ignore, author, version, variation, since, deprecated, todo
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @returns {number}
+   · ────────────────────
+ 4 │  * @param {number} a
+   ╰────
+  help: Replace ` * @returns {number}
+         * @param {number} a
+         * @param {number} b
+        ` with ` * @param {number} a
+         * @param {number} b
+         * @returns {number}
+        `.
+
+  ⚠ jsdoc(sort-tags): Tag groups do not have the expected whitespace
+   ╭─[sort_tags.tsx:4:1]
+ 3 │  * @param {number} a
+ 4 │  * @param {number} b
+   · ────────────────────
+ 5 │  * @returns {number}
+   ╰────
+  help: Replace `` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Intra-group tags have unexpected whitespace
+   ╭─[sort_tags.tsx:5:1]
+ 4 │  * @param {number} b
+ 5 │  * @example add(1, 2)
+   · ─────────────────────
+ 6 │  *
+   ╰────
+  help: Replace ` *
+         *
+        ` with ` *
+        `.
+
+  ⚠ jsdoc(sort-tags): Tags are not in the prescribed order: (alphabetical)
+   ╭─[sort_tags.tsx:3:1]
+ 2 │ /**
+ 3 │  * @zeta
+   · ────────
+ 4 │  * @beta
+   ╰────
+  help: Replace ` * @zeta
+         * @beta
+         * @alpha
+        ` with ` * @alpha
+         * @beta
+         * @zeta
+        `.
