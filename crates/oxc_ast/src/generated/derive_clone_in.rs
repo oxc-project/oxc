@@ -34,6 +34,7 @@ impl<'new_alloc> CloneIn<'new_alloc> for Program<'_> {
                 &self.scope_id,
                 with_semantic_ids,
             ),
+            next_node_id: CloneIn::clone_in_impl(&self.next_node_id, with_semantic_ids, allocator),
         }
     }
 }

@@ -10,7 +10,7 @@ use crate::ast::*;
 #[cfg(target_pointer_width = "64")]
 const _: () = {
     // Padding: 4 bytes
-    assert!(size_of::<Program>() == 144);
+    assert!(size_of::<Program>() == 152);
     assert!(align_of::<Program>() == 8);
     assert!(offset_of!(Program, span) == 0);
     assert!(offset_of!(Program, node_id) == 8);
@@ -20,7 +20,8 @@ const _: () = {
     assert!(offset_of!(Program, hashbang) == 56);
     assert!(offset_of!(Program, directives) == 88);
     assert!(offset_of!(Program, body) == 112);
-    assert!(offset_of!(Program, source_type) == 136);
+    assert!(offset_of!(Program, next_node_id) == 136);
+    assert!(offset_of!(Program, source_type) == 144);
 
     assert!(size_of::<Expression>() == 16);
     assert!(align_of::<Expression>() == 8);
@@ -1860,7 +1861,7 @@ const _: () = {
 #[cfg(target_pointer_width = "32")]
 const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     // Padding: 0 bytes
-    assert!(size_of::<Program>() == 96);
+    assert!(size_of::<Program>() == 100);
     assert!(align_of::<Program>() == 4);
     assert!(offset_of!(Program, span) == 0);
     assert!(offset_of!(Program, node_id) == 8);
@@ -1870,7 +1871,8 @@ const _: () = if cfg!(target_family = "wasm") || align_of::<u64>() == 8 {
     assert!(offset_of!(Program, hashbang) == 40);
     assert!(offset_of!(Program, directives) == 60);
     assert!(offset_of!(Program, body) == 76);
-    assert!(offset_of!(Program, source_type) == 92);
+    assert!(offset_of!(Program, next_node_id) == 92);
+    assert!(offset_of!(Program, source_type) == 96);
 
     assert!(size_of::<Expression>() == 8);
     assert!(align_of::<Expression>() == 4);

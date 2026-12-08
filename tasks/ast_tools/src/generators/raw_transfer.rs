@@ -1021,7 +1021,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         // Reuse deserializer for `&str`
         "Str" | "Ident" => return,
         // Dummy type
-        "PointerAlign" => return,
+        "PointerAlign" | "NodeIdCounter" => return,
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u64" => "
