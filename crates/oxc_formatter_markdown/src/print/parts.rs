@@ -151,6 +151,25 @@ impl<'a> Parts<'a> {
         out.into_str()
     }
 
+    /// Whether the content reads as `raw` does (`flat`, without building it):
+    /// the same bytes, a separator standing for one space or newline (either is whitespace to a delimiter run).
+    pub fn reads_as(&self, raw: &str) -> bool {
+        let mut rest = raw.as_bytes();
+        for item in &self.items {
+            rest = match (item, rest) {
+                (Item::Atom(Atom::Str(s)), _) => match rest.strip_prefix(s.as_bytes()) {
+                    Some(tail) => tail,
+                    None => return false,
+                },
+                (Item::Sep(_), [b' ' | b'\n', tail @ ..]) | (Item::Atom(_), [b'\n', tail @ ..]) => {
+                    tail
+                }
+                _ => return false,
+            };
+        }
+        rest.is_empty()
+    }
+
     /// `value` split into lines, `separator` between them.
     pub fn push_lines(&mut self, value: &'a str, separator: Atom<'a>) {
         for (i, line) in value.split('\n').enumerate() {

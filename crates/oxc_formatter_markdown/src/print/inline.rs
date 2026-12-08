@@ -86,8 +86,16 @@ pub fn collect_phrasing<'a>(
         parts
     };
     let consistent = |parts: &Parts<'a>, f: &MarkdownFormatter<'_, 'a>| {
-        !parts.marks.iter().any(|m| matches!(m, Mark::Delimiter { .. }))
-            || pairing::consistent(parts.flat(f.allocator()), &parts.marks)
+        if !parts.marks.iter().any(|m| matches!(m, Mark::Delimiter { .. })) {
+            return true;
+        }
+        // Printed as the parser read it: the runs pair as they did
+        let as_written = children.first().zip(children.last()).is_some_and(|(first, last)| {
+            parts.reads_as(
+                f.context().source_text().slice_range(first.span().start, last.span().end),
+            )
+        });
+        as_written || pairing::consistent(parts.flat(f.allocator()), &parts.marks)
     };
     let initial = if raw { Raw::Text } else { Raw::No };
     let mut parts = collect(initial, f);
