@@ -390,7 +390,6 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let bytes = s.as_bytes();
         if bytes[0] == b'-' && s.len() > 1 {
             is_negative = true;
-            int_value = -int_value;
             start += 1;
         }
         if bytes[start] == b'0' && s.len() > 1 {
