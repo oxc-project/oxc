@@ -44,6 +44,9 @@ use super::define_generator;
 /// Offset of length field in `&str`
 const STR_LEN_OFFSET: u32 = 8;
 
+/// Offset of WTF-8 tag field in `JSStr`
+const JS_STR_TAG_OFFSET: u32 = 12;
+
 /// Bytes reserved for `malloc`'s metadata
 const MALLOC_RESERVED_SIZE: u32 = 16;
 
@@ -775,6 +778,15 @@ impl<'s> StructDeserializerGenerator<'s> {
             }
 
             field_name.clone()
+        } else if let Some(value) = self.generate_source_backed_string_field(
+            field,
+            struct_def,
+            struct_offset,
+            field_offset,
+            field_type,
+        ) {
+            inline = true;
+            value
         } else if field.estree.from_span {
             // Derive value from `sourceText.slice(start, end)` instead of deserializing.
             // Field must be `Str`, `Ident`, `&str`, or `Option` containing one of those types.
@@ -835,6 +847,139 @@ impl<'s> StructDeserializerGenerator<'s> {
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, inline });
+    }
+
+    fn generate_source_backed_string_field(
+        &mut self,
+        field: &FieldDef,
+        struct_def: &StructDef,
+        struct_offset: u32,
+        field_offset: u32,
+        field_type: &TypeDef,
+    ) -> Option<String> {
+        let field_name = field.name();
+        let value = match (struct_def.name(), field_name) {
+            (
+                "IdentifierName" | "IdentifierReference" | "LabelIdentifier" | "JSXIdentifier",
+                "name",
+            ) => {
+                assert!(
+                    field_type.as_primitive().is_some_and(|p| matches!(p.name(), "Str" | "Ident")),
+                    "Expected `Str` or `Ident` for `{}::{field_name}`",
+                    struct_def.name(),
+                );
+                debug_assert!(field_offset.is_multiple_of(4));
+                let ptr_pos32 = pos_offset_shift(field_offset, 2);
+                let field_pos = pos_offset(field_offset);
+                let deser_fn = field_type.deser_name(self.schema);
+                format!(
+                    "int32[{ptr_pos32}] >= sourceStartPos ? sourceText.slice(start, end) : {deser_fn}({field_pos})"
+                )
+            }
+            ("BindingIdentifier", "name") => {
+                assert!(
+                    field_type.as_primitive().is_some_and(|p| p.name() == "Ident"),
+                    "Expected `Ident` for `BindingIdentifier::name`",
+                );
+                debug_assert!(field_offset.is_multiple_of(4));
+                let ptr_pos32 = pos_offset_shift(field_offset, 2);
+                let field_pos = pos_offset(field_offset);
+                let deser_fn = field_type.deser_name(self.schema);
+                format!(
+                    "int32[{ptr_pos32}] >= sourceStartPos && sourceText.charCodeAt(start) !== 34 && sourceText.charCodeAt(start) !== 39 ? sourceText.slice(start, end) : {deser_fn}({field_pos})"
+                )
+            }
+            ("PrivateIdentifier", "name") => {
+                assert!(
+                    field_type.as_primitive().is_some_and(|p| p.name() == "Ident"),
+                    "Expected `Ident` for `PrivateIdentifier::name`",
+                );
+                debug_assert!(field_offset.is_multiple_of(4));
+                let ptr_pos32 = pos_offset_shift(field_offset, 2);
+                let field_pos = pos_offset(field_offset);
+                let deser_fn = field_type.deser_name(self.schema);
+                format!(
+                    "int32[{ptr_pos32}] >= sourceStartPos ? sourceText.slice(start + 1, end) : {deser_fn}({field_pos})"
+                )
+            }
+            ("StringLiteral", "value") => {
+                assert!(
+                    field_type.as_primitive().is_some_and(|p| p.name() == "JSStr"),
+                    "Expected `JSStr` for `StringLiteral::value`",
+                );
+                assert_eq!(
+                    field_type.layout_64().niche.as_ref().unwrap().offset,
+                    JS_STR_TAG_OFFSET,
+                );
+                let raw_field = struct_def.fields.iter().find(|f| f.name() == "raw").unwrap();
+                assert!(raw_field.estree.from_span);
+                assert_option_str_zero_niche(raw_field, self.schema);
+                let raw_offset = struct_offset + raw_field.offset_64();
+                debug_assert!(field_offset.is_multiple_of(4) && raw_offset.is_multiple_of(4));
+                let raw_ptr_pos32 = pos32_offset(raw_offset);
+                let raw_ptr_hi_pos32 = pos32_offset(raw_offset + 4);
+                let raw_len_pos32 = pos32_offset(raw_offset + STR_LEN_OFFSET);
+                let value_ptr_pos32 = pos32_offset(field_offset);
+                let value_len_pos32 = pos32_offset(field_offset + STR_LEN_OFFSET);
+                let value_tag_pos = pos_offset(field_offset + JS_STR_TAG_OFFSET);
+                let value_pos = pos_offset(field_offset);
+                let deser_fn = field_type.deser_name(self.schema);
+
+                self.inline_preamble.push(format!(
+                    "const pos32 = pos >> 2, rawPtr = int32[{raw_ptr_pos32}], hasRaw = rawPtr !== 0 || int32[{raw_ptr_hi_pos32}] !== 0;\n"
+                ));
+
+                format!(
+                    "hasRaw && uint8[{value_tag_pos}] === 0 && int32[{value_ptr_pos32}] === rawPtr + 1 && int32[{value_len_pos32}] === int32[{raw_len_pos32}] - 2 ? sourceText.slice(start + 1, end - 1) : {deser_fn}({value_pos})"
+                )
+            }
+            ("StringLiteral", "raw") => "hasRaw ? sourceText.slice(start, end) : null".to_string(),
+            ("JSXText", "value") => {
+                assert!(
+                    field_type.as_primitive().is_some_and(|p| p.name() == "Str"),
+                    "Expected `Str` for `JSXText::value`",
+                );
+                let raw_field = struct_def.fields.iter().find(|f| f.name() == "raw").unwrap();
+                assert!(raw_field.estree.from_span);
+                assert_option_str_zero_niche(raw_field, self.schema);
+                let raw_offset = struct_offset + raw_field.offset_64();
+                debug_assert!(field_offset.is_multiple_of(4) && raw_offset.is_multiple_of(4));
+                let raw_ptr_pos32 = pos32_offset(raw_offset);
+                let raw_ptr_hi_pos32 = pos32_offset(raw_offset + 4);
+                let raw_len_pos32 = pos32_offset(raw_offset + STR_LEN_OFFSET);
+                let value_ptr_pos32 = pos32_offset(field_offset);
+                let value_len_pos32 = pos32_offset(field_offset + STR_LEN_OFFSET);
+                let value_pos = pos_offset(field_offset);
+                let deser_fn = field_type.deser_name(self.schema);
+
+                self.inline_preamble.push(format!(
+                    "const pos32 = pos >> 2, rawPtr = int32[{raw_ptr_pos32}], raw = rawPtr === 0 && int32[{raw_ptr_hi_pos32}] === 0 ? null : sourceText.slice(start, end);\n"
+                ));
+
+                format!(
+                    "raw !== null && int32[{value_ptr_pos32}] === rawPtr && int32[{value_len_pos32}] === int32[{raw_len_pos32}] ? raw : {deser_fn}({value_pos})"
+                )
+            }
+            ("JSXText", "raw") => "raw".to_string(),
+            _ => return None,
+        };
+
+        assert!(
+            struct_def.fields.iter().any(|field| {
+                field.type_id == self.span_type_id
+                    && field.name() == "span"
+                    && should_flatten_field(field, self.schema)
+            }),
+            "Source-backed string slicing requires a flattened `span: Span` field: `{}::{field_name}`",
+            struct_def.name(),
+        );
+
+        self.dependent_field_names.insert("start".to_string());
+        self.dependent_field_names.insert("end".to_string());
+        self.inline_assignment_field_names.remove("start");
+        self.inline_assignment_field_names.remove("end");
+
+        Some(value)
     }
 
     fn generate_struct_field_added(
@@ -1159,6 +1304,22 @@ fn get_option_none_condition_and_offset(
     } else {
         (format!("uint8[{}] === 0", pos_offset(offset)), pos_offset(offset + inner_layout.align))
     }
+}
+
+fn assert_option_str_zero_niche(raw_field: &FieldDef, schema: &Schema) {
+    let TypeDef::Option(option_def) = raw_field.type_def(schema) else {
+        panic!("Expected `Option<Str>` for `{}`", raw_field.name());
+    };
+    let inner_type = option_def.inner_type(schema);
+    assert!(
+        inner_type.as_primitive().is_some_and(|p| p.name() == "Str"),
+        "Expected `Option<Str>` for `{}`",
+        raw_field.name(),
+    );
+    let inner_layout = inner_type.layout_64();
+    assert_eq!(option_def.layout_64().size, inner_layout.size);
+    let niche = inner_layout.niche.as_ref().unwrap();
+    assert_eq!((niche.offset, niche.size, niche.value()), (0, 8, 0));
 }
 
 /// Generate deserialize function for a `Box`.

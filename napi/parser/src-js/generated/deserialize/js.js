@@ -167,38 +167,60 @@ function deserializeExpression(pos) {
 }
 
 function deserializeIdentifierName(pos) {
+  let start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
+    name:
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16),
+    start,
+    end,
   };
 }
 
 function deserializeIdentifierReference(pos) {
+  let start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
+    name:
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16),
+    start,
+    end,
   };
 }
 
 function deserializeBindingIdentifier(pos) {
+  let start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
+    name:
+      int32[(pos >> 2) + 4] >= sourceStartPos
+      && sourceText.charCodeAt(start) !== 34
+      && sourceText.charCodeAt(start) !== 39
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16),
+    start,
+    end,
   };
 }
 
 function deserializeLabelIdentifier(pos) {
+  let start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return {
     type: "Identifier",
-    name: deserializeStr(pos + 16),
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
+    name:
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16),
+    start,
+    end,
   };
 }
 
@@ -2161,11 +2183,16 @@ function deserializeMethodDefinitionKind(pos) {
 }
 
 function deserializePrivateIdentifier(pos) {
+  let start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return {
     type: "PrivateIdentifier",
-    name: deserializeStr(pos + 16),
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
+    name:
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start + 1, end)
+        : deserializeStr(pos + 16),
+    start,
+    end,
   };
 }
 
@@ -2584,14 +2611,20 @@ function deserializeNumericLiteral(pos) {
 
 function deserializeStringLiteral(pos) {
   let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
+    end = deserializeI32(pos + 4),
+    pos32 = pos >> 2,
+    rawPtr = int32[pos32 + 8],
+    hasRaw = rawPtr !== 0 || int32[pos32 + 9] !== 0;
   return {
     type: "Literal",
-    value: deserializeJSStr(pos + 16),
-    raw:
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end),
+    value:
+      hasRaw
+      && uint8[pos + 28] === 0
+      && int32[pos32 + 4] === rawPtr + 1
+      && int32[pos32 + 6] === int32[pos32 + 10] - 2
+        ? sourceText.slice(start + 1, end - 1)
+        : deserializeJSStr(pos + 16),
+    raw: hasRaw ? sourceText.slice(start, end) : null,
     start,
     end,
   };
@@ -2994,11 +3027,16 @@ function deserializeJSXAttributeValue(pos) {
 }
 
 function deserializeJSXIdentifier(pos) {
+  let start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return {
     type: "JSXIdentifier",
-    name: deserializeStr(pos + 16),
-    start: deserializeI32(pos),
-    end: deserializeI32(pos + 4),
+    name:
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16),
+    start,
+    end,
   };
 }
 
@@ -3032,14 +3070,17 @@ function deserializeJSXSpreadChild(pos) {
 
 function deserializeJSXText(pos) {
   let start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
+    end = deserializeI32(pos + 4),
+    pos32 = pos >> 2,
+    rawPtr = int32[pos32 + 8],
+    raw = rawPtr === 0 && int32[pos32 + 9] === 0 ? null : sourceText.slice(start, end);
   return {
     type: "JSXText",
-    value: deserializeStr(pos + 16),
-    raw:
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end),
+    value:
+      raw !== null && int32[pos32 + 4] === rawPtr && int32[pos32 + 6] === int32[pos32 + 10]
+        ? raw
+        : deserializeStr(pos + 16),
+    raw,
     start,
     end,
   };
