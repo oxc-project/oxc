@@ -96,7 +96,12 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     };
 
     // Angular's `i18n`: the content as written in place of the children (DIVERGENCES.md#angular-i18n-content-as-written);
-    // a line break only before a borrowed marker, which is outside the content (`⏎>text`, `text</span⏎>`)
+    // a line break only before a borrowed marker, which is outside the content (`⏎>text`, `text</span⏎>`).
+    // The message ID hashes its text (whitespace included) and `{{ }}`, but a tag by its name only (`{$START_LINK}`),
+    // so the whitespace inside its tags (`<a⏎>`, `<x⏎/>`) could be formatted without changing the ID.
+    // It prints as written too: formatting it would split the content into its text, as written,
+    // and its tags, printed as children are, with each part checked against `parseTemplate`'s message ID
+    // (`{{ }}`, an ICU expression and an `i18n-x` value are placeholders or messages of their own)
     if t.keeps_angular_content(id) {
         let content = node_content(t, id);
         let opening = opening_end_borrowed(t, id).then_some(soft_line_break());
