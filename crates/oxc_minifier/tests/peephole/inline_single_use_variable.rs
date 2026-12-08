@@ -332,6 +332,21 @@ fn test_inline_past_readonly_variable() {
 }
 
 #[test]
+fn keep_object_spread_with_getter_in_place() {
+    // Spreading an object calls its getters, so the spread must not move past `r`.
+    test_same("function f() { let r = 0, o = { ...{ get p() { r = 1 } } }; log(r, o) }");
+    test(
+        "function f() { let r = 0, o = { ...{ ...{ get p() { r = 1 } } } }; log(r, o) }",
+        "function f() { let r = 0, o = { ...{ get p() { r = 1 } } }; log(r, o) }",
+    );
+    // A spread setter is not called.
+    test(
+        "function f() { let r = 0, o = { ...{ set p(v) { r = 1 } } }; log(r, o) }",
+        "function f() { let r = 0; log(r, { ...{ set p(v) { r = 1 } } }) }",
+    );
+}
+
+#[test]
 fn test_inline_into_tag_keeps_this() {
     test("function f(a) { let c = a?.b; return c`` }", "function f(a) { return (0, a?.b)`` }");
     test("function f(a) { let c = a[b]; return c`` }", "function f(a) { return (0, a[b])`` }");
