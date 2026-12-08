@@ -9,8 +9,16 @@ source: crates/oxc_linter/src/tester.rs
    ·        ───────────────────
  5 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 0
    ╭─[tag_lines.tsx:4:8]
@@ -19,9 +27,17 @@ source: crates/oxc_linter/src/tester.rs
    ·        ───────────────────
  5 │        * @param {number} b
    ╰────
-  help: Insert `       *
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
                *
-        `
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 1
    ╭─[tag_lines.tsx:5:8]
@@ -30,8 +46,18 @@ source: crates/oxc_linter/src/tester.rs
    ·        ─
  6 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:4:8]
@@ -40,8 +66,16 @@ source: crates/oxc_linter/src/tester.rs
    ·        ───────────────────
  5 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected no lines between tags
    ╭─[tag_lines.tsx:5:8]
@@ -50,7 +84,18 @@ source: crates/oxc_linter/src/tester.rs
    ·        ─
  6 │        * @param {number} b
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               *
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected no lines between tags
    ╭─[tag_lines.tsx:5:8]
@@ -59,7 +104,18 @@ source: crates/oxc_linter/src/tester.rs
    ·        ─
  6 │        * @param {number} b
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               *
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:6:8]
@@ -68,8 +124,20 @@ source: crates/oxc_linter/src/tester.rs
    ·        ───────────────────
  7 │        * @param {number} c
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               * @param {number} c
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               *
+               * @param {number} c
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:4:8]
@@ -78,8 +146,16 @@ source: crates/oxc_linter/src/tester.rs
    ·        ───────────────────
  5 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected no lines between tags
    ╭─[tag_lines.tsx:6:8]
@@ -88,7 +164,16 @@ source: crates/oxc_linter/src/tester.rs
    ·        ─
  7 │        */
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 1
    ╭─[tag_lines.tsx:5:8]
@@ -97,8 +182,18 @@ source: crates/oxc_linter/src/tester.rs
    ·        ─
  6 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 2 lines between tags but found 1
    ╭─[tag_lines.tsx:5:8]
@@ -107,8 +202,18 @@ source: crates/oxc_linter/src/tester.rs
    ·        ─
  6 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:4:8]
@@ -117,8 +222,16 @@ source: crates/oxc_linter/src/tester.rs
    ·        ───────────────────
  5 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {number} b
+               */` with `/**
+               * Some description
+               * @param {string} a
+               *
+               * @param {number} b
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:6:8]
@@ -127,8 +240,22 @@ source: crates/oxc_linter/src/tester.rs
    ·        ──────────────────
  7 │        * @param {number} b
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} A broken up
+               *
+               * tag description.
+               * @param {number} b
+               *
+               */` with `/**
+               * Some description
+               * @param {string} A broken up
+               *
+               * tag description.
+               *
+               * @param {number} b
+               *
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:8:8]
@@ -137,8 +264,22 @@ source: crates/oxc_linter/src/tester.rs
    ·        ──────────────────
  9 │        */
    ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {number} b
+               *
+               * @returns {string} A broken up
+               *
+               * tag description.
+               */` with `/**
+               * Some description
+               * @param {number} b
+               *
+               * @returns {string} A broken up
+               *
+               * tag description.
+               *
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 0 trailing lines
     ╭─[tag_lines.tsx:11:8]
@@ -147,7 +288,26 @@ source: crates/oxc_linter/src/tester.rs
     ·        ─
  12 │        */
     ╰────
-  help: Delete this code.
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 trailing lines
     ╭─[tag_lines.tsx:12:8]
@@ -156,7 +316,29 @@ source: crates/oxc_linter/src/tester.rs
     ·        ─
  13 │        *
     ╰────
-  help: Delete this code.
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               *
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected 2 trailing lines
     ╭─[tag_lines.tsx:11:8]
@@ -165,8 +347,28 @@ source: crates/oxc_linter/src/tester.rs
     ·        ─
  12 │        */
     ╰────
-  help: Insert `       *
-        `
+  help: Replace `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               */` with `/**
+               * Some description
+               * @param {string} a
+               * @param {string} b
+               *
+               * @returns {SomeType} An extended
+               * description.
+               *
+               * This is still part of `@returns`.
+               *
+               *
+               */`.
 
   ⚠ jsdoc(tag-lines): Expected only 1 line after block description
    ╭─[tag_lines.tsx:4:10]
@@ -175,7 +377,16 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─
  5 │          *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 * Some description
+                 *
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected only 2 lines after block description
    ╭─[tag_lines.tsx:5:10]
@@ -184,7 +395,18 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─
  6 │          *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 * Some description
+                 *
+                 *
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected only 0 lines after block description
    ╭─[tag_lines.tsx:3:10]
@@ -193,7 +415,14 @@ source: crates/oxc_linter/src/tester.rs
    ·          ──────────────────
  4 │          *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected 2 lines after block description
    ╭─[tag_lines.tsx:4:10]
@@ -202,8 +431,16 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─
  5 │          * @param {string} a
    ╰────
-  help: Insert `         *
-        `
+  help: Replace `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 lines after block description
    ╭─[tag_lines.tsx:3:10]
@@ -212,8 +449,14 @@ source: crates/oxc_linter/src/tester.rs
    ·          ──────────────────
  4 │          * @param {string} a
    ╰────
-  help: Insert `         *
-        `
+  help: Replace `/**
+                 * Some description
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected a maximum of 2 lines within block description
    ╭─[tag_lines.tsx:6:10]
@@ -222,7 +465,28 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─────
  7 │          *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected a maximum of 1 line within block description
    ╭─[tag_lines.tsx:6:10]
@@ -231,7 +495,27 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─────
  7 │          *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected a maximum of 0 lines within block description
    ╭─[tag_lines.tsx:2:9]
@@ -240,7 +524,28 @@ source: crates/oxc_linter/src/tester.rs
    ·         ───
  3 │          *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 *
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */` with `/**
+                 * Some description
+                 *
+                 * Abc
+                 *
+                 *
+                 *
+                 * Def
+                 *
+                 * @param {string} a
+                 */`.
 
   ⚠ jsdoc(tag-lines): If set to a number, `maxBlockLines` must be greater than or equal to `startLines`.
     ╭─[tag_lines.tsx:2:9]
@@ -266,16 +571,24 @@ source: crates/oxc_linter/src/tester.rs
    ·          ─
  9 │          *
    ╰────
-  help: Delete this code.
-
-  ⚠ jsdoc(tag-lines): Expected 0 trailing lines
-   ╭─[tag_lines.tsx:6:10]
- 5 │          * @param {number} baz
- 6 │          *
-   ·          ─
- 7 │          */
-   ╰────
-  help: Delete this code.
+  help: Replace `/**
+                 * My Test Function, with some example code.
+                 *
+                 * ```js
+                 *   new Foo();
+                 * ```
+                 *
+                 *
+                 * @param {string} bar
+                 */` with `/**
+                 * My Test Function, with some example code.
+                 *
+                 * ```js
+                 *   new Foo();
+                 * ```
+                 *
+                 * @param {string} bar
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 lines after block description
    ╭─[tag_lines.tsx:4:10]
@@ -284,8 +597,25 @@ source: crates/oxc_linter/src/tester.rs
    ·          ──────────────────
  5 │          * @param {number} baz
    ╰────
-  help: Insert `         *
-        `
+  help: Replace `/**
+                 *
+                 * Second Test Case
+                 * @param {number} baz
+                 *
+                 */` with `/**
+                 *
+                 * Second Test Case
+                 *
+                 * @param {number} baz
+                 */`.
+
+  ⚠ jsdoc(tag-lines): Expected 0 trailing lines
+   ╭─[tag_lines.tsx:6:10]
+ 5 │          * @param {number} baz
+ 6 │          *
+   ·          ─
+ 7 │          */
+   ╰────
 
   ⚠ jsdoc(tag-lines): Expected 1 lines after block description
    ╭─[tag_lines.tsx:3:10]
@@ -294,8 +624,12 @@ source: crates/oxc_linter/src/tester.rs
    ·          ───────────
  4 │          */
    ╰────
-  help: Insert `         *
-        `
+  help: Replace `/**
+                 * Some text
+                 */` with `/**
+                 * Some text
+                 *
+                 */`.
 
   ⚠ jsdoc(tag-lines): Expected only 0 lines after block description
    ╭─[tag_lines.tsx:4:12]
@@ -304,7 +638,12 @@ source: crates/oxc_linter/src/tester.rs
    ·            ───────────────────────────────────────────────────────────────────
  5 │            *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+                   * Checkboxes have two states - true (checked) and false (unchecked)
+                   *
+                   */` with `/**
+                   * Checkboxes have two states - true (checked) and false (unchecked)
+                   */`.
 
   ⚠ jsdoc(tag-lines): Expected no lines between tags
    ╭─[tag_lines.tsx:3:2]
@@ -313,7 +652,16 @@ source: crates/oxc_linter/src/tester.rs
    ·  ─
  4 │  *
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+         * @param {string} a
+         *
+         *
+         * @param {number} b
+         */` with `/**
+         * @param {string} a
+         *
+         * @param {number} b
+         */`.
 
   ⚠ jsdoc(tag-lines): Expected no lines between tags
    ╭─[tag_lines.tsx:3:2]
@@ -322,7 +670,14 @@ source: crates/oxc_linter/src/tester.rs
    ·  ─
  4 │  * @param {number} b
    ╰────
-  help: Delete this code.
+  help: Replace `/**
+         * @param {string} a
+         *
+         * @param {number} b
+         */` with `/**
+         * @param {string} a
+         * @param {number} b
+         */`.
 
   ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
    ╭─[tag_lines.tsx:1:1]
@@ -335,4 +690,58 @@ source: crates/oxc_linter/src/tester.rs
  1 │ /**
    · ───
  2 │  * Some text */
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected a maximum of 1 line within block description
+   ╭─[tag_lines.tsx:1:1]
+ 1 │ /**
+   · ───
+ 2 │  * Divides two numbers.
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:3:2]
+ 2 │  *
+ 3 │  * @example
+   ·  ──────────
+ 4 │  *
+   ╰────
+  help: Replace `/**
+         *
+         * @example
+         *
+         *
+         */` with `/**
+         *
+         * @example
+         *
+         */`.
+
+  ⚠ jsdoc(tag-lines): Expected 0 trailing lines
+   ╭─[tag_lines.tsx:4:2]
+ 3 │  * @example
+ 4 │  *
+   ·  ─
+ 5 │  *
+   ╰────
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:2:2]
+ 1 │ /**
+ 2 │  * @example
+   ·  ──────────
+ 3 │  */
+   ╰────
+  help: Replace `/**
+         * @example
+         */` with `/**
+         * @example
+         *
+         */`.
+
+  ⚠ jsdoc(tag-lines): Expected 1 line between tags but found 0
+   ╭─[tag_lines.tsx:3:2]
+ 2 │  * @example
+ 3 │  * continued */
+   ·  ──────────────
    ╰────

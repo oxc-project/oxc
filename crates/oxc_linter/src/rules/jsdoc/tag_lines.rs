@@ -156,431 +156,700 @@ impl Rule for TagLines {
                     continue;
                 }
             }
-            let block = Block::parse(text, comment.span.start);
-            self.check_block(&block, comment.span, ctx);
+            self.report_block(text, comment.span, ctx);
         }
     }
 }
 
-/// A line of a JSDoc block, split like `comment-parser` does.
-struct Line<'a> {
-    /// The offset of the start of the line.
-    start: u32,
-    /// The line without its line terminator.
-    text: &'a str,
-    /// The text after `/**` or the `*` delimiter, without `*/`.
-    content: &'a str,
-    /// Whether the line closes the block with `*/`.
-    is_end: bool,
-    /// The tag name without `@`, if the line starts a tag.
-    tag: Option<&'a str>,
+/// The tokens of a line, split like `comment-parser` does. The tag, type, name and
+/// description of a tag line are kept together in `body`.
+#[derive(Debug, Clone, Default)]
+struct Tokens {
+    start: String,
+    delimiter: String,
+    post_delimiter: String,
+    /// The tag with `@`, if the line starts a tag.
+    tag: Option<String>,
+    body: String,
+    end: String,
+    line_end: String,
 }
 
-impl Line<'_> {
-    fn is_blank(&self) -> bool {
-        self.content.trim_matches(js_whitespace).is_empty()
+impl Tokens {
+    /// The `description` token: the text after the tag on a tag line, or the body.
+    fn description(&self) -> &str {
+        match &self.tag {
+            Some(tag) => self.body[tag.len()..].trim_start_matches(js_whitespace),
+            None => &self.body,
+        }
     }
 
-    fn content_is_blank_or_tag(&self) -> bool {
-        self.tag.is_some() || self.is_blank()
+    fn is_empty(&self) -> bool {
+        self.tag.is_none() && self.description().is_empty()
     }
 
-    fn leading_whitespace(&self) -> &str {
-        let trimmed = self.text.trim_start_matches(js_whitespace);
-        &self.text[..self.text.len() - trimmed.len()]
+    fn has_end(&self) -> bool {
+        !self.end.is_empty()
     }
 
-    fn span(&self) -> Span {
-        let leading = u32::try_from(self.leading_whitespace().len()).unwrap();
-        let len = u32::try_from(self.text.trim_end_matches(js_whitespace).len()).unwrap();
-        Span::new(self.start + leading.min(len), self.start + len)
+    fn stringify(&self) -> String {
+        format!(
+            "{}{}{}{}{}{}",
+            self.start, self.delimiter, self.post_delimiter, self.body, self.end, self.line_end
+        )
     }
 }
 
-struct Block<'a> {
-    lines: Vec<Line<'a>>,
-    /// The index of the first line of each tag. A tag runs until the next tag starts, and
-    /// the last tag runs until the end of the block.
-    tag_starts: Vec<usize>,
-    line_ending: &'static str,
-    /// The offset just past the block.
-    end: u32,
+/// A line of the block and its number. `None` stands for a number that became `NaN`.
+#[derive(Debug, Clone)]
+struct SourceLine {
+    number: Option<i64>,
+    tokens: Tokens,
 }
 
-impl<'a> Block<'a> {
-    fn parse(text: &'a str, start: u32) -> Self {
-        let mut lines = Vec::new();
-        let mut tag_starts = Vec::new();
-        let mut fenced = false;
-        let mut offset = start;
-        let line_count = text.split('\n').count();
-        for (index, raw) in text.split('\n').enumerate() {
-            let line_start = offset;
-            offset += u32::try_from(raw.len()).unwrap() + 1;
-            let line = raw.strip_suffix('\r').unwrap_or(raw);
-            let mut rest = line.trim_start_matches(js_whitespace);
+/// A JSDoc block, modeled like the `comment-parser` block that `eslint-plugin-jsdoc`
+/// edits in place. Lines are shared between the block and its tags by id.
+struct Block {
+    lines: Vec<SourceLine>,
+    /// The ids of the lines of the block, in order.
+    source: Vec<usize>,
+    /// The ids of the lines of each tag.
+    tags: Vec<Vec<usize>>,
+    /// The indentation of new lines.
+    indent: String,
+}
+
+/// A diagnostic for a block, with the line it is reported on relative to the first line
+/// of the block, and the text of the block after the change that fixes it.
+struct Report {
+    line: Option<i64>,
+    message: String,
+    fix: Option<BlockFix>,
+}
+
+struct BlockFix {
+    text: String,
+    /// Whether the change keeps every non-empty line of the description.
+    keeps_text: bool,
+}
+
+/// `\n{min,}`: the offset and length of the first run of at least `min` line breaks.
+fn find_line_break_run(text: &str, min: usize) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    loop {
+        let run = bytes[index..].iter().take_while(|&&byte| byte == b'\n').count();
+        if run >= min {
+            return Some((index, run));
+        }
+        index += run;
+        if index >= bytes.len() {
+            return None;
+        }
+        index += text[index..].chars().next().map_or(1, char::len_utf8);
+    }
+}
+
+fn split_space(text: &str) -> (&str, &str) {
+    let rest = text.trim_start_matches(js_whitespace);
+    (&text[..text.len() - rest.len()], rest)
+}
+
+/// Whether `body` starts a tag: `^@[^\s/]+(?=\s|$)`.
+fn tag_of(body: &str) -> Option<String> {
+    let name = body.strip_prefix('@')?;
+    let end = name.find(|ch: char| js_whitespace(ch) || ch == '/').unwrap_or(name.len());
+    if end == 0 || name[end..].starts_with('/') {
+        return None;
+    }
+    Some(format!("@{}", &name[..end]))
+}
+
+impl Block {
+    fn parse(text: &str, indent: String) -> Self {
+        let raw_lines: Vec<&str> = text.split('\n').collect();
+        let mut lines = Vec::with_capacity(raw_lines.len());
+        for (index, raw) in raw_lines.iter().enumerate() {
+            let mut tokens = Tokens::default();
+            let without_cr = raw.trim_end_matches('\r');
+            tokens.line_end = raw[without_cr.len()..].to_string();
+            let (start, mut rest) = split_space(without_cr);
+            tokens.start = start.to_string();
             if index == 0 {
-                rest = rest[3..].trim_start_matches(js_whitespace);
-            } else if rest.starts_with('*') && !rest.starts_with("*/") {
-                rest = rest[1..].trim_start_matches(js_whitespace);
+                tokens.delimiter = rest[..3].to_string();
+                let (post, after) = split_space(&rest[3..]);
+                tokens.post_delimiter = post.to_string();
+                rest = after;
             }
-            let is_end = index + 1 == line_count;
-            if is_end {
+            let is_closed = index + 1 == raw_lines.len();
+            if tokens.delimiter.is_empty() && rest.starts_with('*') && !rest.starts_with("*/") {
+                tokens.delimiter = "*".to_string();
+                let (post, after) = split_space(&rest[1..]);
+                tokens.post_delimiter = post.to_string();
+                rest = after;
+            }
+            if is_closed {
                 let trimmed = rest.trim_end_matches(js_whitespace);
+                tokens.end = rest[trimmed.len() - 2..].to_string();
                 rest = &trimmed[..trimmed.len() - 2];
             }
-            let tag = (!fenced && rest.starts_with('@'))
-                .then(|| rest[1..].split(js_whitespace).next().unwrap_or_default())
-                .filter(|name| !name.is_empty());
+            tokens.body = rest.to_string();
+            lines.push(SourceLine { number: Some(i64::try_from(index).unwrap()), tokens });
+        }
+
+        let mut tags: Vec<Vec<usize>> = Vec::new();
+        let mut fenced = false;
+        for (id, line) in lines.iter_mut().enumerate() {
+            let tag = if fenced { None } else { tag_of(&line.tokens.body) };
             if tag.is_some() {
-                tag_starts.push(index);
+                tags.push(vec![id]);
+            } else if let Some(tag) = tags.last_mut() {
+                tag.push(id);
             }
-            if rest.matches("```").count() % 2 == 1 {
+            line.tokens.tag = tag;
+            if line.tokens.body.split("```").count() % 2 == 0 {
                 fenced = !fenced;
             }
-            lines.push(Line { start: line_start, text: line, content: rest, is_end, tag });
         }
-        let line_ending = if text.contains("\r\n") { "\r\n" } else { "\n" };
-        Self { lines, tag_starts, line_ending, end: offset - 1 }
+
+        Self { source: (0..lines.len()).collect(), lines, tags, indent }
     }
 
-    /// The range of line indexes of the tag at `tag_index`.
-    fn tag_range(&self, tag_index: usize) -> std::ops::Range<usize> {
-        let start = self.tag_starts[tag_index];
-        let end = self.tag_starts.get(tag_index + 1).copied().unwrap_or(self.lines.len());
-        start..end
+    fn tokens(&self, id: usize) -> &Tokens {
+        &self.lines[id].tokens
     }
 
-    /// The offset of the start of the line at `index`, or the end of the block.
-    fn line_start(&self, index: usize) -> u32 {
-        self.lines.get(index).map_or(self.end, |line| line.start)
+    fn number(&self, id: usize) -> Option<i64> {
+        self.lines[id].number
     }
 
-    /// The span that covers the lines `from..=to`, including their line terminators.
-    fn lines_span(&self, from: usize, to: usize) -> Span {
-        Span::new(self.line_start(from), self.line_start(to + 1))
+    fn stringify(&self) -> String {
+        self.source.iter().map(|&id| self.tokens(id).stringify()).collect::<Vec<_>>().join("\n")
     }
 
-    /// `count` empty lines with the given leading whitespace.
-    fn blank_lines(&self, leading_whitespace: &str, count: i64) -> String {
-        let line = format!("{leading_whitespace}*{}", self.line_ending);
-        line.repeat(usize::try_from(count).unwrap_or(0))
+    fn add_line(&mut self, number: Option<i64>, tokens: Tokens) -> usize {
+        self.lines.push(SourceLine { number, tokens });
+        self.lines.len() - 1
     }
+
+    /// Numbers the lines from `last_index` on, like `utils.removeTag` and `utils.addLines`.
+    fn renumber(&mut self, first_number: Option<i64>, last_index: Option<usize>) {
+        let from = last_index.unwrap_or(0);
+        for (index, id) in self.source.clone().into_iter().enumerate().skip(from) {
+            self.lines[id].number = match (first_number, last_index) {
+                (Some(first), Some(_)) => Some(first + i64::try_from(index).unwrap()),
+                _ => None,
+            };
+        }
+    }
+
+    /// `utils.removeTag(tagIndex, { tagSourceOffset })`.
+    fn remove_tag(&mut self, tag_index: usize, offset: i64) {
+        let first_number = self.number(self.source[0]);
+        let mut last_index = None;
+        let tag_source = self.tags[tag_index].clone();
+        for (tag_idx, &id) in tag_source.iter().enumerate() {
+            let number = self.number(id);
+            let Some(source_index) = self
+                .source
+                .iter()
+                .position(|&source_id| number.is_some() && self.number(source_id) == number)
+            else {
+                continue;
+            };
+            let splice_count = 1 + tag_source[tag_idx + 1..]
+                .iter()
+                .take_while(|&&id| {
+                    let tokens = self.tokens(id);
+                    tokens.tag.is_none() && !tokens.has_end()
+                })
+                .count();
+            let splice_count = i64::try_from(splice_count).unwrap();
+            let splice_idx = i64::try_from(source_index).unwrap() + offset;
+            let Some(&target) = usize::try_from(splice_idx).ok().and_then(|i| self.source.get(i))
+            else {
+                return;
+            };
+            let target_tokens = self.tokens(target);
+            if splice_idx == 0 && self.tags.len() >= 2
+                || target_tokens.has_end()
+                || target_tokens.delimiter == "/**"
+            {
+                let tokens = &mut self.lines[target].tokens;
+                tokens.post_delimiter.clear();
+                tokens.tag = None;
+                tokens.body.clear();
+            } else {
+                let delete_count = splice_count - offset
+                    + if splice_idx == 0 { i64::try_from(self.source.len()).unwrap() } else { 0 };
+                let delete_count = usize::try_from(delete_count).unwrap_or(0);
+                let splice_idx = usize::try_from(splice_idx).unwrap();
+                let end = (splice_idx + delete_count).min(self.source.len());
+                self.source.drain(splice_idx..end);
+                let tag_source = &mut self.tags[tag_index];
+                let start = (tag_idx + usize::try_from(offset).unwrap_or(0)).min(tag_source.len());
+                let end = (start + delete_count).min(tag_source.len());
+                tag_source.drain(start..end);
+            }
+            last_index = Some(source_index);
+            break;
+        }
+        self.renumber(first_number, last_index);
+    }
+
+    /// `utils.addLines(tagIndex, tagSourceOffset, numLines)`.
+    fn add_lines(&mut self, tag_index: usize, offset: usize, count: i64) {
+        let first_number = self.number(self.source[0]);
+        let mut last_index = None;
+        for id in self.tags[tag_index].clone() {
+            let number = self.number(id);
+            let Some(source_index) = self.source.iter().position(|&source_id| {
+                number.is_some()
+                    && self.number(source_id) == number
+                    && !self.tokens(source_id).has_end()
+            }) else {
+                continue;
+            };
+            let tokens = Tokens {
+                start: format!("{} ", self.indent),
+                delimiter: "*".to_string(),
+                ..Tokens::default()
+            };
+            let new_ids: Vec<usize> =
+                std::iter::repeat_with(|| self.add_line(number, tokens.clone()))
+                    .take(usize::try_from(count).unwrap_or(0))
+                    .collect();
+            let at = (source_index + offset).min(self.source.len());
+            self.source.splice(at..at, new_ids);
+            last_index = Some(source_index);
+            break;
+        }
+        self.renumber(first_number, last_index);
+    }
+
+    /// `utils.getDescription()`: the joined description and the index of its last line.
+    fn description(&self) -> (String, i64) {
+        let mut descriptions: Vec<&str> = Vec::new();
+        let mut last_description_line = 0;
+        let mut tags_begun = false;
+        for (index, &id) in self.source.iter().enumerate() {
+            let tokens = self.tokens(id);
+            if tokens.tag.is_some() {
+                tags_begun = true;
+            }
+            let description = tokens.description();
+            if index > 0 && (tokens.tag.is_some() || tokens.has_end()) {
+                last_description_line = i64::try_from(index).unwrap() - 1;
+                if !tags_begun && !description.is_empty() {
+                    descriptions.push(description);
+                }
+                break;
+            }
+            if !tags_begun && (index > 0 || !description.is_empty()) {
+                descriptions.push(if !description.is_empty() {
+                    description
+                } else if descriptions.is_empty() {
+                    "\n"
+                } else {
+                    ""
+                });
+            }
+        }
+        (descriptions.join("\n"), last_description_line)
+    }
+
+    /// `utils.setBlockDescription(setter)`. `setter` gets the description lines and their
+    /// `postDelimiter`s, and returns the new ones. Returns whether every non-empty line
+    /// is kept.
+    fn set_description(
+        &mut self,
+        setter: impl FnOnce(&[String], &[String]) -> Vec<(String, String)>,
+    ) -> bool {
+        let mut desc_lines = Vec::new();
+        let mut post_delims = Vec::new();
+        let mut start_idx = None;
+        let mut end_idx = None;
+        let mut info = None;
+        for (index, &id) in self.source.iter().enumerate() {
+            let tokens = self.tokens(id);
+            if tokens.delimiter == "/**" {
+                continue;
+            }
+            if start_idx.is_none() {
+                start_idx = Some(index);
+                info = Some((tokens.start.clone(), tokens.delimiter.clone()));
+            }
+            if tokens.tag.is_some() || tokens.has_end() {
+                end_idx = Some(index);
+                break;
+            }
+            post_delims.push(tokens.post_delimiter.clone());
+            desc_lines.push(tokens.description().to_string());
+        }
+        let (Some(start_idx), Some((start, delimiter))) = (start_idx, info) else {
+            return true;
+        };
+        if desc_lines.is_empty() {
+            return true;
+        }
+        let new_lines = setter(&desc_lines, &post_delims);
+        let mut remaining = new_lines.iter().map(|(description, _)| description.as_str());
+        let keeps_text = desc_lines
+            .iter()
+            .filter(|line| !line.is_empty())
+            .all(|line| remaining.any(|description| description == line));
+        let new_ids: Vec<usize> = new_lines
+            .into_iter()
+            .map(|(description, post_delimiter)| {
+                let tokens = Tokens {
+                    start: start.clone(),
+                    delimiter: delimiter.clone(),
+                    post_delimiter,
+                    body: description,
+                    ..Tokens::default()
+                };
+                self.add_line(Some(0), tokens)
+            })
+            .collect();
+        let end = end_idx.map_or(start_idx, |end| end.max(start_idx));
+        self.source.splice(start_idx..end, new_ids);
+        keeps_text
+    }
+}
+
+fn plural(count: i64) -> &'static str {
+    if count == 1 { "" } else { "s" }
 }
 
 impl TagLines {
     fn tag_override(&self, tag: Option<&str>) -> Option<&TagOverride> {
-        tag.and_then(|tag| self.0.1.tags.get(tag))
+        tag.and_then(|tag| self.0.1.tags.get(tag.strip_prefix('@').unwrap_or(tag)))
     }
 
     fn tag_lines(&self, tag: Option<&str>) -> Option<LinesMode> {
         self.tag_override(tag).and_then(|tag| tag.lines)
     }
 
-    fn check_block(&self, block: &Block, comment_span: Span, ctx: &LintContext) {
-        let TagLinesConfig(mode, options) = &*self.0;
-
-        self.check_lines_after_tags(block, *mode, options, ctx);
-        self.check_lines_between_tags(block, *mode, options, ctx);
-
-        if Self::check_max_block_lines(block, options, comment_span, ctx) {
-            return;
+    /// Runs the checks like `eslint-plugin-jsdoc`, where the fixer of each report changes
+    /// the block before the next check runs.
+    fn check_block(&self, block: &mut Block) -> Vec<Report> {
+        let mut reports = Vec::new();
+        self.check_lines_after_tags(block, &mut reports);
+        self.check_lines_between_tags(block, &mut reports);
+        if !self.check_max_block_lines(block, &mut reports) {
+            self.check_start_lines(block, &mut reports);
         }
-        Self::check_start_lines(block, options, ctx);
+        reports
+    }
+
+    fn report(block: &Block, reports: &mut Vec<Report>, line: Option<i64>, message: String) {
+        let fix = Some(BlockFix { text: block.stringify(), keeps_text: true });
+        reports.push(Report { line, message, fix });
     }
 
     /// Reports empty lines after a tag with `"never"`, and checks `endLines` on the last tag.
-    fn check_lines_after_tags(
-        &self,
-        block: &Block,
-        mode: LinesMode,
-        options: &TagLinesOptions,
-        ctx: &LintContext,
-    ) {
-        let tag_count = block.tag_starts.len();
-        for tag_index in 0..tag_count {
-            let range = block.tag_range(tag_index);
-            let tag_start = range.start;
-            let mut last_tag: Option<&str> = None;
+    fn check_lines_after_tags(&self, block: &mut Block, reports: &mut Vec<Report>) {
+        let TagLinesConfig(mode, options) = &*self.0;
+        for tag_index in 0..block.tags.len() {
+            let mut last_tag: Option<String> = None;
             let mut last_empty = None;
             let mut report_index = None;
-            let mut empty_count = 0;
-            for (idx, line) in block.lines[range.clone()].iter().enumerate() {
-                let empty = idx > 0 && line.is_blank();
-                // Text after a line break in a tag description.
-                if idx > 0 && !empty {
+            let mut empty_lines_count = 0;
+            for (idx, &id) in block.tags[tag_index].iter().enumerate() {
+                let tokens = block.tokens(id);
+                if !tokens.description().is_empty() {
                     report_index = None;
                 }
-                if matches!(self.tag_lines(last_tag), Some(LinesMode::Always | LinesMode::Any)) {
+                let last_tag_lines = self.tag_lines(last_tag.as_deref());
+                if matches!(last_tag_lines, Some(LinesMode::Always | LinesMode::Any)) {
                     continue;
                 }
+                let empty = tokens.is_empty();
                 if empty
-                    && !line.is_end
-                    && (mode == LinesMode::Never
-                        || self.tag_lines(last_tag) == Some(LinesMode::Never))
+                    && !tokens.has_end()
+                    && (*mode == LinesMode::Never || last_tag_lines == Some(LinesMode::Never))
                 {
                     report_index = Some(idx);
                     continue;
                 }
-                if !line.is_end {
+                if !tokens.has_end() {
                     if empty {
-                        empty_count += 1;
+                        empty_lines_count += 1;
                     } else {
-                        empty_count = 0;
+                        empty_lines_count = 0;
                     }
                     last_empty = empty.then_some(idx);
                 }
-                last_tag = if idx == 0 { line.tag } else { None };
+                last_tag.clone_from(&tokens.tag);
             }
 
             if let (Some(end_lines), Some(last_empty)) = (options.end_lines, last_empty)
-                && tag_index + 1 == tag_count
+                && tag_index == block.tags.len() - 1
             {
-                let line_diff = end_lines - empty_count;
-                let message = format!("Expected {end_lines} trailing lines");
-                let last_empty = tag_start + last_empty;
+                let line_diff = end_lines - empty_lines_count;
+                let number = block.number(block.tags[tag_index][last_empty]);
+                let last_empty = i64::try_from(last_empty).unwrap();
                 if line_diff < 0 {
-                    let first = usize::try_from(i64::try_from(last_empty).unwrap() + line_diff + 1)
-                        .unwrap();
-                    let span = block.lines[first].span();
-                    ctx.diagnostic_with_fix(tag_lines_diagnostic(message, span), |fixer| {
-                        fixer.delete_range(block.lines_span(first, last_empty))
-                    });
+                    let line = number.map(|number| number + line_diff + 1);
+                    block.remove_tag(tag_index, last_empty + line_diff + 1);
+                    Self::report(
+                        block,
+                        reports,
+                        line,
+                        format!("Expected {end_lines} trailing lines"),
+                    );
                 } else if line_diff > 0 {
-                    let line = &block.lines[last_empty];
-                    ctx.diagnostic_with_fix(tag_lines_diagnostic(message, line.span()), |fixer| {
-                        fixer.insert_text_before_range(
-                            Span::empty(line.start),
-                            block.blank_lines(line.leading_whitespace(), line_diff),
-                        )
-                    });
+                    block.add_lines(
+                        tag_index,
+                        usize::try_from(last_empty).unwrap(),
+                        end_lines - empty_lines_count,
+                    );
+                    Self::report(
+                        block,
+                        reports,
+                        number,
+                        format!("Expected {end_lines} trailing lines"),
+                    );
                 }
                 return;
             }
 
             if let Some(report_index) = report_index {
-                // Remove the run of empty lines that ends at `report_index`.
-                let tag_lines = &block.lines[range];
-                let first = (1..=report_index)
-                    .rev()
-                    .take_while(|&idx| tag_lines[idx].is_blank())
-                    .last()
-                    .unwrap_or(report_index);
-                let span = block.lines[tag_start + 1].span();
-                ctx.diagnostic_with_fix(
-                    tag_lines_diagnostic("Expected no lines between tags".to_string(), span),
-                    |fixer| {
-                        fixer.delete_range(
-                            block.lines_span(tag_start + first, tag_start + report_index),
-                        )
-                    },
-                );
+                let line = block.number(block.tags[tag_index][0]).map(|number| number + 1);
+                block.remove_tag(tag_index, i64::try_from(report_index).unwrap());
+                Self::report(block, reports, line, "Expected no lines between tags".to_string());
                 return;
             }
         }
     }
 
-    /// Checks the number of empty lines after each tag with `"always"` or a tag override.
-    fn check_lines_between_tags(
-        &self,
-        block: &Block,
-        mode: LinesMode,
-        options: &TagLinesOptions,
-        ctx: &LintContext,
-    ) {
-        let tag_count = block.tag_starts.len();
-        let checked =
-            if options.apply_to_end_tag { tag_count } else { tag_count.saturating_sub(1) };
-        for tag_index in 0..checked {
-            let range = block.tag_range(tag_index);
-            let tag_start = range.start;
-            let tag_lines = &block.lines[range];
-            let mut empty_lines = Vec::new();
+    /// Reports tags followed by fewer than `count` empty lines with `"always"`.
+    fn check_lines_between_tags(&self, block: &mut Block, reports: &mut Vec<Report>) {
+        let TagLinesConfig(mode, options) = &*self.0;
+        let tag_count = if options.apply_to_end_tag {
+            block.tags.len()
+        } else {
+            block.tags.len().saturating_sub(1)
+        };
+        for tag_index in 0..tag_count {
+            let mut lines: Vec<(usize, Option<i64>)> = Vec::new();
+            let mut current_tag: Option<&str> = None;
             let mut tag_source_idx = 0;
-            for (idx, line) in tag_lines.iter().enumerate() {
-                let empty = idx > 0 && line.is_blank();
-                if !empty {
-                    empty_lines.clear();
+            for (idx, &id) in block.tags[tag_index].iter().enumerate() {
+                let tokens = block.tokens(id);
+                if !tokens.description().is_empty() {
+                    lines.clear();
                     tag_source_idx = idx;
                 }
-                if empty && !line.is_end {
-                    empty_lines.push(idx);
+                if tokens.tag.is_some() {
+                    current_tag = tokens.tag.as_deref();
+                }
+                if tokens.is_empty() && !tokens.has_end() {
+                    lines.push((idx, block.number(id)));
                 }
             }
 
-            let tag_override = self.tag_override(tag_lines[0].tag);
-            let tag_lines_mode = tag_override.and_then(|tag| tag.lines);
-            let found = i64::try_from(empty_lines.len()).unwrap();
-            let default_always = mode == LinesMode::Always
-                && !matches!(tag_lines_mode, Some(LinesMode::Never | LinesMode::Any))
+            let current = self.tag_override(current_tag);
+            let current_lines = current.and_then(|tag| tag.lines);
+            let found = i64::try_from(lines.len()).unwrap();
+            let default_always = *mode == LinesMode::Always
+                && !matches!(current_lines, Some(LinesMode::Never | LinesMode::Any))
                 && found < options.count;
             let mut fix_count = options.count;
             let mut override_always = false;
             if !default_always {
-                fix_count = tag_override.and_then(|tag| tag.count).unwrap_or(options.count);
-                override_always = tag_lines_mode == Some(LinesMode::Always) && found < fix_count;
+                fix_count = current.and_then(|tag| tag.count).unwrap_or(options.count);
+                override_always = current_lines == Some(LinesMode::Always) && found < fix_count;
             }
-            if !default_always && !override_always {
-                continue;
+            if default_always || override_always {
+                let line = lines
+                    .last()
+                    .and_then(|&(_, number)| number)
+                    .filter(|&number| number != 0)
+                    .or_else(|| block.number(block.tags[tag_index][tag_source_idx]));
+                let offset = lines.last().map_or(tag_source_idx + 1, |&(idx, _)| idx);
+                block.add_lines(tag_index, offset, fix_count - found);
+                let message = format!(
+                    "Expected {fix_count} line{} between tags but found {found}",
+                    plural(fix_count)
+                );
+                Self::report(block, reports, line, message);
+                return;
             }
-
-            let report_line = tag_start + empty_lines.last().copied().unwrap_or(tag_source_idx);
-            let insert_before =
-                tag_start + empty_lines.last().copied().unwrap_or(tag_source_idx + 1);
-            let message = format!(
-                "Expected {fix_count} line{} between tags but found {found}",
-                if fix_count == 1 { "" } else { "s" }
-            );
-            let diagnostic = tag_lines_diagnostic(message, block.lines[report_line].span());
-            // Lines can't be added after a line that closes the block.
-            if let Some(line) = block.lines.get(insert_before)
-                && insert_before > tag_start
-            {
-                ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                    fixer.insert_text_before_range(
-                        Span::empty(line.start),
-                        block.blank_lines(line.leading_whitespace(), fix_count - found),
-                    )
-                });
-            } else {
-                ctx.diagnostic(diagnostic);
-            }
-            return;
         }
     }
 
-    /// The index of the first line after the first one that starts a tag or ends the block.
-    fn description_end(block: &Block) -> Option<usize> {
-        block.lines.iter().skip(1).position(|line| line.tag.is_some() || line.is_end).map(|i| i + 1)
-    }
-
-    /// The lines of the block description, as `(line index, is blank)`. A description on
-    /// the first line or on the `*/` line is included.
-    fn description_lines(block: &Block) -> Vec<(usize, bool)> {
-        if block.lines[0].tag.is_some() {
-            return Vec::new();
-        }
-        let end = Self::description_end(block);
-        let mut lines: Vec<(usize, bool)> = (0..end.unwrap_or(block.lines.len()))
-            .map(|index| (index, block.lines[index].is_blank()))
-            .collect();
-        if let Some(end) = end
-            && block.lines[end].tag.is_none()
-            && !block.lines[end].is_blank()
-        {
-            lines.push((end, false));
-        }
-        lines
-    }
-
-    fn check_max_block_lines(
-        block: &Block,
-        options: &TagLinesOptions,
-        comment_span: Span,
-        ctx: &LintContext,
-    ) -> bool {
+    fn check_max_block_lines(&self, block: &mut Block, reports: &mut Vec<Report>) -> bool {
+        let options = &self.0.1;
         let Some(max_block_lines) = options.max_block_lines else {
             return false;
         };
         if options.start_lines.is_some_and(|start_lines| max_block_lines < start_lines) {
-            ctx.diagnostic(tag_lines_diagnostic(
-                "If set to a number, `maxBlockLines` must be greater than or equal to `startLines`."
-                    .to_string(),
-                comment_span,
-            ));
+            reports.push(Report {
+                line: None,
+                message: "If set to a number, `maxBlockLines` must be greater than or equal to `startLines`.".to_string(),
+                fix: None,
+            });
             return true;
         }
 
-        // Find the first run of more than `maxBlockLines` empty lines. In the joined
-        // description, a run of `n` empty lines between two lines is `n + 1` line breaks,
-        // and a run at the end is `n` line breaks.
-        let lines = Self::description_lines(block);
-        let mut index = 1;
-        while index < lines.len() {
-            if !lines[index].1 {
-                index += 1;
-                continue;
-            }
-            let run_start = index;
-            while index < lines.len() && lines[index].1 {
-                index += 1;
-            }
-            let empty = i64::try_from(index - run_start).unwrap();
-            let breaks = if index < lines.len() { empty + 1 } else { empty };
-            if breaks < max_block_lines + 2 {
-                continue;
-            }
-            let anchor = lines[run_start - 1].0;
-            let remove =
-                usize::try_from(breaks - 1 - max_block_lines).unwrap().min(index - run_start);
-            let first = lines[run_start].0;
-            let message = format!(
-                "Expected a maximum of {max_block_lines} line{} within block description",
-                if max_block_lines == 1 { "" } else { "s" }
-            );
-            ctx.diagnostic_with_fix(
-                tag_lines_diagnostic(message, block.lines[anchor].span()),
-                |fixer| fixer.delete_range(block.lines_span(first, first + remove - 1)),
-            );
-            return true;
-        }
-        false
+        let (description, _) = block.description();
+        let min = usize::try_from(max_block_lines + 2).unwrap_or(0);
+        let Some((index, excess_block_lines)) = find_line_break_run(&description, min) else {
+            return false;
+        };
+        let excess_index_line = description[..index].matches('\n').count();
+        let keep_from = usize::try_from(
+            i64::try_from(excess_index_line + excess_block_lines).unwrap() - 1 - max_block_lines,
+        )
+        .unwrap_or(0);
+        let keeps_text = block.set_description(|desc_lines, post_delims| {
+            let new_lines = desc_lines.iter().zip(post_delims).enumerate();
+            new_lines
+                .filter(|&(index, _)| index < excess_index_line || index >= keep_from)
+                .map(|(_, (description, post))| (description.clone(), post.clone()))
+                .collect()
+        });
+        let message = format!(
+            "Expected a maximum of {max_block_lines} line{} within block description",
+            plural(max_block_lines)
+        );
+        let text = block.stringify();
+        reports.push(Report {
+            line: Some(i64::try_from(excess_index_line).unwrap()),
+            message,
+            fix: Some(BlockFix { text, keeps_text }),
+        });
+        true
     }
 
-    fn check_start_lines(block: &Block, options: &TagLinesOptions, ctx: &LintContext) {
-        let no_tags = block.tag_starts.is_empty();
+    fn check_start_lines(&self, block: &mut Block, reports: &mut Vec<Report>) {
+        let options = &self.0.1;
+        if options.start_lines.is_none() && options.start_lines_with_no_tags.is_none() {
+            return;
+        }
+        let no_tags = block.tags.is_empty();
+        if no_tags && options.start_lines_with_no_tags.is_none() {
+            return;
+        }
+        let (description, last_description_line) = block.description();
+        if !description.chars().any(|ch| !js_whitespace(ch)) {
+            return;
+        }
         let starting_lines =
             if no_tags { options.start_lines_with_no_tags } else { options.start_lines };
-        let Some(starting_lines) = starting_lines else {
-            return;
-        };
-
-        let lines = Self::description_lines(block);
-        let Some(last_content) = lines.iter().rposition(|(_, blank)| !blank) else {
-            return;
-        };
-        let trailing_lines = i64::try_from(lines.len() - 1 - last_content).unwrap();
-        let trailing_diff = trailing_lines - starting_lines;
-        let description_end = Self::description_end(block);
-        let last_description_line = description_end.map_or(0, |end| end - 1);
-
+        let starting_text = starting_lines.map_or_else(|| "null".to_string(), |n| n.to_string());
+        let starting = starting_lines.unwrap_or(0);
+        let trailing_lines =
+            i64::try_from(description.len() - description.trim_end_matches('\n').len()).unwrap();
+        let trailing_diff = trailing_lines - starting;
         if trailing_diff > 0 {
-            let report_line =
-                usize::try_from(i64::try_from(last_description_line).unwrap() - trailing_diff)
-                    .unwrap();
-            let message = format!(
-                "Expected only {starting_lines} line{} after block description",
-                if starting_lines == 1 { "" } else { "s" }
-            );
             let remove = usize::try_from(trailing_diff).unwrap();
-            ctx.diagnostic_with_fix(
-                tag_lines_diagnostic(message, block.lines[report_line].span()),
-                |fixer| {
-                    fixer.delete_range(
-                        block.lines_span(last_description_line + 1 - remove, last_description_line),
-                    )
-                },
+            let keeps_text = block.set_description(|desc_lines, post_delims| {
+                let keep = desc_lines.len().saturating_sub(remove);
+                desc_lines[..keep].iter().cloned().zip(post_delims.iter().cloned()).collect()
+            });
+            let message = format!(
+                "Expected only {starting_text} line{} after block description",
+                if starting_lines == Some(1) { "" } else { "s" }
             );
+            let text = block.stringify();
+            reports.push(Report {
+                line: Some(last_description_line - trailing_diff),
+                message,
+                fix: Some(BlockFix { text, keeps_text }),
+            });
         } else if trailing_diff < 0 {
-            let message = format!("Expected {starting_lines} lines after block description");
-            let diagnostic =
-                tag_lines_diagnostic(message, block.lines[last_description_line].span());
-            // Like `eslint-plugin-jsdoc`, only fix a description that has lines between `/**`
-            // and the first tag or `*/`, and doesn't continue on the `*/` line.
-            match description_end
-                .filter(|&end| end > 1 && block.lines[end].content_is_blank_or_tag())
-            {
-                Some(end) => ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                    let leading_whitespace = block.lines[1].leading_whitespace();
-                    fixer.insert_text_before_range(
-                        Span::empty(block.lines[end].start),
-                        block.blank_lines(leading_whitespace, -trailing_diff),
-                    )
-                }),
-                None => ctx.diagnostic(diagnostic),
+            let add = usize::try_from(-trailing_diff).unwrap();
+            block.set_description(|desc_lines, post_delims| {
+                desc_lines
+                    .iter()
+                    .cloned()
+                    .chain(std::iter::repeat_n(String::new(), add))
+                    .enumerate()
+                    .map(|(index, description)| {
+                        let post = if description.trim_matches(js_whitespace).is_empty() {
+                            String::new()
+                        } else {
+                            post_delims.get(index).cloned().unwrap_or_default()
+                        };
+                        (description, post)
+                    })
+                    .collect()
+            });
+            let message = format!("Expected {starting_text} lines after block description");
+            Self::report(block, reports, Some(last_description_line), message);
+        }
+    }
+
+    fn report_block(&self, text: &str, comment_span: Span, ctx: &LintContext) {
+        let source = ctx.source_text();
+        let comment_start = comment_span.start as usize;
+        let line_start = source[..comment_start].rfind(['\n', '\r']).map_or(0, |index| index + 1);
+        let column = source[line_start..comment_start].encode_utf16().count();
+        let indent_char = source[line_start..]
+            .chars()
+            .next()
+            .filter(|ch| matches!(ch, ' ' | '\t'))
+            .unwrap_or(' ');
+        let mut block = Block::parse(text, std::iter::repeat_n(indent_char, column).collect());
+        let mut reports = self.check_block(&mut block);
+        reports.sort_by_key(|report| report.line.unwrap_or(0));
+
+        // Like ESLint, only the first fix of the block is applied, and it includes the
+        // changes of the reports before it.
+        let mut fix_index = reports.iter().position(|report| report.fix.is_some());
+        if let Some(index) = fix_index {
+            let fix = reports[index].fix.as_ref().unwrap();
+            // Don't remove description text, which `eslint-plugin-jsdoc` does when the
+            // description starts on the first line, or add lines after `*/`, which it does
+            // when the last tag continues on the `*/` line.
+            if fix.text == text || !fix.keeps_text || !fix.text.ends_with("*/") {
+                fix_index = None;
+            }
+        }
+        for (index, report) in reports.into_iter().enumerate() {
+            let span = report.line.map_or(comment_span, |line| line_span(source, line_start, line));
+            let diagnostic = tag_lines_diagnostic(report.message, span);
+            match report.fix {
+                Some(fix) if fix_index == Some(index) => {
+                    ctx.diagnostic_with_fix(diagnostic, |fixer| {
+                        fixer.replace(comment_span, fix.text)
+                    });
+                }
+                _ => ctx.diagnostic(diagnostic),
             }
         }
     }
+}
+
+/// The span of the line `offset` lines after the line that starts at `line_start`, from
+/// its first non-whitespace character.
+fn line_span(source: &str, line_start: usize, offset: i64) -> Span {
+    let mut start = line_start;
+    if offset >= 0 {
+        for _ in 0..offset {
+            match source[start..].find('\n') {
+                Some(index) => start += index + 1,
+                None => break,
+            }
+        }
+    } else {
+        for _ in 0..offset.unsigned_abs() {
+            if start == 0 {
+                break;
+            }
+            start = source[..start - 1].rfind('\n').map_or(0, |index| index + 1);
+        }
+    }
+    let end = source[start..].find('\n').map_or(source.len(), |index| start + index);
+    let line = source[start..end].trim_end_matches(js_whitespace);
+    let content = line.trim_start_matches(js_whitespace);
+    let content_start = start + line.len() - content.len();
+    Span::new(
+        u32::try_from(content_start).unwrap(),
+        u32::try_from(content_start + content.len()).unwrap(),
+    )
 }
 
 fn js_whitespace(ch: char) -> bool {
@@ -1397,6 +1666,16 @@ fn test() {
             Some(serde_json::json!(["any", { "startLinesWithNoTags": 1 }])),
             None,
         ),
+        // A description that starts on the first line is reported on the `/**` line.
+        (
+            "/**\n * Divides two numbers.\n *\n *\n * Throws when `b` is zero.\n *\n * @param {number} a\n */",
+            Some(serde_json::json!(["any", { "maxBlockLines": 1 }])),
+            None,
+        ),
+        // The second check sees the block after the fix of the first one.
+        ("/**\n *\n * @example\n *\n *\n */", Some(serde_json::json!(["always"])), None),
+        ("/**\n * @example\n */", Some(serde_json::json!(["always"])), None),
+        ("/**\n * @example\n * continued */", Some(serde_json::json!(["always"])), None),
     ];
 
     let fix = vec![
@@ -2074,7 +2353,7 @@ fn test() {
         ),
         (
             "/**\n * @param {string} a\n *\n *\n * @param {number} b\n */",
-            "/**\n * @param {string} a\n * @param {number} b\n */",
+            "/**\n * @param {string} a\n *\n * @param {number} b\n */",
             None,
         ),
         (
@@ -2084,8 +2363,26 @@ fn test() {
         ),
         (
             "/**\r\n * @param {string} a\r\n * @param {number} b\r\n */",
-            "/**\r\n * @param {string} a\r\n *\r\n * @param {number} b\r\n */",
+            "/**\r\n * @param {string} a\r\n *\n * @param {number} b\r\n */",
             Some(serde_json::json!(["always", { "applyToEndTag": false }])),
+        ),
+        // Not fixed: `eslint-plugin-jsdoc` would remove the first line of the description.
+        (
+            "/**\n * Divides two numbers.\n *\n *\n * Throws when `b` is zero.\n *\n * @param {number} a\n */",
+            "/**\n * Divides two numbers.\n *\n *\n * Throws when `b` is zero.\n *\n * @param {number} a\n */",
+            Some(serde_json::json!(["any", { "maxBlockLines": 1 }])),
+        ),
+        (
+            "/**\n *\n * @example\n *\n *\n */",
+            "/**\n *\n * @example\n *\n */",
+            Some(serde_json::json!(["always"])),
+        ),
+        ("/**\n * @example\n */", "/**\n * @example\n *\n */", Some(serde_json::json!(["always"]))),
+        // Not fixed: `eslint-plugin-jsdoc` would add the line after `*/`.
+        (
+            "/**\n * @example\n * continued */",
+            "/**\n * @example\n * continued */",
+            Some(serde_json::json!(["always"])),
         ),
     ];
 
