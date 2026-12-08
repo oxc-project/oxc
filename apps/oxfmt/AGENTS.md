@@ -228,4 +228,4 @@ Shared helpers are in `utils.ts` at the `test/lsp/` level.
 When modifying the `Oxfmtrc` struct (and configuration options):
 
 - Run `just formatter-schema-json`, then `just formatter-config-ts` to regenerate `src-js/config.generated.ts` from it
-  - `cargo test -p website_formatter` fails until the schema and its markdown snapshot are updated
+- Then run `cargo test -p website_formatter` and accept its markdown snapshot (`cargo insta accept`)
