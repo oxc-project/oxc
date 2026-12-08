@@ -1,23 +1,29 @@
-use rustc_hash::FxHashSet;
-
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::Span;
 
 use crate::{context::LintContext, rule::Rule, utils::should_ignore_as_internal};
 
-fn invalid_access_level(span: Span) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Invalid access level is specified or missing.")
+fn invalid_access_level(tag_name: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Missing valid JSDoc @{tag_name} level."))
         .with_help("Valid access levels are `package`, `private`, `protected`, and `public`.")
         .with_label(span)
 }
 
-fn redundant_access_tags(span: Span) -> OxcDiagnostic {
+fn mixed_access_tags(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(
-        "Mixing of `@access` with `@public`, `@private`, `@protected`, or `@package` on the same doc block.",
+        "The @access tag may not be used with specific access-control tags (@package, @private, @protected, or @public).",
     )
-    .with_help("There should be only one instance of access tag in a JSDoc comment.")
     .with_label(span)
+}
+
+fn multiple_access_tags(span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn("At most one access-control tag may be present on a JSDoc block.")
+        .with_label(span)
+}
+
+fn blocked_access_tag(message: &str, span: Span) -> OxcDiagnostic {
+    OxcDiagnostic::warn(message.to_string()).with_label(span)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -71,34 +77,50 @@ impl Rule for CheckAccess {
         let settings = &ctx.settings().jsdoc;
         let resolved_access_tag_name = settings.resolve_tag_name("access");
 
-        let mut access_related_tag_names = FxHashSet::default();
-        access_related_tag_names.insert(resolved_access_tag_name);
-        for level in &ACCESS_LEVELS {
-            access_related_tag_names.insert(settings.resolve_tag_name(level));
-        }
-
         for jsdoc in
             ctx.jsdoc().iter_all().filter(|jsdoc| !should_ignore_as_internal(jsdoc, settings))
         {
-            let mut access_related_tags_count = 0;
+            let mut access_tags_count = 0;
+            let mut access_level_tags_count = 0;
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
-
-                if access_related_tag_names.contains(tag_name) {
-                    access_related_tags_count += 1;
-                }
-
-                // Has valid access level?
-                let comment = tag.comment();
-                if tag_name == resolved_access_tag_name
-                    && !ACCESS_LEVELS.contains(&comment.parsed().as_str())
-                {
-                    ctx.diagnostic(invalid_access_level(comment.span_trimmed_first_line()));
+                if tag_name == "access" {
+                    access_tags_count += 1;
+                } else if ACCESS_LEVELS.contains(&tag_name) {
+                    access_level_tags_count += 1;
                 }
             }
 
-            if 1 < access_related_tags_count {
-                ctx.diagnostic(redundant_access_tags(jsdoc.comment_span()));
+            // A blocked `access` tag is reported as-is and skips the level check,
+            // mirroring `eslint-plugin-jsdoc`'s `forEachPreferredTag`.
+            if let Some(message) = settings.blocked_tag_message("access") {
+                if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == "access") {
+                    ctx.diagnostic(blocked_access_tag(&message, tag.kind.span));
+                }
+            } else {
+                // Has valid access level?
+                for tag in jsdoc.tags() {
+                    if tag.kind.parsed() != resolved_access_tag_name {
+                        continue;
+                    }
+                    let comment = tag.comment();
+                    if !ACCESS_LEVELS.contains(&comment.parsed().as_str()) {
+                        ctx.diagnostic(invalid_access_level(
+                            resolved_access_tag_name,
+                            tag.kind.span,
+                        ));
+                    }
+                }
+            }
+
+            // The `@access` tag may not be used with specific access-control tags
+            if 0 < access_tags_count && 0 < access_level_tags_count {
+                ctx.diagnostic(mixed_access_tags(jsdoc.comment_span()));
+            }
+
+            // At most one access-control tag may be present on a JSDoc block
+            if 1 < access_tags_count || 1 < access_level_tags_count {
+                ctx.diagnostic(multiple_access_tags(jsdoc.comment_span()));
             }
         }
     }
@@ -392,6 +414,57 @@ fn test() {
                   ",
             None,
             None,
+        ),
+        (
+            r"
+                      /**
+                       * @access public
+                       * @public
+                       * @private
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            None,
+        ),
+        (
+            r"
+                      /**
+                       * @access public
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "access": false,
+                },
+              } },
+            })),
+        ),
+        (
+            r"
+                      /**
+                       * @access public
+                       * @access private
+                       */
+                      function quux (foo) {
+
+                      }
+                  ",
+            None,
+            Some(serde_json::json!({
+              "settings": { "jsdoc": {
+                "tagNamePreference": {
+                  "access": { "message": "do not use @access" },
+                },
+              } },
+            })),
         ),
     ];
 
