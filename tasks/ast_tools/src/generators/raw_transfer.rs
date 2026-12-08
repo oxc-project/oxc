@@ -16,7 +16,7 @@ use oxc_ast::{
         ObjectMethodKind, ObjectMethodProperty, ObjectProperty, ObjectPropertyKind, Program,
         PropertyKey, Statement, VariableDeclarationKind, VariableDeclarator,
     },
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_ast_visit::{VisitMut, walk_mut};
 use oxc_span::SPAN;
@@ -1844,7 +1844,7 @@ fn get_constants(schema: &Schema) -> Constants {
 ///
 /// Works on AST pre-minification.
 struct LocFieldAdder<'a> {
-    ast: AstBuilder<'a>,
+    ast: DummyAstBuilder<'a>,
     /// Nesting depth of object literals being converted
     depth: usize,
     /// Number of temp vars required in current function. `None` if not in a function.
@@ -1853,7 +1853,7 @@ struct LocFieldAdder<'a> {
 
 impl<'a> LocFieldAdder<'a> {
     fn new(allocator: &'a Allocator) -> Self {
-        Self { ast: AstBuilder::new(allocator), depth: 0, temp_count: None }
+        Self { ast: DummyAstBuilder::new(allocator), depth: 0, temp_count: None }
     }
 
     /// Get name of temp var for object literals at nesting depth `index`.

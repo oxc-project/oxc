@@ -153,7 +153,7 @@ impl Utf8ToUtf16 {
 #[cfg(test)]
 mod test {
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::*, builder::AstBuilder};
+    use oxc_ast::{ast::*, builder::DummyAstBuilder};
     use oxc_span::{GetSpan, SourceType, Span};
 
     use super::Utf8ToUtf16;
@@ -161,7 +161,7 @@ mod test {
     #[test]
     fn translate_ast() {
         let allocator = Allocator::new();
-        let ast = AstBuilder::new(&allocator);
+        let ast = DummyAstBuilder::new(&allocator);
 
         let mut program = Program::new(
             Span::new(0, 15),

@@ -8,7 +8,7 @@ use oxc_allocator::{Allocator, ArenaVec, CloneIn};
 use oxc_ast::{
     AstKind,
     ast::{ImportDeclaration, ImportDeclarationSpecifier, ImportOrExportKind},
-    builder::AstBuilder,
+    builder::DummyAstBuilder,
 };
 use oxc_codegen::{Context, Gen};
 use oxc_diagnostics::OxcDiagnostic;
@@ -269,7 +269,7 @@ fn gen_value_import_declaration<'c, 'a: 'c>(
     let mut codegen = fixer.codegen();
 
     let alloc = Allocator::default();
-    let ast_builder = AstBuilder::new(&alloc);
+    let ast_builder = DummyAstBuilder::new(&alloc);
 
     let specifiers: Vec<_> = specifiers.iter().map(|it| it.clone_in(&alloc)).collect();
     let import_declaration = ImportDeclaration::boxed(
@@ -294,7 +294,7 @@ fn gen_type_import_declaration<'c, 'a: 'c>(
     let mut codegen = fixer.codegen();
 
     let alloc = Allocator::default();
-    let ast_builder = AstBuilder::new(&alloc);
+    let ast_builder = DummyAstBuilder::new(&alloc);
 
     let specifiers: Vec<_> = specifiers
         .iter()
