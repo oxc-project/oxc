@@ -1,23 +1,29 @@
-use oxc_syntax::node::NodeId;
+use oxc_ast::AstKind;
+#[cfg(feature = "cfg")]
+use oxc_cfg::BlockNodeId;
+use oxc_syntax::{
+    node::{NodeFlags, NodeId, NodeIdCounter},
+    scope::ScopeId,
+};
 
 use super::{Ancestry, AncestryStack, AstNodes};
 
 /// The node-related state the builder keeps while traversing.
 ///
 /// Bundles the three independent pieces of traversal state — the standalone
-/// `NodeId` counter, the cursor of the node currently being visited, and the
+/// visited-node counter, the cursor of the node currently being visited, and the
 /// actual node storage — so the [`SemanticBuilder`] doesn't have to track them
 /// as separate fields.
 ///
 /// [`SemanticBuilder`]: crate::SemanticBuilder
 pub struct AstNodeStore<'a> {
-    /// Standalone `NodeId` counter. The source of truth for node ids, valid even
-    /// when the full node store is not built.
+    /// Number of visited AST nodes. Used both for stats verification and to assign
+    /// dense `NodeId`s when building the full node store.
     node_count: u32,
     /// `NodeId` of the node currently being visited.
     pub current_node_id: NodeId,
     /// The actual node storage. See [`AstNodeStoreKind`].
-    pub kind: AstNodeStoreKind<'a>,
+    kind: AstNodeStoreKind<'a>,
 }
 
 /// The node storage, kept as an enum so the two modes are **mutually exclusive
@@ -28,11 +34,13 @@ pub struct AstNodeStore<'a> {
 ///   and ancestry is read from it.
 /// - [`AstNodeStoreKind::Ancestry`] — compiler pipeline. Only the lightweight
 ///   ancestry stack is maintained; the full store is never built.
-pub enum AstNodeStoreKind<'a> {
+enum AstNodeStoreKind<'a> {
     /// Full AST node store (linter / mangler).
     Full(AstNodes<'a>),
-    /// Ancestry stack only (compiler pipeline).
-    Ancestry(AncestryStack<'a>),
+    /// Ancestry stack only (compiler pipeline). Preserves existing non-`DUMMY`
+    /// `NodeId`s and allocates fresh IDs for non-`Program` `DUMMY` nodes from
+    /// `Program::next_node_id`.
+    Ancestry { stack: AncestryStack<'a>, next_node_id: Option<NodeIdCounter<'a>> },
 }
 
 impl Default for AstNodeStore<'_> {
@@ -41,7 +49,10 @@ impl Default for AstNodeStore<'_> {
             node_count: 0,
             current_node_id: NodeId::new(0),
             // Default to the compiler pipeline (ancestry stack, no full store).
-            kind: AstNodeStoreKind::Ancestry(AncestryStack::default()),
+            kind: AstNodeStoreKind::Ancestry {
+                stack: AncestryStack::default(),
+                next_node_id: None,
+            },
         }
     }
 }
@@ -53,7 +64,7 @@ impl<'a> AstNodeStore<'a> {
         self.kind = if yes {
             AstNodeStoreKind::Full(AstNodes::default())
         } else {
-            AstNodeStoreKind::Ancestry(AncestryStack::default())
+            AstNodeStoreKind::Ancestry { stack: AncestryStack::default(), next_node_id: None }
         };
     }
 
@@ -63,12 +74,101 @@ impl<'a> AstNodeStore<'a> {
         self.node_count
     }
 
-    /// Allocate the next [`NodeId`] from the standalone counter.
+    /// Record entering the root `Program` node.
+    ///
+    /// `Program` always has [`NodeId::ROOT`] and is its own parent.
     #[inline]
-    pub fn alloc_node_id(&mut self) -> NodeId {
-        let node_id = NodeId::new(self.node_count as usize);
+    pub fn enter_program(
+        &mut self,
+        kind: AstKind<'a>,
+        program_next_node_id: NodeIdCounter<'a>,
+        scope_id: ScopeId,
+        #[cfg(feature = "cfg")] cfg_id: BlockNodeId,
+        flags: NodeFlags,
+    ) {
+        debug_assert_eq!(self.node_count, 0);
+        self.node_count = 1;
+        kind.set_node_id(NodeId::ROOT);
+        self.current_node_id = NodeId::ROOT;
+        match &mut self.kind {
+            AstNodeStoreKind::Full(nodes) => {
+                nodes.add_program_node(
+                    kind,
+                    scope_id,
+                    #[cfg(feature = "cfg")]
+                    cfg_id,
+                    flags,
+                );
+            }
+            AstNodeStoreKind::Ancestry { stack, next_node_id } => {
+                *next_node_id = Some(program_next_node_id);
+                stack.push(kind);
+            }
+        }
+    }
+
+    /// Record entering a non-`Program` AST node.
+    ///
+    /// In [`AstNodeStoreKind::Full`] mode, assigns a dense [`NodeId`] matching the
+    /// index in [`AstNodes`]. In [`AstNodeStoreKind::Ancestry`] mode, preserves
+    /// any existing non-[`NodeId::DUMMY`] ID and allocates a fresh ID from
+    /// `Program::next_node_id` for [`NodeId::DUMMY`] nodes.
+    #[inline]
+    pub fn enter_node(
+        &mut self,
+        kind: AstKind<'a>,
+        scope_id: ScopeId,
+        #[cfg(feature = "cfg")] cfg_id: BlockNodeId,
+        flags: NodeFlags,
+    ) {
+        let parent_node_id = self.current_node_id;
+        let node_index = self.node_count;
         self.node_count += 1;
-        node_id
+
+        match &mut self.kind {
+            AstNodeStoreKind::Full(nodes) => {
+                let node_id = NodeId::new(node_index as usize);
+                kind.set_node_id(node_id);
+                self.current_node_id = node_id;
+                nodes.add_node(
+                    node_id,
+                    kind,
+                    scope_id,
+                    parent_node_id,
+                    #[cfg(feature = "cfg")]
+                    cfg_id,
+                    flags,
+                );
+            }
+            AstNodeStoreKind::Ancestry { stack, next_node_id } => {
+                let existing = kind.node_id();
+                let node_id = if existing == NodeId::DUMMY {
+                    let id = next_node_id
+                        .expect("enter_program must be called before enter_node")
+                        .next_id();
+                    kind.set_node_id(id);
+                    id
+                } else {
+                    existing
+                };
+                self.current_node_id = node_id;
+                stack.push(kind);
+            }
+        }
+    }
+
+    /// Restore `current_node_id` to the parent when leaving the current node.
+    #[inline]
+    pub fn leave_node(&mut self) {
+        match &mut self.kind {
+            AstNodeStoreKind::Full(nodes) => {
+                self.current_node_id = nodes.parent_id(self.current_node_id);
+            }
+            AstNodeStoreKind::Ancestry { stack, .. } => {
+                stack.pop();
+                self.current_node_id = stack.current_node_id();
+            }
+        }
     }
 
     /// Reserve capacity in the full node store (no-op in ancestry mode).
@@ -87,7 +187,7 @@ impl<'a> AstNodeStore<'a> {
             AstNodeStoreKind::Full(nodes) => {
                 Ancestry::Nodes { nodes, current_node_id: self.current_node_id }
             }
-            AstNodeStoreKind::Ancestry(stack) => Ancestry::Stack(stack),
+            AstNodeStoreKind::Ancestry { stack, .. } => Ancestry::Stack(stack),
         }
     }
 
@@ -97,7 +197,7 @@ impl<'a> AstNodeStore<'a> {
     pub fn into_nodes(self) -> AstNodes<'a> {
         match self.kind {
             AstNodeStoreKind::Full(nodes) => nodes,
-            AstNodeStoreKind::Ancestry(_) => AstNodes::default(),
+            AstNodeStoreKind::Ancestry { .. } => AstNodes::default(),
         }
     }
 }
