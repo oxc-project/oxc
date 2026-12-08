@@ -1434,7 +1434,7 @@ fn ox_codegen_for_init<'a>(
         // Unlike the TS implementation, hoist compiler-promoted temporaries out of
         // `for`-init sequences; upstream never emits these temporaries, whereas
         // oxc's ToNumeric member-update and reused-operand lowerings do.
-        ox_hoist_value_block_declarations(cx, instructions, true);
+        ox_hoist_sequence_declarations(cx, instructions, true);
         let block_items = oxc_allocator::Vec::from_iter_in(
             instructions
                 .iter()
@@ -1893,11 +1893,12 @@ fn ox_codegen_instruction_value_to_expression<'a>(
     Ok(ox_convert_value_to_expression(&cx.ast, value))
 }
 
-/// Hoist declaration-producing instructions in a value block to function scope
+/// Hoist declaration-producing instructions in a sequence (value block or `for`
+/// initializer) to function scope
 /// so codegen emits assignment expressions instead of `VariableDeclaration`s.
 /// `Destructure`, `DeclareLocal`, and `DeclareContext` are intentionally left
 /// unhoisted so they continue to hit the value-block Todo diagnostic.
-fn ox_hoist_value_block_declarations<'a>(
+fn ox_hoist_sequence_declarations<'a>(
     cx: &mut OxcContext<'a, '_>,
     instructions: &[ReactiveInstruction<'a>],
     only_promoted: bool,
@@ -1975,7 +1976,7 @@ fn ox_codegen_instruction_value<'a>(
             // declarations to function scope instead of bailing out with a Todo;
             // upstream never emits these temporaries, whereas oxc's ToNumeric
             // member-update and reused-operand lowerings do.
-            ox_hoist_value_block_declarations(cx, instructions, false);
+            ox_hoist_sequence_declarations(cx, instructions, false);
             let block_items = oxc_allocator::Vec::from_iter_in(
                 instructions
                     .iter()
