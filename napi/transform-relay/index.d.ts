@@ -42,19 +42,6 @@ export declare const enum Severity {
   Advice = 'Advice',
 }
 
-/** Source map options. */
-export interface SourcemapOptions {
-  /**
-   * Add scope information to the source map: the `scopes` and `ranges` fields of the
-   * ECMA-426 Scopes proposal, which let debuggers show original function and variable names.
-   *
-   * @default false
-   *
-   * @see {@link https://github.com/tc39/ecma426/blob/main/proposals/scopes.md}
-   */
-  scopes?: boolean
-}
-
 /** See <https://tc39.es/ecma426/#sec-source-map-format>. */
 export interface JSONSourceMap {
   /** The version field, must be 3. */
@@ -120,6 +107,19 @@ export interface SourceMap {
   scopes?: Array<string | null>
   /** Encoded generated ranges, one entry per segment (ECMA-426 Scopes proposal). */
   ranges?: Array<string>
+}
+
+/** Source map options. */
+export interface SourcemapOptions {
+  /**
+   * Add scope information to the source map: the `scopes` and `ranges` fields of the
+   * ECMA-426 Scopes proposal, which let debuggers show original function and variable names.
+   *
+   * @default false
+   *
+   * @see {@link https://github.com/tc39/ecma426/blob/main/proposals/scopes.md}
+   */
+  scopes?: boolean
 }
 
 /**

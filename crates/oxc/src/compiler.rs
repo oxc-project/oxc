@@ -308,12 +308,10 @@ pub trait CompilerInterface {
     ) {
         let ret = IsolatedDeclarations::new(allocator, options).build(program);
         self.handle_errors(ret.diagnostics);
-        let ret = self.codegen(
-            &ret.program,
-            source_path,
-            None,
-            self.codegen_options().unwrap_or_default(),
-        );
+        // Declarations do not run, so their source map has no scope information.
+        let options =
+            CodegenOptions { scopes: false, ..self.codegen_options().unwrap_or_default() };
+        let ret = self.codegen(&ret.program, source_path, None, options);
         self.after_isolated_declarations(ret);
     }
 

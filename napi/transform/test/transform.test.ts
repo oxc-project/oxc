@@ -52,6 +52,13 @@ describe("simple", () => {
     expect(ret.map?.ranges).toHaveLength(1);
     expect(ret.map?.names).toEqual(expect.arrayContaining(["add", "a", "b", "Function"]));
 
+    const withDeclaration = transformSync("test.ts", source, {
+      sourcemap: { scopes: true },
+      typescript: { declaration: {} },
+    });
+    expect(withDeclaration.map?.scopes).toHaveLength(1);
+    expect(withDeclaration.declarationMap?.scopes).toBeUndefined();
+
     const withoutScopes = transformSync("test.ts", source, { sourcemap: true });
     expect(withoutScopes.map?.scopes).toBeUndefined();
     expect(withoutScopes.map?.ranges).toBeUndefined();

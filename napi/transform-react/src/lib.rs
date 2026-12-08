@@ -187,9 +187,8 @@ fn transform_impl(
         options.as_ref().and_then(|options| options.lang.as_deref()),
         options.as_ref().and_then(|options| options.source_type.as_deref()),
     );
-    let sourcemap = oxc_napi::Sourcemap::resolve(
-        options.as_ref().and_then(|options| options.sourcemap.as_ref()),
-    );
+    let (sourcemap, sourcemap_scopes) =
+        SourcemapOptions::resolve(options.as_ref().and_then(|options| options.sourcemap.as_ref()));
 
     let options = options.unwrap_or_default();
     let report_diagnostics = options.report_react_compiler_diagnostics();
@@ -273,8 +272,8 @@ fn transform_impl(
 
     let codegen_return = Codegen::new()
         .with_options(CodegenOptions {
-            source_map_path: sourcemap.enabled.then(|| Path::new(filename).to_path_buf()),
-            scopes: sourcemap.scopes,
+            source_map_path: sourcemap.then(|| Path::new(filename).to_path_buf()),
+            scopes: sourcemap_scopes,
             ..CodegenOptions::default()
         })
         .build(&program);

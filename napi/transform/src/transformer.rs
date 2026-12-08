@@ -13,7 +13,7 @@ use oxc::{
 use oxc_napi::{NapiSource, OxcError, get_source_type};
 use oxc_sourcemap::napi::SourceMap;
 
-use crate::TransformOptions;
+use crate::{SourcemapOptions, TransformOptions};
 
 #[derive(Default)]
 #[napi(object)]
@@ -176,7 +176,8 @@ struct Compiler {
     transform_options: oxc::transformer::TransformOptions,
     isolated_declaration_options: Option<oxc::isolated_declarations::IsolatedDeclarationsOptions>,
 
-    sourcemap: oxc_napi::Sourcemap,
+    sourcemap: bool,
+    sourcemap_scopes: bool,
 
     printed: String,
     printed_sourcemap: Option<SourceMap>,
@@ -201,8 +202,8 @@ impl Compiler {
             .and_then(|o| o.declaration)
             .map(oxc::isolated_declarations::IsolatedDeclarationsOptions::from);
 
-        let sourcemap =
-            oxc_napi::Sourcemap::resolve(options.as_ref().and_then(|o| o.sourcemap.as_ref()));
+        let (sourcemap, sourcemap_scopes) =
+            SourcemapOptions::resolve(options.as_ref().and_then(|o| o.sourcemap.as_ref()));
 
         let define = options
             .as_mut()
@@ -249,6 +250,7 @@ impl Compiler {
             transform_options,
             isolated_declaration_options,
             sourcemap,
+            sourcemap_scopes,
             printed: String::default(),
             printed_sourcemap: None,
             declaration: None,
@@ -267,12 +269,12 @@ impl CompilerInterface for Compiler {
     }
 
     fn enable_sourcemap(&self) -> bool {
-        self.sourcemap.enabled
+        self.sourcemap
     }
 
     fn codegen_options(&self) -> Option<oxc::codegen::CodegenOptions> {
         Some(oxc::codegen::CodegenOptions {
-            scopes: self.sourcemap.scopes,
+            scopes: self.sourcemap_scopes,
             ..oxc::codegen::CodegenOptions::default()
         })
     }
