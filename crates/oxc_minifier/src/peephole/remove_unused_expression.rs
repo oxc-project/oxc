@@ -310,9 +310,7 @@ impl<'a> PeepholeOptimizations {
             array_expr.elements.drain(..).map(ArrayExpressionElement::into_expression),
             ctx,
         );
-        if expressions.is_empty() {
-            return true;
-        } else if expressions.len() == 1 {
+        if expressions.len() == 1 {
             let new_expr = expressions.pop().unwrap();
             ctx.replace_expression(e, new_expr);
             return false;
