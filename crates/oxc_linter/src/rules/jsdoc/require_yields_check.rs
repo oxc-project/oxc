@@ -144,19 +144,16 @@ impl Rule for RequireYieldsCheck {
                 }
                 (func.body.as_deref(), func.generator)
             }
-            // Arrow functions cannot be generators, so there is no body to check.
             AstKind::ArrowFunctionExpression(_) => (None, false),
             _ => return,
         };
 
-        // Class constructors never yield.
         if is_constructor(node, ctx) {
             return;
         }
 
         let settings = &ctx.settings().jsdoc;
 
-        // Methods of a class whose JSDoc has `@interface` are exempt.
         if class_has_tag(node, ctx, "interface") {
             return;
         }
@@ -177,8 +174,6 @@ impl Rule for RequireYieldsCheck {
         for jsdoc in jsdocs {
             if should_ignore_as_private(jsdoc, settings)
                 || should_ignore_as_internal(jsdoc, settings)
-                // An abstract function is by definition incomplete, so it is perfectly fine
-                // if a yield is documented but not present within the function.
                 || jsdoc.tags().iter().any(|tag| {
                     VOIDING_TAG_NAMES.contains(&tag.kind.parsed())
                 })
@@ -212,8 +207,6 @@ impl RequireYieldsCheck {
         let settings = &ctx.settings().jsdoc;
         let span = jsdoc.comment_span();
 
-        // A tag blocked by `tagNamePreference` is reported as unexpected,
-        // and no further checks are made for it.
         if settings.check_blocked_tag_name(tag_name).is_some() {
             if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == tag_name) {
                 let message = settings
@@ -249,7 +242,6 @@ impl RequireYieldsCheck {
             return;
         }
 
-        // Any non-generator function is reported without checking the body.
         if self.check_generators_only && !generator {
             let diagnostic = if check_next {
                 yields_present_with_return_value_diagnostic(preferred_tag_name, span)
@@ -260,7 +252,6 @@ impl RequireYieldsCheck {
             return;
         }
 
-        // A tag type that may be `undefined` does not need to be backed by the body.
         if !may_be_undefined_type(tag_type) && !has_yield {
             let diagnostic = if check_next {
                 yields_present_with_return_value_diagnostic(preferred_tag_name, span)
@@ -284,7 +275,6 @@ fn may_be_undefined_type(tag_type: Option<&str>) -> bool {
         return true;
     }
 
-    // We do not traverse deeply as it could be, e.g., `Promise<void>`
     split_top_level_union(tag_type).any(|part| matches!(part, "undefined" | "void"))
 }
 
@@ -371,13 +361,10 @@ impl YieldUsageFinder {
 
 impl<'a> VisitJs<'a> for YieldUsageFinder {
     fn visit_yield_expression(&mut self, expr: &YieldExpression<'a>) {
-        // A bare `yield;` does not count.
         self.has_yield_value |= expr.argument.is_some();
     }
 
     fn visit_variable_declarator(&mut self, decl: &VariableDeclarator<'a>) {
-        // Only a `yield` whose result initializes a variable counts,
-        // as in `const value = yield;`
         if matches!(&decl.init, Some(Expression::YieldExpression(_))) {
             self.has_yield_return_value = true;
         }
