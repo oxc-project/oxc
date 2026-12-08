@@ -111,8 +111,6 @@ pub struct ScopeResolver<'s, 'a> {
     scoping: &'s Scoping,
     nodes: &'s AstNodes<'s>,
     allocator: &'a Allocator,
-    /// All Function-kind scopes, in scope-tree order.
-    function_scopes: Vec<ScopeId>,
     /// `(start, end)` source windows of Function-kind scopes, used by the
     /// hoisting analysis's position checks. Object methods get an extra window
     /// starting at the enclosing ObjectProperty (Babel's ObjectMethod spans the
@@ -136,7 +134,6 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
             scoping,
             nodes,
             allocator,
-            function_scopes: Vec::new(),
             function_scope_ranges: Vec::new(),
             scopes_by_start: Vec::new(),
         };
@@ -161,10 +158,9 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
                 resolver.scopes_by_start.push((scope_start, span.end, depth, scope_id));
             }
 
-            if resolver.scope_kind(scope_id) != ScopeKind::Function {
+            if !scoping.scope_flags(scope_id).intersects(ScopeFlags::Function) {
                 continue;
             }
-            resolver.function_scopes.push(scope_id);
             if span.end > span.start {
                 resolver.function_scope_ranges.push((span.start, span.end));
             }
@@ -593,7 +589,9 @@ impl<'s, 'a> ScopeResolver<'s, 'a> {
 
     /// All Function-kind scopes, in scope-tree order.
     pub fn function_scopes(&self) -> impl Iterator<Item = ScopeId> + '_ {
-        self.function_scopes.iter().copied()
+        self.scoping().scope_descendants_from_root().filter(|&scope_id| {
+            self.scoping().scope_flags(scope_id).intersects(ScopeFlags::Function)
+        })
     }
 
     /// The AST node a reference sits on.
