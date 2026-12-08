@@ -405,3 +405,12 @@ source: crates/oxc_linter/src/tester.rs
  3 │  * @typedef {string} Name
    ╰────
   help: Use `T` in the documented type, or remove it from `@tpl`.
+
+  ⚠ jsdoc(check-template-names): @template T not in use
+   ╭─[check_template_names.tsx:4:4]
+ 3 │  * @internal
+ 4 │  * @template T
+   ·    ─────────
+ 5 │  * @typedef {string} Hidden
+   ╰────
+  help: Use `T` in the documented type, or remove it from `@template`.

@@ -14,7 +14,11 @@ use oxc_macros::declare_oxc_lint;
 use oxc_semantic::{JSDoc, JSDocTag};
 use oxc_span::{GetSpan, Span};
 
-use crate::{context::LintContext, rule::Rule};
+use crate::{
+    context::LintContext,
+    rule::Rule,
+    utils::{should_ignore_as_internal, should_ignore_as_private},
+};
 
 fn unused_template_diagnostic(tag_name: &str, name: &str, span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!("@{tag_name} {name} not in use"))
@@ -87,6 +91,11 @@ impl Rule for CheckTemplateNames {
             }
 
             let jsdoc = parse_jsdoc(comment, ctx);
+            if should_ignore_as_internal(&jsdoc, settings)
+                || should_ignore_as_private(&jsdoc, settings)
+            {
+                continue;
+            }
             let tags = jsdoc.tags();
 
             if let Some(first_template) = tags.iter().find(|tag| tag.kind.parsed() == "template")
@@ -888,6 +897,33 @@ function foo() {}",
                 serde_json::json!({ "settings": {"jsdoc":{"tagNamePreference":{"template":"tpl"}}} }),
             ),
         ),
+        (
+            r"/**
+ * @private
+ * @template T
+ * @typedef {string} Hidden
+ */",
+            None,
+            Some(serde_json::json!({ "settings": {"jsdoc":{"ignorePrivate":true}} })),
+        ),
+        (
+            r"/**
+ * @access private
+ * @template T
+ * @typedef {string} Hidden
+ */",
+            None,
+            Some(serde_json::json!({ "settings": {"jsdoc":{"ignorePrivate":true}} })),
+        ),
+        (
+            r"/**
+ * @internal
+ * @template T
+ * @typedef {string} Hidden
+ */",
+            None,
+            Some(serde_json::json!({ "settings": {"jsdoc":{"ignoreInternal":true}} })),
+        ),
     ];
 
     let fail = vec![
@@ -1202,6 +1238,16 @@ function foo() {}",
             Some(
                 serde_json::json!({ "settings": {"jsdoc":{"tagNamePreference":{"template":"tpl"}}} }),
             ),
+        ),
+        (
+            r"/**
+ * @private
+ * @internal
+ * @template T
+ * @typedef {string} Hidden
+ */",
+            None,
+            None,
         ),
     ];
 
