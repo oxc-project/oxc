@@ -1,4 +1,4 @@
-use std::{mem::ManuallyDrop, ptr};
+use std::ptr;
 
 use napi::{Env, Unknown};
 use napi_derive::napi;
@@ -65,9 +65,7 @@ pub unsafe fn commit_buffer(
     #[napi(ts_arg_type = "ArrayBuffer")] buffer: RawTransferBuffer,
     offset: u32,
 ) {
-    // SAFETY: Caller guarantees the buffer was created by `createBuffer`.
-    // This function is called synchronously, so JS cannot access the buffer during this call,
-    // and the buffer is kept alive by being an argument of this call.
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`
     unsafe { raw_transfer::commit_buffer(buffer, offset) };
 }
 
@@ -112,16 +110,12 @@ pub unsafe fn parse_raw_sync(
     options: Option<ParserOptions>,
 ) {
     // Create `Allocator` which uses the buffer's block.
-    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
-    // So this `Allocator` must not free the block - hence `ManuallyDrop`.
+    // `buffer`'s ownership of the block is transferred to the `Allocator`,
+    // which releases it when it's dropped at the end of this function.
     //
-    // SAFETY: Caller guarantees the buffer was created by `createBuffer`.
-    // This function is called synchronously, so JS cannot access the buffer during this call,
-    // and the buffer is kept alive by being an argument of this call.
-    // No references to data in the block exist - the block contains only the source text which JS
-    // has written into it, and no reference to it has been taken yet.
-    let allocator = unsafe { buffer.to_allocator() };
-    let allocator = ManuallyDrop::new(allocator);
+    // SAFETY: No references to data in the block exist - the block contains only the source text
+    // which JS has written into it, and no reference to it has been taken yet.
+    let allocator = unsafe { buffer.into_allocator() };
 
     // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
     // This function is called synchronously, so JS cannot access the buffer during this call,
@@ -134,7 +128,8 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
-/// * `allocator` was created with `RawTransferBuffer::to_allocator`, from a buffer created by `createBuffer`.
+/// * `allocator` was created with `RawTransferBuffer::into_allocator`,
+///   from a buffer created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
 ///   On Linux and Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,

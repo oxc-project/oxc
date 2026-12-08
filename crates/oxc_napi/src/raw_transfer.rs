@@ -62,12 +62,12 @@ const _: () = {
     assert!(RAW_METADATA_OFFSET.is_multiple_of(align_of::<RawTransferMetadata>()));
 };
 
-/// Raw transfer buffer received from JS.
+/// Raw transfer buffer received from JS, holding one of the ownerships of the buffer's block.
 ///
 /// # Usage
 ///
 /// Use [`RawTransferBuffer`] as the type of the buffer parameter of a `#[napi]` function,
-/// and pass it to [`commit_buffer`], or convert it to an [`Allocator`] with [`RawTransferBuffer::to_allocator`]
+/// and pass it to [`commit_buffer`], or convert it to an [`Allocator`] with [`RawTransferBuffer::into_allocator`]
 /// and pass that to [`parse_into_buffer`].
 /// JS passes the `ArrayBuffer` created by [`create_buffer`].
 ///
@@ -77,6 +77,29 @@ const _: () = {
 ///
 /// The buffer is [`BLOCK_SIZE`] bytes long, and aligned on [`BLOCK_ALIGN`].
 /// [`from_napi_value`] checks this, and it's the only way to create a [`RawTransferBuffer`].
+///
+/// JS must only pass an `ArrayBuffer` created by [`create_buffer`]. [`from_napi_value`] cannot check that,
+/// and passing any other `ArrayBuffer` would likely cause UB.
+/// Functions with a [`RawTransferBuffer`] parameter should make this a safety requirement for their caller.
+///
+/// # Ownership
+///
+/// A raw transfer buffer's block can have 2 owners at once (see [`Allocator::fixed_size_is_double_owned_flag`]).
+/// The JS `ArrayBuffer` created by [`create_buffer`] is one owner. [`RawTransferBuffer`] is the other.
+///
+/// - [`from_napi_value`] acquires an ownership of the block (see [`Allocator::acquire_fixed_size`]).
+///   It returns an error if the block already has 2 owners - i.e. the buffer is already being used
+///   on Rust side (e.g. by an async task which is parsing into it).
+/// - Dropping a [`RawTransferBuffer`] releases its ownership.
+/// - [`RawTransferBuffer::into_allocator`] transfers the ownership to an [`Allocator`],
+///   which releases it when it's dropped.
+///
+/// So the block is not freed while a [`RawTransferBuffer`], or an [`Allocator`] created from one, exists,
+/// even if the `ArrayBuffer` is garbage collected in the meantime. A function which returns an `AsyncTask`
+/// can store the [`RawTransferBuffer`] in the task, and the block stays alive until the task is dropped.
+///
+/// The JS `ArrayBuffer` never allocates in the block, so the ownership also ensures that only one
+/// [`RawTransferBuffer`] or [`Allocator`] uses the block at a time.
 ///
 /// # Why not NAPI-RS's `ArrayBuffer` or `Uint8Array`?
 ///
@@ -89,62 +112,70 @@ const _: () = {
 ///   which may not be true of a raw transfer buffer.
 /// - It's cheaper to receive than NAPI-RS's `Uint8Array`, which creates a reference to the JS object,
 ///   and deletes it again when it's dropped. `RawTransferBuffer` makes a single N-API call,
-///   and has no `Drop` impl.
-///
-/// # Lifetime
-///
-/// `RawTransferBuffer` does not keep the buffer alive. The buffer's memory must not be freed while Rust uses it.
-/// During a synchronous call, the buffer is alive, because it's an argument of the call.
-///
-/// A function which returns an `AsyncTask` must make the task one of the owners of the buffer's block:
-/// Create an [`Allocator`] with [`RawTransferBuffer::to_allocator`], set its `is_double_owned` flag
-/// (see [`Allocator::fixed_size_is_double_owned_flag`]), and store the `Allocator` in the task.
-/// The block is then not freed until the task is dropped, even if the buffer is garbage collected before then.
+///   and acquiring and releasing its ownership of the block are a single atomic operation each.
 ///
 /// [`from_napi_value`]: Self::from_napi_value
 #[repr(transparent)]
-#[derive(Clone, Copy)]
 pub struct RawTransferBuffer {
     /// Pointer to start of the buffer
     ptr: NonNull<u8>,
 }
 
 impl RawTransferBuffer {
-    /// Create an [`Allocator`] which uses this buffer's block.
+    /// Convert this [`RawTransferBuffer`] into an [`Allocator`] which uses the buffer's block.
+    ///
+    /// The [`RawTransferBuffer`]'s ownership of the block is transferred to the returned [`Allocator`],
+    /// which releases it when it's dropped.
     ///
     /// The returned [`Allocator`] is empty. Its cursor is at the end of the block's allocatable region.
     /// See [`Allocator::from_fixed_size_block`].
     ///
     /// # SAFETY
     ///
-    /// * The buffer must have been created by [`create_buffer`].
-    /// * The buffer must not be freed while the returned [`Allocator`] exists.
-    /// * Dropping the returned [`Allocator`] releases ownership of the block (see [`Allocator::release_fixed_size`]).
-    ///   Caller must not allow that to happen (e.g. by wrapping it in [`ManuallyDrop`]),
-    ///   unless caller holds one of the block's ownerships, and transfers it to the returned [`Allocator`].
-    /// * While the returned [`Allocator`] exists, no other [`Allocator`] using the same block can be used
-    ///   to allocate.
-    /// * No live references to data in the block's allocatable region can exist.
-    pub unsafe fn to_allocator(self) -> Allocator {
-        // SAFETY: Caller guarantees the buffer was created by `create_buffer`, so it's the block
-        // of an `Allocator` created with `Allocator::new_fixed_size`.
-        // Caller guarantees the other safety requirements of `Allocator::from_fixed_size_block`.
-        unsafe { Allocator::from_fixed_size_block(self.ptr) }
+    /// No live references to data in the block's allocatable region can exist.
+    pub unsafe fn into_allocator(self) -> Allocator {
+        // The ownership of the block is transferred to the `Allocator`.
+        // So `self` must not be dropped, as that would release the ownership.
+        let buffer = ManuallyDrop::new(self);
+
+        // SAFETY: JS is required to pass a buffer created by `create_buffer` (see "Invariants" above),
+        // so it's the block of an `Allocator` created with `Allocator::new_fixed_size`.
+        // `buffer` holds one of the block's ownerships, which is transferred to the `Allocator`.
+        // So the block is not freed while the `Allocator` exists, and the `Allocator` releases the ownership
+        // when it's dropped.
+        // The block's only other owner is the JS `ArrayBuffer`, which does not allocate in the block.
+        // So no other `Allocator` using the block can be used to allocate while the `Allocator` exists.
+        // Caller guarantees no live references to data in the block's allocatable region exist.
+        unsafe { Allocator::from_fixed_size_block(buffer.ptr) }
     }
 }
 
-// SAFETY: `RawTransferBuffer` is only a pointer. It doesn't access the buffer itself.
-// Code which accesses the buffer via the pointer must ensure the buffer is not accessed
-// from multiple threads at once.
+impl Drop for RawTransferBuffer {
+    /// Release [`RawTransferBuffer`]'s ownership of the block.
+    fn drop(&mut self) {
+        // SAFETY: JS is required to pass a buffer created by `create_buffer` (see "Invariants" above),
+        // so it's the block of an `Allocator` created with `Allocator::new_fixed_size`.
+        // `from_napi_value` acquired one of the block's ownerships for this `RawTransferBuffer`.
+        // It's not been transferred to an `Allocator`, because `into_allocator` does not drop the
+        // `RawTransferBuffer`. It does not use the block again.
+        unsafe { Allocator::release_fixed_size(self.ptr) };
+    }
+}
+
+// SAFETY: `RawTransferBuffer` holds only a pointer to the block, and one of the block's ownerships.
+// It doesn't access the block itself, except to release its ownership, which can be done from any thread
+// (see `Allocator::release_fixed_size`).
 unsafe impl Send for RawTransferBuffer {}
 
 impl FromNapiValue for RawTransferBuffer {
-    /// Create a [`RawTransferBuffer`] from a JS value, which should be an `ArrayBuffer`.
+    /// Create a [`RawTransferBuffer`] from a JS value, which should be an `ArrayBuffer`,
+    /// and acquire an ownership of the buffer's block.
     ///
     /// # Errors
     ///
     /// Returns [`napi::Error`] if `napi_val` is not an `ArrayBuffer` which is [`BLOCK_SIZE`] bytes long,
-    /// and aligned on [`BLOCK_ALIGN`].
+    /// and aligned on [`BLOCK_ALIGN`], or if the buffer is already being used on Rust side
+    /// (its block already has 2 owners).
     ///
     /// # SAFETY
     ///
@@ -171,6 +202,19 @@ impl FromNapiValue for RawTransferBuffer {
         // SAFETY: N-API only allows data pointer to be null if the `ArrayBuffer` is empty.
         // We checked above that its length is `BLOCK_SIZE`, so it isn't empty.
         let ptr = unsafe { NonNull::new_unchecked(data_ptr) }.cast::<u8>();
+
+        // Acquire an ownership of the block.
+        // If the block already has 2 owners, the buffer is already being used on Rust side.
+        // SAFETY: JS is required to pass a buffer created by `create_buffer` (see "Invariants" above),
+        // so it's the block of an `Allocator` created with `Allocator::new_fixed_size`.
+        // The `ArrayBuffer` owns the block, and it's alive while this function runs,
+        // so the block is not freed while this function runs.
+        let acquired = unsafe { Allocator::acquire_fixed_size(ptr) };
+        if !acquired {
+            return Err(napi::Error::from_reason(
+                "Buffer is already being used by another raw transfer call",
+            ));
+        }
 
         Ok(Self { ptr })
     }
@@ -248,7 +292,7 @@ fn external_array_buffers_supported(env: Env) -> bool {
 ///
 /// The buffer is the block of a fixed-size [`Allocator`]: [`BLOCK_SIZE`] bytes, aligned on [`BLOCK_ALIGN`].
 /// The `ArrayBuffer` owns the block. The block is freed when the `ArrayBuffer` is garbage collected,
-/// or, if an async task also owns the block at that time, when the task is dropped.
+/// or, if Rust side also owns the block at that time, once Rust side releases its ownership too.
 ///
 /// On Linux and Windows, memory in the buffer is committed lazily. Initially only the end of the buffer is committed.
 /// JS must not read or write memory in the buffer before the start of the committed region.
@@ -342,10 +386,7 @@ unsafe extern "C" fn finalize_buffer(_env: napi_env, data: *mut c_void, _hint: *
 ///
 /// # SAFETY
 ///
-/// Caller must ensure:
-/// * The buffer was created by [`create_buffer`].
-/// * The buffer is not freed, and is not accessed by anything other than this function,
-///   until this function returns.
+/// Caller must ensure the buffer was created by [`create_buffer`].
 ///
 /// # Panics
 ///
@@ -355,19 +396,15 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
     assert!(offset <= ACTIVE_SIZE);
 
     // Create `Allocator` which uses the buffer's block.
-    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
-    // So this `Allocator` must not free the block - hence `ManuallyDrop`.
+    // `buffer`'s ownership of the block is transferred to it, and it releases the ownership when it's dropped.
     //
-    // SAFETY: Caller guarantees the buffer was created by `create_buffer`.
-    // Caller guarantees the buffer is not freed or accessed by anything else until this function returns.
-    // No references to data in the block exist. Rust code only takes references to data in the block
-    // while parsing into it, and caller guarantees nothing else accesses the buffer during this call.
-    let allocator = unsafe { buffer.to_allocator() };
-    let allocator = ManuallyDrop::new(allocator);
+    // SAFETY: No references to data in the block exist. Rust code only takes references to data in the block
+    // while parsing into it, and `buffer`'s ownership ensures nothing else on Rust side is using the block.
+    let allocator = unsafe { buffer.into_allocator() };
 
     // Allocate from `offset` to end of the allocatable region. This commits memory, if required.
     // `allocator` is empty, so the allocation starts at `offset`.
-    // We don't use the allocation. `allocator` is discarded at end of this function.
+    // We don't use the allocation. `allocator` is dropped at end of this function.
     //
     // SAFETY: Alignment 1 is a power of 2. The assert above ensures `offset <= ACTIVE_SIZE`,
     // so `DATA_END_OFFSET - offset` cannot underflow, and is at most `DATA_END_OFFSET`,
@@ -388,7 +425,7 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 /// # SAFETY
 ///
 /// Caller must ensure:
-/// * `allocator` was created with [`RawTransferBuffer::to_allocator`],
+/// * `allocator` was created with [`RawTransferBuffer::into_allocator`],
 ///   from a buffer created by [`create_buffer`].
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
@@ -420,7 +457,7 @@ pub unsafe fn parse_into_buffer(
 ) {
     // Get pointer to start of the buffer.
     // The buffer is `allocator`'s block, so it's `BLOCK_SIZE` bytes long, and aligned on `BLOCK_ALIGN`.
-    // SAFETY: Caller guarantees `allocator` was created with `RawTransferBuffer::to_allocator`,
+    // SAFETY: Caller guarantees `allocator` was created with `RawTransferBuffer::into_allocator`,
     // which creates it with `Allocator::from_fixed_size_block`
     let buffer_ptr = unsafe { allocator.fixed_size_block_ptr() };
 
