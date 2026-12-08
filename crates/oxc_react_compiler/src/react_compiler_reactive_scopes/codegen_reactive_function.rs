@@ -3182,7 +3182,6 @@ fn ox_codegen_inner_function<'a>(
         cx.fbt_operands.clone(),
     );
     inner_cx.temp = cx.temp.clone();
-    inner_cx.hoisted_names = cx.hoisted_names.clone();
     inner_cx.next_temp_index = cx.next_temp_index;
     inner_cx.next_jsx_temp_index = cx.next_jsx_temp_index;
     let result = ox_codegen_reactive_function(&mut inner_cx, reactive_fn);
