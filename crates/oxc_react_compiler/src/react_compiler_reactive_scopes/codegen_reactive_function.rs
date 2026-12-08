@@ -265,8 +265,11 @@ struct OxcContext<'a, 'env> {
     declarations: FxHashSet<DeclarationId>,
     /// Bindings hoisted out of value blocks for a function-top `let` declaration.
     hoisted: Vec<Ident<'a>>,
+    /// Remaps hoisted value-block `DeclarationId`s to their fresh function-scoped names.
     hoisted_names: FxHashMap<DeclarationId, Ident<'a>>,
+    /// Next candidate suffix for `fresh_temp_name(false)` (`tN`).
     next_temp_index: u32,
+    /// Next candidate suffix for `fresh_temp_name(true)` (`TN`).
     next_jsx_temp_index: u32,
     temp: OxcTemporaries<'a>,
     object_methods: FxHashMap<IdentifierId, (InstructionValue<'a>, Option<Span>)>,
@@ -1855,6 +1858,8 @@ fn ox_codegen_instruction_value_to_expression<'a>(
 
 /// Hoist declaration-producing instructions in a value block to function scope
 /// so codegen emits assignment expressions instead of `VariableDeclaration`s.
+/// `Destructure`, `DeclareLocal`, and `DeclareContext` are intentionally left
+/// unhoisted so they continue to hit the value-block Todo diagnostic.
 fn ox_hoist_value_block_declarations<'a>(
     cx: &mut OxcContext<'a, '_>,
     instructions: &[ReactiveInstruction<'a>],
@@ -1931,8 +1936,8 @@ fn ox_codegen_instruction_value<'a>(
         ReactiveValue::SequenceExpression { instructions, value, .. } => {
             // Unlike the TS implementation, hoist compiler-generated value-block
             // declarations to function scope instead of bailing out with a Todo;
-            // oxc's ToNumeric member-update and reused-operand lowerings emit
-            // promoted temporaries inside value blocks.
+            // upstream never emits these temporaries, whereas oxc's ToNumeric
+            // member-update and reused-operand lowerings do.
             ox_hoist_value_block_declarations(cx, instructions, false);
             let block_items = oxc_allocator::Vec::from_iter_in(
                 instructions
