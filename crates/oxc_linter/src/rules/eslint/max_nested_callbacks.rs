@@ -10,7 +10,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     AstNode,
-    ast_util::{is_function_node, iter_outer_expressions},
+    ast_util::{is_function_node, is_iife, iter_outer_expressions},
     context::LintContext,
     rule::{DefaultRuleConfig, Rule},
 };
@@ -144,6 +144,7 @@ fn is_callback<'a>(node: &AstNode<'a>, semantic: &Semantic<'a>) -> bool {
             iter_outer_expressions(semantic.nodes(), node.id()).next(),
             Some(AstKind::CallExpression(_))
         )
+        && !is_iife(node, semantic)
 }
 
 #[test]
@@ -173,6 +174,13 @@ fn test() {
             "foo(function() { bar(thing, function(data) {}); });",
             Some(serde_json::json!([{ "max": 3 }])),
         ),
+        ("(() => {})();", Some(serde_json::json!([{ "max": 0 }]))),
+        ("(function() {})();", Some(serde_json::json!([{ "max": 0 }]))),
+        ("new Promise(() => {});", Some(serde_json::json!([{ "max": 0 }]))),
+        (
+            "foo(function() { (function() { bar(function() {}); })(); });",
+            Some(serde_json::json!([2])),
+        ),
     ];
 
     let fail = vec![
@@ -198,6 +206,9 @@ fn test() {
             "foo(function() { bar(thing, function(data) { baz(function() {}); }); });",
             Some(serde_json::json!([{ "max": 2 }])),
         ),
+        ("fn('before', () => 'counted', 'after');", Some(serde_json::json!([{ "max": 0 }]))),
+        ("object.method(() => 'counted');", Some(serde_json::json!([{ "max": 0 }]))),
+        ("(() => {})(() => 'counted');", Some(serde_json::json!([{ "max": 0 }]))),
     ];
 
     Tester::new(MaxNestedCallbacks::NAME, MaxNestedCallbacks::PLUGIN, pass, fail)
