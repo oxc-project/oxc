@@ -231,6 +231,30 @@ fn scopes() {
                 "function f<T>(a: T, cb: (b: T) => void): void { let c: T = a; cb(c); }\ndeclare function g(x: number): void;\nfunction h(x: number): void;\nfunction h(x: any) {}\nabstract class A { abstract m(x: number): void; n(y: number) {} }\nexport { f, h, A };\n",
                 SourceType::ts(),
             ),
+            (
+                "import { a, b as c, type T } from 'mod';\nimport type { U } from 'mod';\nimport { 'd' as d } from 'mod';\nexport { a, c, d };\n",
+                SourceType::ts(),
+            ),
+            (
+                "function f(x = null as unknown as (y: number) => void, z = <(w: string) => void>g) { let v: (u: number) => void = x; }\nexport { f };\n",
+                SourceType::ts(),
+            ),
+            (
+                "namespace N { export const inner = 1; var hoisted = 2; function fn(p: number) { return p; } }\ndeclare module 'm' { const ambient: number; }\nenum E { A }\nconst enum CE { B }\ndeclare enum DE { C }\nimport Alias = N.inner;\nexport const outer = 1;\n",
+                SourceType::ts(),
+            ),
+            (
+                "const \\u0061b = 1;\nfunction f\\u0063(\\u{64}) { let e = \\u{64}; return e; }\nexport { ab, fc };\n",
+                mjs,
+            ),
+            (
+                "const obj = { prop: () => 1, other: function () {} };\nclass C { field = () => 2; #priv = function () {}; static s = () => 3; ['computed'] = () => 4; }\nlet assigned;\nassigned = () => 5;\nconst { destructured = () => 6 } = obj;\nfunction params(param = () => 7) {}\nexport { C, assigned, destructured, params };\n",
+                mjs,
+            ),
+            (
+                "const key = 'k';\nconst object = { [key + (() => 1)()]: 1, [(() => 'm')()](arg) { return arg; } };\nclass K { [(() => 'n')()](arg) { return arg; } }\nswitch ((() => 1)()) { case 1: let y; }\nexport { object, K };\n",
+                mjs,
+            ),
         ],
     );
 }

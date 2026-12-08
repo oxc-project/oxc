@@ -32,12 +32,12 @@ const MAX_DEPTH: usize = 512;
 /// No node, for the links between nodes.
 const NONE: u32 = u32::MAX;
 
-struct ScopeNode {
+struct ScopeNode<'a> {
     kind: ScopeKind,
     /// The span in the original source. Empty for a node created by a transform.
     span: Span,
-    /// The span of the scope's name in the original source.
-    name: Option<Span>,
+    /// The scope's name in the original source.
+    name: Option<Cow<'a, str>>,
     start: Position,
     end: Position,
     first_child: u32,
@@ -47,15 +47,17 @@ struct ScopeNode {
     variable_count: u32,
 }
 
-impl ScopeNode {
+impl ScopeNode<'_> {
     fn is_synthesized(&self) -> bool {
-        self.span.is_empty() && !self.kind.is_program()
+        self.span.is_empty() && !self.kind.is_program() && self.kind.is_recorded()
     }
 
     /// Whether the node has an original scope, unless it is dropped for not nesting properly.
     fn has_original_scope(&self) -> bool {
         self.kind.is_program()
-            || (!self.span.is_empty() && (self.kind != ScopeKind::Block || self.variable_count > 0))
+            || (self.kind.is_recorded()
+                && !self.span.is_empty()
+                && (self.kind != ScopeKind::Block || self.variable_count > 0))
     }
 
     /// Whether the node has a generated range.
@@ -67,14 +69,14 @@ impl ScopeNode {
 struct Variable<'a> {
     node: u32,
     /// The name in the original source.
-    original: &'a str,
+    original: Cow<'a, str>,
     /// The name it is printed as, if different.
     generated: Option<CompactStr>,
 }
 
 #[derive(Default)]
 pub struct ScopeCollector<'a> {
-    nodes: Vec<ScopeNode>,
+    nodes: Vec<ScopeNode<'a>>,
     stack: Vec<u32>,
     /// In declaration order.
     variables: Vec<Variable<'a>>,
@@ -82,7 +84,13 @@ pub struct ScopeCollector<'a> {
 }
 
 impl<'a> ScopeCollector<'a> {
-    pub fn enter(&mut self, kind: ScopeKind, span: Span, name: Option<Span>, start: Position) {
+    pub fn enter(
+        &mut self,
+        kind: ScopeKind,
+        span: Span,
+        name: Option<Cow<'a, str>>,
+        start: Position,
+    ) {
         let id = u32::try_from(self.nodes.len()).expect("scope count should fit in u32");
         if let Some(&parent) = self.stack.last() {
             let parent = &mut self.nodes[parent as usize];
@@ -113,9 +121,15 @@ impl<'a> ScopeCollector<'a> {
         }
     }
 
-    /// Record that `original` (the name in the original source) is declared in the scope
-    /// `target` selects, and is printed as `generated`.
-    pub fn declare(&mut self, target: BindingTarget, original: &'a str, generated: &str) {
+    /// Record that `original` (the name in the original source, spelled `text` there) is declared
+    /// in the scope `target` selects, and is printed as `generated`.
+    pub fn declare(
+        &mut self,
+        target: BindingTarget,
+        text: &'a str,
+        original: Cow<'a, str>,
+        generated: &str,
+    ) {
         let mut candidates = self.stack.iter().rev().copied();
         if target == BindingTarget::Enclosing {
             candidates.next();
@@ -128,8 +142,10 @@ impl<'a> ScopeCollector<'a> {
                 candidates.find(|&id| self.nodes[id as usize].kind.is_var_scope())
             }
         };
+        // Declarations in a TypeScript module are not variables of the scopes outside it.
         if let Some(id) = id
-            && self.declared.insert((id, original))
+            && self.nodes[id as usize].kind.is_recorded()
+            && self.declared.insert((id, text))
         {
             self.nodes[id as usize].variable_count += 1;
             let generated = (generated != original).then(|| CompactStr::from(generated));
@@ -187,7 +203,7 @@ impl<'a> ScopeCollector<'a> {
 
 /// Builds the scope information from the collected nodes.
 struct Finisher<'s, 'a> {
-    nodes: &'s [ScopeNode],
+    nodes: &'s [ScopeNode<'a>],
     /// Grouped by node.
     variables: &'s [Variable<'a>],
     /// Where each node's variables start in `variables`, and their end.
@@ -258,15 +274,12 @@ impl<'s, 'a> Finisher<'s, 'a> {
         } else {
             (node.span.start, node.span.end)
         };
-        let name = node
-            .name
-            .and_then(|span| self.builder.original_text(span))
-            .map(|name| self.names.add(name));
+        let name = node.name.as_ref().map(|name| self.names.add_cow(name));
         let kind = self.kind(node.kind);
         let first = self.offsets[tree.node as usize] as usize;
         let mut variables = Vec::with_capacity(self.variables(tree.node).len());
         for (i, variable) in self.variables(tree.node).iter().enumerate() {
-            let name = self.names.add(variable.original);
+            let name = self.names.add_cow(&variable.original);
             self.variable_names[first + i] = name;
             variables.push(name);
         }
@@ -365,6 +378,14 @@ impl<'a> Names<'a> {
             self.list.push(Cow::Borrowed(name));
             id
         })
+    }
+
+    #[expect(clippy::ptr_arg, reason = "a borrowed name is kept without copying it")]
+    pub fn add_cow(&mut self, name: &Cow<'a, str>) -> u32 {
+        match name {
+            Cow::Borrowed(name) => self.add(name),
+            Cow::Owned(name) => self.add_owned(name),
+        }
     }
 
     /// Add a name that does not live for `'a`, such as a name the mangler assigned.

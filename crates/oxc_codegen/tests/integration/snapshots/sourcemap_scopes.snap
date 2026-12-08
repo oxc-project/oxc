@@ -132,28 +132,28 @@ export { Counter };
 ---------- scopes ----------
 Module 0:0-9:0 [Counter]
   Block 3:2-3:58 frame [created]
-  Function 4:2-4:62 `increment` frame [step]
-  Function 5:2-5:37 `count` frame
-  Function 6:2-6:34 `#reset` frame [to]
+  Function 4:11-4:62 `increment` frame [step]
+  Function 5:11-5:37 `count` frame
+  Function 6:8-6:34 `#reset` frame [to]
 ---------- ranges ----------
 0:0-19:0 -> Module 0:0 [Counter=Counter]
   3:1-6:2 frame -> Block 3:2 [created=created]
-  7:1-10:2 frame -> Function `increment` 4:2 [step=step]
-  11:1-13:2 frame -> Function `count` 5:2
-  14:1-16:2 frame -> Function `#reset` 6:2 [to=to]
+  7:10-10:2 frame -> Function `increment` 4:11 [step=step]
+  11:10-13:2 frame -> Function `count` 5:11
+  14:7-16:2 frame -> Function `#reset` 6:8 [to=to]
 ========== mangled ==========
 class e{#e=0;static instances=0;static{let t=0;e.instances=t}increment(e){this.#e+=e;return this.#e}get count(){return this.#e}#t(e){this.#e=e}}export{e as Counter};---------- scopes ----------
 Module 0:0-9:0 [Counter]
   Block 3:2-3:58 frame [created]
-  Function 4:2-4:62 `increment` frame [step]
-  Function 5:2-5:37 `count` frame
-  Function 6:2-6:34 `#reset` frame [to]
+  Function 4:11-4:62 `increment` frame [step]
+  Function 5:11-5:37 `count` frame
+  Function 6:8-6:34 `#reset` frame [to]
 ---------- ranges ----------
 0:0-0:165 -> Module 0:0 [Counter=e]
   0:32-0:61 frame -> Block 3:2 [created=t]
-  0:61-0:100 frame -> Function `increment` 4:2 [step=e]
-  0:100-0:127 frame -> Function `count` 5:2
-  0:127-0:143 frame -> Function `#reset` 6:2 [to=e]
+  0:70-0:100 frame -> Function `increment` 4:11 [step=e]
+  0:109-0:127 frame -> Function `count` 5:11
+  0:129-0:143 frame -> Function `#reset` 6:8 [to=e]
 
 ########## input ##########
 const object = {
@@ -175,25 +175,25 @@ const object = {
 export default object;
 ---------- scopes ----------
 Module 0:0-6:0 [object]
-  Function 1:2-1:29 `method` frame [arg]
-  Function 2:2-2:28 `getter` frame
-  Function 3:12-3:20 frame [x]
+  Function 1:8-1:29 `method` frame [arg]
+  Function 2:12-2:28 `getter` frame
+  Function 3:12-3:20 `property` frame [x]
 ---------- ranges ----------
 0:0-10:0 -> Module 0:0 [object=object]
-  1:1-3:2 frame -> Function `method` 1:2 [arg=arg]
-  4:1-6:2 frame -> Function `getter` 2:2
-  7:11-7:19 frame -> Function 3:12 [x=x]
+  1:7-3:2 frame -> Function `method` 1:8 [arg=arg]
+  4:11-6:2 frame -> Function `getter` 2:12
+  7:11-7:19 frame -> Function `property` 3:12 [x=x]
 ========== mangled ==========
 const e={method(e){return e},get getter(){return 1},property:e=>e};export default e;---------- scopes ----------
 Module 0:0-6:0 [object]
-  Function 1:2-1:29 `method` frame [arg]
-  Function 2:2-2:28 `getter` frame
-  Function 3:12-3:20 frame [x]
+  Function 1:8-1:29 `method` frame [arg]
+  Function 2:12-2:28 `getter` frame
+  Function 3:12-3:20 `property` frame [x]
 ---------- ranges ----------
 0:0-0:84 -> Module 0:0 [object=e]
-  0:9-0:28 frame -> Function `method` 1:2 [arg=e]
-  0:29-0:51 frame -> Function `getter` 2:2
-  0:61-0:65 frame -> Function 3:12 [x=e]
+  0:15-0:28 frame -> Function `method` 1:8 [arg=e]
+  0:39-0:51 frame -> Function `getter` 2:12
+  0:61-0:65 frame -> Function `property` 3:12 [x=e]
 
 ########## input ##########
 for (let i = 0; i < 1; i++) { const j = i; }
@@ -237,7 +237,7 @@ Module 0:0-8:0 [item]
     Block 0:28-0:44 [j]
   Block 1:0-1:24 [key]
   Block 2:21-2:41 [copy]
-  Block 3:0-3:40 [y]
+  Block 3:9-3:40 [y]
     Block 3:21-3:31 [z]
   Block 4:4-4:14 [t]
   Block 4:15-4:55 [message]
@@ -250,7 +250,7 @@ Module 0:0-8:0 [item]
     0:28-2:1 -> Block 0:28 [j=j]
   3:0-4:0 -> Block 1:0 [key=key]
   4:21-6:1 -> Block 2:21 [copy=copy]
-  7:0-13:1 -> Block 3:0 [y=y]
+  7:11-13:1 -> Block 3:9 [y=y]
     9:2-11:3 -> Block 3:21 [z=z]
   14:4-16:1 -> Block 4:4 [t=t]
   16:2-18:1 -> Block 4:15 [message=message]
@@ -264,7 +264,7 @@ Module 0:0-8:0 [item]
     Block 0:28-0:44 [j]
   Block 1:0-1:24 [key]
   Block 2:21-2:41 [copy]
-  Block 3:0-3:40 [y]
+  Block 3:9-3:40 [y]
     Block 3:21-3:31 [z]
   Block 4:4-4:14 [t]
   Block 4:15-4:55 [message]
@@ -277,7 +277,7 @@ Module 0:0-8:0 [item]
     0:20-0:31 -> Block 0:28 [j=t]
   0:31-0:50 -> Block 1:0 [key=e]
   0:65-0:74 -> Block 2:21 [copy=t]
-  0:74-0:104 -> Block 3:0 [y=e]
+  0:83-0:104 -> Block 3:9 [y=e]
     0:91-0:98 -> Block 3:21 [z=e]
   0:107-0:114 -> Block 4:4 [t=e]
   0:114-0:141 -> Block 4:15 [message=e]
@@ -363,20 +363,266 @@ export { f, h, A };
 Module 0:0-6:0 [f, h, A]
   Function 0:0-0:70 `f` frame [a, cb, c]
   Function 3:0-3:21 `h` frame [x]
-  Function 4:48-4:63 `n` frame [y]
+  Function 4:49-4:63 `n` frame [y]
 ---------- ranges ----------
 0:0-12:0 -> Module 0:0 [f=f, h=h, A=A]
   0:0-3:1 frame -> Function `f` 0:0 [a=a, cb=cb, c=c]
   6:0-6:21 frame -> Function `h` 3:0 [x=x]
-  9:1-9:16 frame -> Function `n` 4:48 [y=y]
+  9:2-9:16 frame -> Function `n` 4:49 [y=y]
 ========== mangled ==========
 function e<e>(t:e,n:(t:e)=>void):void{let r:e=t;n(r)}declare function t(e:number):void;function n(e:number):void;function n(e:any){}abstract class r{abstract m(e:number):void;n(e:number){}}export{e as f,n as h,r as A};---------- scopes ----------
 Module 0:0-6:0 [f, h, A]
   Function 0:0-0:70 `f` frame [a, cb, c]
   Function 3:0-3:21 `h` frame [x]
-  Function 4:48-4:63 `n` frame [y]
+  Function 4:49-4:63 `n` frame [y]
 ---------- ranges ----------
 0:0-0:218 -> Module 0:0 [f=e, h=n, A=r]
   0:0-0:53 frame -> Function `f` 0:0 [a=t, cb=n, c=r]
   0:113-0:132 frame -> Function `h` 3:0 [x=e]
-  0:175-0:188 frame -> Function `n` 4:48 [y=e]
+  0:176-0:188 frame -> Function `n` 4:49 [y=e]
+
+########## input ##########
+import { a, b as c, type T } from 'mod';
+import type { U } from 'mod';
+import { 'd' as d } from 'mod';
+export { a, c, d };
+========== printed ==========
+import { a, b as c, type T } from "mod";
+import type { U } from "mod";
+import { d } from "mod";
+export { a, c, d };
+---------- scopes ----------
+Module 0:0-4:0 [a, c, d]
+---------- ranges ----------
+0:0-4:0 -> Module 0:0 [a=a, c=c, d=d]
+========== mangled ==========
+import{a as e,b as t,type T as n}from"mod";import type{U as r}from"mod";import{"d"as i}from"mod";export{e as a,t as c,i as d};---------- scopes ----------
+Module 0:0-4:0 [a, c, d]
+---------- ranges ----------
+0:0-0:126 -> Module 0:0 [a=e, c=t, d=i]
+
+########## input ##########
+function f(x = null as unknown as (y: number) => void, z = <(w: string) => void>g) { let v: (u: number) => void = x; }
+export { f };
+========== printed ==========
+function f(x = (null as unknown) as (y: number) => void, z = < (w: string) => void>g) {
+	let v: (u: number) => void = x;
+}
+export { f };
+---------- scopes ----------
+Module 0:0-2:0 [f]
+  Function 0:0-0:118 `f` frame [x, z, v]
+---------- ranges ----------
+0:0-4:0 -> Module 0:0 [f=f]
+  0:0-2:1 frame -> Function `f` 0:0 [x=x, z=z, v=v]
+========== mangled ==========
+function e(e=(null as unknown)as(e:number)=>void,t=< (e:string)=>void>g){let n:(e:number)=>void=e}export{e as f};---------- scopes ----------
+Module 0:0-2:0 [f]
+  Function 0:0-0:118 `f` frame [x, z, v]
+---------- ranges ----------
+0:0-0:113 -> Module 0:0 [f=e]
+  0:0-0:98 frame -> Function `f` 0:0 [x=e, z=t, v=n]
+
+########## input ##########
+namespace N { export const inner = 1; var hoisted = 2; function fn(p: number) { return p; } }
+declare module 'm' { const ambient: number; }
+enum E { A }
+const enum CE { B }
+declare enum DE { C }
+import Alias = N.inner;
+export const outer = 1;
+========== printed ==========
+namespace N {
+	export const inner = 1;
+	var hoisted = 2;
+	function fn(p: number) {
+		return p;
+	}
+}
+declare module "m" {
+	const ambient: number;
+}
+enum E {
+	A
+}
+const enum CE {
+	B
+}
+declare enum DE {
+	C
+}
+import Alias = N.inner;
+export const outer = 1;
+---------- scopes ----------
+Module 0:0-7:0 [E, Alias, outer]
+  Function 0:55-0:91 `fn` frame [p]
+---------- ranges ----------
+0:0-21:0 -> Module 0:0 [E=E, Alias=Alias, outer=outer]
+  3:1-5:2 frame -> Function `fn` 0:55 [p=p]
+========== mangled ==========
+namespace e{export const e=1;var t=2;function n(e:number){return e}}declare module "m"{const e:number}enum t{A}const enum n{B}declare enum r{C}import i=e.inner;export const outer=1;---------- scopes ----------
+Module 0:0-7:0 [E, Alias, outer]
+  Function 0:55-0:91 `fn` frame [p]
+---------- ranges ----------
+0:0-0:181 -> Module 0:0 [E=t, Alias=i, outer=outer]
+  0:37-0:67 frame -> Function `fn` 0:55 [p=e]
+
+########## input ##########
+const \u0061b = 1;
+function f\u0063(\u{64}) { let e = \u{64}; return e; }
+export { ab, fc };
+========== printed ==========
+const ab = 1;
+function fc(d) {
+	let e = d;
+	return e;
+}
+export { ab, fc };
+---------- scopes ----------
+Module 0:0-3:0 [ab, fc]
+  Function 1:0-1:54 `fc` frame [d, e]
+---------- ranges ----------
+0:0-6:0 -> Module 0:0 [ab=ab, fc=fc]
+  1:0-4:1 frame -> Function `fc` 1:0 [d=d, e=e]
+========== mangled ==========
+const e=1;function t(e){let t=e;return t}export{e as ab,t as fc};---------- scopes ----------
+Module 0:0-3:0 [ab, fc]
+  Function 1:0-1:54 `fc` frame [d, e]
+---------- ranges ----------
+0:0-0:65 -> Module 0:0 [ab=e, fc=t]
+  0:10-0:41 frame -> Function `fc` 1:0 [d=e, e=t]
+
+########## input ##########
+const obj = { prop: () => 1, other: function () {} };
+class C { field = () => 2; #priv = function () {}; static s = () => 3; ['computed'] = () => 4; }
+let assigned;
+assigned = () => 5;
+const { destructured = () => 6 } = obj;
+function params(param = () => 7) {}
+export { C, assigned, destructured, params };
+========== printed ==========
+const obj = {
+	prop: () => 1,
+	other: function() {}
+};
+class C {
+	field = () => 2;
+	#priv = function() {};
+	static s = () => 3;
+	["computed"] = () => 4;
+}
+let assigned;
+assigned = () => 5;
+const { destructured = () => 6 } = obj;
+function params(param = () => 7) {}
+export { C, assigned, destructured, params };
+---------- scopes ----------
+Module 0:0-7:0 [obj, C, assigned, destructured, params]
+  Function 0:20-0:27 `prop` frame
+  Function 0:36-0:50 `other` frame
+  Function 1:18-1:25 `field` frame
+  Function 1:35-1:49 `#priv` frame
+  Function 1:62-1:69 `s` frame
+  Function 1:86-1:93 frame
+  Function 3:11-3:18 `assigned` frame
+  Function 4:23-4:30 `destructured` frame
+  Function 5:0-5:35 `params` frame [param]
+    Function 5:24-5:31 `param` frame
+---------- ranges ----------
+0:0-15:0 -> Module 0:0 [obj=obj, C=C, assigned=assigned, destructured=destructured, params=params]
+  1:7-1:14 frame -> Function `prop` 0:20
+  2:8-2:21 frame -> Function `other` 0:36
+  5:9-5:16 frame -> Function `field` 1:18
+  6:9-6:22 frame -> Function `#priv` 1:35
+  7:12-7:19 frame -> Function `s` 1:62
+  8:16-8:23 frame -> Function 1:86
+  11:11-11:18 frame -> Function `assigned` 3:11
+  12:23-12:30 frame -> Function `destructured` 4:23
+  13:0-13:35 frame -> Function `params` 5:0 [param=param]
+    13:24-13:31 frame -> Function `param` 5:24
+========== mangled ==========
+const e={prop:()=>1,other:function(){}};class t{field=()=>2;#e=function(){};static s=()=>3;[`computed`]=()=>4}let n;n=()=>5;const{destructured:r=()=>6}=e;function i(e=()=>7){}export{t as C,n as assigned,r as destructured,i as params};---------- scopes ----------
+Module 0:0-7:0 [obj, C, assigned, destructured, params]
+  Function 0:20-0:27 `prop` frame
+  Function 0:36-0:50 `other` frame
+  Function 1:18-1:25 `field` frame
+  Function 1:35-1:49 `#priv` frame
+  Function 1:62-1:69 `s` frame
+  Function 1:86-1:93 frame
+  Function 3:11-3:18 `assigned` frame
+  Function 4:23-4:30 `destructured` frame
+  Function 5:0-5:35 `params` frame [param]
+    Function 5:24-5:31 `param` frame
+---------- ranges ----------
+0:0-0:234 -> Module 0:0 [obj=e, C=t, assigned=n, destructured=r, params=i]
+  0:14-0:19 frame -> Function `prop` 0:20
+  0:26-0:38 frame -> Function `other` 0:36
+  0:54-0:59 frame -> Function `field` 1:18
+  0:63-0:75 frame -> Function `#priv` 1:35
+  0:85-0:90 frame -> Function `s` 1:62
+  0:104-0:109 frame -> Function 1:86
+  0:118-0:123 frame -> Function `assigned` 3:11
+  0:145-0:150 frame -> Function `destructured` 4:23
+  0:154-0:175 frame -> Function `params` 5:0 [param=e]
+    0:167-0:172 frame -> Function `param` 5:24
+
+########## input ##########
+const key = 'k';
+const object = { [key + (() => 1)()]: 1, [(() => 'm')()](arg) { return arg; } };
+class K { [(() => 'n')()](arg) { return arg; } }
+switch ((() => 1)()) { case 1: let y; }
+export { object, K };
+========== printed ==========
+const key = "k";
+const object = {
+	[key + (() => 1)()]: 1,
+	[(() => "m")()](arg) {
+		return arg;
+	}
+};
+class K {
+	[(() => "n")()](arg) {
+		return arg;
+	}
+}
+switch ((() => 1)()) {
+	case 1: let y;
+}
+export { object, K };
+---------- scopes ----------
+Module 0:0-5:0 [key, object, K]
+  Function 1:25-1:32 frame
+  Function 1:43-1:52 frame
+  Function 1:55-1:77 frame [arg]
+  Function 2:12-2:21 frame
+  Function 2:24-2:46 frame [arg]
+  Function 3:9-3:16 frame
+  Block 3:19-3:39 [y]
+---------- ranges ----------
+0:0-16:0 -> Module 0:0 [key=key, object=object, K=K]
+  2:9-2:16 frame -> Function 1:25
+  3:3-3:12 frame -> Function 1:43
+  3:16-5:2 frame -> Function 1:55 [arg=arg]
+  8:3-8:12 frame -> Function 2:12
+  8:16-10:2 frame -> Function 2:24 [arg=arg]
+  12:9-12:16 frame -> Function 3:9
+  12:21-14:1 -> Block 3:19 [y=y]
+========== mangled ==========
+const e=`k`;const t={[e+(()=>1)()]:1,[(()=>`m`)()](e){return e}};class n{[(()=>`n`)()](e){return e}}switch((()=>1)()){case 1:let e}export{t as object,n as K};---------- scopes ----------
+Module 0:0-5:0 [key, object, K]
+  Function 1:25-1:32 frame
+  Function 1:43-1:52 frame
+  Function 1:55-1:77 frame [arg]
+  Function 2:12-2:21 frame
+  Function 2:24-2:46 frame [arg]
+  Function 3:9-3:16 frame
+  Block 3:19-3:39 [y]
+---------- ranges ----------
+0:0-0:158 -> Module 0:0 [key=e, object=t, K=n]
+  0:25-0:30 frame -> Function 1:25
+  0:39-0:46 frame -> Function 1:43
+  0:50-0:63 frame -> Function 1:55 [arg=e]
+  0:75-0:82 frame -> Function 2:12
+  0:86-0:99 frame -> Function 2:24 [arg=e]
+  0:108-0:113 frame -> Function 3:9
+  0:117-0:131 -> Block 3:19 [y=e]

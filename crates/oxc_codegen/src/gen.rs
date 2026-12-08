@@ -581,7 +581,6 @@ impl Gen for SwitchStatement<'_> {
         p.print_comments_at(self.span.start);
         p.print_indent();
         p.print_space_before_identifier();
-        let binding_target = p.enter_scope(ScopeKind::Block, self.span, None);
         p.add_source_mapping(self.span);
         p.print_str("switch");
         p.print_soft_space();
@@ -589,6 +588,9 @@ impl Gen for SwitchStatement<'_> {
         p.print_expression(&self.discriminant);
         p.print_ascii_byte(b')');
         p.print_soft_space();
+        // The discriminant is evaluated outside the block of the cases.
+        let block = Span::new(self.discriminant.span().end, self.span.end);
+        let binding_target = p.enter_scope(ScopeKind::Block, block, None);
         p.print_curly_braces(self.span, self.cases.is_empty(), |p| {
             for case in &self.cases {
                 case.print(p, ctx);
@@ -800,15 +802,11 @@ impl Gen for VariableDeclarator<'_> {
             // `const f = () => {}` names the function `f`.
             if p.scopes_enabled
                 && let BindingPattern::BindingIdentifier(id) = &self.id
-                && matches!(init, Expression::ArrowFunctionExpression(_))
-                    | matches!(init, Expression::FunctionExpression(f) if f.id.is_none())
             {
-                p.pending_scope_name = Some(id.span);
+                p.infer_scope_name(id.span, &id.name, init);
             }
             init.print_expr(p, Precedence::Comma, ctx);
-            if p.scopes_enabled {
-                p.pending_scope_name = None;
-            }
+            p.clear_inferred_scope_name();
         }
     }
 }
@@ -828,7 +826,8 @@ impl Gen for Function<'_> {
             p.print_space_before_identifier();
             // A function without a body (an overload or `declare`) does not run.
             let binding_target = self.body.is_some().then(|| {
-                p.enter_scope(ScopeKind::Function, self.span, self.id.as_ref().map(|id| id.span))
+                let name = self.id.as_ref().map(|id| (id.span, id.name.as_str()));
+                p.enter_scope(ScopeKind::Function, self.span, name)
             });
             p.add_source_mapping(self.span);
             if self.declare {
@@ -852,7 +851,7 @@ impl Gen for Function<'_> {
                     } else {
                         BindingTarget::Lexical
                     };
-                    p.declare_binding(target, id.span, p.get_binding_identifier_name(id));
+                    p.declare_binding(target, id.span, p.get_binding_identifier_name(id), &id.name);
                 }
             }
             if let Some(type_parameters) = &self.type_parameters {
@@ -949,7 +948,14 @@ impl Gen for FormalParameter<'_> {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
+            // `(f = () => {})` names the function `f`.
+            if p.scopes_enabled
+                && let BindingPattern::BindingIdentifier(ident) = &self.pattern
+            {
+                p.infer_scope_name(ident.span, &ident.name, init);
+            }
             init.print_expr(p, Precedence::Comma, ctx);
+            p.clear_inferred_scope_name();
         }
     }
 }
@@ -1013,7 +1019,13 @@ impl Gen for ImportDeclaration<'_> {
             }
 
             let mut in_block = false;
-            let binding_target = p.replace_binding_target(BindingTarget::Lexical);
+            // Type-only imports do not exist at runtime.
+            let target = if self.import_kind.is_type() {
+                BindingTarget::None
+            } else {
+                BindingTarget::Lexical
+            };
+            let binding_target = p.replace_binding_target(target);
             for (index, specifier) in specifiers.iter().enumerate() {
                 match specifier {
                     ImportDeclarationSpecifier::ImportDefaultSpecifier(spec) => {
@@ -1063,25 +1075,36 @@ impl Gen for ImportDeclaration<'_> {
                             p.print_soft_space();
                         }
 
-                        if spec.import_kind.is_type() {
+                        let target = if spec.import_kind.is_type() {
                             p.print_str("type ");
-                        }
+                            BindingTarget::None
+                        } else {
+                            p.binding_target
+                        };
 
                         let local_name = p.get_binding_identifier_name(&spec.local);
                         let imported_name = get_module_export_name(&spec.imported, p);
                         if matches!(spec.imported, ModuleExportName::StringLiteral(_))
                             && imported_name == local_name
                         {
-                            spec.local.print(p, ctx);
+                            p.with_binding_target(target, |p| spec.local.print(p, ctx));
                             continue;
                         }
                         spec.imported.print(p, ctx);
-                        if imported_name != local_name {
+                        if imported_name == local_name {
+                            // Only the imported name is printed (`{ a }`), which is also the local.
+                            p.declare_binding(
+                                target,
+                                spec.local.span,
+                                local_name,
+                                &spec.local.name,
+                            );
+                        } else {
                             p.print_soft_space();
                             p.print_space_before_identifier();
                             p.print_str("as");
                             p.print_soft_space();
-                            spec.local.print(p, ctx);
+                            p.with_binding_target(target, |p| spec.local.print(p, ctx));
                         }
                     }
                 }
@@ -1497,7 +1520,7 @@ impl Gen for BindingIdentifier<'_> {
         let name = p.get_binding_identifier_name(self);
         p.print_space_before_identifier();
         p.add_source_mapping_for_name(self.span, name);
-        p.declare_binding(p.binding_target, self.span, name);
+        p.declare_binding(p.binding_target, self.span, name, &self.name);
         p.print_name(name);
     }
 }
@@ -1917,17 +1940,20 @@ impl Gen for ObjectProperty<'_> {
         }
 
         p.print_leading_comments_before_expression(&self.value);
+        // `{ f: () => {} }` names the function `f`.
+        if p.scopes_enabled
+            && let PropertyKey::StaticIdentifier(key) = &self.key
+        {
+            p.infer_scope_name(key.span, &key.name, &self.value);
+        }
         self.value.print_expr(p, Precedence::Comma, Context::empty());
+        p.clear_inferred_scope_name();
     }
 }
 
 impl Gen for ObjectMethodProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         let func = &self.value;
-        let binding_target = func
-            .body
-            .is_some()
-            .then(|| p.enter_scope(ScopeKind::Function, self.span, method_name_span(&self.key)));
         p.add_source_mapping(self.span);
         match self.kind {
             ObjectMethodKind::Method => {}
@@ -1949,6 +1975,11 @@ impl Gen for ObjectMethodProperty<'_> {
             p.print_ascii_byte(b'*');
         }
         self.key.print(p, ctx);
+        // The key is evaluated outside the method.
+        let binding_target = func.body.is_some().then(|| {
+            let span = Span::new(self.key.span().end, self.span.end);
+            p.enter_scope(ScopeKind::Function, span, method_name(&self.key))
+        });
         if let Some(type_parameters) = &func.type_parameters {
             type_parameters.print(p, ctx);
         }
@@ -2243,7 +2274,14 @@ impl GenExpr for AssignmentExpression<'_> {
             p.print_soft_space();
             p.print_str(self.operator.as_str());
             p.print_soft_space();
+            // `f = () => {}` names the function `f`.
+            if p.scopes_enabled
+                && let AssignmentTarget::AssignmentTargetIdentifier(ident) = &self.left
+            {
+                p.infer_scope_name(ident.span, &ident.name, &self.right);
+            }
             self.right.print_expr(p, Precedence::Comma, ctx);
+            p.clear_inferred_scope_name();
         });
     }
 }
@@ -2737,6 +2775,7 @@ impl Gen for Class<'_> {
                         BindingTarget::Lexical,
                         id.span,
                         p.get_binding_identifier_name(id),
+                        &id.name,
                     );
                 }
             }
@@ -3071,12 +3110,6 @@ impl Gen for MethodDefinition<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
         p.print_decorators(&self.decorators, ctx);
-        // An abstract method or an overload does not run.
-        let binding_target = self.value.body.is_some().then(|| {
-            let start = self.decorators.last().map_or(self.span.start, |d| d.span.end);
-            let span = Span::new(start, self.span.end);
-            p.enter_scope(ScopeKind::Function, span, method_name_span(&self.key))
-        });
         if let Some(accessibility) = &self.accessibility {
             p.print_space_before_identifier();
             p.print_str(accessibility.as_str());
@@ -3122,6 +3155,12 @@ impl Gen for MethodDefinition<'_> {
         if self.optional {
             p.print_ascii_byte(b'?');
         }
+        // The key is evaluated outside the method. An abstract method or an overload does not
+        // run.
+        let binding_target = self.value.body.is_some().then(|| {
+            let span = Span::new(self.key.span().end, self.span.end);
+            p.enter_scope(ScopeKind::Function, span, method_name(&self.key))
+        });
         if let Some(type_parameters) = self.value.type_parameters.as_ref() {
             type_parameters.print(p, ctx);
         }
@@ -3154,11 +3193,12 @@ impl Gen for MethodDefinition<'_> {
     }
 }
 
-/// The span of a method's name, for the name of its original scope.
-fn method_name_span(key: &PropertyKey<'_>) -> Option<Span> {
+/// The span and the name of a method or property key, for the name of a function's original
+/// scope.
+fn method_name<'k>(key: &'k PropertyKey<'_>) -> Option<(Span, &'k str)> {
     match key {
-        PropertyKey::StaticIdentifier(ident) => Some(ident.span),
-        PropertyKey::PrivateIdentifier(ident) => Some(ident.span),
+        PropertyKey::StaticIdentifier(ident) => Some((ident.span, ident.name.as_str())),
+        PropertyKey::PrivateIdentifier(ident) => Some((ident.span, ident.name.as_str())),
         _ => None,
     }
 }
@@ -3213,7 +3253,14 @@ impl Gen for PropertyDefinition<'_> {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
+            // `class { f = () => {} }` names the function `f`.
+            if p.scopes_enabled
+                && let Some((span, name)) = method_name(&self.key)
+            {
+                p.infer_scope_name(span, name, value);
+            }
             value.print_expr(p, Precedence::Comma, Context::empty());
+            p.clear_inferred_scope_name();
         }
     }
 }
@@ -3262,7 +3309,14 @@ impl Gen for AccessorProperty<'_> {
             p.print_soft_space();
             p.print_equal();
             p.print_soft_space();
+            // `class { f = () => {} }` names the function `f`.
+            if p.scopes_enabled
+                && let Some((span, name)) = method_name(&self.key)
+            {
+                p.infer_scope_name(span, name, value);
+            }
             value.print_expr(p, Precedence::Comma, Context::empty());
+            p.clear_inferred_scope_name();
         }
     }
 }
@@ -3404,7 +3458,14 @@ impl Gen for AssignmentPattern<'_> {
         p.print_soft_space();
         p.print_equal();
         p.print_soft_space();
+        // `{ f = () => {} }` names the function `f`.
+        if p.scopes_enabled
+            && let BindingPattern::BindingIdentifier(ident) = &self.left
+        {
+            p.infer_scope_name(ident.span, &ident.name, &self.right);
+        }
         self.right.print_expr(p, Precedence::Comma, Context::empty());
+        p.clear_inferred_scope_name();
     }
 }
 
@@ -3987,6 +4048,8 @@ impl Gen for TSTypeParameter<'_> {
 
 impl Gen for TSFunctionType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // Parameter names in types do not declare variables.
+        let binding_target = p.replace_binding_target(BindingTarget::None);
         if let Some(type_parameters) = &self.type_parameters {
             type_parameters.print(p, ctx);
         }
@@ -4004,6 +4067,7 @@ impl Gen for TSFunctionType<'_> {
         p.print_str("=>");
         p.print_soft_space();
         self.return_type.print(p, ctx);
+        p.restore_binding_target(binding_target);
     }
 }
 
@@ -4020,6 +4084,8 @@ impl Gen for TSThisParameter<'_> {
 
 impl Gen for TSSignature<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // Parameter names in types do not declare variables.
+        let binding_target = p.replace_binding_target(BindingTarget::None);
         match self {
             Self::TSIndexSignature(signature) => signature.print(p, ctx),
             Self::TSPropertySignature(signature) => signature.r#gen(p, ctx),
@@ -4087,6 +4153,7 @@ impl Gen for TSSignature<'_> {
                 }
             }
         }
+        p.restore_binding_target(binding_target);
     }
 }
 
@@ -4312,9 +4379,11 @@ impl Gen for TSGlobalDeclaration<'_> {
 impl Gen for TSModuleBlock<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         let is_empty = self.directives.is_empty() && self.body.is_empty();
+        let binding_target = p.enter_scope(ScopeKind::Opaque, self.span, None);
         p.print_curly_braces(self.span, is_empty, |p| {
             p.print_directives_and_statements(&self.directives, &self.body, self.span.end, ctx);
         });
+        p.exit_scope(binding_target);
         p.needs_semicolon = false;
     }
 }
@@ -4429,6 +4498,11 @@ impl Gen for TSEnumDeclaration<'_> {
         }
         p.print_str("enum ");
         self.id.print(p, ctx);
+        // An ambient or `const` enum does not exist at runtime.
+        if p.scopes_enabled && !self.declare && !self.r#const {
+            let name = p.get_binding_identifier_name(&self.id);
+            p.declare_binding(BindingTarget::Lexical, self.id.span, name, &self.id.name);
+        }
         p.print_soft_space();
         self.body.print(p, ctx);
     }
@@ -4481,6 +4555,8 @@ impl Gen for TSEnumMember<'_> {
 
 impl Gen for TSConstructorType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        // Parameter names in types do not declare variables.
+        let binding_target = p.replace_binding_target(BindingTarget::None);
         if self.r#abstract {
             p.print_str("abstract ");
         }
@@ -4496,6 +4572,7 @@ impl Gen for TSConstructorType<'_> {
         p.print_str("=>");
         p.print_soft_space();
         self.return_type.print(p, ctx);
+        p.restore_binding_target(binding_target);
     }
 }
 
@@ -4506,6 +4583,10 @@ impl Gen for TSImportEqualsDeclaration<'_> {
             p.print_str("type ");
         }
         self.id.print(p, ctx);
+        if p.scopes_enabled && !self.import_kind.is_type() {
+            let name = p.get_binding_identifier_name(&self.id);
+            p.declare_binding(BindingTarget::Lexical, self.id.span, name, &self.id.name);
+        }
         p.print_soft_space();
         p.print_ascii_byte(b'=');
         p.print_soft_space();

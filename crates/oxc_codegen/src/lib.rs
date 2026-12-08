@@ -39,7 +39,7 @@ mod str;
 use binary_expr_visitor::BinaryExpressionVisitor;
 use comment::CommentsMap;
 use operator::Operator;
-use scope_kind::{BindingTarget, ScopeKind};
+use scope_kind::{BindingTarget, OriginalName, ScopeKind};
 #[cfg(feature = "sourcemap")]
 use sourcemap_builder::SourcemapBuilder;
 use str::{Quote, cold_branch, is_script_close_tag};
@@ -194,9 +194,9 @@ pub struct Codegen<'a> {
     binding_target: BindingTarget,
     /// The [`BindingTarget`] of the declarators of the variable declaration being printed.
     declarator_target: BindingTarget,
-    /// The span of the inferred name of the function about to be printed, such as `f` in
+    /// The inferred name of the function about to be printed, such as `f` in
     /// `const f = () => {}`.
-    pending_scope_name: Option<Span>,
+    pending_scope_name: Option<OriginalName>,
 }
 
 /// How [`Codegen::print_non_ascii_escaped`] escapes a non-ASCII character, by the grammar
@@ -1193,7 +1193,12 @@ impl<'a> Codegen<'a> {
         not(feature = "sourcemap"),
         expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)
     )]
-    fn enter_scope(&mut self, kind: ScopeKind, span: Span, name: Option<Span>) -> BindingTarget {
+    fn enter_scope(
+        &mut self,
+        kind: ScopeKind,
+        span: Span,
+        name: Option<(Span, &str)>,
+    ) -> BindingTarget {
         #[cfg(feature = "sourcemap")]
         if self.scopes_enabled {
             return self.record_scope_enter(kind, span, name);
@@ -1210,11 +1215,12 @@ impl<'a> Codegen<'a> {
         &mut self,
         kind: ScopeKind,
         span: Span,
-        name: Option<Span>,
+        name: Option<(Span, &str)>,
     ) -> BindingTarget {
         let pending_name = self.pending_scope_name.take();
+        let name = name.map(|(span, name)| self.original_name(span, name));
+        let name = if kind == ScopeKind::Function { name.or(pending_name) } else { name };
         if let Some(builder) = self.sourcemap_builder.as_mut() {
-            let name = if kind == ScopeKind::Function { name.or(pending_name) } else { name };
             builder.enter_scope(self.code.as_bytes(), kind, span, name);
         }
         std::mem::take(&mut self.binding_target)
@@ -1243,6 +1249,38 @@ impl<'a> Codegen<'a> {
             builder.exit_scope(self.code.as_bytes());
         }
         self.binding_target = binding_target;
+    }
+
+    #[cfg(feature = "sourcemap")]
+    fn original_name(&self, span: Span, name: &str) -> OriginalName {
+        OriginalName::new(self.source_text.unwrap_or_default(), span, name)
+    }
+
+    /// Name the function `value` after the name at `span` (which is `name`), if `value` is an
+    /// anonymous function, as in `const f = () => {}`. Clear it with
+    /// [`Self::clear_inferred_scope_name`] after printing `value`.
+    #[inline]
+    #[cfg_attr(
+        not(feature = "sourcemap"),
+        expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)
+    )]
+    fn infer_scope_name(&mut self, span: Span, name: &str, value: &Expression<'_>) {
+        #[cfg(feature = "sourcemap")]
+        if self.scopes_enabled
+            && (matches!(value, Expression::ArrowFunctionExpression(_))
+                || matches!(value, Expression::FunctionExpression(f) if f.id.is_none()))
+        {
+            self.pending_scope_name = Some(self.original_name(span, name));
+        }
+        #[cfg(not(feature = "sourcemap"))]
+        let _ = (span, name, value);
+    }
+
+    #[inline]
+    fn clear_inferred_scope_name(&mut self) {
+        if self.scopes_enabled {
+            self.pending_scope_name = None;
+        }
     }
 
     /// Print with binding identifiers declaring variables in the scope `target` selects.
@@ -1281,28 +1319,28 @@ impl<'a> Codegen<'a> {
         }
     }
 
-    /// Record the variable declared by the binding identifier at `span`, printed as `name`, in
-    /// the scope `target` selects.
+    /// Record the variable declared by the binding identifier at `span`, whose name is `decoded`
+    /// and which is printed as `name`, in the scope `target` selects.
     #[inline]
     #[cfg_attr(
         not(feature = "sourcemap"),
         expect(clippy::needless_pass_by_ref_mut, clippy::unused_self)
     )]
-    fn declare_binding(&mut self, target: BindingTarget, span: Span, name: &str) {
+    fn declare_binding(&mut self, target: BindingTarget, span: Span, name: &str, decoded: &str) {
         #[cfg(feature = "sourcemap")]
         if self.scopes_enabled && target != BindingTarget::None {
-            self.record_binding(target, span, name);
+            self.record_binding(target, span, name, decoded);
         }
         #[cfg(not(feature = "sourcemap"))]
-        let _ = (target, span, name);
+        let _ = (target, span, name, decoded);
     }
 
     #[cfg(feature = "sourcemap")]
     #[cold]
     #[inline(never)]
-    fn record_binding(&mut self, target: BindingTarget, span: Span, name: &str) {
+    fn record_binding(&mut self, target: BindingTarget, span: Span, name: &str, decoded: &str) {
         if let Some(builder) = self.sourcemap_builder.as_mut() {
-            builder.declare_binding(target, span, name);
+            builder.declare_binding(target, span, name, decoded);
         }
     }
 

@@ -6,7 +6,7 @@ use oxc_syntax::line_terminator::{LS, LS_LAST_2_BYTES, LS_OR_PS_FIRST_BYTE, PS, 
 use rustc_hash::FxHashMap;
 
 use crate::{
-    scope_kind::{BindingTarget, ScopeKind},
+    scope_kind::{BindingTarget, OriginalName, ScopeKind},
     sourcemap_scopes::{Names, ScopeCollector},
 };
 
@@ -134,6 +134,11 @@ impl<'a> SourcemapBuilder<'a> {
             ranges: None,
         });
         if let Some(scope_info) = scope_info {
+            // Encoding only fails on unsorted or overlapping positions, out-of-range references,
+            // or nesting deeper than the decoder accepts. `ScopeCollector::finish` sanitizes the
+            // original tree and caps the depth, and generated ranges follow the printing order,
+            // so an error here is a collector bug. Emitting the map without scopes is the best
+            // fallback in release builds.
             let result = sourcemap.set_scope_info(&scope_info);
             debug_assert!(result.is_ok(), "invalid scope information: {result:?}");
         }
@@ -150,11 +155,21 @@ impl<'a> SourcemapBuilder<'a> {
     /// Enter a scope-creating node whose output starts at the end of `output`.
     ///
     /// `span` is the node's span in the original source, and `name` the span of its name.
-    pub fn enter_scope(&mut self, output: &[u8], kind: ScopeKind, span: Span, name: Option<Span>) {
+    pub fn enter_scope(
+        &mut self,
+        output: &[u8],
+        kind: ScopeKind,
+        span: Span,
+        name: Option<OriginalName>,
+    ) {
         if self.scopes.is_none() {
             return;
         }
         let start = self.generated_position(output);
+        let name = name.and_then(|name| match name.escaped {
+            Some(escaped) => Some(Cow::Owned(escaped.into_string())),
+            None => self.original_text(name.span).map(Cow::Borrowed),
+        });
         if let Some(scopes) = self.scopes.as_mut() {
             scopes.enter(kind, span, name, start);
         }
@@ -171,14 +186,24 @@ impl<'a> SourcemapBuilder<'a> {
         }
     }
 
-    /// Record a variable declared by the binding identifier at `span`, printed as `name`.
-    pub fn declare_binding(&mut self, target: BindingTarget, span: Span, name: &str) {
+    /// Record a variable declared by the binding identifier at `span`, whose name is `decoded`,
+    /// and which is printed as `name`.
+    pub fn declare_binding(
+        &mut self,
+        target: BindingTarget,
+        span: Span,
+        name: &str,
+        decoded: &str,
+    ) {
         if span.is_empty() {
             return;
         }
-        let Some(original) = self.original_name(span, name) else { return };
+        let Some(text) = self.original_name(span, name) else { return };
+        // Record the name, not its spelling with escapes (`\u0061` for `a`).
+        let original =
+            if text.contains('\\') { Cow::Owned(decoded.to_string()) } else { Cow::Borrowed(text) };
         if let Some(scopes) = self.scopes.as_mut() {
-            scopes.declare(target, original, name);
+            scopes.declare(target, text, original, name);
         }
     }
 
