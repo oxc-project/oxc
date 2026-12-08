@@ -188,8 +188,17 @@ impl<'a> PeepholeOptimizations {
         decl: &mut VariableDeclaration<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if decl.kind != VariableDeclarationKind::Let {
+            return;
+        }
         for declarator in &mut decl.declarations {
-            Self::compress_variable_declarator(declarator, decl.kind, ctx);
+            // Destructuring Pattern has error throwing side effect.
+            if !declarator.id.is_destructuring_pattern()
+                && declarator.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
+                && let Some(old) = declarator.init.take()
+            {
+                ctx.drop_expression(&old);
+            }
         }
     }
 
@@ -1088,29 +1097,6 @@ impl<'a> PeepholeOptimizations {
     pub fn substitute_yield_expression(expr: &mut YieldExpression<'a>) {
         if !expr.delegate && expr.argument.as_ref().is_some_and(Expression::is_void_0) {
             expr.argument = None;
-        }
-    }
-
-    fn compress_variable_declarator(
-        decl: &mut VariableDeclarator<'a>,
-        kind: VariableDeclarationKind,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        // Destructuring Pattern has error throwing side effect.
-        if matches!(
-            kind,
-            VariableDeclarationKind::Const
-                | VariableDeclarationKind::Using
-                | VariableDeclarationKind::AwaitUsing
-        ) || decl.id.is_destructuring_pattern()
-        {
-            return;
-        }
-        if !kind.is_var()
-            && decl.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
-            && let Some(old) = decl.init.take()
-        {
-            ctx.drop_expression(&old);
         }
     }
 
