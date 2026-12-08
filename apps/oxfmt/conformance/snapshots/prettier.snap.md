@@ -1,5 +1,7 @@
+## Summary
+
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | javascript | 911/997 | 91.37% | 1 | 7 | 13 | 1 |  | 64 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 558/607 | 91.93% |  | 1 | 9 |  | 1 | 38 |

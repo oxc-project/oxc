@@ -473,9 +473,12 @@ function writeReport(divergences: Divergence[]) {
   const REASONS = ["semantics", "invariant", "uniform-rule", "cost", "style-hold"];
   const listable: string[] = [];
   // An overview table of every language comes first, each language's lists follow
+  // Rates align right to line up their digits, the sparse counts center
   const table = [
+    "## Summary",
+    "",
     `| language | files | match | ${REASONS.join(" | ")} | ❓ |`,
-    `| --- | --- | --- | ${REASONS.map(() => "---:").join(" | ")} | ---: |`,
+    `| :--- | ---: | ---: | ${REASONS.map(() => ":---:").join(" | ")} | :---: |`,
   ];
   const lines: string[] = [];
   for (const language of new Set(Object.values(LANGUAGES))) {
