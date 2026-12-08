@@ -2949,6 +2949,11 @@ export interface ValidExpectConfig {
 }
 export interface CheckAlignmentConfig {
   /**
+   * Whether to ignore empty and whitespace-only lines (e.g., to allow a
+   * formatter to handle).
+   */
+  ignoreEmptyLines?: boolean;
+  /**
    * Number of spaces between the column of the opening `/**` and the
    * asterisks of the remaining lines. `0` aligns the asterisks with the
    * `/` of `/**`.

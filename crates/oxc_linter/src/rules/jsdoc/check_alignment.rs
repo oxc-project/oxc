@@ -20,11 +20,14 @@ fn check_alignment_diagnostic(span: Span) -> OxcDiagnostic {
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
-pub struct CheckAlignment(CheckAlignmentConfig);
+pub struct CheckAlignment(Box<CheckAlignmentConfig>);
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 struct CheckAlignmentConfig {
+    /// Whether to ignore empty and whitespace-only lines (e.g., to allow a
+    /// formatter to handle).
+    ignore_empty_lines: bool,
     /// Number of spaces between the column of the opening `/**` and the
     /// asterisks of the remaining lines. `0` aligns the asterisks with the
     /// `/` of `/**`.
@@ -33,7 +36,7 @@ struct CheckAlignmentConfig {
 
 impl Default for CheckAlignmentConfig {
     fn default() -> Self {
-        Self { inner_indent: 1 }
+        Self { ignore_empty_lines: false, inner_indent: 1 }
     }
 }
 
@@ -49,7 +52,8 @@ declare_oxc_lint!(
     /// For each line after the opening line, the text before the first `*` is
     /// taken (the whole line if there is no `*`). Lines where that text
     /// contains anything other than whitespace are skipped, e.g. lines inside
-    /// a multiline type that have no asterisk. Every other line, including
+    /// a multiline type that have no asterisk. Empty and whitespace-only lines
+    /// can also be skipped with `ignoreEmptyLines`. Every other line, including
     /// the closing `*/` line, must be indented by exactly the column of `/**`
     /// plus `innerIndent` spaces.
     ///
@@ -75,21 +79,6 @@ declare_oxc_lint!(
     /// function quux(foo) {}
     /// ```
     ///
-    /// ### Options
-    ///
-    /// #### `innerIndent`
-    ///
-    /// The number of spaces between the column of `/**` and each following
-    /// line's asterisk. Defaults to `1`. `0` aligns the asterisks with the `/`
-    /// of `/**`:
-    ///
-    /// ```js
-    /// /**
-    /// * @param {number} foo
-    /// */
-    /// function quux(foo) {}
-    /// ```
-    ///
     /// ### Settings
     ///
     /// Blocks with a `@private` or `@access private` tag are skipped when
@@ -100,7 +89,7 @@ declare_oxc_lint!(
     style,
     fix,
     config = CheckAlignmentConfig,
-    version = "1.97.0",
+    version = "next",
     short_description = "Reports invalid alignment of JSDoc block asterisks.",
 );
 
@@ -117,7 +106,7 @@ impl Rule for CheckAlignment {
             }
             let body_span = comment.content_span().shrink_left(1);
             let body = ctx.source_range(body_span);
-            if !body.starts_with(js_whitespace) {
+            if !body.contains('\n') || !body.starts_with(js_whitespace) {
                 continue;
             }
             if settings.ignore_internal || settings.ignore_private {
@@ -136,28 +125,27 @@ impl Rule for CheckAlignment {
 impl CheckAlignment {
     fn check_block(&self, span: Span, ctx: &LintContext<'_>) {
         let text = ctx.source_range(span);
+        let ignore_empty_lines = self.0.ignore_empty_lines;
+        let inner_indent = self.0.inner_indent;
 
         let mut opener: Option<(usize, char)> = None;
         let mut line_start = span.start;
         let mut first_bad: Option<Span> = None;
 
-        for (index, line) in text.split('\n').enumerate() {
+        for (index, raw_line) in text.split('\n').enumerate() {
             let start = line_start;
-            line_start += u32::try_from(line.len()).unwrap() + 1;
+            line_start += u32::try_from(raw_line.len()).unwrap() + 1;
 
             if index == 0 {
                 continue;
             }
-            let pre_star = match line.find('*') {
-                Some(idx) => &line[..idx],
-                None => line,
-            };
-            if !pre_star.chars().all(js_whitespace) {
+            let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+            let Some(pre_star) = checked_prefix(line, ignore_empty_lines) else {
                 continue;
-            }
+            };
 
             let (column, _) = *opener.get_or_insert_with(|| opener_indent(ctx, span.start));
-            if pre_star.encode_utf16().count() != column + self.0.inner_indent {
+            if pre_star.encode_utf16().count() != column.saturating_add(inner_indent) {
                 first_bad = Some(Span::empty(start));
                 break;
             }
@@ -165,32 +153,41 @@ impl CheckAlignment {
 
         let Some(label) = first_bad else { return };
         let (column, indent_char) = opener.unwrap();
+        let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
 
         ctx.diagnostic_with_fix(check_alignment_diagnostic(label), |fixer| {
             let mut replacement = String::with_capacity(text.len());
-            for (index, line) in text.split('\n').enumerate() {
+            for (index, raw_line) in text.split('\n').enumerate() {
                 if index > 0 {
-                    replacement.push('\n');
+                    replacement.push_str(newline);
                 }
-                let pre_star = match line.find('*') {
-                    Some(idx) => &line[..idx],
-                    None => line,
-                };
-                if index == 0 || !pre_star.chars().all(js_whitespace) {
+                let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+                let Some(pre_star) =
+                    (index > 0).then(|| checked_prefix(line, ignore_empty_lines)).flatten()
+                else {
                     replacement.push_str(line);
                     continue;
-                }
+                };
                 for _ in 0..column {
                     replacement.push(indent_char);
                 }
-                for _ in 0..self.0.inner_indent {
+                for _ in 0..inner_indent {
                     replacement.push(' ');
                 }
-                replacement.push_str(line.trim_start_matches(js_whitespace));
+                replacement.push_str(&line[pre_star.len()..]);
             }
             fixer.replace(span, replacement)
         });
     }
+}
+
+fn checked_prefix(line: &str, ignore_empty_lines: bool) -> Option<&str> {
+    let prefix = match line.find('*') {
+        Some(idx) => &line[..idx],
+        None if ignore_empty_lines => return None,
+        None => line,
+    };
+    prefix.chars().all(js_whitespace).then_some(prefix)
 }
 
 /// Returns the UTF-16 column of the comment start on its line and the line's
@@ -364,6 +361,21 @@ fn test() {
         ),
         ("/** @param {Number} foo */", None, None),
         ("/***\n * Not a JSDoc block, unchecked\n */", None, None),
+        (
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n\n         */\n      ",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+            None,
+        ),
+        (
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n    \n         */\n      ",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+            None,
+        ),
+        (
+            "/**\r\n * Desc.\r\n *\r\n * @param {Number} foo\r\n */\r\nfunction quux (foo) {}\r\n",
+            None,
+            None,
+        ),
     ];
 
     let fail: Vec<(&str, Option<Value>, Option<Value>)> = vec![
@@ -490,6 +502,32 @@ export const myVar = {/**
             Some(json!({
               "settings": { "jsdoc": { "ignoreInternal": true } },
             })),
+        ),
+        (
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n\n         */\n      ",
+            Some(json!([{ "ignoreEmptyLines": false }])),
+            None,
+        ),
+        (
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n          *\n         */\n      ",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+            None,
+        ),
+        (
+            "class A {\r\n  /**\r\n   * Desc.\r\n\r\n   * More.\r\n   */\r\n  quux () {}\r\n}\r\n",
+            None,
+            None,
+        ),
+        ("/**\r\n * Desc.\r\n\r\n * More.\r\n */\r\nfunction quux () {}\r\n", None, None),
+        (
+            "/**\n * Desc.\n\n * More.\n  * @param a The a.\n */\nfunction quux (a) {}\n",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+            None,
+        ),
+        (
+            "/**\n * Desc.\n\n\n * More.\n * Other.\n  * @param a The a.\n */\nfunction quux (a) {}\n",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+            None,
         ),
     ];
 
@@ -684,6 +722,36 @@ export const myVar = {/**
             no_asterisks_inner_indent_zero,
             no_asterisks_inner_indent_zero_fixed,
             Some(json!([{ "innerIndent": 0 }])),
+        ),
+        (
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n\n         */\n      ",
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n         \n         */\n      ",
+            Some(json!([{ "ignoreEmptyLines": false }])),
+        ),
+        (
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n          *\n         */\n      ",
+            "\n        /**\n         * @typedef {object} MyType\n         * @property {string} [property]\n         *\n         */\n      ",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+        ),
+        (
+            "class A {\r\n  /**\r\n   * Desc.\r\n\r\n   * More.\r\n   */\r\n  quux () {}\r\n}\r\n",
+            "class A {\r\n  /**\r\n   * Desc.\r\n   \r\n   * More.\r\n   */\r\n  quux () {}\r\n}\r\n",
+            None,
+        ),
+        (
+            "/**\r\n * Desc.\r\n\r\n * More.\r\n */\r\nfunction quux () {}\r\n",
+            "/**\r\n * Desc.\r\n \r\n * More.\r\n */\r\nfunction quux () {}\r\n",
+            None,
+        ),
+        (
+            "/**\n * Desc.\n\n * More.\n  * @param a The a.\n */\nfunction quux (a) {}\n",
+            "/**\n * Desc.\n\n * More.\n * @param a The a.\n */\nfunction quux (a) {}\n",
+            Some(json!([{ "ignoreEmptyLines": true }])),
+        ),
+        (
+            "/**\n * Desc.\n\n\n * More.\n * Other.\n  * @param a The a.\n */\nfunction quux (a) {}\n",
+            "/**\n * Desc.\n\n\n * More.\n * Other.\n * @param a The a.\n */\nfunction quux (a) {}\n",
+            Some(json!([{ "ignoreEmptyLines": true }])),
         ),
     ];
 

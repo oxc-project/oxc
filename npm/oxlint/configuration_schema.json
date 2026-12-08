@@ -1357,6 +1357,12 @@
     "CheckAlignmentConfig": {
       "type": "object",
       "properties": {
+        "ignoreEmptyLines": {
+          "description": "Whether to ignore empty and whitespace-only lines (e.g., to allow a\nformatter to handle).",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Whether to ignore empty and whitespace-only lines (e.g., to allow a\nformatter to handle)."
+        },
         "innerIndent": {
           "description": "Number of spaces between the column of the opening `/**` and the\nasterisks of the remaining lines. `0` aligns the asterisks with the\n`/` of `/**`.",
           "default": 1,

@@ -201,3 +201,113 @@ source: crates/oxc_linter/src/tester.rs
                  * @param {Number} foo
                  * @private
                  */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:5:1]
+ 4 │          * @property {string} [property]
+ 5 │ 
+   · ▲
+ 6 │          */
+   ╰────
+  help: Replace `/**
+                 * @typedef {object} MyType
+                 * @property {string} [property]
+        
+                 */` with `/**
+                 * @typedef {object} MyType
+                 * @property {string} [property]
+        
+                 */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:5:1]
+ 4 │          * @property {string} [property]
+ 5 │           *
+   · ▲
+ 6 │          */
+   ╰────
+  help: Replace `/**
+                 * @typedef {object} MyType
+                 * @property {string} [property]
+                  *
+                 */` with `/**
+                 * @typedef {object} MyType
+                 * @property {string} [property]
+                 *
+                 */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:4:1]
+ 3 │    * Desc.
+ 4 │ 
+   · ▲
+ 5 │    * More.
+   ╰────
+  help: Replace `/**
+           * Desc.
+        
+           * More.
+           */` with `/**
+           * Desc.
+           
+           * More.
+           */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:3:1]
+ 2 │  * Desc.
+ 3 │ 
+   · ▲
+ 4 │  * More.
+   ╰────
+  help: Replace `/**
+         * Desc.
+        
+         * More.
+         */` with `/**
+         * Desc.
+         
+         * More.
+         */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:5:1]
+ 4 │  * More.
+ 5 │   * @param a The a.
+   · ▲
+ 6 │  */
+   ╰────
+  help: Replace `/**
+         * Desc.
+        
+         * More.
+          * @param a The a.
+         */` with `/**
+         * Desc.
+        
+         * More.
+         * @param a The a.
+         */`.
+
+  ⚠ jsdoc(check-alignment): Expected JSDoc block to be aligned.
+   ╭─[check_alignment.tsx:7:1]
+ 6 │  * Other.
+ 7 │   * @param a The a.
+   · ▲
+ 8 │  */
+   ╰────
+  help: Replace `/**
+         * Desc.
+        
+        
+         * More.
+         * Other.
+          * @param a The a.
+         */` with `/**
+         * Desc.
+        
+        
+         * More.
+         * Other.
+         * @param a The a.
+         */`.
