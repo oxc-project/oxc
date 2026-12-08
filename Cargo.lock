@@ -2091,6 +2091,7 @@ name = "oxc_formatter_core"
 version = "0.82.0"
 dependencies = [
  "cow-utils",
+ "ignore",
  "memchr",
  "oxc_allocator",
  "oxc_data_structures",

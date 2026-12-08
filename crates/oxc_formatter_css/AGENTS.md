@@ -7,14 +7,6 @@ Known divergences live in DIVERGENCES.md.
 
 Prettier compatible CSS/SCSS/Less formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
-- Built on `oxc_formatter_core` for the language-agnostic IR + Printer + builders + macros
-  - See `crates/oxc_formatter_core/AGENTS.md` for the IR/pipeline details
-- Entry points:
-  - `format()`: standalone files, on a service-less session
-  - `format_with_session()`: standalone, on the caller's `FormatSession`
-  - `format_to_ir()`: embedded use via the dispatcher, parsing a fragment (`CssRoot`; `CssRoot::CssInJsTemplate(placeholder)` = the css-in-js parse mode, with the host's marker)
-  - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
-
 ### Forked parser
 
 Parses with [`oxc-css-parser`](https://crates.io/crates/oxc-css-parser), a `raffia` fork pinned via the workspace `Cargo.toml`.

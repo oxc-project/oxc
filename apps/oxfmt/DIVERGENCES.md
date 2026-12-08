@@ -1082,7 +1082,7 @@ The `on` triggers print as Angular's compiler splits them (`OnTriggerParser`): `
 (as written inside: `timer(500 ms)` is no time), the keywords one space apart; a parameter it does not split so prints as written (`hydrate never`).
 Prettier prints `@defer`'s parameters as written.
 Under `embeddedLanguageFormatting: off`, or where an expression in them does not format, the parameters print as written
-(`oxc_formatter_htmlish`'s DIVERGENCES.md#angular-multiline-as-written-width).
+(crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).
 
 ## js-in-angular-unread-code-as-written
 

@@ -27,5 +27,8 @@ memchr = { workspace = true }
 rustc-hash = { workspace = true }
 unicode-width = { workspace = true }
 
+[dev-dependencies]
+ignore = { workspace = true }
+
 [lib]
 doctest = false
