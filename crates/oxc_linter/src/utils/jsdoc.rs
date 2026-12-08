@@ -203,16 +203,7 @@ pub fn should_ignore_as_class_avoid<'a>(
 
 #[derive(Debug, Clone)]
 pub struct Param {
-    pub span: Span,
     pub name: String,
-    /// Whether this is a rest *property* of an object destructuring pattern
-    /// e.g. `extra` in `fn({ num, ...extra })`.
-    ///
-    /// Top-level rest parameters and array pattern rest elements are NOT rest
-    /// properties: `eslint-plugin-jsdoc`'s `checkRestProperty` option (which
-    /// gates only rest properties) does not apply to them, so they are always
-    /// named and checked like other parameters.
-    pub is_rest_property: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -225,45 +216,27 @@ pub fn collect_params(
     params: &FormalParameters,
     use_default_object_properties: bool,
 ) -> Vec<ParamKind> {
-    // NOTE: Property level `is_rest_property` is implemented.
-    //   - fn(a, { b1, ...b2 })
-    //                 ^^^^^
-    // But Object|Array level rest is not implemented
-    //   - fn(a, ...{ b })
-    //           ^^^^   ^
-    // Tests are not covering these cases...
-    fn get_param_name(
-        pattern: &BindingPattern,
-        is_rest_property: bool,
-        use_default_object_properties: bool,
-    ) -> ParamKind {
+    fn get_param_name(pattern: &BindingPattern, use_default_object_properties: bool) -> ParamKind {
         match &pattern {
-            BindingPattern::BindingIdentifier(ident) => ParamKind::Single(Param {
-                span: ident.span,
-                name: ident.name.to_string(),
-                is_rest_property,
-            }),
+            BindingPattern::BindingIdentifier(ident) => {
+                ParamKind::Single(Param { name: ident.name.to_string() })
+            }
             BindingPattern::ObjectPattern(obj_pat) => {
                 let mut collected = vec![];
 
                 for prop in &obj_pat.properties {
                     let Some(name) = prop.key.name() else { continue };
 
-                    match get_param_name(&prop.value, false, use_default_object_properties) {
-                        ParamKind::Single(param) => {
-                            collected.push(Param { name: name.display().to_string(), ..param });
+                    match get_param_name(&prop.value, use_default_object_properties) {
+                        ParamKind::Single(_) => {
+                            collected.push(Param { name: name.display().to_string() });
                         }
                         ParamKind::Nested(params) => {
-                            collected.push(Param {
-                                span: prop.span,
-                                name: name.display().to_string(),
-                                is_rest_property: false,
-                            });
+                            collected.push(Param { name: name.display().to_string() });
 
                             for param in params {
                                 collected.push(Param {
                                     name: format!("{}.{}", name.display(), param.name),
-                                    ..param
                                 });
                             }
                         }
@@ -271,7 +244,7 @@ pub fn collect_params(
                 }
 
                 if let Some(rest) = &obj_pat.rest {
-                    match get_param_name(&rest.argument, true, use_default_object_properties) {
+                    match get_param_name(&rest.argument, use_default_object_properties) {
                         ParamKind::Single(param) => collected.push(param),
                         ParamKind::Nested(params) => collected.extend(params),
                     }
@@ -286,20 +259,18 @@ pub fn collect_params(
                     let name = format!("\"{idx}\"");
 
                     if let Some(pat) = elm.as_binding_pattern() {
-                        match get_param_name(pat, false, use_default_object_properties) {
-                            ParamKind::Single(param) => collected.push(Param { name, ..param }),
+                        match get_param_name(pat, use_default_object_properties) {
+                            ParamKind::Single(_) => collected.push(Param { name }),
                             ParamKind::Nested(params) => collected.extend(params),
                         }
                     }
                 }
 
                 if let Some(rest) = &arr_pat.rest {
-                    match get_param_name(&rest.argument, false, use_default_object_properties) {
-                        ParamKind::Single(param) => {
-                            collected.push(Param {
-                                name: format!("\"{}\"", arr_pat.elements.len()),
-                                ..param
-                            });
+                    match get_param_name(&rest.argument, use_default_object_properties) {
+                        ParamKind::Single(_) => {
+                            collected
+                                .push(Param { name: format!("\"{}\"", arr_pat.elements.len()) });
                         }
                         ParamKind::Nested(params) => collected.extend(params),
                     }
@@ -309,33 +280,26 @@ pub fn collect_params(
             }
             BindingPattern::AssignmentPattern(assign_pat) => match &assign_pat.right {
                 Expression::Identifier(_) => {
-                    get_param_name(&assign_pat.left, false, use_default_object_properties)
+                    get_param_name(&assign_pat.left, use_default_object_properties)
                 }
                 Expression::ObjectExpression(obj) if use_default_object_properties => {
-                    let mut collected = match get_param_name(
-                        &assign_pat.left,
-                        false,
-                        use_default_object_properties,
-                    ) {
-                        ParamKind::Single(param) => vec![param],
-                        ParamKind::Nested(params) => params,
-                    };
+                    let mut collected =
+                        match get_param_name(&assign_pat.left, use_default_object_properties) {
+                            ParamKind::Single(param) => vec![param],
+                            ParamKind::Nested(params) => params,
+                        };
 
                     collected.extend(obj.properties.iter().filter_map(|prop| {
                         let PropertyKey::StaticIdentifier(ident) = prop.key()? else {
                             return None;
                         };
 
-                        Some(Param {
-                            name: ident.name.to_string(),
-                            is_rest_property: false,
-                            span: ident.span,
-                        })
+                        Some(Param { name: ident.name.to_string() })
                     }));
 
                     ParamKind::Nested(collected)
                 }
-                _ => get_param_name(&assign_pat.left, false, use_default_object_properties),
+                _ => get_param_name(&assign_pat.left, use_default_object_properties),
             },
         }
     }
@@ -343,11 +307,11 @@ pub fn collect_params(
     let mut collected = params
         .items
         .iter()
-        .map(|param| get_param_name(&param.pattern, false, use_default_object_properties))
+        .map(|param| get_param_name(&param.pattern, use_default_object_properties))
         .collect::<Vec<_>>();
 
     if let Some(rest) = &params.rest {
-        match get_param_name(&rest.rest.argument, false, use_default_object_properties) {
+        match get_param_name(&rest.rest.argument, use_default_object_properties) {
             ParamKind::Single(param) => collected.push(ParamKind::Single(param)),
             ParamKind::Nested(params) => collected.push(ParamKind::Nested(params)),
         }
