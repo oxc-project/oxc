@@ -91,14 +91,11 @@ impl Rule for CheckAccess {
                 }
             }
 
-            // A blocked `access` tag is reported as-is and skips the level check,
-            // mirroring `eslint-plugin-jsdoc`'s `forEachPreferredTag`.
             if let Some(message) = settings.blocked_tag_message("access") {
                 if let Some(tag) = jsdoc.tags().iter().find(|tag| tag.kind.parsed() == "access") {
                     ctx.diagnostic(blocked_access_tag(&message, tag.kind.span));
                 }
             } else {
-                // Has valid access level?
                 for tag in jsdoc.tags() {
                     if tag.kind.parsed() != resolved_access_tag_name {
                         continue;
@@ -113,12 +110,10 @@ impl Rule for CheckAccess {
                 }
             }
 
-            // The `@access` tag may not be used with specific access-control tags
             if 0 < access_tags_count && 0 < access_level_tags_count {
                 ctx.diagnostic(mixed_access_tags(jsdoc.comment_span()));
             }
 
-            // At most one access-control tag may be present on a JSDoc block
             if 1 < access_tags_count || 1 < access_level_tags_count {
                 ctx.diagnostic(multiple_access_tags(jsdoc.comment_span()));
             }
