@@ -1,0 +1,30 @@
+---
+source: crates/oxc_formatter/tests/fixtures/mod.rs
+---
+==================== Input ====================
+// Only ASCII whitespace separates classes: a non-breaking space at an edge is part of a class
+const a = clsx(" aaaa bbbb");
+const b = <div className=" foo bar" />;
+const c = clsx(`foo bar `);
+const d = clsx(" ");
+
+==================== Output ====================
+---------------------------------------------------------------
+{ printWidth: 80, wrapClassNames: {"functions":["clsx","tw"]} }
+---------------------------------------------------------------
+// Only ASCII whitespace separates classes: a non-breaking space at an edge is part of a class
+const a = clsx(" aaaa bbbb");
+const b = <div className=" foo bar" />;
+const c = clsx(`foo bar `);
+const d = clsx(" ");
+
+----------------------------------------------------------------
+{ printWidth: 100, wrapClassNames: {"functions":["clsx","tw"]} }
+----------------------------------------------------------------
+// Only ASCII whitespace separates classes: a non-breaking space at an edge is part of a class
+const a = clsx(" aaaa bbbb");
+const b = <div className=" foo bar" />;
+const c = clsx(`foo bar `);
+const d = clsx(" ");
+
+===================== End =====================

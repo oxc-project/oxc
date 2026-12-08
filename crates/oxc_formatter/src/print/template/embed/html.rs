@@ -119,6 +119,7 @@ pub(super) fn format_html_doc<'a>(
     // Escaping cannot alter placeholders: the sentinel is ASCII word characters only.
     // A run ending with a placeholder ends with the sentinel, so only its last text piece meets the next run.
     let indent_width = f.options().indent_width;
+    super::escape_class_strings_in_ir(&ir, f, &super::escape_template_chars);
     let ir = map_text_in_ir(ir, allocator, &mut |text, next, out| {
         let escaped = super::escape_template_chars(text, next, allocator);
         let text = escaped.unwrap_or(text);

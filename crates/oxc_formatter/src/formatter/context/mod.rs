@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use oxc_ast::Comment;
 use oxc_formatter_core::{FormatElement, SourceText};
 use oxc_span::{GetSpan, SourceType, Span};
 use rustc_hash::FxHashMap;
 
 use crate::{
-    options::{JsFormatOptions, QuoteStyle},
+    options::{JsFormatOptions, QuoteStyle, SortTailwindcssOptions},
     utils::assignment_like::AssignmentLikeLayout,
 };
 
@@ -15,9 +17,10 @@ mod embedding;
 pub use embedding::HostText;
 pub use embedding::TopLevelSemicolons;
 
-/// Entry in the Tailwind context stack, tracking whether we're inside a Tailwind class context.
+/// Entry in the class context stack, tracking whether we're inside a class
+/// string context targeted by `sort_tailwindcss` and/or `wrap_class_names`.
 #[derive(Clone, Copy, Debug)]
-pub struct TailwindContextEntry {
+pub struct ClassContext {
     /// Whether to preserve whitespace (newlines) in template literals.
     pub preserve_whitespace: bool,
     /// Whether we're inside a template literal expression (between `${` and `}`).
@@ -35,25 +38,48 @@ pub struct TailwindContextEntry {
     /// Whether this is the last quasi in a template literal.
     /// Used for template element boundary detection.
     pub is_last_quasi: bool,
+    /// Whether `wrap_class_names` targets this context.
+    pub wrap: bool,
+    /// Whether `sort_tailwindcss` targets this context.
+    pub sort: bool,
 }
 
-impl TailwindContextEntry {
-    /// Create a new context entry for JSX attributes or function calls.
-    pub fn new(preserve_whitespace: bool) -> Self {
-        Self {
-            preserve_whitespace,
+impl ClassContext {
+    /// Create a new context entry for JSX attributes or function calls,
+    /// given the `sort_tailwindcss` options when sorting targets it and whether
+    /// wrapping targets it. Returns `None` when neither does.
+    pub fn new(sort: Option<&Arc<SortTailwindcssOptions>>, wrap: bool) -> Option<Self> {
+        if sort.is_none() && !wrap {
+            return None;
+        }
+        Some(Self {
+            preserve_whitespace: sort.is_some_and(|options| options.preserve_whitespace),
             in_template_expression: false,
             quasi_before_has_trailing_ws: true, // Default: can collapse
             quasi_after_has_leading_ws: true,   // Default: can collapse
             is_first_quasi: true,
             is_last_quasi: true,
-        }
+            wrap,
+            sort: sort.is_some(),
+        })
+    }
+
+    /// Returns this context with wrapping turned off.
+    #[must_use]
+    pub fn without_wrap(mut self) -> Self {
+        self.wrap = false;
+        self
+    }
+
+    /// Whether sorting or wrapping applies in this context.
+    pub fn is_active(self) -> bool {
+        self.sort || self.wrap
     }
 
     /// Create a new context entry for template literal expressions.
-    /// Inherits `preserve_whitespace` from the parent context.
+    /// Inherits `preserve_whitespace`, `wrap` and `sort` from the parent context.
     pub fn template_expression(
-        parent: TailwindContextEntry,
+        parent: ClassContext,
         quasi_before_has_trailing_ws: bool,
         quasi_after_has_leading_ws: bool,
     ) -> Self {
@@ -64,6 +90,8 @@ impl TailwindContextEntry {
             quasi_after_has_leading_ws,
             is_first_quasi: true,
             is_last_quasi: true,
+            wrap: parent.wrap,
+            sort: parent.sort,
         }
     }
 
@@ -97,9 +125,14 @@ pub struct JsFormatContext<'ast> {
     /// structures (e.g., `{ a: { "b-c": 1 } }` where only the inner object needs quoted keys).
     quote_needed_stack: Vec<bool>,
 
-    /// Stack tracking whether we're inside a Tailwind class context, read by [`Self::tailwind_context`].
-    /// - `None` hides the context below it, inside a nested non-Tailwind call
-    tailwind_context_stack: Vec<Option<TailwindContextEntry>>,
+    /// Stack tracking whether we're inside a class context, read by [`Self::class_context`].
+    /// When non-empty, string literals hold classes to sort and/or wrap.
+    /// - `None` hides the context below it, inside a nested non-class call
+    class_context_stack: Vec<Option<ClassContext>>,
+
+    /// Whether `sort_tailwindcss` or `wrap_class_names` is configured, computed
+    /// once so the nodes that could open a class context test a single `bool`.
+    has_class_features: bool,
 
     embedding: embedding::Embedding<'ast>,
 }
@@ -137,6 +170,8 @@ impl<'ast> JsFormatContext<'ast> {
         options: JsFormatOptions,
     ) -> Self {
         let source_text = SourceText::new(source_text);
+        let has_class_features =
+            options.sort_tailwindcss.is_some() || options.wrap_class_names.is_some();
         Self {
             options,
             source_text,
@@ -145,7 +180,8 @@ impl<'ast> JsFormatContext<'ast> {
             cached_elements: FxHashMap::default(),
             arrow_assignment_layout: None,
             quote_needed_stack: Vec::new(),
-            tailwind_context_stack: Vec::new(),
+            class_context_stack: Vec::new(),
+            has_class_features,
             embedding: embedding::Embedding::default(),
         }
     }
@@ -239,28 +275,34 @@ impl<'ast> JsFormatContext<'ast> {
         if self.in_html_attribute() { QuoteStyle::Single } else { self.options.quote_style }
     }
 
-    /// Push a Tailwind context entry onto the stack.
-    /// Call this when entering a JSXAttribute or CallExpression with Tailwind class context.
-    pub fn push_tailwind_context(&mut self, entry: TailwindContextEntry) {
-        self.tailwind_context_stack.push(Some(entry));
+    /// Push a class context entry onto the stack.
+    /// Call this when entering a JSXAttribute or CallExpression with a class context.
+    pub fn push_class_context(&mut self, entry: ClassContext) {
+        self.class_context_stack.push(Some(entry));
     }
 
-    /// Hide the current Tailwind context until the matching [`Self::pop_tailwind_context`].
-    /// Call this when entering a nested non-Tailwind CallExpression.
-    pub fn hide_tailwind_context(&mut self) {
-        self.tailwind_context_stack.push(None);
+    /// Hide the current class context until the matching [`Self::pop_class_context`].
+    /// Call this when entering a nested non-class CallExpression.
+    pub fn hide_class_context(&mut self) {
+        self.class_context_stack.push(None);
     }
 
-    /// Pop a Tailwind context entry from the stack.
-    /// Call this when leaving a JSXAttribute or CallExpression with Tailwind class context.
-    pub fn pop_tailwind_context(&mut self) {
-        self.tailwind_context_stack.pop();
+    /// Pop a class context entry from the stack.
+    /// Call this when leaving a JSXAttribute or CallExpression with a class context.
+    pub fn pop_class_context(&mut self) {
+        self.class_context_stack.pop();
     }
 
-    /// Get the current Tailwind context, if any.
-    /// Returns `Some` if we're inside a Tailwind class context (JSXAttribute or CallExpression),
-    /// and not inside a nested non-Tailwind call (see [`Self::hide_tailwind_context`]).
-    pub fn tailwind_context(&self) -> Option<&TailwindContextEntry> {
-        self.tailwind_context_stack.last().and_then(Option::as_ref)
+    /// Get the current class context, if any.
+    /// Returns `Some` if we're inside a class context (JSXAttribute or CallExpression),
+    /// and not inside a nested non-class call (see [`Self::hide_class_context`]).
+    pub fn class_context(&self) -> Option<&ClassContext> {
+        self.class_context_stack.last().and_then(Option::as_ref)
+    }
+
+    /// Whether any class feature (`sort_tailwindcss`, `wrap_class_names`) is on.
+    /// With both off, no node opens a class context.
+    pub fn has_class_features(&self) -> bool {
+        self.has_class_features
     }
 }

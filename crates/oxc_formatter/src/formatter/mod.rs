@@ -32,7 +32,7 @@ pub mod trivia;
 pub use self::builders::JoinBuilderJsExt;
 pub use self::comments::Comments;
 pub use self::{
-    context::{JsFormatContext, TailwindContextEntry, TopLevelSemicolons},
+    context::{ClassContext, JsFormatContext, TopLevelSemicolons},
     formatter_js::{JsFormatter, JsFormatterExt},
 };
 use oxc_allocator::ArenaVec;

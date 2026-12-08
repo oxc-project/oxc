@@ -16,7 +16,7 @@ use crate::{
             FormatNodeWithoutTrailingComments, write_right_edge,
         },
         suppressed::write_suppressed_expression,
-        tailwindcss::tailwind_collapses_template_line_breaks,
+        tailwindcss::class_context_collapses_template_line_breaks,
         typecast::{format_leading_comments_and_open_paren, is_cast_target},
     },
     write,
@@ -375,7 +375,7 @@ pub fn is_multiline_template_starting_on_same_line(
     let source_text = f.source_text();
     template.quasis.iter().any(|quasi| source_text.contains_newline(quasi.span))
         && !source_text.has_line_terminator_before(expression.span().start)
-        && !tailwind_collapses_template_line_breaks(tag, f)
+        && !class_context_collapses_template_line_breaks(tag, f)
 }
 
 struct ArrowChain<'a, 'b> {

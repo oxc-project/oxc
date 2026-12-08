@@ -3,7 +3,7 @@ use std::path::Path;
 use oxc_allocator::Allocator;
 use oxc_formatter::{
     BracketSpacing, JsFormatOptions, JsdocOptions, OperatorPosition, QuoteProperties, QuoteStyle,
-    Semicolons, TrailingCommas,
+    Semicolons, TrailingCommas, WrapClassNamesOptions,
 };
 use oxc_formatter_tests::{FixtureFormatter, OptionValue, build_fixture_snapshot};
 use oxc_parser::Source;
@@ -73,6 +73,25 @@ impl FixtureFormatter for JsHarness {
             "jsdoc" => {
                 if value.as_bool() == Some(true) {
                     options.jsdoc = Some(JsdocOptions::default());
+                }
+            }
+            "wrapClassNames" => {
+                let parse_list = |v: Option<&OptionValue>| {
+                    v.and_then(|v| v.as_array()).map_or_else(Vec::new, |a| {
+                        a.iter().filter_map(|s| s.as_str().map(ToString::to_string)).collect()
+                    })
+                };
+                if value.as_bool() == Some(true) {
+                    options.wrap_class_names = Some(WrapClassNamesOptions::default());
+                } else if let Some(obj) = value.as_object() {
+                    options.wrap_class_names = Some(WrapClassNamesOptions {
+                        attributes: parse_list(obj.get("attributes")),
+                        functions: parse_list(obj.get("functions")),
+                        syntax_transformation: obj
+                            .get("syntaxTransformation")
+                            .and_then(OptionValue::as_bool)
+                            .unwrap_or(false),
+                    });
                 }
             }
             _ => return false,

@@ -49,7 +49,8 @@ pub use printer::{PrintResult, PrintWidth, Printed, PrinterOptions};
 pub(crate) use printer::Printer;
 pub use session::embedded::{
     DispatchRequest, DispatchResponse, EmbeddedError, EmbeddedIr, FormatDispatcher, NextText,
-    Preformatted, SourceRun, any_text_in_ir, dispatch_fragment_ir, dispatch_ir, map_text_in_ir,
+    Preformatted, SourceRun, any_text_in_ir, dispatch_fragment_ir, dispatch_ir,
+    for_each_class_index_in_ir, map_text_in_ir,
 };
 pub use session::placeholder::{Placeholder, PlaceholderPiece};
 pub use session::{FormatSession, InputKind, SessionServices, StringEmbedder, TailwindSorter};

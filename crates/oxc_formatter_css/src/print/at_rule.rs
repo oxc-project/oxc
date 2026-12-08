@@ -246,7 +246,7 @@ fn write_apply_prelude<'a>(raw: &'a str, f: &mut CssFormatter<'_, 'a>) -> bool {
         write!(f, text(quote));
     }
     let index = f.session().add_tailwind_class(class_list.to_string());
-    f.write_element(FormatElement::TailwindClass(index));
+    f.write_element(FormatElement::tailwind_class(index));
     if let Some(quote) = wrapper {
         write!(f, text(quote));
     }

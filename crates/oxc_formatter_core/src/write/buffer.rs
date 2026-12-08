@@ -181,6 +181,10 @@ impl<'ast> SoftLines<'ast> {
                     self.write_cleaned(element.clone(), out, allocator);
                 }
             }
+            // Simulating an infinite print width, a wrapping class list never wraps (see `push_cleaned_element`)
+            FormatElement::TailwindClass { index, wrap: true } => {
+                out.push(FormatElement::tailwind_class(index));
+            }
             element => out.push(element),
         }
     }
@@ -201,7 +205,8 @@ fn clean_interned<'ast>(
         let result = interned.iter().enumerate().find_map(|(index, element)| match element {
             FormatElement::Line(LineMode::Soft | LineMode::SoftOrSpace)
             | FormatElement::Tag(Tag::StartConditionalContent(_) | Tag::EndConditionalContent)
-            | FormatElement::BestFitting(_) => {
+            | FormatElement::BestFitting(_)
+            | FormatElement::TailwindClass { wrap: true, .. } => {
                 let cleaned = ArenaVec::from_iter_in(interned[..index].iter().cloned(), &allocator);
                 Some((cleaned, &interned[index..]))
             }
@@ -298,6 +303,12 @@ fn push_cleaned_element<'ast>(
                     allocator,
                 );
             }
+        }
+        // Simulating an infinite print width, a wrapping class list never wraps: printed on one line.
+        // Left wrapping, it would wrap in a group printed expanded, which removing the soft lines must not leave behind
+        // (a `${}` of a template literal printed on one line would hold a line break, and lay out differently the next time)
+        FormatElement::TailwindClass { index, wrap: true } => {
+            cleaned.push(FormatElement::tailwind_class(*index));
         }
         element => cleaned.push(element.clone()),
     }

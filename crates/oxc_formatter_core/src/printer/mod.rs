@@ -415,7 +415,7 @@ impl<'a> Printer<'a> {
                 }
                 stack.pop(tag.kind())?;
             }
-            FormatElement::TailwindClass(index) => {
+            FormatElement::TailwindClass { index, wrap } => {
                 let text = self.state.sorted_tailwind_classes.get(*index);
                 // A dangling index silently DELETES the class list from the output,
                 // so fail loudly in debug builds instead.
@@ -426,8 +426,18 @@ impl<'a> Printer<'a> {
                     self.state.sorted_tailwind_classes.len(),
                 );
                 if let Some(text) = text {
-                    let width = TextWidth::from_text(text, self.options.indent_width);
-                    self.print_text(Text::Text { text, width });
+                    if *wrap {
+                        self.print_wrapped_class_list(
+                            text,
+                            args.mode(),
+                            indent_stack.indention(),
+                            queue,
+                            stack,
+                        )?;
+                    } else {
+                        let width = TextWidth::from_text(text, self.options.indent_width);
+                        self.print_text(Text::Text { text, width });
+                    }
                 }
             }
             FormatElement::EmbedPlaceholder(index) => {
@@ -552,7 +562,7 @@ impl<'a> Printer<'a> {
                 )
                 | FormatElement::ExpandParent
                 | FormatElement::LineSuffixBoundary
-                | FormatElement::TailwindClass(_)
+                | FormatElement::TailwindClass { .. }
                 | FormatElement::EmbedPlaceholder(_) => {
                     debug_assert!(false, "{element:?} in a group with a flat summary");
                 }
@@ -1042,6 +1052,77 @@ impl<'a> Printer<'a> {
             self.state.pending_space = false;
             self.state.line_width += 1;
         }
+    }
+
+    /// Prints a wrapping [FormatElement::TailwindClass]'s classes:
+    /// flat on one line, or, expanded, as many per line as fit (as a `fill` of them does),
+    /// with the rest of the line (what follows the classes up to the next line break: the delimiter, a `,`)
+    /// measured after the last class: it moves down when the rest would overflow.
+    /// Out of line and cold, like [`FitsMeasurer::fits_wrapped_class_list`].
+    #[cold]
+    #[inline(never)]
+    fn print_wrapped_class_list(
+        &mut self,
+        text: &'a str,
+        mode: PrintMode,
+        indention: Indention,
+        queue: &PrintQueue<'a>,
+        stack: &PrintCallStack,
+    ) -> PrintResult<()> {
+        let indent_width = self.options.indent_width;
+        if mode.is_flat() {
+            let mut first = true;
+            for class in text.split_ascii_whitespace() {
+                if !first {
+                    self.state.pending_space = true;
+                }
+                first = false;
+                self.print_text(Text::Text {
+                    text: class,
+                    width: TextWidth::from_text(class, indent_width),
+                });
+            }
+            return Ok(());
+        }
+
+        let print_width = usize::from(self.options.print_width);
+        let mut classes = text.split_ascii_whitespace().peekable();
+        let mut first = true;
+        while let Some(class) = classes.next() {
+            let width = TextWidth::from_text(class, indent_width);
+            if !first {
+                let line_width = self.state.line_width + 1 + width.value() as usize;
+                let fits = line_width <= print_width
+                    && (classes.peek().is_some()
+                        || self.rest_fits_after(line_width, queue, stack)?);
+                if fits {
+                    self.state.pending_space = true;
+                } else {
+                    self.print_line_break(indention);
+                    self.state.has_empty_line = false;
+                }
+            }
+            first = false;
+            self.print_text(Text::Text { text: class, width });
+        }
+        Ok(())
+    }
+
+    /// Whether the rest of the queue fits on the line up to its next line break,
+    /// the line being `line_width` wide so far.
+    fn rest_fits_after(
+        &mut self,
+        line_width: usize,
+        queue: &PrintQueue<'a>,
+        stack: &PrintCallStack,
+    ) -> PrintResult<bool> {
+        let (saved_width, saved_space) = (self.state.line_width, self.state.pending_space);
+        self.state.line_width = line_width;
+        self.state.pending_space = false;
+        let fits = self.fits(queue, stack);
+        self.state.line_width = saved_width;
+        self.state.pending_space = saved_space;
+        fits
     }
 
     fn print_text(&mut self, text: Text) {
@@ -1770,8 +1851,11 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
             ) => {
                 self.stack.pop(tag.kind())?;
             }
-            FormatElement::TailwindClass(index) => {
+            FormatElement::TailwindClass { index, wrap } => {
                 if let Some(text) = self.state.sorted_tailwind_classes.get(*index) {
+                    if *wrap {
+                        return Ok(self.fits_wrapped_class_list(text, args.mode()));
+                    }
                     let width = TextWidth::from_text(text, self.options().indent_width);
                     return Ok(self.fits_text(Text::Text { text, width }));
                 }
@@ -1809,6 +1893,29 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         }
         self.queue.skip(len + 1);
         Some(fits)
+    }
+
+    /// Measures a wrapping [FormatElement::TailwindClass]: whole when flat;
+    /// expanded, it breaks after its first class whenever the rest doesn't fit,
+    /// as a soft line in an expanded `fill` would.
+    /// Out of line and cold: it keeps `fits_element`, inlined into the measuring loop, small.
+    #[cold]
+    #[inline(never)]
+    fn fits_wrapped_class_list(&mut self, text: &str, mode: PrintMode) -> Fits {
+        if mode.is_flat() {
+            let width = TextWidth::from_text(text, self.options().indent_width);
+            return self.fits_text(Text::Text { text, width });
+        }
+        let mut classes = text.split_ascii_whitespace();
+        let Some(first) = classes.next() else {
+            return Fits::Maybe;
+        };
+        let width = TextWidth::from_text(first, self.options().indent_width);
+        let fits = self.fits_text(Text::Text { text: first, width });
+        if classes.next().is_some() && !matches!(fits, Fits::No) {
+            return Fits::from(!self.must_be_flat);
+        }
+        fits
     }
 
     fn fits_text(&mut self, text: Text) -> Fits {
@@ -3211,6 +3318,73 @@ two lines`,
         );
 
         assert_eq!("aaaa bbbbb\ncc\ndddddddd", result.as_code());
+    }
+
+    fn print_wrapped_class(classes: &str, tail: &str, print_width: u32, group: bool) -> String {
+        let class = test_format_with(|f| {
+            f.write_element(FormatElement::wrapped_tailwind_class(0));
+        });
+        let content = test_format_with(|f| {
+            write!(f, [token("x=\""), indent(&class), text(tail)]);
+        });
+        let allocator = Allocator::default();
+        let context = SimpleFormatContext::default();
+        let mut state = FormatState::new(context, &allocator);
+        let mut formatter = crate::Formatter::new(&mut state);
+        if group {
+            write!(formatter, [crate::builders::group(&content)]);
+        } else {
+            write!(formatter, [content]);
+        }
+        let document = Document::new(formatter.into_vec(), vec![classes.to_string()]);
+        let classes = [classes.to_string()];
+        let options = PrinterOptions::default().with_print_width(PrintWidth::new(print_width));
+        let printed = Printer::new(options.clone(), &classes).print(document.elements()).unwrap();
+        // As every printer test: the same printed with no flat summaries
+        let walked =
+            without_summaries(|| Printer::new(options, &classes).print(document.elements()))
+                .unwrap();
+        assert_eq!(
+            printed.as_code(),
+            walked.as_code(),
+            "printed differently by the flat summaries"
+        );
+        printed.into_code()
+    }
+
+    #[test]
+    fn wrapped_class_list_fills_continuation_lines() {
+        // Expanded: as many classes per line as fit, continuation lines at the current indention
+        assert_eq!(print_wrapped_class("aa bb cc dd ee", "", 10, false), "x=\"aa bb\n  cc dd ee");
+    }
+
+    #[test]
+    fn wrapped_class_list_counts_its_tail_on_the_last_line() {
+        // `  cc dd ee` fills the width exactly, so the closing `"` moves `ee` to a line of its own
+        assert_eq!(
+            print_wrapped_class("aa bb cc dd ee", "\"", 10, false),
+            "x=\"aa bb\n  cc dd\n  ee\""
+        );
+    }
+
+    #[test]
+    fn wrapped_class_list_counts_what_follows_its_string_on_the_last_line() {
+        // `  dd ee ff"` would fill the width exactly, but the `,` after the string makes it one over
+        assert_eq!(
+            print_wrapped_class("aa bb cc dd ee ff", "\"", 11, false),
+            "x=\"aa bb cc\n  dd ee ff\""
+        );
+        assert_eq!(
+            print_wrapped_class("aa bb cc dd ee ff", "\",", 11, false),
+            "x=\"aa bb cc\n  dd ee\n  ff\","
+        );
+    }
+
+    #[test]
+    fn wrapped_class_list_stays_on_one_line_in_a_flat_group() {
+        assert_eq!(print_wrapped_class("aa bb", "\"", 10, true), "x=\"aa bb\"");
+        // A group that doesn't fit breaks the classes, like an expanded `fill`
+        assert_eq!(print_wrapped_class("aa bb cc", "\"", 10, true), "x=\"aa bb\n  cc\"");
     }
 
     #[test]

@@ -65,10 +65,19 @@ pub enum FormatElement<'a> {
     /// A [Tag] that marks the start/end of some content to which some special formatting is applied.
     Tag(Tag),
 
-    /// A Tailwind CSS class sorting marker.
-    /// The usize is an index into the collected tailwind classes array.
-    /// During printing, this will be replaced with the sorted class name.
-    TailwindClass(usize),
+    /// A class list registered with the session ([`crate::FormatSession::add_tailwind_class`],
+    /// or [`crate::FormatSession::add_unsorted_class`] for one that is not sorted).
+    /// `index` is its index into the session's collected classes;
+    /// during printing, this is replaced with the (sorted) class list.
+    ///
+    /// With `wrap` (`wrapClassNames`), the class list wraps to the print width:
+    /// printed expanded, its classes fill the lines like a `fill` of them separated by `soft_line_break_or_space`,
+    /// each continuation line at the current indention.
+    /// The last class also needs room for what follows it on its line (the closing delimiter, a `,`).
+    ///
+    /// One variant for both, not one per form: every variant the printer's hot `match`es dispatch on costs,
+    /// and two more cost about 0.3% of the formatter's instructions.
+    TailwindClass { index: usize, wrap: bool },
 
     /// An embedded-language interpolation placeholder.
     /// The `u32` is the host's expression index (0-based, e.g. the Nth `${expr}` of a css-in-js template).
@@ -91,8 +100,11 @@ impl std::fmt::Debug for FormatElement<'_> {
             }
             FormatElement::Interned(interned) => fmt.debug_list().entries(&**interned).finish(),
             FormatElement::Tag(tag) => fmt.debug_tuple("Tag").field(tag).finish(),
-            FormatElement::TailwindClass(index) => {
+            FormatElement::TailwindClass { index, wrap: false } => {
                 fmt.debug_tuple("TailwindClass").field(index).finish()
+            }
+            FormatElement::TailwindClass { index, wrap: true } => {
+                fmt.debug_tuple("WrappedTailwindClass").field(index).finish()
             }
             FormatElement::EmbedPlaceholder(index) => {
                 fmt.debug_tuple("EmbedPlaceholder").field(index).finish()
@@ -217,6 +229,18 @@ impl<'a> FormatElement<'a> {
             width: TextWidth::from_text(text, indent_width),
         }
     }
+
+    /// Creates a [FormatElement::TailwindClass] that prints on one line.
+    #[inline]
+    pub const fn tailwind_class(index: usize) -> Self {
+        FormatElement::TailwindClass { index, wrap: false }
+    }
+
+    /// Creates a [FormatElement::TailwindClass] that wraps to the print width.
+    #[inline]
+    pub const fn wrapped_tailwind_class(index: usize) -> Self {
+        FormatElement::TailwindClass { index, wrap: true }
+    }
 }
 
 impl FormatElements for FormatElement<'_> {
@@ -238,7 +262,7 @@ impl FormatElements for FormatElement<'_> {
             | FormatElement::LineSuffixBoundary
             | FormatElement::Space
             | FormatElement::Tag(_)
-            | FormatElement::TailwindClass(_)
+            | FormatElement::TailwindClass { .. }
             | FormatElement::EmbedPlaceholder(_) => false,
         }
     }
