@@ -154,9 +154,10 @@ pub struct Environment<'a> {
     // via DeclareContext to avoid duplicate hoisting.
     hoisted_identifiers: FxHashSet<SymbolId>,
 
-    // Declarations whose pre-rename identifier was `IdentifierName::Promoted`.
-    // Populated during `rename_variables` so codegen can distinguish compiler
-    // temporaries from user declarations in `for` initializers.
+    // Unlike the TS implementation, track declarations whose pre-rename
+    // identifier was `IdentifierName::Promoted` during `rename_variables` so
+    // codegen can distinguish compiler temporaries from user declarations in
+    // `for` initializers.
     pub(crate) promoted_declarations: FxHashSet<DeclarationId>,
 
     // Config flags for validation passes (kept for backwards compat with existing pipeline code)
@@ -290,7 +291,7 @@ impl<'a> Environment<'a> {
         id
     }
 
-    pub fn is_promoted_declaration(&self, declaration_id: DeclarationId) -> bool {
+    pub(crate) fn is_promoted_declaration(&self, declaration_id: DeclarationId) -> bool {
         self.promoted_declarations.contains(&declaration_id)
     }
 
