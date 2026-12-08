@@ -687,6 +687,10 @@ parser_diagnostics! {
         ts_error("1141", "String literal expected.").with_label(span)
     };
 
+    ts_property_or_signature_expected(span: Span) => {
+        ts_error("1131", "Property or signature expected.").with_label(span)
+    };
+
     unexpected_super(span: Span) => {
         OxcDiagnostic::error("'super' can only be used with function calls or in property accesses")
             .with_help("Replace with `super()` or `super.prop` or `super[prop]`")

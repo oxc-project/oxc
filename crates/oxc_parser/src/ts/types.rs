@@ -1806,7 +1806,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         &mut self,
         start: u32,
         kind: TSMethodSignatureKind,
+        modifiers: &Modifiers,
     ) -> TSSignature<'a> {
+        // TypeScript does not start a type member at modifiers followed by `get x`,
+        // so any modifier on a getter or setter signature is a syntax error.
+        if let Some(first) = modifiers.iter().min_by_key(|modifier| modifier.start) {
+            self.error(diagnostics::ts_property_or_signature_expected(first.span()));
+        }
         let key = self.parse_property_name();
         let (this_param, params) =
             self.parse_formal_parameters(FunctionKind::Declaration, FormalParameterKind::Signature);

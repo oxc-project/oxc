@@ -417,20 +417,28 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
+        if self.parse_contextual_modifier(Kind::Get) {
+            return self.parse_getter_setter_signature_member(
+                start,
+                TSMethodSignatureKind::Get,
+                &modifiers,
+            );
+        }
+
+        if self.parse_contextual_modifier(Kind::Set) {
+            return self.parse_getter_setter_signature_member(
+                start,
+                TSMethodSignatureKind::Set,
+                &modifiers,
+            );
+        }
+
         self.verify_modifiers(
             &modifiers,
             ModifierKinds::new([ModifierKind::Readonly]),
             true,
             diagnostics::cannot_appear_on_a_type_member,
         );
-
-        if self.parse_contextual_modifier(Kind::Get) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Get);
-        }
-
-        if self.parse_contextual_modifier(Kind::Set) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Set);
-        }
 
         self.parse_property_or_method_signature(start, &modifiers)
     }
