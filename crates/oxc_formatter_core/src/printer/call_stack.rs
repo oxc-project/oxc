@@ -234,6 +234,16 @@ pub(super) trait IndentStack {
     fn end_mark_root(&mut self) {
         self.root_stack_mut().pop();
     }
+    /// `Tag::StartHostPart`: `root` (a host frame's) becomes the root, `indention` the indention, until [Self::end_host_part].
+    fn start_host_part(&mut self, root: Indention, indention: Indention) {
+        self.root_stack_mut().push(root);
+        self.current_stack_mut().push(indention);
+    }
+    /// `Tag::EndHostPart`.
+    fn end_host_part(&mut self) {
+        self.root_stack_mut().pop();
+        self.current_stack_mut().pop();
+    }
     /// The marked root indention; zero-indent when no `mark_as_root` is active.
     fn root(&self) -> Indention {
         self.root_stack().top().copied().unwrap_or_default()
