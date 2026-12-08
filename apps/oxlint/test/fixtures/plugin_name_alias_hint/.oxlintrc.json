@@ -1,0 +1,22 @@
+{
+  "plugins": ["vue", "typescript"],
+  "jsPlugins": [
+    // `meta.name` is `eslint-plugin-vue`
+    { "name": "vuejs", "specifier": "./plugins/vue.ts" },
+    // `meta.name` is `@typescript-eslint/eslint-plugin`
+    { "name": "ts-eslint", "specifier": "./plugins/typescript.ts" },
+    // `meta.name` is `eslint-plugin-foo`
+    { "name": "foojs", "specifier": "./plugins/foo.ts" }
+  ],
+  "categories": { "correctness": "off" },
+  "rules": {
+    // No native rule has this name. The error suggests `vuejs/no-v-html`.
+    "vue/no-v-html": "error",
+    // Built-in plugin alias `@typescript-eslint` maps to `typescript`. The error suggests `ts-eslint/naming-convention`.
+    "@typescript-eslint/naming-convention": "error",
+    // No plugin is named `foo`. The error suggests `foojs/rule`.
+    "foo/rule": "error",
+    // No hint, because the JS plugin has no rule with this name.
+    "vue/no-such-rule": "error"
+  }
+}

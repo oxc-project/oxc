@@ -1,0 +1,18 @@
+{
+  "plugins": ["vue"],
+  "jsPlugins": [
+    // `eslint-plugin-vue` loaded under `vuejs` so it can run alongside native `vue` rules
+    { "name": "vuejs", "specifier": "eslint-plugin-vue" },
+    // `meta.name` is `eslint-plugin-foo`, so directives can name the rules `foojs/...` or `foo/...`
+    { "name": "foojs", "specifier": "./plugins/foo.ts" },
+    // No `meta.name`, and the package name is `eslint-plugin-bar`,
+    // so directives can name the rules `barjs/...` or `bar/...`
+    { "name": "barjs", "specifier": "eslint-plugin-bar" }
+  ],
+  "categories": { "correctness": "off" },
+  "rules": {
+    "vuejs/no-ref-as-operand": "error",
+    "foojs/no-var": "error",
+    "barjs/no-debugger": "error"
+  }
+}
