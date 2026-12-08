@@ -417,6 +417,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             );
         }
 
+        // `readonly` is allowed on property and index signatures, but not on
+        // getter or setter signatures, where it is an error in `tsc`
+        // (TS1024), so validate it after distinguishing the member kind.
         self.verify_modifiers(
             &modifiers,
             ModifierKinds::new([ModifierKind::Readonly]),
@@ -424,12 +427,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             diagnostics::cannot_appear_on_a_type_member,
         );
 
-        if self.parse_contextual_modifier(Kind::Get) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Get);
-        }
+        let is_getter = self.parse_contextual_modifier(Kind::Get);
+        let is_setter = !is_getter && self.parse_contextual_modifier(Kind::Set);
+        if is_getter || is_setter {
+            self.verify_modifiers(&modifiers, ModifierKinds::none(), true, |modifier, _| {
+                const ALLOWED: ModifierKinds = ModifierKinds::new([ModifierKind::Readonly]);
 
-        if self.parse_contextual_modifier(Kind::Set) {
-            return self.parse_getter_setter_signature_member(start, TSMethodSignatureKind::Set);
+                diagnostics::modifier_only_on_property_declaration_or_index_signature(
+                    modifier,
+                    Some(ALLOWED),
+                )
+            });
+            let kind =
+                if is_getter { TSMethodSignatureKind::Get } else { TSMethodSignatureKind::Set };
+            return self.parse_getter_setter_signature_member(start, kind);
         }
 
         self.parse_property_or_method_signature(start, &modifiers)

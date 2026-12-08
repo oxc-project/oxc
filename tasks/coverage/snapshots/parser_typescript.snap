@@ -19224,6 +19224,24 @@ Expect to Parse: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/
     ╰────
   help: Private identifiers are enforced at runtime, while accessibility modifiers only affect type checking, so using both is redundant.
 
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:23:5]
+ 22 │     protected set #bazProp(value: number) {  }   // Error
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+    ·     ────────
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ╰────
+  help: Allowed modifiers are: private, protected, public, static, abstract, override
+
+  × TS(1024): 'readonly' modifier can only appear on a property declaration or index signature.
+    ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:24:5]
+ 23 │     readonly get #quxProp() { return  3; }       // Error
+ 24 │     readonly set #quxProp(value: number) {  }    // Error
+    ·     ────────
+ 25 │     declare get #whatProp()                      // Error
+    ╰────
+  help: Allowed modifiers are: private, protected, public, static, abstract, override
+
   × 'declare' modifier cannot be used here.
     ╭─[typescript/tsc/testdata/tests/cases/conformance/classes/members/privateNames/privateNamesIncompatibleModifiers.ts:25:5]
  24 │     readonly set #quxProp(value: number) {  }    // Error

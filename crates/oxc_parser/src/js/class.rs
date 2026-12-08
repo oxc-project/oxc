@@ -544,11 +544,26 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             ModifierKinds::all_except([
                 ModifierKind::Async,
                 ModifierKind::Declare,
+                ModifierKind::Readonly,
                 ModifierKind::Accessor,
             ]),
             false,
             |modifier, allowed| {
-                if modifier.kind == ModifierKind::Accessor {
+                if modifier.kind == ModifierKind::Readonly {
+                    const ALLOWED: ModifierKinds = ModifierKinds::new([
+                        ModifierKind::Public,
+                        ModifierKind::Private,
+                        ModifierKind::Protected,
+                        ModifierKind::Static,
+                        ModifierKind::Abstract,
+                        ModifierKind::Override,
+                    ]);
+
+                    diagnostics::modifier_only_on_property_declaration_or_index_signature(
+                        modifier,
+                        Some(ALLOWED),
+                    )
+                } else if modifier.kind == ModifierKind::Accessor {
                     diagnostics::accessor_only_on_property_declaration(modifier, allowed)
                 } else {
                     diagnostics::modifier_cannot_be_used_here(modifier, allowed)
