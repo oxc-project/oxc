@@ -1,4 +1,4 @@
-import { lint } from "./bindings.js";
+import { lint, rawTransferSupported } from "./bindings.js";
 import { debugAssertIsNonNull, debugAssertIsNotUndefined } from "./utils/asserts.ts";
 
 // Lazy-loaded JS plugin-related functions.
@@ -16,6 +16,7 @@ let resolvedConfigLoader: import("./js_config.ts").ConfigLoader | null = null;
  * Load a plugin.
  *
  * Lazy-loads plugins code on first call, so that overhead is skipped if user doesn't use JS plugins.
+ * Before that, checks that the JS runtime supports JS plugins, and returns an error if it doesn't.
  *
  * @param path - Absolute path of plugin file
  * @param pluginName - Plugin name (either alias or package name)
@@ -35,6 +36,24 @@ function loadPluginWrapper(
   debugAssertIsNotUndefined(workspaceUri, "`workspaceUri` should not be `undefined`");
 
   if (loadPlugin === null) {
+    // JS plugins require raw transfer, so check it's supported before loading any plugins.
+    //
+    // If it's not, `loadPlugin` stays `null`, so the check runs again on every call, and every call fails.
+    // That's what we want. The language server carries on after a config fails to load, and loads plugins again
+    // when configs are reloaded. If later calls skipped the check, they would load the plugin,
+    // and Oxlint would crash when linting a file.
+    //
+    // `rawTransferSupported` caches its result on Rust side, so calling it repeatedly is cheap.
+    if (!rawTransferSupported()) {
+      return Promise.resolve(
+        JSON.stringify({
+          Failure:
+            "JS plugins are not supported in JS runtimes which do not support external "
+            + "`ArrayBuffer`s (e.g. Electron)",
+        }),
+      );
+    }
+
     // Use promises here instead of making `loadPluginWrapper` an async function,
     // to avoid a micro-tick and extra wrapper `Promise` in all later calls to `loadPluginWrapper`
     return import("./plugins/index.ts").then((mod) => {
