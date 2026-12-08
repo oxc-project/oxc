@@ -40,7 +40,6 @@ fn default_useless_words() -> Vec<String> {
     ["a", "an", "i", "in", "of", "s", "the"].map(String::from).to_vec()
 }
 
-// The config is boxed to keep `RuleEnum` small (see `size_asserts`).
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct InformativeDocs(Box<InformativeDocsConfig>);
 
@@ -151,7 +150,6 @@ impl Rule for InformativeDocs {
         let source_text = ctx.source_text();
         let settings = &ctx.settings().jsdoc;
 
-        // Maps a JSDoc block to the names of the node it documents.
         let mut names_by_jsdoc: FxHashMap<u32, String> = FxHashMap::default();
         for node in ctx.nodes().iter() {
             if !matches!(
@@ -181,9 +179,6 @@ impl Rule for InformativeDocs {
                 continue;
             };
 
-            // Upstream only considers a block attached to the documented node when at most
-            // `maxLines` (default `1`) line breaks separate them; blocks that are farther
-            // away are checked without a documented name.
             let node_start = node.kind().span().start;
             if jsdocs.iter().all(|jsdoc| {
                 !is_within_max_lines(source_text, jsdoc.comment_span().end, node_start)
@@ -211,7 +206,6 @@ impl Rule for InformativeDocs {
             .filter(|jsdoc| !should_ignore_as_private(jsdoc, settings))
         {
             let Some(names) = names_by_jsdoc.get(&jsdoc.span.start) else {
-                // A block without a documented node is still checked, with no names.
                 self.check_jsdoc(ctx, jsdoc, "");
                 continue;
             };
@@ -239,13 +233,11 @@ impl InformativeDocs {
 
             let description = comment_part;
             if !description.is_empty() && !self.is_informative(&description, &tag_names) {
-                // Reported at the start of the tag's line, like upstream.
                 let line_start = line_start_offset(source_text, tag.span.start);
                 ctx.diagnostic(uninformative_tag_description_diagnostic(Span::empty(line_start)));
             }
         }
 
-        // The block description is reported at the start of the JSDoc block.
         let description = jsdoc.comment().parsed();
         if !description.is_empty() && !self.is_informative(&description, names) {
             ctx.diagnostic(uninformative_description_diagnostic(jsdoc.comment_span()));
@@ -279,7 +271,6 @@ impl InformativeDocs {
                 continue;
             }
             if c.is_lowercase() && chars.peek().is_some_and(|next| next.is_uppercase()) {
-                // `camelCase` boundary
                 current.push(c);
                 push_word(&mut current, &self.0.aliases, &mut words);
                 continue;
@@ -301,7 +292,6 @@ fn push_word(
     }
     let lowercased = current.cow_to_lowercase();
     match aliases.get(lowercased.as_ref()) {
-        // An aliased word stands in for each of its synonyms.
         Some(aliases) => words.extend(aliases.iter().cloned()),
         None => words.push(lowercased.into_owned()),
     }
@@ -316,7 +306,6 @@ fn push_word(
 fn tag_description_and_name<'a>(tag: &JSDocTag<'a>) -> (Option<&'a str>, String) {
     let kind = tag.kind.parsed();
 
-    // `see` with an inline `{@link}` tag is parsed without a name or a type.
     let nameless_untyped = kind == "see" && tag.comment().parsed().contains("{@link")
         || matches!(
             kind,
@@ -376,18 +365,15 @@ fn line_start_offset(source_text: &str, position: u32) -> u32 {
 /// `getNamesFromNode` from `eslint-plugin-jsdoc`.
 fn names_from_node<'a>(ctx: &LintContext<'a>, node: &AstNode<'a>) -> Vec<Cow<'a, str>> {
     match node.kind() {
-        // Variables are documented by the first declarator's name and its initializer's name.
         AstKind::VariableDeclaration(declaration) => {
             declaration.declarations.first().map_or_else(Vec::new, declarator_names)
         }
         AstKind::VariableDeclarator(declarator) => declarator_names(declarator),
         AstKind::Function(function) => binding_identifier_names(function.id.as_ref()),
         AstKind::Class(class) => binding_identifier_names(class.id.as_ref()),
-        // Class members are documented by the class name plus the member key.
         AstKind::MethodDefinition(method) => class_member_names(ctx, node, &method.key),
         AstKind::PropertyDefinition(property) => class_member_names(ctx, node, &property.key),
         AstKind::AccessorProperty(property) => class_member_names(ctx, node, &property.key),
-        // Object properties are documented by their key.
         AstKind::ObjectProperty(property) => property_key_names(&property.key),
         AstKind::ObjectMethodProperty(property) => property_key_names(&property.key),
         AstKind::TSEnumDeclaration(declaration) => binding_identifier_names(Some(&declaration.id)),
@@ -406,12 +392,10 @@ fn names_from_node<'a>(ctx: &LintContext<'a>, node: &AstNode<'a>) -> Vec<Cow<'a,
         AstKind::TSTypeAliasDeclaration(declaration) => {
             binding_identifier_names(Some(&declaration.id))
         }
-        // `export` / `export default` declarations are documented by the exported name.
         AstKind::ExportDeclaration(declaration) => declaration_names(&declaration.declaration),
         AstKind::ExportDefaultDeclaration(declaration) => {
             default_export_names(&declaration.declaration)
         }
-        // A JSDoc block before a decorator documents the decorated node.
         AstKind::Decorator(_) => names_from_node(ctx, ctx.nodes().parent_node(node.id())),
         _ => Vec::new(),
     }
@@ -444,7 +428,6 @@ fn class_member_names<'a>(
     node: &AstNode<'a>,
     key: &'a PropertyKey<'a>,
 ) -> Vec<Cow<'a, str>> {
-    // Upstream uses the enclosing class' name: `node.parent.parent`.
     let mut names = Vec::new();
     let nodes = ctx.nodes();
     let parent = nodes.parent_node(node.id());
@@ -514,7 +497,6 @@ fn property_key_names<'a>(key: &'a PropertyKey<'a>) -> Vec<Cow<'a, str>> {
         PropertyKey::StaticIdentifier(identifier) => {
             vec![Cow::Borrowed(identifier.name.as_str())]
         }
-        // Computed keys like `{ [computed]: 1 }` are identifiers upstream counts.
         PropertyKey::Identifier(identifier) => vec![Cow::Borrowed(identifier.name.as_str())],
         _ => Vec::new(),
     }
@@ -560,8 +542,6 @@ fn test() {
             Some(serde_json::json!([{ "excludedTags": ["default"] }])),
         ),
         ("/**\n * The\n */", Some(serde_json::json!([{ "uselessWords": ["an"] }]))),
-        // A JSDoc block separated from the node by more than `maxLines` (default `1`)
-        // line breaks is checked without a documented name.
         ("/** The value. */\n\n\nlet value;", None),
     ];
 
@@ -611,7 +591,6 @@ fn test() {
             "/**\n * package name from path\n */\nexport default function packageNameFromPath(path) {\nconst base = 1;\nreturn base;\n}",
             None,
         ),
-        // From the linked issue.
         ("/** The user id. */\nlet userId;", None),
         ("/**\n * @param {number} count - The count.\n */\nfunction increment(count) {}", None),
         (

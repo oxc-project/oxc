@@ -202,7 +202,6 @@ fn should_attach_jsdoc(kind: &AstKind) -> bool {
         | AstKind::ExportFromDeclaration(_)
         | AstKind::ImportDeclaration(_)
 
-        // TypeScript declarations that can be documented, e.g. by `jsdoc/informative-docs`
         | AstKind::TSEnumDeclaration(_)
         | AstKind::TSEnumMember(_)
         | AstKind::TSTypeAliasDeclaration(_)
