@@ -3,6 +3,7 @@ mod enum_eval;
 mod es_target;
 mod helper_call;
 mod needs_transform;
+mod node_ids;
 mod runtime_helpers;
 mod source_map;
 mod targets;
