@@ -3174,17 +3174,22 @@ fn ox_codegen_inner_function<'a>(
     cx: &mut OxcContext<'a, '_>,
     reactive_fn: &ReactiveFunction<'a>,
 ) -> Result<OxcCompiledFunction<'a>, OxcDiagnostic> {
+    let unique_identifiers = std::mem::take(&mut cx.unique_identifiers);
     let mut inner_cx = OxcContext::new(
         oxc_ast::builder::AstBuilder::new(cx.ast.allocator()),
         cx.env,
-        cx.unique_identifiers.clone(),
+        unique_identifiers,
         cx.fbt_operands.clone(),
     );
     inner_cx.temp = cx.temp.clone();
     inner_cx.hoisted_names = cx.hoisted_names.clone();
     inner_cx.next_temp_index = cx.next_temp_index;
     inner_cx.next_jsx_temp_index = cx.next_jsx_temp_index;
-    ox_codegen_reactive_function(&mut inner_cx, reactive_fn)
+    let result = ox_codegen_reactive_function(&mut inner_cx, reactive_fn);
+    cx.unique_identifiers = inner_cx.unique_identifiers;
+    cx.next_temp_index = inner_cx.next_temp_index;
+    cx.next_jsx_temp_index = inner_cx.next_jsx_temp_index;
+    result
 }
 
 fn ox_codegen_object_expression<'a>(

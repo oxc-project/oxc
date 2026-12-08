@@ -19,7 +19,7 @@ function Badge(t0) {
 }
 function Component(t0) {
 	const $ = _c(30);
-	let t17, t18, t19, t20, t21, t22, t23, T1, t24, t25;
+	let t17, t18, t19, t20, t21, t24, t25, T1, t26, t27;
 	const { a, b, initial } = t0;
 	let assigned;
 	let badge;
@@ -46,9 +46,9 @@ function Component(t0) {
 		let t12;
 		if ($[13] !== a || $[14] !== b) {
 			const box = { value: null };
-			assigned = a ? (t22 = box, t22.value ?? (t22.value = 7)) : 0;
+			assigned = a ? (t24 = box, t24.value ?? (t24.value = 7)) : 0;
 			const getBox = () => box;
-			t12 = b ? (t23 = getBox(), t23.value = t23.value + 3) : 0;
+			t12 = b ? (t25 = getBox(), t25.value = t25.value + 3) : 0;
 			$[13] = a;
 			$[14] = b;
 			$[15] = assigned;
@@ -69,7 +69,7 @@ function Component(t0) {
 		let t14;
 		if ($[18] !== a) {
 			const counter = { n: 0 };
-			t14 = a ? (T1 = holder.Comp, t24 = counter.n, t25 = ++t24, counter.n = t24, <T1 count={t25} />) : null;
+			t14 = a ? (T1 = holder.Comp, t26 = counter.n, t27 = ++t26, counter.n = t26, <T1 count={t27} />) : null;
 			$[18] = a;
 			$[19] = t14;
 		} else {
