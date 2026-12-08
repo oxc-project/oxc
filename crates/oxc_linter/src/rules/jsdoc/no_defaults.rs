@@ -122,19 +122,16 @@ impl Rule for NoDefaults {
                     }
 
                     match (config.no_optional_param_names, name_part.default) {
-                        // `[foo=7]` -> `foo`
                         (true, _) => ctx.diagnostic_with_fix(
                             optional_param_names_diagnostic(name_part.span, tag_name),
                             |fixer| fixer.replace(name_part.span, name_part.parsed().to_string()),
                         ),
-                        // `[foo=7]` -> `[foo]`
                         (false, true) => ctx.diagnostic_with_fix(
                             defaults_diagnostic(name_part.span, tag_name),
                             |fixer| {
                                 name_part.raw().find('=').map_or_else(
                                     || fixer.noop(),
                                     |offset| {
-                                        // +1 to keep the closing `]`
                                         fixer.delete_range(Span::new(
                                             name_part.span.start
                                                 + u32::try_from(offset).unwrap_or_default(),
@@ -154,15 +151,12 @@ impl Rule for NoDefaults {
                     }
 
                     let span = comment.span_trimmed_first_line();
-                    // `@default 1000` -> `@default`
                     ctx.diagnostic_with_fix(default_values_diagnostic(span, tag_name), |fixer| {
                         // Deleting a multiline value wholesale would eat
                         // the `*` line leaders, so leave those unfixed.
                         if value.contains('\n') {
                             return fixer.noop();
                         }
-                        // Delete from right after the tag name (incl. the
-                        // separating whitespace) to the end of the value.
                         fixer.delete_range(Span::new(comment.span.start, span.end))
                     });
                 }
@@ -277,8 +271,6 @@ fn test() {
             None,
         ),
         (
-            // eslint-plugin-jsdoc matches `default` and `defaultvalue` exactly,
-            // so the mixed-case `@defaultValue` is not checked.
             "
 			          /**
 			           * @defaultValue 1000
