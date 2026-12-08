@@ -137,7 +137,7 @@ impl<'a> Transformer<'a> {
         let allocator = self.allocator;
         let decorator_mode = self.decorator.mode();
 
-        let ast_builder = AstBuilder::new(allocator);
+        let ast_builder = AstBuilder::from_program(allocator, program);
 
         self.state.source_type = program.source_type;
         self.state.source_text = program.source_text;

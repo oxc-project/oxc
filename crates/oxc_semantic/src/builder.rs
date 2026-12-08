@@ -383,6 +383,7 @@ impl<'a> SemanticBuilder<'a> {
         self.unused_labels.assert_empty();
 
         let node_count = self.node_store.node_count();
+        program.next_node_id.set(node_count);
         let semantic = Semantic {
             source_text: self.source_text,
             source_type: self.source_type,
