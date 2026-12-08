@@ -123,7 +123,6 @@ impl<'a> PeepholeOptimizations {
             let var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
                 .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx));
-            let has_var_stmt = var_stmt.is_some();
             if let Some(var_stmt) = var_stmt {
                 // Idempotency: skip when the target slot is already in canonical KeepVar
                 // output shape (a `var` declaration whose declarators all lack initializers).
@@ -150,18 +149,16 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
             if test_has_side_effects {
-                if !has_var_stmt {
-                    if boolean {
-                        // Idempotent: `Option::take` only fires when the slot still holds a value.
-                        if let Some(old) = if_stmt.alternate.take() {
-                            ctx.drop_statement(&old);
-                        }
-                    } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
-                        // Idempotency: skip when consequent is already empty.
-                        let new_consequent =
-                            Statement::new_empty_statement(if_stmt.consequent.span(), ctx);
-                        ctx.replace_statement(&mut if_stmt.consequent, new_consequent);
+                if boolean {
+                    // Idempotent: `Option::take` only fires when the slot still holds a value.
+                    if let Some(old) = if_stmt.alternate.take() {
+                        ctx.drop_statement(&old);
                     }
+                } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
+                    // Idempotency: skip when consequent is already empty.
+                    let new_consequent =
+                        Statement::new_empty_statement(if_stmt.consequent.span(), ctx);
+                    ctx.replace_statement(&mut if_stmt.consequent, new_consequent);
                 }
                 return;
             }
