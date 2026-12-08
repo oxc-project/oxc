@@ -1447,7 +1447,8 @@ fn ox_codegen_for_init<'a>(
         let mut pending_exprs: oxc_allocator::Vec<'a, oxc::Expression<'a>> =
             oxc_allocator::ArenaVec::new_in(&cx.ast);
         let mut kind = oxc::VariableDeclarationKind::Const;
-        for stmt in body {
+        let mut body_iter = body.into_iter().peekable();
+        while let Some(stmt) = body_iter.next() {
             match stmt {
                 oxc::Statement::ExpressionStatement(expr_stmt) => {
                     let expr = expr_stmt.unbox().expression;
@@ -1487,14 +1488,50 @@ fn ox_codegen_for_init<'a>(
                         kind = oxc::VariableDeclarationKind::Let;
                     }
                     if !pending_exprs.is_empty() {
+                        let is_single_decl = var_decl.declarations.len() == 1;
                         let Some(first_decl) = var_decl.declarations.first_mut() else {
                             return Err(diagnostics::invariant_expected_variable_declaration(None));
                         };
-                        let Some(init_expr) = first_decl.init.take() else {
+                        if let Some(init_expr) = first_decl.init.take() {
+                            first_decl.init = Some(ox_prepend_expressions(
+                                &cx.ast,
+                                &mut pending_exprs,
+                                init_expr,
+                            ));
+                        } else if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
+                            let folds_next_assign = is_single_decl
+                                && matches!(
+                                    (&first_decl.id, body_iter.peek()),
+                                    (
+                                        oxc::BindingPattern::BindingIdentifier(decl_ident),
+                                        Some(oxc::Statement::ExpressionStatement(next_stmt)),
+                                    ) if matches!(
+                                        &next_stmt.expression,
+                                        oxc::Expression::AssignmentExpression(assign)
+                                            if matches!(assign.operator, oxc::AssignmentOperator::Assign)
+                                                && matches!(
+                                                    &assign.left,
+                                                    oxc::AssignmentTarget::AssignmentTargetIdentifier(left_ident)
+                                                        if left_ident.name == decl_ident.name
+                                                )
+                                    )
+                                );
+                            if !folds_next_assign {
+                                let void_zero = oxc_ast::ast::Expression::new_unary_expression(
+                                    SPAN,
+                                    oxc::UnaryOperator::Void,
+                                    ox_number(&cx.ast, 0.0, SPAN),
+                                    &cx.ast,
+                                );
+                                first_decl.init = Some(ox_prepend_expressions(
+                                    &cx.ast,
+                                    &mut pending_exprs,
+                                    void_zero,
+                                ));
+                            }
+                        } else {
                             return Err(diagnostics::invariant_expected_variable_declaration(None));
-                        };
-                        first_decl.init =
-                            Some(ox_prepend_expressions(&cx.ast, &mut pending_exprs, init_expr));
+                        }
                     }
                     declarators.extend(var_decl.declarations);
                 }

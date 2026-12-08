@@ -7,8 +7,8 @@ import { c as _c } from "react/compiler-runtime";
 // that must be hoisted out of the `for` header while preserving user loop
 // declarations, `const`/`let` kinds, and ToNumeric semantics.
 function Component(t0) {
-	const $ = _c(10);
-	let t11, t12, t13, t14, t15, t16, t17, t18, t19, t20;
+	const $ = _c(12);
+	let t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26;
 	const { initial } = t0;
 	let counter;
 	let sum;
@@ -18,23 +18,31 @@ function Component(t0) {
 			b: initial,
 			c: initial,
 			d: initial,
-			e: initial
+			e: initial,
+			f: initial,
+			g: initial
 		};
 		sum = 0;
-		for (let i = (t11 = counter.a, t12 = t11++, counter.a = t11, t12); i < 3; i++) {
+		for (let i = (t14 = counter.a, t15 = t14++, counter.a = t14, t15); i < 3; i++) {
 			sum = sum + i;
 		}
-		for (let i_0 = 0, j = (t13 = counter.b, t14 = ++t13, counter.b = t13, t14); i_0 < 2; i_0++) {
+		for (let i_0 = 0, j = (t16 = counter.b, t17 = ++t16, counter.b = t16, t17); i_0 < 2; i_0++) {
 			sum = sum + (i_0 + j);
 		}
-		for (let t0$0 = (t15 = counter.c, t16 = t15++, counter.c = t15, t16); t0$0 < 2; t0$0++) {
+		for (let t0$0 = (t18 = counter.c, t19 = t18++, counter.c = t18, t19); t0$0 < 2; t0$0++) {
 			sum = sum + t0$0;
 		}
-		for (const k = (t17 = counter.d, t18 = t17++, counter.d = t17, t18); sum < 20; sum = sum + 10, sum) {
+		for (const k = (t20 = counter.d, t21 = t20++, counter.d = t20, t21); sum < 20; sum = sum + 10, sum) {
 			sum = sum + k;
 		}
-		for (let [a, b] = (t19 = counter.e, t20 = t19++, counter.e = t19, [t20, 1]); a < 2; a++) {
+		for (let [a, b] = (t22 = counter.e, t23 = t22++, counter.e = t22, [t23, 1]); a < 2; a++) {
 			sum = sum + (a + b);
+		}
+		for (let y = (t24 = counter.f, t24++, counter.f = t24, void 0); sum < 25; sum = sum + 10, sum) {
+			sum = sum + 2;
+		}
+		for (const unused_0 = (t25 = counter.g, t26 = t25++, counter.g = t25, t26), y_0 = initial ? 1 : 2; sum < 30; sum = sum + 10, sum) {
+			sum = sum + y_0;
 		}
 		$[0] = initial;
 		$[1] = counter;
@@ -49,9 +57,11 @@ function Component(t0) {
 	const t4 = String(counter.c);
 	const t5 = String(counter.d);
 	const t6 = String(counter.e);
-	let t7;
-	if ($[3] !== t1 || $[4] !== t2 || $[5] !== t3 || $[6] !== t4 || $[7] !== t5 || $[8] !== t6) {
-		t7 = <div>{t1}|{t2}|{t3}|{t4}|{t5}|{t6}</div>;
+	const t7 = String(counter.f);
+	const t8 = String(counter.g);
+	let t9;
+	if ($[3] !== t1 || $[4] !== t2 || $[5] !== t3 || $[6] !== t4 || $[7] !== t5 || $[8] !== t6 || $[9] !== t7 || $[10] !== t8) {
+		t9 = <div>{t1}|{t2}|{t3}|{t4}|{t5}|{t6}|{t7}|{t8}</div>;
 		$[3] = t1;
 		$[4] = t2;
 		$[5] = t3;
@@ -59,10 +69,12 @@ function Component(t0) {
 		$[7] = t5;
 		$[8] = t6;
 		$[9] = t7;
+		$[10] = t8;
+		$[11] = t9;
 	} else {
-		t7 = $[9];
+		t9 = $[11];
 	}
-	return t7;
+	return t9;
 }
 export const FIXTURE_ENTRYPOINT = {
 	fn: Component,

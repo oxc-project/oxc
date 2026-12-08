@@ -8,6 +8,8 @@ function Component({initial}) {
     c: initial,
     d: initial,
     e: initial,
+    f: initial,
+    g: initial,
   };
   let sum = 0;
   for (let i = counter.a++; i < 3; i++) {
@@ -25,10 +27,17 @@ function Component({initial}) {
   for (let [a, b] = [counter.e++, 1]; a < 2; a++) {
     sum += a + b;
   }
+  for (let unused = counter.f++, y; sum < 25; sum += 10) {
+    y = 2;
+    sum += y;
+  }
+  for (let unused = counter.g++, y = initial ? 1 : 2; sum < 30; sum += 10) {
+    sum += y;
+  }
   return (
     <div>
       {String(sum)}|{String(counter.a)}|{String(counter.b)}|{String(counter.c)}|
-      {String(counter.d)}|{String(counter.e)}
+      {String(counter.d)}|{String(counter.e)}|{String(counter.f)}|{String(counter.g)}
     </div>
   );
 }
