@@ -1,8 +1,10 @@
 ## javascript
 
-1181/1284 (91.98%)
+911/997 files (91.37%)
 
-### Failed
+- 86 differ: 22 listed (cost 1, invariant 7, semantics 1, uniform-rule 13), 64 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/js/arrow-function/comments/multiple-comments-before-arrow.js (💥, 71.43%)
   - ❓unclassified
@@ -197,13 +199,15 @@
 
 ## jsx
 
-44/44 (100.00%)
+44/44 files (100.00%)
 
 ## typescript
 
-647/699 (92.56%)
+558/607 files (91.93%)
 
-### Failed
+- 49 differ: 11 listed (invariant 1, style-hold 1, uniform-rule 9), 38 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/typescript/as/as-const/as-const.ts (💥, 66.67%)
   - ❓unclassified
@@ -315,25 +319,27 @@
 
 ## tsx
 
-21/21 (100.00%)
+19/19 files (100.00%)
 
 ## json
 
-367/367 (100.00%)
+169/169 files (100.00%)
 
 ## json5
 
-193/193 (100.00%)
+172/172 files (100.00%)
 
 ## jsonc
 
-169/169 (100.00%)
+158/158 files (100.00%)
 
 ## css
 
-138/164 (84.15%)
+133/157 files (84.71%)
 
-### Failed
+- 24 differ: 24 listed (cost 1, semantics 1, uniform-rule 22), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/css/atrule/supports.css (💥, 95.22%)
   - crates/oxc_formatter_css/DIVERGENCES.md#supports-declaration-as-in-rule
@@ -398,9 +404,11 @@
 
 ## scss
 
-116/153 (75.82%)
+76/104 files (73.08%)
 
-### Failed
+- 28 differ: 28 listed (invariant 1, semantics 6, uniform-rule 21), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
@@ -467,9 +475,11 @@
 
 ## less
 
-224/252 (88.89%)
+224/252 files (88.89%)
 
-### Failed
+- 28 differ: 28 listed (invariant 2, semantics 2, uniform-rule 24), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
   - crates/oxc_formatter_css/DIVERGENCES.md#slash-spacing
@@ -538,13 +548,15 @@
 
 ## graphql
 
-119/119 (100.00%)
+116/116 files (100.00%)
 
 ## yaml
 
-1605/1625 (98.77%)
+1007/1022 files (98.53%)
 
-### Failed
+- 15 differ: 15 listed (uniform-rule 15), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/yaml/block-value/snippet: "foo: >+\n" (💥💥💥, 0.00%)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#eof-blank-lines
@@ -579,9 +591,11 @@
 
 ## markdown
 
-1488/1501 (99.13%)
+1341/1352 files (99.19%)
 
-### Failed
+- 11 differ: 11 listed (semantics 2, uniform-rule 9), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/markdown/blockquote/ignore-code.md (💥✨✨, 99.67%)
   - crates/oxc_formatter_markdown/DIVERGENCES.md#ignored-block-trailing-quote-line
@@ -608,9 +622,11 @@
 
 ## html
 
-224/237 (94.51%)
+154/166 files (92.77%)
 
-### Failed
+- 12 differ: 12 listed (semantics 11, uniform-rule 1), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/html/basics/broken-html.html (💥, 88.89%)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unclosed-at-end
@@ -640,9 +656,11 @@
 
 ## angular-html
 
-82/128 (64.06%)
+64/87 files (73.56%)
 
-### Failed
+- 23 differ: 23 listed (cost 1, invariant 1, semantics 11, uniform-rule 10), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/angular/angular/angularjs.html (💥💥💥💥💥, 54.99%)
   - apps/oxfmt/DIVERGENCES.md#js-in-angular-angularjs-attributes-as-written
@@ -701,9 +719,11 @@
 
 ## vue
 
-165/187 (88.24%)
+79/93 files (84.95%)
 
-### Failed
+- 14 differ: 14 listed (semantics 9, uniform-rule 5), 0 unclassified
+
+### Differs from Prettier
 
 - externals/prettier/vue/event-binding/assignment.vue (💥, 55.88%)
   - apps/oxfmt/DIVERGENCES.md#js-in-vue-handler-lone-statement

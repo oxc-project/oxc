@@ -14,6 +14,7 @@ import {
   type Divergence,
   listDivergences,
   checkStaleDivergences,
+  divergencesOf,
   inputVariants,
   readLineEndings,
   showLineEndings,
@@ -474,19 +475,37 @@ function writeReport(divergences: Divergence[]) {
     const rows = rowsByLanguage.get(language);
     if (!rows) continue;
     const sorted = [...rows].sort(([a], [b]) => a.localeCompare(b));
-    let total = 0;
-    let passed = 0;
-    for (const [, row] of sorted) {
-      total += row.total;
-      passed += row.passed;
+    // Counted per file, as DIVERGENCES.md lists them: a file passes when every run of it does.
+    // A differing file counts once, under the `Why` of the first entry listing it
+    const whys = new Map<string, number>();
+    let differ = 0;
+    let unclassified = 0;
+    for (const [path, row] of sorted) {
+      if (row.passed === row.total) continue;
+      differ++;
+      const why = divergencesOf(divergences, path)[0]?.[2];
+      if (why === undefined) unclassified++;
+      else whys.set(why, (whys.get(why) ?? 0) + 1);
     }
-    const summary = `${passed}/${total} (${((passed / total) * 100).toFixed(2)}%)`;
+    const listed = differ - unclassified;
+    const passed = sorted.length - differ;
+    const summary = `${passed}/${sorted.length} files (${((passed / sorted.length) * 100).toFixed(2)}%)`;
     console.log(`[${language}] ${summary}`);
     lines.push(`## ${language}`, "", summary, "");
+    if (differ > 0) {
+      const byWhy = [...whys]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([why, n]) => `${why} ${n}`)
+        .join(", ");
+      lines.push(
+        `- ${differ} differ: ${listed} listed${byWhy && ` (${byWhy})`}, ${unclassified} unclassified`,
+        "",
+      );
+    }
 
     const lists: [string, (row: Row) => string | null, withRefs?: boolean][] = [
       [
-        "Failed",
+        "Differs from Prettier",
         (r) => {
           if (r.failed === 0) return null;
           const marks = "💥".repeat(r.failed) + "✨".repeat(r.passed);
