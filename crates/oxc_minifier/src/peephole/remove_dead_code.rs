@@ -244,33 +244,19 @@ impl<'a> PeepholeOptimizations {
                 Some(ForStatementInit::VariableDeclaration(_)) => {
                     let mut keep_var = KeepVar::new();
                     keep_var.visit_statement(&for_stmt.body);
-                    let mut var_decl = keep_var.get_variable_declaration(ctx);
-                    let init_is_var = matches!(
-                        &for_stmt.init,
-                        Some(ForStatementInit::VariableDeclaration(var_init)) if var_init.kind.is_var()
-                    );
-                    if init_is_var {
-                        if let Some(var_decl) = &mut var_decl {
-                            let Some(ForStatementInit::VariableDeclaration(var_init)) =
-                                &mut for_stmt.init
-                            else {
-                                unreachable!()
-                            };
-                            var_decl.declarations.splice(0..0, var_init.declarations.take_in(ctx));
+                    let Some(ForStatementInit::VariableDeclaration(var_init)) =
+                        for_stmt.init.take()
+                    else {
+                        unreachable!()
+                    };
+                    let var_decl =
+                        if let Some(mut var_decl) = keep_var.get_variable_declaration(ctx) {
+                            var_decl.declarations.splice(0..0, var_init.unbox().declarations);
+                            var_decl
                         } else {
-                            let Some(ForStatementInit::VariableDeclaration(var_init)) =
-                                for_stmt.init.take()
-                            else {
-                                unreachable!()
-                            };
-                            var_decl = Some(var_init);
-                        }
-                    }
-                    let new_stmt = var_decl.map_or_else(
-                        || Statement::new_empty_statement(for_stmt.span, ctx),
-                        Statement::VariableDeclaration,
-                    );
-                    ctx.replace_statement(stmt, new_stmt);
+                            var_init
+                        };
+                    ctx.replace_statement(stmt, Statement::VariableDeclaration(var_decl));
                 }
                 None => {
                     let mut keep_var = KeepVar::new();
