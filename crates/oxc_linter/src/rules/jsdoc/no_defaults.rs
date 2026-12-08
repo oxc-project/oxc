@@ -13,8 +13,18 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, should_ignore_as_internal, should_ignore_as_private},
 };
 
-fn no_defaults_diagnostic(span: Span, x1: &str) -> OxcDiagnostic {
-    OxcDiagnostic::warn("Defaults are not permitted.").with_help(x1.to_string()).with_label(span)
+fn defaults_diagnostic(span: Span, tag_name: &str) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Defaults are not permitted on @{tag_name}.")).with_label(span)
+}
+
+fn optional_param_names_diagnostic(span: Span, tag_name: &str) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Optional param names are not permitted on @{tag_name}."))
+        .with_label(span)
+}
+
+fn default_values_diagnostic(span: Span, tag_name: &str) -> OxcDiagnostic {
+    OxcDiagnostic::warn(format!("Default values are not permitted on @{tag_name}."))
+        .with_label(span)
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -23,7 +33,8 @@ pub struct NoDefaults(Box<NoDefaultsConfig>);
 declare_oxc_lint!(
     /// ### What it does
     ///
-    /// This rule reports defaults being used on the relevant portion of `@param` or `@default`.
+    /// This rule reports defaults being used on the relevant portion of
+    /// `@param`/`@arg`/`@argument`, or values on `@default`/`@defaultvalue`.
     /// It also optionally reports the presence of the square-bracketed optional arguments at all.
     ///
     /// ### Why is this bad?
@@ -37,6 +48,9 @@ declare_oxc_lint!(
     /// ```javascript
     /// /** @param {number} [foo="7"] */
     /// function quux (foo) {}
+    ///
+    /// /** @default 1000 */
+    /// function quux () {}
     /// ```
     ///
     /// Examples of **correct** code for this rule:
@@ -46,15 +60,18 @@ declare_oxc_lint!(
     ///
     /// /** @param foo */
     /// function quux (foo) {}
+    ///
+    /// /** @default */
+    /// function quux () {}
     /// ```
     NoDefaults,
     jsdoc,
     correctness,
     recommended,
-    pending,
+    fix,
     config = NoDefaultsConfig,
     version = "0.3.2",
-    short_description = "Reports defaults being used on `@param` or `@default` tags.",
+    short_description = "Reports defaults being used on `@param`/`@arg`/`@argument` or `@default`/`@defaultvalue` tags.",
 );
 
 #[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
@@ -83,7 +100,6 @@ impl Rule for NoDefaults {
         };
 
         let settings = &ctx.settings().jsdoc;
-        let resolved_param_tag_name = settings.resolve_tag_name("param");
         let config = &self.0;
 
         for jsdoc in jsdocs
@@ -94,27 +110,61 @@ impl Rule for NoDefaults {
             for tag in jsdoc.tags() {
                 let tag_name = tag.kind.parsed();
 
-                if tag_name != resolved_param_tag_name {
-                    continue;
-                }
-                let (_, Some(name_part), _) = tag.type_name_comment() else {
-                    continue;
-                };
+                // `eslint-plugin-jsdoc` matches `param`, `arg` and `argument`
+                // by literal name, regardless of `settings.jsdoc.tagNamePreference`.
+                if matches!(tag_name, "param" | "arg" | "argument") {
+                    let (_, Some(name_part), _) = tag.type_name_comment() else {
+                        continue;
+                    };
 
-                if !name_part.optional {
-                    continue;
-                }
+                    if !name_part.optional {
+                        continue;
+                    }
 
-                match (config.no_optional_param_names, name_part.default) {
-                    (true, _) => ctx.diagnostic(no_defaults_diagnostic(
-                        name_part.span,
-                        &format!("Optional param names are not permitted on `@{tag_name}` tag."),
-                    )),
-                    (false, true) => ctx.diagnostic(no_defaults_diagnostic(
-                        name_part.span,
-                        &format!("Defaults are not permitted on `@{tag_name}` tag."),
-                    )),
-                    (false, false) => {}
+                    match (config.no_optional_param_names, name_part.default) {
+                        // `[foo=7]` -> `foo`
+                        (true, _) => ctx.diagnostic_with_fix(
+                            optional_param_names_diagnostic(name_part.span, tag_name),
+                            |fixer| fixer.replace(name_part.span, name_part.parsed().to_string()),
+                        ),
+                        // `[foo=7]` -> `[foo]`
+                        (false, true) => ctx.diagnostic_with_fix(
+                            defaults_diagnostic(name_part.span, tag_name),
+                            |fixer| {
+                                name_part.raw().find('=').map_or_else(
+                                    || fixer.noop(),
+                                    |offset| {
+                                        // +1 to keep the closing `]`
+                                        fixer.delete_range(Span::new(
+                                            name_part.span.start
+                                                + u32::try_from(offset).unwrap_or_default(),
+                                            name_part.span.end - 1,
+                                        ))
+                                    },
+                                )
+                            },
+                        ),
+                        (false, false) => {}
+                    }
+                } else if matches!(tag_name, "default" | "defaultvalue") {
+                    let comment = tag.comment();
+                    let value = comment.parsed();
+                    if value.is_empty() {
+                        continue;
+                    }
+
+                    let span = comment.span_trimmed_first_line();
+                    // `@default 1000` -> `@default`
+                    ctx.diagnostic_with_fix(default_values_diagnostic(span, tag_name), |fixer| {
+                        // Deleting a multiline value wholesale would eat
+                        // the `*` line leaders, so leave those unfixed.
+                        if value.contains('\n') {
+                            return fixer.noop();
+                        }
+                        // Delete from right after the tag name (incl. the
+                        // separating whitespace) to the end of the value.
+                        fixer.delete_range(Span::new(comment.span.start, span.end))
+                    });
                 }
             }
         }
@@ -212,6 +262,44 @@ fn test() {
                 "noOptionalParamNames": true,
               },
             ])),
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @default
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            // eslint-plugin-jsdoc matches `default` and `defaultvalue` exactly,
+            // so the mixed-case `@defaultValue` is not checked.
+            "
+			          /**
+			           * @defaultValue 1000
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @param {number} [foo]
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            None,
             None,
         ),
         // (
@@ -322,6 +410,48 @@ fn test() {
         },
       } })),
         ),
+        (
+            r#"
+			          /**
+			           * @argument {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @default 1000
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @defaultvalue {}
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            None,
+            Some(serde_json::json!({ "settings": {
+        "jsdoc": {
+          "tagNamePreference": {
+            "default": "defaultvalue",
+          },
+        },
+      } })),
+        ),
         //   (
         //       r#"
         // 			          /**
@@ -412,5 +542,118 @@ fn test() {
         //   ),
     ];
 
-    Tester::new(NoDefaults::NAME, NoDefaults::PLUGIN, pass, fail).test_and_snapshot();
+    let fix: Vec<(&str, &str, Option<serde_json::Value>, Option<serde_json::Value>)> = vec![
+        (
+            r#"
+			          /**
+			           * @param {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            "
+			          /**
+			           * @param {number} [foo]
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            r#"
+			          /**
+			           * @param {number} [foo="7"]
+			           */
+			          function quux (foo) {
+
+			          }
+			      "#,
+            "
+			          /**
+			           * @param {number} foo
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            Some(serde_json::json!([
+              {
+                "noOptionalParamNames": true,
+              },
+            ])),
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @param {number} [foo]
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            "
+			          /**
+			           * @param {number} foo
+			           */
+			          function quux (foo) {
+
+			          }
+			      ",
+            Some(serde_json::json!([
+              {
+                "noOptionalParamNames": true,
+              },
+            ])),
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @default 1000
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            "
+			          /**
+			           * @default
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+        (
+            "
+			          /**
+			           * @defaultvalue {}
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            "
+			          /**
+			           * @defaultvalue
+			           */
+			          function quux () {
+
+			          }
+			      ",
+            None,
+            None,
+        ),
+    ];
+
+    Tester::new(NoDefaults::NAME, NoDefaults::PLUGIN, pass, fail)
+        .expect_fix(fix)
+        .test_and_snapshot();
 }
