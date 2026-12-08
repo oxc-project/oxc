@@ -1,0 +1,39 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: -c fixtures/cli/vitest_typecheck_files/.oxlintrc.json fixtures/cli/vitest_typecheck_files/types.test-d.ts fixtures/cli/vitest_typecheck_files/types.spec-d.ts
+working directory: 
+----------
+
+  x vitest(padding-around-test-blocks): Expected blank line before this statement
+   ,-[fixtures/cli/vitest_typecheck_files/types.spec-d.ts:5:3]
+ 4 |   })
+ 5 |   it.skipIf(false)('b', () => {
+   :   ^
+ 6 |     expectTypeOf('').toEqualTypeOf<string>()
+   `----
+  help: Insert a blank line before this statement
+
+  x vitest(padding-around-test-blocks): Expected blank line before this statement
+   ,-[fixtures/cli/vitest_typecheck_files/types.test-d.ts:5:3]
+ 4 |   })
+ 5 |   it('b', () => {
+   :   ^
+ 6 |     expectTypeOf('').toEqualTypeOf<string>()
+   `----
+  help: Insert a blank line before this statement
+
+  ! vitest(warn-todo): The use of `.todo` is not recommended.
+    ,-[fixtures/cli/vitest_typecheck_files/types.test-d.ts:10:10]
+  9 | 
+ 10 | describe.todo('pending')
+    :          ^^^^
+    `----
+  help: Write an actual test and remove the `.todo` modifier before pushing/merging your changes.
+
+Found 1 warning and 2 errors.
+Finished in <variable>ms on 2 files with 75 rules using 1 threads.
+----------
+CLI result: LintFoundErrors
+----------
