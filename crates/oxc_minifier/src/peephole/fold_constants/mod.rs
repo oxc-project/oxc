@@ -192,12 +192,6 @@ impl<'a> PeepholeOptimizations {
         let mut new_properties = ArenaVec::<ObjectPropertyKind>::with_capacity_in(new_size, ctx);
         for p in e.properties.drain(..) {
             if let ObjectPropertyKind::SpreadProperty(mut spread_element) = p {
-                if ctx.is_expression_undefined(&spread_element.argument) {
-                    // The spread argument is being dropped — walk it so refs
-                    // inside don't leak past this pass.
-                    ctx.drop_expression(&spread_element.argument);
-                    continue;
-                }
                 match &mut spread_element.argument {
                     Expression::ObjectExpression(o)
                         if Self::is_spread_inlineable_object_literal(o, ctx) =>
