@@ -351,8 +351,6 @@ impl Rule for SortTags {
 impl SortTags {
     fn check_jsdoc(&self, ctx: &LintContext<'_>, jsdoc: &JSDoc<'_>) {
         let tags = jsdoc.tags();
-        // A single tag can never be out of order, nor can group or intra-group
-        // spacing be reported (the last tag of a block is exempt).
         if tags.len() < 2 {
             return;
         }
@@ -361,9 +359,6 @@ impl SortTags {
         let comment_span = jsdoc.comment_span();
         let lines = CommentLines::new(source, comment_span);
 
-        // Line index of each tag. Tags must each start their own line, preceded
-        // only by whitespace and `*` delimiters, so that tags can be reordered
-        // by moving whole lines.
         let mut tag_lines = Vec::with_capacity(tags.len());
         for tag in tags {
             let Some(line) = lines.line_of(tag.kind.span.start) else { return };
@@ -377,7 +372,6 @@ impl SortTags {
             tag_lines.push(line);
         }
 
-        // `*/` must be on its own line so fixes never have to touch it.
         let close_line = lines.line_count() - 1;
         if tag_lines.last().is_some_and(|&last| last >= close_line)
             || !lines.is_closing_delimiter_only(close_line)
@@ -394,7 +388,6 @@ impl SortTags {
             .collect::<Vec<&str>>();
         let end_pos = tag_list.iter().position(|tag| *tag == "-other").unwrap_or(tag_list.len());
 
-        // 1. Order check
         let mut order = (0..tags.len()).collect::<Vec<usize>>();
         order.sort_by(|&a, &b| {
             let (new_name, old_name) = (tag_names[a], tag_names[b]);
@@ -424,9 +417,6 @@ impl SortTags {
             let tag_lines = &tag_lines;
             let order = &order;
             ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                // Reorder the tags from the first tag that has to move onward,
-                // moving each tag with its description lines and any blank lines
-                // that trail it.
                 let start = Span::new(
                     lines.line_start(tag_lines[first_diff]),
                     lines.line_start(close_line),
@@ -447,7 +437,6 @@ impl SortTags {
             return;
         }
 
-        // 2. Tag group spacing check
         let blank_lines_after = |index: usize| {
             lines.trailing_blank_lines(
                 tag_lines[index],
@@ -455,9 +444,7 @@ impl SortTags {
             )
         };
 
-        // The last tag consumed by each group scan.
         let mut last_tags_of_group = Vec::new();
-        // Group-last tags not followed by exactly `linesBetween` blank lines.
         let mut bad_last_tags = Vec::new();
         let mut idx = 0;
         for group in &config.tag_sequence {
@@ -485,8 +472,6 @@ impl SortTags {
             idx -= 1;
             if let Some(last_tag) = last_tag {
                 last_tags_of_group.push(last_tag);
-                // `idx` is the tag following the group's last tag; the very last
-                // tag of a block is exempt.
                 if idx < tags.len() && blank_lines_after(last_tag) != config.lines_between as usize
                 {
                     bad_last_tags.push(last_tag);
@@ -516,7 +501,6 @@ impl SortTags {
             return;
         }
 
-        // 3. Intra-group spacing check
         if !config.report_intra_tag_group_spacing {
             return;
         }
@@ -537,10 +521,6 @@ impl SortTags {
                 .with_label(lines.line_span(tag_lines[index]));
             let tag_lines = &tag_lines;
             ctx.diagnostic_with_fix(diagnostic, |fixer| {
-                // Remove every blank line between the tag and the next tag,
-                // keeping at most `allowed` of them. Upstream removes the blank
-                // lines of the whole tag region as well (over repeated fix
-                // passes).
                 let tag_line = tag_lines[index];
                 let next_line = tag_lines[index + 1];
                 let start = Span::new(lines.line_start(tag_line + 1), lines.line_start(next_line));
@@ -580,8 +560,6 @@ fn fix_blank_lines(
     let blank_line = if blank_count > 0 {
         lines.full_line(next_line - blank_count).to_string()
     } else {
-        // No blank lines to copy the style from; reuse the leading whitespace
-        // and `*` delimiter of the previous line.
         let (start, end) = lines.line(next_line - 1);
         let line = &source[start as usize..end as usize];
         let trimmed = line.trim_start();
