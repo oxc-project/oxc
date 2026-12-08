@@ -96,14 +96,26 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     };
 
     // Angular's `i18n`: the content as written in place of the children (DIVERGENCES.md#angular-i18n-content-as-written);
-    // a line break only before a borrowed marker, which is outside the content (`⏎>text`, `text</span⏎>`)
+    // a line break only before a borrowed marker, which is outside the content (`⏎>text`, `text</span⏎>`).
+    // The message ID hashes its text (whitespace included) and `{{ }}`, but a tag by its name only (`{$START_LINK}`),
+    // so the whitespace inside its tags (`<a⏎>`, `<x⏎/>`) could be formatted without changing the ID.
+    // It prints as written too: formatting it would split the content into its text, as written,
+    // and its tags, printed as children are, with each part checked against `parseTemplate`'s message ID
+    // (`{{ }}`, an ICU expression and an `i18n-x` value are placeholders or messages of their own)
     if t.keeps_angular_content(id) {
         let content = node_content(t, id);
         let opening = opening_end_borrowed(t, id).then_some(soft_line_break());
         // `<pre>` keeps `</pre>` whole, as its children do
         let closing = (!item.pre_like
             && (closing_start_borrowed(t, id) || item.borrows.last_child_closing_end))
-            .then_some(soft_line_break());
+            .then_some(
+                // `<x />` as the children print it
+                if item.borrows.last_child_closing_end && t[last].self_closing {
+                    soft_line_break_or_space()
+                } else {
+                    soft_line_break()
+                },
+            );
         print_tag(
             f,
             &format_args!(
@@ -247,7 +259,14 @@ fn node_content<'a>(t: &'a Tree<'a>, id: NodeId) -> &'a str {
     if closing_start_borrowed(t, id) {
         end += closing_start_marker(t, id).len();
     } else if t[id].borrows.last_child_closing_end {
-        end -= closing_end_marker(t, item.last_child.expect("borrowed by the last child")).len();
+        let last = item.last_child.expect("borrowed by the last child");
+        end -= closing_end_marker(t, last).len();
+        if !t.is_unclosed(last) {
+            // The whitespace before the marker is inside the last child's tag (`</a⏎>`, `<x />`), not content:
+            // the line before the marker prints it, and kept as written, that line would add to it every pass
+            // (as a suppressed node's source drops it too, `write_child`)
+            return t.source()[start..end].trim_ascii_end();
+        }
     }
     &t.source()[start..end]
 }
