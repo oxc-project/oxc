@@ -114,6 +114,16 @@ pub fn codegen_function<'a>(
         let cache_name = cx.synthesize_name("$");
         let memo_cache_name =
             cx.env.memo_cache_name.expect("memo cache name reserved in compile_program");
+        // Unlike the TS implementation, which leaves the memo-cache preface without a
+        // location, give the declaration the span of the function it is unshifted into.
+        // React runs `_c(N)` as the first hook of every compiled component and reports
+        // component stack frames at that call, so the declaration needs a source mapping
+        // for the frames to symbolicate. The function start is used rather than the body
+        // `{`: `oxc_codegen` has already mapped the generated body's `{` there, and its
+        // `SourcemapBuilder` skips a mapping for an unchanged source position, which
+        // would leave the declaration without a mapping of its own. Outlined functions
+        // have no span, so their preface stays unmapped like the TS output.
+        let preface_span = func.span.or(func.body_span).unwrap_or_default();
         // const $ = _c(N)
         let use_memo_cache = oxc_ast::ast::Expression::new_call_expression(
             SPAN,
@@ -137,7 +147,7 @@ pub fn codegen_function<'a>(
         );
         let preface =
             oxc_ast::ast::Statement::VariableDeclaration(oxc_ast::ast::VariableDeclaration::boxed(
-                SPAN,
+                preface_span,
                 oxc_ast::ast::VariableDeclarationKind::Const,
                 [declarator],
                 false,

@@ -223,6 +223,32 @@ export function Component({ value }: { value: string }) {
     });
   });
 
+  it("maps the React Compiler memo-cache declaration to the component", () => {
+    // React reports component stack frames at the first hook call, which in
+    // compiled components is the synthetic `const $ = _c(N)` declaration. A
+    // source map consumer resolving that statement must find a mapping, or
+    // every component stack frame stays unsymbolicated.
+    const source = `function Badge({ label }) {
+  return <span>{label}</span>;
+}
+`;
+    const result = transformSync("Badge.jsx", source, { sourcemap: true });
+
+    expect(result.errors).toEqual([]);
+    const memoDeclaration = /(?:const|let|var) \$ = _c\(\d+\)/.exec(result.code);
+    expect(memoDeclaration).not.toBeNull();
+    const declaration = result.code.indexOf("const", memoDeclaration!.index);
+
+    const [line, column] = positionOf(result.code, declaration);
+    const segment = decodeMappings(result.map!.mappings)
+      .at(line)
+      ?.find(([generatedColumn]) => generatedColumn === column);
+    expect(segment, "memo-cache declaration has a mapping").toBeDefined();
+    expect(result.map!.sources[segment![1]]).toBe("Badge.jsx");
+    // The mapping points at `function Badge`, the component's line.
+    expect(segment![2]).toBe(0);
+  });
+
   it("can filter files with sources", () => {
     const result = transformSync("vendor/Component.tsx", fixture, {
       reactCompiler: { sources: ["src/"] },
@@ -665,3 +691,53 @@ describe("transform", () => {
     expect(asyncResult).toEqual(sync);
   });
 });
+
+// 0-based `(line, column)` of `offset` in `text`.
+function positionOf(text: string, offset: number): [number, number] {
+  const lineStart = text.lastIndexOf("\n", offset - 1) + 1;
+  return [text.slice(0, offset).split("\n").length - 1, offset - lineStart];
+}
+
+// Decode a `mappings` string into absolute segments per generated line.
+// Each segment is `[generatedColumn]` for a sourceless segment, or
+// `[generatedColumn, sourceIndex, sourceLine, sourceColumn]` otherwise.
+function decodeMappings(mappings: string): number[][][] {
+  const base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const digitOf = new Map([...base64].map((character, digit) => [character, digit]));
+  const lines: number[][][] = [];
+  let sourceIndex = 0;
+  let sourceLine = 0;
+  let sourceColumn = 0;
+  for (const encodedLine of mappings.split(";")) {
+    const segments: number[][] = [];
+    let generatedColumn = 0;
+    for (const encodedSegment of encodedLine.split(",")) {
+      if (encodedSegment.length === 0) continue;
+      const fields: number[] = [];
+      let value = 0;
+      let shift = 0;
+      for (const character of encodedSegment) {
+        const digit = digitOf.get(character);
+        if (digit === undefined) throw new Error(`invalid base64 digit ${character}`);
+        value += (digit & 31) * 2 ** shift;
+        shift += 5;
+        if ((digit & 32) === 0) {
+          fields.push(value % 2 ? -((value - 1) / 2) : value / 2);
+          value = 0;
+          shift = 0;
+        }
+      }
+      generatedColumn += fields[0];
+      const segment = [generatedColumn];
+      if (fields.length >= 4) {
+        sourceIndex += fields[1];
+        sourceLine += fields[2];
+        sourceColumn += fields[3];
+        segment.push(sourceIndex, sourceLine, sourceColumn);
+      }
+      segments.push(segment);
+    }
+    lines.push(segments);
+  }
+  return lines;
+}
