@@ -1,8 +1,23 @@
+| language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| javascript | 911/997 | 91.37% | 1 | 7 | 13 | 1 |  | 64 |
+| jsx | 44/44 | 100.00% |  |  |  |  |  |  |
+| typescript | 558/607 | 91.93% |  | 1 | 9 |  | 1 | 38 |
+| tsx | 19/19 | 100.00% |  |  |  |  |  |  |
+| json | 169/169 | 100.00% |  |  |  |  |  |  |
+| json5 | 172/172 | 100.00% |  |  |  |  |  |  |
+| jsonc | 158/158 | 100.00% |  |  |  |  |  |  |
+| css | 133/157 | 84.71% | 1 |  | 22 | 1 |  |  |
+| scss | 76/104 | 73.08% | 6 | 1 | 21 |  |  |  |
+| less | 224/252 | 88.89% | 2 | 2 | 24 |  |  |  |
+| graphql | 116/116 | 100.00% |  |  |  |  |  |  |
+| yaml | 1007/1022 | 98.53% |  |  | 15 |  |  |  |
+| markdown | 1341/1352 | 99.19% | 2 |  | 9 |  |  |  |
+| html | 154/166 | 92.77% | 11 |  | 1 |  |  |  |
+| angular-html | 64/87 | 73.56% | 11 | 1 | 10 | 1 |  |  |
+| vue | 79/93 | 84.95% | 9 |  | 5 |  |  |  |
+
 ## javascript
-
-911/997 files (91.37%)
-
-- 86 differ: 22 listed (cost 1, invariant 7, semantics 1, uniform-rule 13), 64 unclassified
 
 ### Differs from Prettier
 
@@ -197,15 +212,7 @@
 - externals/prettier/js/shebang/shebang.js (BOM)
 - externals/prettier/js/shebang/snippet: Empty file with shebang (BOM)
 
-## jsx
-
-44/44 files (100.00%)
-
 ## typescript
-
-558/607 files (91.93%)
-
-- 49 differ: 11 listed (invariant 1, style-hold 1, uniform-rule 9), 38 unclassified
 
 ### Differs from Prettier
 
@@ -317,27 +324,7 @@
 - externals/prettier/typescript/prettier-ignore/mapped-types.ts
 - externals/prettier/typescript/property-signature/consistent-with-flow/comments.ts
 
-## tsx
-
-19/19 files (100.00%)
-
-## json
-
-169/169 files (100.00%)
-
-## json5
-
-172/172 files (100.00%)
-
-## jsonc
-
-158/158 files (100.00%)
-
 ## css
-
-133/157 files (84.71%)
-
-- 24 differ: 24 listed (cost 1, semantics 1, uniform-rule 22), 0 unclassified
 
 ### Differs from Prettier
 
@@ -403,10 +390,6 @@
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
 
 ## scss
-
-76/104 files (73.08%)
-
-- 28 differ: 28 listed (invariant 1, semantics 6, uniform-rule 21), 0 unclassified
 
 ### Differs from Prettier
 
@@ -475,10 +458,6 @@
 
 ## less
 
-224/252 files (88.89%)
-
-- 28 differ: 28 listed (invariant 2, semantics 2, uniform-rule 24), 0 unclassified
-
 ### Differs from Prettier
 
 - externals/prettier/css/font/font.css (💥, 79.41%)
@@ -546,15 +525,7 @@
 - externals/prettier/less/parens/parens.less: Syntax error: expect token `;`, but found `{`
   - crates/oxc_formatter_css/DIVERGENCES.md#grammar-owner-rejected
 
-## graphql
-
-116/116 files (100.00%)
-
 ## yaml
-
-1007/1022 files (98.53%)
-
-- 15 differ: 15 listed (uniform-rule 15), 0 unclassified
 
 ### Differs from Prettier
 
@@ -591,10 +562,6 @@
 
 ## markdown
 
-1341/1352 files (99.19%)
-
-- 11 differ: 11 listed (semantics 2, uniform-rule 9), 0 unclassified
-
 ### Differs from Prettier
 
 - externals/prettier/markdown/blockquote/ignore-code.md (💥✨✨, 99.67%)
@@ -621,10 +588,6 @@
   - crates/oxc_formatter_markdown/DIVERGENCES.md#cj-line-break
 
 ## html
-
-154/166 files (92.77%)
-
-- 12 differ: 12 listed (semantics 11, uniform-rule 1), 0 unclassified
 
 ### Differs from Prettier
 
@@ -655,10 +618,6 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 
 ## angular-html
-
-64/87 files (73.56%)
-
-- 23 differ: 23 listed (cost 1, invariant 1, semantics 11, uniform-rule 10), 0 unclassified
 
 ### Differs from Prettier
 
@@ -718,10 +677,6 @@
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-upper-case-html-after-doctype
 
 ## vue
-
-79/93 files (84.95%)
-
-- 14 differ: 14 listed (semantics 9, uniform-rule 5), 0 unclassified
 
 ### Differs from Prettier
 

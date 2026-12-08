@@ -469,7 +469,14 @@ function printResult(
 
 /** Returns the rows given `listDivergences` lines, all a DIVERGENCES.md entry may list. */
 function writeReport(divergences: Divergence[]) {
+  // The `Why` reasons, in `FORMATTER_POLICY.md`'s order
+  const REASONS = ["semantics", "invariant", "uniform-rule", "cost", "style-hold"];
   const listable: string[] = [];
+  // An overview table of every language comes first, each language's lists follow
+  const table = [
+    `| language | files | match | ${REASONS.join(" | ")} | ❓ |`,
+    `| --- | --- | --- | ${REASONS.map(() => "---:").join(" | ")} | ---: |`,
+  ];
   const lines: string[] = [];
   for (const language of new Set(Object.values(LANGUAGES))) {
     const rows = rowsByLanguage.get(language);
@@ -487,21 +494,14 @@ function writeReport(divergences: Divergence[]) {
       if (why === undefined) unclassified++;
       else whys.set(why, (whys.get(why) ?? 0) + 1);
     }
-    const listed = differ - unclassified;
     const passed = sorted.length - differ;
-    const summary = `${passed}/${sorted.length} files (${((passed / sorted.length) * 100).toFixed(2)}%)`;
-    console.log(`[${language}] ${summary}`);
-    lines.push(`## ${language}`, "", summary, "");
-    if (differ > 0) {
-      const byWhy = [...whys]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([why, n]) => `${why} ${n}`)
-        .join(", ");
-      lines.push(
-        `- ${differ} differ: ${listed} listed${byWhy && ` (${byWhy})`}, ${unclassified} unclassified`,
-        "",
-      );
-    }
+    const files = `${passed}/${sorted.length}`;
+    const match = `${((passed / sorted.length) * 100).toFixed(2)}%`;
+    console.log(`[${language}] ${files} files (${match})`);
+    // A zero is left blank, so a row of blanks reads as every file matching
+    const counts = [...REASONS.map((why) => whys.get(why)), unclassified].map((n) => n || "");
+    table.push(`| ${language} | ${files} | ${match} | ${counts.join(" | ")} |`);
+    const section: string[] = [];
 
     const lists: [string, (row: Row) => string | null, withRefs?: boolean][] = [
       [
@@ -533,13 +533,15 @@ function writeReport(divergences: Divergence[]) {
       const entries = withRefs
         ? listDivergences(divergences, items)
         : items.map(([, line]) => line);
-      lines.push(`### ${heading}`, "", ...entries, "");
+      section.push(`### ${heading}`, "", ...entries, "");
     }
+    // A language whose every file matches has nothing to list
+    if (section.length > 0) lines.push(`## ${language}`, "", ...section);
   }
 
   mkdirSync(SNAPSHOTS_DIR, { recursive: true });
   const outPath = join(SNAPSHOTS_DIR, "prettier.snap.md");
-  writeFileSync(outPath, lines.join("\n"));
+  writeFileSync(outPath, [...table, "", ...lines].join("\n"));
   console.log(`Report written to ${relative(process.cwd(), outPath)}`);
   return listable;
 }
