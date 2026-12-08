@@ -24,8 +24,6 @@ use crate::{
     utils::{get_function_nearest_jsdoc_node, should_ignore_as_internal, should_ignore_as_private},
 };
 
-// Native types that an async function should not document with `@returns`
-// <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/src/jsdocUtils.js#L1984>
 const STRICT_NATIVE_TYPES: [&str; 12] = [
     "undefined",
     "null",
@@ -41,18 +39,11 @@ const STRICT_NATIVE_TYPES: [&str; 12] = [
     "RegExp",
 ];
 
-// Tags that void a `@returns` check: an abstract/incomplete function may
-// document a return value provided by a subclass.
-// <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/src/rules/requireReturnsCheck.js#L35>
 const VOIDING_TAG_NAMES: [&str; 5] = ["abstract", "virtual", "class", "constructor", "interface"];
 
-// In `closure` mode, a structural interface (`@record`) voids the check too
 const CLOSURE_VOIDING_TAG_NAMES: [&str; 6] =
     ["abstract", "virtual", "class", "constructor", "interface", "record"];
 
-// Tags which (like `@typedef`) define a name for a type in the document,
-// used to resolve names referenced by `@returns {SomeName}`.
-// <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/src/jsdocUtils.js#L1177>
 const NAMEPATH_DEFINING_TAG_NAMES: [&str; 21] = [
     "alias",
     "callback",
@@ -136,7 +127,6 @@ impl Default for RequireReturnsCheckConfig {
     }
 }
 
-// See <https://github.com/oxc-project/oxc/issues/6050> for documentation details.
 declare_oxc_lint!(
     /// ### What it does
     ///
@@ -190,7 +180,6 @@ impl Rule for RequireReturnsCheck {
             _ => return,
         };
 
-        // If no JSDoc is found, skip
         let Some(func_def_node) = get_function_nearest_jsdoc_node(node, ctx) else {
             return;
         };
@@ -206,8 +195,6 @@ impl Rule for RequireReturnsCheck {
             return;
         }
 
-        // Blocks with these tags document functions that are incomplete by
-        // design, so a missing return is not reported
         let voiding_tag_names = match mode {
             JSDocMode::Closure | JSDocMode::Permissive => CLOSURE_VOIDING_TAG_NAMES.as_slice(),
             JSDocMode::TypeScript | JSDocMode::Jsdoc => VOIDING_TAG_NAMES.as_slice(),
@@ -218,12 +205,10 @@ impl Rule for RequireReturnsCheck {
             return;
         }
 
-        // Class constructors return `this` implicitly
         if is_constructor_function(node, ctx) {
             return;
         }
 
-        // Methods of a class documented as an interface are not implemented here
         if class_has_tag(node, ctx, "interface")
             || mode == JSDocMode::Closure && class_has_tag(node, ctx, "record")
         {
@@ -235,7 +220,6 @@ impl Rule for RequireReturnsCheck {
             return;
         }
 
-        // `tagNamePreference` may block the `returns` tag entirely
         if let Some(message) = settings.blocked_tag_message("returns") {
             if let Some(tag) =
                 jsdoc.tags().iter().find(|tag| tag.kind.parsed().eq_ignore_ascii_case("returns"))
@@ -247,8 +231,6 @@ impl Rule for RequireReturnsCheck {
 
         let tag_name = preferred_returns_tag_name(settings);
 
-        // The aliases of the preferred tag are also accepted,
-        // e.g. `@return` for `@returns`
         let tags: Vec<&JSDocTag> = jsdoc
             .tags()
             .iter()
@@ -264,8 +246,6 @@ impl Rule for RequireReturnsCheck {
         let (type_part, _) = tag.type_comment();
         let type_str = type_part.as_ref().map_or("", |t| t.parsed());
 
-        // An assertion function (`asserts x is T`) returns nothing
-        // <https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-7.html#assertion-functions>
         if has_asserts_keyword(type_str) {
             return;
         }
@@ -285,7 +265,6 @@ impl Rule for RequireReturnsCheck {
 
         let exempt_generators = config.exempt_generators.unwrap_or(mode == JSDocMode::TypeScript);
 
-        // In case a return value is declared in JSDoc, we also expect one in the code
         if !return_never
             && (config.report_missing_return_for_undefined_types
                 || !may_return_undefined(type_str, ctx))
@@ -340,7 +319,6 @@ impl FuncLike<'_> {
         all_branches: bool,
     ) -> bool {
         if all_branches {
-            // A bare `return;` on any explored branch cancels the check
             has_return_value(self, any_prom, true).unwrap_or(false)
                 && all_branches_have_return_values(self, any_prom)
         } else {
@@ -394,7 +372,6 @@ fn all_branches_have_return_values(func: &FuncLike<'_>, any_prom: bool) -> bool 
                 .any(|stmt| matches!(stmt, Statement::ReturnStatement(_)));
             };
             return match new_promise_expression(unwrap_parens(expr)) {
-                // An expression-bodied arrow counts as a single branch
                 None => true,
                 Some(new_expr) => promise_filter(new_expr, any_prom),
             };
@@ -420,7 +397,6 @@ fn has_return_value_in_stmts(
     throw_null: bool,
 ) -> Option<bool> {
     for stmt in stmts {
-        // Returns of nested function declarations do not belong to this function
         if matches!(stmt, Statement::FunctionDeclaration(_)) {
             continue;
         }
@@ -521,7 +497,6 @@ fn all_branches_in_stmt(stmt: &Statement<'_>, any_prom: bool) -> bool {
         Statement::BlockStatement(block) => all_branches_in_block(block, any_prom),
         Statement::DoWhileStatement(stmt) => {
             if is_true_literal(&stmt.test) {
-                // An infinite loop needs a single returning branch
                 has_return_value_in_stmt(&stmt.body, any_prom, false).unwrap_or(false)
             } else {
                 all_branches_in_stmt(&stmt.body, any_prom)
@@ -557,8 +532,6 @@ fn all_branches_in_stmt(stmt: &Statement<'_>, any_prom: bool) -> bool {
             true
         }
         Statement::SwitchStatement(stmt) => {
-            // A case may fall through to the next one, but the last case may
-            // not fall off the end, and no case may `break` out
             let Some(last_case) = stmt.cases.last() else { return false };
             let Some(last_consequent) = last_case.consequent.last() else { return false };
             all_branches_in_stmt(last_consequent, any_prom)
@@ -574,7 +547,6 @@ fn all_branches_in_stmt(stmt: &Statement<'_>, any_prom: bool) -> bool {
         }
         Statement::ThrowStatement(_) => true,
         Statement::TryStatement(stmt) => {
-            // If `finally` returns, all branches return
             if let Some(finalizer) = &stmt.finalizer
                 && all_branches_in_block(finalizer.as_ref(), any_prom)
             {
@@ -589,7 +561,6 @@ fn all_branches_in_stmt(stmt: &Statement<'_>, any_prom: bool) -> bool {
                 return false;
             }
             if let Some(finalizer) = &stmt.finalizer {
-                // A bare `return;` in `finally` cancels the return
                 if has_return_value_in_stmts(&finalizer.body, any_prom, true).is_none() {
                     return false;
                 }
@@ -631,13 +602,10 @@ fn is_true_literal(expr: &Expression<'_>) -> bool {
 fn has_declared_return_value(return_type: Option<&TSTypeAnnotation<'_>>, any_prom: bool) -> bool {
     let Some(annotation) = return_type else { return false };
     match &annotation.type_annotation {
-        // `never`, `undefined` and `void` declare no return value
         TSType::TSNeverKeyword(_) | TSType::TSUndefinedKeyword(_) | TSType::TSVoidKeyword(_) => {
             false
         }
-        // An assertion function (`asserts x is T`) returns nothing
         TSType::TSTypePredicate(predicate) if predicate.asserts => false,
-        // Nor does a `Promise<void>`, unless any promise counts as a return
         TSType::TSTypeReference(type_ref)
             if is_promise_type_name(&type_ref.type_name)
                 && is_void_promise_type_arguments(type_ref.type_arguments.as_deref()) =>
@@ -690,7 +658,6 @@ fn promise_filter<'a>(new_expr: &'a NewExpression<'a>, any_prom: bool) -> bool {
     let executor = new_expr.arguments.first().and_then(|argument| {
         let expr = match argument {
             Argument::SpreadElement(_) => return None,
-            // `new Promise((resolve) => {...})`
             Argument::ArrowFunctionExpression(_) | Argument::FunctionExpression(_) => {
                 argument.as_expression()?
             }
@@ -849,7 +816,6 @@ fn has_non_empty_resolver_call_pattern(pattern: &BindingPattern<'_>, resolver_na
         BindingPattern::ObjectPattern(pattern) => {
             has_non_empty_resolver_call_in_object_pattern(pattern, resolver_name)
         }
-        // e.g. `[resolve = foo]` — only the right side may use the resolver
         BindingPattern::AssignmentPattern(pattern) => {
             has_non_empty_resolver_call_expr(&pattern.right, resolver_name)
         }
@@ -940,7 +906,6 @@ fn has_non_empty_resolver_call_expr(expr: &Expression<'_>, resolver_name: &str) 
             has_non_empty_resolver_call_arrow(arrow, resolver_name)
         }
         Expression::FunctionExpression(func) => {
-            // A nested function shadowing the resolver stops the search
             if first_param_identifier_name(&func.params) == Some(resolver_name) {
                 return false;
             }
@@ -1054,7 +1019,6 @@ fn has_non_empty_resolver_call_arrow(
     arrow: &ArrowFunctionExpression<'_>,
     resolver_name: &str,
 ) -> bool {
-    // A nested arrow shadowing the resolver stops the search
     if first_param_identifier_name(&arrow.params) == Some(resolver_name) {
         return false;
     }
@@ -1085,7 +1049,6 @@ fn has_non_empty_resolver_call_call(call: &CallExpression<'_>, resolver_name: &s
 
 fn has_non_empty_resolver_call_argument(argument: &Argument<'_>, resolver_name: &str) -> bool {
     match argument {
-        // Being passed to another function (which might invoke it)
         Argument::Identifier(ident) if ident.name == resolver_name => true,
         Argument::SpreadElement(spread) => {
             has_non_empty_resolver_call_expr(&spread.argument, resolver_name)
@@ -1169,7 +1132,6 @@ fn may_return_undefined(type_str: &str, ctx: &LintContext<'_>) -> bool {
         return true;
     }
 
-    // Unwrap the type level node, e.g. `(SomeType|void)` -> `SomeType|void`
     let mut type_str = type_str;
     while let Some(inner) = strip_parentheses(type_str) {
         type_str = inner;
