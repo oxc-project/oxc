@@ -115,6 +115,10 @@ fn code_span_literal_runs<'a>(
     f: &MarkdownFormatter<'_, 'a>,
 ) {
     out.clear();
+    // No code span: nothing to record
+    if !opaque.iter().any(|&(_, is_code)| is_code) {
+        return;
+    }
     let (Some(first), Some(last)) = (children.first(), children.last()) else { return };
     let source = f.context().source_text();
     if !source.bytes_contain(first.span().start, last.span().end, b'`') {
@@ -124,7 +128,10 @@ fn code_span_literal_runs<'a>(
     let mut at = first.span().start;
     for &(span, is_code) in opaque {
         if span.start > at {
-            mask |= run_mask(source.slice_range(at, span.start).as_bytes(), b'`', true);
+            let gap = source.slice_range(at, span.start).as_bytes();
+            if memchr::memchr(b'`', gap).is_some() {
+                mask |= run_mask(gap, b'`', true);
+            }
         }
         if is_code {
             out.push((span.start, mask));
@@ -222,6 +229,9 @@ fn wiki_link_risk<'a>(
     let (Some(first), Some(last)) = (children.first(), children.last()) else { return false };
     let start = first.span().start;
     let raw = f.context().source_text().slice_range(start, last.span().end);
+    if memchr::memmem::find(raw.as_bytes(), b"[[").is_none() {
+        return false;
+    }
     let Some(last_close) = raw.rfind("]]") else { return false };
     raw[..last_close].match_indices("[[").any(|(at, _)| {
         let abs = start + u32::try_from(at).unwrap_or(u32::MAX);
@@ -632,6 +642,8 @@ fn next_word_of<'a>(
     // A delimiter row makes a table only under a matching header: the line above, under `preserve`
     let header = if f.options().prose_wrap == ProseWrap::Preserve
         && matches!(children[i], Inline::SoftBreak(_))
+        // A delimiter row starts with one of these: the printed line has no leading whitespace (`source_line_at`)
+        && matches!(line.as_bytes().first(), Some(b'|' | b'-' | b':'))
         && lexical::line_start(&Constructs::markdown(), line, true)
             == Some(lexical::LineStart::TableDelimiterRow)
     {
@@ -770,5 +782,19 @@ pub fn print_code_span<'a>(code: &'a CodeSpan<'a>, f: &MarkdownFormatter<'_, 'a>
             && value.ends_with(is_space_or_newline)
             && value.chars().any(|c| !is_space_or_newline(c)));
     let padding = if padding { " " } else { "" };
+    // Most spans print as written: return the source instead of a copy.
+    // `value` borrowed from the source right after the fence and the padding pins every byte in between
+    let source = f.context().slice(code.span);
+    let edge = len + padding.len();
+    if let Cow::Borrowed(value) = value
+        && source.len() == 2 * edge + value.len()
+        && std::ptr::eq(source[edge..].as_ptr(), value.as_ptr())
+        && source[..len].bytes().all(|b| b == b'`')
+        && source[source.len() - len..].bytes().all(|b| b == b'`')
+        && source[len..].starts_with(padding)
+        && source[..source.len() - len].ends_with(padding)
+    {
+        return source;
+    }
     f.allocator().alloc_concat_strs_array([&fence, padding, &value, padding, &fence])
 }
