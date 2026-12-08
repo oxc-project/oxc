@@ -425,3 +425,41 @@ source: crates/oxc_linter/src/tester.rs
  5 │ ╰─▶                      */
  6 │                         function log () {
    ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ /** @returns {number} */ function f(a) { if (a) { foo(); } else { return; } return 1; }
+   · ────────────────────────
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @return declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ ╭─▶ /**
+ 2 │ │    * @record
+ 3 │ │    * @return {number}
+ 4 │ ╰─▶  */ function f() {}
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ /** @returns {() => string | undefined} */ function f() {}
+   · ──────────────────────────────────────────
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ /** @returns {Promise<() => number | void | string>} */ function f() {}
+   · ───────────────────────────────────────────────────────
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @foo declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:1:1]
+ 1 │ /** @return {string} */ function f() {}
+   · ───────────────────────
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): Unexpected tag `@returns`
+   ╭─[require_returns_check.tsx:1:5]
+ 1 │ /** @returns {string} */ function f() {}
+   ·     ────────
+   ╰────

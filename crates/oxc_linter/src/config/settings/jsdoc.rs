@@ -125,21 +125,20 @@ impl JSDocPluginSettings {
         self.tag_name_preference.values().any(|pref| pref.replacement() == Some(name))
     }
 
-    /// The `tagNamePreference` replacement configured for `name`, if any.
-    pub fn tag_name_preference_replacement(&self, name: &str) -> Option<&str> {
-        self.tag_name_preference.get(name).and_then(TagNamePreference::replacement)
-    }
-
-    /// The message reported when a tag is blocked via `tagNamePreference`,
-    /// matching eslint-plugin-jsdoc's `` Unexpected tag `@x` `` default
-    /// (which has no trailing period).
-    pub fn blocked_tag_message(&self, tag_name: &str) -> Option<Cow<'_, str>> {
-        match self.tag_name_preference.get(tag_name) {
-            Some(TagNamePreference::FalseOnly(_)) => {
-                Some(Cow::Owned(format!("Unexpected tag `@{tag_name}`")))
+    pub fn lookup_tag_name_preference(
+        &self,
+        name: &str,
+    ) -> Option<TagNamePreferenceResolution<'_>> {
+        match self.tag_name_preference.get(name)? {
+            TagNamePreference::TagNameOnly(replacement)
+            | TagNamePreference::ObjectWithMessageAndReplacement { replacement, .. } => {
+                Some(TagNamePreferenceResolution::Replacement(replacement.as_str()))
             }
-            Some(TagNamePreference::ObjectWithMessage { message }) => Some(Cow::Borrowed(message)),
-            _ => None,
+            TagNamePreference::FalseOnly(false) => Some(TagNamePreferenceResolution::Blocked(None)),
+            TagNamePreference::ObjectWithMessage { message } => {
+                Some(TagNamePreferenceResolution::Blocked(Some(message.as_str())))
+            }
+            TagNamePreference::FalseOnly(true) => None,
         }
     }
 
@@ -226,6 +225,11 @@ fn default_preferred_tag_name(original_name: &str) -> &str {
         "yield" => "yields",
         _ => original_name,
     }
+}
+
+pub enum TagNamePreferenceResolution<'a> {
+    Replacement(&'a str),
+    Blocked(Option<&'a str>),
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]

@@ -1,72 +1,31 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use oxc_allocator::Allocator;
 use oxc_ast::{
     AstKind,
     ast::{
-        Argument, ArrayExpressionElement, ArrayPatternElement, ArrowFunctionBody,
-        ArrowFunctionExpression, BindingPattern, BlockStatement, CallExpression, ChainElement,
-        ClassElement, Expression, FormalParameters, Function, FunctionBody, FunctionType,
-        MethodDefinitionKind, NewExpression, ObjectPropertyKind, PropertyKey, Statement, TSType,
-        TSTypeAnnotation, TSTypeName, VariableDeclarator,
+        Argument, ArrowFunctionBody, ArrowFunctionExpression, BindingPattern, BlockStatement,
+        CallExpression, Expression, FormalParameters, Function, FunctionBody, FunctionType,
+        MethodDefinitionKind, NewExpression, Statement, TSType, TSTypeAnnotation, TSTypeName,
+        TSTypeParameterInstantiation,
     },
 };
+use oxc_ast_visit::{VisitJs, walk_js};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
-use oxc_semantic::{JSDoc, JSDocTag};
-use oxc_span::Span;
+use oxc_parser::Source;
+use oxc_semantic::JSDoc;
+use oxc_span::{GetSpan, SourceType, Span};
+use oxc_syntax::scope::ScopeFlags;
 
 use crate::{
     AstNode,
-    config::{JSDocMode, JSDocPluginSettings},
-    context::LintContext,
+    config::{JSDocMode, JSDocPluginSettings, TagNamePreferenceResolution},
+    context::{ContextHost, LintContext},
     rule::{DefaultRuleConfig, Rule},
     utils::{get_function_nearest_jsdoc_node, should_ignore_as_internal, should_ignore_as_private},
 };
-
-const STRICT_NATIVE_TYPES: [&str; 12] = [
-    "undefined",
-    "null",
-    "boolean",
-    "number",
-    "bigint",
-    "string",
-    "symbol",
-    "object",
-    "Array",
-    "Function",
-    "Date",
-    "RegExp",
-];
-
-const VOIDING_TAG_NAMES: [&str; 5] = ["abstract", "virtual", "class", "constructor", "interface"];
-
-const CLOSURE_VOIDING_TAG_NAMES: [&str; 6] =
-    ["abstract", "virtual", "class", "constructor", "interface", "record"];
-
-const NAMEPATH_DEFINING_TAG_NAMES: [&str; 21] = [
-    "alias",
-    "callback",
-    "class",
-    "const",
-    "constant",
-    "constructor",
-    "constructs",
-    "event",
-    "exports",
-    "external",
-    "func",
-    "function",
-    "host",
-    "interface",
-    "member",
-    "method",
-    "mixin",
-    "module",
-    "name",
-    "namespace",
-    "typedef",
-];
 
 fn missing_return_diagnostic(span: Span, tag_name: &str) -> OxcDiagnostic {
     OxcDiagnostic::warn(format!(
@@ -173,9 +132,17 @@ impl Rule for RequireReturnsCheck {
         DefaultRuleConfig::<Self>::from_value(value).map(DefaultRuleConfig::into_inner)
     }
 
+    fn should_run(&self, ctx: &ContextHost) -> bool {
+        ctx.semantic().jsdoc().iter_all().next().is_some()
+    }
+
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let func = match node.kind() {
-            AstKind::Function(func) => FuncLike::Function(func),
+            AstKind::Function(func)
+                if func.r#type != FunctionType::TSEmptyBodyFunctionExpression =>
+            {
+                FuncLike::Function(func)
+            }
             AstKind::ArrowFunctionExpression(arrow) => FuncLike::Arrow(arrow),
             _ => return,
         };
@@ -196,8 +163,10 @@ impl Rule for RequireReturnsCheck {
         }
 
         let voiding_tag_names = match mode {
-            JSDocMode::Closure | JSDocMode::Permissive => CLOSURE_VOIDING_TAG_NAMES.as_slice(),
-            JSDocMode::TypeScript | JSDocMode::Jsdoc => VOIDING_TAG_NAMES.as_slice(),
+            JSDocMode::Closure => CLOSURE_VOIDING_TAG_NAMES.as_slice(),
+            JSDocMode::TypeScript | JSDocMode::Jsdoc | JSDocMode::Permissive => {
+                VOIDING_TAG_NAMES.as_slice()
+            }
         };
         if jsdoc.tags().iter().any(|tag| {
             voiding_tag_names.iter().any(|name| tag.kind.parsed().eq_ignore_ascii_case(name))
@@ -220,26 +189,32 @@ impl Rule for RequireReturnsCheck {
             return;
         }
 
-        if let Some(message) = settings.blocked_tag_message("returns") {
-            if let Some(tag) =
-                jsdoc.tags().iter().find(|tag| tag.kind.parsed().eq_ignore_ascii_case("returns"))
-            {
-                ctx.diagnostic(unexpected_tag_diagnostic(tag.kind.span, &message));
+        let tag_name = match resolve_preferred_tag("returns", settings) {
+            PreferredTag::Name(name) => name,
+            PreferredTag::Blocked(message) => {
+                if let Some(tag) = jsdoc
+                    .tags()
+                    .iter()
+                    .find(|tag| tag.kind.parsed().eq_ignore_ascii_case("returns"))
+                {
+                    let diagnostic = match message {
+                        Some(msg) => unexpected_tag_diagnostic(tag.kind.span, msg),
+                        None => {
+                            unexpected_tag_diagnostic(tag.kind.span, "Unexpected tag `@returns`")
+                        }
+                    };
+                    ctx.diagnostic(diagnostic);
+                }
+                return;
             }
-            return;
-        }
+        };
 
-        let tag_name = preferred_returns_tag_name(settings);
-
-        let tags: Vec<&JSDocTag> = jsdoc
-            .tags()
-            .iter()
-            .filter(|tag| canonical_tag_name(tag.kind.parsed(), settings) == tag_name)
-            .collect();
-
-        let Some(tag) = tags.first() else { return };
-        if tags.len() > 1 {
-            ctx.diagnostic(duplicate_returns_diagnostic(jsdoc.comment_span(), &tag_name));
+        let mut matching_tags = jsdoc.tags().iter().filter(|tag| {
+            matches!(resolve_preferred_tag(tag.kind.parsed(), settings), PreferredTag::Name(name) if name == tag_name)
+        });
+        let Some(tag) = matching_tags.next() else { return };
+        if matching_tags.next().is_some() {
+            ctx.diagnostic(duplicate_returns_diagnostic(jsdoc.comment_span(), tag_name));
             return;
         }
 
@@ -254,7 +229,7 @@ impl Rule for RequireReturnsCheck {
         let report_span = jsdoc.comment_span();
 
         if return_never && func.has_value_or_executor_has_non_empty_resolve_value(false, false) {
-            ctx.diagnostic(unexpected_never_diagnostic(report_span, &tag_name));
+            ctx.diagnostic(unexpected_never_diagnostic(report_span, tag_name));
             return;
         }
 
@@ -266,22 +241,62 @@ impl Rule for RequireReturnsCheck {
         let exempt_generators = config.exempt_generators.unwrap_or(mode == JSDocMode::TypeScript);
 
         if !return_never
+            && (!exempt_generators || !func.is_generator())
+            && !func.has_value_or_executor_has_non_empty_resolve_value(
+                config.exempt_async,
+                !type_str.is_empty(),
+            )
             && (config.report_missing_return_for_undefined_types
                 || !may_return_undefined(type_str, ctx))
-            && ((type_str.is_empty()
-                && !func
-                    .has_value_or_executor_has_non_empty_resolve_value(config.exempt_async, false))
-                || (!type_str.is_empty()
-                    && !func.has_value_or_executor_has_non_empty_resolve_value(
-                        config.exempt_async,
-                        true,
-                    )))
-            && (!exempt_generators || !func.is_generator())
         {
-            ctx.diagnostic(missing_return_diagnostic(report_span, &tag_name));
+            ctx.diagnostic(missing_return_diagnostic(report_span, tag_name));
         }
     }
 }
+
+const STRICT_NATIVE_TYPES: [&str; 12] = [
+    "undefined",
+    "null",
+    "boolean",
+    "number",
+    "bigint",
+    "string",
+    "symbol",
+    "object",
+    "Array",
+    "Function",
+    "Date",
+    "RegExp",
+];
+
+const VOIDING_TAG_NAMES: [&str; 5] = ["abstract", "virtual", "class", "constructor", "interface"];
+
+const CLOSURE_VOIDING_TAG_NAMES: [&str; 6] =
+    ["abstract", "virtual", "class", "constructor", "interface", "record"];
+
+const NAMEPATH_DEFINING_TAG_NAMES: [&str; 21] = [
+    "alias",
+    "callback",
+    "class",
+    "const",
+    "constant",
+    "constructor",
+    "constructs",
+    "event",
+    "exports",
+    "external",
+    "func",
+    "function",
+    "host",
+    "interface",
+    "member",
+    "method",
+    "mixin",
+    "module",
+    "name",
+    "namespace",
+    "typedef",
+];
 
 /// A function or arrow function with a JSDoc block
 #[derive(Clone, Copy)]
@@ -362,19 +377,15 @@ fn all_branches_have_return_values(func: &FuncLike<'_>, any_prom: bool) -> bool 
             func.body.as_deref()
         }
         FuncLike::Arrow(arrow) => {
-            let Some(expr) = arrow.body.as_expression() else {
-                return match &arrow.body {
-                    ArrowFunctionBody::FunctionBody(body) => body,
-                    _ => unreachable!("`ArrowFunctionBody` is a function body or an expression"),
-                }
-                .statements
-                .iter()
-                .any(|stmt| matches!(stmt, Statement::ReturnStatement(_)));
-            };
-            return match new_promise_expression(unwrap_parens(expr)) {
-                None => true,
-                Some(new_expr) => promise_filter(new_expr, any_prom),
-            };
+            if let ArrowFunctionBody::FunctionBody(body) = &arrow.body {
+                Some(body.as_ref())
+            } else {
+                let Some(expr) = arrow.body.as_expression() else { return false };
+                return match new_promise_expression(unwrap_parens(expr)) {
+                    None => true,
+                    Some(new_expr) => promise_filter(new_expr, any_prom),
+                };
+            }
         }
     };
     body.is_some_and(|body| {
@@ -441,10 +452,10 @@ fn has_return_value_in_stmt(
             if has_return_value_in_stmt(&stmt.consequent, any_prom, throw_null)? {
                 Some(true)
             } else {
-                stmt.alternate
-                    .as_ref()
-                    .and_then(|alt| has_return_value_in_stmt(alt, any_prom, throw_null))
-                    .or(Some(false))
+                match &stmt.alternate {
+                    Some(alt) => has_return_value_in_stmt(alt, any_prom, throw_null),
+                    None => Some(false),
+                }
             }
         }
         Statement::ReturnStatement(stmt) => {
@@ -560,10 +571,10 @@ fn all_branches_in_stmt(stmt: &Statement<'_>, any_prom: bool) -> bool {
             {
                 return false;
             }
-            if let Some(finalizer) = &stmt.finalizer {
-                if has_return_value_in_stmts(&finalizer.body, any_prom, true).is_none() {
-                    return false;
-                }
+            if let Some(finalizer) = &stmt.finalizer
+                && has_return_value_in_stmts(&finalizer.body, any_prom, true).is_none()
+            {
+                return false;
             }
             true
         }
@@ -621,7 +632,7 @@ fn is_promise_type_name(type_name: &TSTypeName<'_>) -> bool {
 }
 
 fn is_void_promise_type_arguments(
-    type_arguments: Option<&oxc_ast::ast::TSTypeParameterInstantiation<'_>>,
+    type_arguments: Option<&TSTypeParameterInstantiation<'_>>,
 ) -> bool {
     type_arguments.is_some_and(|args| matches!(args.params.first(), Some(TSType::TSVoidKeyword(_))))
 }
@@ -677,21 +688,23 @@ fn promise_filter<'a>(new_expr: &'a NewExpression<'a>, any_prom: bool) -> bool {
     };
     let Some(resolver_name) = resolver_name else { return false };
 
+    let mut finder = ResolverCallFinder { resolver_name, found: false };
     match executor {
-        Executor::Function(func) => func.body.as_deref().is_some_and(|body| {
-            body.statements.iter().any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-        }),
+        Executor::Function(func) => {
+            if let Some(body) = func.body.as_deref() {
+                finder.visit_function_body(body);
+            }
+        }
         Executor::Arrow(arrow) => match &arrow.body {
-            ArrowFunctionBody::FunctionBody(body) => body
-                .statements
-                .iter()
-                .any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name)),
-            _ => arrow
-                .body
-                .as_expression()
-                .is_some_and(|expr| has_non_empty_resolver_call_expr(expr, resolver_name)),
+            ArrowFunctionBody::FunctionBody(body) => finder.visit_function_body(body),
+            _ => {
+                if let Some(expr) = arrow.body.as_expression() {
+                    finder.visit_expression(expr);
+                }
+            }
         },
     }
+    finder.found
 }
 
 /// The executor of a `new Promise(...)` expression
@@ -708,362 +721,59 @@ fn first_param_identifier_name<'a>(params: &'a FormalParameters<'a>) -> Option<&
     }
 }
 
-/// Whether the resolver of a `Promise` executor is called with a value, or
-/// passed to another function which may call it
-/// <https://github.com/gajus/eslint-plugin-jsdoc/blob/main/src/utils/hasReturnValue.js>
-fn has_non_empty_resolver_call_stmt(stmt: &Statement<'_>, resolver_name: &str) -> bool {
-    match stmt {
-        Statement::ExpressionStatement(stmt) => {
-            has_non_empty_resolver_call_expr(&stmt.expression, resolver_name)
+/// Finds whether the resolver of a `Promise` executor is called with a value,
+/// or passed to another function which may call it.
+struct ResolverCallFinder<'s> {
+    resolver_name: &'s str,
+    found: bool,
+}
+
+impl<'a> VisitJs<'a> for ResolverCallFinder<'_> {
+    fn visit_statement(&mut self, stmt: &Statement<'a>) {
+        if !self.found {
+            walk_js::walk_statement(self, stmt);
         }
-        Statement::BlockStatement(block) => {
-            block.body.iter().any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-        }
-        Statement::ClassDeclaration(class) => class
-            .body
-            .body
-            .iter()
-            .any(|element| has_non_empty_resolver_call_class_element(element, resolver_name)),
-        Statement::IfStatement(stmt) => {
-            has_non_empty_resolver_call_expr(&stmt.test, resolver_name)
-                || has_non_empty_resolver_call_stmt(&stmt.consequent, resolver_name)
-                || stmt
-                    .alternate
-                    .as_ref()
-                    .is_some_and(|alt| has_non_empty_resolver_call_stmt(alt, resolver_name))
-        }
-        Statement::DoWhileStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::WhileStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::ForInStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::ForOfStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::ForStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::LabeledStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::WithStatement(stmt) => {
-            has_non_empty_resolver_call_stmt(&stmt.body, resolver_name)
-        }
-        Statement::SwitchStatement(stmt) => stmt.cases.iter().any(|case| {
-            case.consequent.iter().any(|cons| has_non_empty_resolver_call_stmt(cons, resolver_name))
-        }),
-        Statement::TryStatement(stmt) => {
-            stmt.block.body.iter().any(|s| has_non_empty_resolver_call_stmt(s, resolver_name))
-                || stmt.handler.as_deref().is_some_and(|handler| {
-                    handler
-                        .body
-                        .body
-                        .iter()
-                        .any(|s| has_non_empty_resolver_call_stmt(s, resolver_name))
-                })
-                || stmt.finalizer.as_deref().is_some_and(|finalizer| {
-                    finalizer
-                        .body
-                        .iter()
-                        .any(|s| has_non_empty_resolver_call_stmt(s, resolver_name))
-                })
-        }
-        Statement::ReturnStatement(stmt) => stmt
-            .argument
-            .as_ref()
-            .is_some_and(|arg| has_non_empty_resolver_call_expr(arg, resolver_name)),
-        Statement::VariableDeclaration(decl) => decl
-            .declarations
-            .iter()
-            .any(|declarator| has_non_empty_resolver_call_declarator(declarator, resolver_name)),
-        _ => false,
     }
-}
 
-fn has_non_empty_resolver_call_declarator(
-    declarator: &VariableDeclarator<'_>,
-    resolver_name: &str,
-) -> bool {
-    has_non_empty_resolver_call_pattern(&declarator.id, resolver_name)
-        || declarator
-            .init
-            .as_ref()
-            .is_some_and(|init| has_non_empty_resolver_call_expr(init, resolver_name))
-}
+    fn visit_expression(&mut self, expr: &Expression<'a>) {
+        if !self.found {
+            walk_js::walk_expression(self, expr);
+        }
+    }
 
-fn has_non_empty_resolver_call_pattern(pattern: &BindingPattern<'_>, resolver_name: &str) -> bool {
-    match pattern {
-        BindingPattern::ArrayPattern(pattern) => {
-            pattern.elements.iter().any(|element| match element {
-                ArrayPatternElement::ObjectPattern(pattern) => {
-                    has_non_empty_resolver_call_in_object_pattern(pattern, resolver_name)
-                }
-                ArrayPatternElement::ArrayPattern(pattern) => {
-                    has_non_empty_resolver_call_in_array_pattern(pattern, resolver_name)
-                }
-                ArrayPatternElement::AssignmentPattern(pattern) => {
-                    has_non_empty_resolver_call_expr(&pattern.right, resolver_name)
-                }
-                _ => false,
-            }) || pattern.rest.as_ref().is_some_and(|rest| {
-                has_non_empty_resolver_call_pattern(&rest.argument, resolver_name)
+    fn visit_function(&mut self, func: &Function<'a>, flags: ScopeFlags) {
+        if !self.found && first_param_identifier_name(&func.params) != Some(self.resolver_name) {
+            walk_js::walk_function(self, func, flags);
+        }
+    }
+
+    fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
+        if !self.found && first_param_identifier_name(&arrow.params) != Some(self.resolver_name) {
+            walk_js::walk_arrow_function_expression(self, arrow);
+        }
+    }
+
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if self.found {
+            return;
+        }
+        if let Expression::Identifier(ident) = unwrap_parens(&call.callee)
+            && ident.name == self.resolver_name
+            && !call.arguments.is_empty()
+        {
+            self.found = true;
+            return;
+        }
+        if call.arguments.iter().any(|arg| {
+            arg.as_expression().is_some_and(|expr| {
+                matches!(unwrap_parens(expr), Expression::Identifier(ident) if ident.name == self.resolver_name)
             })
+        }) {
+            self.found = true;
+            return;
         }
-        BindingPattern::ObjectPattern(pattern) => {
-            has_non_empty_resolver_call_in_object_pattern(pattern, resolver_name)
-        }
-        BindingPattern::AssignmentPattern(pattern) => {
-            has_non_empty_resolver_call_expr(&pattern.right, resolver_name)
-        }
-        BindingPattern::BindingIdentifier(_) => false,
+        walk_js::walk_call_expression(self, call);
     }
-}
-
-fn has_non_empty_resolver_call_in_object_pattern(
-    pattern: &oxc_ast::ast::ObjectPattern<'_>,
-    resolver_name: &str,
-) -> bool {
-    pattern
-        .properties
-        .iter()
-        .any(|property| has_non_empty_resolver_call_pattern(&property.value, resolver_name))
-        || pattern
-            .rest
-            .as_ref()
-            .is_some_and(|rest| has_non_empty_resolver_call_pattern(&rest.argument, resolver_name))
-}
-
-fn has_non_empty_resolver_call_in_array_pattern(
-    pattern: &oxc_ast::ast::ArrayPattern<'_>,
-    resolver_name: &str,
-) -> bool {
-    pattern.elements.iter().any(|element| match element {
-        ArrayPatternElement::ObjectPattern(pattern) => {
-            has_non_empty_resolver_call_in_object_pattern(pattern, resolver_name)
-        }
-        ArrayPatternElement::ArrayPattern(pattern) => {
-            has_non_empty_resolver_call_in_array_pattern(pattern, resolver_name)
-        }
-        ArrayPatternElement::AssignmentPattern(pattern) => {
-            has_non_empty_resolver_call_expr(&pattern.right, resolver_name)
-        }
-        _ => false,
-    }) || pattern
-        .rest
-        .as_ref()
-        .is_some_and(|rest| has_non_empty_resolver_call_pattern(&rest.argument, resolver_name))
-}
-
-fn has_non_empty_resolver_call_class_element(
-    element: &ClassElement<'_>,
-    resolver_name: &str,
-) -> bool {
-    match element {
-        ClassElement::MethodDefinition(def) => {
-            property_key_has_resolver_call(&def.key, resolver_name)
-                || def.value.body.as_deref().is_some_and(|body| {
-                    body.statements
-                        .iter()
-                        .any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-                })
-        }
-        ClassElement::PropertyDefinition(def) => {
-            property_key_has_resolver_call(&def.key, resolver_name)
-                || def
-                    .value
-                    .as_ref()
-                    .is_some_and(|value| has_non_empty_resolver_call_expr(value, resolver_name))
-        }
-        ClassElement::StaticBlock(block) => {
-            block.body.iter().any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-        }
-        _ => false,
-    }
-}
-
-fn property_key_has_resolver_call(key: &PropertyKey<'_>, resolver_name: &str) -> bool {
-    key.as_expression().is_some_and(|expr| has_non_empty_resolver_call_expr(expr, resolver_name))
-}
-
-fn has_non_empty_resolver_call_expr(expr: &Expression<'_>, resolver_name: &str) -> bool {
-    match expr {
-        Expression::ParenthesizedExpression(parens) => {
-            has_non_empty_resolver_call_expr(&parens.expression, resolver_name)
-        }
-        Expression::ArrayExpression(array) => array.elements.iter().any(|element| match element {
-            ArrayExpressionElement::SpreadElement(spread) => {
-                has_non_empty_resolver_call_expr(&spread.argument, resolver_name)
-            }
-            element => element
-                .as_expression()
-                .is_some_and(|expr| has_non_empty_resolver_call_expr(expr, resolver_name)),
-        }),
-        Expression::ArrowFunctionExpression(arrow) => {
-            has_non_empty_resolver_call_arrow(arrow, resolver_name)
-        }
-        Expression::FunctionExpression(func) => {
-            if first_param_identifier_name(&func.params) == Some(resolver_name) {
-                return false;
-            }
-            func.body.as_deref().is_some_and(|body| {
-                body.statements
-                    .iter()
-                    .any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-            })
-        }
-        Expression::AssignmentExpression(assignment) => {
-            has_non_empty_resolver_call_expr(&assignment.right, resolver_name)
-        }
-        Expression::BinaryExpression(binary) => {
-            has_non_empty_resolver_call_expr(&binary.left, resolver_name)
-                || has_non_empty_resolver_call_expr(&binary.right, resolver_name)
-        }
-        Expression::LogicalExpression(logical) => {
-            has_non_empty_resolver_call_expr(&logical.left, resolver_name)
-                || has_non_empty_resolver_call_expr(&logical.right, resolver_name)
-        }
-        Expression::CallExpression(call) => has_non_empty_resolver_call_call(call, resolver_name),
-        Expression::NewExpression(new_expr) => new_expr
-            .arguments
-            .iter()
-            .any(|argument| has_non_empty_resolver_call_argument(argument, resolver_name)),
-        Expression::ChainExpression(chain) => match &chain.expression {
-            ChainElement::CallExpression(call) => {
-                has_non_empty_resolver_call_call(call, resolver_name)
-            }
-            ChainElement::TSNonNullExpression(non_null) => {
-                has_non_empty_resolver_call_expr(&non_null.expression, resolver_name)
-            }
-            ChainElement::ComputedMemberExpression(member) => {
-                has_non_empty_resolver_call_expr(&member.object, resolver_name)
-                    || has_non_empty_resolver_call_expr(&member.expression, resolver_name)
-            }
-            ChainElement::StaticMemberExpression(member) => {
-                has_non_empty_resolver_call_expr(&member.object, resolver_name)
-            }
-            ChainElement::PrivateFieldExpression(member) => {
-                has_non_empty_resolver_call_expr(&member.object, resolver_name)
-            }
-        },
-        Expression::ClassExpression(class) => class
-            .body
-            .body
-            .iter()
-            .any(|element| has_non_empty_resolver_call_class_element(element, resolver_name)),
-        Expression::ConditionalExpression(conditional) => {
-            has_non_empty_resolver_call_expr(&conditional.test, resolver_name)
-                || has_non_empty_resolver_call_expr(&conditional.consequent, resolver_name)
-                || has_non_empty_resolver_call_expr(&conditional.alternate, resolver_name)
-        }
-        Expression::ImportExpression(import) => {
-            has_non_empty_resolver_call_expr(&import.source, resolver_name)
-        }
-        Expression::StaticMemberExpression(member) => {
-            has_non_empty_resolver_call_expr(&member.object, resolver_name)
-        }
-        Expression::ComputedMemberExpression(member) => {
-            has_non_empty_resolver_call_expr(&member.object, resolver_name)
-                || has_non_empty_resolver_call_expr(&member.expression, resolver_name)
-        }
-        Expression::PrivateFieldExpression(member) => {
-            has_non_empty_resolver_call_expr(&member.object, resolver_name)
-        }
-        Expression::ObjectExpression(object) => {
-            object.properties.iter().any(|property| match property {
-                ObjectPropertyKind::ObjectProperty(property) => {
-                    property_key_has_resolver_call(&property.key, resolver_name)
-                        || has_non_empty_resolver_call_expr(&property.value, resolver_name)
-                }
-                ObjectPropertyKind::MethodProperty(property) => {
-                    property_key_has_resolver_call(&property.key, resolver_name)
-                        || property.value.body.as_deref().is_some_and(|body| {
-                            body.statements
-                                .iter()
-                                .any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-                        })
-                }
-                ObjectPropertyKind::SpreadProperty(spread) => {
-                    has_non_empty_resolver_call_expr(&spread.argument, resolver_name)
-                }
-            })
-        }
-        Expression::SequenceExpression(sequence) => sequence
-            .expressions
-            .iter()
-            .any(|expr| has_non_empty_resolver_call_expr(expr, resolver_name)),
-        Expression::TemplateLiteral(template) => {
-            template_has_resolver_call(template, resolver_name)
-        }
-        Expression::TaggedTemplateExpression(tagged) => {
-            template_has_resolver_call(&tagged.quasi, resolver_name)
-        }
-        Expression::UnaryExpression(unary) => {
-            has_non_empty_resolver_call_expr(&unary.argument, resolver_name)
-        }
-        Expression::AwaitExpression(await_expr) => {
-            has_non_empty_resolver_call_expr(&await_expr.argument, resolver_name)
-        }
-        Expression::YieldExpression(yield_expr) => yield_expr
-            .argument
-            .as_ref()
-            .is_some_and(|argument| has_non_empty_resolver_call_expr(argument, resolver_name)),
-        _ => false,
-    }
-}
-
-fn has_non_empty_resolver_call_arrow(
-    arrow: &ArrowFunctionExpression<'_>,
-    resolver_name: &str,
-) -> bool {
-    if first_param_identifier_name(&arrow.params) == Some(resolver_name) {
-        return false;
-    }
-    match &arrow.body {
-        ArrowFunctionBody::FunctionBody(body) => {
-            body.statements.iter().any(|stmt| has_non_empty_resolver_call_stmt(stmt, resolver_name))
-        }
-        _ => arrow
-            .body
-            .as_expression()
-            .is_some_and(|expr| has_non_empty_resolver_call_expr(expr, resolver_name)),
-    }
-}
-
-/// The resolver is called with an argument (an explicit `undefined` counts),
-/// or is passed to another function which may call it
-fn has_non_empty_resolver_call_call(call: &CallExpression<'_>, resolver_name: &str) -> bool {
-    if let Expression::Identifier(ident) = unwrap_parens(&call.callee)
-        && ident.name == resolver_name
-        && (call.arguments.len() > 1 || !call.arguments.is_empty())
-    {
-        return true;
-    }
-    call.arguments
-        .iter()
-        .any(|argument| has_non_empty_resolver_call_argument(argument, resolver_name))
-}
-
-fn has_non_empty_resolver_call_argument(argument: &Argument<'_>, resolver_name: &str) -> bool {
-    match argument {
-        Argument::Identifier(ident) if ident.name == resolver_name => true,
-        Argument::SpreadElement(spread) => {
-            has_non_empty_resolver_call_expr(&spread.argument, resolver_name)
-        }
-        argument => argument
-            .as_expression()
-            .is_some_and(|expr| has_non_empty_resolver_call_expr(expr, resolver_name)),
-    }
-}
-
-fn template_has_resolver_call(
-    template: &oxc_ast::ast::TemplateLiteral<'_>,
-    resolver_name: &str,
-) -> bool {
-    template.expressions.iter().any(|expr| has_non_empty_resolver_call_expr(expr, resolver_name))
 }
 
 fn is_constructor_function(node: &AstNode<'_>, ctx: &LintContext<'_>) -> bool {
@@ -1081,9 +791,25 @@ fn class_has_tag(node: &AstNode<'_>, ctx: &LintContext<'_>, tag: &str) -> bool {
         let parent = ctx.nodes().parent_node(current.id());
         match parent.kind() {
             AstKind::Class(_) => {
-                return ctx.jsdoc().get_one_by_node(ctx.nodes(), parent).is_some_and(|jsdoc| {
-                    jsdoc.tags().iter().any(|t| t.kind.parsed().eq_ignore_ascii_case(tag))
-                });
+                let mut jsdoc_target = parent;
+                loop {
+                    if ctx.jsdoc().get_one_by_node(ctx.nodes(), jsdoc_target).is_some_and(|jsdoc| {
+                        jsdoc.tags().iter().any(|t| t.kind.parsed().eq_ignore_ascii_case(tag))
+                    }) {
+                        return true;
+                    }
+                    let next = ctx.nodes().parent_node(jsdoc_target.id());
+                    if next.id() == jsdoc_target.id() {
+                        return false;
+                    }
+                    match next.kind() {
+                        AstKind::VariableDeclarator(_)
+                        | AstKind::VariableDeclaration(_)
+                        | AstKind::ExportDeclaration(_)
+                        | AstKind::ExportDefaultDeclaration(_) => jsdoc_target = next,
+                        _ => return false,
+                    }
+                }
             }
             AstKind::Program(_) => return false,
             _ if parent.id() == current.id() => return false,
@@ -1092,35 +818,40 @@ fn class_has_tag(node: &AstNode<'_>, ctx: &LintContext<'_>, tag: &str) -> bool {
     }
 }
 
-/// The preferred name of the `returns` tag: user preference first, then the
-/// mode-dependent default (`@return` in `closure` mode)
-fn preferred_returns_tag_name(settings: &JSDocPluginSettings) -> String {
-    if settings.has_tag_name_preference_value("returns") {
-        return "returns".to_string();
-    }
-    if let Some(replacement) = settings.tag_name_preference_replacement("returns") {
-        return replacement.to_string();
-    }
-    match settings.mode {
-        JSDocMode::Closure | JSDocMode::Permissive => "return".to_string(),
-        JSDocMode::TypeScript | JSDocMode::Jsdoc => "returns".to_string(),
-    }
+enum PreferredTag<'a> {
+    Name(&'a str),
+    Blocked(Option<&'a str>),
 }
 
-/// Resolve the canonical name of a tag, following `tagNamePreference` and the
-/// mode-dependent aliases (`return`/`returns`)
-fn canonical_tag_name(kind: &str, settings: &JSDocPluginSettings) -> String {
-    if settings.has_tag_name_preference_value(kind) {
-        return kind.to_string();
+fn resolve_preferred_tag<'a>(name: &'a str, settings: &'a JSDocPluginSettings) -> PreferredTag<'a> {
+    if settings.has_tag_name_preference_value(name) {
+        return PreferredTag::Name(name);
     }
-    if let Some(replacement) = settings.tag_name_preference_replacement(kind) {
-        return replacement.to_string();
+    if let Some(resolution) = settings.lookup_tag_name_preference(name) {
+        return match resolution {
+            TagNamePreferenceResolution::Replacement(replacement) => {
+                PreferredTag::Name(replacement)
+            }
+            TagNamePreferenceResolution::Blocked(message) => PreferredTag::Blocked(message),
+        };
     }
-    match (settings.mode, kind) {
-        (JSDocMode::Closure | JSDocMode::Permissive, "returns") => "return".to_string(),
-        (JSDocMode::TypeScript | JSDocMode::Jsdoc, "return") => "returns".to_string(),
-        _ => kind.to_string(),
+    let aliased = match (settings.mode, name) {
+        (JSDocMode::Closure | JSDocMode::Permissive, "returns") => Some("return"),
+        (JSDocMode::TypeScript | JSDocMode::Jsdoc, "return") => Some("returns"),
+        _ => None,
+    };
+    if let Some(preferred) = aliased {
+        if let Some(resolution) = settings.lookup_tag_name_preference(preferred) {
+            return match resolution {
+                TagNamePreferenceResolution::Replacement(replacement) => {
+                    PreferredTag::Name(replacement)
+                }
+                TagNamePreferenceResolution::Blocked(message) => PreferredTag::Blocked(message),
+            };
+        }
+        return PreferredTag::Name(preferred);
     }
+    PreferredTag::Name(name)
 }
 
 /// Whether the type documents that the function may return `undefined`:
@@ -1131,26 +862,16 @@ fn may_return_undefined(type_str: &str, ctx: &LintContext<'_>) -> bool {
     if matches!(type_str, "undefined" | "void" | "*" | "any") {
         return true;
     }
-
-    let mut type_str = type_str;
-    while let Some(inner) = strip_parentheses(type_str) {
-        type_str = inner;
+    if type_str.is_empty() {
+        return false;
     }
-
-    if let Some(members) = split_top_level_union(type_str) {
-        members.iter().any(|member| union_member_may_be_undefined(member.trim(), ctx))
-    } else {
-        union_member_may_be_undefined(type_str, ctx)
+    if is_type_name(type_str) {
+        return find_namepath_defining_tag_type(type_str, ctx).is_some_and(type_may_be_undefined);
     }
-}
-
-fn union_member_may_be_undefined(member: &str, ctx: &LintContext<'_>) -> bool {
-    if member == "undefined" || member == "void" {
-        return true;
+    if !type_str.contains('|') && !type_str.starts_with('(') {
+        return false;
     }
-    is_type_name(member)
-        && find_namepath_defining_tag_type(member, ctx)
-            .is_some_and(|typedef_type| type_may_be_undefined(&typedef_type))
+    parse_type_may_be_undefined(type_str, Some(ctx))
 }
 
 /// Like [`may_return_undefined`], but for a referenced `@typedef` type
@@ -1159,57 +880,53 @@ fn type_may_be_undefined(type_str: &str) -> bool {
     if matches!(type_str, "undefined" | "void" | "*" | "any") {
         return true;
     }
-    split_top_level_union(type_str).is_some_and(|members| {
-        members.iter().any(|member| matches!(member.trim(), "undefined" | "void"))
-    })
+    if !type_str.contains('|') {
+        return false;
+    }
+    parse_type_may_be_undefined(type_str, None)
 }
 
-/// `Some(inner)` when the whole string is wrapped in parentheses, `(a|b)` -> `a|b`
-fn strip_parentheses(type_str: &str) -> Option<&str> {
-    let bytes = type_str.as_bytes();
-    if bytes.first() != Some(&b'(') || bytes.last() != Some(&b')') {
-        return None;
+fn parse_type_may_be_undefined(type_str: &str, ctx: Option<&LintContext<'_>>) -> bool {
+    let allocator = Allocator::default();
+    let parse_result =
+        Source::from_strs(["type _ = ", type_str, ";"], SourceType::ts(), &allocator).parse();
+    if parse_result.fatal_error || !parse_result.diagnostics.is_empty() {
+        return false;
     }
-    let mut depth = 0usize;
-    for (idx, &byte) in bytes.iter().enumerate() {
-        match byte {
-            b'(' => depth += 1,
-            b')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return (idx + 1 == type_str.len())
-                        .then(|| type_str[1..type_str.len() - 1].trim());
-                }
-            }
-            _ => {}
+    let Some(Statement::TSTypeAliasDeclaration(alias)) = parse_result.program.body.first() else {
+        return false;
+    };
+    let source_text = parse_result.program.source_text;
+    let top_level = match &alias.type_annotation {
+        TSType::TSParenthesizedType(paren) if ctx.is_some() => &paren.type_annotation,
+        ty => ty,
+    };
+    match top_level {
+        TSType::TSUnionType(union) => {
+            union.types.iter().any(|member| ts_type_may_be_undefined(member, source_text, ctx))
         }
+        ty => ts_type_may_be_undefined(ty, source_text, ctx),
     }
-    None
 }
 
-/// Split `a|b` on top-level `|`, respecting brackets. `None` when not a union.
-fn split_top_level_union(type_str: &str) -> Option<Vec<&str>> {
-    let mut depth = 0usize;
-    let mut members = Vec::new();
-    let mut start = 0usize;
-    let mut has_split = false;
-    for (idx, char) in type_str.char_indices() {
-        match char {
-            '(' | '{' | '[' | '<' => depth += 1,
-            ')' | '}' | ']' | '>' => depth = depth.saturating_sub(1),
-            '|' if depth == 0 => {
-                has_split = true;
-                members.push(&type_str[start..idx]);
-                start = idx + 1;
-            }
-            _ => {}
+fn ts_type_may_be_undefined(
+    ty: &TSType<'_>,
+    source_text: &str,
+    ctx: Option<&LintContext<'_>>,
+) -> bool {
+    match ty {
+        TSType::TSUndefinedKeyword(_) | TSType::TSVoidKeyword(_) => true,
+        TSType::TSTypeReference(type_ref) if type_ref.type_arguments.is_none() => {
+            let Some(ctx) = ctx else { return false };
+            let name = match &type_ref.type_name {
+                TSTypeName::IdentifierReference(ident) => ident.name.as_str(),
+                TSTypeName::QualifiedName(qualified) => qualified.span().source_text(source_text),
+                TSTypeName::ThisExpression(_) => return false,
+            };
+            find_namepath_defining_tag_type(name, ctx).is_some_and(type_may_be_undefined)
         }
+        _ => false,
     }
-    if !has_split {
-        return None;
-    }
-    members.push(&type_str[start..]);
-    Some(members)
 }
 
 fn is_type_name(name: &str) -> bool {
@@ -1219,7 +936,7 @@ fn is_type_name(name: &str) -> bool {
 }
 
 /// The type of a `@typedef`-like tag which defines `name`, if present in the document
-fn find_namepath_defining_tag_type(name: &str, ctx: &LintContext<'_>) -> Option<String> {
+fn find_namepath_defining_tag_type<'a>(name: &str, ctx: &LintContext<'a>) -> Option<&'a str> {
     ctx.jsdoc()
         .iter_all()
         .flat_map(JSDoc::tags)
@@ -1231,7 +948,7 @@ fn find_namepath_defining_tag_type(name: &str, ctx: &LintContext<'_>) -> Option<
         .find_map(|tag| {
             let (type_part, name_part, _) = tag.type_name_comment();
             let type_part = type_part?;
-            if name_part?.parsed() == name { Some(type_part.parsed().to_string()) } else { None }
+            if name_part?.parsed() == name { Some(type_part.parsed()) } else { None }
         })
 }
 
@@ -2135,7 +1852,32 @@ fn test() {
                           return 'other';
                         }
                       }
-                  ", None, None)
+                  ", None, None),
+        (
+            "/** @returns {number} */ const f = (a) => { if (a) { return 1; } else { return 2; } };",
+            None,
+            None,
+        ),
+        (
+            "abstract class Foo { /** @returns {number} */ abstract bar(): number; }",
+            None,
+            None,
+        ),
+        (
+            "class Foo { /** @returns {number} */ bar(x: number): number; bar(x: number) { return x; } }",
+            None,
+            None,
+        ),
+        (
+            "/** @returns {Promise<number>} */ function f() { return new Promise((resolve) => { function done() { resolve(1); } setTimeout(done, 10); }); }",
+            Some(serde_json::json!([{ "exemptAsync": false }])),
+            None,
+        ),
+        (
+            "/** @interface */ export class Foo { /** @returns {string} */ bar() {} }",
+            None,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -2634,7 +2376,37 @@ fn test() {
                     function log () {
                       console.log(1);
                     }
-                  ", None, None)
+                  ", None, None),
+        (
+            "/** @returns {number} */ function f(a) { if (a) { foo(); } else { return; } return 1; }",
+            None,
+            None,
+        ),
+        (
+            "/**\n * @record\n * @return {number}\n */ function f() {}",
+            None,
+            Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "permissive" } } })),
+        ),
+        (
+            "/** @returns {() => string | undefined} */ function f() {}",
+            None,
+            None,
+        ),
+        (
+            "/** @returns {Promise<() => number | void | string>} */ function f() {}",
+            None,
+            None,
+        ),
+        (
+            "/** @return {string} */ function f() {}",
+            None,
+            Some(serde_json::json!({ "settings": { "jsdoc": { "tagNamePreference": { "returns": "foo" } } } })),
+        ),
+        (
+            "/** @returns {string} */ function f() {}",
+            None,
+            Some(serde_json::json!({ "settings": { "jsdoc": { "mode": "closure", "tagNamePreference": { "return": false } } } })),
+        ),
     ];
 
     Tester::new(RequireReturnsCheck::NAME, RequireReturnsCheck::PLUGIN, pass, fail)
