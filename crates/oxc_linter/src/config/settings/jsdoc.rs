@@ -37,13 +37,18 @@ pub struct JSDocPluginSettings {
     #[serde(default, rename = "exemptDestructuredRootsFromChecks")]
     pub exempt_destructured_roots_from_checks: bool,
 
+    /// For rules that vary behavior by JSDoc dialect
+    ///
+    /// Defaults to `typescript`, like `eslint-plugin-jsdoc`.
+    #[serde(default, rename = "mode")]
+    pub mode: JSDocMode,
+
     #[serde(default, rename = "tagNamePreference")]
     tag_name_preference: FxHashMap<String, TagNamePreference>,
     // Not planning to support for now
     // min_lines: number
     // max_lines: number
-    // mode: string("typescript" | "closure" | "jsdoc")
-    //
+
     // TODO: Need more investigation to understand these usage...
     //
     // Only for `check-types` and `no-undefined-types` rule
@@ -91,12 +96,53 @@ impl Default for JSDocPluginSettings {
             augments_extends_replaces_docs: false,
             implements_replaces_docs: false,
             exempt_destructured_roots_from_checks: false,
+            mode: JSDocMode::default(),
             tag_name_preference: FxHashMap::default(),
         }
     }
 }
 
+/// `settings.jsdoc.mode` of eslint-plugin-jsdoc
+///
+/// <https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/docs/settings.md#mode>
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum JSDocMode {
+    #[default]
+    TypeScript,
+    Closure,
+    Jsdoc,
+    Permissive,
+}
+
 impl JSDocPluginSettings {
+    /// Whether any `tagNamePreference` replacement resolves to `name`.
+    ///
+    /// Mirrors the first check of eslint-plugin-jsdoc's
+    /// `getPreferredTagNameSimple`: if any preference value equals the
+    /// requested name, the name is already the preferred one.
+    pub fn has_tag_name_preference_value(&self, name: &str) -> bool {
+        self.tag_name_preference.values().any(|pref| pref.replacement() == Some(name))
+    }
+
+    /// The `tagNamePreference` replacement configured for `name`, if any.
+    pub fn tag_name_preference_replacement(&self, name: &str) -> Option<&str> {
+        self.tag_name_preference.get(name).and_then(TagNamePreference::replacement)
+    }
+
+    /// The message reported when a tag is blocked via `tagNamePreference`,
+    /// matching eslint-plugin-jsdoc's `` Unexpected tag `@x` `` default
+    /// (which has no trailing period).
+    pub fn blocked_tag_message(&self, tag_name: &str) -> Option<Cow<'_, str>> {
+        match self.tag_name_preference.get(tag_name) {
+            Some(TagNamePreference::FalseOnly(_)) => {
+                Some(Cow::Owned(format!("Unexpected tag `@{tag_name}`")))
+            }
+            Some(TagNamePreference::ObjectWithMessage { message }) => Some(Cow::Borrowed(message)),
+            _ => None,
+        }
+    }
+
     /// Only for `check-tag-names` rule
     /// Return `Some(reason)` if blocked
     pub fn check_blocked_tag_name(&self, tag_name: &str) -> Option<Cow<'_, str>> {

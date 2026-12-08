@@ -1,0 +1,427 @@
+---
+source: crates/oxc_linter/src/tester.rs
+---
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @return declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @return
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:25]
+ 1 │     
+ 2 │ ╭─▶                         /**
+ 3 │ │                            * @returns
+ 4 │ ╰─▶                          */
+ 5 │                             const quux = () => {}
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): Found more than one @returns declaration.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {undefined} Foo.
+ 4 │ │                          * @returns {String} Foo.
+ 5 │ ╰─▶                        */
+ 6 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:3:21]
+ 2 │                       const language = {
+ 3 │ ╭─▶                     /**
+ 4 │ │                        * @param {string} name
+ 5 │ │                        * @returns {string}
+ 6 │ ╰─▶                      */
+ 7 │                         get name() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:3:25]
+ 2 │                           class Foo {
+ 3 │ ╭─▶                         /**
+ 4 │ │                            * @returns {string}
+ 5 │ ╰─▶                          */
+ 6 │                             bar () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): Unexpected tag `@returns`
+   ╭─[require_returns_check.tsx:3:26]
+ 2 │                       /**
+ 3 │                        * @returns
+   ·                          ────────
+ 4 │                        */
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * @returns {string}
+ 4 │ ╰─▶                      */
+ 5 │                         function f () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {Promise<void>}
+ 4 │ ╰─▶                        */
+ 5 │                           async function quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {IterableIterator<any>}
+ 4 │ ╰─▶                        */
+ 5 │                           function * quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {IterableIterator<any>}
+ 4 │ ╰─▶                        */
+ 5 │                           function * quux() {}
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {Promise<void>}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {Promise<void>}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {Promise<void>}
+ 4 │ ╰─▶                        */
+ 5 │                           const quux = () => new Promise((resolve, reject) => {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * Description.
+ 4 │ │                        * @returns {SomeType}
+ 5 │ ╰─▶                      */
+ 6 │                         async function foo() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * Description.
+ 4 │ │                        * @returns {void}
+ 5 │ ╰─▶                      */
+ 6 │                         async function foo() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns { void } Foo.
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {}
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration set with "never" but return expression is present in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {never} Foo.
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration set with "never" but return expression is present in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {never}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (foo) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+    ╭─[require_returns_check.tsx:2:19]
+  1 │     
+  2 │ ╭─▶                   /**
+  3 │ │                      * Reads a test fixture.
+  4 │ │                      *
+  5 │ │                      * @param path The path to resolve relative to the fixture base. It will be normalized for the
+  6 │ │                      * operating system.
+  7 │ │                      *
+  8 │ │                      * @returns The file contents as buffer.
+  9 │ ╰─▶                    */
+ 10 │                       export function readFixture(path: string): void;
+    ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+    ╭─[require_returns_check.tsx:2:19]
+  1 │     
+  2 │ ╭─▶                   /**
+  3 │ │                      * Reads a test fixture.
+  4 │ │                      *
+  5 │ │                      * @param path The path to resolve relative to the fixture base. It will be normalized for the
+  6 │ │                      * operating system.
+  7 │ │                      *
+  8 │ │                      * @returns The file contents as buffer.
+  9 │ ╰─▶                    */
+ 10 │                       export function readFixture(path: string);
+    ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:19]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @returns {SomeType}
+ 4 │ ╰─▶                    */
+ 5 │                       function quux (path) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+    ╭─[require_returns_check.tsx:2:19]
+  1 │     
+  2 │ ╭─▶                   /**
+  3 │ │                      * Reads a test fixture.
+  4 │ │                      *
+  5 │ │                      * @param path The path to resolve relative to the fixture base. It will be normalized for the
+  6 │ │                      * operating system.
+  7 │ │                      *
+  8 │ │                      * @returns The file contents as buffer.
+  9 │ ╰─▶                    */
+ 10 │                       export function readFixture(path: string): void {
+    ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (someVar) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {boolean}
+ 4 │ ╰─▶                        */
+ 5 │                           const quux = (someVar) => {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {true}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux () {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:19]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @returns {SomeType} Baz.
+ 4 │ ╰─▶                    */
+ 5 │                       function foo() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * @returns {number}
+ 4 │ ╰─▶                      */
+ 5 │                         function foo() {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): Function is async or otherwise returns a Promise but the return type is a native type.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {number}
+ 4 │ ╰─▶                        */
+ 5 │                           async function quux (foo) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:6:19]
+ 5 │                 
+ 6 │ ╭─▶                   /**
+ 7 │ │                      * @returns {MaybeResult} Result.
+ 8 │ ╰─▶                    */
+ 9 │                       const maybeResult = () => {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:6:19]
+ 5 │                 
+ 6 │ ╭─▶                   /**
+ 7 │ │                      * @returns {MaybeResult|string} Result.
+ 8 │ ╰─▶                    */
+ 9 │                       const maybeResult = () => {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:6:19]
+ 5 │                 
+ 6 │ ╭─▶                   /**
+ 7 │ │                      * @returns {Array<MaybeResult|void>} Result.
+ 8 │ ╰─▶                    */
+ 9 │                       const maybeResult = () => {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:23]
+ 1 │     
+ 2 │ ╭─▶                       /**
+ 3 │ │                          * @returns {string}
+ 4 │ ╰─▶                        */
+ 5 │                           function quux (kind) {
+   ╰────
+
+  ⚠ jsdoc(require-returns-check): JSDoc @returns declaration present but return expression not available in function.
+   ╭─[require_returns_check.tsx:2:21]
+ 1 │     
+ 2 │ ╭─▶                     /**
+ 3 │ │                        * Logs.
+ 4 │ │                        * @return {number} One.
+ 5 │ ╰─▶                      */
+ 6 │                         function log () {
+   ╰────

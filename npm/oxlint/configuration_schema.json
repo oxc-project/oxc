@@ -135,6 +135,7 @@
           "augmentsExtendsReplacesDocs": false,
           "implementsReplacesDocs": false,
           "exemptDestructuredRootsFromChecks": false,
+          "mode": "typescript",
           "tagNamePreference": {}
         },
         "vitest": {
@@ -3912,6 +3913,26 @@
                 },
                 {
                   "$ref": "#/definitions/RequireReturnsConfig"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2
+            }
+          ]
+        },
+        "jsdoc/require-returns-check": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RuleNoConfig"
+            },
+            {
+              "type": "array",
+              "items": [
+                {
+                  "$ref": "#/definitions/AllowWarnDeny"
+                },
+                {
+                  "$ref": "#/definitions/RequireReturnsCheckConfig"
                 }
               ],
               "maxItems": 2,
@@ -12400,6 +12421,17 @@
       },
       "additionalProperties": false
     },
+    "JSDocMode": {
+      "description": "`settings.jsdoc.mode` of eslint-plugin-jsdoc\n\n<https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/docs/settings.md#mode>",
+      "type": "string",
+      "enum": [
+        "typescript",
+        "closure",
+        "jsdoc",
+        "permissive"
+      ],
+      "markdownDescription": "`settings.jsdoc.mode` of eslint-plugin-jsdoc\n\n<https://github.com/gajus/eslint-plugin-jsdoc/blob/v65.0.1/docs/settings.md#mode>"
+    },
     "JSDocPluginSettings": {
       "type": "object",
       "properties": {
@@ -12438,6 +12470,16 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Only for `require-(yields|returns|description|example|param|throws)` rule"
+        },
+        "mode": {
+          "description": "For rules that vary behavior by JSDoc dialect\n\nDefaults to `typescript`, like `eslint-plugin-jsdoc`.",
+          "default": "typescript",
+          "allOf": [
+            {
+              "$ref": "#/definitions/JSDocMode"
+            }
+          ],
+          "markdownDescription": "For rules that vary behavior by JSDoc dialect\n\nDefaults to `typescript`, like `eslint-plugin-jsdoc`."
         },
         "overrideReplacesDocs": {
           "description": "Only for `require-(yields|returns|description|example|param|throws)` rule",
@@ -17609,6 +17651,7 @@
             "augmentsExtendsReplacesDocs": false,
             "implementsReplacesDocs": false,
             "exemptDestructuredRootsFromChecks": false,
+            "mode": "typescript",
             "tagNamePreference": {}
           },
           "allOf": [
@@ -19010,6 +19053,36 @@
           "default": false,
           "type": "boolean",
           "markdownDescription": "Whether to set a default destructured root type. For example, you may wish to avoid manually having to set the type for a `@param` corresponding to a destructured root object as it is always going to be an object. Uses `defaultDestructuredRootType` for the type string. Defaults to `false`."
+        }
+      },
+      "additionalProperties": false
+    },
+    "RequireReturnsCheckConfig": {
+      "type": "object",
+      "properties": {
+        "exemptAsync": {
+          "description": "Do not report async functions, and treat any returned `Promise` as a\nreturn value.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Do not report async functions, and treat any returned `Promise` as a\nreturn value."
+        },
+        "exemptGenerators": {
+          "description": "Do not report generator functions. Defaults to `true` in the default\n`typescript` mode (and to `false` otherwise).",
+          "default": null,
+          "type": "boolean",
+          "markdownDescription": "Do not report generator functions. Defaults to `true` in the default\n`typescript` mode (and to `false` otherwise)."
+        },
+        "noNativeTypes": {
+          "description": "Report async functions documented with a native return type.",
+          "default": true,
+          "type": "boolean",
+          "markdownDescription": "Report async functions documented with a native return type."
+        },
+        "reportMissingReturnForUndefinedTypes": {
+          "description": "Report a missing return even when the documented type can be\n`undefined` or `void`.",
+          "default": false,
+          "type": "boolean",
+          "markdownDescription": "Report a missing return even when the documented type can be\n`undefined` or `void`."
         }
       },
       "additionalProperties": false
