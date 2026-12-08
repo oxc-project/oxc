@@ -42,6 +42,42 @@ The AST glue under `ast_nodes/generated/` comes from `tasks/ast_tools` (`just as
 - Known limitation, left as the plugin does since nobody writes it and a fix would couple every layout check assuming collapsed classes:
   - classes are split on whitespace in the source text, so an escaped whitespace in a JS string or template (`\` + a space, or a line continuation) is torn apart, and the output can fail to re-parse (`"foo bar \⏎"` becomes `"foo bar \"`)
 
+### Wrap class names (`utils/tailwindcss.rs`)
+
+- Inspired by `prettier-plugin-classnames`, but its output is not a goal: the layout follows this formatter's own rules
+  - wrapped lines always sit one indentation level deeper than the code the string sits in, the `indent` it is written in:
+    in a ternary, one level past the branch's alignment (the plugin varies it by position: attributes, ternaries)
+  - a string fits by the usual rules, what follows it on the line included (the plugin measures the string alone,
+    and keeps a single class attribute on the tag line when only the closing `>` overflows)
+  - boundary spaces are trimmed as sorting trims them; a template is never turned back into a quoted string
+  - object keys are not wrapped, and a template literal with `${...}` wraps only inside the class runs between its expressions:
+    the space between two expressions (`` `${a} ${b}` ``) is no break point;
+    a class string inside `${}` wraps only when the `${}` is laid out across lines (its source holds a line break),
+    as a template printed on one line keeps its `${}` flat (`remove_soft_lines` prints a wrapped class list unwrapped)
+  - a configured function matches through member accesses (`cva.x(...)`, `tw.div`), not through a call:
+    `clsx(a).join(" ")` takes no class list (sorting keeps prettier-plugin-tailwindcss's rule, which also matches it)
+  - only ASCII whitespace separates classes and is trimmed at a string's edges, as the DOM's `classList` reads them
+  - only strings in a class position wrap (`narrow_class_context`); the plugin also wraps a template in a comparison
+    or in the argument of a nested non-class call, changing that value
+  - with `syntaxTransformation`, an attribute string holding an HTML character reference (`&amp;`) keeps its quotes
+    and wraps in place: JSX decodes the reference in an attribute string but not in a template
+  - a wrapping class attribute with several classes never takes the single-string-attribute layout,
+    so the layout is the same whether `syntaxTransformation` has turned it into `` {`...`} `` or not
+  - `classNames` is not wrapped out of the box (the plugin always supports it); list it in `functions`
+  - `endingPosition` and `classnamesPrintWidth` are not supported yet; a per-content line width would now cost
+    only the wrapped class lists (`print_wrapped_class_list`), not every file
+- A wrapped JSX attribute string carries the newline into the runtime `className`.
+  Babel collapses it and SWC does not (verified), so a React Compiler build hydrates with a mismatch
+  (facebook/react#35481, prettier-plugin-classnames#113); `syntaxTransformation` prints a template literal instead, which both keep
+- Shares the class context with Tailwind sorting; a string targeted only by wrapping is registered with the session only where it wraps,
+  as an unsorted class (`FormatSession::add_unsorted_class`), which never reaches the sorter
+- A wrapped class list is one `FormatElement::TailwindClass { wrap: true, .. }`, which the printer prints as a `fill` of the (sorted) classes (`oxc_formatter_core`'s `print_wrapped_class_list`),
+  so the IR needs no pass after sorting, and an embedded program (`format_to_ir`, e.g. a `jsx` code fence in Markdown or a Vue `<script>`) wraps like a file;
+  requires no `SessionServices`, so it also works in the pure Rust build
+  - a flag, not a variant of its own: every `FormatElement` variant slows the printer's hot `match`es,
+    and two more (one per form) cost about 0.3% of the formatter's instructions with the option off
+- Covered by `tests/fixtures/js/wrap-class-names/`, whose expected output matches the plugin's except where the points above apply
+
 ### Embedded language formatting
 
 Two directions: xxx-in-js (e.g. CSS in template literals), where this crate is the host, and js-in-xxx (e.g. a Vue `<script>`, `{{ }}`), where it is the child.

@@ -35,7 +35,7 @@ use crate::{
         },
         is_long_curried_call,
         member_chain::simple_argument::SimpleArgument,
-        tailwindcss::tailwind_context_for_callee,
+        tailwindcss::class_function_context,
         typecast::is_cast_target,
     },
     write,
@@ -46,16 +46,18 @@ impl<'a> Format<'a, JsFormatContext<'a>> for AstNode<'_, 'a, ArenaVec<'a, Argume
         // Pushed here, so this call's context covers only its arguments, not its callee (e.g. `cn.foo["a  b"](...)`),
         // for both a call and the calls a `MemberChain` prints
         // (an outer context still covers the callee, as the plugin does)
-        let tailwind_ctx = match self.parent() {
-            AstNodes::CallExpression(call) => tailwind_context_for_callee(&call.callee, f),
+        let class_ctx = match self.parent() {
+            AstNodes::CallExpression(call) if f.context().has_class_features() => {
+                class_function_context(&call.callee, f.options())
+            }
             _ => None,
         };
-        if let Some(ctx) = tailwind_ctx {
-            f.context_mut().push_tailwind_context(ctx);
+        if let Some(ctx) = class_ctx {
+            f.context_mut().push_class_context(ctx);
         }
         self.write_arguments(f);
-        if tailwind_ctx.is_some() {
-            f.context_mut().pop_tailwind_context();
+        if class_ctx.is_some() {
+            f.context_mut().pop_class_context();
         }
     }
 }

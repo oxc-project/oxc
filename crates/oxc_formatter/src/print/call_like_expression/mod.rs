@@ -13,7 +13,7 @@ use crate::{
         },
         member_chain::MemberChain,
         statement_body::write_tail_behind_opener_comments,
-        tailwindcss::tailwind_context_for_callee,
+        tailwindcss::class_function_context,
     },
     write,
 };
@@ -30,10 +30,10 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
         // to prevent sorting strings and templates inside the nested call's arguments.
         // (e.g., `classNames("a", x.includes("\n") ? "b" : "c")` - don't sort "\n")
         // A Tailwind call pushes its own context, around its arguments only
-        let hides_tailwind_ctx = f.context().tailwind_context().is_some()
-            && tailwind_context_for_callee(&self.callee, f).is_none();
-        if hides_tailwind_ctx {
-            f.context_mut().hide_tailwind_context();
+        let hides_class_ctx = f.context().class_context().is_some()
+            && class_function_context(&self.callee, f.options()).is_none();
+        if hides_class_ctx {
+            f.context_mut().hide_class_context();
         }
 
         // NOTE: Read before the arguments push the Tailwind context,
@@ -57,8 +57,8 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, CallExpression<'a>> {
             }
         }
 
-        if hides_tailwind_ctx {
-            f.context_mut().pop_tailwind_context();
+        if hides_class_ctx {
+            f.context_mut().pop_class_context();
         }
     }
 }

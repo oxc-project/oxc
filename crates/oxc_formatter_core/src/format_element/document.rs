@@ -95,7 +95,7 @@ impl FormatElements for [FormatElement<'_>] {
                 | FormatElement::LineSuffixBoundary { .. }
                 | FormatElement::Space
                 | FormatElement::Tag(_)
-                | FormatElement::TailwindClass(_)
+                | FormatElement::TailwindClass { .. }
                 | FormatElement::EmbedPlaceholder(_) => false,
             };
             if breaks && ignore_depth == 0 {

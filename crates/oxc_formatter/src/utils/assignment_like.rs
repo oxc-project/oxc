@@ -23,7 +23,7 @@ use crate::{
         member_chain::is_member_call_chain,
         object::{format_property_key, property_key_end, write_member_name},
         statement_body::{FormatBeforeOpener, write_fluid_right},
-        tailwindcss::{collapsed_class_list_width, tailwind_context_for_callee},
+        tailwindcss::{class_function_context, collapsed_class_list_width},
         typecast::is_cast_target,
         typescript::left_edge_type_start,
     },
@@ -1367,7 +1367,7 @@ fn is_short_argument(
 ) -> bool {
     // Decided by `callee` alone: a Tailwind one pushes its context, a non-Tailwind one hides an outer one
     let collapses_tailwind_whitespace =
-        || tailwind_context_for_callee(callee, f).is_some_and(|ctx| !ctx.preserve_whitespace);
+        || class_function_context(callee, f.options()).is_some_and(|ctx| !ctx.preserve_whitespace);
 
     match argument {
         Expression::Identifier(identifier) => identifier.name.width() <= threshold as usize,
