@@ -174,6 +174,16 @@ Printed text is measured by its display width (`TextWidth` / `text_width`, via `
 This holds for the printer's line width and for every heuristic comparing text with a column budget (`tabWidth`, a share of `printWidth`, a short object key, ...),
 never a byte or UTF-16 length, even where Prettier uses a JS `.length`.
 
+## Blank lines
+
+An empty line takes no indention: a container's prefixes print up to the last visible one, trimmed (a blockquote's `>`).
+A whitespace-only line of verbatim content is content, and keeps its whitespace.
+
+- The printer writes an empty line's indention only when content claims it, whatever line break ends the line:
+  a hard line, a literal line, or a newline inside a multi-line `Text` (`oxc_formatter_core`'s AGENTS.md "The printer never trims")
+- Prettier trims at its hard lines only: after a literal line (a verbatim block, an embedded part's strings in a container)
+  it writes the indention on a blank line (each language crate's entry where it shows)
+
 ## Shrinking the IR
 
 A perf change may write adjacent pieces as one text (a source slice), or drop a group / fill that decides nothing, when the output stays byte-identical.
