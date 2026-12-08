@@ -1495,31 +1495,6 @@ fn test() {
         //     Some(serde_json::json!([{"contexts":[":not(:matches(VariableDeclarator))"]}])),
         //     None,
         // ),
-        // Disabled: enable with https://github.com/oxc-project/oxc/pull/30848.
-        // (
-        //     r"
-        // /**
-        //  * @param ms time in millis
-        //  */
-        // export const sleep = (ms: number) =>
-        //   new Promise<void>((res) => setTimeout(res, ms));
-        //       ",
-        //     None,
-        //     None,
-        // ),
-        // Disabled: enable with https://github.com/oxc-project/oxc/pull/30848.
-        // (
-        //     r"
-        // /**
-        //  * @param ms time in millis
-        //  */
-        // export const sleep = (ms: number) => {
-        //   return new Promise<void>((res) => setTimeout(res, ms));
-        // };
-        //       ",
-        //     None,
-        //     None,
-        // ),
         (
             r"
       /**
@@ -2977,17 +2952,6 @@ fn test() {
             None,
             None,
         ),
-        // Disabled: enable with https://github.com/oxc-project/oxc/pull/30848.
-        // (
-        //     r"
-        //       /**
-        //        * Reads a test fixture.
-        //        */
-        //       export function readFixture(path: string): Promise<Buffer>;
-        //       ",
-        //     None,
-        //     None,
-        // ),
         // Disabled: `contexts` is not implemented by this rule, and `deny_unknown_fields` rejects it.
         // See https://github.com/oxc-project/oxc/issues/1170#issuecomment-1963274445
         // (
@@ -4865,6 +4829,22 @@ fn test() {
       export function readFixture(path: string);
       ",
             Some(serde_json::json!([{"forceRequireReturn":true}])),
+            None,
+        ),
+        (
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): Promise<Buffer>;
+      ",
+            r"
+      /**
+       * Reads a test fixture.
+       */
+      export function readFixture(path: string): Promise<Buffer>;
+      ",
+            None,
             None,
         ),
         (

@@ -696,6 +696,70 @@ source: crates/oxc_linter/src/tester.rs
    ╭─[require_returns.tsx:2:10]
  1 │     
  2 │ ╭─▶                   /**
+ 3 │ │                      * Reads a test fixture.
+ 4 │ ╰─▶                    */
+ 5 │                       export function readFixture(path: string): Promise<Buffer>;
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc @returns declaration.
+   ╭─[require_returns.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Does it.
+ 4 │ │                      * @param val The value.
+ 5 │ ╰─▶                    */
+ 6 │                       export declare function quux(val: unknown): val is string;
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc @returns declaration.
+   ╭─[require_returns.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Does it.
+ 4 │ │                      * @param val The value.
+ 5 │ ╰─▶                    */
+ 6 │                       export declare function quux(val: unknown): Promise<void>;
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc @returns declaration.
+   ╭─[require_returns.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Does it.
+ 4 │ │                      * @param val The value.
+ 5 │ ╰─▶                    */
+ 6 │                       export declare function quux(val: unknown): Observable<void>;
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc @returns declaration.
+   ╭─[require_returns.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * Does it.
+ 4 │ │                      * @param val The value.
+ 5 │ ╰─▶                    */
+ 6 │                       export declare function quux(val: unknown): Lib.Promise<void>;
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc @returns declaration.
+   ╭─[require_returns.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
+ 3 │ │                      * @param ms time in millis
+ 4 │ ╰─▶                    */
+ 5 │                       export const sleep = (ms: number) =>
+   ╰────
+  help: Add a `@returns` tag to the JSDoc comment.
+
+  ⚠ jsdoc(require-returns): Missing JSDoc @returns declaration.
+   ╭─[require_returns.tsx:2:10]
+ 1 │     
+ 2 │ ╭─▶                   /**
  3 │ │                      * @param {array} a
  4 │ ╰─▶                    */
  5 │                       async function foo(a) {
