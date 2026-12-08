@@ -21,7 +21,6 @@ use crate::react_compiler_hir::BlockId;
 use crate::react_compiler_hir::DeclarationId;
 use crate::react_compiler_hir::FunctionExpressionType;
 use crate::react_compiler_hir::IdentifierId;
-use crate::react_compiler_hir::IdentifierName;
 use crate::react_compiler_hir::InstructionKind;
 use crate::react_compiler_hir::InstructionValue;
 use crate::react_compiler_hir::JsxAttribute;
@@ -266,6 +265,8 @@ struct OxcContext<'a, 'env> {
     declarations: FxHashSet<DeclarationId>,
     /// Bindings hoisted out of value blocks for a function-top `let` declaration.
     hoisted: Vec<(Span, Ident<'a>)>,
+    hoisted_names: FxHashMap<DeclarationId, Ident<'a>>,
+    next_temp_index: u32,
     temp: OxcTemporaries<'a>,
     object_methods: FxHashMap<IdentifierId, (InstructionValue<'a>, Option<Span>)>,
     unique_identifiers: IdentHashSet<'a>,
@@ -286,6 +287,8 @@ impl<'a, 'env> OxcContext<'a, 'env> {
             next_cache_index: 0,
             declarations: FxHashSet::default(),
             hoisted: Vec::default(),
+            hoisted_names: FxHashMap::default(),
+            next_temp_index: 0,
             temp: FxHashMap::default(),
             object_methods: FxHashMap::default(),
             unique_identifiers,
@@ -326,17 +329,29 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         validated
     }
 
-    /// A new name that is not used anywhere in the function, unlike
+    /// A new `tN` name not used anywhere in the function, unlike
     /// `synthesize_name`, which returns the same name for the same input.
-    fn fresh_name(&mut self, name: &str) -> Ident<'a> {
-        let allocator = self.env.allocator;
-        let mut index = 0u32;
+    fn fresh_temp_name(&mut self) -> Ident<'a> {
+        let mut buf = [0u8; 11];
         loop {
-            let candidate = format_ident!(allocator, "{name}{index}");
-            if self.unique_identifiers.insert(candidate) {
-                return candidate;
+            let mut n = self.next_temp_index;
+            self.next_temp_index += 1;
+            let mut pos = buf.len();
+            loop {
+                pos -= 1;
+                buf[pos] = b'0' + (n % 10) as u8;
+                n /= 10;
+                if n == 0 {
+                    break;
+                }
             }
-            index += 1;
+            buf[pos - 1] = b't';
+            let candidate = std::str::from_utf8(&buf[pos - 1..]).unwrap();
+            if !self.unique_identifiers.contains(candidate) {
+                let ident = Ident::from_str_in(candidate, &self.env.allocator);
+                self.unique_identifiers.insert(ident);
+                return ident;
+            }
         }
     }
 
@@ -624,15 +639,18 @@ fn ox_binding_for_identifier_at_span<'a>(
     identifier_id: IdentifierId,
     span: Span,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
-    let name = ox_identifier_name(cx.env, identifier_id)?;
+    let name = ox_identifier_name(cx, identifier_id)?;
     Ok(oxc_ast::ast::BindingPattern::new_binding_identifier(span, name, &cx.ast))
 }
 
 fn ox_identifier_name<'a>(
-    env: &Environment<'a>,
+    cx: &OxcContext<'a, '_>,
     identifier_id: IdentifierId,
 ) -> Result<Ident<'a>, OxcDiagnostic> {
-    let ident = &env.identifiers[identifier_id];
+    let ident = &cx.env.identifiers[identifier_id];
+    if let Some(&name) = cx.hoisted_names.get(&ident.declaration_id) {
+        return Ok(name);
+    }
     match ident.name {
         Some(crate::react_compiler_hir::IdentifierName::Named(n))
         | Some(crate::react_compiler_hir::IdentifierName::Promoted(n)) => Ok(n),
@@ -777,7 +795,7 @@ fn ox_codegen_reactive_scope<'a>(
         // The scope reassigns the dependency, so read it once before the scope runs:
         // storing it afterwards would key the cache on the scope's output instead.
         if reassigned_declarations.contains(&cx.env.identifiers[dep.identifier].declaration_id) {
-            let name = cx.fresh_name("t");
+            let name = cx.fresh_temp_name();
             let binding = oxc_ast::ast::BindingPattern::new_binding_identifier(
                 SPAN,
                 ox_str(&cx.ast, &name),
@@ -839,7 +857,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx.env, decl.identifier)?;
+        let name = ox_identifier_name(cx, decl.identifier)?;
         if !cx.has_declared(decl.identifier) {
             let binding = ox_binding_for_identifier(cx, decl.identifier, None)?;
             let declarator =
@@ -863,7 +881,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx.env, reassignment_id)?;
+        let name = ox_identifier_name(cx, reassignment_id)?;
         cache_loads.push((name, index));
     }
 
@@ -1745,7 +1763,7 @@ fn ox_codegen_instruction<'a>(
         return Ok(oxc_ast::ast::Statement::new_empty_statement(SPAN, &cx.ast));
     }
     let expr_value = ox_convert_value_to_expression(&cx.ast, value);
-    let name = ox_identifier_name(cx.env, lvalue.identifier)?;
+    let name = ox_identifier_name(cx, lvalue.identifier)?;
     if cx.has_declared(lvalue.identifier) {
         let target = oxc::AssignmentTarget::AssignmentTargetIdentifier(
             oxc_ast::ast::IdentifierReference::boxed(span, ox_str(&cx.ast, &name), &cx.ast),
@@ -1814,27 +1832,23 @@ fn ox_hoist_value_block_declarations<'a>(
             {
                 Some((lvalue.place, lvalue.place.span.or(instr.span)))
             }
-            _ if generic_path && instr.lvalue.is_some() => {
-                let lvalue = *instr.lvalue.as_ref().unwrap();
-                Some((lvalue, instr.span))
+            ReactiveValue::Instruction(InstructionValue::StoreContext { lvalue, .. })
+                if matches!(lvalue.kind, InstructionKind::Reassign) =>
+            {
+                instr.lvalue.map(|lvalue| (lvalue, instr.span))
             }
+            _ if generic_path => instr.lvalue.map(|lvalue| (lvalue, instr.span)),
             _ => None,
         };
         let Some((place, span)) = place else { continue };
-        if cx.env.identifiers[place.identifier].name.is_some()
-            && !cx.has_declared(place.identifier)
-            && let Some(span) = span
+        if cx.env.identifiers[place.identifier].name.is_some() && !cx.has_declared(place.identifier)
         {
             // Sibling reactive scopes may reuse local names, so give the
             // function-level hoisted binding a fresh name.
-            let name = cx.fresh_name("t");
+            let name = cx.fresh_temp_name();
             let decl_id = cx.env.identifiers[place.identifier].declaration_id;
-            for ident in cx.env.identifiers.iter_mut() {
-                if ident.declaration_id == decl_id {
-                    ident.name = Some(IdentifierName::Named(name));
-                }
-            }
-            cx.hoisted.push((span, name));
+            cx.hoisted_names.insert(decl_id, name);
+            cx.hoisted.push((span.unwrap_or_default(), name));
             cx.declare(place.identifier);
         }
     }
@@ -2549,7 +2563,7 @@ fn ox_codegen_place<'a>(
     } else if ident.name.is_none() {
         return Err(diagnostics::missing_codegen_temporary(place.identifier.index(), place.span));
     }
-    let name = ox_identifier_name(cx.env, place.identifier)?;
+    let name = ox_identifier_name(cx, place.identifier)?;
     Ok(OxValue::Expression(oxc_ast::ast::Expression::new_identifier(
         place.span.unwrap_or_default(),
         ox_str(&cx.ast, &name),
@@ -2740,7 +2754,7 @@ fn ox_codegen_dependency<'a>(
     cx: &mut OxcContext<'a, '_>,
     dep: &crate::react_compiler_hir::ReactiveScopeDependency,
 ) -> Result<oxc::Expression<'a>, OxcDiagnostic> {
-    let name = ox_identifier_name(cx.env, dep.identifier)?;
+    let name = ox_identifier_name(cx, dep.identifier)?;
     let span = dep.span.unwrap_or_default();
     let mut object =
         oxc_ast::ast::Expression::new_identifier(span, ox_str(&cx.ast, &name), &cx.ast);
@@ -3024,7 +3038,7 @@ fn ox_codegen_function_expression<'a>(
             let renamed_name = reactive_fn
                 .self_binding
                 .as_ref()
-                .map(|place| ox_identifier_name(cx.env, place.identifier))
+                .map(|place| ox_identifier_name(cx, place.identifier))
                 .transpose()?;
             let id = renamed_name.as_ref().or(name.as_ref()).map(|n| {
                 oxc_ast::ast::BindingIdentifier::new(
@@ -3106,6 +3120,8 @@ fn ox_codegen_inner_function<'a>(
         cx.fbt_operands.clone(),
     );
     inner_cx.temp = cx.temp.clone();
+    inner_cx.hoisted_names = cx.hoisted_names.clone();
+    inner_cx.next_temp_index = cx.next_temp_index;
     ox_codegen_reactive_function(&mut inner_cx, reactive_fn)
 }
 
