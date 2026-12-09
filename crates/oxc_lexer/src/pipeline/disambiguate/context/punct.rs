@@ -107,13 +107,11 @@ impl Walk {
                 return pos + 1;
             }
             b'@' => {
-                if self.decorator == 0 {
-                    // A decorator after export or export default decorates a declaration.
-                    let decl = self.at_stmt_start()
-                        || !self.operand_allowed()
-                        || self.prev_kw == tk!(KwExport)
-                        || self.export_default;
-                    self.decorator = if decl { 1 } else { 2 };
+                // A member's decorators decide nothing; a class expression's wait for its `class`.
+                let member =
+                    self.top_kind() == FrameKind::ClassBody && self.top().member == Member::KeyPos;
+                if !member && self.expression_start() {
+                    self.top_mut().decorated = true;
                 }
                 self.operand_done();
             }
@@ -305,7 +303,6 @@ impl Walk {
                 self.pop();
                 self.push(FrameKind::TypeLit).is_interface = true;
                 self.operand_done();
-                self.decorator = 0;
                 return;
             }
             // Object literal as heritage.
@@ -346,7 +343,6 @@ impl Walk {
         f.is_async = body.is_async;
         self.expect = if kind.is_stmt_holder() { Expect::Statement } else { Expect::Operand };
         self.clear_prev();
-        self.decorator = 0;
     }
 
     #[cpu_version(Generic)]

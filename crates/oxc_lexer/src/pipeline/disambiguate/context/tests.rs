@@ -412,3 +412,12 @@ fn export_default_reaches_only_the_next_token(cpu: DynCpu) {
     division("export default new class {} / 2 /g;", ModuleJS, cpu);
     regex("export default async function f(){} /re/g.test(s)", ModuleJS, cpu);
 }
+
+#[test_cpus]
+fn decorators_decide_only_the_class_they_decorate(cpu: DynCpu) {
+    division("class A { @dec x = function(){} / 2 /g }", ScriptTS, cpu);
+    division("@(class {} / 2 /g) class C {}", ScriptTS, cpu);
+    division("@a(function(){} / 2 /g) class C {}", ScriptTS, cpu);
+    division("x = @dec\nclass {} / 2 /g", ScriptTS, cpu);
+    division("x = @a(class {}) class {} / 2 /g", ScriptTS, cpu);
+}

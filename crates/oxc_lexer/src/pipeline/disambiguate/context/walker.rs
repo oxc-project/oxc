@@ -43,6 +43,13 @@ impl Walk {
     pub(super) fn at_stmt_start(&self) -> bool {
         self.expect == Expect::Statement
     }
+
+    /// Does a `function`, `class` or decorator here begin an expression rather than a declaration?
+    #[cpu_version(Generic)]
+    #[inline]
+    pub(super) fn expression_start(&self) -> bool {
+        !self.at_stmt_start() && !self.export_default && self.operand_allowed()
+    }
 }
 
 #[derive(Default)]
@@ -75,8 +82,6 @@ pub(super) struct Walk {
     pub(super) closed_group_async: bool,
     /// Previous token was the `default` of `export default`, or an `async` after it.
     pub(super) export_default: bool,
-    /// Decorator at statement level / operand level (0 none).
-    pub(super) decorator: u8,
     /// Previous token began a single-statement body (`if (a)`, `else`, `do`, a label), where
     /// JavaScript reads `let` then a line break as a name.
     pub(super) stmt_body: bool,
@@ -262,7 +267,7 @@ impl Walk {
         f.declarator = Declarator::None;
         f.reg = StmtReg::None;
         f.open_questions = 0;
-        self.decorator = 0;
+        f.decorated = false;
     }
 
     /// Statement boundary reached (`;`, ASI, block end).
@@ -274,7 +279,6 @@ impl Walk {
             // A class body holds members, so the next one starts.
             self.top_mut().next_member();
             self.set_operand();
-            self.decorator = 0;
             return;
         }
         self.after_statement();
