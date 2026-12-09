@@ -1030,6 +1030,10 @@ fn test_fold_arithmetic() {
 fn test_fold_arithmetic_infinity() {
     fold("x=-Infinity-2", "x=-1e400");
     fold("x=Infinity-2", "x=1e400");
+    fold("x = Infinity - Infinity", "x = NaN");
+    fold("x = Infinity - -Infinity", "x = 1e400");
+    fold("x = -Infinity - Infinity", "x = -1e400");
+    fold("x = -Infinity - -Infinity", "x = NaN");
     fold("x=Infinity*5", "x=1e400");
     fold("x = Infinity ** 2", "x = 1e400");
     fold("x = Infinity ** -2", "x = 0");
