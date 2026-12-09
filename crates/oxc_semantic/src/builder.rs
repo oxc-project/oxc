@@ -19,8 +19,10 @@ use oxc_diagnostics::{Diagnostics, OxcDiagnostic};
 use oxc_ecmascript::IsSimpleParameterList;
 use oxc_span::{SourceType, Span};
 use oxc_str::Ident;
+#[cfg(feature = "cfg")]
+use oxc_syntax::node::NodeId;
 use oxc_syntax::{
-    node::{NodeFlags, NodeId},
+    node::NodeFlags,
     reference::{Reference, ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
     symbol::{SymbolFlags, SymbolId},
@@ -33,7 +35,7 @@ use crate::{
     class::ClassTableBuilder,
     diagnostics::redeclaration,
     label::UnusedLabels,
-    node::{Ancestry, AstNodeStore, AstNodeStoreKind},
+    node::{Ancestry, AstNodeStore},
     scoping::Scoping,
     stats::Stats,
     unresolved_stack::{UnresolvedReference, UnresolvedReferences},
@@ -233,9 +235,11 @@ impl<'a> SemanticBuilder<'a> {
     /// Enable or disable building the full [`AstNodes`](crate::AstNodes) store.
     ///
     /// Disabled by default: [`Semantic::nodes`] is empty and only the ancestry
-    /// stack and node-id counter are maintained while traversing — cheaper for
-    /// the compiler pipeline, which does not need random access to nodes. Enable
-    /// it for the linter and mangler, which read [`Semantic::nodes`].
+    /// stack is maintained while traversing — cheaper for the compiler pipeline,
+    /// which does not need random access to nodes. Existing non-[`NodeId::DUMMY`]
+    /// node IDs are preserved, and any non-`Program` [`NodeId::DUMMY`] nodes
+    /// receive fresh IDs from `Program::next_node_id`. Enable it for the linter
+    /// and mangler, which read [`Semantic::nodes`].
     #[must_use]
     pub fn with_build_nodes(mut self, yes: bool) -> Self {
         self.node_store.set_build_nodes(yes);
@@ -455,46 +459,22 @@ impl<'a> SemanticBuilder<'a> {
             flags |= NodeFlags::JSDoc;
         }
 
-        // 1. Standalone node-id increment.
-        let node_id = self.node_store.alloc_node_id();
-        kind.set_node_id(node_id);
-        let parent_node_id = self.node_store.current_node_id;
-        self.node_store.current_node_id = node_id;
-
-        // 2 & 3. Either the full node store or the ancestry stack — never both.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                nodes.add_node(
-                    node_id,
-                    kind,
-                    scope_id,
-                    parent_node_id,
-                    #[cfg(feature = "cfg")]
-                    cfg_id,
-                    flags,
-                );
-            }
-            AstNodeStoreKind::Ancestry(stack) => stack.push(kind),
-        }
+        self.node_store.enter_node(
+            kind,
+            scope_id,
+            #[cfg(feature = "cfg")]
+            cfg_id,
+            flags,
+        );
         self.record_ast_node();
     }
 
     #[inline]
     fn pop_ast_node(&mut self) {
-        // Restore `current_node_id` to the parent from whichever ancestry source
-        // is in use.
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                self.node_store.current_node_id = nodes.parent_id(self.node_store.current_node_id);
-            }
-            AstNodeStoreKind::Ancestry(stack) => {
-                stack.pop();
-                self.node_store.current_node_id = stack.current_node_id();
-            }
-        }
+        self.node_store.leave_node();
     }
 
     #[inline]
@@ -1040,28 +1020,18 @@ impl<'a> Visit<'a> for SemanticBuilder<'a> {
         // This avoids `Nodes::add_node` having to handle the special case.
         // We can also skip calling `self.enter_kind`, `self.record_ast_node`
         // and `self.jsdoc.retrieve_attached_jsdoc`, as they are all no-ops for `Program`.
-        // 1. Standalone node-id increment: `Program` is always `NodeId::ROOT`.
-        let node_id = self.node_store.alloc_node_id();
-        debug_assert_eq!(node_id, NodeId::ROOT);
-        kind.set_node_id(node_id);
-        self.node_store.current_node_id = node_id;
-        // 2 & 3. Either the full node store or the ancestry stack — never both.
         #[cfg(feature = "cfg")]
         let cfg_id = control_flow!(self, |cfg| cfg.current_node_ix);
         let scope_id = self.current_scope_id;
         let flags = NodeFlags::empty();
-        match &mut self.node_store.kind {
-            AstNodeStoreKind::Full(nodes) => {
-                nodes.add_program_node(
-                    kind,
-                    scope_id,
-                    #[cfg(feature = "cfg")]
-                    cfg_id,
-                    flags,
-                );
-            }
-            AstNodeStoreKind::Ancestry(stack) => stack.push(kind),
-        }
+        self.node_store.enter_program(
+            kind,
+            program.next_node_id,
+            scope_id,
+            #[cfg(feature = "cfg")]
+            cfg_id,
+            flags,
+        );
 
         let is_ambient = self.source_type.is_typescript_definition();
         self.enter_ambient_context(is_ambient);

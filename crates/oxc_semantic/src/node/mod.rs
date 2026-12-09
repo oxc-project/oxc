@@ -4,7 +4,7 @@ mod store;
 
 pub use ancestry::{Ancestry, AncestryStack};
 pub use nodes::AstNodes;
-pub use store::{AstNodeStore, AstNodeStoreKind};
+pub use store::AstNodeStore;
 
 use oxc_allocator::{Address, GetAddress};
 use oxc_ast::AstKind;
