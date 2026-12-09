@@ -356,3 +356,9 @@ fn template_heads_and_yield_star_end_the_previous_keyword(cpu: DynCpu) {
     division("function* g(){ yield*\nclass {} / 2 /g }", ScriptJS, cpu);
     division("x = () => `${ {} / 2 /g }`", ScriptJS, cpu);
 }
+
+#[test_cpus]
+fn bare_yield_before_a_line_break_ends_only_itself(cpu: DynCpu) {
+    division("function* g(){ x = a ? yield\n : {} / 2 /g }", ScriptJS, cpu);
+    regex("function* g(){ var a = yield\n, b\n/re/g.test(s) }", ScriptJS, cpu);
+}
