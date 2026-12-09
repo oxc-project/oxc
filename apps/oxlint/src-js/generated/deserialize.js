@@ -195,16 +195,21 @@ function deserializeExpression(pos) {
 }
 
 function deserializeIdentifierName(pos) {
-  let node$0, start, end;
+  let node$0,
+    start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "Identifier"),
     (node$0.decorators = []),
-    (node$0.name = deserializeStr(pos + 16)),
+    (node$0.name =
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16)),
     (node$0.optional = false),
     (node$0.typeAnnotation = null),
-    (node$0.start = start = deserializeI32(pos)),
-    (node$0.end = end = deserializeI32(pos + 4)),
+    (node$0.start = start),
+    (node$0.end = end),
     (node$0.range = [start, end]),
     (node$0.parent = parent),
     node$0
@@ -212,16 +217,21 @@ function deserializeIdentifierName(pos) {
 }
 
 function deserializeIdentifierReference(pos) {
-  let node$0, start, end;
+  let node$0,
+    start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "Identifier"),
     (node$0.decorators = []),
-    (node$0.name = deserializeStr(pos + 16)),
+    (node$0.name =
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16)),
     (node$0.optional = false),
     (node$0.typeAnnotation = null),
-    (node$0.start = start = deserializeI32(pos)),
-    (node$0.end = end = deserializeI32(pos + 4)),
+    (node$0.start = start),
+    (node$0.end = end),
     (node$0.range = [start, end]),
     (node$0.parent = parent),
     node$0
@@ -229,16 +239,23 @@ function deserializeIdentifierReference(pos) {
 }
 
 function deserializeBindingIdentifier(pos) {
-  let node$0, start, end;
+  let node$0,
+    start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "Identifier"),
     (node$0.decorators = []),
-    (node$0.name = deserializeStr(pos + 16)),
+    (node$0.name =
+      int32[(pos >> 2) + 4] >= sourceStartPos
+      && sourceText.charCodeAt(start) !== 34
+      && sourceText.charCodeAt(start) !== 39
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16)),
     (node$0.optional = false),
     (node$0.typeAnnotation = null),
-    (node$0.start = start = deserializeI32(pos)),
-    (node$0.end = end = deserializeI32(pos + 4)),
+    (node$0.start = start),
+    (node$0.end = end),
     (node$0.range = [start, end]),
     (node$0.parent = parent),
     node$0
@@ -246,16 +263,21 @@ function deserializeBindingIdentifier(pos) {
 }
 
 function deserializeLabelIdentifier(pos) {
-  let node$0, start, end;
+  let node$0,
+    start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "Identifier"),
     (node$0.decorators = []),
-    (node$0.name = deserializeStr(pos + 16)),
+    (node$0.name =
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16)),
     (node$0.optional = false),
     (node$0.typeAnnotation = null),
-    (node$0.start = start = deserializeI32(pos)),
-    (node$0.end = end = deserializeI32(pos + 4)),
+    (node$0.start = start),
+    (node$0.end = end),
     (node$0.range = [start, end]),
     (node$0.parent = parent),
     node$0
@@ -3019,13 +3041,18 @@ function deserializeMethodDefinitionKind(pos) {
 }
 
 function deserializePrivateIdentifier(pos) {
-  let node$0, start, end;
+  let node$0,
+    start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "PrivateIdentifier"),
-    (node$0.name = deserializeStr(pos + 16)),
-    (node$0.start = start = deserializeI32(pos)),
-    (node$0.end = end = deserializeI32(pos + 4)),
+    (node$0.name =
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start + 1, end)
+        : deserializeStr(pos + 16)),
+    (node$0.start = start),
+    (node$0.end = end),
     (node$0.range = [start, end]),
     (node$0.parent = parent),
     node$0
@@ -3607,15 +3634,21 @@ function deserializeNumericLiteral(pos) {
 function deserializeStringLiteral(pos) {
   let node$0,
     start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
+    end = deserializeI32(pos + 4),
+    pos32 = pos >> 2,
+    rawPtr = int32[pos32 + 8],
+    hasRaw = rawPtr !== 0 || int32[pos32 + 9] !== 0;
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "Literal"),
-    (node$0.value = deserializeJSStr(pos + 16)),
-    (node$0.raw =
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end)),
+    (node$0.value =
+      hasRaw
+      && uint8[pos + 28] === 0
+      && int32[pos32 + 4] === rawPtr + 1
+      && int32[pos32 + 6] === int32[pos32 + 10] - 2
+        ? sourceText.slice(start + 1, end - 1)
+        : deserializeJSStr(pos + 16)),
+    (node$0.raw = hasRaw ? sourceText.slice(start, end) : null),
     (node$0.start = start),
     (node$0.end = end),
     (node$0.range = [start, end]),
@@ -4137,13 +4170,18 @@ function deserializeJSXAttributeValue(pos) {
 }
 
 function deserializeJSXIdentifier(pos) {
-  let node$0, start, end;
+  let node$0,
+    start = deserializeI32(pos),
+    end = deserializeI32(pos + 4);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "JSXIdentifier"),
-    (node$0.name = deserializeStr(pos + 16)),
-    (node$0.start = start = deserializeI32(pos)),
-    (node$0.end = end = deserializeI32(pos + 4)),
+    (node$0.name =
+      int32[(pos >> 2) + 4] >= sourceStartPos
+        ? sourceText.slice(start, end)
+        : deserializeStr(pos + 16)),
+    (node$0.start = start),
+    (node$0.end = end),
     (node$0.range = [start, end]),
     (node$0.parent = parent),
     node$0
@@ -4189,15 +4227,18 @@ function deserializeJSXSpreadChild(pos) {
 function deserializeJSXText(pos) {
   let node$0,
     start = deserializeI32(pos),
-    end = deserializeI32(pos + 4);
+    end = deserializeI32(pos + 4),
+    pos32 = pos >> 2,
+    rawPtr = int32[pos32 + 8],
+    raw = rawPtr === 0 && int32[pos32 + 9] === 0 ? null : sourceText.slice(start, end);
   return (
     (node$0 = Object.create(NodeProto)),
     (node$0.type = "JSXText"),
-    (node$0.value = deserializeStr(pos + 16)),
-    (node$0.raw =
-      int32[(pos >> 2) + 8] === 0 && int32[(pos >> 2) + 9] === 0
-        ? null
-        : sourceText.slice(start, end)),
+    (node$0.value =
+      raw !== null && int32[pos32 + 4] === rawPtr && int32[pos32 + 6] === int32[pos32 + 10]
+        ? raw
+        : deserializeStr(pos + 16)),
+    (node$0.raw = raw),
     (node$0.start = start),
     (node$0.end = end),
     (node$0.range = [start, end]),
