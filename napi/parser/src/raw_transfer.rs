@@ -1,6 +1,7 @@
 use std::{
     mem::{self, ManuallyDrop},
     ptr,
+    sync::atomic::Ordering,
 };
 
 use napi::{Env, Task, Unknown, bindgen_prelude::AsyncTask};
@@ -64,8 +65,12 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 pub struct ParseRawTask {
     /// File path.
     filename: String,
-    /// Buffer containing the source text, which the AST is written into.
-    buffer: RawTransferBuffer,
+    /// `Allocator` which uses the buffer containing the source text, and which the AST is written into.
+    ///
+    /// The task is one of the block's 2 owners, alongside the JS `ArrayBuffer` (`is_double_owned` flag is set).
+    /// So the block is not freed while the task exists, even if the `ArrayBuffer` is garbage collected.
+    /// Dropping the task releases its ownership of the block.
+    allocator: Allocator,
     /// Offset of start of source text within the buffer.
     source_start: u32,
     /// Length of source text, in UTF-8 bytes.
@@ -84,21 +89,20 @@ impl Task for ParseRawTask {
         let filename = mem::take(&mut self.filename);
         let mut options = self.options.take();
 
-        // Create `Allocator` which uses the buffer's block.
-        // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
-        // So this `Allocator` must not free the block - hence `ManuallyDrop`.
-        //
-        // SAFETY: Caller of `parse_raw` guarantees the buffer was created by `createBuffer`,
-        // and to keep the buffer alive, and not access it, until the `AsyncTask` resolves.
+        // SAFETY: Caller of `parse_raw` guarantees to uphold invariants of `parse_raw_impl`,
+        // including not accessing the buffer until the `AsyncTask` resolves.
+        // `parse_raw` created `self.allocator` with `RawTransferBuffer::to_allocator`.
+        // The task is one of the owners of the buffer's block, so the block is not freed while this function runs.
         // No references to data in the block exist - the block contains only the source text which JS
         // has written into it, and no reference to it has been taken yet.
-        let allocator = unsafe { self.buffer.to_allocator() };
-        let allocator = ManuallyDrop::new(allocator);
-
-        // SAFETY: Caller of `parse_raw` guarantees to uphold invariants of `parse_raw_impl`,
-        // including keeping the buffer alive, and not accessing it, until the `AsyncTask` resolves
         unsafe {
-            parse_raw_impl(&filename, &allocator, self.source_start, self.source_len, &mut options);
+            parse_raw_impl(
+                &filename,
+                &self.allocator,
+                self.source_start,
+                self.source_len,
+                &mut options,
+            );
         }
         Ok(())
     }
@@ -133,9 +137,7 @@ impl Task for ParseRawTask {
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
 ///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
-/// * Buffer must be kept alive, and must not be accessed by caller, until the `AsyncTask` returned
-///   by this function resolves. Holding a reference to the buffer on JS side until then ensures
-///   it's not garbage collected.
+/// * Buffer must not be accessed by caller until the `AsyncTask` returned by this function resolves.
 ///
 /// If source text is originally a JS string on JS side, and converted to a buffer with
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
@@ -151,7 +153,27 @@ pub fn parse_raw(
     source_len: u32,
     options: Option<ParserOptions>,
 ) -> AsyncTask<ParseRawTask> {
-    AsyncTask::new(ParseRawTask { filename, buffer, source_start, source_len, options })
+    // Create `Allocator` which uses the buffer's block.
+    // It becomes one of the block's owners below, so it's OK for it to be dropped.
+    //
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`,
+    // and that its not accessed until the `AsyncTask` resolves.
+    // No references to data in the block exist - the block contains only the source text which JS
+    // has written into it, and no reference to it has been taken yet.
+    let allocator = unsafe { buffer.to_allocator() };
+
+    // Make the task one of the block's 2 owners, alongside the JS `ArrayBuffer`.
+    // The block is not freed until both have released it - the `ArrayBuffer` when it's garbage collected,
+    // and the task when it's dropped. So the block is not freed while the task runs,
+    // even if the `ArrayBuffer` is garbage collected in the meantime.
+    //
+    // SAFETY: `allocator` was created with `RawTransferBuffer::to_allocator`,
+    // which creates it with `Allocator::from_fixed_size_block`
+    let is_double_owned_flag = unsafe { allocator.fixed_size_is_double_owned_flag() };
+    let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
+    debug_assert!(!was_double_owned, "Buffer is already being used by another `parseRaw` call");
+
+    AsyncTask::new(ParseRawTask { filename, allocator, source_start, source_len, options })
 }
 
 /// Parse AST into provided `ArrayBuffer`, synchronously on current thread.
