@@ -1,0 +1,30 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+===================== End =====================

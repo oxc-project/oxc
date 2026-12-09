@@ -15,6 +15,9 @@ pub use crate::{
         HtmlishEmbeddedIn, ParsedHtmlish, format, format_to_ir, format_with_session,
         parse_for_format,
     },
-    options::{HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity},
-    print::{CssInHtmlStyleAttribute, JsInAngularTemplate, JsInHtmlEventHandler, JsInVueTemplate},
+    options::{AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity},
+    print::{
+        AstroExpressionPosition, CssInHtmlStyleAttribute, JsInAngularTemplate, JsInAstroExpression,
+        JsInHtmlEventHandler, JsInVueTemplate,
+    },
 };

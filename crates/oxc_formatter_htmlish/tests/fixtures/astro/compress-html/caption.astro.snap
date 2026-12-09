@@ -1,0 +1,67 @@
+---
+source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
+---
+==================== Input ====================
+<!-- The spaces between a caption's text and its expressions stay, as line breaks: the compiler renders them -->
+<table>
+  <caption>Compare {a} or {b} today</caption>
+</table>
+
+==================== Output ====================
+---------------------------------------------
+{ astroCompressHTML: "html", printWidth: 80 }
+---------------------------------------------
+<!-- The spaces between a caption's text and its expressions stay, as line breaks: the compiler renders them -->
+<table>
+  <caption>
+    Compare
+    {a}
+    or
+    {b}
+    today
+  </caption>
+</table>
+
+----------------------------------------------
+{ astroCompressHTML: "html", printWidth: 100 }
+----------------------------------------------
+<!-- The spaces between a caption's text and its expressions stay, as line breaks: the compiler renders them -->
+<table>
+  <caption>
+    Compare
+    {a}
+    or
+    {b}
+    today
+  </caption>
+</table>
+
+---------------------------------------------
+{ astroCompressHTML: "none", printWidth: 80 }
+---------------------------------------------
+<!-- The spaces between a caption's text and its expressions stay, as line breaks: the compiler renders them -->
+<table>
+  <caption>
+    Compare
+    {a}
+    or
+    {b}
+    today
+  </caption>
+</table>
+
+----------------------------------------------
+{ astroCompressHTML: "none", printWidth: 100 }
+----------------------------------------------
+<!-- The spaces between a caption's text and its expressions stay, as line breaks: the compiler renders them -->
+<table>
+  <caption>
+    Compare
+    {a}
+    or
+    {b}
+    today
+  </caption>
+</table>
+
+===================== End =====================

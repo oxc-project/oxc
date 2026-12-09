@@ -21,7 +21,7 @@ use oxc_htmlish_parser::{
 };
 
 use super::{
-    HtmlishFormatter, angular,
+    HtmlishFormatter, angular, astro,
     embed::{
         CssInHtmlStyleAttribute, JsInHtmlEventHandler, is_event_handler, write_attribute_value,
         write_quoted,
@@ -48,6 +48,16 @@ fn ignored_attributes<'a>(t: &Tree<'a>, id: NodeId) -> Option<&'a str> {
     marker.strip_suffix("-attribute").is_some_and(is_suppression_marker).then_some(names)
 }
 
+/// Whether element `id`'s attribute of a name prints as written ([`ignored_attributes`]).
+pub fn ignored_attribute<'a>(t: &'a Tree<'a>, id: NodeId) -> impl Fn(&str) -> bool + 'a {
+    let ignored = ignored_attributes(t, id);
+    move |name| {
+        ignored.is_some_and(|names| {
+            names.is_empty() || names.split_ascii_whitespace().any(|n| t.attribute_is(name, n))
+        })
+    }
+}
+
 pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
     let item = &t[id];
     let Some(el) = t.element(id) else { return };
@@ -62,17 +72,24 @@ pub fn write_attributes<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatte
     let (single_attribute_per_line, bracket_same_line) =
         (f.options().single_attribute_per_line, f.options().bracket_same_line);
 
-    let force_not_to_break = t.tag(id) == "script"
-        && matches!(el.attributes.as_slice(), [only] if t.attribute_is(only.name.slice(t.source()), "src"))
-        && item.first_child.is_none();
+    let force_not_to_break = match el.attributes.as_slice() {
+        [only] => {
+            (t.tag(id) == "script"
+                && t.attribute_is(only.name.slice(t.source()), "src")
+                && item.first_child.is_none())
+                // Astro's `jsx`: a tag JS cannot lay out (a hole's, `<pre class="…">`) breaks as JSX's,
+                // not with one string attribute of one line
+                || (t.rules().jsx_template
+                    && only.value.is_some_and(|value| {
+                        matches!(value.quote, Quote::Double | Quote::Single)
+                            && t.line_breaks(value.span.start, value.span.end) == 0
+                    }))
+        }
+        _ => false,
+    };
     // Not on a Vue block's own lines
     let per_line = single_attribute_per_line && el.attributes.len() > 1 && !t.is_sfc_block(id);
-    let ignored = ignored_attributes(t, id);
-    let is_ignored = |name: &str| {
-        ignored.is_some_and(|names| {
-            names.is_empty() || names.split_ascii_whitespace().any(|n| t.attribute_is(name, n))
-        })
-    };
+    let is_ignored = ignored_attribute(t, id);
 
     write!(
         f,
@@ -133,7 +150,23 @@ fn is_line_comment(attribute: &Attribute<'_>) -> bool {
     matches!(attribute.kind, AttributeKind::StartTagComment(StartTagComment::Line))
 }
 
-fn write_attribute<'a>(
+/// An attribute of `element`, named `name`, whose value [`write_attribute`] formats in its language or by a rule of its own
+/// (not `class`, whose names it only collapses: [`class_names`]); the same list as its branches, kept in step.
+pub(super) fn formats_value(t: &Tree<'_>, element: NodeId, name: &str) -> bool {
+    let is = |known| t.attribute_is(name, known);
+    is("style")
+        || is_event_handler(name)
+        || (is("srcset") && matches!(t.tag(element), "img" | "source"))
+        || (is("allow") && t.tag(element) == "iframe")
+}
+
+/// A class list's names one space apart, split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace);
+/// `None` for one that collapses to nothing, which prints as written.
+pub(super) fn class_names<'a>(allocator: &'a Allocator, value: &'a str) -> Option<&'a str> {
+    (!value.trim_ascii().is_empty()).then(|| collapse_whitespace(allocator, value))
+}
+
+pub(super) fn write_attribute<'a>(
     t: &'a Tree<'a>,
     element: NodeId,
     attribute: &'a Attribute<'a>,
@@ -143,6 +176,9 @@ fn write_attribute<'a>(
     let name = attribute.name.slice(source);
     let is = |known| t.attribute_is(name, known);
     let printed_name = t.attribute_name(element, name);
+    if astro::write_attribute(t, element, attribute, f) {
+        return;
+    }
     let Some(value) = attribute.value else {
         write!(f, text(printed_name));
         return;
@@ -219,7 +255,7 @@ fn write_attribute<'a>(
     // A placeholder would hide in the sorted class list, out of the parent's reach
     let tailwind = t.tailwind().is_some_and(|tailwind| class || tailwind.holds(name))
         && !embedded_in.is_some_and(|e| e.has_placeholder(value));
-    if tailwind && write_tailwind_classes(raw, class && embedded_in.is_none(), f) {
+    if tailwind && write_tailwind_classes(raw, class && embedded_in.is_none(), "\"", f) {
         return;
     }
     // `{{` may be a template's interpolation: those values print as written.
@@ -242,8 +278,10 @@ fn write_attribute<'a>(
     let tag = t.tag(element);
     // A class list that collapses to nothing prints as written;
     // the names are split at ASCII whitespace only (DIVERGENCES.md#class-ascii-whitespace).
-    if class && reformat && !value.trim_ascii().is_empty() {
-        let names = collapse_whitespace(f.allocator(), raw);
+    if class
+        && reformat
+        && let Some(names) = class_names(f.allocator(), raw)
+    {
         if let Some(written) = written(names) {
             write!(f, text(written));
         } else {
@@ -261,23 +299,24 @@ fn write_attribute<'a>(
     }
 }
 
-/// A class list (unescaped) for the session's Tailwind sorter, which collapses its whitespace unless told to preserve it;
+/// A class list for the session's Tailwind sorter, in `quote`, which collapses its whitespace unless told to preserve it;
 /// `class` collapses it anyway when printed on its own (`collapse`).
-/// Returns `false` for a value the sorter leaves alone (`{{`, whitespace only),
-/// or holding a `"`, whose quote is chosen by content.
-fn write_tailwind_classes<'a>(
+/// Writes nothing and returns `false` for a value the sorter leaves alone (`{{`, whitespace only),
+/// or one holding `quote`.
+pub(super) fn write_tailwind_classes<'a>(
     value: &'a str,
     collapse: bool,
+    quote: &'static str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    if value.contains('"') || value.contains("{{") || value.trim_ascii().is_empty() {
+    if value.contains(quote) || value.contains("{{") || value.trim_ascii().is_empty() {
         return false;
     }
     let classes = if collapse { collapse_whitespace(f.allocator(), value) } else { value };
     let index = f.session().add_tailwind_class(classes.to_string());
-    write!(f, "\"");
+    write!(f, text(quote));
     f.write_element(FormatElement::TailwindClass(index));
-    write!(f, "\"");
+    write!(f, text(quote));
     true
 }
 

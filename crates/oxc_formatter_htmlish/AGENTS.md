@@ -43,8 +43,18 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 | HTML    | `<script>` / `<style>` bodies, `style` / `on*` values, a front matter body |
 | Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
 | Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
+| Astro   | `<script>` / `<style>` bodies, `style` / `on*` values                      |
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
+Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
+The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`): JS failing to parse it is the file's syntax error, which fails the format, as Astro's compiler fails.
+
+What the dialect's compiler makes of a part decides how it prints, in every dialect:
+
+1. A part it accepts is laid out by its construct's rule: Astro's `{/* c */}`, which renders nothing, as JSX lays out an empty container
+2. A part it rejects fails the format, as a JS file's syntax error does (FORMATTER_POLICY.md "Error semantics"):
+   Astro's, by JS's reading of its own language; Vue's and Angular's do not yet ("Known issues")
+3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
 
 #### What Vue reads
 
@@ -100,6 +110,43 @@ Angular reads the AST, but for its text in these places, each kept as Vue's are 
 
 An Angular release reading more of the text adds a row here, and its rule.
 
+#### What Astro reads
+
+Astro's markup is neither HTML nor JSX: it parses only as htmlish, and compiles to HTML.
+`prettier-plugin-astro` (1.1.2) prints `jsx` by Prettier's JSX printer and `html` / `none` by Prettier's HTML printer, each its own way
+(it normalizes a tag's form and a class list in every mode, and keeps a `{}` in `pre` as written in no other dialect):
+this crate decides each part by one rule, in every mode but where the compiler reads the mode, checked in this order.
+
+`compressHTML` decides how the compiler reads whitespace, and so the markup's layout (rule 3); the file is Astro's in every mode, `jsx` too:
+the syntax it accepts, comments and their directives (`<!-- prettier-ignore -->`, `<!-- prettier-ignore-attribute -->`, `{/* prettier-ignore */}`),
+the options (`astro.allowShorthand`) and the values' formatting are the same in every mode.
+In `jsx`, what this crate decides that JSX cannot express is a hole it writes (`print/astro/jsx.rs`):
+JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroExpression` names, so no Astro rule goes into `oxc_formatter`.
+
+1. Semantics: the output compiles to the input's static HTML, under the file's `compressHTML`, and renders the same.
+   The oracle is `@astrojs/compiler-rs`'s `transform` (`compact`: `"jsx"`, `true` for `html`, `false` for `none`);
+   a plugin output that compiles otherwise is not followed (`semantics`), however the plugin prints it:
+   no `<>` around several roots (a `Fragment` to Astro), a prop as written (a component's, a custom element's: its compiler passes the string on),
+   `is:raw` content as written; in `jsx`, a component's text edges as written
+2. The invariants (FORMATTER_POLICY.md "Known divergences" (2)), whatever the plugin prints
+3. The whitespace between nodes, and so the markup's layout, by how `compressHTML` reads it, the one part that differs by mode:
+   - `jsx` (the default) reads it as JSX does: JS lays out the template, the frontmatter aside, as one JSX element (`print/astro/jsx.rs`, `DialectRules::jsx_template`);
+     what JSX cannot hold is a hole this crate formats first (that module's doc), and a component's direct text reaches it as written (withastro/compiler-rs#216),
+     which JS keeps by the element's name (`JsxMarkup::reads_raw_text`). With no dispatcher (this crate's fixtures), the template prints as written: only JS lays it out.
+     An element whose name JSX cannot read prints as written: laid out by HTML's printer, its line breaks would drop spaces that render (none is in the corpora, and the plugin fails on one)
+   - `html` / `none` read it as HTML does: this crate lays out the template, as a `DialectRules` field lists where the two differ
+     (`lone_whitespace`, `empty_slot_counts_as_comment`), markup in `{}` hugging the code around it (`expression_markup_as_html`)
+   - Whitespace at a block's edge is free by its CSS display, as in every dialect, though an element whose children render nothing then matches `:empty`
+     (`<div> <slot /> </div>`): the plugin keeps it around a slot and a comment only (DIVERGENCES.md#astro-empty-slot-whitespace)
+4. A tag's form and an HTML element's attribute values as in every dialect, in every mode: a tag as written but a void element's `/>`,
+   a class list collapsed, `style`, `on*`, `srcset` and `allow` formatted (in `jsx` holes), a doctype as in an HTML document (DIVERGENCES.md#doctype-case);
+   no text dropped, one before the frontmatter's fence included, which its compiler renders nothing of
+5. A `{}`'s code, Astro's own language, laid out by JS as a JSX expression container's in every mode, in `pre` too:
+   one of no code as an empty one (`{/* c */}`), one of markup up to its `}` (`{<a/> && b}`, children to Astro) as that markup;
+   a sequence in parens where its compiler reads it as one value (a child's, a prop's: `{(a, b)}`),
+   as written where it puts the code in a call's arguments (an HTML element's value, a spread's)
+6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require
+
 ### Preprocess
 
 The facts the printer needs besides the AST (CSS display, whitespace sensitivity, kept children, borrowed tag markers)
@@ -110,11 +157,17 @@ The AST is never rewritten.
 
 An end tag the source omits is never added (DIVERGENCES.md#unclosed-at-end, DIVERGENCES.md#omitted-end-tag).
 A normalization is applied only where it is known safe for every reader, as in `oxc_formatter_css` (its AGENTS.md "Case"):
-a void element prints `/>`, a doctype `<!doctype html>` in a standalone HTML document (a Vue file read as HTML too) or Angular template only,
+a void element prints `/>`, a doctype `<!doctype html>` in a standalone HTML document (a Vue file read as HTML too), Angular template or Astro file only,
 whose reader is an HTML parser (DIVERGENCES.md#doctype-case),
 and the tag and attribute names Prettier knows print lowercase in a `.html` file and a Vue file read as HTML only (DIVERGENCES.md#tag-name-case).
 
 The borrow rules (`src/print/tag.rs`) are shaped like Prettier's `print/tag.js` against the policy, kept deliberately (why: its module doc).
+
+## Known issues
+
+- Vue and Angular print a part their compiler rejects as written (`{{ a + }}`, `{{ /* c */ }}`, `(click)="// c"`), as Prettier does, where rule 2 under "Embedded languages" fails the format.
+  - Vue's expressions are JS's grammar, so JS's parse error tells one.
+  - Angular's grammar is its own (`/* */` is no comment there), so the parser would report its errors (`AngularExpression`), not JS.
 
 ## Verification
 
