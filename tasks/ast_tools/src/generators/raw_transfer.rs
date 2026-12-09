@@ -272,6 +272,23 @@ fn generate_deserializers(
         export declare function resetBuffer(): void;
     ".to_string();
 
+    let mut concat_target_vec_ids = FxHashSet::default();
+    for type_def in &schema.types {
+        if let TypeDef::Struct(struct_def) = type_def {
+            for field in &struct_def.fields {
+                if field.estree.prepend_field_index.is_some() && field.type_def(schema).is_vec() {
+                    concat_target_vec_ids.insert(field.type_id);
+                }
+                if let Some(append_field_index) = field.estree.append_field_index {
+                    let append_field = &struct_def.fields[append_field_index];
+                    if append_field.type_def(schema).is_vec() {
+                        concat_target_vec_ids.insert(append_field.type_id);
+                    }
+                }
+            }
+        }
+    }
+
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
@@ -290,7 +307,13 @@ fn generate_deserializers(
                 generate_box(box_def, &mut code, estree_derive_id, schema);
             }
             TypeDef::Vec(vec_def) => {
-                generate_vec(vec_def, &mut code, estree_derive_id, schema);
+                generate_vec(
+                    vec_def,
+                    &mut code,
+                    concat_target_vec_ids.contains(&vec_def.id),
+                    estree_derive_id,
+                    schema,
+                );
             }
             TypeDef::Cell(_cell_def) => {
                 // No deserializers for `Cell`s - use inner type's deserializer
@@ -700,35 +723,54 @@ impl<'s> StructDeserializerGenerator<'s> {
         let mut inline = false;
         let value = if concat_field_count > 1 {
             // Concatenate fields
-            for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
-                let field_pos = pos_offset(struct_offset + field.offset_64());
-                match field.type_def(self.schema) {
-                    TypeDef::Vec(vec_def) => {
-                        let field_fn = vec_def.deser_name(self.schema);
-                        if index == 0 {
-                            self.assignments_preamble
-                                .push(format!("const {field_name} = {field_fn}({field_pos});"));
-                        } else {
-                            self.assignments_preamble
-                                .push(format!("{field_fn}({field_pos}, {field_name});"));
+            if concat_field_count == 2
+                && let (TypeDef::Vec(first_vec), TypeDef::Vec(second_vec)) =
+                    (concat_fields[0].type_def(self.schema), concat_fields[1].type_def(self.schema))
+            {
+                let first_offset = struct_offset + concat_fields[0].offset_64();
+                let first_pos = pos_offset(first_offset);
+                let first_len_offset = first_offset + VEC_LEN_FIELD_OFFSET;
+                debug_assert!(first_len_offset.is_multiple_of(4));
+                let first_len_pos32 = format!("(pos >> 2) + {}", first_len_offset >> 2);
+                let first_fn = first_vec.deser_name(self.schema);
+                let second_pos = pos_offset(struct_offset + concat_fields[1].offset_64());
+                let second_fn = second_vec.deser_name(self.schema);
+                self.assignments_preamble.push(format!(
+                    "const {field_name} = int32[{first_len_pos32}] === 0 ? {second_fn}({second_pos}) : {second_fn}({second_pos}, {first_fn}({first_pos}));"
+                ));
+            } else {
+                for (index, &field) in concat_fields[..concat_field_count].iter().enumerate() {
+                    let field_pos = pos_offset(struct_offset + field.offset_64());
+                    match field.type_def(self.schema) {
+                        TypeDef::Vec(vec_def) => {
+                            let field_fn = vec_def.deser_name(self.schema);
+                            if index == 0 {
+                                self.assignments_preamble
+                                    .push(format!("let {field_name} = {field_fn}({field_pos});"));
+                            } else {
+                                self.assignments_preamble.push(format!(
+                                    "{field_name} = {field_fn}({field_pos}, {field_name});"
+                                ));
+                            }
                         }
-                    }
-                    TypeDef::Option(option_def) => {
-                        let option_field_name = get_struct_field_name(field).to_string();
-                        let field_fn = option_def.deser_name(self.schema);
-                        self.assignments_preamble
-                            .push(format!("const {option_field_name} = {field_fn}({field_pos});"));
-                        if index == 0 {
+                        TypeDef::Option(option_def) => {
+                            let option_field_name = get_struct_field_name(field).to_string();
+                            let field_fn = option_def.deser_name(self.schema);
                             self.assignments_preamble.push(format!(
-                                "const {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
+                                "const {option_field_name} = {field_fn}({field_pos});"
                             ));
-                        } else {
-                            self.assignments_preamble.push(format!(
-                                "if ({option_field_name} !== null) {field_name}.push({option_field_name});"
-                            ));
+                            if index == 0 {
+                                self.assignments_preamble.push(format!(
+                                    "let {field_name} = {option_field_name} === null ? [] : [{option_field_name}];"
+                                ));
+                            } else {
+                                self.assignments_preamble.push(format!(
+                                    "if ({option_field_name} !== null) {field_name}.push({option_field_name});"
+                                ));
+                            }
                         }
+                        _ => panic!("Cannot append: `{}::{}`", struct_def.name(), field.name()),
                     }
-                    _ => panic!("Cannot append: `{}::{}`", struct_def.name(), field.name()),
                 }
             }
 
@@ -1140,7 +1182,13 @@ fn generate_box(box_def: &BoxDef, code: &mut String, estree_derive_id: DeriveId,
 /// Generate deserialize function for a `Vec`.
 ///
 /// Elements are pushed onto `arr` if it is provided, or onto a new array otherwise.
-fn generate_vec(vec_def: &VecDef, code: &mut String, estree_derive_id: DeriveId, schema: &Schema) {
+fn generate_vec(
+    vec_def: &VecDef,
+    code: &mut String,
+    is_concat_target: bool,
+    estree_derive_id: DeriveId,
+    schema: &Schema,
+) {
     let inner_type = vec_def.inner_type(schema);
     if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
         return;
@@ -1153,26 +1201,46 @@ fn generate_vec(vec_def: &VecDef, code: &mut String, estree_derive_id: DeriveId,
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
     let len_pos32 = pos32_offset(VEC_LEN_FIELD_OFFSET);
 
-    // Use shift if possible (stride is a power of 2)
-    let end_pos_offset = if inner_type_size.is_power_of_two() {
-        format!("(int32[{len_pos32}] << {})", inner_type_size.trailing_zeros())
-    } else {
-        format!("int32[{len_pos32}] * {inner_type_size}")
-    };
-
-    #[rustfmt::skip]
-    write_it!(code, "
-        function {fn_name}(pos, arr = []) {{
-            const pos32 = pos >> 2;
-            pos = int32[{ptr_pos32}];
-            const endPos = pos + {end_pos_offset};
-            while (pos !== endPos) {{
-                arr.push({inner_fn_name}(pos));
-                pos += {inner_type_size};
+    if is_concat_target {
+        #[rustfmt::skip]
+        write_it!(code, "
+            function {fn_name}(pos, arr) {{
+                const pos32 = pos >> 2;
+                const len = int32[{len_pos32}];
+                if (len === 0) return arr === undefined ? [] : arr;
+                pos = int32[{ptr_pos32}];
+                let i = 0;
+                if (arr === undefined || arr.length === 0) {{
+                    arr = Array(len);
+                }} else {{
+                    i = arr.length;
+                    arr.length = i + len;
+                }}
+                const end = i + len;
+                for (; i < end; i++) {{
+                    arr[i] = {inner_fn_name}(pos);
+                    pos += {inner_type_size};
+                }}
+                return arr;
             }}
-            return arr;
-        }}
-    ");
+        ");
+    } else {
+        #[rustfmt::skip]
+        write_it!(code, "
+            function {fn_name}(pos) {{
+                const pos32 = pos >> 2;
+                const len = int32[{len_pos32}];
+                if (len === 0) return [];
+                pos = int32[{ptr_pos32}];
+                const arr = Array(len);
+                for (let i = 0; i < len; i++) {{
+                    arr[i] = {inner_fn_name}(pos);
+                    pos += {inner_type_size};
+                }}
+                return arr;
+            }}
+        ");
+    }
 }
 
 /// Check if innermost type does not require a deserializer.
