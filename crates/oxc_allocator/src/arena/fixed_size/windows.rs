@@ -236,7 +236,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Panics if `VirtualFree` fails while releasing the reservation after a failed commit (should never happen).
     pub fn new_fixed_size(id: u32) -> Option<Self> {
         // Reserve `CONTAINER_SIZE + CONTAINER_ALIGN` bytes of address space, without committing any pages
-        let reservation_ptr = Mmap::reserve(RESERVED_SIZE).ok()?;
+        let reservation_ptr = VirtualMemory::reserve(RESERVED_SIZE).ok()?;
 
         // Find `CONTAINER_ALIGN`-aligned `container_ptr` within the reservation, by rounding up.
         // If `reservation_ptr` is already 4 GiB-aligned, `container_ptr == reservation_ptr`.
@@ -270,11 +270,11 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
         // Commit the initial region - the last `FIRST_ALLOCATION_GOAL` bytes of the Container.
         // SAFETY: `committed_ptr` is page-aligned and within the reservation we just made.
-        let commit_result = unsafe { Mmap::commit(committed_ptr, FIRST_ALLOCATION_GOAL) };
+        let commit_result = unsafe { VirtualMemory::commit(committed_ptr, FIRST_ALLOCATION_GOAL) };
         if commit_result.is_err() {
             // Commit failed - release the reservation before returning.
-            // SAFETY: `reservation_ptr` was just returned by `Mmap::reserve(RESERVED_SIZE)`.
-            unsafe { Mmap::free(reservation_ptr, RESERVED_SIZE) }.unwrap_or_else(|err| {
+            // SAFETY: `reservation_ptr` was just returned by `VirtualMemory::reserve(RESERVED_SIZE)`.
+            unsafe { VirtualMemory::free(reservation_ptr, RESERVED_SIZE) }.unwrap_or_else(|err| {
                 panic!("`VirtualFree` failed during cleanup: {err}");
             });
             return None;
@@ -408,7 +408,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
         // Commit the new pages: `new_committed_start_ptr..chunk_start_ptr`.
         // SAFETY: `new_committed_start_ptr` is page-aligned and within the reservation. `delta_committed` is non-zero.
-        let commit_result = unsafe { Mmap::commit(new_committed_start_ptr, delta_committed) };
+        let commit_result =
+            unsafe { VirtualMemory::commit(new_committed_start_ptr, delta_committed) };
         if commit_result.is_err() {
             return None;
         }
@@ -453,8 +454,8 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
 
     // SAFETY: Each `ChunkFooter`'s `backing_alloc_ptr` and `layout` describe its backing allocation.
     // Caller guarantees chunk was created with `Arena::new_fixed_size`, so backing allocation was made
-    // via `Mmap::reserve` with `layout.size()` bytes.
-    unsafe { Mmap::free(backing_alloc_ptr, layout.size()) }.unwrap_or_else(|err| {
+    // via `VirtualMemory::reserve` with `layout.size()` bytes.
+    unsafe { VirtualMemory::free(backing_alloc_ptr, layout.size()) }.unwrap_or_else(|err| {
         panic!("`VirtualFree` failed: {err}");
     });
 }
@@ -468,7 +469,7 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
 ///
 /// ```ignore
 /// const RESERVED_SIZE: usize = 1 << 32; // 4 GiB
-/// let start_ptr = Mmap::reserve(RESERVED_SIZE).unwrap();
+/// let start_ptr = VirtualMemory::reserve(RESERVED_SIZE).unwrap();
 ///
 /// // Offset pointers to anywhere within reservation using `add` and `sub`
 /// // (not `wrapping_add` / `wrapping_sub`), even though this memory is not committed yet
@@ -479,7 +480,7 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
 ///
 /// // Commit a range of memory in the middle
 /// const COMMIT_SIZE: usize = 4 * 1024; // 4 KiB
-/// unsafe { Mmap::commit(mid_ptr, COMMIT_SIZE) }.unwrap();
+/// unsafe { VirtualMemory::commit(mid_ptr, COMMIT_SIZE) }.unwrap();
 ///
 /// // Write data to the committed region
 /// unsafe { mid_ptr.write(123_u8) };
@@ -493,13 +494,13 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
 /// assert_eq!(value, 123);
 ///
 /// // Get distance between any two pointers pointing anywhere within reservation,
-/// // both derived from the pointer returned by `Mmap::reserve`,
+/// // both derived from the pointer returned by `VirtualMemory::reserve`,
 /// // even though this crosses through committed and uncommitted regions
 /// let size = unsafe { end_ptr.offset_from_unsigned(start_ptr) };
 /// assert_eq!(size, RESERVED_SIZE);
 ///
 /// // Free the whole reservation, including both committed and uncommitted regions
-/// unsafe { Mmap::free(start_ptr, RESERVED_SIZE) }.unwrap();
+/// unsafe { VirtualMemory::free(start_ptr, RESERVED_SIZE) }.unwrap();
 /// ```
 ///
 /// # Pointer provenance
@@ -532,7 +533,7 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
 ///
 /// # `windows-sys` crate
 ///
-/// `Mmap` uses the battle-tested [`windows-sys`] crate for `VirtualAlloc` and `VirtualFree`.
+/// `VirtualMemory` uses the battle-tested [`windows-sys`] crate for `VirtualAlloc` and `VirtualFree`.
 ///
 /// Documentation for the underlying APIs:
 /// <https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc>
@@ -541,10 +542,10 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
 /// [`reserve`]: Self::reserve
 /// [`commit`]: Self::commit
 /// [`windows-sys`]: https://crates.io/crates/windows-sys
-struct Mmap;
+struct VirtualMemory;
 
 #[cfg(not(miri))]
-impl Mmap {
+impl VirtualMemory {
     /// Reserve `size` bytes of address space, without committing any physical memory.
     ///
     /// Returns `Ok` with the pointer to the start of the reserved region,
@@ -575,7 +576,7 @@ impl Mmap {
         // SAFETY: Caller guarantees the range lies within an existing reservation.
         // On success, returns a non-null pointer to the start of the committed page range.
         // This equals `ptr` only when `ptr` is aligned to the OS page size. If not, it's rounded down.
-        // We discard the pointer either way - see `Mmap` type-level doc comment for why.
+        // We discard the pointer either way - see `VirtualMemory` type-level doc comment for why.
         // Returns null on failure.
         let result = unsafe {
             VirtualAlloc(ptr.as_ptr().cast::<c_void>(), size, MEM_COMMIT, PAGE_READWRITE)
@@ -621,7 +622,7 @@ impl Mmap {
     }
 }
 
-/// Miri stub for [`Mmap`].
+/// Miri stub for [`VirtualMemory`].
 /// Models the reservation as a single `std::alloc::alloc` allocation and `commit` as a no-op
 /// (under Miri, the whole region is already accessible from `alloc`).
 ///
@@ -630,7 +631,7 @@ impl Mmap {
 /// (see <https://github.com/rust-lang/miri/issues/4187>).
 /// Modeled on `wasmtime`'s approach of swapping in a pure-Rust stub for OS-specific syscalls under Miri.
 #[cfg(miri)]
-impl Mmap {
+impl VirtualMemory {
     fn reserve(size: usize) -> io::Result<NonNull<u8>> {
         if size == 0 {
             return Err(io::Error::other("cannot reserve zero bytes"));
@@ -756,7 +757,7 @@ mod tests {
         assert_eq!(*byte_a, 0xAA);
         assert_eq!(*byte_b, 0xBB);
 
-        // 5. Dropping releases the reservation via `Mmap::free` and doesn't panic
+        // 5. Dropping releases the reservation via `VirtualMemory::free` and doesn't panic
         drop(arena);
     }
 
