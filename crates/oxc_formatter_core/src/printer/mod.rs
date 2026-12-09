@@ -249,10 +249,18 @@ impl<'a> Printer<'a> {
                     PrintMode::Expanded
                 };
 
-                stack.push(TagKind::Group, args.with_print_mode(group_mode));
-
                 if let Some(id) = group.id() {
                     self.state.group_modes.insert_print_mode(id, group_mode);
+                }
+
+                // Nothing in a group with a summary is left to decide once it prints flat
+                if group_mode.is_flat()
+                    && let Some((_, len)) = flat
+                {
+                    self.print_flat(&queue.current()[..len]);
+                    queue.skip(len + 1);
+                } else {
+                    stack.push(TagKind::Group, args.with_print_mode(group_mode));
                 }
             }
 
@@ -457,6 +465,98 @@ impl<'a> Printer<'a> {
         };
         measure.finish();
         result
+    }
+
+    /// Prints the content of a group that has a flat summary, flat:
+    /// nothing in it depends on the state of the printer and it has no line break,
+    /// so what is printed is its texts and spaces.
+    fn print_flat(&mut self, elements: &'a [FormatElement<'a>]) {
+        let mut i = 0;
+        while let Some(element) = elements.get(i) {
+            i += 1;
+            match element {
+                FormatElement::Space | FormatElement::Line(LineMode::SoftOrSpace) => {
+                    if self.state.line_width > 0 {
+                        self.state.pending_space = true;
+                    }
+                }
+                FormatElement::Token { text } => self.print_text(Text::Token(text)),
+                FormatElement::Text { text, width } => {
+                    self.print_text(Text::Text { text, width: *width });
+                }
+                FormatElement::Interned(content) => self.print_flat(content),
+                FormatElement::BestFitting(best_fitting) => {
+                    self.print_flat(best_fitting.most_flat());
+                }
+                FormatElement::Tag(Tag::StartConditionalContent(condition)) => {
+                    // One that reads another group's mode leaves the group without a summary
+                    debug_assert!(condition.group_id.is_none());
+                    if condition.mode == PrintMode::Expanded {
+                        i = end_of_left_out(elements, i);
+                    }
+                }
+                FormatElement::Tag(Tag::StartGroup(group)) => {
+                    if let Some(id) = group.id() {
+                        self.state.group_modes.insert_print_mode(id, PrintMode::Flat);
+                    }
+                }
+                // No line breaks, so no indent: but the normal path requires the group to be known
+                FormatElement::Tag(
+                    Tag::StartIndentIfGroupBreaks(id) | Tag::EndIndentIfGroupBreaks(id),
+                ) => {
+                    debug_assert!(
+                        self.state.group_modes.get_print_mode(*id).is_some(),
+                        "Expected group with id {id:?} to exist but it wasn't present in the document"
+                    );
+                }
+                // Nothing to print when flat: they act on line breaks only, or end a scope.
+                // Listed, not `_`, as in `Analyzer::walk`: a new element has to be decided in both
+                FormatElement::Line(LineMode::Soft)
+                | FormatElement::Tag(
+                    Tag::EndGroup
+                    | Tag::EndConditionalContent
+                    | Tag::StartIndent
+                    | Tag::EndIndent
+                    | Tag::StartAlign(_)
+                    | Tag::EndAlign
+                    | Tag::EndPrefix
+                    | Tag::StartDedent(DedentMode::Root)
+                    | Tag::EndDedent(DedentMode::Root)
+                    | Tag::StartFill
+                    | Tag::EndFill
+                    | Tag::StartEntry
+                    | Tag::EndEntry
+                    | Tag::StartLabelled(_)
+                    | Tag::EndLabelled
+                    | Tag::StartMarkAsRoot(_)
+                    | Tag::EndMarkAsRoot
+                    | Tag::EndHostFrame
+                    | Tag::EndHostPart,
+                ) => {}
+                // A group that holds one of these has no summary (`Analyzer::walk`)
+                FormatElement::Line(
+                    LineMode::Hard
+                    | LineMode::HardWithoutExpand
+                    | LineMode::Empty
+                    | LineMode::EmptyWithoutExpand
+                    | LineMode::ExactLineBreaks(_)
+                    | LineMode::Literal,
+                )
+                | FormatElement::ExpandParent
+                | FormatElement::LineSuffixBoundary
+                | FormatElement::TailwindClass(_)
+                | FormatElement::EmbedPlaceholder(_)
+                | FormatElement::Tag(
+                    Tag::StartLineSuffix
+                    | Tag::EndLineSuffix
+                    | Tag::StartDedent(DedentMode::Level)
+                    | Tag::EndDedent(DedentMode::Level)
+                    | Tag::StartPrefix(_)
+                    | Tag::StartHostFrame(_)
+                    | Tag::StartHostPart(_),
+                ) => debug_assert!(false, "{element:?} in a group with a flat summary"),
+            }
+        }
     }
 
     fn flush_line_suffixes(
@@ -1901,10 +2001,11 @@ mod tests {
         Document, Format, FormatElement, FormatState, IndentStyle, LineEnding, Printed, Printer,
         PrinterOptions, SimpleFormatContext, Tag, best_fitting,
         builders::{
-            align, block_indent, dedent_to_root, embedded_root, empty_line, exact_line_breaks,
-            group, hard_line_break, host_frame, host_part, if_group_breaks, if_group_fits_on_line,
-            indent, line_suffix, literal_line_break, mark_as_root, prefix_align, soft_block_indent,
-            soft_line_break, soft_line_break_or_space, space, space_align, text, token,
+            align, block_indent, dedent, dedent_to_root, embedded_root, empty_line,
+            exact_line_breaks, group, hard_line_break, host_frame, host_part, if_group_breaks,
+            if_group_fits_on_line, indent, line_suffix, literal_line_break, mark_as_root,
+            prefix_align, soft_block_indent, soft_line_break, soft_line_break_or_space, space,
+            space_align, text, token,
         },
         format_args,
         printer::PrintWidth,
@@ -3397,6 +3498,77 @@ two lines`,
             printed.as_code(),
             "fits abc this text does not fit on the rest of the line, so the outer group breaks, .........."
         );
+    }
+
+    /// A flat group with a summary prints in one loop (`Printer::print_flat`):
+    /// the content left out when flat stays out, and the content printed when flat is printed.
+    #[test]
+    fn flat_group_prints_only_the_flat_conditional_content() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            write!(
+                f,
+                [group(&format_args!(
+                    token("a"),
+                    if_group_breaks(&token("X")),
+                    if_group_fits_on_line(&token("Y")),
+                    soft_line_break_or_space(),
+                    token("b")
+                ))]
+            );
+        });
+
+        let printed = format_simple(&allocator, &content);
+
+        assert_eq!(printed.as_code(), "aY b");
+    }
+
+    /// A flat group with a summary notes its nested groups with an id as flat,
+    /// for the conditional content after it that refers to them.
+    #[test]
+    fn flat_group_notes_its_nested_group_ids() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("nested");
+            write!(
+                f,
+                [
+                    group(&format_args!(token("a"), group(&token("b")).with_group_id(Some(id)))),
+                    if_group_breaks(&token(" breaks")).with_group_id(Some(id)),
+                    if_group_fits_on_line(&token(" fits")).with_group_id(Some(id)),
+                ]
+            );
+        });
+
+        let printed = format_simple(&allocator, &content);
+
+        assert_eq!(printed.as_code(), "ab fits");
+    }
+
+    /// A `dedent` with no indention to drop still restores the one an enclosing `dedent` dropped (`end_dedent`),
+    /// so a group that holds one changes the indention of the lines after it: it has no flat summary
+    /// and prints element by element, as before.
+    #[test]
+    fn flat_group_with_a_nested_dedent_keeps_its_effect_on_the_indention() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            write!(
+                f,
+                [indent(&format_args!(
+                    token("a"),
+                    hard_line_break(),
+                    dedent(&format_args!(
+                        group(&format_args!(token("b"), dedent(&dedent(&token("c"))))),
+                        hard_line_break(),
+                        token("d")
+                    ))
+                ))]
+            );
+        });
+
+        let printed = format_simple(&allocator, &content);
+
+        assert_eq!(printed.as_code(), "a\n  bc\n  d");
     }
 
     #[test]
