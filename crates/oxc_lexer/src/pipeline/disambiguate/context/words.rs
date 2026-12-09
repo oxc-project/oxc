@@ -44,7 +44,15 @@ impl Walk {
         let cpu = BASELINE;
 
         let end = tokens.next_start(pos + 1, cpu);
-        let kw = if self.after_dot { 0 } else { tokens.word_kw(pos, end - pos, cpu) };
+        let kw = if self.after_dot {
+            0
+        } else {
+            match tokens.word_kw(pos, end - pos, cpu) {
+                // JavaScript lexes `using` as a name, but it declares as in TypeScript.
+                0 if !tokens.is_ts && tokens.ident_is(pos, b"using", cpu) => tk!(KwUsing),
+                kw => kw,
+            }
+        };
 
         if self.in_type() {
             self.type_word(kw);
