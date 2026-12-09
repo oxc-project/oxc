@@ -42,6 +42,7 @@ if (!rawTransferSupported()) {
  */
 export function parseSyncRawImpl(filename, sourceText, options, convert) {
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
+  sourceText = normalizeSourceText(sourceText, sourceByteLen);
   parseRawSyncBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   return convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
 }
@@ -126,6 +127,7 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
   // `prepareRaw` takes `buffer` out of the buffer cache, so nothing else can access it until it's returned
   // to the cache (after `convert` has deserialized it, or when a lazy AST is disposed or garbage collected).
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
+  sourceText = normalizeSourceText(sourceText, sourceByteLen);
   await parseRawBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   const data = convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
 
@@ -180,6 +182,32 @@ const buffers = [],
 let clearBuffersTimeout = null;
 
 const textEncoder = new TextEncoder();
+
+/**
+ * Normalize source text so it matches the UTF-8 encoding which the parser saw.
+ *
+ * `prepareRaw` encodes `sourceText` to UTF-8 with `TextEncoder`, which replaces any
+ * unescaped lone surrogates in the source text with the Unicode replacement character
+ * `U+FFFD`. That matches the behavior of standard `parseSync` / `parse`, where the same
+ * replacement is made when the JS string is converted to UTF-8 on Rust side.
+ *
+ * Some fields are sliced directly from `sourceText` on JS side (e.g. `raw` fields,
+ * comment values, token values), rather than being decoded from the UTF-8 buffer.
+ * `toWellFormed()` performs the same replacement as `TextEncoder`, so those fields
+ * match the rest of the AST. It does not change the length of the string in UTF-16
+ * characters, nor the UTF-8 encoding, so spans remain correct.
+ *
+ * If `sourceByteLen === sourceText.length`, the source text is pure ASCII, so it cannot
+ * contain lone surrogates (a lone surrogate encodes to 3 UTF-8 bytes), and there is
+ * nothing to do. This check costs almost nothing for the common case of ASCII source text.
+ *
+ * @param {string} sourceText - Source text of file
+ * @param {number} sourceByteLen - Length of source text in UTF-8 bytes
+ * @returns {string} - Source text with any lone surrogates replaced with `U+FFFD`
+ */
+function normalizeSourceText(sourceText, sourceByteLen) {
+  return sourceByteLen === sourceText.length ? sourceText : sourceText.toWellFormed();
+}
 
 /**
  * Get a buffer (from cache if possible), and copy source text into it.

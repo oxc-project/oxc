@@ -237,6 +237,12 @@ describe.concurrent("edge cases", () => {
     "`\\uD800\\uDBFF${x}\\uD800\\uDBFF`;",
     "`�\\u{FFFD}${x}�\\u{FFFD}`;",
     "`�\\u{FFFD}\\uD800${x}\\uDBFF�\\u{FFFD}`;",
+    // Unescaped lone surrogates in the source text itself.
+    // `TextEncoder.encodeInto` replaces them with `U+FFFD` before the parser sees them,
+    // so `raw` fields and comment values (sliced directly from `sourceText`) must match.
+    ';"a\ud800b";',
+    "/a\ud800b/",
+    "// a\ud800b",
     // Hashbangs
     "#!/usr/bin/env node\nlet x;",
     "#!/usr/bin/env node\nlet x;\n// foo",
@@ -274,6 +280,15 @@ describe.concurrent("edge cases", () => {
       }),
     );
   });
+
+  // Unescaped lone surrogate in JSX source text (`JSXText.raw` and `JSXAttribute` value
+  // `raw` are sliced directly from `sourceText` in raw transfer)
+  // oxlint-disable-next-line jest/expect-expect
+  it("JSX unescaped lone surrogate", () =>
+    runCaseInWorker(TEST_TYPE_INLINE_FIXTURE, {
+      filename: "dummy.jsx",
+      sourceText: '<div a="a\ud800b">a\ud800b</div>',
+    }));
 });
 
 // Test raw transfer output matches standard (via JSON) output for some large files
