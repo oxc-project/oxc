@@ -362,3 +362,11 @@ fn bare_yield_before_a_line_break_ends_only_itself(cpu: DynCpu) {
     division("function* g(){ x = a ? yield\n : {} / 2 /g }", ScriptJS, cpu);
     regex("function* g(){ var a = yield\n, b\n/re/g.test(s) }", ScriptJS, cpu);
 }
+
+#[test_cpus]
+fn export_clause_without_from_ends_its_declaration(cpu: DynCpu) {
+    regex("var x;\nexport { x }\nlet y\n/re/g.test(s);", ModuleJS, cpu);
+    regex("var x;\nexport { x }\nfunction f(){} /re/g.test(s);", ModuleJS, cpu);
+    division("var x;\nexport { x }\n+ function(){} / 2 /g", ModuleJS, cpu);
+    regex("export type { T }\nlet y\n/re/g.test(s);", ModuleTS, cpu);
+}
