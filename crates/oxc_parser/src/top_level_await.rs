@@ -52,10 +52,7 @@ use std::{mem, ops::Range, vec};
 use oxc_allocator::{ArenaVec, GetAllocator};
 use oxc_ast::ast::{Comment, CommentPlacement, Directive, Statement};
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::{
-    module_record::DynamicImport,
-    node::{GetNodeId, NodeId},
-};
+use oxc_syntax::{module_record::DynamicImport, node::GetNodeId};
 
 use crate::{
     ParserConfig as Config, ParserImpl, StatementContext, comment_attachment::ListComments,
@@ -564,8 +561,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         }
         #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
         let later_unassigned_comments =
-            later_comments.iter().filter(|comment| comment.node_id.get() == NodeId::ROOT).count()
-                as u32;
+            later_comments.iter().filter(|comment| comment.node_id.get().is_none()).count() as u32;
         trivia.unassigned_comments -= later_unassigned_comments;
         let irregular_whitespaces =
             trivia.irregular_whitespaces.split_off(lexer.irregular_whitespaces_len());
@@ -659,21 +655,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             .take(from_lexer.comments_len() - leading_comments..to_lexer.comments_len());
         for (comment, original) in trivia.comments[comments_start..].iter_mut().zip(&mut comments) {
             debug_assert_eq!(comment.span, original.span);
-            if comment.node_id.get() == NodeId::ROOT {
+            if comment.node_id.get().is_none() {
                 trivia.unassigned_comments -= 1;
             }
             *comment = original;
-            if comment.node_id.get() == NodeId::ROOT {
+            if comment.node_id.get().is_none() {
                 trivia.unassigned_comments += 1;
             } else if comment.placement == CommentPlacement::Trailing
                 && let Some(previous) = previous
             {
                 // Trailing comments before a statement trail the previous statement
-                comment.node_id.set(previous);
+                comment.node_id.set(Some(previous));
             }
         }
         for comment in comments {
-            if comment.node_id.get() == NodeId::ROOT {
+            if comment.node_id.get().is_none() {
                 trivia.unassigned_comments += 1;
             }
             trivia.comments.push(comment);

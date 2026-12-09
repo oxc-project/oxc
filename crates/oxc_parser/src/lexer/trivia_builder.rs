@@ -7,7 +7,6 @@ use std::{
 use oxc_allocator::{Allocator, ArenaVec, GetAllocator, TakeIn};
 use oxc_ast::ast::{Comment, CommentContent, CommentKind, CommentPosition};
 use oxc_span::Span;
-use oxc_syntax::node::NodeId;
 
 use super::{Kind, PendingToken, Token};
 
@@ -184,7 +183,7 @@ impl<'a> TriviaBuilder<'a> {
             #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
             let discarded_unassigned = self.comments[checkpoint.comments_len..]
                 .iter()
-                .filter(|comment| comment.node_id.get() == NodeId::ROOT)
+                .filter(|comment| comment.node_id.get().is_none())
                 .count() as u32;
             self.unassigned_comments -= discarded_unassigned;
             self.comments.truncate(checkpoint.comments_len);
@@ -363,7 +362,7 @@ impl<'a> TriviaBuilder<'a> {
     fn push_comment(&mut self, comment: Comment) {
         // Set annotation flags here (not when working out the content) so the index is correct
         // even when a duplicate from parser lookahead/rewind was skipped.
-        debug_assert_eq!(comment.node_id.get(), NodeId::ROOT);
+        debug_assert_eq!(comment.node_id.get(), None);
         self.set_annotation_flags(comment.content, self.comments.len());
         self.comments.push(comment);
         self.unassigned_comments += 1;
@@ -761,7 +760,6 @@ mod test {
         ast::CommentNewlines,
     };
     use oxc_span::{SourceType, Span};
-    use oxc_syntax::node::NodeId;
 
     use crate::Source;
 
@@ -782,7 +780,7 @@ mod test {
             .comments
             .into_iter()
             .map(|comment| Comment {
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
                 ..comment
             })
@@ -806,7 +804,7 @@ mod test {
                 attached_to: 70,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -816,7 +814,7 @@ mod test {
                 attached_to: 70,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -826,7 +824,7 @@ mod test {
                 attached_to: 70,
                 newlines: CommentNewlines::Leading,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -836,7 +834,7 @@ mod test {
                 attached_to: 75,
                 newlines: CommentNewlines::None,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -846,7 +844,7 @@ mod test {
                 attached_to: 75,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -856,7 +854,7 @@ mod test {
                 attached_to: 147,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -882,7 +880,7 @@ token /* Trailing 1 */
                 attached_to: 36,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -892,7 +890,7 @@ token /* Trailing 1 */
                 attached_to: 41,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1002,7 +1000,7 @@ token /* Trailing 1 */
                 attached_to: 28,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -1012,7 +1010,7 @@ token /* Trailing 1 */
                 attached_to: 28,
                 newlines: CommentNewlines::Leading | CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1126,7 +1124,7 @@ function bar() {}";
                 attached_to: 57,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -1136,7 +1134,7 @@ function bar() {}";
                 attached_to: 129,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1160,7 +1158,7 @@ function bar() {}";
                 attached_to: 55,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
             Comment {
@@ -1170,7 +1168,7 @@ function bar() {}";
                 attached_to: 116,
                 newlines: CommentNewlines::Trailing,
                 content: CommentContent::None,
-                node_id: Cell::new(NodeId::DUMMY),
+                node_id: Cell::new(None),
                 placement: CommentPlacement::Leading,
             },
         ];
@@ -1190,7 +1188,7 @@ function bar() {}";
             attached_to: 34,
             newlines: CommentNewlines::Trailing,
             content: CommentContent::None,
-            node_id: Cell::new(NodeId::DUMMY),
+            node_id: Cell::new(None),
             placement: CommentPlacement::Leading,
         }];
         assert_eq!(comments, expected);

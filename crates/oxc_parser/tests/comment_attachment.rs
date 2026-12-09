@@ -35,7 +35,7 @@ fn attach(source: &str, source_type: SourceType) -> Vec<String> {
         .comments
         .iter()
         .map(|comment| {
-            let (ty, span) = nodes.0[&comment.node_id.get()];
+            let (ty, span) = nodes.0[&comment.node_id.get().expect("comment has owner")];
             format!(
                 "{} -> {:?} {ty:?} `{}`",
                 comment.span.source_text(source),
@@ -320,7 +320,7 @@ fn comment_owners_of_rebuilt_nodes_are_in_ast() {
             let mut nodes = Nodes::default();
             nodes.visit_program(&parsed.program);
             for comment in &parsed.program.comments {
-                if !nodes.0.contains_key(&comment.node_id.get()) {
+                if comment.node_id.get().is_none_or(|id| !nodes.0.contains_key(&id)) {
                     let comment = comment.span.source_text(source);
                     missing
                         .push(format!("{source} (preserve_parens: {preserve_parens}): {comment}"));
