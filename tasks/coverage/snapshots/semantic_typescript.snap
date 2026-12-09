@@ -28164,8 +28164,8 @@ rebuilt        : ["Function", "Number", "Object", "WeakMap", "dec", "require"]
 
 semantic Error: tasks/coverage/typescript/tsc/testdata/tests/cases/conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-nonStatic.ts
 Bindings mismatch:
-after transform: ScopeId(0): ["C", "_decorate", "_decorateMetadata", "_defineProperty", "dec", "field3"]
-rebuilt        : ScopeId(0): ["C", "_decorate", "_decorateMetadata", "_defineProperty", "field3"]
+after transform: ScopeId(0): ["C", "_decorate", "_decorateMetadata", "_defineProperty", "_field", "dec", "field3"]
+rebuilt        : ScopeId(0): ["C", "_decorate", "_decorateMetadata", "_defineProperty", "_field", "field3"]
 Reference symbol mismatch for "dec":
 after transform: SymbolId(0) "dec"
 rebuilt        : <None>
