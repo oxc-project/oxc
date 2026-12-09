@@ -234,12 +234,12 @@ pub fn inject_opt_in_plugin_payloads(
     language: PrettierLanguage,
     config: &FormatConfig,
 ) {
-    use PrettierLanguage::{Astro, Mdx, Svelte};
+    use PrettierLanguage::{Mdx, Svelte};
 
     if matches!(language, Svelte | Mdx) {
         inject_svelte_plugin_payload(opts, config);
     }
-    if matches!(language, Astro | Mdx) {
+    if matches!(language, Mdx) {
         inject_astro_plugin_payload(opts, config);
     }
 }

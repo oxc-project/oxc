@@ -80,7 +80,7 @@ export async function formatFile({ code, options }: FormatFileParam): Promise<st
   // NOTE: Plugins order matters here!
   // This plugin add `svelte` parser to support for `.svelte` files, and is also needed for `svelte-in-mdx` to work
   if ("_useSveltePlugin" in options) await setupSveltePlugin(options);
-  // Same as above, for `.astro` files and `astro-in-mdx`
+  // Same as above, for `astro-in-mdx` (`.astro` files format natively)
   if ("_useAstroPlugin" in options) await setupAstroPlugin(options);
   // Enable Tailwind CSS plugin, this plugin transforms `parsers` already installed by prior plugins
   if ("_useTailwindPlugin" in options) await setupTailwindPlugin(options);
@@ -101,7 +101,7 @@ export type FormatEmbeddedDocParam = {
  * Format a part of another file into a Prettier `Doc` JSON string,
  * which the Rust side converts into its IR, so the part is laid out at its place in the host (`printWidth`, indentation).
  *
- * Only for the languages without a Rust formatter (Svelte, Astro, Handlebars, MDX: `PrettierLanguage` on the Rust side),
+ * Only for the languages without a Rust formatter (Svelte, Handlebars, MDX: `PrettierLanguage` on the Rust side),
  * when another file holds them:
  * - a Markdown code block (` ```svelte `, ` ```hbs `), Markdown in JS included
  * - a `<script type="text/x-handlebars-template">` in HTML / Vue, or a Vue block whose `lang` names one
@@ -117,7 +117,7 @@ export async function formatEmbeddedDoc({
   // NOTE: Plugins order matters here, same as `formatFile()`
   // Add `svelte` parser for ` ```svelte ` code blocks in Markdown
   if ("_useSveltePlugin" in options) await setupSveltePlugin(options);
-  // Add `astro` parser for ` ```astro ` code blocks in Markdown
+  // Add `astro` parser for ` ```astro ` code blocks in MDX (e.g. mdx-in-md)
   if ("_useAstroPlugin" in options) await setupAstroPlugin(options);
   // Enable Tailwind CSS plugin for embedded code (e.g., a ` ```svelte ` code block in Markdown) if needed
   if ("_useTailwindPlugin" in options) await setupTailwindPlugin(options);

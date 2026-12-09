@@ -144,7 +144,7 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
 5. A `{}`'s code, Astro's own language, laid out by JS as a JSX expression container's in every mode, in `pre` too:
    one of no code as an empty one (`{/* c */}`), one of markup up to its `}` (`{<a/> && b}`, children to Astro) as that markup;
    a sequence in parens where its compiler reads it as one value (a child's, a prop's: `{(a, b)}`),
-   as written where it puts the code in a call's arguments (an HTML element's value, a spread's)
+   as written where it puts the code in a call's arguments (an HTML element's value, a spread's: apps/oxfmt/DIVERGENCES.md#astro-sequence-in-call-arguments-as-written)
 6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require
 
 ### Preprocess

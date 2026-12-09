@@ -1,0 +1,4 @@
+[
+  { "sortTailwindcss": { "attributes": ["myClassProp"] }, "astro": {} },
+  { "sortTailwindcss": { "attributes": ["myClassProp"] }, "astro": { "compressHTML": "html" } }
+]
