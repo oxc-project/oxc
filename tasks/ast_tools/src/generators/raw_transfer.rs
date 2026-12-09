@@ -6,16 +6,15 @@ use cow_utils::CowUtils;
 use lazy_regex::{Captures, Lazy, Regex, lazy_regex, regex::Replacer};
 use proc_macro2::TokenStream;
 use quote::quote;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator, ReplaceWith};
 use oxc_ast::{
     ast::{
-        Argument, AssignmentOperator, AssignmentTarget, BinaryOperator, BindingIdentifier,
-        BindingPattern, Expression, Function, IdentifierName, LogicalExpression, LogicalOperator,
-        ObjectExpression, ObjectMethodKind, ObjectMethodProperty, ObjectProperty,
-        ObjectPropertyKind, Program, PropertyKey, Statement, VariableDeclarationKind,
-        VariableDeclarator,
+        Argument, AssignmentOperator, AssignmentTarget, BindingIdentifier, BindingPattern,
+        Expression, Function, IdentifierName, LogicalExpression, LogicalOperator, ObjectExpression,
+        ObjectMethodKind, ObjectMethodProperty, ObjectProperty, ObjectPropertyKind, Program,
+        PropertyKey, Statement, VariableDeclarationKind, VariableDeclarator,
     },
     builder::AstBuilder,
 };
@@ -290,8 +289,6 @@ fn generate_deserializers(
         }
     }
 
-    let mut box_deserializers = FxHashMap::default();
-
     for type_def in &schema.types {
         match type_def {
             TypeDef::Struct(struct_def) => {
@@ -306,8 +303,8 @@ fn generate_deserializers(
             TypeDef::Option(option_def) => {
                 generate_option(option_def, &mut code, estree_derive_id, schema);
             }
-            TypeDef::Box(box_def) => {
-                generate_box(box_def, &mut code, &mut box_deserializers, estree_derive_id, schema);
+            TypeDef::Box(_box_def) => {
+                // No deserializers for `Box`es - inlined directly at call sites
             }
             TypeDef::Vec(vec_def) => {
                 generate_vec(
@@ -322,8 +319,7 @@ fn generate_deserializers(
                 // No deserializers for `Cell`s - use inner type's deserializer
             }
             TypeDef::Pointer(_pointer_def) => {
-                // No deserializers for pointers - use `Box`'s deserializer.
-                // TODO: Need to make sure deserializer for `Box<T>` is generated.
+                // No deserializers for pointers - inlined directly at call sites
             }
         }
     }
@@ -333,7 +329,6 @@ fn generate_deserializers(
     // irrelevant code
     struct VariantGen {
         variant_paths: Vec<String>,
-        box_deserializers: FxHashMap<String, String>,
     }
 
     impl VariantGenerator<6> for VariantGen {
@@ -382,11 +377,10 @@ fn generate_deserializers(
                 // `loc` enabled
                 LocFieldAdder::new(allocator).visit_program(program);
             }
-            InlineHelpers::new(allocator, &self.box_deserializers).visit_program(program);
         }
     }
 
-    let mut generator = VariantGen { variant_paths: vec![], box_deserializers };
+    let mut generator = VariantGen { variant_paths: vec![] };
     let codes = generator.generate(&code);
 
     let mut outputs: Vec<(String, String)> =
@@ -1196,33 +1190,6 @@ fn get_option_none_condition_and_offset(
     }
 }
 
-/// Generate deserialize function for a `Box`.
-fn generate_box(
-    box_def: &BoxDef,
-    code: &mut String,
-    box_deserializers: &mut FxHashMap<String, String>,
-    estree_derive_id: DeriveId,
-    schema: &Schema,
-) {
-    let inner_type = box_def.inner_type(schema);
-    if should_skip_innermost_type(inner_type, estree_derive_id, schema) {
-        return;
-    }
-
-    let fn_name = box_def.deser_name(schema);
-    let inner_fn_name = inner_type.deser_name(schema);
-    let inner_deser = generate_deser_expr(inner_type, PosExpr::Expr("int32[pos >> 2]"), schema);
-
-    #[rustfmt::skip]
-    write_it!(code, "
-        function {fn_name}(pos) {{
-            return {inner_deser};
-        }}
-    ");
-
-    box_deserializers.insert(fn_name, inner_fn_name);
-}
-
 /// Generate deserialize function for a `Vec`.
 ///
 /// Elements are pushed onto `arr` if it is provided, or onto a new array otherwise.
@@ -1332,6 +1299,14 @@ fn generate_inline_deser_expr(
             "F64" => Some(format!("float64[{}]", pos.to_pos_shift(3))),
             _ => None,
         },
+        TypeDef::Box(box_def) => {
+            let ptr = format!("int32[{}]", pos.to_pos_shift(2));
+            Some(generate_deser_expr(box_def.inner_type(schema), PosExpr::Expr(&ptr), schema))
+        }
+        TypeDef::Pointer(pointer_def) => {
+            let ptr = format!("int32[{}]", pos.to_pos_shift(2));
+            Some(generate_deser_expr(pointer_def.inner_type(schema), PosExpr::Expr(&ptr), schema))
+        }
         TypeDef::Cell(cell_def) => {
             generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
         }
@@ -2323,152 +2298,5 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
 
     fn visit_binding_identifier(&mut self, ident: &mut BindingIdentifier<'a>) {
         assert!(!ident.name.starts_with("node$"), "`{}` clashes with temp vars", ident.name);
-    }
-}
-
-/// Visitor to inline `Box` deserializer helpers at their call sites.
-///
-/// Unused helper definitions are subsequently removed by `oxc_minifier`.
-struct InlineHelpers<'a, 'b> {
-    ast: AstBuilder<'a>,
-    box_deserializers: &'b FxHashMap<String, String>,
-}
-
-impl<'a, 'b> InlineHelpers<'a, 'b> {
-    fn new(allocator: &'a Allocator, box_deserializers: &'b FxHashMap<String, String>) -> Self {
-        Self { ast: AstBuilder::new(allocator), box_deserializers }
-    }
-
-    fn can_inline(&self, callee_name: &str) -> bool {
-        self.box_deserializers.contains_key(callee_name)
-    }
-
-    fn inline_call(&self, callee_name: &str, arg: Expression<'a>) -> Expression<'a> {
-        let inner_fn_name = self.box_deserializers.get(callee_name).unwrap();
-        let ptr = self.make_indexed("int32", self.shift_pos(arg, 2));
-        if self.can_inline(inner_fn_name) {
-            self.inline_call(inner_fn_name, ptr)
-        } else {
-            let callee = Expression::new_identifier(
-                SPAN,
-                self.ast.allocator().alloc_str(inner_fn_name),
-                &self.ast,
-            );
-            Expression::new_call_expression(
-                SPAN,
-                callee,
-                None,
-                ArenaVec::from_iter_in([Argument::from(ptr)], &self.ast),
-                false,
-                &self.ast,
-            )
-        }
-    }
-
-    fn make_indexed(&self, array_name: &'static str, index: Expression<'a>) -> Expression<'a> {
-        Expression::new_computed_member_expression(
-            SPAN,
-            Expression::new_identifier(SPAN, array_name, &self.ast),
-            index,
-            false,
-            &self.ast,
-        )
-    }
-
-    fn make_shift_right(&self, expr: Expression<'a>, shift: u32) -> Expression<'a> {
-        Expression::new_binary_expression(
-            SPAN,
-            expr,
-            BinaryOperator::ShiftRight,
-            Expression::new_numeric_literal(SPAN, f64::from(shift), None, &self.ast),
-            &self.ast,
-        )
-    }
-
-    /// Generate `expr >> shift`, folding aligned constant byte offsets before shifting
-    /// (e.g. `(pos + 8) >> 2` -> `(pos >> 2) + 2`).
-    fn shift_pos(&self, expr: Expression<'a>, shift: u32) -> Expression<'a> {
-        let expr = expr.into_inner_expression();
-        let align = 1_u32 << shift;
-        match expr {
-            Expression::NumericLiteral(lit) => {
-                let value = lit.value;
-                #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                if value >= 0.0 && value <= f64::from(u32::MAX) && value.fract() == 0.0 {
-                    let offset = value as u32;
-                    if offset.is_multiple_of(align) {
-                        return Expression::new_numeric_literal(
-                            SPAN,
-                            f64::from(offset >> shift),
-                            None,
-                            &self.ast,
-                        );
-                    }
-                }
-                self.make_shift_right(Expression::NumericLiteral(lit), shift)
-            }
-            Expression::BinaryExpression(bin_expr)
-                if bin_expr.operator == BinaryOperator::Addition =>
-            {
-                if let Expression::NumericLiteral(lit) = bin_expr.right.get_inner_expression() {
-                    let value = lit.value;
-                    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                    if value >= 0.0 && value <= f64::from(u32::MAX) && value.fract() == 0.0 {
-                        let offset = value as u32;
-                        if offset.is_multiple_of(align) {
-                            let left = self.shift_pos(bin_expr.unbox().left, shift);
-                            let shifted_offset = offset >> shift;
-                            if shifted_offset == 0 {
-                                return left;
-                            }
-                            return Expression::new_binary_expression(
-                                SPAN,
-                                left,
-                                BinaryOperator::Addition,
-                                Expression::new_numeric_literal(
-                                    SPAN,
-                                    f64::from(shifted_offset),
-                                    None,
-                                    &self.ast,
-                                ),
-                                &self.ast,
-                            );
-                        }
-                    }
-                }
-                self.make_shift_right(Expression::BinaryExpression(bin_expr), shift)
-            }
-            other => self.make_shift_right(other, shift),
-        }
-    }
-}
-
-impl<'a> VisitMut<'a> for InlineHelpers<'a, '_> {
-    fn visit_expression(&mut self, expr: &mut Expression<'a>) {
-        walk_mut::walk_expression(self, expr);
-
-        let Expression::CallExpression(call_expr) = expr else {
-            return;
-        };
-        if call_expr.optional
-            || call_expr.arguments.len() != 1
-            || call_expr.arguments[0].is_spread()
-        {
-            return;
-        }
-        let Expression::Identifier(callee) = &call_expr.callee else {
-            return;
-        };
-        if !self.can_inline(callee.name.as_str()) {
-            return;
-        }
-
-        expr.replace_with(|expr| {
-            let Expression::CallExpression(call_expr) = expr else { unreachable!() };
-            let mut call_expr = call_expr.unbox();
-            let Expression::Identifier(callee) = call_expr.callee else { unreachable!() };
-            let arg = call_expr.arguments.pop().unwrap().into_expression();
-            self.inline_call(callee.name.as_str(), arg)
-        });
     }
 }
