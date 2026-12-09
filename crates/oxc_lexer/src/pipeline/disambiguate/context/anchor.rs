@@ -160,12 +160,14 @@ fn anchor_of(tokens: &TokensView, p: usize, e: usize, kw: u8) -> Option<Anchor> 
         // A named function or class where only a declaration can start.
         tk!(KwFunction | KwClass | KwAsync) => {
             let head = match kw {
-                tk!(KwAsync) if f_kw == tk!(KwFunction) && same_line => tokens.peek(f.pos + 1, cpu),
+                tk!(KwAsync) if f_kw == tk!(KwFunction) => tokens.peek(f.pos + 1, cpu),
                 tk!(KwAsync) => return None,
                 _ => f,
             };
-            let named = head.kind == tk!(Ident)
-                || (kw != tk!(KwClass) && head.kind >= OP_KIND_BASE && head.byte == b'*');
+            // On a later line the name may be the class member after a field named by the keyword.
+            let named = (head.kind == tk!(Ident)
+                || (kw != tk!(KwClass) && head.kind >= OP_KIND_BASE && head.byte == b'*'))
+                && !tokens.line_break_between(p, head.pos, cpu);
             let start = match prev {
                 Prev::None | Prev::Op(_, b'{') => true,
                 Prev::Op(q, b';') => !in_for_head(tokens, q),
@@ -182,7 +184,8 @@ fn anchor_of(tokens: &TokensView, p: usize, e: usize, kw: u8) -> Option<Anchor> 
             | KwDo | KwTry | KwFinally | KwBreak | KwContinue | KwDebugger | KwIf | KwFor | KwWhile
             | KwSwitch | KwWith | KwCatch
         ) => {
-            if keyword_follower(f) && stmt_boundary(tokens, p, prev) {
+            // On a later line the follower may be the class member after a field named `kw`.
+            if same_line && keyword_follower(f) && stmt_boundary(tokens, p, prev) {
                 Some(Anchor::Stmt(p))
             } else {
                 None
