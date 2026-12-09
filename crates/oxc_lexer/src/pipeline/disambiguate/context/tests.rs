@@ -394,3 +394,13 @@ fn let_before_a_reserved_word_is_a_name(cpu: DynCpu) {
     division("let\nnew X\n/re/g.test(s);", ScriptJS, cpu);
     division("let\nin x\n/re/g.test(s);", ScriptJS, cpu);
 }
+
+#[test_cpus]
+fn let_in_a_single_statement_body_is_a_name(cpu: DynCpu) {
+    division("if (a) let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("if (a) b; else let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("for (;;) let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("a: let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    regex("do {} while (a)\nlet\nx\n/re/g.test(s);", ScriptJS, cpu);
+    regex("if (a) let\nx\n/re/g.test(s);", ScriptTS, cpu);
+}

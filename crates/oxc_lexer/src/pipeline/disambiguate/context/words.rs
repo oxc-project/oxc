@@ -15,6 +15,27 @@ use super::{
     walker::{Expect, Walk},
 };
 
+/// Is the `let` at `pos` right after a do-while with a block body, `do {} while (a)`, where a
+/// statement list goes on?
+#[cpu_version(Generic)]
+fn after_do_while(tokens: &TokensView, pos: usize) -> bool {
+    let cpu = BASELINE;
+
+    // The opener of the group that `closer` ends right before `p`.
+    let group_before = |p: usize, closer: u8| match tokens.prev_token(p, cpu) {
+        Prev::Op(q, c) if c == closer => tokens.match_delim_back(q, cpu),
+        _ => None,
+    };
+    let Some(head) = group_before(pos, b')') else {
+        return false;
+    };
+    let Prev::Word(w, tk!(KwWhile)) = tokens.prev_token(head, cpu) else {
+        return false;
+    };
+    group_before(w, b'}')
+        .is_some_and(|body| matches!(tokens.prev_token(body, cpu), Prev::Word(_, tk!(KwDo))))
+}
+
 #[rustfmt::skip::macros(matches_tk, tk)]
 impl Walk {
     /// Step the word at `pos`; returns its end.
@@ -44,7 +65,7 @@ impl Walk {
                 return end;
             }
         }
-        let kw = self.resolve_keyword(tokens, end, kw);
+        let kw = self.resolve_keyword(tokens, pos, end, kw);
 
         // Member keys in object literals / class bodies.
         if matches!(self.top_kind(), FrameKind::Object | FrameKind::ClassBody)
@@ -90,13 +111,13 @@ impl Walk {
         }
     }
 
-    /// Is the spelling with keyword code `kw` a keyword here? A contextual keyword (`yield`,
+    /// Is the word at `pos`, with keyword code `kw`, a keyword here? A contextual keyword (`yield`,
     /// `await`, `of`, `let`, `using`, `async`, the TypeScript declaration words, `as`,
     /// `satisfies`, `static`, `implements`, `from`) is a plain name (0) unless its position and
     /// the token after it say otherwise; every other code stands, except in an import or export
     /// clause.
     #[cpu_version(Generic)]
-    fn resolve_keyword(&mut self, tokens: &TokensView, end: usize, kw: u8) -> u8 {
+    fn resolve_keyword(&mut self, tokens: &TokensView, pos: usize, end: usize, kw: u8) -> u8 {
         let cpu = BASELINE;
 
         if kw == 0 {
@@ -122,7 +143,15 @@ impl Walk {
                 let binding = (nx.kind == tk!(Ident)
                     && !(KW_KIND_BASE..=tk!(KwWith)).contains(&tokens.ident_kw(nx.pos, cpu)))
                     || (nx.kind >= OP_KIND_BASE && matches!(nx.byte, b'[' | b'{'));
-                binding && (self.at_stmt_start() || self.top_kind() == FrameKind::Head)
+                // `if (a) let` then a line break: no declaration can be the body, so JavaScript
+                // reads a name (tsc a declaration, with an error). A do-while's `(a)` opens no body.
+                let body_name = !tokens.is_ts
+                    && self.stmt_body
+                    && tokens.line_break_between(end, nx.pos, cpu)
+                    && !after_do_while(tokens, pos);
+                binding
+                    && !body_name
+                    && (self.at_stmt_start() || self.top_kind() == FrameKind::Head)
             }
             tk!(KwUsing) => self.using_binds(tokens, end, self.prev_kw == tk!(KwAwait)),
             tk!(KwAsync) => {
@@ -254,6 +283,7 @@ impl Walk {
                 self.expect = Expect::Statement;
                 self.clear_prev();
                 self.prev_kw = kw;
+                self.stmt_body = matches_tk!(kw, KwElse | KwDo);
             }
             tk!(
                 KwReturn | KwThrow | KwYield | KwAwait | KwTypeof | KwVoid | KwDelete | KwNew | KwIn
