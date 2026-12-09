@@ -1560,7 +1560,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
 
         /**
          * Total size of the transfer buffer used on JS side, in bytes
-         * (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
+         * (`BLOCK_SIZE` minus `ChunkFooter`).
          */
         export const BUFFER_SIZE = {buffer_size};
 
@@ -1701,7 +1701,7 @@ fn generate_constants(consts: Constants) -> (String, TokenStream) {
 
         ///@@line_break
         /// Total size of the transfer buffer used on JS side, in bytes
-        /// (`BLOCK_SIZE` minus `FixedSizeAllocatorMetadata` and `ChunkFooter`).
+        /// (`BLOCK_SIZE` minus `ChunkFooter`).
         pub const BUFFER_SIZE: usize = #buffer_size;
 
         ///@@line_break
@@ -1744,20 +1744,13 @@ fn get_constants(schema: &Schema) -> Constants {
     let raw_metadata_size = raw_metadata_struct.layout_64().size;
     let raw_metadata_align = raw_metadata_struct.layout_64().align;
 
-    let fixed_metadata_struct =
-        schema.type_by_name("FixedSizeAllocatorMetadata").as_struct().unwrap();
-    let fixed_metadata_size = fixed_metadata_struct.layout_64().size;
-
-    // Buffer on JS side excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`, but includes `RawTransferMetadata`.
-    // In the linter, `FixedSizeAllocatorMetadata` sits between `RawTransferMetadata` and `ChunkFooter`
-    // (`fixed_metadata_size` bytes). In `napi/parser`, there is no `FixedSizeAllocatorMetadata`, but the same slot
-    // is reserved (left unused) so layout is the same in both cases, with `RawTransferMetadata` in the same position.
-    let buffer_size = BLOCK_SIZE - fixed_metadata_size - CHUNK_FOOTER_SIZE;
+    // Buffer on JS side excludes `ChunkFooter`, but includes `RawTransferMetadata`.
+    let buffer_size = BLOCK_SIZE - CHUNK_FOOTER_SIZE;
     let active_size = buffer_size - raw_metadata_size;
 
     // Get offsets of data within buffer.
-    // `RawTransferMetadata` sits immediately before `FixedSizeAllocatorMetadata`, which sits immediately before
-    // `ChunkFooter` (which lives in the last `CHUNK_FOOTER_SIZE` bytes of the buffer).
+    // `RawTransferMetadata` sits immediately before `ChunkFooter`
+    // (which lives in the last `CHUNK_FOOTER_SIZE` bytes of the block).
     let raw_metadata_pos = active_size;
     let data_pointer_pos =
         raw_metadata_pos + raw_metadata_struct.field_by_name("data_offset").offset_64();

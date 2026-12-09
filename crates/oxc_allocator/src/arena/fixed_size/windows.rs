@@ -225,6 +225,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Subsequent allocations can grow the committed region downwards on demand via `grow_fixed_size_chunk`.
     /// The `Arena` cannot grow beyond `CONTAINER_SIZE` bytes (2 GiB) - it cannot add further chunks.
     ///
+    /// `id` is stored in the `ChunkFooter`, and can be retrieved with [`Arena::fixed_size_id`].
+    ///
     /// Returns `None` if the reservation or initial commit fails.
     ///
     /// See module-level docs for the rationale and platform-specific allocation strategy.
@@ -232,7 +234,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// # Panics
     ///
     /// Panics if `VirtualFree` fails while releasing the reservation after a failed commit (should never happen).
-    pub fn new_fixed_size() -> Option<Self> {
+    pub fn new_fixed_size(id: u32) -> Option<Self> {
         // Reserve `CONTAINER_SIZE + CONTAINER_ALIGN` bytes of address space, without committing any pages
         let reservation_ptr = Mmap::reserve(RESERVED_SIZE).ok()?;
 
@@ -303,6 +305,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
                 INITIAL_CHUNK_SIZE,
                 reservation_ptr,
                 RESERVED_LAYOUT,
+                id,
             )
         };
 
@@ -701,7 +704,7 @@ mod tests {
 
     #[test]
     fn growth_flow() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         let initial_start_addr = committed_start_addr(&arena);
 
         // 1. Initial chunk is sized for `FIRST_ALLOCATION_GOAL`
@@ -766,7 +769,7 @@ mod tests {
     /// pinned at exactly `CONTAINER_SIZE` (the whole Container).
     #[test]
     fn grow_capped_at_container_size() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         let initial_start_addr = committed_start_addr(&arena);
         let container_end_addr = initial_start_addr + FIRST_ALLOCATION_GOAL;
 
@@ -796,21 +799,21 @@ mod tests {
 
     #[test]
     fn alloc_max_capacity_succeeds() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         arena.alloc_layout(Layout::from_size_align(MAX_ALLOCATION, 1).unwrap());
     }
 
     #[test]
     #[should_panic(expected = "out of memory")]
     fn alloc_one_byte_beyond_max_capacity_panics() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         arena.alloc_layout(Layout::from_size_align(MAX_ALLOCATION + 1, 1).unwrap());
     }
 
     #[test]
     #[should_panic(expected = "out of memory")]
     fn alloc_isize_max_panics() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         arena.alloc_layout(Layout::from_size_align(isize::MAX as usize, 1).unwrap());
     }
 
@@ -831,7 +834,7 @@ mod tests {
         // Smallest `k` with `alloc_size > 2 * FIRST_ALLOCATION_GOAL - OVERHEAD = 32704` (the doubling threshold)
         // is `k = 8`.
         {
-            let arena: Arena = Arena::new_fixed_size().unwrap();
+            let arena: Arena = Arena::new_fixed_size(0).unwrap();
             let alloc_size = 9 * PAGE_SIZE - OVERHEAD;
             arena.alloc_layout(Layout::from_size_align(alloc_size, 1).unwrap());
             // Committed = 9 * PAGE_SIZE. Allocation exactly fills the chunk
@@ -842,7 +845,7 @@ mod tests {
         // Case B: `new_ptr.addr()` is 1 byte below a page boundary - max rounding pulls committed
         // up by another full page.
         {
-            let arena: Arena = Arena::new_fixed_size().unwrap();
+            let arena: Arena = Arena::new_fixed_size(0).unwrap();
             // 1 byte more than an alloc_size that would give an 8-page commit
             let alloc_size = 8 * PAGE_SIZE - OVERHEAD + 1;
             arena.alloc_layout(Layout::from_size_align(alloc_size, 1).unwrap());
@@ -859,7 +862,7 @@ mod tests {
     /// so subsequent allocations reuse the previously-committed memory without triggering another grow.
     #[test]
     fn reset_preserves_grown_chunk() {
-        let mut arena: Arena = Arena::new_fixed_size().unwrap();
+        let mut arena: Arena = Arena::new_fixed_size(0).unwrap();
         let initial_start_addr = committed_start_addr(&arena);
 
         // Trigger a grow by allocating just over initial capacity

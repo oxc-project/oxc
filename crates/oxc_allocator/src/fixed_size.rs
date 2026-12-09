@@ -4,7 +4,8 @@
 //! - [`Allocator::from_fixed_size_block`]
 //! - [`Allocator::fixed_size_block_ptr`]
 //! - [`Allocator::set_cursor_ptr`]
-//! - [`FixedSizeAllocatorMetadata`]
+//! - [`Allocator::fixed_size_id`]
+//! - [`Allocator::fixed_size_is_double_owned_flag`]
 //! - [`RawTransferMetadata`]
 //! - constants describing the layout of fixed-size allocators
 
@@ -33,11 +34,13 @@ impl Allocator {
     /// to try to obtain such large allocations from a thread-local heap, so better to go direct to the system
     /// anyway.
     ///
+    /// `id` is stored in the memory backing the [`Allocator`], and can be retrieved with [`Allocator::fixed_size_id`].
+    ///
     /// Returns `None` if the allocation fails.
     ///
     /// [`System`]: std::alloc::System
-    pub fn new_fixed_size() -> Option<Self> {
-        let arena = Arena::new_fixed_size()?;
+    pub fn new_fixed_size(id: u32) -> Option<Self> {
+        let arena = Arena::new_fixed_size(id)?;
         Some(Self::from_arena(arena))
     }
 
@@ -105,24 +108,41 @@ impl Allocator {
         // SAFETY: Caller guarantees `Allocator` has at least 1 allocated chunk, and `ptr` is valid
         unsafe { self.arena().set_cursor_ptr(ptr) };
     }
-}
 
-/// Metadata about a `FixedSizeAllocator`.
-///
-/// Is stored in the memory backing the `FixedSizeAllocator`, between `RawTransferMetadata` and `ChunkFooter`.
-#[ast]
-pub struct FixedSizeAllocatorMetadata {
-    /// ID of this allocator
-    pub id: u32,
-    /// `true` if both Rust and JS currently hold references to this `FixedSizeAllocator`.
+    /// Get ID of this fixed-size [`Allocator`].
     ///
-    /// * `false` initially.
-    /// * Set to `true` when buffer is shared with JS.
-    /// * When JS garbage collector collects the buffer, set back to `false` again.
+    /// This is the `id` which was passed to [`Allocator::new_fixed_size`] when the block was created.
+    ///
+    /// # SAFETY
+    ///
+    /// This [`Allocator`] must have been created with [`Allocator::new_fixed_size`]
+    /// or [`Allocator::from_fixed_size_block`].
+    pub unsafe fn fixed_size_id(&self) -> u32 {
+        // SAFETY: Safety requirements of `Arena::fixed_size_id` are the same as for this method
+        unsafe { self.arena().fixed_size_id() }
+    }
+
+    /// Get reference to `is_double_owned` flag of this fixed-size [`Allocator`].
+    ///
+    /// The flag is stored in the memory backing the [`Allocator`].
+    /// It's `true` if both Rust and JS currently hold references to the [`Allocator`]'s block.
+    ///
+    /// - `false` initially.
+    /// - Set to `true` when buffer is shared with JS.
+    /// - When JS garbage collector collects the buffer, set back to `false` again.
     ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
-    /// * Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
+    /// - Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
     ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
-    pub is_double_owned: AtomicBool,
+    ///
+    /// # SAFETY
+    ///
+    /// This [`Allocator`] must have been created with [`Allocator::new_fixed_size`]
+    /// or [`Allocator::from_fixed_size_block`].
+    pub unsafe fn fixed_size_is_double_owned_flag(&self) -> &AtomicBool {
+        // SAFETY: Safety requirements of `Arena::fixed_size_is_double_owned_flag`
+        // are the same as for this method
+        unsafe { self.arena().fixed_size_is_double_owned_flag() }
+    }
 }
 
 /// Metadata written to end of raw transfer buffer, at offset `ACTIVE_SIZE`.

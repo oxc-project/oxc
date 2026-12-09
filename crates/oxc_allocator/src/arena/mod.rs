@@ -11,6 +11,7 @@ use std::{
     cell::Cell,
     fmt::{self, Debug},
     ptr::NonNull,
+    sync::atomic::AtomicBool,
 };
 
 #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
@@ -350,6 +351,24 @@ pub(crate) struct ChunkFooter {
     ///
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
     is_fixed_size: bool,
+
+    /// `true` if both Rust and JS currently hold references to this fixed-size chunk.
+    ///
+    /// Only used for fixed-size chunks. Always `false` for other chunks.
+    ///
+    /// - `false` initially.
+    /// - Set to `true` when buffer is shared with JS.
+    /// - When JS garbage collector collects the buffer, set back to `false` again.
+    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
+    /// - Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
+    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
+    is_double_owned: AtomicBool,
+
+    /// ID of the fixed-size allocator which owns this chunk.
+    ///
+    /// Set to the `id` passed to `Arena::new_fixed_size` when the chunk is created, and never changed after that.
+    /// `0` for all other chunks.
+    id: u32,
 }
 
 /// We only support alignments of up to 16 bytes for `iter_allocated_chunks`.

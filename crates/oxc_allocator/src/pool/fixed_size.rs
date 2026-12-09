@@ -1,10 +1,7 @@
 use std::{
     mem::{self, ManuallyDrop},
     ptr::NonNull,
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Mutex, atomic::Ordering},
 };
 
 #[cfg(target_os = "windows")]
@@ -16,8 +13,8 @@ use crate::{
     Allocator,
     arena::{CHUNK_FOOTER_SIZE, ChunkFooter, fixed_size::dealloc_fixed_size_arena_chunk},
     fixed_size::{
-        ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, FixedSizeAllocatorMetadata,
-        RAW_METADATA_ALIGN, RAW_METADATA_SIZE,
+        ACTIVE_SIZE, BLOCK_SIZE, BUFFER_SIZE, CURSOR_MIN_ALIGN, RAW_METADATA_ALIGN,
+        RAW_METADATA_SIZE,
     },
 };
 
@@ -254,30 +251,18 @@ impl FixedSizeAllocatorPool {
     }
 }
 
-/// Size of `FixedSizeAllocatorMetadata`.
-const FIXED_METADATA_SIZE: usize = size_of::<FixedSizeAllocatorMetadata>();
-
-/// Offset within the block where `FixedSizeAllocatorMetadata` is stored.
-/// `ChunkFooter` sits immediately after it (filling the last `CHUNK_FOOTER_SIZE` bytes of the block).
-const FIXED_METADATA_OFFSET: usize = BUFFER_SIZE;
-
 /// Offset within the block where `RawTransferMetadata` is stored.
-/// `FixedSizeAllocatorMetadata` sits immediately after it.
+/// `ChunkFooter` sits immediately after it (filling the last `CHUNK_FOOTER_SIZE` bytes of the block).
 /// This is also the size of the allocatable region, and (with the trailing `RawTransferMetadata` slot
 /// added) the size of the `Uint8Array` shared with JS.
 const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
 
 const _: () = {
-    // `FIXED_METADATA_OFFSET` is aligned for and has space for a `FixedSizeAllocatorMetadata`
-    assert!(FIXED_METADATA_OFFSET.is_multiple_of(align_of::<FixedSizeAllocatorMetadata>()));
-    assert!(
-        FIXED_METADATA_OFFSET + size_of::<FixedSizeAllocatorMetadata>()
-            == BLOCK_SIZE - CHUNK_FOOTER_SIZE
-    );
-
-    // `RAW_METADATA_OFFSET` is aligned for and has space for a `RawTransferMetadata`
+    // `RAW_METADATA_OFFSET` is aligned for and has space for a `RawTransferMetadata`,
+    // which ends at `BUFFER_SIZE`, immediately before the `ChunkFooter`
     assert!(RAW_METADATA_OFFSET.is_multiple_of(RAW_METADATA_ALIGN));
-    assert!(RAW_METADATA_OFFSET + RAW_METADATA_SIZE == FIXED_METADATA_OFFSET);
+    assert!(RAW_METADATA_OFFSET + RAW_METADATA_SIZE == BUFFER_SIZE);
+    assert!(BUFFER_SIZE == BLOCK_SIZE - CHUNK_FOOTER_SIZE);
 
     // `RawTransferMetadata` is aligned on `CURSOR_MIN_ALIGN`,
     // so the initial `cursor_ptr` is correctly aligned on `Arena::MIN_ALIGN` (`CURSOR_MIN_ALIGN`)
@@ -312,17 +297,19 @@ const _: () = {
 ///
 ///                                                         ARENA
 /// <-----------------------------------------------------> Chunk (see above)
-/// <-------------------------------------->                Allocatable region for AST (`ACTIVE_SIZE` bytes)
-///                                         <--->           `RawTransferMetadata`
-///                                              <--->      `FixedSizeAllocatorMetadata`
+/// <------------------------------------------->           Allocatable region for AST (`ACTIVE_SIZE` bytes)
+///                                              <--->      `RawTransferMetadata`
 ///                                                   <---> `ChunkFooter` (aligned on 16, last in block)
 ///
 ///                                                         BUFFER SENT TO JS
-/// <------------------------------------------->           Buffer sent to JS (`BUFFER_SIZE` bytes)
+/// <------------------------------------------------>      Buffer sent to JS (`BUFFER_SIZE` bytes)
 /// ```
 ///
 /// The buffer sent to JS covers the allocatable region plus `RawTransferMetadata`, and stops there.
-/// `FixedSizeAllocatorMetadata` and `ChunkFooter` are not visible to JS.
+/// `ChunkFooter` is not visible to JS.
+///
+/// The allocator's ID, and the flag which records whether the block is currently shared with JS,
+/// are stored in the `ChunkFooter`.
 #[repr(transparent)]
 struct FixedSizeAllocator {
     /// `Allocator` which utilizes part of the original allocation
@@ -337,14 +324,8 @@ impl FixedSizeAllocator {
         // Allocate the backing memory and create the `Allocator`.
         // Wrap `Allocator` in `ManuallyDrop` so that we can control whether it's dropped in `FixedSizeAllocator`'s
         // `Drop` impl, depending on whether the buffer is currently shared with JS.
-        let allocator = Allocator::new_fixed_size().ok_or(())?;
+        let allocator = Allocator::new_fixed_size(id).ok_or(())?;
         let allocator = ManuallyDrop::new(allocator);
-
-        // Pointer to the start of the chunk. `data_end_ptr` is the start of the `ChunkFooter`,
-        // which sits at the end of the chunk, `BLOCK_SIZE - CHUNK_FOOTER_SIZE` bytes after `chunk_ptr`.
-        // SAFETY: `BLOCK_SIZE > CHUNK_FOOTER_SIZE`, and the resulting pointer is within the chunk.
-        let chunk_ptr =
-            unsafe { allocator.arena().data_end_ptr().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE) };
 
         // Check `CURSOR_MIN_ALIGN` is accurate. This check will be const-folded out.
         assert!(
@@ -352,23 +333,12 @@ impl FixedSizeAllocator {
             "Update `CURSOR_MIN_ALIGN` to match `Arena`'s `MIN_ALIGN`",
         );
 
-        // Set cursor to the end of the allocatable region (= start of `RawTransferMetadata`).
-        // SAFETY: `RAW_METADATA_OFFSET` is within the chunk, after `start_ptr` and before the `ChunkFooter`,
-        // and is a multiple of `CURSOR_MIN_ALIGN` (`Arena::MIN_ALIGN`).
-        unsafe { allocator.set_cursor_ptr(chunk_ptr.add(RAW_METADATA_OFFSET)) };
+        let mut fixed_size_allocator = Self { allocator };
 
-        // Write `FixedSizeAllocatorMetadata` between `RawTransferMetadata` and `ChunkFooter`
-        let metadata = FixedSizeAllocatorMetadata { id, is_double_owned: AtomicBool::new(false) };
-        // SAFETY: `FIXED_METADATA_OFFSET` is `FIXED_METADATA_SIZE + CHUNK_FOOTER_SIZE` bytes before
-        // the end of the allocation, so there's space for `FixedSizeAllocatorMetadata`.
-        // It's sufficiently aligned for `FixedSizeAllocatorMetadata`.
-        unsafe {
-            let metadata_ptr =
-                chunk_ptr.add(FIXED_METADATA_OFFSET).cast::<FixedSizeAllocatorMetadata>();
-            metadata_ptr.write(metadata);
-        }
+        // Set cursor to the end of the allocatable region (= start of `RawTransferMetadata`)
+        fixed_size_allocator.reset();
 
-        Ok(Self { allocator })
+        Ok(fixed_size_allocator)
     }
 
     /// Reset this [`FixedSizeAllocator`].
@@ -378,11 +348,10 @@ impl FixedSizeAllocator {
     fn reset(&mut self) {
         // SAFETY: `Allocator` was created by `try_new` with at least one chunk.
         // `data_end_ptr()` returns the `ChunkFooter` pointer (= chunk_ptr + BLOCK_SIZE - CHUNK_FOOTER_SIZE),
-        // so subtracting `FIXED_METADATA_SIZE + RAW_METADATA_SIZE` gives the start of `RawTransferMetadata`,
+        // so subtracting `RAW_METADATA_SIZE` gives the start of `RawTransferMetadata`,
         // which lies within the chunk, and is aligned to `Arena::MIN_ALIGN`.
         unsafe {
-            let cursor_ptr =
-                self.allocator.arena().data_end_ptr().sub(FIXED_METADATA_SIZE + RAW_METADATA_SIZE);
+            let cursor_ptr = self.allocator.arena().data_end_ptr().sub(RAW_METADATA_SIZE);
             debug_assert!(cursor_ptr.addr().get().is_multiple_of(CURSOR_MIN_ALIGN));
             self.allocator.set_cursor_ptr(cursor_ptr);
         }
@@ -404,11 +373,10 @@ impl FixedSizeAllocator {
 
 impl Drop for FixedSizeAllocator {
     fn drop(&mut self) {
-        // SAFETY: This `Allocator` was created by this `FixedSizeAllocator`,
-        // so its current chunk has a valid `ChunkFooter` and a valid `FixedSizeAllocatorMetadata`
+        // SAFETY: This `Allocator` was created by this `FixedSizeAllocator`, with `Allocator::new_fixed_size`
         unsafe {
-            let metadata_ptr = self.allocator.fixed_size_metadata_ptr();
-            free_fixed_size_allocator(metadata_ptr);
+            let block_ptr = self.allocator.fixed_size_block_ptr();
+            free_fixed_size_allocator(block_ptr);
         }
     }
 }
@@ -423,19 +391,23 @@ impl Drop for FixedSizeAllocator {
 ///
 /// This function must be called only when either:
 /// 1. The corresponding `FixedSizeAllocator` is dropped on Rust side, or
-/// 2. The buffer on JS side corresponding to this `FixedSizeAllocatorMetadata` is garbage collected.
+/// 2. The buffer on JS side corresponding to this `FixedSizeAllocator` is garbage collected.
 ///
 /// Calling this function in any other circumstances would result in a double-free.
 ///
-/// `metadata_ptr` must point to a valid `FixedSizeAllocatorMetadata` belonging to a `FixedSizeAllocator`.
-/// The `FixedSizeAllocator`'s `ChunkFooter`, which sits immediately after the `FixedSizeAllocatorMetadata`,
-/// must contain a `backing_alloc_ptr`, `layout`, and `is_fixed_size` describing the chunk's backing allocation.
-pub unsafe fn free_fixed_size_allocator(metadata_ptr: NonNull<FixedSizeAllocatorMetadata>) {
-    // Read `is_double_owned` flag in a block, so the `&FixedSizeAllocatorMetadata` reference is not live
-    // during the deallocation below (the `FixedSizeAllocatorMetadata` lives in the memory we're about to free).
+/// `block_ptr` must point to the start of the block of a `FixedSizeAllocator`.
+pub unsafe fn free_fixed_size_allocator(block_ptr: NonNull<u8>) {
+    // `ChunkFooter` is in the last `CHUNK_FOOTER_SIZE` bytes of the block.
+    // SAFETY: Caller guarantees `block_ptr` is start of the block of a `FixedSizeAllocator`,
+    // which is `BLOCK_SIZE` bytes
+    let footer_ptr = unsafe { block_ptr.add(BLOCK_SIZE - CHUNK_FOOTER_SIZE) }.cast::<ChunkFooter>();
+
+    // Read `is_double_owned` flag in a block, so the `&AtomicBool` reference is not live
+    // during the deallocation below (the `ChunkFooter` lives in the memory we're about to free)
     {
-        // SAFETY: Caller guarantees `metadata_ptr` points to a valid `FixedSizeAllocatorMetadata`
-        let metadata = unsafe { metadata_ptr.as_ref() };
+        // SAFETY: Caller guarantees the block belongs to a `FixedSizeAllocator`, so `footer_ptr`
+        // points to a valid `ChunkFooter`. The reference does not outlive this block.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
 
         // * If `is_double_owned` is already `false`, then one of:
         //   1. The `Allocator` was never sent to JS side, or
@@ -451,41 +423,12 @@ pub unsafe fn free_fixed_size_allocator(metadata_ptr: NonNull<FixedSizeAllocator
         // so going with `Ordering::SeqCst` to be on safe side.
         // Deallocation only happens at the end of the whole process, so it shouldn't matter much.
         // TODO: Figure out if can use `Ordering::Relaxed`.
-        if metadata.is_double_owned.swap(false, Ordering::SeqCst) {
+        if is_double_owned_flag.swap(false, Ordering::SeqCst) {
             return;
         }
     }
 
-    // The `ChunkFooter` sits immediately after `FixedSizeAllocatorMetadata` in memory.
-    // SAFETY: Caller guarantees `metadata_ptr` points to a `FixedSizeAllocatorMetadata` belonging to
-    // a `FixedSizeAllocator`, so a valid `ChunkFooter` is at a fixed offset after it within the same allocation.
-    unsafe {
-        let footer_ptr = metadata_ptr.byte_add(FIXED_METADATA_SIZE).cast::<ChunkFooter>();
-        dealloc_fixed_size_arena_chunk(footer_ptr);
-    }
-}
-
-impl Allocator {
-    /// Get pointer to the `FixedSizeAllocatorMetadata` for this [`Allocator`].
-    ///
-    /// # SAFETY
-    /// * This `Allocator` must have been created by a `FixedSizeAllocator`.
-    /// * This pointer must not be used to create a mutable reference to the `FixedSizeAllocatorMetadata`,
-    ///   only immutable references.
-    pub unsafe fn fixed_size_metadata_ptr(&self) -> NonNull<FixedSizeAllocatorMetadata> {
-        // SAFETY: Caller guarantees this `Allocator` was created by a `FixedSizeAllocator`.
-        //
-        // `FixedSizeAllocator::try_new` writes `FixedSizeAllocatorMetadata` immediately before the
-        // `ChunkFooter`. `data_end_ptr` returns the start of the `ChunkFooter`, so subtracting
-        // `FIXED_METADATA_SIZE` gives the start of the `FixedSizeAllocatorMetadata`.
-        //
-        // We never create `&mut` references to `FixedSizeAllocatorMetadata`,
-        // and it's not part of the buffer sent to JS, so no danger of aliasing violations.
-        unsafe {
-            self.arena()
-                .data_end_ptr()
-                .sub(FIXED_METADATA_SIZE)
-                .cast::<FixedSizeAllocatorMetadata>()
-        }
-    }
+    // SAFETY: Caller guarantees the block belongs to a `FixedSizeAllocator`, so `footer_ptr` points to
+    // a valid `ChunkFooter` for a fixed-size chunk. `is_double_owned` was `false`, so no other owner remains.
+    unsafe { dealloc_fixed_size_arena_chunk(footer_ptr) };
 }
