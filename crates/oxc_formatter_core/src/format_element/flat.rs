@@ -17,6 +17,7 @@
 
 use super::{
     FormatElement, LineMode, PrintMode,
+    tag::DedentMode,
     tag::{Group, Tag},
 };
 
@@ -527,8 +528,13 @@ impl<'a> Analyzer<'a> {
                             }
                         }
                     }
-                    // What these do when no line breaks is not looked into: no summary
-                    Tag::StartHostFrame(_) | Tag::StartHostPart(_) | Tag::StartPrefix(_) => {
+                    // What these do when no line breaks is not looked into: no summary.
+                    // A level `dedent` is not neutral either: with no indention to drop it still restores
+                    // the one an enclosing `dedent` dropped (`end_dedent`), for the lines after it
+                    Tag::StartHostFrame(_)
+                    | Tag::StartHostPart(_)
+                    | Tag::StartPrefix(_)
+                    | Tag::StartDedent(DedentMode::Level) => {
                         flat.0 |= UNKNOWN;
                     }
                     // They act on line breaks only (or end a scope above), so not when flat.
@@ -538,7 +544,7 @@ impl<'a> Analyzer<'a> {
                     | Tag::StartAlign(_)
                     | Tag::EndAlign
                     | Tag::EndPrefix
-                    | Tag::StartDedent(_)
+                    | Tag::StartDedent(DedentMode::Root)
                     | Tag::EndDedent(_)
                     | Tag::StartIndentIfGroupBreaks(_)
                     | Tag::EndIndentIfGroupBreaks(_)
