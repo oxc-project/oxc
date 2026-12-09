@@ -36,12 +36,7 @@ fn test_for_break_preserves_block_function_scope_in_module() {
             function f() {}
         }
         console.log(n);",
-        "let n = 0;
-        for (; n < 2; n++) {
-            if (typeof f == 'function') break;
-            function f() {}
-        }
-        console.log(n);",
+        "let n = 0; console.log(0);",
     );
     test(
         "for (;;) { if (x) break; var y = foo(); bar(y); bar(y); }",

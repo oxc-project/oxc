@@ -1197,7 +1197,10 @@ fn test_to_string() {
     test(r"console.log(/a\/b/yvsmigd.toString())", r"console.log('/a\\/b/dgimsvy')");
     test_same("null.toString()"); // type error
     test_same("x = (f(), 5).toString()");
-    test_same("async function t(p) { x = (await p, 5).toString(); } t(p)");
+    test(
+        "async function t(p) { x = (await p, 5).toString(); } t(p)",
+        "(async function(p) { x = (await p, 5).toString(); })(p);",
+    );
 
     test("x = 100 .toString(0)", "x = 100 .toString(0)");
     test("x = 100 .toString(1)", "x = 100 .toString(1)");
@@ -1304,17 +1307,19 @@ fn test_fold_integer_index_access() {
     test("v = delete Number['NaN']", "v = delete Number.NaN");
 
     // property access should be kept to keep `this` value
-    test_same(
+    test(
         "
         function f(){ console.log(this[0]) }
         ['PASS',f][1]()
     ",
+        "['PASS', function() { console.log(this[0]); }][1]();",
     );
-    test_same(
+    test(
         "
         function f(){ console.log(this[0]) }
         ['PASS',f][1]``
     ",
+        "['PASS', function() { console.log(this[0]); }][1]``;",
     );
 }
 

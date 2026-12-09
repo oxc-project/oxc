@@ -409,6 +409,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
+        Self::inline_single_use_function_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
         ctx.state.reprocessing_statements = was_reprocessing;
     }
