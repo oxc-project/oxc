@@ -118,7 +118,7 @@ impl Walk {
                 let in_type = self.in_type();
                 let f = self.push(FrameKind::Sub);
                 f.decl = in_type;
-                self.set_operand();
+                self.operand_done();
                 e
             }
             tk!(TemplateTail) => {
