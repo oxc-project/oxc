@@ -370,3 +370,13 @@ fn export_clause_without_from_ends_its_declaration(cpu: DynCpu) {
     division("var x;\nexport { x }\n+ function(){} / 2 /g", ModuleJS, cpu);
     regex("export type { T }\nlet y\n/re/g.test(s);", ModuleTS, cpu);
 }
+
+#[test_cpus]
+fn module_declarations_go_on_across_line_breaks(cpu: DynCpu) {
+    regex("import x from 'm'\nwith { type: 'json' }\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * from 'm'\nwith { type: 'json' }\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import x\nfrom 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * as ns\nfrom 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import * as\nx from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import type\n{ x } from 'm'\n/re/g.test(s);", ModuleTS, cpu);
+}

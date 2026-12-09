@@ -202,10 +202,11 @@ fn anchor_of(tokens: &TokensView, p: usize, e: usize, kw: u8) -> Option<Anchor> 
             };
             (named && start).then_some(Anchor::Stmt(p))
         }
+        // Not `with`: its statement anchors at the paren, and `with {` opens import attributes.
         tk!(
             KwVar | KwConst | KwReturn | KwThrow | KwCase | KwExport | KwImport | KwEnum | KwElse
             | KwDo | KwTry | KwFinally | KwBreak | KwContinue | KwDebugger | KwIf | KwFor | KwWhile
-            | KwSwitch | KwWith | KwCatch
+            | KwSwitch | KwCatch
         ) => {
             // On a later line the follower may be the class member after a field named `kw`.
             if same_line && keyword_follower(f) && stmt_boundary(tokens, p, prev) {
