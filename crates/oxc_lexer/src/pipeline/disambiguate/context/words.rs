@@ -247,10 +247,7 @@ impl Walk {
 
         match kw {
             tk!(KwFunction) => {
-                let value = !self.at_stmt_start()
-                    && !self.export_default
-                    && self.decorator == 0
-                    && self.operand_allowed();
+                let value = self.expression_start();
                 let is_async = self.prev_kw == tk!(KwAsync);
                 let f = self.push(FrameKind::FnHead);
                 f.is_value = value;
@@ -259,16 +256,13 @@ impl Walk {
                 self.prev_kw = tk!(KwFunction);
             }
             tk!(KwClass) => {
-                let value = if self.decorator != 0 {
-                    self.decorator == 2
-                } else {
-                    !self.at_stmt_start() && !self.export_default && self.operand_allowed()
-                };
+                // Right after decorators that began an expression: `x = @dec class {}`.
+                let decorated = std::mem::take(&mut self.top_mut().decorated);
+                let value = (decorated && !self.operand_allowed()) || self.expression_start();
                 let f = self.push(FrameKind::ClassHead);
                 f.is_value = value;
                 self.value_done();
                 self.prev_kw = tk!(KwClass);
-                self.decorator = 0;
             }
             tk!(KwIf | KwWhile | KwFor | KwWith | KwSwitch | KwCatch) => {
                 self.keyword(kw);
