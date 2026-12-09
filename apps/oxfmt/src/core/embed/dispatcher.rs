@@ -289,6 +289,7 @@ pub fn build_dispatcher(
                             options,
                             root,
                             embedded_in,
+                            request.preformatted,
                         )
                     }
                     NativeLanguage::Graphql => oxc_formatter_graphql::format_to_ir(
@@ -503,6 +504,7 @@ fn js_root_of(request: &DispatchRequest<'_, '_>) -> (JsRoot, JsEmbeddedIn) {
             template_expressions_only: true,
             // Its pipes, which the template's printer writes as JS reads them
             pipes: true,
+            ..JsEmbeddedIn::default()
         };
         return (JsRoot::Expression(root), embedded_in);
     }
@@ -544,8 +546,8 @@ mod tests {
 
     use oxc_allocator::Allocator;
     use oxc_formatter_core::{
-        CoreFormatOptions, DispatchRequest, DispatchResponse, FormatSession, InputKind,
-        SessionServices,
+        CoreFormatOptions, DispatchRequest, DispatchResponse, FormatElement, FormatSession,
+        InputKind, Preformatted, PrinterOptions, SessionServices, SourceRun,
     };
     use oxc_formatter_htmlish::JsInVueTemplate;
 
@@ -621,6 +623,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                preformatted: None,
                 host_language: false,
             });
             assert!(
@@ -650,6 +653,7 @@ mod tests {
                 input_kind: InputKind::Fragment,
                 // Inlined: a top-level sequence does not format
                 parent_context: Some(&JsInVueTemplate::Interpolation),
+                preformatted: None,
                 host_language: false,
             })
         };
@@ -659,6 +663,51 @@ mod tests {
         };
         let labels = &err.labels;
         assert!(!labels.is_empty() && labels.iter().all(|l| l.span().end <= 3), "{labels:?}");
+    }
+
+    /// JS writes the markup its host formatted first at the element of its offset (Astro's `{a && <b>x</b>}`),
+    /// prints the code as written from the host's source where both ends map into it, and fails where one does not,
+    /// or a part's markup would be lost.
+    #[test]
+    fn js_writes_preformatted_markup_at_its_holes() {
+        // `ignored`'s code a run of the source, the hole between two points
+        static RUNS: [SourceRun; 3] = [
+            SourceRun { at: 0, src: 1, len: 26 },
+            SourceRun { at: 26, src: 27, len: 0 },
+            SourceRun { at: 30, src: 36, len: 0 },
+        ];
+        let allocator = Allocator::default();
+        let session = FormatSession::with_services(
+            &allocator,
+            InputKind::PhysicalFile,
+            SessionServices {
+                dispatcher: Some(build_dispatcher(dispatch_config(), None)),
+                ..SessionServices::default()
+            },
+        );
+        let markup: &[FormatElement<'_>] = &[FormatElement::token("<b>x</b>")];
+        let format = |text: &'static str, at: u32, runs: &'static [SourceRun]| {
+            let parts = &*allocator.alloc_slice_copy(&[(at, markup)]);
+            let source = "{// prettier-ignore\na  &&  <b   y />}";
+            let request = DispatchRequest {
+                language: "tsx",
+                text,
+                input_kind: InputKind::Fragment,
+                parent_context: None,
+                preformatted: Some(Preformatted { source, runs, masked: &[], parts }),
+                host_language: false,
+            };
+            session.dispatch_to_string(request, PrinterOptions::default()).unwrap()
+        };
+        assert_eq!(format("a&&<x/>", 3, &[]).as_deref(), Some("a && <b>x</b>;"));
+        let ignored = "// prettier-ignore\na  &&  <x/>";
+        assert_eq!(
+            format(ignored, 26, &RUNS).as_deref(),
+            Some("// prettier-ignore\na  &&  <b   y />;")
+        );
+        // An end mapping nowhere
+        assert_eq!(format(ignored, 26, &RUNS[..2]), None);
+        assert_eq!(format("a&&<x/>", 4, &[]), None);
     }
 
     /// Pure-build criterion: the native registry dispatches YAML with no fallback installed.
@@ -679,6 +728,7 @@ mod tests {
             text: "a:   1",
             input_kind: InputKind::Fragment,
             parent_context: None,
+            preformatted: None,
             host_language: false,
         });
         assert!(matches!(response, Ok(DispatchResponse::Formatted(_))));
@@ -704,6 +754,7 @@ mod tests {
                 text,
                 input_kind: InputKind::Fragment,
                 parent_context: None,
+                preformatted: None,
                 host_language: false,
             });
             assert!(

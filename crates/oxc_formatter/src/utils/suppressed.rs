@@ -74,7 +74,8 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatSuppressedNode {
         // The IR only supports `\n` as a line break. Normalize CRLF / CR to LF;
         // the printer will re-emit the configured `LineEnding` at the final stage.
         // LS / PS stay as written, as Prettier keeps them: a line break would end a string they're in.
-        let raw = f.source_text().text_for(&self.0);
+        // As the host wrote it where it masks its syntax (`host_markup::verbatim`)
+        let raw = crate::print::host_markup::verbatim(self.0, f);
         let normalized = normalize_newlines_in(raw, f.allocator());
         write!(f, [text(normalized)]);
 
