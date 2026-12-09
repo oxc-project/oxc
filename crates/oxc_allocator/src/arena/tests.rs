@@ -6,23 +6,31 @@
 use std::alloc::Layout;
 
 use super::{
-    Arena, DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER,
+    Arena, CHUNK_FOOTER_SIZE, DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER,
+    MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER,
     bumpalo_alloc::Alloc as BumpaloAlloc,
     create::{OVERHEAD, TYPICAL_PAGE_SIZE},
 };
 
-// Uses private `DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER`, `OVERHEAD`, and `TYPICAL_PAGE_SIZE`
+// Uses private `DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER`, `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`, `OVERHEAD`,
+// and `TYPICAL_PAGE_SIZE`
 #[test]
 fn allocated_and_used_bytes() {
     fn chunk_count<const MIN_ALIGN: usize>(b: &mut Arena<MIN_ALIGN>) -> usize {
         b.iter_allocated_chunks().count()
     }
 
-    // Each new chunk is sized to twice the previous chunk's allocatable space, rounded up to a page
-    // boundary (after accounting for `OVERHEAD` = 16-byte malloc overhead + footer).
+    // Each new chunk is sized to twice the previous chunk's allocatable space, up to
+    // `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`, rounded up to a page boundary (after accounting for
+    // `OVERHEAD` = 16-byte malloc overhead + footer).
     // Mirrors the formula in `Arena::new_chunk`.
     const fn next_chunk_size(prev: usize) -> usize {
-        let raw = 2 * prev + OVERHEAD;
+        let grown = if 2 * prev < MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER {
+            2 * prev
+        } else {
+            MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER
+        };
+        let raw = grown + OVERHEAD;
         let aligned = (raw + TYPICAL_PAGE_SIZE - 1) & !(TYPICAL_PAGE_SIZE - 1);
         aligned - OVERHEAD
     }
@@ -75,13 +83,60 @@ fn allocated_and_used_bytes() {
     assert_eq!(b.used_bytes(), small.size() * 2 + big.size() + huge.size());
     assert_eq!(chunk_count(&mut b), 3);
 
-    // `reset` with multiple chunks deallocates every chunk except the most recent (which is also the largest),
+    // `reset` with multiple chunks deallocates every chunk except the most recent,
     // so `allocated_bytes` after reset equals just the size of that surviving chunk
     b.reset();
     let after_reset = b.allocated_bytes();
     assert_eq!(after_reset, THIRD_CHUNK);
     assert_eq!(b.used_bytes(), 0);
     assert_eq!(chunk_count(&mut b), 1);
+}
+
+// Sizes of the arena's chunks without footer, oldest first.
+// Uses private `CHUNK_FOOTER_SIZE`.
+fn chunk_sizes<const MIN_ALIGN: usize>(b: &Arena<MIN_ALIGN>) -> Vec<usize> {
+    let mut sizes = vec![];
+    let mut next_footer_ptr = b.current_chunk_footer_ptr.get();
+    while let Some(footer_ptr) = next_footer_ptr {
+        // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+        let footer = unsafe { footer_ptr.as_ref() };
+        sizes.push(footer.layout.size() - CHUNK_FOOTER_SIZE);
+        next_footer_ptr = footer.previous_chunk_footer_ptr.get();
+    }
+    sizes.reverse();
+    sizes
+}
+
+// Uses private `DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER` and `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`
+#[test]
+fn chunk_growth_is_capped() {
+    let b = Arena::new();
+
+    // Chunks double in size up to `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`, and then stay at that size
+    let small = Layout::from_size_align(64, 1).unwrap();
+    for _ in 0..10_000 {
+        b.alloc_layout(small);
+    }
+    let sizes = chunk_sizes(&b);
+    assert_eq!(sizes[0], DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
+    assert!(sizes.len() > 3);
+    assert!(sizes.iter().all(|&size| size <= MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER));
+    assert_eq!(sizes.last(), Some(&MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER));
+    // Unused capacity is at most the free space in the last chunk, plus what each chunk left at
+    // its end because the next allocation did not fit
+    assert!(
+        b.allocated_bytes() - b.used_bytes()
+            < MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER + sizes.len() * small.size()
+    );
+
+    // A bigger allocation gets a chunk of its own size, and the chunk after it is capped again
+    let big = Layout::from_size_align(MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER * 4, 1).unwrap();
+    b.alloc_layout(big);
+    let medium = Layout::from_size_align(MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER, 1).unwrap();
+    b.alloc_layout(medium);
+    let sizes = chunk_sizes(&b);
+    assert!(sizes[sizes.len() - 2] >= big.size());
+    assert_eq!(sizes[sizes.len() - 1], MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER);
 }
 
 // Uses private `bumpalo_alloc` module

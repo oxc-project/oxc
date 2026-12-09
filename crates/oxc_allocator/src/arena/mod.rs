@@ -26,7 +26,7 @@ mod utils;
 
 #[cfg(feature = "testing")]
 pub use bumpalo_alloc::AllocErr;
-use create::DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER;
+use create::{DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER, MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER};
 
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 #[cfg_attr(not(feature = "testing"), expect(clippy::redundant_pub_crate))]

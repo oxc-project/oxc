@@ -28,9 +28,10 @@ use oxc_data_structures::assert_unchecked;
 /// `&` or `&mut` references to data in the first chunk remain valid. This is unlike e.g. `Vec` which
 /// copies all existing data when it grows.
 ///
-/// Each chunk is at least double the size of the last one, so growth in capacity is exponential.
+/// Each new chunk is double the size of the last one, but at most 32 KiB, unless a single allocation
+/// needs a bigger one.
 ///
-/// [`Allocator::reset`] keeps only the last chunk (the biggest one), and discards any other chunks,
+/// [`Allocator::reset`] keeps only the last chunk, and discards any other chunks,
 /// returning their memory to the parent allocator (the global allocator by default).
 /// The last chunk has its cursor rewound back to the start, so it's empty,
 /// ready to be re-used for allocating more data.
@@ -109,20 +110,21 @@ use oxc_data_structures::assert_unchecked;
 ///
 /// 3. When the [`Allocator`] is reset, there are no excess chunks to discard, so no system calls.
 ///
-/// Because [`reset`] keeps only the biggest chunk (see above), re-using the same [`Allocator`]
-/// for multiple similar workloads will result in the [`Allocator`] swiftly stabilizing at a capacity
-/// which is sufficient to service those workloads with a single chunk.
+/// Because [`reset`] keeps the last chunk, re-using the same [`Allocator`] for multiple similar
+/// workloads which fit in one chunk will result in the [`Allocator`] swiftly stabilizing on that
+/// single chunk. New chunks grow to at most 32 KiB, so a bigger workload adds chunks each round.
+/// Their memory usually comes from the chunks which the previous [`reset`] returned to the parent
+/// allocator.
 ///
-/// If workload is completely uniform, it reaches stable state on the 3rd round.
+/// If workload is completely uniform and fits in one chunk, it reaches stable state on the 2nd round.
 ///
 /// ```no_run
-/// # // This isn't run as a doctest. It's much too slow.
 /// # use oxc_allocator::Allocator;
 /// let mut allocator = Allocator::new();
 ///
 /// fn workload(allocator: &Allocator) {
-///     // Allocate 4 MB of data in small chunks
-///     for i in 0..1_000_000u32 {
+///     // Allocate 32 KB of data in small chunks
+///     for i in 0..8_000u32 {
 ///         allocator.alloc(i);
 ///     }
 /// }
@@ -130,22 +132,15 @@ use oxc_data_structures::assert_unchecked;
 /// // 1st round
 /// workload(&allocator);
 ///
-/// // `allocator` has capacity for 4 MB data, but split into many chunks.
-/// // `reset` throws away all chunks except the last one which will be approx 2 MB.
+/// // `workload` filled the first chunk, so a 2nd chunk was created of double the size.
+/// // `reset` discards the 1st chunk, leaving only the 2nd one.
 /// allocator.reset();
 ///
 /// // 2nd round
+/// // `allocator` now has sufficient capacity for all allocations in a single chunk.
 /// workload(&allocator);
 ///
-/// // `workload` filled the 2 MB chunk, so a 2nd chunk was created of double the size (4 MB).
-/// // `reset` discards the smaller chunk, leaving only a single 4 MB chunk.
-/// allocator.reset();
-///
-/// // 3rd round
-/// // `allocator` now has sufficient capacity for all allocations in a single 4 MB chunk.
-/// workload(&allocator);
-///
-/// // `reset` has no chunks to discard. It keeps the single 4 MB chunk. No system calls.
+/// // `reset` has no chunks to discard. It keeps the single chunk. No system calls.
 /// allocator.reset();
 ///
 /// // More rounds

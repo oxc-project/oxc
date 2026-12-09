@@ -4,7 +4,11 @@
 //! They all ultimately call into `alloc_layout` or `try_alloc_layout`, defined in this module.
 //! (`alloc_layout` and `try_alloc_layout` are also public methods)
 
-use std::{alloc::Layout, cmp::max, ptr::NonNull};
+use std::{
+    alloc::Layout,
+    cmp::{max, min},
+    ptr::NonNull,
+};
 
 use allocator_api2::alloc::{AllocError, Allocator};
 
@@ -12,6 +16,7 @@ use oxc_data_structures::assert_unchecked;
 
 use super::{
     Arena, CHUNK_FOOTER_SIZE, DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER, EMPTY_ARENA_DATA_PTR,
+    MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER,
     bumpalo_alloc::{Alloc as BumpaloAlloc, AllocErr},
     utils::{
         is_pointer_aligned_to, layout_from_size_align, oom, round_down_to, round_mut_ptr_down_to,
@@ -378,19 +383,23 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         }
 
         // Get a new chunk from the parent allocator (the global allocator by default).
-        // By default, we want our new chunk to be about twice as big as the previous chunk.
+        // By default, we want our new chunk to be about twice as big as the previous chunk,
+        // up to `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`.
         // If the parent allocator refuses it, we try to divide it by half until it works for `layout`
         // or the requested size is smaller than the default chunk size.
         let min_new_chunk_size = max(layout.size(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
 
         let mut size = match current_footer_ptr {
-            // Double the size of the current chunk, but not less than `min_new_chunk_size`
+            // Double the size of the current chunk, up to the maximum, but not less than `min_new_chunk_size`
             Some(footer_ptr) => {
                 // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
                 let footer = unsafe { footer_ptr.as_ref() };
                 let current_size_without_footer = footer.layout.size() - CHUNK_FOOTER_SIZE;
                 // `current_size_without_footer * 2` cannot overflow because `Layout::size()` is always `<= isize::MAX`
-                max(current_size_without_footer * 2, min_new_chunk_size)
+                max(
+                    min(current_size_without_footer * 2, MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER),
+                    min_new_chunk_size,
+                )
             }
             // No existing chunks, so just use `min_new_chunk_size`
             None => min_new_chunk_size,
