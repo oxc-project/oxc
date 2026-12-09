@@ -1,0 +1,137 @@
+name: Oxc instruction-count pilot
+
+on:
+  push:
+    branches: [codex/oxc-instruction-count-pilot-f5be8dad]
+    paths: [.github/workflows/oxc-dynamorio-pilot.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        vm: [1, 2]
+    env:
+      DR_RELEASE: 11.92.20791
+      DR_SHA256: 8f01aea39c060ab4cfa390fd5d421b0d78d133473928d4b723cd1b8a75e908d9
+    steps:
+      - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b
+      - name: Prepare DynamoRIO
+        shell: bash
+        run: |
+          start=$SECONDS
+          archive="$RUNNER_TEMP/dynamorio.tar.gz"
+          url="https://github.com/DynamoRIO/dynamorio/releases/download/cronbuild-$DR_RELEASE/DynamoRIO-AArch64-Linux-$DR_RELEASE.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 "$url" -o "$archive"
+          printf '%s  %s\n' "$DR_SHA256" "$archive" | sha256sum --check
+          dr_root="$RUNNER_TEMP/dynamorio"
+          mkdir -p "$dr_root"
+          tar -xzf "$archive" -C "$dr_root" --strip-components=1
+          cmake -S "$dr_root/samples" -B "$RUNNER_TEMP/dr-client" \
+            -DDynamoRIO_DIR="$dr_root/cmake" -DSHOW_RESULTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/dr-client" --target inscount --parallel 2
+          dr_client=$(find "$RUNNER_TEMP/dr-client" -name libinscount.so -type f -print -quit)
+          test -n "$dr_client"
+          printf 'DRRUN=%s\nDR_CLIENT=%s\n' "$dr_root/bin64/drrun" "$dr_client" >> "$GITHUB_ENV"
+          printf 'DynamoRIO cold setup: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build fixed-work parser benchmark
+        shell: bash
+        run: |
+          cat > crates/oxc_parser/examples/dr_parse_probe.rs <<'RS'
+          use std::hint::black_box;
+
+          use oxc_allocator::Allocator;
+          use oxc_parser::{ParseOptions, Source};
+          use oxc_span::SourceType;
+
+          const INPUT_PATH: &str = "packages/codegen/src-js/print/expression.ts";
+          const INPUT: &str = include_str!(concat!(
+              env!("CARGO_MANIFEST_DIR"),
+              "/../../packages/codegen/src-js/print/expression.ts"
+          ));
+
+          fn main() {
+              let iterations: usize =
+                  std::env::args().nth(1).expect("pass iterations").parse().expect("integer");
+              let source_type = SourceType::from_path(INPUT_PATH).unwrap();
+              let mut allocator = Allocator::default();
+              for _ in 0..iterations {
+                  allocator.reset();
+                  let parsed = Source::from_str(black_box(INPUT), source_type, &allocator)
+                      .parse_with_options(ParseOptions {
+                          parse_regular_expression: true,
+                          ..ParseOptions::default()
+                      });
+                  assert!(parsed.diagnostics.is_empty(), "the TypeScript fixture failed to parse");
+                  black_box(parsed.program);
+              }
+          }
+          RS
+          cargo build --locked --release -p oxc_parser --example dr_parse_probe
+          wc -c packages/codegen/src-js/print/expression.ts
+      - name: Count instructions and measure overhead
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import statistics
+          import subprocess
+          import time
+
+          binary = "target/release/examples/dr_parse_probe"
+          instrument = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
+
+          def run(prefix, iterations):
+              started = time.perf_counter()
+              proc = subprocess.run(
+                  [*prefix, binary, str(iterations)], check=True, text=True,
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90,
+              )
+              elapsed_ms = (time.perf_counter() - started) * 1000
+              if not prefix:
+                  return elapsed_ms, None
+              matches = re.findall(r"Instrumentation results: (\d+) instructions executed", proc.stdout)
+              if len(matches) != 1:
+                  raise RuntimeError(f"Expected one instruction count, got {proc.stdout!r}")
+              return elapsed_ms, int(matches[0])
+
+          native = []
+          dynamorio = []
+          counts = []
+          for trial in range(5):
+              if trial % 2:
+                  dr_ms, count = run(instrument, 64)
+                  native_ms, _ = run([], 64)
+              else:
+                  native_ms, _ = run([], 64)
+                  dr_ms, count = run(instrument, 64)
+              native.append(native_ms)
+              dynamorio.append(dr_ms)
+              counts.append(count)
+          extra_ms, extra_count = run(instrument, 65)
+          count_median = statistics.median(counts)
+          result = {
+              "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+              "native_ms": native,
+              "dynamorio_ms": dynamorio,
+              "counts": counts,
+              "extra_parse_ms": extra_ms,
+              "extra_parse_count": extra_count,
+              "count_spread_percent": 100 * (max(counts) - min(counts)) / count_median,
+              "extra_parse_percent": 100 * (extra_count - count_median) / count_median,
+              "median_overhead_ratio": statistics.median(dynamorio) / statistics.median(native),
+          }
+          report = json.dumps(result, indent=2)
+          print(report, flush=True)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n" + "".join("    " + line + "\n" for line in report.splitlines()))
+          if extra_count <= max(counts):
+              raise SystemExit("The extra parse was indistinguishable from baseline variation.")
+          PY
