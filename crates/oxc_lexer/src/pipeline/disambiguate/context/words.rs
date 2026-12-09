@@ -3,7 +3,7 @@
 
 use oxc_simd::{BASELINE, cpu_version};
 
-use crate::token::{OP_KIND_BASE, matches_tk, tk};
+use crate::token::{KW_KIND_BASE, OP_KIND_BASE, matches_tk, tk};
 
 use crate::pipeline::disambiguate::{
     common::{Prev, TokensView},
@@ -117,8 +117,10 @@ impl Walk {
                     && !self.operand_allowed()
             }
             tk!(KwLet) => {
+                // A binding follows: a pattern, or a name that is not a reserved word.
                 let nx = tokens.peek(end, cpu);
-                let binding = nx.kind == tk!(Ident)
+                let binding = (nx.kind == tk!(Ident)
+                    && !(KW_KIND_BASE..=tk!(KwWith)).contains(&tokens.ident_kw(nx.pos, cpu)))
                     || (nx.kind >= OP_KIND_BASE && matches!(nx.byte, b'[' | b'{'));
                 binding && (self.at_stmt_start() || self.top_kind() == FrameKind::Head)
             }
