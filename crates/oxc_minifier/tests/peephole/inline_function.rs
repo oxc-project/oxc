@@ -6,8 +6,8 @@ use oxc_span::SourceType;
 
 use crate::{
     CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, TreeShakeOptions,
-    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
-    test_same_options_source_type, test_same_smallest, test_smallest,
+    default_options, test, test_options, test_options_source_type, test_options_with_iterations,
+    test_same, test_same_options, test_same_options_source_type, test_same_smallest, test_smallest,
 };
 
 fn minify_with_mangle(source_text: &str, source_type: SourceType) -> String {
@@ -32,7 +32,7 @@ fn test_inline_single_use_function_declaration() {
     );
     test(
         "function c() { function b() { return 1; } function e() { return b(); } r.e = e; }",
-        "function c() { function b() { return 1; } r.e = function() { return b(); }; }",
+        "function c() { r.e = function() { return function() { return 1; }(); }; }",
     );
     test(
         "function c() { function f() {} r.a = f; r.b = f; }",
@@ -56,7 +56,7 @@ fn test_inline_single_use_function_declaration() {
     );
     test(
         "function c() { function a() { g() } function b() { a() } r.b = b; }",
-        "function c() { function a() { g(); } r.b = function() { a(); }; }",
+        "function c() { r.b = function() { (function() { g(); })(); }; }",
     );
     test(
         "function c() { function f() { g() } for (const x of k()) h(x); r.f = f; }",
@@ -262,15 +262,6 @@ fn same_scope_skips() {
         SourceType::script(),
         &CompressOptions::smallest(),
     );
-
-    // Self-recursion and cross-scope uses are not inlined in same-scope mode.
-    test_same_smallest(
-        "function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); } console.log(fact(5));",
-    );
-    test_same_smallest("function f(x) { return g(x); } export function outer(a) { return f(a); }");
-    test_same_smallest(
-        "function f() { return g(); } for (let i = 0; i < 10; i++) console.log(f());",
-    );
 }
 
 #[test]
@@ -370,10 +361,6 @@ fn cross_scope_single_run_control_flow() {
         "function f() { return g(); } export class C { static { console.log(f()); } }",
         "export class C { static { console.log(function() { return g(); }()); } }",
     );
-    // Instance fields and methods are repeatable and not entered in single-run mode.
-    test_same_smallest("function f() { return g(); } export class C { x = f(); }");
-    test_same_smallest("function f() { return g(); } export class C { x = f; }");
-    test_same_smallest("function f() { return g(); } export class C { m() { return f(); } }");
 
     // Functions referencing private members are not moved into nested class scopes.
     test_same_smallest(
@@ -398,6 +385,9 @@ fn cross_scope_single_run_loops_with_and_shadowing() {
     );
 
     // Loop bodies / tests / updates do NOT inline.
+    test_same_smallest(
+        "function f() { return g(); } for (let i = 0; i < 10; i++) console.log(f());",
+    );
     test_same_smallest("function f() { return g(); } for (let i = 0; f(); i++) log(i);");
     test_same_smallest("function f() { return g(); } for (let i = 0; i < 10; i += f()) log(i);");
     test_smallest(
@@ -479,6 +469,119 @@ fn cross_scope_single_run_loops_with_and_shadowing() {
     assert_eq!(
         first, second,
         "compress+mangle idempotency failed:\nfirst:\n{first}\nsecond:\n{second}"
+    );
+    test_options_source_type(
+        "function f() { return g(); } function strict() { 'use strict'; return f(); } module.exports = strict;",
+        "function f() { return g(); } module.exports = function() { 'use strict'; return f(); };",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn cross_scope_nested_functions_and_classes() {
+    // Direct call inside a nested function/arrow in strict mode is inlined.
+    test_smallest(
+        "function f(x) { return g(x); } export function outer(a) { return f(a); }",
+        "export function outer(a) { return function(x) { return g(x); }(a); }",
+    );
+    test_smallest(
+        "function f(x) { return g(x); } export const outer = (a) => f(a);",
+        "export const outer = (a) => function(x) { return g(x); }(a);",
+    );
+
+    // Non-call value reference inside a repeatable function is NOT inlined
+    // (would allocate a fresh closure per call).
+    test_same_smallest("function f(x) { return g(x); } export function outer() { return f; }");
+    test_same_smallest("function f(x) { return g(x); } export const outer = () => f;");
+
+    // Optional call and `new` inside a repeatable function are NOT inlined.
+    test_same_smallest("function f(x) { return g(x); } export function outer() { return f?.(1); }");
+    test_same_smallest(
+        "function Foo(x) { this.x = x; } export function outer() { return new Foo(1); }",
+    );
+
+    // Generators are NOT inlined into repeatable functions.
+    test_same_smallest("function* f() { yield g(); } export function outer() { return f(); }");
+
+    // Sloppy function declarations are NOT inlined into repeatable functions.
+    test_same_options_source_type(
+        "function f() { return g(); } module.exports = function() { return f(); };",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
+    // Instance fields and methods are repeatable: direct strict calls inline, values do not.
+    test_smallest(
+        "function f() { return g(); } export class C { x = f(); }",
+        "export class C { x = function() { return g(); }(); }",
+    );
+    test_same_smallest("function f() { return g(); } export class C { x = f; }");
+    test_smallest(
+        "function f() { return g(); } export class C { m() { return f(); } }",
+        "export class C { m() { return function() { return g(); }(); } }",
+    );
+    test_same_smallest("function f() { return g(); } export class C { m() { return f; } }");
+
+    // Shadowing parameter in nested function is alpha-renamed so inlining stays sound and idempotent.
+    test_smallest(
+        "let x = g(); function f() { return x; } export function outer(x) { return [f(), x]; }",
+        "let x = g(); export function outer(_x) { return [function() { return x; }(), _x]; }",
+    );
+    let source = "let x = g(); function f() { return x; } export function outer(x) { return console.log(f(), x); }";
+    let first = minify_with_mangle(source, SourceType::mjs());
+    let second = minify_with_mangle(&first, SourceType::mjs());
+    assert_eq!(
+        first, second,
+        "compress+mangle idempotency failed:\nfirst:\n{first}\nsecond:\n{second}"
+    );
+
+    // A function declaration owns its own `arguments`, so moving it into a nested function does not conflict.
+    test_smallest(
+        "export function outer() { function f() { return arguments; } return function() { return f(); }; }",
+        "export function outer() { return function() { return function() { return arguments; }(); }; }",
+    );
+
+    // Functions referencing private members are not moved across nested class scopes.
+    test_same_smallest(
+        "export class Outer { #x = 1; m(o) { function f() { return o.#x; } return class { #x = 2; n() { return [this.#x, f()]; } }; } }",
+    );
+    test_same_smallest(
+        "export class Outer { #x = 1; m(o) { function f() { return o.#x; } return class { #y = 2; n() { return [this.#y, f()]; } }; } }",
+    );
+}
+
+#[test]
+fn chains_and_recursion() {
+    // Single-pass chain resolution (declaration order and reverse order).
+    test_options_with_iterations(
+        "function a() { return b(); } function b() { return c(); } function c() { return g(); } console.log(a());",
+        "console.log(function() { return function() { return function() { return g(); }(); }(); }());",
+        1,
+        &CompressOptions::smallest(),
+    );
+    test_options_with_iterations(
+        "function c() { return g(); } function b() { return c(); } function a() { return b(); } console.log(a());",
+        "console.log(function() { return function() { return function() { return g(); }(); }(); }());",
+        1,
+        &CompressOptions::smallest(),
+    );
+
+    // Phase 2: unplaced candidate (e.g. used inside a loop) still receives its single-use helper.
+    test_smallest(
+        "function helper() { return g(); } function runner() { return helper(); } for (let i = 0; i < 3; i++) console.log(runner());",
+        "function runner() { return function() { return g(); }(); } for (let i = 0; i < 3; i++) console.log(runner());",
+    );
+
+    // Self-recursion is never inlined.
+    test_same_smallest(
+        "function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); } console.log(fact(5));",
+    );
+
+    // Mutual recursion: `b` inlines into `a`, leaving `a` self-recursive and uninlined.
+    test_smallest(
+        "function a(n) { return n > 0 ? b(n - 1) : 0; } function b(n) { return a(n - 1); } console.log(a(5));",
+        "function a(n) { return n > 0 ? function(n) { return a(n - 1); }(n - 1) : 0; } console.log(a(5));",
     );
 }
 

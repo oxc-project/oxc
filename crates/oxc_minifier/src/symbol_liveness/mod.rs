@@ -50,7 +50,11 @@
 //!    comes from `Reference::scope_id()` and the registered function-scope
 //!    ancestors. A transform that changes the nearest owning function must
 //!    instead drop and recreate the reference, so the pass-change gate requests
-//!    a new analysis.
+//!    a new analysis — unless it is moving a live single-use function
+//!    declaration into the scope of its sole reference, which unregisters the
+//!    moved function and reparents its `ScopeId` under the target scope so every
+//!    moved reference resolves to the same owning function as the replaced
+//!    reference.
 //! 3. **Do not create a path to a function already published as dead.** Deadness
 //!    is monotonic. Transforms may duplicate an already-live reference, but
 //!    must not make an unreachable binding reachable; debug builds assert that
@@ -290,8 +294,9 @@ impl<'a> FunctionGraph<'a> {
             return;
         }
         debug_assert!(!self.is_dead(symbol_id));
-        // The body's references now belong to the enclosing function, which held
-        // `f`'s last live reference, so nothing new becomes dead.
+        // The body's references now belong to the target function (via reparenting
+        // of `scope_id` when moved across scopes), which held `f`'s sole live
+        // reference, so reachability of every other symbol is unchanged.
         self.function_by_scope[scope_id.index()] = None;
         self.candidates.unset_bit(symbol_id.index());
     }
@@ -682,7 +687,9 @@ pub fn register_default_export(
 /// later pass removes the count-dead owner; removing its body then drops
 /// candidate-target references and triggers recomputation. Fresh references
 /// cannot resurrect a published dead function, so additions alone need no
-/// recompute. Scope-only rewrites preserve the nearest function owner.
+/// recompute. Scope-only rewrites and single-use function inlining (which
+/// unregisters `f` and reparents `f`'s scope into its sole reference's scope)
+/// preserve reachability without requiring a recompute.
 pub fn dead_references_affect_analysis(ctx: &TraverseCtx<'_>) -> bool {
     let Some(liveness) = ctx.state.symbols.liveness() else { return false };
     let Some(graph) = &liveness.recursive_functions else { return false };

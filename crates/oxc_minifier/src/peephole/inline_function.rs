@@ -17,6 +17,8 @@ use oxc_syntax::{
 use super::PeepholeOptimizations;
 use crate::TraverseCtx;
 
+const MAX_CHAIN_DEPTH: u32 = 32;
+
 enum Placement {
     SameScope,
     CrossScope { target_scope_id: ScopeId, conflicts: Vec<(ScopeId, SymbolId)> },
@@ -26,12 +28,13 @@ struct Candidate {
     stmt_idx: usize,
     symbol_id: SymbolId,
     scope_id: ScopeId,
+    sole_ref_scope_id: ScopeId,
     placed: bool,
 }
 
 impl<'a> PeepholeOptimizations {
     /// Inline single-use `FunctionDeclaration`s into their sole expression
-    /// reference within the same statement list or a single-run descendant scope.
+    /// reference within the same statement list or an eligible descendant scope.
     pub(super) fn inline_single_use_function_declarations(
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
@@ -69,8 +72,14 @@ impl<'a> PeepholeOptimizations {
                 continue;
             }
             let sole_ref = scoping.get_reference(refs[0]);
+            let sole_ref_scope_id = sole_ref.scope_id();
             if sole_ref.is_write()
-                || !is_in_single_run_descendant_scope(sole_ref.scope_id(), decl_scope_id, scoping)
+                || !is_eligible_descendant_scope(
+                    sole_ref_scope_id,
+                    decl_scope_id,
+                    f_scope_id,
+                    scoping,
+                )
             {
                 continue;
             }
@@ -117,7 +126,13 @@ impl<'a> PeepholeOptimizations {
             }
 
             any_sloppy |= is_sloppy;
-            candidates.push(Candidate { stmt_idx, symbol_id, scope_id: f_scope_id, placed: false });
+            candidates.push(Candidate {
+                stmt_idx,
+                symbol_id,
+                scope_id: f_scope_id,
+                sole_ref_scope_id,
+                placed: false,
+            });
         }
 
         if candidates.is_empty() {
@@ -150,26 +165,50 @@ impl<'a> PeepholeOptimizations {
         // Sorted for `lookup_candidate`; placement uses `stmt_idx`, not this order.
         candidates.sort_unstable_by_key(|c| c.symbol_id);
 
+        let mut active_fn_scopes = ArenaVec::new_in(ctx);
+        for candidate in &candidates {
+            for scope_id in scoping.scope_ancestors(candidate.sole_ref_scope_id) {
+                if scope_id == decl_scope_id {
+                    break;
+                }
+                if scoping.scope_flags(scope_id).is_function() {
+                    active_fn_scopes.push(scope_id);
+                }
+            }
+        }
+        active_fn_scopes.sort_unstable();
+        active_fn_scopes.dedup();
+
         // Walk each statement while holding the others, so a candidate's declaration
         // is moved out of its slot (and the placeholder allocated) only once its sole
-        // reference is placed. Unplaced declarations stay where they are; the walker
-        // does not enter function bodies, so visiting them is a no-op. Placed slots
-        // become EmptyStatement and are dropped by minimize_statements without
-        // drop_statement.
+        // reference is placed. Placed slots become EmptyStatement and are dropped by
+        // minimize_statements without drop_statement.
         let mut remaining = candidates.len();
         let mut scope_stack = ArenaVec::new_in(ctx);
         let mut renames = FxHashMap::default();
+
+        // Phase 1: walk non-candidate statements in `stmts`.
         for stmt_idx in 0..stmts.len() {
+            if let Statement::FunctionDeclaration(f) = &stmts[stmt_idx]
+                && let Some(id) = &f.id
+                && let Some(sym) = id.symbol_id.get()
+                && candidates.binary_search_by_key(&sym, |c| c.symbol_id).is_ok()
+            {
+                continue;
+            }
             let (before, rest) = stmts.split_at_mut(stmt_idx);
             let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
             let mut inliner = FunctionInliner {
                 ctx,
                 decl_is_strict,
                 candidates: &mut candidates,
+                active_fn_scopes: &active_fn_scopes,
                 remaining,
                 nested_annex_b: &nested_annex_b,
                 scope_stack: &mut scope_stack,
+                in_repeatable_scope: false,
                 nested_class_depth: 0,
+                chain_depth: 0,
                 renames: &mut renames,
                 stmt_idx,
                 before,
@@ -178,9 +217,58 @@ impl<'a> PeepholeOptimizations {
             inliner.visit_statement(current);
             debug_assert!(inliner.scope_stack.is_empty());
             debug_assert_eq!(inliner.nested_class_depth, 0);
+            debug_assert!(!inliner.in_repeatable_scope);
             remaining = inliner.remaining;
             if remaining == 0 {
                 break;
+            }
+        }
+
+        // Phase 2: walk remaining unplaced candidate bodies so single-use helpers
+        // referenced only inside an unplaced candidate can still inline in the same pass.
+        if remaining > 0 {
+            for candidate_idx in 0..candidates.len() {
+                if remaining == 0 {
+                    break;
+                }
+                if candidates[candidate_idx].placed {
+                    continue;
+                }
+                let scope_id = candidates[candidate_idx].scope_id;
+                let stmt_idx = candidates[candidate_idx].stmt_idx;
+                if active_fn_scopes.binary_search(&scope_id).is_err() {
+                    #[cfg(debug_assertions)]
+                    assert_pruned_function_has_no_candidate_ref(
+                        ctx.scoping(),
+                        &candidates,
+                        stmt_idx,
+                        scope_id,
+                    );
+                    continue;
+                }
+                let (before, rest) = stmts.split_at_mut(stmt_idx);
+                let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
+                let Statement::FunctionDeclaration(func) = current else { unreachable!() };
+                let mut inliner = FunctionInliner {
+                    ctx,
+                    decl_is_strict,
+                    candidates: &mut candidates,
+                    active_fn_scopes: &active_fn_scopes,
+                    remaining,
+                    nested_annex_b: &nested_annex_b,
+                    scope_stack: &mut scope_stack,
+                    in_repeatable_scope: true,
+                    nested_class_depth: 0,
+                    chain_depth: 0,
+                    renames: &mut renames,
+                    stmt_idx,
+                    before,
+                    after,
+                };
+                walk_js_mut::walk_function(&mut inliner, func, ScopeFlags::Function);
+                debug_assert!(inliner.scope_stack.is_empty());
+                debug_assert_eq!(inliner.nested_class_depth, 0);
+                remaining = inliner.remaining;
             }
         }
 
@@ -194,24 +282,40 @@ impl<'a> PeepholeOptimizations {
     }
 }
 
-/// Pre-filter: whether `ref_scope_id` is `decl_scope_id` or a descendant
-/// non-function, non-`with` scope (blocks, `switch`, `catch`, `for` heads,
-/// classes, static blocks).
-fn is_in_single_run_descendant_scope(
+/// Whether `ref_scope_id` is `decl_scope_id` or a descendant scope outside `f_scope_id`
+/// and not enclosed in a `with` statement.
+fn is_eligible_descendant_scope(
     ref_scope_id: ScopeId,
     decl_scope_id: ScopeId,
+    f_scope_id: ScopeId,
     scoping: &Scoping,
 ) -> bool {
     for scope_id in scoping.scope_ancestors(ref_scope_id) {
         if scope_id == decl_scope_id {
             return true;
         }
-        let flags = scoping.scope_flags(scope_id);
-        if flags.is_function() || flags.is_with() {
+        if scope_id == f_scope_id || scoping.scope_flags(scope_id).is_with() {
             return false;
         }
     }
     false
+}
+
+#[cfg(debug_assertions)]
+fn assert_pruned_function_has_no_candidate_ref(
+    scoping: &Scoping,
+    candidates: &[Candidate],
+    current_stmt_idx: usize,
+    fn_scope_id: ScopeId,
+) {
+    for candidate in candidates {
+        if !candidate.placed && candidate.stmt_idx != current_stmt_idx {
+            debug_assert!(
+                !scoping.scope_ancestors(candidate.sole_ref_scope_id).any(|s| s == fn_scope_id),
+                "pruned function scope {fn_scope_id:?} contains candidate's sole reference"
+            );
+        }
+    }
 }
 
 /// Collect names of plain function declarations nested inside a block, `if`,
@@ -273,11 +377,14 @@ struct FunctionInliner<'a, 's> {
     ctx: &'s mut TraverseCtx<'a>,
     decl_is_strict: bool,
     candidates: &'s mut ArenaVec<'a, Candidate>,
+    active_fn_scopes: &'s [ScopeId],
     remaining: usize,
     nested_annex_b: &'s IdentHashSet<'a>,
     /// Live intervening scopes strictly below `decl_scope_id`.
     scope_stack: &'s mut ArenaVec<'a, Option<ScopeId>>,
+    in_repeatable_scope: bool,
     nested_class_depth: u32,
+    chain_depth: u32,
     renames: &'s mut FxHashMap<SymbolId, Ident<'a>>,
     /// Index of the statement being walked.
     stmt_idx: usize,
@@ -320,11 +427,39 @@ impl<'a> FunctionInliner<'a, '_> {
         self.candidates.binary_search_by_key(&symbol_id, |c| c.symbol_id).ok()
     }
 
+    fn has_active_fn_scope(&self, scope_id: ScopeId) -> bool {
+        self.active_fn_scopes.binary_search(&scope_id).is_ok()
+    }
+
+    #[cfg(debug_assertions)]
+    fn assert_pruned_function_has_no_candidate_ref(&self, fn_scope_id: ScopeId) {
+        assert_pruned_function_has_no_candidate_ref(
+            self.ctx.scoping(),
+            self.candidates,
+            self.stmt_idx,
+            fn_scope_id,
+        );
+    }
+
     /// Validate moving `func` (with `f_scope_id`) into the current live
     /// `scope_stack` position.
-    fn validate_placement(&self, func: &Function<'a>, f_scope_id: ScopeId) -> Option<Placement> {
+    fn validate_placement(
+        &self,
+        func: &Function<'a>,
+        f_scope_id: ScopeId,
+        is_call_callee: bool,
+    ) -> Option<Placement> {
         if self.scope_stack.is_empty() {
             return Some(Placement::SameScope);
+        }
+
+        // Inside a repeatable execution context (function/arrow body or instance field
+        // initializer), only inline direct calls to strict non-generator functions:
+        // non-call uses would allocate a new closure identity per invocation, generators
+        // carry per-instance prototype/state expectations, and sloppy functions expose
+        // `.caller`, `arguments.callee`, and nested Annex B shadowing.
+        if self.in_repeatable_scope && (!is_call_callee || func.generator || !self.decl_is_strict) {
+            return None;
         }
 
         let scoping = self.ctx.scoping();
@@ -359,18 +494,26 @@ impl<'a> FunctionInliner<'a, '_> {
 
     /// Try to replace `expr` (an `IdentifierReference` to a single-use candidate)
     /// with a `FunctionExpression`. Returns `Some(func.pure)` on success.
-    fn try_place_expression(&mut self, expr: &mut Expression<'a>) -> Option<bool> {
+    fn try_place_expression(
+        &mut self,
+        expr: &mut Expression<'a>,
+        is_call_callee: bool,
+    ) -> Option<bool> {
         let Expression::Identifier(ident) = expr else { return None };
         let reference_id = ident.reference_id.get()?;
         let symbol_id = self.ctx.scoping().get_reference(reference_id).symbol_id()?;
         let candidate_idx = self.lookup_candidate(symbol_id)?;
         let candidate = &self.candidates[candidate_idx];
-        if candidate.placed {
+        if candidate.placed || candidate.stmt_idx == self.stmt_idx {
             return None;
         }
         let scope_id = candidate.scope_id;
         let candidate_stmt_idx = candidate.stmt_idx;
-        let placement = self.validate_placement(self.get_function(candidate_stmt_idx), scope_id)?;
+        let placement = self.validate_placement(
+            self.get_function(candidate_stmt_idx),
+            scope_id,
+            is_call_callee,
+        )?;
 
         let reparent_target = match placement {
             Placement::SameScope => None,
@@ -410,6 +553,24 @@ impl<'a> FunctionInliner<'a, '_> {
         self.ctx.replace_expression(expr, Expression::FunctionExpression(func));
         self.remaining -= 1;
 
+        // Immediately walk the placed function body to resolve single-pass chains
+        // against the live `scope_stack`.
+        if self.remaining > 0 && self.chain_depth < MAX_CHAIN_DEPTH {
+            if self.has_active_fn_scope(scope_id) {
+                if let Expression::FunctionExpression(placed_fn) = expr {
+                    self.chain_depth += 1;
+                    let prev_repeatable = self.in_repeatable_scope;
+                    self.in_repeatable_scope = true;
+                    walk_js_mut::walk_function(self, placed_fn, ScopeFlags::Function);
+                    self.in_repeatable_scope = prev_repeatable;
+                    self.chain_depth -= 1;
+                }
+            } else {
+                #[cfg(debug_assertions)]
+                self.assert_pruned_function_has_no_candidate_ref(scope_id);
+            }
+        }
+
         Some(pure)
     }
 
@@ -418,12 +579,13 @@ impl<'a> FunctionInliner<'a, '_> {
         callee: &mut Expression<'a>,
         arguments: &mut ArenaVec<'a, Argument<'a>>,
         pure: &mut bool,
+        is_direct_callee: bool,
     ) {
         if self.remaining == 0 {
             return;
         }
         if matches!(callee, Expression::Identifier(_)) {
-            if let Some(is_pure) = self.try_place_expression(callee)
+            if let Some(is_pure) = self.try_place_expression(callee, is_direct_callee)
                 && is_pure
             {
                 *pure = true;
@@ -458,7 +620,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         if self.remaining == 0 {
             return;
         }
-        if self.try_place_expression(it).is_some() {
+        if self.try_place_expression(it, false).is_some() {
             return;
         }
         walk_js_mut::walk_expression(self, it);
@@ -493,7 +655,7 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
             if it.key.is_specific_id("__proto__") {
                 return;
             }
-            if self.try_place_expression(&mut it.value).is_some() {
+            if self.try_place_expression(&mut it.value, false).is_some() {
                 it.shorthand = false;
             }
             return;
@@ -502,17 +664,48 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
     }
 
     fn visit_call_expression(&mut self, it: &mut CallExpression<'a>) {
-        self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure);
+        self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure, !it.optional);
     }
 
     fn visit_new_expression(&mut self, it: &mut NewExpression<'a>) {
-        self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure);
+        self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure, false);
     }
 
-    // Single-run scopes only: do not enter nested functions/arrows or loop bodies.
-    fn visit_function(&mut self, _it: &mut Function<'a>, _flags: ScopeFlags) {}
+    fn visit_function(&mut self, it: &mut Function<'a>, flags: ScopeFlags) {
+        if self.remaining == 0 {
+            return;
+        }
+        let Some(fn_scope_id) = it.scope_id.get() else {
+            return;
+        };
+        if !self.has_active_fn_scope(fn_scope_id) {
+            #[cfg(debug_assertions)]
+            self.assert_pruned_function_has_no_candidate_ref(fn_scope_id);
+            return;
+        }
+        let prev_repeatable = self.in_repeatable_scope;
+        self.in_repeatable_scope = true;
+        walk_js_mut::walk_function(self, it, flags);
+        self.in_repeatable_scope = prev_repeatable;
+    }
 
-    fn visit_arrow_function_expression(&mut self, _it: &mut ArrowFunctionExpression<'a>) {}
+    fn visit_arrow_function_expression(&mut self, it: &mut ArrowFunctionExpression<'a>) {
+        if self.remaining == 0 {
+            return;
+        }
+        let Some(fn_scope_id) = it.scope_id.get() else {
+            return;
+        };
+        if !self.has_active_fn_scope(fn_scope_id) {
+            #[cfg(debug_assertions)]
+            self.assert_pruned_function_has_no_candidate_ref(fn_scope_id);
+            return;
+        }
+        let prev_repeatable = self.in_repeatable_scope;
+        self.in_repeatable_scope = true;
+        walk_js_mut::walk_arrow_function_expression(self, it);
+        self.in_repeatable_scope = prev_repeatable;
+    }
 
     fn visit_class(&mut self, it: &mut Class<'a>) {
         if self.remaining == 0 {
@@ -535,10 +728,15 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         }
         self.visit_decorators(&mut it.decorators);
         self.visit_property_key(&mut it.key);
-        if it.r#static
-            && let Some(value) = &mut it.value
-        {
-            self.visit_expression(value);
+        if let Some(value) = &mut it.value {
+            if it.r#static {
+                self.visit_expression(value);
+            } else {
+                let prev_repeatable = self.in_repeatable_scope;
+                self.in_repeatable_scope = true;
+                self.visit_expression(value);
+                self.in_repeatable_scope = prev_repeatable;
+            }
         }
     }
 
@@ -548,10 +746,15 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         }
         self.visit_decorators(&mut it.decorators);
         self.visit_property_key(&mut it.key);
-        if it.r#static
-            && let Some(value) = &mut it.value
-        {
-            self.visit_expression(value);
+        if let Some(value) = &mut it.value {
+            if it.r#static {
+                self.visit_expression(value);
+            } else {
+                let prev_repeatable = self.in_repeatable_scope;
+                self.in_repeatable_scope = true;
+                self.visit_expression(value);
+                self.in_repeatable_scope = prev_repeatable;
+            }
         }
     }
 
