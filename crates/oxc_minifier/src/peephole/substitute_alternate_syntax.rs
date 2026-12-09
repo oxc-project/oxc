@@ -1924,65 +1924,53 @@ impl<'a> PeepholeOptimizations {
         // `manual_pure_functions` (which matches named paths like `styled`)
         // can never apply — only an explicit `/* @__PURE__ */` annotation can.
         let is_pure = call_expr.pure && ctx.annotations();
+        let span = call_expr.span;
 
         if let Expression::ArrowFunctionExpression(f) = &mut call_expr.callee
             && !f.r#async
             && !f.params.has_parameter()
         {
-            if let Some(expr) = f.get_expression_mut() {
-                // Replace "(() => foo())()" with "foo()"
-                let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                    Expression::new_void_0(call_expr.span, ctx)
-                } else if let Some(taken) = Self::try_take_iife_body(expr, is_pure, ctx) {
-                    // Replace "(() => o.f)()()" with "(0, o.f)()"
-                    Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                } else {
-                    return;
-                };
-                ctx.replace_expression(e, new_value);
-                return;
-            }
-            let Some(body) = f.get_function_body_mut() else { return };
-            if body.statements.len() != 1 || !body.directives.is_empty() {
-                return;
-            }
-            match &mut body.statements[0] {
-                Statement::ExpressionStatement(expr_stmt) => {
-                    // Replace "(() => { foo() })()" with "(foo(), undefined)"
-                    let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                        Expression::new_void_0(call_expr.span, ctx)
-                    } else if let Some(taken) =
-                        Self::try_take_iife_body(&mut expr_stmt.expression, is_pure, ctx)
-                    {
-                        Self::join_sequence(
-                            expr_stmt.span,
-                            taken,
-                            Expression::new_void_0(call_expr.span, ctx),
-                            ctx,
-                        )
-                    } else {
+            let (body_expr, expr_stmt_span) = match &mut f.body {
+                ArrowFunctionBody::FunctionBody(body) => {
+                    if !body.directives.is_empty() {
                         return;
-                    };
-
-                    ctx.replace_expression(e, new_value);
-                }
-                Statement::ReturnStatement(ret_stmt) => {
-                    if let Some(argument) = &mut ret_stmt.argument {
+                    }
+                    match body.statements.as_mut_slice() {
+                        // Replace "(() => { foo() })()" with "(foo(), undefined)"
+                        [Statement::ExpressionStatement(expr_stmt)] => {
+                            let expr_stmt_span = expr_stmt.span;
+                            (&mut expr_stmt.expression, Some(expr_stmt_span))
+                        }
                         // Replace "(() => { return foo() })()" with "foo()"
-                        let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                            Expression::new_void_0(call_expr.span, ctx)
-                        } else if let Some(taken) = Self::try_take_iife_body(argument, is_pure, ctx)
-                        {
-                            // Replace "(() => { return o.f })()()" with "(0, o.f)()"
-                            Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                        } else {
-                            return;
-                        };
-                        ctx.replace_expression(e, new_value);
+                        [Statement::ReturnStatement(ret_stmt)] => {
+                            let Some(argument) = &mut ret_stmt.argument else { return };
+                            (argument, None)
+                        }
+                        _ => return,
                     }
                 }
-                _ => {}
-            }
+                // Replace "(() => foo())()" with "foo()"
+                body => (body.to_expression_mut(), None),
+            };
+
+            let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
+                Expression::new_void_0(span, ctx)
+            } else if let Some(taken) = Self::try_take_iife_body(body_expr, is_pure, ctx) {
+                if let Some(expr_stmt_span) = expr_stmt_span {
+                    Self::join_sequence(
+                        expr_stmt_span,
+                        taken,
+                        Expression::new_void_0(span, ctx),
+                        ctx,
+                    )
+                } else {
+                    // Replace "(() => o.f)()()" / "(() => { return o.f })()()" with "(0, o.f)()"
+                    Self::preserve_indirect_access_if_needed(span, taken, ctx)
+                }
+            } else {
+                return;
+            };
+            ctx.replace_expression(e, new_value);
         }
     }
 
