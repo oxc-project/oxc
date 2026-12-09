@@ -206,6 +206,10 @@ impl Walk {
             return tokens.base_kind(pos, cpu) >= OP_KIND_BASE
                 && b"(<=:?!".contains(&tokens.src[pos]);
         }
+        // Nothing ends an import or export declaration before its specifier and attributes.
+        if matches!(self.stmt_reg(), StmtReg::Import | StmtReg::Export | StmtReg::Attrs) {
+            return true;
+        }
         continues_expression(tokens, pos)
     }
 
@@ -261,11 +265,12 @@ impl Walk {
                 || (reg == StmtReg::Export && self.prev_kw == tk!(KwFrom))
             {
                 self.value_done();
+                // `with` may open the attributes on a later line, `assert` only on the same one.
                 let nx = tokens.peek(end, cpu);
                 let attrs = nx.kind == tk!(Ident)
-                    && !tokens.line_break_between(end, nx.pos, cpu)
                     && (tokens.ident_is(nx.pos, b"with", cpu)
-                        || tokens.ident_is(nx.pos, b"assert", cpu));
+                        || (tokens.ident_is(nx.pos, b"assert", cpu)
+                            && !tokens.line_break_between(end, nx.pos, cpu)));
                 if attrs {
                     self.set_stmt_reg(StmtReg::Attrs);
                     return;
