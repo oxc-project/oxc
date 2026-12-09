@@ -34,6 +34,16 @@ fn continues_expression(tokens: &TokensView, pos: usize) -> bool {
     matches_tk!(k, TemplateHead | TemplateNoSub)
 }
 
+/// Does the token at `pos` (of kind `k`) close or separate expressions: `:`, `,`, `;`, a closer, or
+/// the next part of a template?
+#[cpu_version(Generic)]
+fn closes_or_separates(tokens: &TokensView, pos: usize, k: u8) -> bool {
+    if k >= OP_KIND_BASE {
+        return matches!(tokens.src[pos], b':' | b',' | b')' | b']' | b'}' | b';');
+    }
+    matches_tk!(k, TemplateMiddle | TemplateTail)
+}
+
 impl Walk {
     #[cpu_version(Generic)]
     pub(super) fn step(&mut self, tokens: &TokensView, pos: usize) -> usize {
@@ -86,7 +96,8 @@ impl Walk {
             self.end_region_by_break();
         }
         // Restricted productions: `return` / `throw` / `yield` / `break` / `continue` followed by a
-        // line break end their statement.
+        // line break end their statement. A bare `yield` ends only itself before a token that goes
+        // on with the expression around it.
         if newline
             && matches_tk!(
                 self.prev_kw,
@@ -94,7 +105,11 @@ impl Walk {
             )
             && self.top_kind() != FrameKind::TypeRegion
         {
-            self.end_statement();
+            if self.prev_kw == tk!(KwYield) && closes_or_separates(tokens, pos, k) {
+                self.value_done();
+            } else {
+                self.end_statement();
+            }
         }
         // A token that cannot continue a completed type ends it, as in x as T - 1.
         if self.top_kind() == FrameKind::TypeRegion
