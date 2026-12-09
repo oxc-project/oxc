@@ -347,3 +347,12 @@ fn jsx_expression_containers_are_not_anchors(cpu: DynCpu) {
     division("x = <div>text{async function f(){} / 2 /g}</div>", ScriptTSX, cpu);
     division("x = <X export function a={function(){} / 2 /g} />", ScriptTSX, cpu);
 }
+
+#[test_cpus]
+fn template_heads_and_yield_star_end_the_previous_keyword(cpu: DynCpu) {
+    division("function f(){ return `${\n{} / 2 /g}` }", ScriptJS, cpu);
+    division("function f(){ throw `${a}${\n{} / 2 /g}` }", ScriptJS, cpu);
+    division("function* g(){ yield*\n{} / 2 /g }", ScriptJS, cpu);
+    division("function* g(){ yield*\nclass {} / 2 /g }", ScriptJS, cpu);
+    division("x = () => `${ {} / 2 /g }`", ScriptJS, cpu);
+}

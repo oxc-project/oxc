@@ -86,8 +86,6 @@ impl Walk {
                 self.top_mut().mods |= MOD_GEN;
                 self.operand_done();
             }
-            // The star of yield*.
-            b'*' if len == 1 && self.prev_kw == tk!(KwYield) => self.set_operand(),
             b'<' if len == 1 => self.less_than(tokens, pos),
             // Two openers, not a shift.
             b'<' if c1 == b'<'
