@@ -226,12 +226,13 @@ unsafe extern "C" fn finalize_buffer(_env: napi_env, data: *mut c_void, _hint: *
     // SAFETY: Caller guarantees `data` is pointer to start of a block, so it's not null
     let block_ptr = unsafe { NonNull::new_unchecked(data.cast::<u8>()) };
 
-    // Free the block, by creating an `Allocator` which uses it, and dropping the `Allocator`.
+    // Release the `ArrayBuffer`'s ownership of the block. This frees the block, unless it has another owner.
+    // Don't create an `Allocator` for the block and drop it. That would read the block's `ChunkFooter`,
+    // which another owner might be writing to on another thread.
     // SAFETY: Caller guarantees `block_ptr` is start of a block belonging to an `Allocator` created with
-    // `Allocator::new_fixed_size`. The `ArrayBuffer` has been garbage collected, so nothing else can use
-    // the block, and nothing else will free it.
-    let allocator = unsafe { Allocator::from_fixed_size_block(block_ptr) };
-    drop(allocator);
+    // `Allocator::new_fixed_size`. The `ArrayBuffer` owns the block, and it has been garbage collected,
+    // so it does not use the block again.
+    unsafe { Allocator::release_fixed_size(block_ptr) };
 }
 
 /// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.

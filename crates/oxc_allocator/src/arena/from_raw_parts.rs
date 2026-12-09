@@ -81,8 +81,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // Initial cursor sits at the footer, which is the end of the allocatable region.
         // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
         //
-        // Set `is_fixed_size` to `true` so `Drop` impl for `Arena` will free the backing memory
-        // via `dealloc_fixed_size_arena_chunk`.
+        // Set `is_fixed_size` to `true` so `Drop` impl for `Arena` will release the chunk
+        // via `release_fixed_size_chunk`, which frees the backing memory if there is no other owner.
         // `is_fixed_size: true` also prevents the `Arena` from ever getting any further chunks
         // (enforced in allocation slow path `try_alloc_layout_slow_impl`).
         // `Arena::reset` only resets the cursor pointer, and doesn't deallocate the chunk,

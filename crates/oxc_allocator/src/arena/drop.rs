@@ -141,13 +141,18 @@ unsafe fn dealloc_chunk(
         (footer.backing_alloc_ptr.as_ptr(), footer.layout, footer.is_fixed_size)
     };
 
-    // If is a fixed-size allocator, delegate to `dealloc_fixed_size_arena_chunk`
+    // If is a fixed-size allocator, delegate to `release_fixed_size_chunk`.
+    // It deallocates the chunk, unless the chunk has another owner.
     if is_fixed_size {
         #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
         {
             // SAFETY: Caller guarantees that `footer_ptr` points to a valid `ChunkFooter`,
-            // and `is_fixed_size` indicates that the chunk is fixed-size
-            unsafe { super::fixed_size::dealloc_fixed_size_arena_chunk(footer_ptr) };
+            // and `is_fixed_size` indicates that the chunk is fixed-size.
+            // Fixed-size `Arena`s only ever have 1 chunk, so this is only reached when the `Arena` is dropped
+            // (`reset` only deallocates previous chunks). The `Arena` holds one of the chunk's ownerships
+            // (`Arena::from_fixed_size_block` requires that an `Arena` which doesn't own the chunk is not dropped),
+            // and it does not use the chunk again.
+            unsafe { super::fixed_size::release_fixed_size_chunk(footer_ptr) };
             return;
         }
 

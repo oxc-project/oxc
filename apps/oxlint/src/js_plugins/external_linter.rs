@@ -10,7 +10,7 @@ use napi::{
 };
 use serde::Deserialize;
 
-use oxc_allocator::{Allocator, fixed_size::BUFFER_SIZE, free_fixed_size_allocator};
+use oxc_allocator::{Allocator, fixed_size::BUFFER_SIZE};
 use oxc_linter::{
     ExternalLinter, ExternalLinterCreateWorkspaceCb, ExternalLinterDestroyWorkspaceCb,
     ExternalLinterLintFileCb, ExternalLinterLoadPluginCb, ExternalLinterSetupRuleConfigsCb,
@@ -290,7 +290,7 @@ unsafe fn get_buffer(
     // It does not include `ChunkFooter`, which sits at the end of the block.
     let buffer = unsafe {
         Uint8Array::with_external_data(block_ptr.as_ptr(), BUFFER_SIZE, move |_ptr, _len| {
-            free_fixed_size_allocator(block_ptr);
+            Allocator::release_fixed_size(block_ptr);
         })
     };
 
