@@ -1,0 +1,4 @@
+{
+  "args": ["--fix-unused-disable-directives"],
+  "singleThread": true
+}
