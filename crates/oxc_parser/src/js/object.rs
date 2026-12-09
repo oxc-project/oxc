@@ -160,7 +160,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Expression::new_identifier(identifier_name.span, identifier_name.name, self)
         } else {
             self.expect(Kind::Colon);
-            self.parse_assignment_expression_or_higher()
+            self.parse_after_delimiter(Self::parse_assignment_expression_or_higher)
         };
         ObjectPropertyKind::ObjectProperty(ObjectProperty::boxed(
             self.end_span(start),
