@@ -834,9 +834,7 @@ impl<'s> StructDeserializerGenerator<'s> {
                 _ => false,
             };
 
-            let value_fn = field_type.deser_name(self.schema);
-            let pos = pos_offset(field_offset);
-            format!("{value_fn}({pos})")
+            generate_deser_expr(field_type, PosExpr::Offset(field_offset), self.schema)
         };
 
         self.fields.insert(field_name, StructFieldValue { value, deser_type, inline });
@@ -872,10 +870,11 @@ impl<'s> StructDeserializerGenerator<'s> {
         let inline = converter.estree.raw_deser_inline;
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
-        let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
         let value = POS_OFFSET_REGEX
             .replace_all(&value, PosOffsetReplacer::new(self, struct_def, struct_offset));
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
+        let value = DESER_CALL_REGEX.replace_all(&value, DeserCallReplacer::new(self.schema));
+        let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
         let value = value.cow_replace("SOURCE_TEXT", "sourceText");
 
         let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
@@ -933,16 +932,13 @@ fn generate_enum(
         let mut switch_cases = String::new();
         if all_boxed {
             for variant in variants {
-                let inner_fn_name = match variant.field_type(schema).unwrap() {
-                    TypeDef::Box(box_def) => box_def.inner_type(schema).deser_name(schema),
-                    TypeDef::Pointer(ptr_def) => ptr_def.inner_type(schema).deser_name(schema),
+                let inner_type = match variant.field_type(schema).unwrap() {
+                    TypeDef::Box(box_def) => box_def.inner_type(schema),
+                    TypeDef::Pointer(ptr_def) => ptr_def.inner_type(schema),
                     _ => unreachable!(),
                 };
-                write_it!(
-                    switch_cases,
-                    "case {}: return {inner_fn_name}(pos);",
-                    variant.discriminant
-                );
+                let deser = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
+                write_it!(switch_cases, "case {}: return {deser};", variant.discriminant);
             }
 
             let ptr_pos32 = pos_offset_shift(payload_offset, 2);
@@ -965,9 +961,9 @@ fn generate_enum(
                         apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
                     switch_cases.push_str(&ret);
                 } else if let Some(variant_type) = variant.field_type(schema) {
-                    let variant_fn_name = variant_type.deser_name(schema);
-                    let payload_pos = pos_offset(payload_offset);
-                    write_it!(switch_cases, "return {variant_fn_name}({payload_pos});");
+                    let deser =
+                        generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema);
+                    write_it!(switch_cases, "return {deser};");
                 } else {
                     write_it!(
                         switch_cases,
@@ -1005,11 +1001,8 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         "Str" | "Ident" => return,
         // Dummy type
         "PointerAlign" => return,
-        "bool" => "return uint8[pos] === 1;",
-        "u8" => "return uint8[pos];",
-        // "u16" => "return uint16[pos >> 1];",
-        "u32" => "return int32[pos >> 2] >>> 0;",
-        "i32" => "return int32[pos >> 2];",
+        // Inlined directly at call sites
+        "bool" | "u8" | "u32" | "i32" | "f64" => return,
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u64" => "
@@ -1026,7 +1019,6 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
                 + (int32[pos32 + 2] >>> 0) * /* 2^64 */ 18446744073709551616
                 + (int32[pos32 + 3] >>> 0) * /* 2^96 */ 79228162514264337593543950336;
         ",
-        "f64" => "return float64[pos >> 3];",
         "&str" => STR_DESERIALIZER_BODY,
         "JSStr" => {
             js_str_body = format!(
@@ -1156,15 +1148,15 @@ fn generate_option(
     }
 
     let fn_name = option_def.deser_name(schema);
-    let inner_fn_name = inner_type.deser_name(schema);
 
     let (none_condition, payload_offset) =
         get_option_none_condition_and_offset(option_def, inner_type, 0);
+    let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(payload_offset), schema);
 
     #[rustfmt::skip]
     write_it!(code, "
         function {fn_name}(pos) {{
-            return ({none_condition}) ? null : {inner_fn_name}({payload_offset});
+            return ({none_condition}) ? null : {inner_deser};
         }}
     ");
 }
@@ -1174,7 +1166,7 @@ fn get_option_none_condition_and_offset(
     option_def: &OptionDef,
     inner_type: &TypeDef,
     offset: u32,
-) -> (String, Cow<'static, str>) {
+) -> (String, u32) {
     let inner_layout = inner_type.layout_64();
 
     if option_def.layout_64().size == inner_layout.size {
@@ -1198,9 +1190,9 @@ fn get_option_none_condition_and_offset(
             }
             size => panic!("Invalid niche size: {size}"),
         };
-        (none_condition, pos_offset(offset))
+        (none_condition, offset)
     } else {
-        (format!("uint8[{}] === 0", pos_offset(offset)), pos_offset(offset + inner_layout.align))
+        (format!("uint8[{}] === 0", pos_offset(offset)), offset + inner_layout.align)
     }
 }
 
@@ -1219,11 +1211,12 @@ fn generate_box(
 
     let fn_name = box_def.deser_name(schema);
     let inner_fn_name = inner_type.deser_name(schema);
+    let inner_deser = generate_deser_expr(inner_type, PosExpr::Expr("int32[pos >> 2]"), schema);
 
     #[rustfmt::skip]
     write_it!(code, "
         function {fn_name}(pos) {{
-            return {inner_fn_name}(int32[pos >> 2]);
+            return {inner_deser};
         }}
     ");
 
@@ -1246,7 +1239,7 @@ fn generate_vec(
     }
 
     let fn_name = vec_def.deser_name(schema);
-    let inner_fn_name = inner_type.deser_name(schema);
+    let inner_deser = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
     let inner_type_size = inner_type.layout_64().size;
 
     let ptr_pos32 = pos32_offset(VEC_PTR_FIELD_OFFSET);
@@ -1269,7 +1262,7 @@ fn generate_vec(
                 }}
                 const end = i + len;
                 for (; i < end; i++) {{
-                    arr[i] = {inner_fn_name}(pos);
+                    arr[i] = {inner_deser};
                     pos += {inner_type_size};
                 }}
                 return arr;
@@ -1285,13 +1278,71 @@ fn generate_vec(
                 pos = int32[{ptr_pos32}];
                 const arr = Array(len);
                 for (let i = 0; i < len; i++) {{
-                    arr[i] = {inner_fn_name}(pos);
+                    arr[i] = {inner_deser};
                     pos += {inner_type_size};
                 }}
                 return arr;
             }}
         ");
     }
+}
+
+/// Position expression for generating a deserializer expression.
+#[derive(Clone, Copy)]
+enum PosExpr<'a> {
+    Offset(u32),
+    Expr(&'a str),
+}
+
+impl PosExpr<'_> {
+    fn to_pos(self) -> Cow<'static, str> {
+        match self {
+            Self::Offset(offset) => pos_offset(offset),
+            Self::Expr(expr) => Cow::Owned(expr.to_string()),
+        }
+    }
+
+    fn to_pos_shift(self, shift: u32) -> Cow<'static, str> {
+        match self {
+            Self::Offset(offset) => {
+                if offset.is_multiple_of(1 << shift) {
+                    pos_offset_shift(offset, shift)
+                } else {
+                    format_cow!("(pos + {offset}) >> {shift}")
+                }
+            }
+            Self::Expr(expr) => format_cow!("({expr}) >> {shift}"),
+        }
+    }
+}
+
+/// Generate an inlined deserializer expression for trivial types, or `None` if the type
+/// uses a dedicated deserializer function.
+fn generate_inline_deser_expr(
+    type_def: &TypeDef,
+    pos: PosExpr<'_>,
+    schema: &Schema,
+) -> Option<String> {
+    match type_def {
+        TypeDef::Primitive(primitive_def) => match primitive_def.plain_name(schema).as_ref() {
+            "Bool" => Some(format!("(uint8[{}] === 1)", pos.to_pos())),
+            "U8" => Some(format!("uint8[{}]", pos.to_pos())),
+            "U32" => Some(format!("(int32[{}] >>> 0)", pos.to_pos_shift(2))),
+            "I32" => Some(format!("int32[{}]", pos.to_pos_shift(2))),
+            "F64" => Some(format!("float64[{}]", pos.to_pos_shift(3))),
+            _ => None,
+        },
+        TypeDef::Cell(cell_def) => {
+            generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
+        }
+        _ => None,
+    }
+}
+
+/// Generate a JS expression to deserialize `type_def` at `pos`.
+fn generate_deser_expr(type_def: &TypeDef, pos: PosExpr<'_>, schema: &Schema) -> String {
+    generate_inline_deser_expr(type_def, pos, schema)
+        .unwrap_or_else(|| format!("{}({})", type_def.deser_name(schema), pos.to_pos()))
 }
 
 /// Check if innermost type does not require a deserializer.
@@ -1374,6 +1425,7 @@ fn apply_converter_for_enum(converter_name: &str, offset: u32, schema: &Schema) 
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
     let value = POS_REGEX.replace_all(raw_deser, PosReplacer::new(offset));
+    let value = DESER_CALL_REGEX.replace_all(&value, DeserCallReplacer::new(schema));
     let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(schema));
     let value = value.cow_replace("SOURCE_TEXT", "sourceText");
     let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
@@ -1406,6 +1458,29 @@ impl Replacer for ThisReplacer<'_> {
     }
 }
 
+static DESER_CALL_REGEX: Lazy<Regex> =
+    lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\]\(\s*pos(?:\s*\+\s*(\d+))?\s*\)");
+
+struct DeserCallReplacer<'s> {
+    schema: &'s Schema,
+}
+
+impl<'s> DeserCallReplacer<'s> {
+    fn new(schema: &'s Schema) -> Self {
+        Self { schema }
+    }
+}
+
+impl Replacer for DeserCallReplacer<'_> {
+    fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
+        assert_eq!(caps.len(), 3);
+        let type_name = caps.get(1).unwrap().as_str();
+        let offset = caps.get(2).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
+        let type_def = self.schema.type_by_name(type_name);
+        dst.push_str(&generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema));
+    }
+}
+
 static DESER_REGEX: Lazy<Regex> = lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\]");
 
 struct DeserReplacer<'s> {
@@ -1423,6 +1498,10 @@ impl Replacer for DeserReplacer<'_> {
         assert_eq!(caps.len(), 2);
         let type_name = caps.get(1).unwrap().as_str();
         let type_def = self.schema.type_by_name(type_name);
+        assert!(
+            generate_inline_deser_expr(type_def, PosExpr::Offset(0), self.schema).is_none(),
+            "Inlined deserializer `DESER[{type_name}]` must be called with `POS` or `POS_OFFSET`",
+        );
         let fn_name = type_def.deser_name(self.schema);
         dst.push_str(&fn_name);
     }
@@ -2247,7 +2326,7 @@ impl<'a> VisitMut<'a> for LocFieldAdder<'a> {
     }
 }
 
-/// Visitor to inline trivial primitive and `Box` deserializer helpers at their call sites.
+/// Visitor to inline `Box` deserializer helpers at their call sites.
 ///
 /// Unused helper definitions are subsequently removed by `oxc_minifier`.
 struct InlineHelpers<'a, 'b> {
@@ -2261,56 +2340,28 @@ impl<'a, 'b> InlineHelpers<'a, 'b> {
     }
 
     fn can_inline(&self, callee_name: &str) -> bool {
-        matches!(
-            callee_name,
-            "deserializeBool"
-                | "deserializeU8"
-                | "deserializeI32"
-                | "deserializeU32"
-                | "deserializeF64"
-        ) || self.box_deserializers.contains_key(callee_name)
+        self.box_deserializers.contains_key(callee_name)
     }
 
     fn inline_call(&self, callee_name: &str, arg: Expression<'a>) -> Expression<'a> {
-        match callee_name {
-            "deserializeBool" => Expression::new_binary_expression(
+        let inner_fn_name = self.box_deserializers.get(callee_name).unwrap();
+        let ptr = self.make_indexed("int32", self.shift_pos(arg, 2));
+        if self.can_inline(inner_fn_name) {
+            self.inline_call(inner_fn_name, ptr)
+        } else {
+            let callee = Expression::new_identifier(
                 SPAN,
-                self.make_indexed("uint8", arg),
-                BinaryOperator::StrictEquality,
-                Expression::new_numeric_literal(SPAN, 1.0, None, &self.ast),
+                self.ast.allocator().alloc_str(inner_fn_name),
                 &self.ast,
-            ),
-            "deserializeU8" => self.make_indexed("uint8", arg),
-            "deserializeI32" => self.make_indexed("int32", self.shift_pos(arg, 2)),
-            "deserializeU32" => Expression::new_binary_expression(
+            );
+            Expression::new_call_expression(
                 SPAN,
-                self.make_indexed("int32", self.shift_pos(arg, 2)),
-                BinaryOperator::ShiftRightZeroFill,
-                Expression::new_numeric_literal(SPAN, 0.0, None, &self.ast),
+                callee,
+                None,
+                ArenaVec::from_iter_in([Argument::from(ptr)], &self.ast),
+                false,
                 &self.ast,
-            ),
-            "deserializeF64" => self.make_indexed("float64", self.shift_pos(arg, 3)),
-            _ => {
-                let inner_fn_name = self.box_deserializers.get(callee_name).unwrap();
-                let ptr = self.make_indexed("int32", self.shift_pos(arg, 2));
-                if self.can_inline(inner_fn_name) {
-                    self.inline_call(inner_fn_name, ptr)
-                } else {
-                    let callee = Expression::new_identifier(
-                        SPAN,
-                        self.ast.allocator().alloc_str(inner_fn_name),
-                        &self.ast,
-                    );
-                    Expression::new_call_expression(
-                        SPAN,
-                        callee,
-                        None,
-                        ArenaVec::from_iter_in([Argument::from(ptr)], &self.ast),
-                        false,
-                        &self.ast,
-                    )
-                }
-            }
+            )
         }
     }
 
