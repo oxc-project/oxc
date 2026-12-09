@@ -96,7 +96,7 @@ pub mod lexer;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::{
     ast::{Expression, Program},
-    builder::{AstBuilder, GetAstBuilder},
+    builder::GetAstBuilder,
 };
 use oxc_data_structures::brands::{BrandOrigin, BrandScope, Unbranded};
 use oxc_diagnostics::Diagnostics;
@@ -185,6 +185,7 @@ pub struct ParserReturn<'a> {
     ///
     /// Every node has a unique node ID within this AST. Program has ID zero;
     /// other IDs follow construction order and may have gaps from discarded nodes.
+    /// [`Program::next_node_id`] is set past the highest ID allocated during parsing.
     /// Semantic analysis replaces these with its own dense node IDs.
     ///
     /// Every comment in [`Program::comments`] is assigned an owning node in this AST, with a
@@ -1045,7 +1046,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             self.parse_directives_and_statements(/* in_ts_namespace_body */ false);
 
         let span = Span::new(0, self.source_text.len() as u32);
-        Program::new(
+        let program = Program::new(
             span,
             self.source_type,
             self.source_text,
@@ -1054,10 +1055,10 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
             hashbang,
             directives,
             statements,
-            // The default builder assigns ID zero (NodeId::ROOT) to Program.
-            // ParserAstBuilder starts at one, keeping every child ID distinct.
-            &AstBuilder::new(self.allocator()),
-        )
+            self,
+        );
+        program.next_node_id.set(self.ast.next_node_id());
+        program
     }
 
     fn default_context(source_type: SourceType, options: ParseOptions) -> Context {
