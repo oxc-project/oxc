@@ -919,7 +919,7 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         // Reuse deserializer for `&str`
         "Str" | "Ident" => return,
         // Dummy type
-        "PointerAlign" => return,
+        "PointerAlign" | "NodeIdCounter" => return,
         "bool" => "return uint8[pos] === 1;",
         "u8" => "return uint8[pos];",
         // "u16" => "return uint16[pos >> 1];",

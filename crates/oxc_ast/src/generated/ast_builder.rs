@@ -17,7 +17,9 @@ use std::cell::Cell;
 
 use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
 use oxc_str::{Ident, JSStr, Str};
-use oxc_syntax::{label::LabelId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{
+    label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId, symbol::SymbolId,
+};
 
 use crate::{
     ast::*,
@@ -48,7 +50,7 @@ impl<'a> Program<'a> {
     ) -> Self {
         let builder = builder.builder();
         Program {
-            node_id: Cell::new(builder.node_id()),
+            node_id: Cell::new(NodeId::ROOT),
             span,
             source_type,
             source_text,
@@ -57,6 +59,7 @@ impl<'a> Program<'a> {
             directives: directives.into_in(builder.allocator()),
             body: body.into_in(builder.allocator()),
             scope_id: Default::default(),
+            next_node_id: NodeIdCounter::new_in(builder.allocator()),
         }
     }
 
@@ -85,7 +88,7 @@ impl<'a> Program<'a> {
     ) -> Self {
         let builder = builder.builder();
         Program {
-            node_id: Cell::new(builder.node_id()),
+            node_id: Cell::new(NodeId::ROOT),
             span,
             source_type,
             source_text,
@@ -94,6 +97,7 @@ impl<'a> Program<'a> {
             directives: directives.into_in(builder.allocator()),
             body: body.into_in(builder.allocator()),
             scope_id: Cell::new(Some(scope_id)),
+            next_node_id: NodeIdCounter::new_in(builder.allocator()),
         }
     }
 }

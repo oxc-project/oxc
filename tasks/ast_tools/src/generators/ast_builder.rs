@@ -59,6 +59,7 @@ impl Generator for AstBuilderGenerator {
     fn generate(&self, schema: &Schema, _codegen: &Codegen) -> Output {
         let node_id_cell_type_id =
             schema.type_by_name("NodeId").as_struct().unwrap().containers.cell_id.unwrap();
+        let node_id_counter_type_id = schema.type_by_name("NodeIdCounter").id();
 
         let impls = schema
             .structs_and_enums()
@@ -70,7 +71,14 @@ impl Generator for AstBuilderGenerator {
                     !enum_def.builder.skip && enum_def.visit.has_visitor()
                 }
             })
-            .map(|type_def| generate_builder_impl(type_def, node_id_cell_type_id, schema))
+            .map(|type_def| {
+                generate_builder_impl(
+                    type_def,
+                    node_id_cell_type_id,
+                    node_id_counter_type_id,
+                    schema,
+                )
+            })
             .collect::<TokenStream>();
 
         let output = quote! {
@@ -93,7 +101,10 @@ impl Generator for AstBuilderGenerator {
             ///@@line_break
             use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, IntoIn};
             use oxc_str::{Ident, JSStr, Str};
-            use oxc_syntax::{label::LabelId, scope::ScopeId, symbol::SymbolId, reference::ReferenceId};
+            use oxc_syntax::{
+                label::LabelId, node::NodeId, reference::ReferenceId, scope::ScopeId,
+                symbol::SymbolId,
+            };
 
             ///@@line_break
             use crate::{ast::*, builder::{AstBuild, GetAstBuilder}};
@@ -118,14 +129,21 @@ struct Param<'d> {
     fn_param: TokenStream,
     /// `true` if is a default param (semantic ID)
     is_default: bool,
-    /// `true` if is `NodeId` field
-    is_node_id: bool,
+    /// Automatically populated field omitted from builder parameters
+    auto_field: Option<AutoField>,
     /// * `None` if param is not generic.
     /// * `Some(GenericType::Into)` if is generic and uses `Into`
     ///   e.g. `name: impl Into<Str<'a>>`.
     /// * `Some(GenericType::IntoIn)` if is generic and uses `IntoIn`
     ///   e.g. `params: impl IntoIn<'a, ArenaVec<'a, TSTypeParameter<'a>>>`.
     generic_type: Option<GenericType>,
+}
+
+/// Field automatically populated by the builder rather than passed as a parameter.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AutoField {
+    NodeId,
+    NodeIdCounter,
 }
 
 /// Type of generic param.
@@ -139,16 +157,27 @@ enum GenericType {
 fn generate_builder_impl(
     type_def: StructOrEnum<'_>,
     node_id_cell_type_id: TypeId,
+    node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
     let (methods, ty, lifetime) = match type_def {
         StructOrEnum::Struct(struct_def) => (
-            generate_builder_methods_for_struct(struct_def, node_id_cell_type_id, schema),
+            generate_builder_methods_for_struct(
+                struct_def,
+                node_id_cell_type_id,
+                node_id_counter_type_id,
+                schema,
+            ),
             struct_def.ty(schema),
             struct_def.lifetime(schema),
         ),
         StructOrEnum::Enum(enum_def) => (
-            generate_builder_methods_for_enum(enum_def, node_id_cell_type_id, schema),
+            generate_builder_methods_for_enum(
+                enum_def,
+                node_id_cell_type_id,
+                node_id_counter_type_id,
+                schema,
+            ),
             enum_def.ty(schema),
             enum_def.lifetime(schema),
         ),
@@ -170,15 +199,18 @@ fn generate_builder_impl(
 fn generate_builder_methods_for_struct(
     struct_def: &StructDef,
     node_id_cell_type_id: TypeId,
+    node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
     let (mut params, has_default_fields) =
-        get_struct_params(struct_def, node_id_cell_type_id, schema);
-    let (fn_params, fields) = get_struct_fn_params_and_fields(&params, true, schema);
+        get_struct_params(struct_def, node_id_cell_type_id, node_id_counter_type_id, schema);
+    let is_program = struct_def.name() == "Program";
+    let (fn_params, fields) = get_struct_fn_params_and_fields(&params, true, is_program, schema);
 
     let (fn_name_postfix, doc_postfix) = if has_default_fields {
-        // Exclude `node_id` from the list of default params (it's always assigned by the builder)
-        let default_params = params.iter().filter(|param| param.is_default && !param.is_node_id);
+        // Exclude auto-populated fields from the list of default params
+        let default_params =
+            params.iter().filter(|param| param.is_default && param.auto_field.is_none());
         let fn_name_postfix = format!(
             "_with_{}",
             default_params.clone().map(|param| param.field.name()).join("_and_")
@@ -205,7 +237,7 @@ fn generate_builder_methods_for_struct(
     }
 
     // Generate builder methods excluding default fields
-    let (fn_params, fields) = get_struct_fn_params_and_fields(&params, false, schema);
+    let (fn_params, fields) = get_struct_fn_params_and_fields(&params, false, is_program, schema);
     params.retain(|param| !param.is_default);
     let mut output2 =
         generate_builder_methods_for_struct_impl(struct_def, &params, &fn_params, &fields, "", "");
@@ -228,7 +260,7 @@ fn generate_builder_methods_for_struct_impl(
 ) -> TokenStream {
     let struct_ident = struct_def.ident();
 
-    let args = params.iter().filter(|param| !param.is_node_id).map(|param| &param.ident);
+    let args = params.iter().filter(|param| param.auto_field.is_none()).map(|param| &param.ident);
 
     let new_fn_name = format_ident!("new{fn_name_postfix}");
     // Function only needs lifetime param for `impl GetAstBuilder<'a>` if the struct doesn't have a lifetime itself
@@ -303,6 +335,7 @@ fn generate_builder_methods_for_struct_impl(
 fn get_struct_params<'s>(
     struct_def: &'s StructDef,
     node_id_cell_type_id: TypeId,
+    node_id_counter_type_id: TypeId,
     schema: &'s Schema,
 ) -> (
     Vec<Param<'s>>, // Params
@@ -360,8 +393,14 @@ fn get_struct_params<'s>(
             let field_ident = field.ident();
             let fn_param = quote!( #field_ident: #fn_param_ty );
 
-            let is_node_id = field.type_id == node_id_cell_type_id;
-            Param { field, ident: field_ident, fn_param, is_default, is_node_id, generic_type }
+            let auto_field = if field.type_id == node_id_cell_type_id {
+                Some(AutoField::NodeId)
+            } else if field.type_id == node_id_counter_type_id {
+                Some(AutoField::NodeIdCounter)
+            } else {
+                None
+            };
+            Param { field, ident: field_ident, fn_param, is_default, auto_field, generic_type }
         })
         .collect();
 
@@ -386,16 +425,29 @@ fn get_struct_params<'s>(
 fn get_struct_fn_params_and_fields(
     params: &[Param],
     include_default_fields: bool,
+    is_program: bool,
     schema: &Schema,
 ) -> (/* function params */ TokenStream, /* fields */ TokenStream) {
     let mut fields = vec![];
     let fn_params = params.iter().filter_map(|param| {
         let param_ident = &param.ident;
 
-        // Special case: `NodeId` is always assigned by the builder and is never a parameter
-        if param.is_node_id {
-            fields.push(quote!( #param_ident: Cell::new(builder.node_id()) ));
-            return None;
+        // Special cases: auto-populated fields are never parameters
+        match param.auto_field {
+            Some(AutoField::NodeId) => {
+                let value = if is_program {
+                    quote!(Cell::new(NodeId::ROOT))
+                } else {
+                    quote!(Cell::new(builder.node_id()))
+                };
+                fields.push(quote!( #param_ident: #value ));
+                return None;
+            }
+            Some(AutoField::NodeIdCounter) => {
+                fields.push(quote!( #param_ident: NodeIdCounter::new_in(builder.allocator()) ));
+                return None;
+            }
+            None => {}
         }
 
         if param.is_default {
@@ -439,6 +491,7 @@ fn get_struct_fn_params_and_fields(
 fn generate_builder_methods_for_enum(
     enum_def: &EnumDef,
     node_id_cell_type_id: TypeId,
+    node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
     enum_def
@@ -448,6 +501,7 @@ fn generate_builder_methods_for_enum(
                 enum_def,
                 variant,
                 node_id_cell_type_id,
+                node_id_counter_type_id,
                 schema,
             )
         })
@@ -459,6 +513,7 @@ fn generate_builder_method_for_enum_variant(
     enum_def: &EnumDef,
     variant: &VariantDef,
     node_id_cell_type_id: TypeId,
+    node_id_counter_type_id: TypeId,
     schema: &Schema,
 ) -> TokenStream {
     let mut variant_type = variant.field_type(schema).unwrap();
@@ -470,14 +525,15 @@ fn generate_builder_method_for_enum_variant(
     let TypeDef::Struct(struct_def) = variant_type else { panic!("Unsupported!") };
 
     let (mut params, has_default_fields) =
-        get_struct_params(struct_def, node_id_cell_type_id, schema);
+        get_struct_params(struct_def, node_id_cell_type_id, node_id_counter_type_id, schema);
 
     let method_name = format!("new_{}", variant.snake_name());
     let variant_ident = variant.ident();
 
     let output = has_default_fields.then(|| {
-        // Exclude `node_id` from the list of default params (it's always assigned by the builder)
-        let default_params = params.iter().filter(|param| param.is_default && !param.is_node_id);
+        // Exclude auto-populated fields from the list of default params
+        let default_params =
+            params.iter().filter(|param| param.is_default && param.auto_field.is_none());
         let fn_name_postfix = format!(
             "_with_{}",
             default_params.clone().map(|param| param.field.name()).join("_and_")
@@ -526,8 +582,9 @@ fn generate_builder_method_for_enum_variant_impl(
     is_boxed: bool,
 ) -> TokenStream {
     let fn_name = format_ident!("{}{}", method_name, fn_name_postfix);
-    let fn_params = params.iter().filter(|param| !param.is_node_id).map(|param| &param.fn_param);
-    let args = params.iter().filter(|param| !param.is_node_id).map(|param| &param.ident);
+    let fn_params =
+        params.iter().filter(|param| param.auto_field.is_none()).map(|param| &param.fn_param);
+    let args = params.iter().filter(|param| param.auto_field.is_none()).map(|param| &param.ident);
 
     let struct_ident = struct_def.ident();
     let inner_fn_name =
@@ -594,7 +651,7 @@ fn generate_doc_comment_for_params(params: &[Param]) -> TokenStream {
         return quote!();
     }
 
-    let lines = params.iter().filter(|param| !param.is_node_id).map(|param| {
+    let lines = params.iter().filter(|param| param.auto_field.is_none()).map(|param| {
         let field = param.field;
         let field_name = field.name();
         let field_comment = if let Some(field_comment) = field.doc_comment.as_deref() {

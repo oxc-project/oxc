@@ -36,7 +36,7 @@ export class Program {
 
   get sourceType() {
     const internal = this.#internal;
-    return new SourceType(internal.pos + 136, internal.ast);
+    return new SourceType(internal.pos + 144, internal.ast);
   }
 
   get hashbang() {
@@ -12699,19 +12699,19 @@ export class RawTransferData {
     const internal = this.#internal,
       cached = internal.$comments;
     if (cached !== void 0) return cached;
-    return (internal.$comments = constructVecComment(internal.pos + 144, internal.ast));
+    return (internal.$comments = constructVecComment(internal.pos + 152, internal.ast));
   }
 
   get module() {
     const internal = this.#internal;
-    return new EcmaScriptModule(internal.pos + 168, internal.ast);
+    return new EcmaScriptModule(internal.pos + 176, internal.ast);
   }
 
   get errors() {
     const internal = this.#internal,
       cached = internal.$errors;
     if (cached !== void 0) return cached;
-    return (internal.$errors = constructVecError(internal.pos + 272, internal.ast));
+    return (internal.$errors = constructVecError(internal.pos + 280, internal.ast));
   }
 
   toJSON() {

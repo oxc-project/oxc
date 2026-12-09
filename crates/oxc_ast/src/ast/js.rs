@@ -68,6 +68,9 @@ pub struct Program<'a> {
     pub directives: Vec<'a, Directive<'a>>,
     pub body: Vec<'a, Statement<'a>>,
     pub scope_id: Cell<Option<ScopeId>>,
+    #[content_eq(skip)]
+    #[estree(skip)]
+    pub next_node_id: NodeIdCounter<'a>,
 }
 
 /// Represents a type for AST nodes corresponding to JavaScript's expressions.

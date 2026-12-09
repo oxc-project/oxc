@@ -173,6 +173,7 @@
 // Re-export AST types from other crates
 pub use oxc_span::{Language, LanguageVariant, ModuleKind, SourceType, Span};
 pub use oxc_str::{Ident, Str};
+pub use oxc_syntax::node::NodeIdCounter;
 pub use oxc_syntax::operator::{
     AssignmentOperator, BinaryOperator, LogicalOperator, UnaryOperator, UpdateOperator,
 };
