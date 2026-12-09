@@ -238,8 +238,20 @@ impl<'a> SemanticBuilder<'a> {
     /// stack is maintained while traversing — cheaper for the compiler pipeline,
     /// which does not need random access to nodes. Existing non-[`NodeId::DUMMY`]
     /// node IDs are preserved, and any non-`Program` [`NodeId::DUMMY`] nodes
-    /// receive fresh IDs from `Program::next_node_id`. Enable it for the linter
-    /// and mangler, which read [`Semantic::nodes`].
+    /// receive fresh IDs from `Program::next_node_id`.
+    ///
+    /// Enable it for the linter and mangler, which read [`Semantic::nodes`].
+    /// When enabled, every node is assigned a dense visitor-order [`NodeId`],
+    /// `Program::comments` ownership is remapped accordingly (orphaning comments
+    /// whose owner node was removed), and `Program::next_node_id` is compacted to
+    /// the visited node count.
+    ///
+    /// Compacting `Program::next_node_id` invalidates any [`NodeId`]s held outside
+    /// the visited `Program` tree (for example, detached or cached AST subtrees, or
+    /// IDs recorded in an earlier `Scoping`/`AstNodes`), because subsequent
+    /// `AstBuilder::from_program` allocations will reuse IDs starting at the new
+    /// node count. Clear IDs on any detached subtree (e.g. via `clone_in`) before
+    /// reinserting it after a full build.
     #[must_use]
     pub fn with_build_nodes(mut self, yes: bool) -> Self {
         self.node_store.set_build_nodes(yes);
@@ -344,7 +356,7 @@ impl<'a> SemanticBuilder<'a> {
             let stats_with_excess = stats.increase_by(self.excess_capacity);
             (stats_with_excess, Some(stats))
         };
-        self.node_store.reserve(stats.nodes as usize);
+        self.node_store.prepare(stats.nodes as usize, &program.comments);
         // `self.scoping` is still empty at this point. Replace it with one which has capacity for
         // everything we're about to add, including an arena of appropriate size.
         self.scoping = Scoping::with_capacity(
@@ -359,6 +371,8 @@ impl<'a> SemanticBuilder<'a> {
         // Visit AST to generate scopes tree etc
         self.visit_program(program);
 
+        let node_count = self.node_store.node_count();
+
         // Check that estimated counts accurately (unless in release mode)
         #[cfg(debug_assertions)]
         if let Some(stats) = check_stats {
@@ -366,13 +380,15 @@ impl<'a> SemanticBuilder<'a> {
             let actual_stats = Stats::new(
                 // `node_count` is the source of truth, valid even when the full
                 // node store is not built.
-                self.node_store.node_count(),
+                node_count,
                 self.scoping.scopes_len() as u32,
                 self.scoping.symbols_len() as u32,
                 self.scoping.references.len() as u32,
             );
             stats.assert_accurate(actual_stats);
         }
+
+        let nodes = self.node_store.finish(program);
 
         // Root unresolved references are already populated by `resolve_all_references()`
         // which is called at the end of `visit_program()`.
@@ -386,13 +402,12 @@ impl<'a> SemanticBuilder<'a> {
         #[cfg(debug_assertions)]
         self.unused_labels.assert_empty();
 
-        let node_count = self.node_store.node_count();
         let semantic = Semantic {
             source_text: self.source_text,
             source_type: self.source_type,
             comments: &program.comments,
             irregular_whitespaces: [].into(),
-            nodes: self.node_store.into_nodes(),
+            nodes,
             node_count,
             scoping: self.scoping,
             classes: self.class_table_builder.build(),
