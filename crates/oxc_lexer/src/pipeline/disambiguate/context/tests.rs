@@ -362,3 +362,68 @@ fn bare_yield_before_a_line_break_ends_only_itself(cpu: DynCpu) {
     division("function* g(){ x = a ? yield\n : {} / 2 /g }", ScriptJS, cpu);
     regex("function* g(){ var a = yield\n, b\n/re/g.test(s) }", ScriptJS, cpu);
 }
+
+#[test_cpus]
+fn export_clause_without_from_ends_its_declaration(cpu: DynCpu) {
+    regex("var x;\nexport { x }\nlet y\n/re/g.test(s);", ModuleJS, cpu);
+    regex("var x;\nexport { x }\nfunction f(){} /re/g.test(s);", ModuleJS, cpu);
+    division("var x;\nexport { x }\n+ function(){} / 2 /g", ModuleJS, cpu);
+    regex("export type { T }\nlet y\n/re/g.test(s);", ModuleTS, cpu);
+}
+
+#[test_cpus]
+fn module_declarations_go_on_across_line_breaks(cpu: DynCpu) {
+    regex("import x from 'm'\nwith { type: 'json' }\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * from 'm'\nwith { type: 'json' }\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import x\nfrom 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * as ns\nfrom 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import * as\nx from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("import type\n{ x } from 'm'\n/re/g.test(s);", ModuleTS, cpu);
+}
+
+#[test_cpus]
+fn words_in_module_clauses_are_names(cpu: DynCpu) {
+    regex("export * as default from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * as break from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    division("export * as function from 'm'\nx = {} / 2 /g", ModuleJS, cpu);
+}
+
+#[test_cpus]
+fn let_before_a_reserved_word_is_a_name(cpu: DynCpu) {
+    division("let\nthis\n/re/g.test(s);", ScriptJS, cpu);
+    division("let\nnew X\n/re/g.test(s);", ScriptJS, cpu);
+    division("let\nin x\n/re/g.test(s);", ScriptJS, cpu);
+}
+
+#[test_cpus]
+fn let_in_a_single_statement_body_is_a_name(cpu: DynCpu) {
+    division("if (a) let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("if (a) b; else let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("for (;;) let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    division("a: let\nx\n/re/g.test(s);", ScriptJS, cpu);
+    regex("do {} while (a)\nlet\nx\n/re/g.test(s);", ScriptJS, cpu);
+    regex("if (a) let\nx\n/re/g.test(s);", ScriptTS, cpu);
+}
+
+#[test_cpus]
+fn export_default_reaches_only_the_next_token(cpu: DynCpu) {
+    division("export default a ? function(){} / 2 /g : b;", ModuleJS, cpu);
+    division("export default (function(){} / 2 /g);", ModuleJS, cpu);
+    division("export default new class {} / 2 /g;", ModuleJS, cpu);
+    regex("export default async function f(){} /re/g.test(s)", ModuleJS, cpu);
+}
+
+#[test_cpus]
+fn decorators_decide_only_the_class_they_decorate(cpu: DynCpu) {
+    division("class A { @dec x = function(){} / 2 /g }", ScriptTS, cpu);
+    division("@(class {} / 2 /g) class C {}", ScriptTS, cpu);
+    division("@a(function(){} / 2 /g) class C {}", ScriptTS, cpu);
+    division("x = @dec\nclass {} / 2 /g", ScriptTS, cpu);
+    division("x = @a(class {}) class {} / 2 /g", ScriptTS, cpu);
+}
+
+#[test_cpus]
+fn using_declares_in_javascript(cpu: DynCpu) {
+    regex("async function f() { for (await using of of /re/) {} }", ScriptJS, cpu);
+    regex("for (await using of of /re/) {}", ModuleJS, cpu);
+}
