@@ -1,6 +1,7 @@
 mod convert_to_dotted_properties;
 mod fold_constants;
 mod inline;
+mod inline_function;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
 mod minimize_conditions;
