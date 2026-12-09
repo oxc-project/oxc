@@ -331,3 +331,11 @@ fn for_head_declarations_are_not_anchors(cpu: DynCpu) {
     division("for (x;\nclass C {} / 2 /g;) break;", ScriptJS, cpu);
     division("for (;;async function f(){} / 2 /g) break;", ScriptJS, cpu);
 }
+
+#[test_cpus]
+fn class_members_named_by_keywords_are_not_anchors(cpu: DynCpu) {
+    division("class A { x = 1;function\n y = {} / 2 /g }", ScriptJS, cpu);
+    division("class A { m() {}class\n y = {} / 2 /g }", ScriptJS, cpu);
+    division("class A { x;import\n y = {} / 2 /g }", ScriptJS, cpu);
+    division("class A { x;export\n *g() {} y = {} / 2 /g }", ScriptJS, cpu);
+}
