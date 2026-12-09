@@ -63,9 +63,9 @@ jobs:
           swap("    drmgr_exit();", "    drx_exit();\n    drreg_exit();\n    drmgr_exit();")
           swap("    dr_insert_clean_call(drcontext, bb, instrlist_first_app(bb), (void *)inscount,\n"
                "                         false /* save fpstate */, 1, OPND_CREATE_INT32(num_instrs));",
+               "    const auto unused_slot = static_cast<dr_spill_slot_t>(SPILL_SLOT_MAX + 1);\n"
                "    if (!drx_insert_counter_update(drcontext, bb, instrlist_first_app(bb),\n"
-               "                                   SPILL_SLOT_MAX + 1,\n"
-               "                                   IF_AARCHXX_OR_RISCV64_(SPILL_SLOT_MAX + 1)\n"
+               "                                   unused_slot, IF_AARCHXX_OR_RISCV64_(unused_slot)\n"
                "                                   &global_count, num_instrs, DRX_COUNTER_64BIT))\n"
                "        DR_ASSERT(false);")
           source.write_text(source_text)
