@@ -864,10 +864,10 @@ impl<'s> StructDeserializerGenerator<'s> {
         let inline = converter.estree.raw_deser_inline;
 
         let value = THIS_REGEX.replace_all(raw_deser, ThisReplacer::new(self));
+        // Resolve `POS_OFFSET` / `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
         let value = POS_OFFSET_REGEX
             .replace_all(&value, PosOffsetReplacer::new(self, struct_def, struct_offset));
         let value = POS_REGEX.replace_all(&value, PosReplacer::new(struct_offset));
-        let value = DESER_CALL_REGEX.replace_all(&value, DeserCallReplacer::new(self.schema));
         let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(self.schema));
         let value = value.cow_replace("SOURCE_TEXT", "sourceText");
 
@@ -1399,8 +1399,8 @@ fn apply_converter_for_enum(converter_name: &str, offset: u32, schema: &Schema) 
     let converter = schema.meta_by_name(converter_name);
     let raw_deser = converter.estree.raw_deser.as_deref()?;
 
+    // Resolve `POS` before `DESER` so `DESER_REGEX` sees normalized `pos (+ N)` args
     let value = POS_REGEX.replace_all(raw_deser, PosReplacer::new(offset));
-    let value = DESER_CALL_REGEX.replace_all(&value, DeserCallReplacer::new(schema));
     let value = DESER_REGEX.replace_all(&value, DeserReplacer::new(schema));
     let value = value.cow_replace("SOURCE_TEXT", "sourceText");
     let value = if let Some((preamble, value)) = value.trim().rsplit_once('\n') {
@@ -1433,30 +1433,8 @@ impl Replacer for ThisReplacer<'_> {
     }
 }
 
-static DESER_CALL_REGEX: Lazy<Regex> =
-    lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\]\(\s*pos(?:\s*\+\s*(\d+))?\s*\)");
-
-struct DeserCallReplacer<'s> {
-    schema: &'s Schema,
-}
-
-impl<'s> DeserCallReplacer<'s> {
-    fn new(schema: &'s Schema) -> Self {
-        Self { schema }
-    }
-}
-
-impl Replacer for DeserCallReplacer<'_> {
-    fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
-        assert_eq!(caps.len(), 3);
-        let type_name = caps.get(1).unwrap().as_str();
-        let offset = caps.get(2).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
-        let type_def = self.schema.type_by_name(type_name);
-        dst.push_str(&generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema));
-    }
-}
-
-static DESER_REGEX: Lazy<Regex> = lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\]");
+static DESER_REGEX: Lazy<Regex> =
+    lazy_regex!(r"DESER\[([A-Za-z0-9<>_]+)\](?:\(\s*(pos(?:\s*\+\s*(\d+))?)\s*\))?");
 
 struct DeserReplacer<'s> {
     schema: &'s Schema,
@@ -1470,15 +1448,19 @@ impl<'s> DeserReplacer<'s> {
 
 impl Replacer for DeserReplacer<'_> {
     fn replace_append(&mut self, caps: &Captures, dst: &mut String) {
-        assert_eq!(caps.len(), 2);
+        assert_eq!(caps.len(), 4);
         let type_name = caps.get(1).unwrap().as_str();
         let type_def = self.schema.type_by_name(type_name);
-        assert!(
-            generate_inline_deser_expr(type_def, PosExpr::Offset(0), self.schema).is_none(),
-            "Inlined deserializer `DESER[{type_name}]` must be called with `POS` or `POS_OFFSET`",
-        );
-        let fn_name = type_def.deser_name(self.schema);
-        dst.push_str(&fn_name);
+        if caps.get(2).is_some() {
+            let offset = caps.get(3).map_or(0, |m| m.as_str().parse::<u32>().unwrap());
+            dst.push_str(&generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema));
+        } else {
+            assert!(
+                generate_inline_deser_expr(type_def, PosExpr::Offset(0), self.schema).is_none(),
+                "Inlined deserializer `DESER[{type_name}]` must be called with a single `POS` or `POS_OFFSET` argument",
+            );
+            dst.push_str(&type_def.deser_name(self.schema));
+        }
     }
 }
 
