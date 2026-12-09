@@ -2,11 +2,15 @@ import { Worker } from "node:worker_threads";
 import { describe, expect, it, test } from "vitest";
 
 import { parse, parseSync } from "../src-js/index.js";
-import { parseSync as parseRawSync } from "./parser.ts";
 import type {
   ExpressionStatement,
+  JSXAttribute,
+  JSXElement,
+  JSXText,
   ParserOptions,
   Program,
+  StringLiteral,
+  TemplateLiteral,
   TSTypeAliasDeclaration,
   VariableDeclaration,
 } from "../src-js/index.js";
@@ -14,7 +18,8 @@ import type {
 it.each([{}, { experimentalRawTransfer: true }, { experimentalLazy: true }])(
   "preserves structured diagnostic codes (%j)",
   (options) => {
-    const result = parseRawSync("test.ts", "namespace N { export = value; }", options);
+    // @ts-expect-error - experimental options
+    const result = parseSync("test.ts", "namespace N { export = value; }", options);
     const { scope, name } = result.errors[0].code!;
     expect({ scope, name }).toEqual({ scope: "TS", name: "1063" });
   },
@@ -916,6 +921,61 @@ describe("source text", () => {
     }
   });
 
+  describe.each([{ experimentalRawTransfer: true }, { experimentalLazy: true }])(
+    "lone surrogate is replaced with lossy replacement character (%j)",
+    (options) => {
+      it.each(["test.js", "test.ts"])("StringLiteral (%s)", async (filename) => {
+        const code = ';"a\ud800b";';
+        const results = [
+          // @ts-expect-error - experimental options
+          parseSync(filename, code, options),
+          // @ts-expect-error - experimental options
+          await parse(filename, code, options),
+        ];
+        for (const ret of results) {
+          expect(ret.errors.length).toBe(0);
+          expect(ret.program.body.length).toBe(2);
+          const lit = (ret.program.body[1] as ExpressionStatement).expression as StringLiteral;
+          expect(lit.value).toBe("a\ufffdb");
+        }
+      });
+
+      it.each(["test.jsx", "test.tsx"])("JSX (%s)", async (filename) => {
+        const code = '<div a="a\ud800b">a\ud800b</div>';
+        const results = [
+          // @ts-expect-error - experimental options
+          parseSync(filename, code, options),
+          // @ts-expect-error - experimental options
+          await parse(filename, code, options),
+        ];
+        for (const ret of results) {
+          expect(ret.errors.length).toBe(0);
+          const elem = (ret.program.body[0] as ExpressionStatement).expression as JSXElement;
+          const attr = elem.openingElement.attributes[0] as JSXAttribute;
+          expect((attr.value as StringLiteral).value).toBe("a\ufffdb");
+          const text = elem.children[0] as JSXText;
+          expect(text.value).toBe("a\ufffdb");
+        }
+      });
+
+      it.each(["test.js", "test.ts"])("TemplateLiteral (%s)", async (filename) => {
+        const code = "`a\ud800b`";
+        const results = [
+          // @ts-expect-error - experimental options
+          parseSync(filename, code, options),
+          // @ts-expect-error - experimental options
+          await parse(filename, code, options),
+        ];
+        for (const ret of results) {
+          expect(ret.errors.length).toBe(0);
+          const tpl = (ret.program.body[0] as ExpressionStatement).expression as TemplateLiteral;
+          expect(tpl.quasis[0].value.raw).toBe("a\ufffdb");
+          expect(tpl.quasis[0].value.cooked).toBe("a\ufffdb");
+        }
+      });
+    },
+  );
+
   it("throws if not a string", async () => {
     // @ts-expect-error Testing runtime validation
     expect(() => parseSync("test.js", 123)).toThrow("Source text must be a string");
@@ -948,7 +1008,8 @@ describe("error", () => {
 
   it("renders raw-transfer diagnostics", () => {
     const standard = parseSync("test.js", code);
-    const raw = parseRawSync("test.js", code, { experimentalRawTransfer: true });
+    // @ts-expect-error - experimental options
+    const raw = parseSync("test.js", code, { experimentalRawTransfer: true });
 
     expect(raw.errors[0].codeframe).toBe(standard.errors[0].codeframe);
   });
