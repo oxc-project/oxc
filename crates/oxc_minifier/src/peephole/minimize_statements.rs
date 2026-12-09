@@ -967,7 +967,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         if ctx.options().sequences {
-            match result.last_mut() {
+            match result.last() {
                 // "a; for (var b in c) d" => "for (var b in a, c) d"
                 Some(Statement::ExpressionStatement(_)) => {
                     // Annex B.3.5 allows initializers in non-strict mode
@@ -1004,31 +1004,8 @@ impl<'a> PeepholeOptimizations {
                     }
                 }
                 // "var a; for (a in b) c" => "for (var a in b) c"
-                Some(Statement::VariableDeclaration(prev_var_decl)) => {
-                    if let ForStatementLeft::AssignmentTargetIdentifier(id) = &for_in_stmt.left {
-                        let prev_var_decl_no_init_item = {
-                            if prev_var_decl.kind.is_var()
-                                && prev_var_decl.declarations.len() == 1
-                                && prev_var_decl.declarations[0].init.is_none()
-                            {
-                                Some(&prev_var_decl.declarations[0])
-                            } else {
-                                None
-                            }
-                        };
-                        if let Some(prev_var_decl_item) = prev_var_decl_no_init_item
-                            && let BindingPattern::BindingIdentifier(decl_id) =
-                                &prev_var_decl_item.id
-                            && id.name == decl_id.name
-                        {
-                            let Some(Statement::VariableDeclaration(prev_var_decl)) = result.pop()
-                            else {
-                                unreachable!()
-                            };
-                            let new_left = ForStatementLeft::VariableDeclaration(prev_var_decl);
-                            ctx.replace_for_statement_left(&mut for_in_stmt.left, new_left);
-                        }
-                    }
+                Some(Statement::VariableDeclaration(_)) => {
+                    Self::merge_prev_var_decl_into_for_left(&mut for_in_stmt.left, result, ctx);
                 }
                 _ => {}
             }
@@ -1060,31 +1037,31 @@ impl<'a> PeepholeOptimizations {
         }
 
         // "var a; for (a of b) c" => "for (var a of b) c"
-        if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
-            && let ForStatementLeft::AssignmentTargetIdentifier(id) = &for_of_stmt.left
-        {
-            let prev_var_decl_no_init_item = {
-                if prev_var_decl.kind.is_var()
-                    && prev_var_decl.declarations.len() == 1
-                    && prev_var_decl.declarations[0].init.is_none()
-                {
-                    Some(&prev_var_decl.declarations[0])
-                } else {
-                    None
-                }
-            };
-            if let Some(prev_var_decl_item) = prev_var_decl_no_init_item
-                && let BindingPattern::BindingIdentifier(decl_id) = &prev_var_decl_item.id
-                && id.name == decl_id.name
-            {
-                let Some(Statement::VariableDeclaration(prev_var_decl)) = result.pop() else {
-                    unreachable!()
-                };
-                let new_left = ForStatementLeft::VariableDeclaration(prev_var_decl);
-                ctx.replace_for_statement_left(&mut for_of_stmt.left, new_left);
-            }
-        }
+        Self::merge_prev_var_decl_into_for_left(&mut for_of_stmt.left, result, ctx);
         result.push(Statement::ForOfStatement(for_of_stmt));
+    }
+
+    /// `"var a; for (a in b) c"` => `"for (var a in b) c"`
+    /// `"var a; for (a of b) c"` => `"for (var a of b) c"`
+    fn merge_prev_var_decl_into_for_left(
+        left: &mut ForStatementLeft<'a>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let ForStatementLeft::AssignmentTargetIdentifier(id) = left
+            && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last()
+            && prev_var_decl.kind.is_var()
+            && let [decl] = prev_var_decl.declarations.as_slice()
+            && decl.init.is_none()
+            && let BindingPattern::BindingIdentifier(decl_id) = &decl.id
+            && id.name == decl_id.name
+        {
+            let Some(Statement::VariableDeclaration(prev_var_decl)) = result.pop() else {
+                unreachable!()
+            };
+            let new_left = ForStatementLeft::VariableDeclaration(prev_var_decl);
+            ctx.replace_for_statement_left(left, new_left);
+        }
     }
 
     /// `appendIfOrLabelBodyPreservingScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9839>
