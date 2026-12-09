@@ -728,14 +728,19 @@ impl<'a> PeepholeOptimizations {
         let is_pure = {
             (call_expr.pure && ctx.annotations())
                 || ctx.manual_pure_functions(&call_expr.callee)
-                || (if let Expression::Identifier(id) = &call_expr.callee
-                    && let Some(symbol_id) =
-                        ctx.scoping().get_reference(id.reference_id()).symbol_id()
-                {
-                    ctx.state.symbols.function_summary(symbol_id).is_side_effect_free()
-                } else {
-                    false
-                })
+                || match &call_expr.callee {
+                    Expression::Identifier(id) => {
+                        ctx.scoping().get_reference(id.reference_id()).symbol_id().is_some_and(
+                            |symbol_id| {
+                                ctx.state.symbols.function_summary(symbol_id).is_side_effect_free()
+                            },
+                        )
+                    }
+                    Expression::FunctionExpression(f) if !ctx.is_tree_shake_only() => {
+                        Self::classify_function_expression_summary(f, ctx).is_side_effect_free()
+                    }
+                    _ => false,
+                }
         };
 
         if is_pure {
