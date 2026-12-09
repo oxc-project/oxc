@@ -384,9 +384,10 @@ pub struct LegalCommentsLinked {
 }
 
 #[napi(object)]
-pub struct CommentOptions {
-    /// Preserve annotation comments such as `@__PURE__`, `#__PURE__`,
-    /// `@__NO_SIDE_EFFECTS__`, `webpackChunkName`, and `@vite-ignore`.
+pub struct CommentsOptions {
+    /// Preserve annotation comments, e.g. `@__PURE__`, `#__PURE__`,
+    /// `@__NO_SIDE_EFFECTS__`, `@__KEY__`, `webpackChunkName`, `@vite-ignore`,
+    /// and coverage pragmas (`v8 ignore`, `c8 ignore`, `istanbul ignore`, …).
     ///
     /// @default false
     pub annotation: Option<bool>,
@@ -426,7 +427,7 @@ pub struct CodegenOptions {
     /// Legal comments are controlled separately by `legalComments`.
     ///
     /// @default false
-    pub comments: Option<Either<bool, CommentOptions>>,
+    pub comments: Option<Either<bool, CommentsOptions>>,
 
     /// How to handle legal comments (comments containing `@license`, `@preserve`, or starting with `//!`/`/*!`).
     ///

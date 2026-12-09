@@ -41,7 +41,7 @@ export interface CodegenOptions {
    *
    * @default false
    */
-  comments?: boolean | CommentOptions
+  comments?: boolean | CommentsOptions
   /**
    * How to handle legal comments (comments containing `@license`, `@preserve`, or starting with `//!`/`/*!`).
    *
@@ -56,10 +56,11 @@ export interface CodegenOptions {
   legalComments?: 'none' | 'inline' | 'eof' | 'external' | { linked: string }
 }
 
-export interface CommentOptions {
+export interface CommentsOptions {
   /**
-   * Preserve annotation comments such as `@__PURE__`, `#__PURE__`,
-   * `@__NO_SIDE_EFFECTS__`, `webpackChunkName`, and `@vite-ignore`.
+   * Preserve annotation comments, e.g. `@__PURE__`, `#__PURE__`,
+   * `@__NO_SIDE_EFFECTS__`, `@__KEY__`, `webpackChunkName`, `@vite-ignore`,
+   * and coverage pragmas (`v8 ignore`, `c8 ignore`, `istanbul ignore`, …).
    *
    * @default false
    */

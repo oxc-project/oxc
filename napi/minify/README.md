@@ -86,6 +86,9 @@ both kinds. Regular comments are always removed. Legal comments are controlled s
 `codegen.legalComments`. These options preserve comments on surviving code; compression can
 still remove annotated code.
 
+Preserved JSDoc comments aren't rewritten by mangling, so they can still refer to parameter,
+variable or property names that have been renamed.
+
 ### Property-name mangling
 
 Property mangling is opt-in and independent from identifier mangling. `include` is a JavaScript
