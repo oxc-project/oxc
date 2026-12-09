@@ -136,10 +136,7 @@ fn code_span_literal_runs<'a>(
     let mut at = first.span().start;
     for &(span, is_code) in opaque {
         if span.start > at {
-            let gap = source.slice_range(at, span.start).as_bytes();
-            if memchr::memchr(b'`', gap).is_some() {
-                mask |= run_mask(gap, b'`', true);
-            }
+            mask |= run_mask(source.slice_range(at, span.start).as_bytes(), b'`', true);
         }
         if is_code {
             out.push((span.start, mask));
@@ -574,6 +571,10 @@ fn mark_delimiter(open: u32, parts: &mut Parts<'_>, strong: bool) {
 /// Bit `n - 1` set: a run of exactly `n` `ch`s occurs in `bytes` (runs past 64 count as 64).
 /// `escapes`: `bytes` is markdown text, where a backslash-escaped `ch` is not part of a run.
 fn run_mask(bytes: &[u8], ch: u8, escapes: bool) -> u64 {
+    // No `ch`, no run (most texts hold no backtick)
+    if memchr::memchr(ch, bytes).is_none() {
+        return 0;
+    }
     let mut present: u64 = 0;
     let mut run = 0usize;
     let mut i = 0;
@@ -790,18 +791,14 @@ pub fn print_code_span<'a>(code: &'a CodeSpan<'a>, f: &MarkdownFormatter<'_, 'a>
             && value.ends_with(is_space_or_newline)
             && value.chars().any(|c| !is_space_or_newline(c)));
     let padding = if padding { " " } else { "" };
-    // Most spans print as written: return the source instead of a copy.
-    // `value` borrowed from the source right after the fence and the padding pins every byte in between
+    // Most spans print as written: return the source instead of a copy
     let source = f.context().slice(code.span);
-    let edge = len + padding.len();
-    if let Cow::Borrowed(value) = value
-        && source.len() == 2 * edge + value.len()
-        && std::ptr::eq(source[edge..].as_ptr(), value.as_ptr())
-        && source[..len].bytes().all(|b| b == b'`')
-        && source[source.len() - len..].bytes().all(|b| b == b'`')
-        && source[len..].starts_with(padding)
-        && source[..source.len() - len].ends_with(padding)
-    {
+    let as_written = source
+        .strip_prefix(&*fence)
+        .and_then(|s| s.strip_prefix(padding))
+        .and_then(|s| s.strip_suffix(&*fence))
+        .and_then(|s| s.strip_suffix(padding));
+    if as_written == Some(&*value) {
         return source;
     }
     f.allocator().alloc_concat_strs_array([&fence, padding, &value, padding, &fence])

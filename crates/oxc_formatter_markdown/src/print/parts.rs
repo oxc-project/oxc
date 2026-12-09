@@ -156,15 +156,15 @@ impl<'a> Parts<'a> {
     pub fn reads_as(&self, raw: &str) -> bool {
         let mut rest = raw.as_bytes();
         for item in &self.items {
-            rest = match (item, rest) {
-                (Item::Atom(Atom::Str(s)), _) => match rest.strip_prefix(s.as_bytes()) {
+            rest = match item {
+                Item::Sep(_) => match rest {
+                    [b' ' | b'\n', tail @ ..] => tail,
+                    _ => return false,
+                },
+                Item::Atom(_) => match rest.strip_prefix(item.flat().as_bytes()) {
                     Some(tail) => tail,
                     None => return false,
                 },
-                (Item::Sep(_), [b' ' | b'\n', tail @ ..]) | (Item::Atom(_), [b'\n', tail @ ..]) => {
-                    tail
-                }
-                _ => return false,
             };
         }
         rest.is_empty()
