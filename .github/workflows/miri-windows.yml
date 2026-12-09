@@ -23,7 +23,7 @@ concurrency:
 jobs:
   # Runs `oxc_allocator` tests under Miri.
   # Primary function is to test the Windows-specific fixed-size allocator under Miri on a real Windows runner
-  # (`crates/oxc_allocator/src/arena/fixed_size/windows.rs`).
+  # (`crates/oxc_allocator/src/arena/fixed_size/vm.rs`).
   miri-windows:
     name: Miri (Windows)
     runs-on: windows-latest
