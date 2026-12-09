@@ -66,7 +66,8 @@ const _: () = {
 /// # Usage
 ///
 /// Use [`RawTransferBuffer`] as the type of the buffer parameter of a `#[napi]` function,
-/// and pass it to [`parse_into_buffer`] or [`commit_buffer`].
+/// and pass it to [`commit_buffer`], or convert it to an [`Allocator`] with [`RawTransferBuffer::to_allocator`]
+/// and pass that to [`parse_into_buffer`].
 /// JS passes the `ArrayBuffer` created by [`create_buffer`].
 ///
 /// Give the parameter a `ts_arg_type`, so it's typed as `ArrayBuffer` in the TypeScript definitions.
@@ -102,6 +103,30 @@ const _: () = {
 pub struct RawTransferBuffer {
     /// Pointer to start of the buffer
     ptr: NonNull<u8>,
+}
+
+impl RawTransferBuffer {
+    /// Create an [`Allocator`] which uses this buffer's block.
+    ///
+    /// The returned [`Allocator`] is empty. Its cursor is at the end of the block's allocatable region.
+    /// See [`Allocator::from_fixed_size_block`].
+    ///
+    /// # SAFETY
+    ///
+    /// * The buffer must have been created by [`create_buffer`].
+    /// * The buffer must not be freed while the returned [`Allocator`] exists.
+    /// * Dropping the returned [`Allocator`] releases ownership of the block (see [`Allocator::release_fixed_size`]).
+    ///   Caller must not allow that to happen (e.g. by wrapping it in [`ManuallyDrop`]),
+    ///   unless caller holds one of the block's ownerships, and transfers it to the returned [`Allocator`].
+    /// * While the returned [`Allocator`] exists, no other [`Allocator`] using the same block can be used
+    ///   to allocate.
+    /// * No live references to data in the block's allocatable region can exist.
+    pub unsafe fn to_allocator(self) -> Allocator {
+        // SAFETY: Caller guarantees the buffer was created by `create_buffer`, so it's the block
+        // of an `Allocator` created with `Allocator::new_fixed_size`.
+        // Caller guarantees the other safety requirements of `Allocator::from_fixed_size_block`.
+        unsafe { Allocator::from_fixed_size_block(self.ptr) }
+    }
 }
 
 // SAFETY: `RawTransferBuffer` is only a pointer. It doesn't access the buffer itself.
@@ -259,11 +284,12 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
     // Create `Allocator` which uses the buffer's block.
     // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
     // So this `Allocator` must not free the block - hence `ManuallyDrop`.
-    // SAFETY: Caller guarantees the buffer was created by `create_buffer`, so it's the block of
-    // an `Allocator` created with `Allocator::new_fixed_size`.
+    //
+    // SAFETY: Caller guarantees the buffer was created by `create_buffer`.
     // Caller guarantees the buffer is not freed or accessed by anything else until this function returns.
-    // `RawTransferBuffer` holds a pointer, not a reference, so no references to data in the block exist.
-    let allocator = unsafe { Allocator::from_fixed_size_block(buffer.ptr) };
+    // No references to data in the block exist. Rust code only takes references to data in the block
+    // while parsing into it, and caller guarantees nothing else accesses the buffer during this call.
+    let allocator = unsafe { buffer.to_allocator() };
     let allocator = ManuallyDrop::new(allocator);
 
     // Allocate from `offset` to end of the allocatable region. This commits memory, if required.
@@ -277,21 +303,23 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
     allocator.alloc_layout(layout);
 }
 
-/// Parse source text which is in `buffer`, writing the AST into `buffer`.
+/// Parse source text which is in the buffer which `allocator` uses, writing the AST into the buffer.
 ///
-/// 1. Creates an [`Allocator`] which uses `buffer` as its memory, with its cursor before the source text.
-/// 2. Creates a [`Source`] from the source text in `buffer`, without copying it.
+/// 1. Sets `allocator`'s cursor to before the source text.
+/// 2. Creates a [`Source`] from the source text in the buffer, without copying it.
 ///    Writes `SOURCE_PADDING` zero bytes after the source text.
 /// 3. Calls `parse` with the `Source`. `parse` parses it, writes the AST etc into the `Source`'s
-///    `Allocator`, and returns [`RawTransferMetadata`].
-/// 4. Writes the `RawTransferMetadata` into `buffer`, at offset `ACTIVE_SIZE`.
+///    `Allocator` (`allocator`), and returns [`RawTransferMetadata`].
+/// 4. Writes the `RawTransferMetadata` into the buffer, at offset `ACTIVE_SIZE`.
 ///
 /// # SAFETY
 ///
 /// Caller must ensure:
-/// * The buffer was created by [`create_buffer`].
+/// * `allocator` was created with [`RawTransferBuffer::to_allocator`],
+///   from a buffer created by [`create_buffer`].
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
+/// * No references to data in the buffer exist.
 /// * The buffer's committed region starts at or before offset `source_start`.
 ///   On Windows, that may require calling [`commit_buffer`] first (see [`create_buffer`]).
 /// * Source text is written into buffer starting at offset `source_start`.
@@ -299,7 +327,7 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 /// * The bytes comprising the source text form a valid UTF-8 string.
 /// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
 ///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
-/// * `parse` does not access `buffer`, except via the `Source` it's passed.
+/// * `parse` does not access the buffer, except via the `Source` it's passed.
 ///
 /// If source text is originally a JS string on JS side, and converted to a buffer with
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
@@ -311,27 +339,17 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 /// * The AST takes more memory than is available in the buffer, or committing memory for it fails
 ///   (Windows only).
 pub unsafe fn parse_into_buffer(
-    buffer: RawTransferBuffer,
+    allocator: &Allocator,
     source_start: u32,
     source_len: u32,
     source_type: SourceType,
     parse: impl FnOnce(Source<'_>) -> RawTransferMetadata,
 ) {
-    // `RawTransferBuffer` guarantees buffer is `BLOCK_SIZE` bytes long, and aligned on `BLOCK_ALIGN`
-    let buffer_ptr = buffer.ptr;
-
-    // Create `Allocator` which uses the buffer's block.
-    //
-    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
-    // So this `Allocator` must not free the block, at end of function, or if panic - hence `ManuallyDrop`.
-    //
-    // SAFETY: Caller guarantees the buffer was created by `create_buffer`, so it's the block of
-    // an `Allocator` created with `Allocator::new_fixed_size`.
-    // Caller guarantees the buffer is not freed or accessed by anything else until this function returns.
-    // `RawTransferBuffer` holds a pointer, not a reference, so no references to data in the block exist.
-    let allocator = unsafe { Allocator::from_fixed_size_block(buffer_ptr) };
-    let allocator = ManuallyDrop::new(allocator);
-    let allocator = &*allocator;
+    // Get pointer to start of the buffer.
+    // The buffer is `allocator`'s block, so it's `BLOCK_SIZE` bytes long, and aligned on `BLOCK_ALIGN`.
+    // SAFETY: Caller guarantees `allocator` was created with `RawTransferBuffer::to_allocator`,
+    // which creates it with `Allocator::from_fixed_size_block`
+    let buffer_ptr = unsafe { allocator.fixed_size_block_ptr() };
 
     // Check source text, and the `SOURCE_PADDING` bytes after it,
     // are in bounds of active data region of buffer.
@@ -351,7 +369,7 @@ pub unsafe fn parse_into_buffer(
     // `source_start`. Start of committed region is aligned on at least `CURSOR_MIN_ALIGN`, so rounding down
     // doesn't take `cursor_pos` before it. So `cursor_ptr` is within the chunk, and writable.
     // `cursor_ptr` is aligned on `CURSOR_MIN_ALIGN`, which is `allocator`'s `MIN_ALIGN`.
-    // No references to data in the buffer exist.
+    // Caller guarantees no references to data in the buffer exist.
     unsafe {
         let cursor_pos = source_start & !(CURSOR_MIN_ALIGN - 1);
         debug_assert!(cursor_pos <= ACTIVE_SIZE);
@@ -362,25 +380,26 @@ pub unsafe fn parse_into_buffer(
     // Create `Source` from source text in buffer, without copying it.
     // `Source::from_raw_parts` writes `SOURCE_PADDING` zero bytes after the source text.
     // SAFETY: The assert above ensures `source_start < ACTIVE_SIZE`,
-    // and `ACTIVE_SIZE < BLOCK_SIZE`, which is the length of `buffer`.
-    // So `source_ptr` is in bounds of `buffer`.
+    // and `ACTIVE_SIZE < BLOCK_SIZE`, which is the length of the buffer.
+    // So `source_ptr` is in bounds of the buffer.
     let source_ptr = unsafe { buffer_ptr.add(source_start) };
     // SAFETY:
     // - `source_ptr` points to the `source_len + SOURCE_PADDING` bytes starting at offset
-    //   `source_start` in `buffer` (the region), and `SOURCE_PADDING == Source::PADDING`.
+    //   `source_start` in the buffer (the region), and `SOURCE_PADDING == Source::PADDING`.
     //   The assert above ensures the region ends at or before `ACTIVE_SIZE`, which is before
     //   the `ChunkFooter`. Caller guarantees the buffer's committed region (which is where
     //   `allocator`'s chunk starts) starts at or before `source_start`. So the region is within
     //   `allocator`'s arena.
-    // - `source_ptr` is derived from `buffer_ptr`, the data pointer of a JS `ArrayBuffer`,
+    // - `source_ptr` is derived from `buffer_ptr`, which is derived from the pointer to `allocator`'s block,
     //   so has permission for reads and writes. Caller guarantees the region is committed,
     //   and the buffer is not freed until this function returns. So it's valid for reads and writes
     //   of the region for the whole of this function.
-    //   `allocator` borrows a local, so `'a` ends before this function returns.
+    //   `source` is only used in this function (`parse` consumes it, and cannot return anything
+    //   which borrows from it), so `'a` ends before this function returns.
     // - Caller guarantees the source text is written into the first `source_len` bytes
     //   of the region, so they're initialized.
-    // - `RawTransferBuffer` holds a pointer, not a reference, and this function does not create
-    //   a reference to the region. So no reference to the region exists.
+    // - Caller guarantees no references to data in the buffer exist, and this function does not
+    //   create a reference to the region. So no reference to the region exists.
     // - Caller guarantees nothing outside this function accesses the buffer
     //   while this function runs. Within this function:
     //   - `allocator`'s cursor was set to at or before `source_start`, and it bumps downwards,
@@ -400,7 +419,7 @@ pub unsafe fn parse_into_buffer(
     let metadata = parse(source);
 
     // Write metadata into end of buffer.
-    // SAFETY: `RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>()` is less than length of `buffer`.
+    // SAFETY: `RAW_METADATA_OFFSET + size_of::<RawTransferMetadata>()` is less than length of the buffer.
     // `buffer_ptr` is aligned on `BLOCK_ALIGN`, and `RAW_METADATA_OFFSET` is a multiple of
     // `RawTransferMetadata`'s alignment, so `buffer_ptr + RAW_METADATA_OFFSET` is aligned for it.
     // The metadata is after `source_start`, so caller guarantees it's committed.
