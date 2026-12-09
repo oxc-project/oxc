@@ -73,7 +73,7 @@ pub(super) struct Walk {
     /// Previous token closed a Group (`)`), and whether `async` preceded it.
     pub(super) closed_group: bool,
     pub(super) closed_group_async: bool,
-    /// `export default` was just seen.
+    /// Previous token was the `default` of `export default`, or an `async` after it.
     pub(super) export_default: bool,
     /// Decorator at statement level / operand level (0 none).
     pub(super) decorator: u8,
@@ -262,7 +262,6 @@ impl Walk {
         f.declarator = Declarator::None;
         f.reg = StmtReg::None;
         f.open_questions = 0;
-        self.export_default = false;
         self.decorator = 0;
     }
 
@@ -449,6 +448,7 @@ impl Walk {
         self.prev_arrow = false;
         self.arrow_async = false;
         self.closed_group = false;
+        self.export_default = false;
         self.stmt_body = false;
     }
 
