@@ -201,9 +201,10 @@ fn test_reset() {
 
     assert!(b.iter_allocated_chunks().count() > 1);
 
-    let last_chunk = b.iter_allocated_chunks().next().unwrap();
-    let start = last_chunk.as_ptr() as usize;
-    let end = start + last_chunk.len();
+    // `reset` keeps the oldest chunk as the current chunk
+    let first_chunk = b.iter_allocated_chunks().last().unwrap();
+    let start = first_chunk.as_ptr() as usize;
+    let end = start + first_chunk.len();
     b.reset();
     assert_eq!(end - mem::size_of::<u64>(), b.alloc(0u64) as *const u64 as usize);
     assert_eq!(b.iter_allocated_chunks().count(), 1);

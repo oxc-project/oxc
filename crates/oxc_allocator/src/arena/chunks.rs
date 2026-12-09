@@ -145,6 +145,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 
     /// Calculate the number of bytes currently allocated across all chunks in this arena.
     ///
+    /// This includes spare chunks which the last [`reset`] kept for the next round.
+    ///
     /// If you allocate types of different alignments or types with larger-than-typical alignment in the same
     /// arena, some padding bytes might get allocated in the arena. Note that those padding bytes will add to
     /// this method's resulting sum, so you cannot rely on it only counting the sum of the sizes of the things
@@ -163,17 +165,22 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// let bytes = arena.allocated_bytes();
     /// assert!(bytes >= size_of::<u32>() * 5);
     /// ```
+    ///
+    /// [`reset`]: Arena::reset
     pub fn allocated_bytes(&self) -> usize {
         let mut total = 0;
-        let mut next_footer_ptr = self.current_chunk_footer_ptr.get();
 
-        // Walk the chunk list until the end (`None`).
-        // Every chunk in the list is a live allocation whose `layout.size()` includes the footer.
-        while let Some(footer_ptr) = next_footer_ptr {
-            // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
-            let footer = unsafe { footer_ptr.as_ref() };
-            total += footer.layout.size() - CHUNK_FOOTER_SIZE;
-            next_footer_ptr = footer.previous_chunk_footer_ptr.get();
+        // Walk both chunk lists until the end (`None`).
+        // Every chunk in the lists is a live allocation whose `layout.size()` includes the footer.
+        for mut next_footer_ptr in
+            [self.current_chunk_footer_ptr.get(), self.spare_chunk_footer_ptr.get()]
+        {
+            while let Some(footer_ptr) = next_footer_ptr {
+                // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+                let footer = unsafe { footer_ptr.as_ref() };
+                total += footer.layout.size() - CHUNK_FOOTER_SIZE;
+                next_footer_ptr = footer.previous_chunk_footer_ptr.get();
+            }
         }
 
         total

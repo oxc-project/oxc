@@ -58,6 +58,7 @@ impl<const MIN_ALIGN: usize> TestArena<MIN_ALIGN> {
             current_chunk_footer_ptr: Cell::new(Some(cursor_ptr.cast::<ChunkFooter>())),
             start_ptr: Cell::new(start_ptr),
             parent: None,
+            spare_chunk_footer_ptr: Cell::new(None),
             #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
             stats: crate::tracking::AllocationStats::default(),
         };

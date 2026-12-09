@@ -240,7 +240,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// No memory is allocated until the first allocation into the arena.
     ///
     /// The `Arena` allocates the backing memory for all of its chunks from `parent`.
-    /// [`Arena::reset`] keeps the last chunk for reuse, and deallocates all other chunks to `parent`.
+    /// [`Arena::reset`] keeps the chunks which the last round used, and deallocates all other chunks to `parent`.
     /// Dropping the `Arena` deallocates all its chunks to `parent`.
     /// Allocations *into* the arena (for example [`Arena::alloc`]) do not call `parent`,
     /// except when the arena needs a new chunk.
@@ -443,6 +443,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             current_chunk_footer_ptr: Cell::new(chunk_footer_ptr),
             start_ptr: Cell::new(start_ptr),
             parent,
+            spare_chunk_footer_ptr: Cell::new(None),
             #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
             stats: AllocationStats::default(),
         }

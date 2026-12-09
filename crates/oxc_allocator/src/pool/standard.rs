@@ -38,6 +38,7 @@ impl StandardAllocatorPool {
     /// Add an [`Allocator`] to the pool.
     ///
     /// The `Allocator` is reset by this method, so it's ready to be re-used.
+    /// It keeps only its current chunk, so it holds little memory while it waits in the pool.
     ///
     /// # SAFETY
     /// The `Allocator` must have been created by a `StandardAllocatorPool` (not `FixedSizeAllocatorPool`).
@@ -45,7 +46,7 @@ impl StandardAllocatorPool {
     /// # Panics
     /// Panics if the underlying mutex is poisoned.
     pub(super) unsafe fn add(&self, mut allocator: Allocator) {
-        allocator.reset();
+        allocator.reset_and_shrink();
         let mut allocators = self.allocators.lock().unwrap();
         allocators.push(allocator);
     }

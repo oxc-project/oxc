@@ -83,13 +83,71 @@ fn allocated_and_used_bytes() {
     assert_eq!(b.used_bytes(), small.size() * 2 + big.size() + huge.size());
     assert_eq!(chunk_count(&mut b), 3);
 
-    // `reset` with multiple chunks deallocates every chunk except the most recent,
-    // so `allocated_bytes` after reset equals just the size of that surviving chunk
+    // `reset` with multiple chunks keeps the oldest chunk as the current chunk, and the others as spare.
+    // `allocated_bytes` counts the spare chunks too.
     b.reset();
-    let after_reset = b.allocated_bytes();
-    assert_eq!(after_reset, THIRD_CHUNK);
+    assert_eq!(b.allocated_bytes(), three_chunks);
     assert_eq!(b.used_bytes(), 0);
     assert_eq!(chunk_count(&mut b), 1);
+
+    // The same allocations take the spare chunks again, in the same order
+    b.alloc_layout(small);
+    b.alloc_layout(small);
+    b.alloc_layout(big);
+    b.alloc_layout(huge);
+    assert_eq!(b.allocated_bytes(), three_chunks);
+    assert_eq!(chunk_count(&mut b), 3);
+
+    // A smaller round leaves spare chunks unused, and the next `reset` frees them
+    b.reset();
+    b.alloc_layout(small);
+    b.reset();
+    assert_eq!(b.allocated_bytes(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER);
+    b.alloc_layout(small);
+    b.alloc_layout(small);
+    b.alloc_layout(big);
+    assert_eq!(b.allocated_bytes(), DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER + SECOND_CHUNK);
+}
+
+// Chunk footer addresses of the arena's chunks, oldest first.
+fn chunk_addrs<const MIN_ALIGN: usize>(b: &Arena<MIN_ALIGN>) -> Vec<usize> {
+    let mut addrs = vec![];
+    let mut next_footer_ptr = b.current_chunk_footer_ptr.get();
+    while let Some(footer_ptr) = next_footer_ptr {
+        addrs.push(footer_ptr.addr().get());
+        // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+        next_footer_ptr = unsafe { footer_ptr.as_ref() }.previous_chunk_footer_ptr.get();
+    }
+    addrs.reverse();
+    addrs
+}
+
+#[test]
+fn reset_reuses_chunks() {
+    fn workload<const MIN_ALIGN: usize>(b: &Arena<MIN_ALIGN>) {
+        let small = Layout::from_size_align(64, 1).unwrap();
+        for i in 0..10_000 {
+            b.alloc_layout(small);
+            if i % 1000 == 0 {
+                // An allocation bigger than any grown chunk gets a chunk of its own
+                b.alloc_layout(
+                    Layout::from_size_align(MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER * 3, 8).unwrap(),
+                );
+            }
+        }
+    }
+
+    let mut b = Arena::new();
+    workload(&b);
+    let chunks = chunk_addrs(&b);
+    assert!(chunks.len() > 10);
+
+    // Every later round of the same work runs in the same chunks, so it allocates no new chunk
+    for _ in 0..3 {
+        b.reset();
+        workload(&b);
+        assert_eq!(chunk_addrs(&b), chunks);
+    }
 }
 
 // Sizes of the arena's chunks without footer, oldest first.

@@ -382,6 +382,31 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             }
         }
 
+        // Take the next spare chunk which the last `reset` kept, if `layout` fits in it
+        if let Some(spare_footer_ptr) = self.spare_chunk_footer_ptr.get() {
+            // SAFETY: `spare_footer_ptr` always points to a valid `ChunkFooter`
+            let spare = unsafe { spare_footer_ptr.as_ref() };
+            let start = spare.backing_alloc_ptr.addr().get();
+            let end = spare_footer_ptr.addr().get();
+            let align = max(layout.align(), MIN_ALIGN);
+            if layout.size() <= end - start && ((end - layout.size()) & !(align - 1)) >= start {
+                self.spare_chunk_footer_ptr.set(spare.previous_chunk_footer_ptr.get());
+                spare.previous_chunk_footer_ptr.set(current_footer_ptr);
+                spare.cursor_ptr.set(spare.backing_alloc_ptr);
+                if let Some(footer_ptr) = current_footer_ptr {
+                    // SAFETY: `footer_ptr` always points to a valid `ChunkFooter`
+                    let footer = unsafe { footer_ptr.as_ref() };
+                    footer.cursor_ptr.set(self.cursor_ptr.get());
+                }
+                self.start_ptr.set(spare.backing_alloc_ptr);
+                self.cursor_ptr.set(spare_footer_ptr.cast::<u8>());
+                self.current_chunk_footer_ptr.set(Some(spare_footer_ptr));
+                let ptr = self.try_alloc_layout_fast(layout);
+                debug_assert!(ptr.is_some());
+                return ptr;
+            }
+        }
+
         // Get a new chunk from the parent allocator (the global allocator by default).
         // By default, we want our new chunk to be about twice as big as the previous chunk,
         // up to `MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER`.
