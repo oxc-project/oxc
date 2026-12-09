@@ -25,7 +25,7 @@ catalog:
   publint: 0.3.25
   rolldown: 1.2.14
   tsdown: 0.23.1
-  vite-plus: 1.5.0
+  vite-plus: 1.10.0
   vitest: 5.0.3
 
 overrides:

@@ -105,6 +105,7 @@ export default defineConfig([
         "@oxlint/*",
         // Optional peer dependency; must be installed by the user
         "vite-plus",
+        "vite-plus/config",
       ],
     },
     minify: minifyConfig,

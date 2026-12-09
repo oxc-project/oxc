@@ -23,6 +23,7 @@ export default defineConfig({
     neverBundle: [
       // Optional peer dependency; must be installed by the user
       "vite-plus",
+      "vite-plus/config",
       // Optional peer plugins that `prettier-plugin-tailwindcss` tries to dynamic import.
       "@prettier/plugin-oxc",
       "@prettier/plugin-hermes",
