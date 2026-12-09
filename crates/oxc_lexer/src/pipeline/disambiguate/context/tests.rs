@@ -404,3 +404,11 @@ fn let_in_a_single_statement_body_is_a_name(cpu: DynCpu) {
     regex("do {} while (a)\nlet\nx\n/re/g.test(s);", ScriptJS, cpu);
     regex("if (a) let\nx\n/re/g.test(s);", ScriptTS, cpu);
 }
+
+#[test_cpus]
+fn export_default_reaches_only_the_next_token(cpu: DynCpu) {
+    division("export default a ? function(){} / 2 /g : b;", ModuleJS, cpu);
+    division("export default (function(){} / 2 /g);", ModuleJS, cpu);
+    division("export default new class {} / 2 /g;", ModuleJS, cpu);
+    regex("export default async function f(){} /re/g.test(s)", ModuleJS, cpu);
+}

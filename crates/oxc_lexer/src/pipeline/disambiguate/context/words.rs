@@ -257,7 +257,6 @@ impl Walk {
                 f.is_async = is_async;
                 self.value_done();
                 self.prev_kw = tk!(KwFunction);
-                self.export_default = false;
             }
             tk!(KwClass) => {
                 let value = if self.decorator != 0 {
@@ -269,7 +268,6 @@ impl Walk {
                 f.is_value = value;
                 self.value_done();
                 self.prev_kw = tk!(KwClass);
-                self.export_default = false;
                 self.decorator = 0;
             }
             tk!(KwIf | KwWhile | KwFor | KwWith | KwSwitch | KwCatch) => {
@@ -305,9 +303,9 @@ impl Walk {
             }
             tk!(KwDefault) => {
                 let export = self.prev_kw == tk!(KwExport);
-                self.export_default |= export;
                 self.set_stmt_reg(if export { StmtReg::None } else { StmtReg::Case });
                 self.keyword(kw);
+                self.export_default = export;
             }
             tk!(KwBreak | KwContinue) => {
                 self.set_stmt_reg(StmtReg::Break);
@@ -358,8 +356,10 @@ impl Walk {
             tk!(KwAsync) => {
                 // A modifier: the function or arrow it modifies decides expression-ness, so it is
                 // transparent.
+                let export_default = self.export_default;
                 self.clear_prev();
                 self.prev_kw = tk!(KwAsync);
+                self.export_default = export_default;
             }
             tk!(KwType) => {
                 self.set_stmt_reg(StmtReg::TypeName);
