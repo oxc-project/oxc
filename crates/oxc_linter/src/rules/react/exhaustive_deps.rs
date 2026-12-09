@@ -1619,7 +1619,7 @@ mod fix {
     use oxc_allocator::{Allocator, CloneIn};
     use oxc_ast::{
         ast::{ArrayExpression, Expression},
-        builder::AstBuilder,
+        builder::DummyAstBuilder,
     };
     use oxc_span::{GetSpan, SPAN, Span};
     use oxc_str::Str;
@@ -1639,7 +1639,7 @@ mod fix {
 
         let alloc = Allocator::default();
         let alloc = &alloc;
-        let ast_builder = AstBuilder::new(alloc);
+        let ast_builder = DummyAstBuilder::new(alloc);
 
         let mut vec = deps.elements.clone_in(alloc);
 

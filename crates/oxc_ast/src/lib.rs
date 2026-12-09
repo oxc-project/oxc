@@ -139,11 +139,16 @@ fn program_next_node_id() {
     use oxc_span::{SPAN, SourceType};
     use oxc_syntax::node::NodeId;
 
-    use crate::{ast::Program, builder::AstBuilder};
+    use crate::{
+        ast::{IdentifierName, Program},
+        builder::DummyAstBuilder,
+    };
 
     let alloc1 = Allocator::default();
     let alloc2 = Allocator::default();
-    let builder = AstBuilder::new(&alloc1);
+    let builder = DummyAstBuilder::new(&alloc1);
+    let ident = IdentifierName::new(SPAN, "x", &builder);
+    assert_eq!(ident.node_id.get(), NodeId::DUMMY);
     let program = Program::new(SPAN, SourceType::mjs(), "", [], None, [], [], &builder);
 
     assert_eq!(program.node_id.get(), NodeId::ROOT);

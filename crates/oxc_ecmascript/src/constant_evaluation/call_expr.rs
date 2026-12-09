@@ -235,7 +235,7 @@ fn try_fold_string_substring_or_slice<'a>(
 #[cfg(test)]
 mod substring_tests {
     use oxc_allocator::Allocator;
-    use oxc_ast::builder::AstBuilder;
+    use oxc_ast::builder::DummyAstBuilder;
     use oxc_span::SPAN;
 
     use super::super::tests::TestContext;
@@ -252,7 +252,7 @@ mod substring_tests {
             ("é😀", 4.0, None, ""),
         ] {
             let allocator = Allocator::new();
-            let ctx = TestContext(AstBuilder::new(&allocator));
+            let ctx = TestContext(DummyAstBuilder::new(&allocator));
             let object = Expression::new_string_literal(SPAN, JSStr::from(text), None, &ctx);
             let args = ArenaVec::from_iter_in(
                 std::iter::once(start).chain(end).map(|value| {

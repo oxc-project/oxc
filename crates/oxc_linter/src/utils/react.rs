@@ -1323,7 +1323,7 @@ mod test {
     use super::*;
 
     use oxc_allocator::Allocator;
-    use oxc_ast::{ast::IdentifierName, builder::AstBuilder};
+    use oxc_ast::{ast::IdentifierName, builder::DummyAstBuilder};
     use oxc_span::Span;
 
     #[test]
@@ -1350,7 +1350,7 @@ mod test {
     #[test]
     fn test_is_react_hook() {
         let alloc = Allocator::default();
-        let ast = AstBuilder::new(&alloc);
+        let ast = DummyAstBuilder::new(&alloc);
 
         // Identifier: useState
         let use_state = Expression::new_identifier(Span::default(), "useState", &ast);

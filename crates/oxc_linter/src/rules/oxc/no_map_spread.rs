@@ -469,7 +469,7 @@ fn fix_spread_to_object_assign<'a>(
     obj: &ObjectExpression<'a>,
 ) -> RuleFix {
     use oxc_allocator::{Allocator, CloneIn};
-    use oxc_ast::builder::AstBuilder;
+    use oxc_ast::builder::DummyAstBuilder;
     use oxc_span::SPAN;
 
     if obj.properties.len() <= 1 {
@@ -477,7 +477,7 @@ fn fix_spread_to_object_assign<'a>(
     }
 
     let alloc = Allocator::default();
-    let ast = AstBuilder::new(&alloc);
+    let ast = DummyAstBuilder::new(&alloc);
 
     // almost always overshoots, but will not re-alloc, so it's more performant
     // than creating an empty vec.
