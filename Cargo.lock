@@ -2177,6 +2177,7 @@ version = "0.82.0"
 dependencies = [
  "cow-utils",
  "insta",
+ "memchr",
  "oxc-markdown-parser",
  "oxc_allocator",
  "oxc_diagnostics",
