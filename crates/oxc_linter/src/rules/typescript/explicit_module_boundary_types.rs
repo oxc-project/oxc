@@ -695,6 +695,10 @@ impl<'a> VisitJs<'a> for ExplicitTypesChecker<'a, '_> {
         // ignore
     }
 
+    fn visit_tagged_template_expression(&mut self, _it: &TaggedTemplateExpression<'a>) {
+        // A tagged template is a call: its interpolations are arguments, not part of the module boundary.
+    }
+
     fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
         // Constructor arguments are implementation details of the exported value,
         // not part of the module boundary. Still inspect the callee so class
@@ -1745,6 +1749,31 @@ mod test {
                 "
             interface T { f: () => number; }
             export const NESTED_OBJ = { t: { f: () => 42, } satisfies T, };
+            ",
+                None,
+            ),
+            (
+                "
+            export const Button = styled.button<{ $size: 'sm' | 'md' }>`
+              padding: ${({ $size }) => ($size === 'sm' ? '4px' : '8px')};
+            `;
+            ",
+                None,
+            ),
+            (
+                "
+            export default css`
+              color: ${(props) => props.color};
+            `;
+            ",
+                None,
+            ),
+            (
+                "
+            const Title = styled.h1`
+              margin: ${(p) => p.margin};
+            `;
+            export { Title };
             ",
                 None,
             ),
