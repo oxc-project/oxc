@@ -347,33 +347,21 @@ impl<'a> Normalize {
         ident: &IdentifierReference<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        match ident.name.as_str() {
-            "undefined" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete undefined` returns `false`
-                // `delete void 0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_void_0(ident.span, ctx))
-            }
-            "Infinity" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete Infinity` returns `false`
-                // `delete 1/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx))
-            }
-            "NaN" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete NaN` returns `false`
-                // `delete 0/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_nan(ident.span, ctx))
-            }
-            _ => None,
+        let name = ident.name.as_str();
+        if !matches!(name, "undefined" | "Infinity" | "NaN")
+            || !ident.is_global_reference(ctx.scoping())
+            // `delete undefined` / `delete Infinity` / `delete NaN` returns `false`,
+            // whereas `delete void 0` / `delete (1/0)` / `delete (0/0)` returns `true`.
+            || Self::is_unary_delete_ancestor(ctx.ancestors())
+        {
+            return None;
         }
+        Some(match name {
+            "undefined" => Expression::new_void_0(ident.span, ctx),
+            "Infinity" => Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx),
+            "NaN" => Expression::new_nan(ident.span, ctx),
+            _ => unreachable!(),
+        })
     }
 
     fn is_unary_delete_ancestor<'t>(ancestors: impl Iterator<Item = Ancestor<'a, 't>>) -> bool {
