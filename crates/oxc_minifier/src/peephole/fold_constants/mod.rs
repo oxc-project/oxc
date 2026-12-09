@@ -58,8 +58,8 @@ impl<'a> PeepholeOptimizations {
                     ctx.drop_expression(&e.argument);
                     ctx.replace_expression(expr, new_expr);
                 } else {
-                    ctx.replace_expression_with(expr, Self::unwrap_unary);
                     ctx.replace_expression_with(expr, |e, ctx| {
+                        let e = Self::unwrap_unary(e, ctx);
                         Self::join_sequence(e.span(), e, new_expr, ctx)
                     });
                 }
