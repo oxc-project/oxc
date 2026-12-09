@@ -303,9 +303,6 @@ fn generate_deserializers(
             TypeDef::Option(option_def) => {
                 generate_option(option_def, &mut code, estree_derive_id, schema);
             }
-            TypeDef::Box(_box_def) => {
-                // No deserializers for `Box`es - inlined directly at call sites
-            }
             TypeDef::Vec(vec_def) => {
                 generate_vec(
                     vec_def,
@@ -315,11 +312,9 @@ fn generate_deserializers(
                     schema,
                 );
             }
-            TypeDef::Cell(_cell_def) => {
-                // No deserializers for `Cell`s - use inner type's deserializer
-            }
-            TypeDef::Pointer(_pointer_def) => {
-                // No deserializers for pointers - inlined directly at call sites
+            TypeDef::Box(_) | TypeDef::Pointer(_) | TypeDef::Cell(_) => {
+                // No standalone deserializers: `Box` and `Pointer` are inlined at call sites,
+                // and `Cell` uses its inner type's deserializer
             }
         }
     }
@@ -976,6 +971,11 @@ fn generate_enum(
 
 /// Generate deserialize function for a primitive.
 fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &Schema) {
+    // Inlined directly at call sites
+    if InlinedPrimitive::from_def(primitive_def, schema).is_some() {
+        return;
+    }
+
     let js_str_body;
     #[expect(clippy::match_same_arms)]
     let ret = match primitive_def.name() {
@@ -983,8 +983,6 @@ fn generate_primitive(primitive_def: &PrimitiveDef, code: &mut String, schema: &
         "Str" | "Ident" => return,
         // Dummy type
         "PointerAlign" => return,
-        // Inlined directly at call sites
-        "bool" | "u8" | "u32" | "i32" | "f64" => return,
         // Will be approximate if larger than `Number.MAX_SAFE_INTEGER`
         #[rustfmt::skip]
         "u64" => "
@@ -1242,31 +1240,61 @@ fn generate_vec(
     }
 }
 
-/// Position expression for generating a deserializer expression.
+/// Byte position expression in generated deserializer JS.
 #[derive(Clone, Copy)]
 enum PosExpr<'a> {
+    /// `pos + offset` (or `pos` when `offset == 0`).
     Offset(u32),
+    /// Arbitrary JS expression evaluating to a byte offset.
     Expr(&'a str),
 }
 
-impl PosExpr<'_> {
-    fn to_pos(self) -> Cow<'static, str> {
+impl<'a> PosExpr<'a> {
+    /// Generate byte position expression.
+    fn pos(self) -> Cow<'a, str> {
         match self {
             Self::Offset(offset) => pos_offset(offset),
-            Self::Expr(expr) => Cow::Owned(expr.to_string()),
+            Self::Expr(expr) => Cow::Borrowed(expr),
         }
     }
 
-    fn to_pos_shift(self, shift: u32) -> Cow<'static, str> {
+    /// Generate right-shifted index expression for a typed-array view.
+    ///
+    /// * `Offset(offset)`: folds aligned constant offsets before shifting (e.g. `(pos >> 2) + 2`).
+    /// * `Expr(expr)`: `({expr}) >> {shift}`.
+    fn pos_shifted(self, shift: u32) -> Cow<'static, str> {
         match self {
             Self::Offset(offset) => {
-                if offset.is_multiple_of(1 << shift) {
-                    pos_offset_shift(offset, shift)
-                } else {
-                    format_cow!("(pos + {offset}) >> {shift}")
-                }
+                assert!(
+                    offset.is_multiple_of(1 << shift),
+                    "Unaligned offset {offset} for shift {shift}",
+                );
+                pos_offset_shift(offset, shift)
             }
             Self::Expr(expr) => format_cow!("({expr}) >> {shift}"),
+        }
+    }
+}
+
+/// Primitives whose deserializers are inlined directly at call sites instead of emitting helpers.
+#[derive(Clone, Copy)]
+enum InlinedPrimitive {
+    Bool,
+    U8,
+    U32,
+    I32,
+    F64,
+}
+
+impl InlinedPrimitive {
+    fn from_def(primitive_def: &PrimitiveDef, schema: &Schema) -> Option<Self> {
+        match primitive_def.plain_name(schema).as_ref() {
+            "Bool" => Some(Self::Bool),
+            "U8" => Some(Self::U8),
+            "U32" => Some(Self::U32),
+            "I32" => Some(Self::I32),
+            "F64" => Some(Self::F64),
+            _ => None,
         }
     }
 }
@@ -1280,26 +1308,42 @@ fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s
     }
 }
 
-/// Generate an inlined deserializer expression for trivial types, or `None` if the type
-/// uses a dedicated deserializer function.
+/// Check whether `type_def` is inlined directly at call sites rather than emitting a helper function.
+fn is_inlined_type(type_def: &TypeDef, schema: &Schema) -> bool {
+    match type_def {
+        TypeDef::Primitive(primitive_def) => {
+            InlinedPrimitive::from_def(primitive_def, schema).is_some()
+        }
+        TypeDef::Box(_) | TypeDef::Pointer(_) => true,
+        TypeDef::Cell(cell_def) => is_inlined_type(cell_def.inner_type(schema), schema),
+        _ => false,
+    }
+}
+
+/// Generate an inlined deserializer expression for trivial types (`bool`, `u8`, `u32`, `i32`,
+/// `f64`, `Box`, `Pointer`, and `Cell` wrappers around them), or `None` if the type uses a
+/// dedicated deserializer function.
+///
+/// Returned expressions are parenthesized when needed so they are safe in any expression context.
 fn generate_inline_deser_expr(
     type_def: &TypeDef,
     pos: PosExpr<'_>,
     schema: &Schema,
 ) -> Option<String> {
     if let Some(inner_type) = boxed_inner_type(type_def, schema) {
-        let ptr = format!("int32[{}]", pos.to_pos_shift(2));
+        let ptr = format!("int32[{}]", pos.pos_shifted(2));
         return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
     }
     match type_def {
-        TypeDef::Primitive(primitive_def) => match primitive_def.plain_name(schema).as_ref() {
-            "Bool" => Some(format!("(uint8[{}] === 1)", pos.to_pos())),
-            "U8" => Some(format!("uint8[{}]", pos.to_pos())),
-            "U32" => Some(format!("(int32[{}] >>> 0)", pos.to_pos_shift(2))),
-            "I32" => Some(format!("int32[{}]", pos.to_pos_shift(2))),
-            "F64" => Some(format!("float64[{}]", pos.to_pos_shift(3))),
-            _ => None,
-        },
+        TypeDef::Primitive(primitive_def) => {
+            InlinedPrimitive::from_def(primitive_def, schema).map(|kind| match kind {
+                InlinedPrimitive::Bool => format!("(uint8[{}] === 1)", pos.pos()),
+                InlinedPrimitive::U8 => format!("uint8[{}]", pos.pos()),
+                InlinedPrimitive::U32 => format!("(int32[{}] >>> 0)", pos.pos_shifted(2)),
+                InlinedPrimitive::I32 => format!("int32[{}]", pos.pos_shifted(2)),
+                InlinedPrimitive::F64 => format!("float64[{}]", pos.pos_shifted(3)),
+            })
+        }
         TypeDef::Cell(cell_def) => {
             generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
         }
@@ -1310,7 +1354,7 @@ fn generate_inline_deser_expr(
 /// Generate a JS expression to deserialize `type_def` at `pos`.
 fn generate_deser_expr(type_def: &TypeDef, pos: PosExpr<'_>, schema: &Schema) -> String {
     generate_inline_deser_expr(type_def, pos, schema)
-        .unwrap_or_else(|| format!("{}({})", type_def.deser_name(schema), pos.to_pos()))
+        .unwrap_or_else(|| format!("{}({})", type_def.deser_name(schema), pos.pos()))
 }
 
 /// Check if innermost type does not require a deserializer.
@@ -1449,7 +1493,7 @@ impl Replacer for DeserReplacer<'_> {
             dst.push_str(&generate_deser_expr(type_def, PosExpr::Offset(offset), self.schema));
         } else {
             assert!(
-                generate_inline_deser_expr(type_def, PosExpr::Offset(0), self.schema).is_none(),
+                !is_inlined_type(type_def, self.schema),
                 "Inlined deserializer `DESER[{type_name}]` must be called with a single `POS` or `POS_OFFSET` argument",
             );
             dst.push_str(&type_def.deser_name(self.schema));
@@ -1590,6 +1634,7 @@ macro_rules! impl_deser_name_concat {
 }
 
 impl_deser_name_concat!(OptionDef, "Option");
+// Used in composite wrapper names such as `deserializeOptionBox*` and `deserializeVecBox*`
 impl_deser_name_concat!(BoxDef, "Box");
 impl_deser_name_concat!(VecDef, "Vec");
 
@@ -1620,7 +1665,7 @@ impl DeserializeFunctionName for CellDef {
 
 impl DeserializeFunctionName for PointerDef {
     fn plain_name<'s>(&'s self, schema: &'s Schema) -> Cow<'s, str> {
-        // Pointers use same deserializer as `Box`, as layout is identical
+        // Pointers share `Box` naming in composite wrappers (e.g. `deserializeOptionBox*`), as layout is identical
         format_cow!("Box{}", self.inner_type(schema).plain_name(schema))
     }
 }
