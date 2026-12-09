@@ -163,33 +163,68 @@ fn all_chunks_come_from_parent() {
 }
 
 #[test]
-fn reset_frees_all_chunks_except_current() {
+fn reset_and_shrink_frees_all_chunks_except_current() {
     static PARENT: CountingAlloc = CountingAlloc::new();
 
     let num_chunks = 3;
 
-    let mut allocator = Allocator::new_in_parent(&PARENT);
+    let mut arena = Arena::new_in_parent(&PARENT);
     for _ in 0..num_chunks {
-        alloc_in_new_chunk_of_allocator(&allocator);
+        alloc_in_new_chunk(&arena);
     }
     assert_eq!(PARENT.num_allocs(), num_chunks);
 
-    allocator.reset();
-
-    // All chunks except the current (last) one are freed
+    arena.reset_and_shrink();
     let Events { allocs, deallocs } = PARENT.events();
     assert_eq!(deallocs.len(), num_chunks - 1);
     let current_chunk = allocs.last().unwrap();
-    assert!(!deallocs.contains(current_chunk), "current chunk must not be freed by `reset`");
-    for chunk in &allocs[..num_chunks - 1] {
-        assert!(deallocs.contains(chunk), "retired chunk {chunk:?} must be freed by `reset`");
-    }
+    assert!(
+        !deallocs.contains(current_chunk),
+        "current chunk must not be freed by `reset_and_shrink`"
+    );
 
-    // Allocator still works after reset, and uses the chunk it kept
-    allocator.alloc(1u64);
+    // Arena still works, and uses the chunk it kept
+    arena.alloc(1u64);
     assert_eq!(PARENT.num_allocs(), num_chunks);
 
-    drop(allocator);
+    drop(arena);
+    assert_eq!(PARENT.num_deallocs(), num_chunks);
+    PARENT.assert_all_freed();
+}
+
+#[test]
+fn reset_keeps_chunks_for_next_round() {
+    static PARENT: CountingAlloc = CountingAlloc::new();
+
+    let num_chunks = 3;
+
+    let mut arena = Arena::new_in_parent(&PARENT);
+    for _ in 0..num_chunks {
+        alloc_in_new_chunk(&arena);
+    }
+    assert_eq!(PARENT.num_allocs(), num_chunks);
+
+    // `reset` frees no chunk. The oldest chunk becomes current, the others are spare.
+    arena.reset();
+    assert_eq!(PARENT.num_deallocs(), 0);
+
+    // The same round takes the spare chunks, so it allocates no new chunk
+    for _ in 1..num_chunks {
+        alloc_in_new_chunk(&arena);
+    }
+    assert_eq!(PARENT.num_allocs(), num_chunks);
+
+    // A round which only uses the current chunk leaves the spare chunks unused,
+    // and the next `reset` frees them
+    arena.reset();
+    arena.alloc(1u64);
+    arena.reset();
+    let Events { allocs, deallocs } = PARENT.events();
+    assert_eq!(deallocs.len(), num_chunks - 1);
+    let first_chunk = allocs.first().unwrap();
+    assert!(!deallocs.contains(first_chunk), "current chunk must not be freed by `reset`");
+
+    drop(arena);
     assert_eq!(PARENT.num_deallocs(), num_chunks);
     PARENT.assert_all_freed();
 }

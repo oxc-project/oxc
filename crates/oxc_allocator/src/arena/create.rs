@@ -98,6 +98,21 @@ const _: () = {
 /// <https://blog.mozilla.org/nnethercote/2011/08/05/clownshoes-available-in-sizes-2101-and-up/>
 pub const DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER: usize = FIRST_ALLOCATION_GOAL - OVERHEAD;
 
+/// The target size of the biggest chunk that growth creates, including our overhead.
+///
+/// Each new chunk is double the size of the previous one, but at most this size.
+/// Small chunks can reuse memory that the parent allocator has freed, and leave little unused
+/// space at the end of the arena. An allocation which does not fit gets a chunk of its own size.
+pub(super) const MAX_GROWN_CHUNK_GOAL: usize = 32 * 1024;
+
+const _: () = {
+    assert!(MAX_GROWN_CHUNK_GOAL.is_power_of_two());
+    assert!(MAX_GROWN_CHUNK_GOAL >= FIRST_ALLOCATION_GOAL);
+};
+
+/// Maximum size of a chunk created by growth, minus the size of the footer.
+pub const MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER: usize = MAX_GROWN_CHUNK_GOAL - OVERHEAD;
+
 // Note: We don't have constructors as methods on `impl<N> Arena<N>` that return `Self` because then `rustc`
 // can't infer the `N` if it isn't explicitly provided, even though it has a default value.
 // There doesn't seem to be a good workaround, other than putting constructors on the `Arena<DEFAULT>`.
@@ -226,7 +241,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// No memory is allocated until the first allocation into the arena.
     ///
     /// The `Arena` allocates the backing memory for all of its chunks from `parent`.
-    /// [`Arena::reset`] keeps the last chunk for reuse, and deallocates all other chunks to `parent`.
+    /// [`Arena::reset`] keeps the chunks which the last round used, and deallocates all other chunks to `parent`.
     /// Dropping the `Arena` deallocates all its chunks to `parent`.
     /// Allocations *into* the arena (for example [`Arena::alloc`]) do not call `parent`,
     /// except when the arena needs a new chunk.
@@ -429,6 +444,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             current_chunk_footer_ptr: Cell::new(chunk_footer_ptr),
             start_ptr: Cell::new(start_ptr),
             parent,
+            spare_chunk_footer_ptr: Cell::new(None),
             #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
             stats: AllocationStats::default(),
         }

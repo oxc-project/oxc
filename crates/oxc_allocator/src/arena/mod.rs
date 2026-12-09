@@ -27,7 +27,7 @@ mod utils;
 
 #[cfg(feature = "testing")]
 pub use bumpalo_alloc::AllocErr;
-use create::DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER;
+use create::{DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER, MAX_GROWN_CHUNK_SIZE_WITHOUT_FOOTER};
 
 #[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 #[cfg_attr(not(feature = "testing"), expect(clippy::redundant_pub_crate))]
@@ -227,6 +227,14 @@ pub struct Arena<const MIN_ALIGN: usize = 1> {
     /// [`Arena::from_raw_parts`]: Arena::from_raw_parts
     parent: Option<&'static (dyn GlobalAlloc + Sync)>,
 
+    /// Chunks which the last [`reset`] kept, oldest first, linked by `previous_chunk_footer_ptr`.
+    /// When the current chunk is full, the next spare chunk is taken if the allocation fits in it,
+    /// before asking the parent allocator. So a re-used `Arena` which does similar work each round
+    /// makes no system calls.
+    ///
+    /// [`reset`]: Arena::reset
+    spare_chunk_footer_ptr: Cell<Option<NonNull<ChunkFooter>>>,
+
     /// Used to track number of allocations made in this `Arena` when `track_allocations` feature is enabled.
     #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
     pub(crate) stats: AllocationStats,
@@ -290,7 +298,8 @@ impl<const MIN_ALIGN: usize> Debug for Arena<MIN_ALIGN> {
         s.field("cursor_ptr", &self.cursor_ptr)
             .field("current_chunk_footer_ptr", &self.current_chunk_footer_ptr)
             .field("start_ptr", &self.start_ptr)
-            .field("has_parent", &self.parent.is_some());
+            .field("has_parent", &self.parent.is_some())
+            .field("spare_chunk_footer_ptr", &self.spare_chunk_footer_ptr);
         #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
         s.field("stats", &self.stats);
         s.finish()

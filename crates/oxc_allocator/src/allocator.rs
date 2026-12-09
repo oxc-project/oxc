@@ -28,12 +28,14 @@ use oxc_data_structures::assert_unchecked;
 /// `&` or `&mut` references to data in the first chunk remain valid. This is unlike e.g. `Vec` which
 /// copies all existing data when it grows.
 ///
-/// Each chunk is at least double the size of the last one, so growth in capacity is exponential.
+/// Each new chunk is double the size of the last one, but at most 32 KiB, unless a single allocation
+/// needs a bigger one.
 ///
-/// [`Allocator::reset`] keeps only the last chunk (the biggest one), and discards any other chunks,
-/// returning their memory to the parent allocator (the global allocator by default).
-/// The last chunk has its cursor rewound back to the start, so it's empty,
-/// ready to be re-used for allocating more data.
+/// [`Allocator::reset`] keeps the chunks which the last round used, and returns any other chunks to
+/// the parent allocator (the global allocator by default). The first chunk becomes the current chunk
+/// again, with its cursor rewound back to the start, so it's empty, ready to be re-used for allocating
+/// more data. When it is full, the next kept chunk is used if the allocation fits in it. If not, a new
+/// chunk is created, and the kept chunk waits for a later allocation.
 ///
 /// # Recycling allocators
 ///
@@ -96,33 +98,25 @@ use oxc_data_structures::assert_unchecked;
 ///
 /// #### 3. Capacity stabilization
 ///
-/// The most efficient [`Allocator`] is one with only 1 chunk which has sufficient capacity for
-/// everything you're going to allocate into it.
+/// The most efficient [`Allocator`] is one which already has sufficient capacity for everything
+/// you're going to allocate into it, so it makes no system calls.
 ///
-/// Why?
+/// Because [`reset`] keeps the chunks which the last round used, and the next round takes them in
+/// the same order, re-using the same [`Allocator`] for multiple similar workloads will result in the
+/// [`Allocator`] swiftly stabilizing at a capacity which is sufficient to service those workloads.
+/// Chunks are small (at most 32 KiB, unless a single allocation needs a bigger one), so capacity
+/// follows the workload closely. Chunks which a smaller round did not use are returned to the parent
+/// allocator by the next [`reset`].
 ///
-/// 1. Every allocation will occur without the allocator needing to grow.
-///
-/// 2. This makes the "is there sufficient capacity to allocate this?" check in [`alloc`] completely
-///    predictable (the answer is always "yes"). The CPU's branch predictor swiftly learns this,
-///    speeding up operation.
-///
-/// 3. When the [`Allocator`] is reset, there are no excess chunks to discard, so no system calls.
-///
-/// Because [`reset`] keeps only the biggest chunk (see above), re-using the same [`Allocator`]
-/// for multiple similar workloads will result in the [`Allocator`] swiftly stabilizing at a capacity
-/// which is sufficient to service those workloads with a single chunk.
-///
-/// If workload is completely uniform, it reaches stable state on the 3rd round.
+/// If workload is completely uniform, it reaches stable state on the 2nd round.
 ///
 /// ```no_run
-/// # // This isn't run as a doctest. It's much too slow.
 /// # use oxc_allocator::Allocator;
 /// let mut allocator = Allocator::new();
 ///
 /// fn workload(allocator: &Allocator) {
-///     // Allocate 4 MB of data in small chunks
-///     for i in 0..1_000_000u32 {
+///     // Allocate 32 KB of data in small chunks
+///     for i in 0..8_000u32 {
 ///         allocator.alloc(i);
 ///     }
 /// }
@@ -130,22 +124,15 @@ use oxc_data_structures::assert_unchecked;
 /// // 1st round
 /// workload(&allocator);
 ///
-/// // `allocator` has capacity for 4 MB data, but split into many chunks.
-/// // `reset` throws away all chunks except the last one which will be approx 2 MB.
+/// // `workload` filled the first chunk, so a 2nd chunk was created of double the size.
+/// // `reset` keeps both chunks.
 /// allocator.reset();
 ///
 /// // 2nd round
+/// // `allocator` now has sufficient capacity for all allocations in its 2 chunks.
 /// workload(&allocator);
 ///
-/// // `workload` filled the 2 MB chunk, so a 2nd chunk was created of double the size (4 MB).
-/// // `reset` discards the smaller chunk, leaving only a single 4 MB chunk.
-/// allocator.reset();
-///
-/// // 3rd round
-/// // `allocator` now has sufficient capacity for all allocations in a single 4 MB chunk.
-/// workload(&allocator);
-///
-/// // `reset` has no chunks to discard. It keeps the single 4 MB chunk. No system calls.
+/// // `reset` has no chunks to discard. It keeps both chunks. No system calls.
 /// allocator.reset();
 ///
 /// // More rounds
@@ -265,7 +252,7 @@ impl Allocator {
     /// and then allocates objects inside these chunks. By default, the parent allocator is the global allocator.
     /// [`Allocator`]s created with this method get their chunks from `parent` instead.
     ///
-    /// [`reset`] keeps the last chunk for reuse, and returns all other chunks to `parent`.
+    /// [`reset`] keeps the chunks which the last round used, and returns all other chunks to `parent`.
     /// Dropping the [`Allocator`] returns all its chunks to `parent`.
     ///
     /// Allocations into the [`Allocator`] (for example [`Allocator::alloc`]) do not call `parent`,
@@ -518,8 +505,11 @@ impl Allocator {
     /// into the underlying chunk of memory to the start of the chunk.
     /// Does not run any `Drop` implementations on deallocated objects.
     ///
-    /// If this arena has allocated multiple chunks to bump allocate into, then the excess chunks
-    /// are returned to the parent allocator (the global allocator by default).
+    /// If this arena has allocated multiple chunks to bump allocate into, they are kept for the next
+    /// round. When the current chunk is full, that round takes the next kept chunk, in the same order,
+    /// if the allocation fits in it. If not, a new chunk is created, and the kept chunk waits. Kept
+    /// chunks which that round does not use are returned to the parent allocator (the global allocator
+    /// by default) by the following `reset`.
     ///
     /// # Examples
     /// ```
@@ -551,7 +541,26 @@ impl Allocator {
         self.arena.reset();
     }
 
+    /// Reset this allocator, and return all its chunks except the current one to the parent allocator
+    /// (the global allocator by default).
+    ///
+    /// Same as [`reset`], but keeps only the current chunk, and no spare chunks for a next round.
+    /// The allocator pool uses it, so an [`Allocator`] waiting in the pool holds little memory,
+    /// and other code can use the rest meanwhile.
+    ///
+    /// [`reset`]: Allocator::reset
+    //
+    // `#[inline(always)]` because just delegates to `Arena` method
+    #[cfg(feature = "pool")]
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn reset_and_shrink(&mut self) {
+        self.arena.reset_and_shrink();
+    }
+
     /// Calculate the total capacity of this [`Allocator`] including all chunks, in bytes.
+    ///
+    /// This includes spare chunks which [`reset`] kept for the next round.
     ///
     /// Note: This is the total amount of memory the [`Allocator`] owns NOT the total size of data
     /// that's been allocated in it. If you want the latter, use [`used_bytes`] instead.
@@ -569,6 +578,7 @@ impl Allocator {
     /// assert!(allocator.capacity() >= capacity);
     /// ```
     ///
+    /// [`reset`]: Allocator::reset
     /// [`used_bytes`]: Allocator::used_bytes
     //
     // `#[inline(always)]` because just delegates to `Arena` method
