@@ -322,3 +322,12 @@ fn walk_crosses_return_types_and_type_parameters(cpu: DynCpu) {
     division("x = function (): T { var await = 1; return await /2/g; };", ScriptTS, cpu);
     division("x = (): T => { var await = 1; return await /2/g; };", ScriptTS, cpu);
 }
+
+#[test_cpus]
+fn for_head_declarations_are_not_anchors(cpu: DynCpu) {
+    regex("for (\nconst x\nof /re/g.exec(s)) {}", ScriptJS, cpu);
+    division("for (\nvar x in {} / 2 /g) {}", ScriptJS, cpu);
+    division("for (;function f(){} / 2 /g;) break;", ScriptJS, cpu);
+    division("for (x;\nclass C {} / 2 /g;) break;", ScriptJS, cpu);
+    division("for (;;async function f(){} / 2 /g) break;", ScriptJS, cpu);
+}
