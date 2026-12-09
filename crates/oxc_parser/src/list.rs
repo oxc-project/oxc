@@ -8,6 +8,7 @@ use oxc_span::{GetSpan, Span};
 
 use crate::{
     ParserConfig as Config, ParserImpl,
+    comment_attachment::ListElement,
     diagnostics::{self, ParserDiagnostic},
     lexer::Kind,
 };
@@ -101,6 +102,40 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             if p.at(close) || p.has_fatal_error() { None } else { parse_element(p) }
         });
         self.expect_closing(close, opening_span);
+        list
+    }
+
+    /// Parse a `{ }` list of elements without separators: statements in a block, switch cases or
+    /// class elements. Comments are assigned as each element is parsed. With `SKIP_SEMICOLONS`, `;`
+    /// between elements is skipped, as in a class body, where it is an empty element with no node.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    pub(crate) fn parse_braced_list<const SKIP_SEMICOLONS: bool, T: ListElement<'a>>(
+        &mut self,
+        mut parse_element: impl FnMut(&mut Self) -> T,
+    ) -> ArenaVec<'a, T> {
+        let opening_span = self.cur_token().span();
+        self.expect(Kind::LCurly);
+        let mut list_comments = self.start_list_comments();
+        let list = self.collect_list(|p| {
+            loop {
+                if p.at(Kind::RCurly) || p.has_fatal_error() {
+                    return None;
+                }
+                if SKIP_SEMICOLONS && p.eat(Kind::Semicolon) {
+                    while p.eat(Kind::Semicolon) {}
+                    // Restart after empty class elements `;`; comments before them are assigned by
+                    // walking the enclosing class body.
+                    list_comments = p.start_list_comments();
+                    continue;
+                }
+                let element = parse_element(p);
+                p.finish_list_element_comments(&element, &mut list_comments);
+                return Some(element);
+            }
+        });
+        self.attach_comments_after_last(&list, Kind::RCurly);
+        self.expect_closing(Kind::RCurly, opening_span);
         list
     }
 

@@ -14,8 +14,22 @@
 //! they apply to. They are assigned while parsing, when they are applied, and unassigned if that
 //! node is discarded, as when the parser rewinds.
 //!
-//! The other comments are assigned by walking Program after parsing. The walk only descends into
-//! children containing unassigned comments.
+//! Lists without separators (statements, class elements and switch cases) keep a
+//! [`ListComments`]. When an element is complete, comments between the previous element and it
+//! lead it or trail the previous element. Comments inside it which no nested node took are
+//! assigned by walking the element. The walk only descends into children containing unassigned
+//! comments. Checking whether there is any such comment is a single comparison with the number of
+//! comments lexed, so elements without comments around them cost almost nothing. Comments after
+//! the last element, before the closing `}` or the end of the source, trail it.
+//!
+//! Some comments are left for the walk of the enclosing list element, or for a walk of Program
+//! after parsing if there is none:
+//!
+//! * Comments before an element whose first token is before its span, e.g. decorators before
+//!   `export`.
+//! * Comments before an empty class element `;`, which is not a node.
+//! * Comments lexed before a rewind.
+//! * Comments not inside any list element.
 //!
 //! A comment whose owner is [`NodeId::ROOT`] is unassigned until parsing finishes. Program is the
 //! only node with that ID and is not complete until then.
@@ -24,15 +38,18 @@ mod walker;
 
 use std::ops::Range;
 
-use oxc_ast::{Comment, CommentContent, CommentPlacement, ast::Program};
+use oxc_ast::{
+    Comment, CommentContent, CommentPlacement,
+    ast::{ClassElement, Directive, Program, Statement, SwitchCase},
+};
 use oxc_ast_visit::Visit;
-use oxc_span::Span;
-use oxc_syntax::node::NodeId;
+use oxc_span::{GetSpan, Span};
+use oxc_syntax::node::{GetNodeId, NodeId};
 
-use crate::{ParserConfig as Config, ParserImpl};
+use crate::{Kind, ParserConfig as Config, ParserImpl};
 
 pub use walker::CommentAttacher;
-use walker::Walker;
+use walker::{Walker, decorators_before, trailing_prefix_end};
 
 /// Comment state before parsing nodes which are discarded without rewinding.
 #[derive(Clone, Copy)]
@@ -40,6 +57,20 @@ pub struct CommentCheckpoint {
     prev_token_end: u32,
     token_start: u32,
     assigned_comments: u32,
+}
+
+/// Comment state of a list without separators: statements, class elements or switch cases.
+pub struct ListComments {
+    /// End of the previous element or opening token. Comments after it may trail that element
+    /// or lead the next element.
+    from: u32,
+    /// Node ID of the previous element when `from` is its end and comments follow it.
+    prev_id: Option<NodeId>,
+    /// Number of unassigned comments outside the list (lexed before the list or left for the
+    /// enclosing walk).
+    outside: u32,
+    /// Number of comments lexed before the next element, when comments preceded it.
+    comments_before_next: u32,
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
@@ -55,6 +86,207 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
         let len = trivia.comments.len() as u32;
         len - trivia.unassigned_comments
+    }
+
+    /// Number of comments lexed before the current token, minus the number assigned.
+    #[inline]
+    #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32 offsets")]
+    fn unassigned_comments(&self) -> u32 {
+        let trivia = &self.lexer.trivia_builder;
+        let trailing_before_cur = if self.cur_token().follows_comment() {
+            trivia.comments.len() as u32 - trivia.token_comments_start
+        } else {
+            0
+        };
+        trivia.unassigned_comments.wrapping_sub(trailing_before_cur)
+    }
+
+    /// Record comment state before parsing a list, which starts after the previous token.
+    ///
+    /// ```text
+    /// /* outer */ function f() { /* inner */ g(); }
+    ///                           ^ start of the body list
+    ///                            <---------- first element
+    /// outside counts earlier pending comments such as /* outer */.
+    /// ```
+    #[inline]
+    pub(crate) fn start_list_comments(&self) -> ListComments {
+        #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+        let comments_len = self.lexer.trivia_builder.comments.len() as u32;
+        ListComments {
+            from: self.prev_token_end,
+            prev_id: None,
+            outside: self.unassigned_comments(),
+            comments_before_next: comments_len,
+        }
+    }
+
+    /// Synchronize a statement list's comment state after a rewind or resume.
+    pub(crate) fn sync_statement_list_comments(
+        &self,
+        list: &mut ListComments,
+        statements: &[Statement<'a>],
+        directives: &[Directive<'a>],
+    ) {
+        let (from, prev_id) = match statements.last() {
+            Some(stmt) => (stmt.span().end, Some(stmt.node_id())),
+            None => match directives.last() {
+                Some(dir) => (dir.span.end, Some(dir.node_id())),
+                None => (0, None),
+            },
+        };
+        #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+        let comments_len = self.lexer.trivia_builder.comments.len() as u32;
+        list.from = from;
+        list.prev_id = prev_id;
+        list.outside = self.unassigned_comments();
+        list.comments_before_next = comments_len;
+    }
+
+    /// Assign comments preceding and inside a completed list element which are not owned by its
+    /// nested statements or list elements. There is nothing to do when no new unassigned comments
+    /// were lexed inside or after the element.
+    ///
+    /// ```text
+    /// foo(); // x
+    /// /* y */ bar();
+    ///         ^^^^^^ completed element
+    ///
+    /// // x     -> Trailing on foo();
+    /// /* y */  -> Leading on bar();
+    /// ```
+    #[inline]
+    pub(crate) fn finish_list_element_comments<T: ListElement<'a>>(
+        &mut self,
+        element: &T,
+        list: &mut ListComments,
+    ) {
+        if self.lexer.trivia_builder.unassigned_comments != list.outside {
+            self.finish_list_element_comments_cold(element, list);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn finish_list_element_comments_cold<T: ListElement<'a>>(
+        &mut self,
+        element: &T,
+        list: &mut ListComments,
+    ) {
+        // Comments before the current token are after the element, and lead the next one.
+        // Others are assigned once the element is complete, so the list has no unassigned
+        // comments unless some precede or are inside this element.
+        let trivia = &self.lexer.trivia_builder;
+        let cur_follows_comment = self.cur_token().follows_comment();
+        let comments_len = trivia.comments.len();
+        let lexed =
+            if cur_follows_comment { trivia.token_comments_start as usize } else { comments_len };
+        debug_assert!(
+            trivia.comments[lexed..comments_len].iter().all(|c| c.node_id.get() == NodeId::ROOT)
+        );
+        let pending = self.unassigned_comments().wrapping_sub(list.outside) as usize;
+        let span = element.span();
+        let node_id = element.node_id();
+
+        if pending != 0 {
+            let from = list.from;
+            let sibling = list.prev_id;
+            let comments_before = list.comments_before_next as usize;
+            let comments = &self.lexer.trivia_builder.comments;
+            // Usually all pending comments are the comments immediately before this element (even
+            // when this element contains comments that were already assigned during parsing).
+            let end = comments_before;
+            if let Some(start) = end.checked_sub(pending)
+                && end <= lexed
+                && comments[end - 1].span.start < span.start
+                && comments[start].span.start >= from
+                && (start == 0 || comments[start - 1].span.start < from)
+                && !element.starts_before_span()
+                && comments[start..end].iter().all(|comment| comment.node_id.get() == NodeId::ROOT)
+            {
+                debug_assert!(comments[end..lexed].iter().all(|c| c.node_id.get() != NodeId::ROOT));
+                let trivia = &mut self.lexer.trivia_builder;
+                assign_between_range(&mut trivia.comments, start..end, sibling, node_id);
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    reason = "Comment counts fit within u32"
+                )]
+                {
+                    trivia.unassigned_comments -= pending as u32;
+                }
+            } else {
+                self.attach_list_element_comments(element, list, lexed, pending);
+            }
+        }
+
+        // Record this element for comments between it and the next element.
+        list.from = span.end;
+        list.prev_id = if cur_follows_comment { Some(node_id) } else { None };
+        #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+        {
+            list.comments_before_next = self.lexer.trivia_builder.comments.len() as u32;
+        }
+    }
+
+    /// Assign `pending` comments before and inside a list element, which may be followed by
+    /// comments lexed before a rewind. The comments lexed before the element precede its span,
+    /// except comments among decorators before the span, and all of them for the dummy element
+    /// after a fatal error.
+    #[cold]
+    #[inline(never)]
+    fn attach_list_element_comments<T: ListElement<'a>>(
+        &mut self,
+        element: &T,
+        list: &mut ListComments,
+        lexed: usize,
+        pending: usize,
+    ) {
+        let span = element.span();
+        let node_id = element.node_id();
+        let from = list.from;
+        let sibling = list.prev_id;
+        let comments_before = list.comments_before_next as usize;
+        let comments = &self.lexer.trivia_builder.comments;
+        let mut inside_end = lexed;
+        while inside_end > 0 && comments[inside_end - 1].span.start >= span.end {
+            inside_end -= 1;
+        }
+        let mut inside_start = inside_end;
+        while inside_start > 0 && comments[inside_start - 1].span.start >= span.start {
+            inside_start -= 1;
+        }
+        let mut leading_start = inside_start;
+        while leading_start > 0 && comments[leading_start - 1].span.start >= from {
+            leading_start -= 1;
+        }
+        let unassigned_leading = comments[leading_start..inside_start]
+            .iter()
+            .filter(|comment| comment.node_id.get() == NodeId::ROOT)
+            .count();
+        if element.starts_before_span() || inside_start > comments_before {
+            // Comments before decorators preceding the span are assigned by walking the enclosing
+            // node. Count them as outside so following elements stay on the fast path.
+            #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+            {
+                list.outside = list.outside.wrapping_add(unassigned_leading as u32);
+            }
+        } else if unassigned_leading > 0 {
+            let trivia = &mut self.lexer.trivia_builder;
+            let assigned = assign_between_range(
+                &mut trivia.comments,
+                leading_start..inside_start,
+                sibling,
+                node_id,
+            );
+            #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32")]
+            {
+                trivia.unassigned_comments -= assigned as u32;
+            }
+        }
+        // If any other pending comments remain, they are inside the element.
+        if inside_start < inside_end && (pending != unassigned_leading || inside_end != lexed) {
+            self.walk_comments(inside_start..inside_end, |walker| element.visit(walker));
+        }
     }
 
     /// Assign an unassigned comment.
@@ -81,6 +313,66 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             visit,
         );
         trivia.unassigned_comments -= assigned;
+    }
+
+    /// Assign comments between the last element of a list and the current token, a separator or
+    /// closing token `expected`, as trailing on that element. The token is checked first, as it
+    /// rarely follows a comment and this runs for every list.
+    ///
+    /// ```text
+    /// f(a /* c */, b)            f(a /* c */)
+    ///   ^        ^                 ^        ^
+    ///   last     current token     last     current token
+    /// ```
+    ///
+    /// In both cases `/* c */` trails `a`. In `f(a, /* c */)`, the previous token at `)`
+    /// is the comma, so `a` no longer ends at `prev_token_end` and this helper skips the gap.
+    #[inline]
+    pub(crate) fn attach_comments_after_last<T: GetSpan + GetNodeId>(
+        &mut self,
+        list: &[T],
+        expected: Kind,
+    ) {
+        if self.cur_token().follows_comment() {
+            self.attach_comments_after_last_cold(list, expected);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn attach_comments_after_last_cold<T: GetSpan + GetNodeId>(
+        &mut self,
+        list: &[T],
+        expected: Kind,
+    ) {
+        if self.at(expected)
+            && let Some(last) = list.last()
+            && last.span().end == self.prev_token_end
+        {
+            self.attach_trailing_comments_before_token(last.node_id());
+        }
+    }
+
+    fn attach_trailing_comments_before_token(&mut self, node_id: NodeId) {
+        let start = self.lexer.trivia_builder.token_comments_start as usize;
+        let end = self.lexer.trivia_builder.comments.len();
+        debug_assert_eq!(start, self.leading_comments_start() as usize);
+        for index in start..end {
+            if self.lexer.trivia_builder.comments[index].node_id.get() == NodeId::ROOT {
+                self.assign_comment(index, node_id, CommentPlacement::Trailing);
+            }
+        }
+    }
+
+    /// Index of the first comment between the previous token and the current token.
+    #[expect(clippy::cast_possible_truncation, reason = "Comment counts fit within u32 offsets")]
+    fn leading_comments_start(&self) -> u32 {
+        let comments = &self.lexer.trivia_builder.comments;
+        let mut start = comments.len();
+        while start > 0 && comments[start - 1].span.start >= self.prev_token_end {
+            start -= 1;
+        }
+        start as u32
     }
 
     /// Unassign comments in source which is parsed again, or whose nodes are discarded.
@@ -176,6 +468,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Restore the comment state before the current token, after resuming parsing at it with the
     /// comments before it last, maybe at other indices. Only parsing from the token assigns them.
     pub(crate) fn resume_comments(&mut self) {
+        self.lexer.trivia_builder.token_comments_start = self.leading_comments_start();
         self.unassign_comments(Span::new(self.prev_token_end, u32::MAX));
     }
 
@@ -239,5 +532,92 @@ pub fn attach_comments_to_program(comments: &mut [Comment]) {
     for comment in comments {
         comment.node_id.set(NodeId::ROOT);
         comment.placement = CommentPlacement::Dangling;
+    }
+}
+
+/// Assign all unassigned comments in `range` between a list element with ID `sibling` and one
+/// with ID `node_id`. Returns the number of comments assigned.
+fn assign_between_range(
+    comments: &mut [Comment],
+    range: Range<usize>,
+    sibling: Option<NodeId>,
+    node_id: NodeId,
+) -> usize {
+    let trailing_end = match sibling {
+        Some(_) => trailing_prefix_end(comments, range.clone()),
+        None => range.start,
+    };
+    let mut assigned = 0;
+    if let Some(sibling) = sibling {
+        for comment in &mut comments[range.start..trailing_end] {
+            if comment.node_id.get() == NodeId::ROOT {
+                comment.node_id.set(sibling);
+                comment.placement = CommentPlacement::Trailing;
+                assigned += 1;
+            }
+        }
+    }
+    for comment in &mut comments[trailing_end..range.end] {
+        if comment.node_id.get() == NodeId::ROOT {
+            comment.node_id.set(node_id);
+            comment.placement = CommentPlacement::Leading;
+            assigned += 1;
+        }
+    }
+    assigned
+}
+
+/// A node in a list without separators, which owns the comments before it.
+pub trait ListElement<'a>: GetSpan + GetNodeId {
+    /// Visit the node with a walker.
+    ///
+    /// ```text
+    /// completed list element       walker entry point
+    /// Statement       -----------> visit_statement
+    /// ClassElement    -----------> visit_class_element
+    /// SwitchCase      -----------> visit_switch_case
+    /// ```
+    fn visit(&self, walker: &mut Walker<'_, 'a>);
+
+    /// Whether the node's first token is before its span, so comments before it are not next to
+    /// it.
+    ///
+    /// ```text
+    /// /* doc */ @dec export class C {}
+    ///           ^    ^
+    ///           |    start of the export statement span
+    ///           first decorator -> starts_before_span() is true
+    /// ```
+    fn starts_before_span(&self) -> bool {
+        false
+    }
+}
+
+impl<'a> ListElement<'a> for Statement<'a> {
+    fn visit(&self, walker: &mut Walker<'_, 'a>) {
+        walker.visit_statement(self);
+    }
+
+    /// Decorators can precede `export`, e.g. `@dec export class C {}`.
+    fn starts_before_span(&self) -> bool {
+        !decorators_before(self).is_empty()
+    }
+}
+
+impl<'a> ListElement<'a> for Directive<'a> {
+    fn visit(&self, walker: &mut Walker<'_, 'a>) {
+        walker.visit_directive(self);
+    }
+}
+
+impl<'a> ListElement<'a> for ClassElement<'a> {
+    fn visit(&self, walker: &mut Walker<'_, 'a>) {
+        walker.visit_class_element(self);
+    }
+}
+
+impl<'a> ListElement<'a> for SwitchCase<'a> {
+    fn visit(&self, walker: &mut Walker<'_, 'a>) {
+        walker.visit_switch_case(self);
     }
 }
