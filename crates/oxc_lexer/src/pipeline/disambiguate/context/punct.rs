@@ -243,6 +243,7 @@ impl Walk {
             // Any other colon among statements ends a label.
             self.after_statement();
             self.clear_prev();
+            self.stmt_body = true;
             return;
         }
         self.operand_done();
@@ -446,6 +447,7 @@ impl Walk {
                 // A statement (or `{`) follows.
                 self.expect = Expect::Statement;
                 self.clear_prev();
+                self.stmt_body = true;
             }
             FrameKind::Group => {
                 self.value_done();

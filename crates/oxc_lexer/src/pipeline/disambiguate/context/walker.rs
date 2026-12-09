@@ -77,6 +77,9 @@ pub(super) struct Walk {
     pub(super) export_default: bool,
     /// Decorator at statement level / operand level (0 none).
     pub(super) decorator: u8,
+    /// Previous token began a single-statement body (`if (a)`, `else`, `do`, a label), where
+    /// JavaScript reads `let` then a line break as a name.
+    pub(super) stmt_body: bool,
     /// A closing JSX tag is being skipped until its tk!(JsxTagEnd).
     pub(super) jsx_closing: bool,
     /// Set by the last processed token when the statement it completed cannot be continued by
@@ -446,6 +449,7 @@ impl Walk {
         self.prev_arrow = false;
         self.arrow_async = false;
         self.closed_group = false;
+        self.stmt_body = false;
     }
 
     #[cpu_version(Generic)]
