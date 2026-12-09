@@ -1425,6 +1425,21 @@ fn template_literal_invisible_characters() {
 }
 
 #[test]
+fn template_literal_invisible_character_alone_in_chunk() {
+    let pad = "abcdefghijklmnopqrstuvwxyz";
+    for (raw, escaped) in [
+        ("\u{00AD}", r"\xAD"),
+        ("\u{200B}", r"\u200B"),
+        ("\u{2028}", r"\u2028"),
+        ("\u{2029}", r"\u2029"),
+        ("\u{FEFF}", r"\uFEFF"),
+        ("\u{FE0F}", r"\uFE0F"),
+    ] {
+        test(&format!("`{raw}{pad}`;\n"), &format!("`{escaped}{pad}`;\n"));
+    }
+}
+
+#[test]
 fn template_literal_control_characters() {
     let raw = "\0\x07\x08\x0C\x1B";
     let escaped = r"\0\x07\b\f\x1B";
