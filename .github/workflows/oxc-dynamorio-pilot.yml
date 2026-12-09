@@ -37,8 +37,49 @@ jobs:
           cmake --build "$RUNNER_TEMP/dr-client" --target inscount --parallel 2
           dr_client=$(find "$RUNNER_TEMP/dr-client" -name libinscount.so -type f -print -quit)
           test -n "$dr_client"
-          printf 'DRRUN=%s\nDR_CLIENT=%s\n' "$dr_root/bin64/drrun" "$dr_client" >> "$GITHUB_ENV"
-          printf 'DynamoRIO cold setup: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          stock_client="$(dirname "$dr_client")/libinscount-stock.so"
+          cp "$dr_client" "$stock_client"
+          python3 - "$dr_root/samples" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          directory = Path(sys.argv[1])
+          source = directory / "inscount.cpp"
+          source_text = source.read_text()
+
+          def swap(before, after):
+              global source_text
+              if source_text.count(before) != 1:
+                  raise RuntimeError(f"Expected exactly one sample section: {before}")
+              source_text = source_text.replace(before, after, 1)
+
+          swap('#include "drmgr.h"', '#include "drmgr.h"\n#include "drreg.h"\n#include "drx.h"')
+          swap("static void\ninscount(uint num_instrs)\n{\n    global_count += num_instrs;\n}\n", "")
+          swap("    drmgr_init();",
+               "    drreg_options_t ops = { sizeof(ops), 4, false };\n"
+               "    if (!drmgr_init() || !drx_init() || drreg_init(&ops) != DRREG_SUCCESS)\n"
+               "        DR_ASSERT(false);")
+          swap("    drmgr_exit();", "    drx_exit();\n    drreg_exit();\n    drmgr_exit();")
+          swap("    dr_insert_clean_call(drcontext, bb, instrlist_first_app(bb), (void *)inscount,\n"
+               "                         false /* save fpstate */, 1, OPND_CREATE_INT32(num_instrs));",
+               "    if (!drx_insert_counter_update(drcontext, bb, instrlist_first_app(bb),\n"
+               "                                   SPILL_SLOT_MAX + 1,\n"
+               "                                   IF_AARCHXX_OR_RISCV64_(SPILL_SLOT_MAX + 1)\n"
+               "                                   &global_count, num_instrs, DRX_COUNTER_64BIT))\n"
+               "        DR_ASSERT(false);")
+          source.write_text(source_text)
+          cmake = directory / "CMakeLists.txt"
+          cmake_text, edits = re.subn(r'(add_sample_client\(inscount\s+"inscount.cpp"\s+")drmgr;droption("\))',
+                                      r"\1drmgr;droption;drx;drreg\2", cmake.read_text())
+          if edits != 1:
+              raise RuntimeError("Could not enable drx and drreg for the inline client")
+          cmake.write_text(cmake_text)
+          PY
+          cmake --build "$RUNNER_TEMP/dr-client" --target inscount --parallel 2
+          printf 'DRRUN=%s\nDR_CLIENT=%s\nDR_STOCK_CLIENT=%s\n' \
+            "$dr_root/bin64/drrun" "$dr_client" "$stock_client" >> "$GITHUB_ENV"
+          printf 'DynamoRIO cold setup and both client builds: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build fixed-work parser benchmark
         shell: bash
         run: |
@@ -86,7 +127,6 @@ jobs:
           import time
 
           binary = "target/release/examples/dr_parse_probe"
-          instrument = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
 
           def run(prefix, iterations):
               started = time.perf_counter()
@@ -102,36 +142,32 @@ jobs:
                   raise RuntimeError(f"Expected one instruction count, got {proc.stdout!r}")
               return elapsed_ms, int(matches[0])
 
-          native = []
-          dynamorio = []
-          counts = []
-          for trial in range(5):
-              if trial % 2:
-                  dr_ms, count = run(instrument, 64)
-                  native_ms, _ = run([], 64)
-              else:
-                  native_ms, _ = run([], 64)
-                  dr_ms, count = run(instrument, 64)
-              native.append(native_ms)
-              dynamorio.append(dr_ms)
-              counts.append(count)
-          extra_ms, extra_count = run(instrument, 65)
-          count_median = statistics.median(counts)
-          result = {
-              "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-              "native_ms": native,
-              "dynamorio_ms": dynamorio,
-              "counts": counts,
-              "extra_parse_ms": extra_ms,
-              "extra_parse_count": extra_count,
-              "count_spread_percent": 100 * (max(counts) - min(counts)) / count_median,
-              "extra_parse_percent": 100 * (extra_count - count_median) / count_median,
-              "median_overhead_ratio": statistics.median(dynamorio) / statistics.median(native),
+          def instrument(client):
+              return [os.environ["DRRUN"], "-c", os.environ[client], "-only_from_app", "--"]
+
+          modes = {
+              "native": [],
+              "stock": instrument("DR_STOCK_CLIENT"),
+              "inline": instrument("DR_CLIENT"),
           }
-          report = json.dumps(result, indent=2)
+          rows = []
+          for iterations in (0, 64, 65, 512):
+              measurements = {mode: [] for mode in modes}
+              for trial in range(3):
+                  order = list(modes)
+                  order = order[trial:] + order[:trial]
+                  for mode in order:
+                      measurements[mode].append(run(modes[mode], iterations))
+              medians = {mode: statistics.median(ms for ms, _ in runs)
+                         for mode, runs in measurements.items()}
+              counts = {mode: [count for _, count in measurements[mode]]
+                        for mode in ("stock", "inline")}
+              rows.append({"parses": iterations, "median_ms": medians, "counts": counts})
+              if len(set(counts["stock"] + counts["inline"])) != 1:
+                  raise SystemExit(f"Stock and inline counters disagree: {rows[-1]}")
+
+          report = json.dumps(rows, indent=2)
           print(report, flush=True)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n" + "".join("    " + line + "\n" for line in report.splitlines()))
-          if extra_count <= max(counts):
-              raise SystemExit("The extra parse was indistinguishable from baseline variation.")
           PY
