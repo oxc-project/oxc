@@ -14,7 +14,12 @@ use unicode_width::UnicodeWidthChar;
 use crate::{
     ActualStart, BestFittingElement, Condition, DedentMode, FormatElement, GroupId, IndentStyle,
     IndentWidth, InvalidDocumentError, LineMode, PrintError, PrintMode, Tag, TagKind,
-    format_element::{TextWidth, tag::Prefix, text_width},
+    format_element::{
+        TextWidth,
+        flat::{Analyzer, Flat, ends_group_at},
+        tag::{Group, Prefix},
+        text_width,
+    },
 };
 
 use self::call_stack::{
@@ -206,6 +211,10 @@ impl<'a> Printer<'a> {
             }
 
             FormatElement::Tag(StartGroup(group)) => {
+                if !group.is_computed() {
+                    self.state.analyzer.analyze_group(group, queue.current(), queue.rest());
+                }
+                let flat = flat_in_place(group, queue.current());
                 let group_mode = if group.mode().is_flat() {
                     match args.mode() {
                         PrintMode::Flat if self.state.measured_group_fits => {
@@ -224,9 +233,14 @@ impl<'a> Printer<'a> {
 
                             // Measure to see if the group fits up on a single line. If that's the case,
                             // print the group in "flat" mode, otherwise continue in expanded mode
-                            stack.push(TagKind::Group, args.with_print_mode(PrintMode::Flat));
-                            let fits = self.fits(queue, stack)?;
-                            stack.pop(TagKind::Group)?;
+                            let fits = if flat.is_some() {
+                                self.fits_with(queue, stack, flat)?
+                            } else {
+                                stack.push(TagKind::Group, args.with_print_mode(PrintMode::Flat));
+                                let fits = self.fits(queue, stack)?;
+                                stack.pop(TagKind::Group)?;
+                                fits
+                            };
 
                             if fits { PrintMode::Flat } else { PrintMode::Expanded }
                         }
@@ -417,8 +431,30 @@ impl<'a> Printer<'a> {
     }
 
     fn fits(&mut self, queue: &PrintQueue<'a>, stack: &PrintCallStack) -> PrintResult<bool> {
+        self.fits_with(queue, stack, None)
+    }
+
+    /// `flat_group`: the flat summary of a group whose content the queue starts with, to skip it.
+    fn fits_with(
+        &mut self,
+        queue: &PrintQueue<'a>,
+        stack: &PrintCallStack,
+        flat_group: Option<(Flat, usize)>,
+    ) -> PrintResult<bool> {
         let mut measure = FitsMeasurer::new(queue, stack, self);
-        let result = measure.fits(&mut AllPredicate);
+        let skipped = flat_group.and_then(|(flat, len)| measure.skip_flat_group(flat, len));
+        let result = match skipped {
+            Some(Fits::No) => Ok(false),
+            Some(_) => measure.fits(&mut AllPredicate),
+            None => {
+                if flat_group.is_some() {
+                    // Not skipped: measured element by element, in the group
+                    let args = measure.stack.top();
+                    measure.stack.push(TagKind::Group, args.with_print_mode(PrintMode::Flat));
+                }
+                measure.fits(&mut AllPredicate)
+            }
+        };
         measure.finish();
         result
     }
@@ -992,6 +1028,77 @@ enum FillPairLayout {
     ItemMaybeFlat,
 }
 
+/// The flat summary of `group`, if `current` holds its content up to its end tag.
+///
+/// A summary's length counts the group's content in the slice it was written in.
+/// The queue only ever holds that slice from right after the start tag on (or a shorter prefix of it),
+/// or the one-element slices of a flushed line suffix, so finding the end tag `len` elements on is enough:
+/// in a prefix the end tag is there or out of reach, and a one-element slice only passes for an empty group.
+#[inline]
+fn flat_in_place(group: &Group, current: &[FormatElement]) -> Option<(Flat, usize)> {
+    group.flat().filter(|&(_, len)| ends_group_at(current, 0, len))
+}
+
+/// Notes the groups with an id in `elements` as flat, as a measurement in flat mode does when it walks them:
+/// `elements` is the content of a group with a flat summary.
+fn note_flat_group_ids(group_modes: &mut GroupModes, elements: &[FormatElement]) {
+    let mut i = 0;
+    while let Some(element) = elements.get(i) {
+        i += 1;
+        match element {
+            FormatElement::Tag(Tag::StartGroup(group)) => {
+                if let Some(id) = group.id() {
+                    group_modes.insert_print_mode(id, PrintMode::Flat);
+                }
+                if let Some(len) = group.len_without_nested_ids()
+                    && ends_group_at(elements, i, len)
+                {
+                    i += len + 1;
+                }
+            }
+            // Left out when flat
+            FormatElement::Tag(Tag::StartConditionalContent(condition))
+                if condition.mode == PrintMode::Expanded =>
+            {
+                i = end_of_left_out(elements, i);
+            }
+            FormatElement::Interned(content) => note_flat_group_ids(group_modes, content),
+            FormatElement::BestFitting(best_fitting) => {
+                note_flat_group_ids(group_modes, best_fitting.most_flat());
+            }
+            // Listed, not `_`: a new element that holds content has to be walked here
+            FormatElement::Space
+            | FormatElement::Line(_)
+            | FormatElement::ExpandParent
+            | FormatElement::Token { .. }
+            | FormatElement::Text { .. }
+            | FormatElement::LineSuffixBoundary
+            | FormatElement::TailwindClass(_)
+            | FormatElement::EmbedPlaceholder(_)
+            | FormatElement::Tag(_) => {}
+        }
+    }
+}
+
+/// The index after the end of the conditional content whose start tag is right before `start`.
+/// A conditional content in a group with a flat summary ends in its slice, as builders write it.
+fn end_of_left_out(elements: &[FormatElement], start: usize) -> usize {
+    let mut depth = 1usize;
+    let mut i = start;
+    while depth > 0
+        && let Some(element) = elements.get(i)
+    {
+        i += 1;
+        match element {
+            FormatElement::Tag(Tag::StartConditionalContent(_)) => depth += 1,
+            FormatElement::Tag(Tag::EndConditionalContent) => depth -= 1,
+            _ => {}
+        }
+    }
+    debug_assert_eq!(depth, 0, "a conditional content does not end in its slice");
+    i
+}
+
 /// Printer state that is global to all elements.
 /// Stores the result of the print operation (buffer and mappings) and at what
 /// position the printer currently is.
@@ -1015,6 +1122,7 @@ struct PrinterState<'a> {
     has_empty_line: bool,
     line_suffixes: LineSuffixes<'a>,
     group_modes: GroupModes,
+    analyzer: Analyzer<'a>,
     // Re-used queue to measure if a group fits. Optimisation to avoid re-allocating a new
     // vec everytime a group gets measured
     fits_stack: Vec<StackFrame>,
@@ -1502,6 +1610,15 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
             }
 
             FormatElement::Tag(StartGroup(group)) => {
+                // In expanded mode, the group's own mode makes no difference
+                if (args.mode().is_flat() || self.must_be_flat) && !group.is_computed() {
+                    self.printer.state.analyzer.analyze_group(
+                        group,
+                        self.queue.current(),
+                        self.queue.rest(),
+                    );
+                }
+
                 if self.must_be_flat && !group.mode().is_flat() {
                     return Ok(Fits::No);
                 }
@@ -1509,11 +1626,18 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
                 let group_mode =
                     if group.mode().is_flat() { args.mode() } else { PrintMode::Expanded };
 
-                self.stack.push(TagKind::Group, args.with_print_mode(group_mode));
-
                 if let Some(id) = group.id() {
                     self.group_modes_mut().insert_print_mode(id, group_mode);
                 }
+
+                if group_mode.is_flat()
+                    && let Some((flat, len)) = flat_in_place(group, self.queue.current())
+                    && let Some(fits) = self.skip_flat_group(flat, len)
+                {
+                    return Ok(fits);
+                }
+
+                self.stack.push(TagKind::Group, args.with_print_mode(group_mode));
             }
 
             FormatElement::Tag(StartConditionalContent(condition)) => {
@@ -1597,6 +1721,54 @@ impl<'a, 'print> FitsMeasurer<'a, 'print> {
         }
 
         Ok(Fits::Maybe)
+    }
+
+    /// Measures the content of a group printed flat, which the queue starts with, by its flat summary,
+    /// and skips it up to and including its end tag.
+    ///
+    /// A measurement notes the mode of every group with an id it walks into, for the conditional content
+    /// that refers to it. Skipping leaves the same notes as walking:
+    /// - a group that fits was walked to its end: all the groups in it are noted as flat
+    /// - a group that does not fit was walked up to the text that overflows:
+    ///   `None`, nothing is skipped and the caller measures it element by element
+    fn skip_flat_group(&mut self, flat: Flat, len: usize) -> Option<Fits> {
+        let saved = (
+            self.state.pending_indent,
+            self.state.pending_space,
+            self.state.pending_line_space,
+            self.state.line_width,
+        );
+
+        if flat.lead_space() && self.state.line_width > 0 {
+            self.state.pending_space = true;
+        }
+        if flat.lead_line() {
+            self.state.pending_line_space = true;
+        }
+        let mut fits = Fits::Maybe;
+        if flat.width() > 0 {
+            // Its texts as one
+            fits = self.fits_text(Text::Text { text: "", width: TextWidth::single(flat.width()) });
+            if fits == Fits::Maybe {
+                self.state.pending_space = flat.trail_space();
+                self.state.pending_line_space = flat.trail_line();
+            }
+        }
+
+        if flat.nested_ids() {
+            if fits == Fits::No {
+                (
+                    self.state.pending_indent,
+                    self.state.pending_space,
+                    self.state.pending_line_space,
+                    self.state.line_width,
+                ) = saved;
+                return None;
+            }
+            note_flat_group_ids(&mut self.printer.state.group_modes, &self.queue.current()[..len]);
+        }
+        self.queue.skip(len + 1);
+        Some(fits)
     }
 
     fn fits_text(&mut self, text: Text) -> Fits {
@@ -3178,6 +3350,53 @@ two lines`,
         let printed = format_simple(&allocator, &content);
 
         assert_eq!(printed.as_code(), "first line broken\ntail");
+    }
+
+    /// A conditional content that precedes its group only prints because the measurement of
+    /// the enclosing group walked into that group and noted its mode.
+    /// Skipping a group by its flat summary must leave the same notes.
+    #[test]
+    fn forward_group_reference_reads_the_mode_noted_by_a_measurement() {
+        let allocator = Allocator::default();
+        let content = test_format_with(|f| {
+            let id = f.state().group_id("later");
+            write!(
+                f,
+                [group(&format_args!(
+                    if_group_breaks(&token("breaks ")).with_group_id(Some(id)),
+                    if_group_fits_on_line(&token("fits ")).with_group_id(Some(id)),
+                    // Skipped as a whole: the group with the id is nested in it
+                    group(&format_args!(
+                        token("a"),
+                        group(&token("b")).with_group_id(Some(id)),
+                        token("c")
+                    )),
+                    soft_line_break_or_space(),
+                    token(
+                        "this text does not fit on the rest of the line, so the outer group breaks, .........."
+                    )
+                ))]
+            );
+        });
+        let context = SimpleFormatContext::default();
+        let mut state = FormatState::new(context, &allocator);
+        let mut buffer = crate::Formatter::new(&mut state);
+        content.fmt(&mut buffer);
+        let document = Document::new(buffer.into_vec(), Vec::default());
+        // `Document::print` asserts there is none: print with the printer itself
+        assert!(document.has_forward_group_ref());
+        let options = PrinterOptions {
+            indent_style: IndentStyle::Space,
+            indent_width: 2.try_into().unwrap(),
+            line_ending: LineEnding::Lf,
+            ..PrinterOptions::default()
+        };
+        let printed = Printer::with_capacity(0, options, &[]).print(&document).unwrap();
+
+        assert_eq!(
+            printed.as_code(),
+            "fits abc this text does not fit on the rest of the line, so the outer group breaks, .........."
+        );
     }
 
     #[test]
