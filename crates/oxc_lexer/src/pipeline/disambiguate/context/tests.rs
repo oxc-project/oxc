@@ -387,3 +387,10 @@ fn words_in_module_clauses_are_names(cpu: DynCpu) {
     regex("export * as break from 'm'\n/re/g.test(s);", ModuleJS, cpu);
     division("export * as function from 'm'\nx = {} / 2 /g", ModuleJS, cpu);
 }
+
+#[test_cpus]
+fn let_before_a_reserved_word_is_a_name(cpu: DynCpu) {
+    division("let\nthis\n/re/g.test(s);", ScriptJS, cpu);
+    division("let\nnew X\n/re/g.test(s);", ScriptJS, cpu);
+    division("let\nin x\n/re/g.test(s);", ScriptJS, cpu);
+}
