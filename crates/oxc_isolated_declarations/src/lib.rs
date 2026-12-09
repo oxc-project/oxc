@@ -78,7 +78,7 @@ impl<'a> IsolatedDeclarations<'a> {
     pub fn new(allocator: &'a Allocator, options: IsolatedDeclarationsOptions) -> Self {
         let strip_internal = options.strip_internal;
         Self {
-            ast: AstBuilder::new(allocator),
+            ast: AstBuilder::new_fresh(allocator),
             strip_internal,
             internal_annotations: FxHashSet::default(),
             scope: ScopeTree::new(),
@@ -114,6 +114,7 @@ impl<'a> IsolatedDeclarations<'a> {
             stmts,
             &self,
         );
+        program.next_node_id.set(self.ast.counter().get());
         IsolatedDeclarationsReturn { program, diagnostics: self.take_errors() }
     }
 

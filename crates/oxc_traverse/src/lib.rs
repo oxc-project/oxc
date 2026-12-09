@@ -169,9 +169,11 @@ pub fn traverse_mut_with_ctx<'a, State, Tr: Traverse<'a, State>>(
     program: &mut Program<'a>,
     ctx: &mut ReusableTraverseCtx<'a, State>,
 ) {
+    let next_node_id = program.next_node_id;
     let program = ptr::from_mut(program);
 
     let ctx = ctx.get_mut();
+    ctx.ast.set_counter(next_node_id);
 
     // Check that `TraverseAncestry`'s stack is in correct state
     debug_assert_eq!(ctx.ancestors_depth(), 1);
@@ -198,4 +200,53 @@ pub fn traverse_mut_with_ctx<'a, State, Tr: Traverse<'a, State>>(
     // Check that `TraverseAncestry`'s stack is in correct state
     debug_assert_eq!(ctx.ancestors_depth(), 1);
     debug_assert!(matches!(ctx.parent(), Ancestor::None));
+}
+
+#[cfg(test)]
+mod tests {
+    use oxc_allocator::Allocator;
+    use oxc_ast::{
+        ast::{Expression, Program, Statement},
+        builder::DummyAstBuilder,
+    };
+    use oxc_semantic::SemanticBuilder;
+    use oxc_span::{SPAN, SourceType};
+    use oxc_syntax::node::NodeId;
+
+    use super::{ReusableTraverseCtx, Traverse, TraverseCtx, traverse_mut_with_ctx};
+
+    struct PushStatement;
+
+    impl<'a> Traverse<'a, ()> for PushStatement {
+        fn exit_program(&mut self, program: &mut Program<'a>, ctx: &mut TraverseCtx<'a, ()>) {
+            let expr = Expression::new_identifier(SPAN, "x", ctx);
+            let stmt = Statement::new_expression_statement(SPAN, expr, ctx);
+            program.body.push(stmt);
+        }
+    }
+
+    #[test]
+    fn traverse_attaches_ast_builder_to_program_counter() {
+        let allocator = Allocator::default();
+        let mut program = Program::new(
+            SPAN,
+            SourceType::mjs(),
+            "",
+            [],
+            None,
+            [],
+            [],
+            &DummyAstBuilder::new(&allocator),
+        );
+        let scoping = SemanticBuilder::new().build(&program).semantic.into_scoping();
+        program.next_node_id.set(10);
+
+        let mut ctx = ReusableTraverseCtx::new((), scoping, &allocator);
+        traverse_mut_with_ctx(&mut PushStatement, &mut program, &mut ctx);
+
+        assert_eq!(program.next_node_id.get(), 12);
+        let Statement::ExpressionStatement(stmt) = &program.body[0] else { unreachable!() };
+        assert_eq!(stmt.expression.node_id(), NodeId::new(10));
+        assert_eq!(stmt.node_id.get(), NodeId::new(11));
+    }
 }

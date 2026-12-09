@@ -12,8 +12,10 @@ pub fn traverse_mut_with_ctx<'a, Tr: Traverse<'a>>(
     program: &mut Program<'a>,
     ctx: &mut ReusableTraverseCtx<'a>,
 ) {
+    let next_node_id = program.next_node_id;
     let program = ptr::from_mut(program);
     let ctx = ctx.get_mut();
+    ctx.ast.set_counter(next_node_id);
 
     debug_assert_eq!(ctx.ancestors_depth(), 1);
     debug_assert!(matches!(ctx.parent(), Ancestor::None));

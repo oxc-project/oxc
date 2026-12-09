@@ -885,7 +885,7 @@ impl<'a> PropertyMangler<'a> {
             mapping: &self.mapping,
             mangle_quoted: self.options.mangle_quoted,
             key_annotated: &key_annotated,
-            ast: AstBuilder::new(self.allocator),
+            ast: AstBuilder::from_program(self.allocator, program),
         };
         rewriter.visit_program(program);
     }

@@ -164,3 +164,52 @@ fn program_next_node_id() {
     assert_eq!(cloned_with_ids.next_node_id.next_id(), NodeId::new(2));
     assert_eq!(program.next_node_id.get(), 2);
 }
+
+#[test]
+fn ast_builder_allocates_node_ids() {
+    use oxc_allocator::Allocator;
+    use oxc_span::{SPAN, SourceType};
+    use oxc_syntax::node::NodeId;
+
+    use crate::{
+        ast::{Expression, IdentifierName, Program, Statement},
+        builder::{AstBuilder, DummyAstBuilder},
+    };
+
+    let allocator = Allocator::default();
+    let mut program = Program::new(
+        SPAN,
+        SourceType::mjs(),
+        "",
+        [],
+        None,
+        [],
+        [],
+        &DummyAstBuilder::new(&allocator),
+    );
+    program.next_node_id.set(5);
+
+    // `from_program` copies the arena-backed counter and does not keep `program` borrowed.
+    let ast = AstBuilder::from_program(&allocator, &program);
+    let expr = Expression::new_identifier(SPAN, "a", &ast);
+    let stmt = Statement::new_expression_statement(SPAN, expr, &ast);
+    program.body.push(stmt);
+
+    assert_eq!(program.next_node_id.get(), 7);
+    let Statement::ExpressionStatement(stmt) = &program.body[0] else { unreachable!() };
+    assert_eq!(stmt.node_id.get(), NodeId::new(6));
+    assert_eq!(stmt.expression.node_id(), NodeId::new(5));
+
+    // `from_counter` shares the same counter across builders.
+    let alias = AstBuilder::from_counter(&allocator, ast.counter());
+    let ident = IdentifierName::new(SPAN, "b", &alias);
+    assert_eq!(ident.node_id.get(), NodeId::new(7));
+    assert_eq!(program.next_node_id.get(), 8);
+
+    // `new_fresh` starts at 1, and `set_counter` retargets it.
+    let mut fresh = AstBuilder::new_fresh(&allocator);
+    assert_eq!(IdentifierName::new(SPAN, "c", &fresh).node_id.get(), NodeId::new(1));
+    fresh.set_counter(program.next_node_id);
+    assert_eq!(IdentifierName::new(SPAN, "d", &fresh).node_id.get(), NodeId::new(8));
+    assert_eq!(program.next_node_id.get(), 9);
+}
