@@ -43,17 +43,22 @@ impl<'a> Document<'a> {
         (self.elements, self.sorted_tailwind_classes)
     }
 
-    /// Finalizes and prints the document: propagates group expansion once
-    /// (`Self::propagate_expand`) and hands the elements to the `Printer`.
+    /// Prints the document: hands the elements to the `Printer`,
+    /// which propagates group expansion itself, one group at a time as it reaches it (`format_element/flat.rs`).
     ///
-    /// The single home of the finalize-once-then-print sequence:
+    /// The single home of the print sequence:
     /// [`crate::Formatted::print`] and standalone raw-IR consumers
     /// (e.g. dispatched embedded IR wrapped into a temporary root) delegate here.
     ///
     /// # Errors
     /// Returns `PrintError` if the document contains invalid structure.
     pub fn print(self, source_size_hint: usize, options: PrinterOptions) -> PrintResult<Printed> {
-        self.propagate_expand();
+        // A forward reference resolves only through the mode an earlier fits measurement happened to note
+        // (the printer keeps that working, see `FitsMeasurer::skip_flat_group`): no formatter writes one, keep it so
+        debug_assert!(
+            !self.has_forward_group_ref(),
+            "a conditional content or `indent_if_group_breaks` refers to a group that has not started yet"
+        );
         let (elements, sorted_tailwind_classes) = self.into_elements_and_tailwind_classes();
         Printer::with_capacity(source_size_hint, options, &sorted_tailwind_classes).print(elements)
     }
@@ -71,18 +76,28 @@ impl Document<'_> {
     ///
     /// [`BestFitting`]: FormatElement::BestFitting
     ///
-    /// NOTE: Folding this pass into the IR builder
-    /// Removing this separate walk by tracking groups while elements are written comes up often, but it has not paid off so far:
+    /// Only for consumers of the finalized IR ([`crate::Formatted::into_final_document`]):
+    /// printing does not run this walk, the printer analyzes each group when it first reaches it (`format_element/flat.rs`).
+    ///
+    /// NOTE: How this walk left the print path
+    /// Folding it into the IR builder, by tracking groups while elements are written, did not pay off:
     /// - #22851 tracked open groups in the buffer's `write_element` and precomputed `Interned::will_break`:
     ///   CodSpeed regressed by about 5% on `types.ts` and `RadixUIAdoptionSection.jsx`.
     /// - #27556 found recording per-group data while writing slower for every language than doing it in this walk.
     /// - Precomputing `will_break` alone at intern time costs about 4-5% instructions on the same files,
     ///   because most interned content is never queried.
+    /// - Every builder writes through `Formatter::write_element`, so any per-element check there lands on the hottest path,
+    ///   and some paths bypass it (`intern_exact`, `take_tail`, `Formatter::replace_end`, `clean_interned`, embedded and raw IR).
     ///
-    /// Before trying again:
-    /// - Every builder writes through `Formatter::write_element`, so any per-element check there lands on the hottest path.
-    /// - Some paths bypass it (`intern_exact`, `take_tail`, `Formatter::replace_end`, `clean_interned`, embedded and raw IR),
-    ///   so this walk can't simply be dropped.
+    /// What paid off instead works on the final IR, in the printer:
+    /// - The analysis of a group stops at the first element that expands it, and the groups after that point
+    ///   are analyzed when the printer gets to them, so an expanded group costs about what it did here.
+    /// - A group that does not expand is noted with a flat summary (its width and edges),
+    ///   which lets a fits measurement skip it in O(1): that is where the time comes back, not in the walk itself
+    ///   (moving the walk alone, without the skip, cost about 3% instructions on JS).
+    /// - A measurement notes the mode of every group with an id it walks into, and a conditional content before its group
+    ///   only printed because of such a note; a skip leaves the same notes as a walk (`FitsMeasurer::skip_flat_group`),
+    ///   and [`Document::print`] asserts that no such forward reference exists.
     /// - Compare instruction counts (as CodSpeed does), not wall time.
     pub(crate) fn propagate_expand(&self) {
         #[derive(Debug)]
@@ -187,6 +202,111 @@ impl Document<'_> {
         let mut enclosing: Vec<Enclosing> = Vec::new();
         let mut interned = FxHashMap::default();
         propagate_expands(self, &mut enclosing, &mut interned);
+    }
+}
+
+impl Document<'_> {
+    /// Whether a conditional content or `indent_if_group_breaks` refers to a group that has not started yet
+    /// in stream order, in some printed path: the printer would read that group's mode before it is known.
+    /// A group counts as started after a `BestFitting` only if every variant starts it (one variant is printed).
+    /// A line suffix is printed where it is flushed, later: references in it are not checked.
+    ///
+    /// For debug assertions and tests: it walks the whole document.
+    pub(crate) fn has_forward_group_ref(&self) -> bool {
+        #[derive(Default)]
+        struct Check {
+            started: Vec<bool>,
+            /// Inside a line suffix
+            suffix_depth: usize,
+            /// The ids started, in order
+            log: Vec<crate::GroupId>,
+            found: bool,
+        }
+
+        impl Check {
+            fn is_started(&self, id: crate::GroupId) -> bool {
+                self.started.get(u32::from(id) as usize).copied().unwrap_or(false)
+            }
+
+            fn refer(&mut self, id: crate::GroupId) {
+                self.found |= self.suffix_depth == 0 && !self.is_started(id);
+            }
+
+            fn start(&mut self, id: crate::GroupId) {
+                let index = u32::from(id) as usize;
+                if self.started.len() <= index {
+                    self.started.resize(index + 1, false);
+                }
+                if !self.started[index] {
+                    self.started[index] = true;
+                    self.log.push(id);
+                }
+            }
+
+            fn walk(&mut self, elements: &[FormatElement<'_>]) {
+                for element in elements {
+                    match element {
+                        FormatElement::Tag(Tag::StartGroup(group)) => {
+                            if let Some(id) = group.id() {
+                                self.start(id);
+                            }
+                        }
+                        FormatElement::Tag(Tag::StartConditionalContent(condition)) => {
+                            if let Some(id) = condition.group_id {
+                                self.refer(id);
+                            }
+                        }
+                        FormatElement::Tag(Tag::StartIndentIfGroupBreaks(id)) => self.refer(*id),
+                        FormatElement::Tag(Tag::StartLineSuffix) => self.suffix_depth += 1,
+                        FormatElement::Tag(Tag::EndLineSuffix) => {
+                            self.suffix_depth = self.suffix_depth.saturating_sub(1);
+                        }
+                        FormatElement::Interned(content) => self.walk(content),
+                        FormatElement::BestFitting(best_fitting) => {
+                            let base = self.log.len();
+                            let variants = best_fitting.variants();
+                            for variant in variants {
+                                let from = self.log.len();
+                                self.walk(variant);
+                                // The next variant does not see the groups this one started
+                                for &id in &self.log[from..] {
+                                    self.started[u32::from(id) as usize] = false;
+                                }
+                            }
+                            // Started after it: the groups every variant starts, logged once per variant.
+                            // Counted in place, not in a map: `cargo allocs` runs with debug assertions
+                            self.log[base..].sort_unstable_by_key(|&id| u32::from(id));
+                            let (mut kept, mut i) = (base, base);
+                            while let Some(&id) = self.log.get(i) {
+                                let run =
+                                    self.log[i..].iter().take_while(|&&other| other == id).count();
+                                if run == variants.len() {
+                                    self.log[kept] = id;
+                                    kept += 1;
+                                    self.started[u32::from(id) as usize] = true;
+                                }
+                                i += run;
+                            }
+                            self.log.truncate(kept);
+                        }
+                        // Listed, not `_`: a new element that holds content has to be walked here
+                        FormatElement::Space
+                        | FormatElement::Line(_)
+                        | FormatElement::ExpandParent
+                        | FormatElement::Token { .. }
+                        | FormatElement::Text { .. }
+                        | FormatElement::LineSuffixBoundary
+                        | FormatElement::TailwindClass(_)
+                        | FormatElement::EmbedPlaceholder(_)
+                        | FormatElement::Tag(_) => {}
+                    }
+                }
+            }
+        }
+
+        let mut check = Check::default();
+        check.walk(self.elements);
+        check.found
     }
 }
 

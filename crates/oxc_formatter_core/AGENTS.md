@@ -76,7 +76,7 @@ Pick by what you're building:
 
 Interning does not make content shared for every IR walk:
 `Formatter::intern` / `intern_exact` return a single element as-is, not wrapped in `Interned`,
-and `Document::propagate_expand` caches per `Interned` only.
+and the printer's group analysis (`format_element/flat.rs`) caches per group only.
 So a single `BestFitting` placed in both variants of an outer `best_fitting!` is walked once per variant (2^depth when nested);
 prefer one group with conditional content over duplicating children into variants.
 
