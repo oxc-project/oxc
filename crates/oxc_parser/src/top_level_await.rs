@@ -50,13 +50,16 @@
 use std::{mem, ops::Range, vec};
 
 use oxc_allocator::{ArenaVec, GetAllocator};
-use oxc_ast::ast::{Comment, Statement};
+use oxc_ast::ast::{Comment, CommentPlacement, Directive, Statement};
 use oxc_span::{GetSpan, Span};
-use oxc_syntax::{module_record::DynamicImport, node::NodeId};
+use oxc_syntax::{
+    module_record::DynamicImport,
+    node::{GetNodeId, NodeId},
+};
 
 use crate::{
-    ParserConfig as Config, ParserImpl, StatementContext, config::LexerConfig,
-    cursor::ParserCheckpoint, diagnostics, diagnostics::ParserDiagnostic,
+    ParserConfig as Config, ParserImpl, StatementContext, comment_attachment::ListComments,
+    config::LexerConfig, cursor::ParserCheckpoint, diagnostics, diagnostics::ParserDiagnostic,
     error_handler::FatalError, lexer::Token, module_record::ModuleRecordBuilder,
     state::CoverInitializedName,
 };
@@ -76,6 +79,12 @@ impl StatementCheckpoint<'_> {
     fn start(&self) -> u32 {
         self.parser.token().start()
     }
+}
+
+/// The top-level statement list, which statements parsed after the first parse are added to.
+pub struct TopLevelList<'l, 'a> {
+    pub comments: &'l mut ListComments,
+    pub directives: &'l [Directive<'a>],
 }
 
 /// Output of the first parse from the first checkpoint on, moved out while statements are
@@ -159,12 +168,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Parse a top-level statement, after the first parse.
     fn parse_top_level_statement(
         &mut self,
+        list: &mut TopLevelList<'_, 'a>,
         reported_ambient_statement: &mut bool,
     ) -> Option<Statement<'a>> {
         if self.has_fatal_error() {
             return None;
         }
-        let statement = self.parse_statement_list_item(StatementContext::Program);
+        let statement = self.parse_statement_in_list(StatementContext::Program, list.comments);
         if self.ctx.has_ambient() {
             self.check_ambient_statement(&statement, reported_ambient_statement);
         }
@@ -175,9 +185,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn parse_top_level_statements(
         &mut self,
         statements: &mut ArenaVec<'a, Statement<'a>>,
+        list: &mut TopLevelList<'_, 'a>,
         reported_ambient_statement: &mut bool,
     ) {
-        while let Some(statement) = self.parse_top_level_statement(reported_ambient_statement) {
+        while let Some(statement) = self.parse_top_level_statement(list, reported_ambient_statement)
+        {
             statements.push(statement);
         }
     }
@@ -191,6 +203,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     pub(crate) fn finish_top_level_statements(
         &mut self,
         statements: &mut ArenaVec<'a, Statement<'a>>,
+        mut list: TopLevelList<'_, 'a>,
         reported_ambient_statement: &mut bool,
     ) {
         if self.module_record_builder.has_module_syntax() {
@@ -202,15 +215,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let checkpoints = mem::take(&mut self.state.statement_checkpoints);
                 let first_statement = statements.len() - checkpoints.len();
                 self.rewind_to_statement(&checkpoints[0], statements, first_statement);
+                self.sync_statement_list_comments(list.comments, statements, list.directives);
             } else {
-                self.reparse_top_level_awaits(statements, reported_ambient_statement);
+                self.reparse_top_level_awaits(statements, &mut list, reported_ambient_statement);
             }
             // Parsed again, the module syntax may not be, as in `await /x; export {}; y/u`.
             // Like Babel, the source is still a module.
             self.module_record_builder.set_module_syntax();
-            self.parse_top_level_statements(statements, reported_ambient_statement);
+            self.parse_top_level_statements(statements, &mut list, reported_ambient_statement);
         } else if self.has_script_errors_since(&self.state.statement_checkpoints[0]) {
-            self.retry_as_module(statements, reported_ambient_statement);
+            self.retry_as_module(statements, &mut list, reported_ambient_statement);
         } else {
             // A script, so the first parse is kept. Statements with checkpoints skipped the
             // ambient context check when parsed, because they might have been parsed again.
@@ -233,6 +247,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn retry_as_module(
         &mut self,
         statements: &mut ArenaVec<'a, Statement<'a>>,
+        list: &mut TopLevelList<'_, 'a>,
         reported_ambient_statement: &mut bool,
     ) {
         let first_parse = self.take_first_parse(statements, *reported_ambient_statement);
@@ -243,7 +258,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             self.lexer.tokens_mut().push(first.parser.token());
         }
         self.set_await_context(true);
-        self.parse_top_level_statements(statements, reported_ambient_statement);
+        self.sync_statement_list_comments(list.comments, statements, list.directives);
+        self.parse_top_level_statements(statements, list, reported_ambient_statement);
 
         // HTML-like comments are errors in a module wherever they are, even before `first`
         if self.module_record_builder.has_module_syntax()
@@ -424,6 +440,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     fn reparse_top_level_awaits(
         &mut self,
         statements: &mut ArenaVec<'a, Statement<'a>>,
+        list: &mut TopLevelList<'_, 'a>,
         reported_ambient_statement: &mut bool,
     ) {
         let mut checkpoints = mem::take(&mut self.state.statement_checkpoints);
@@ -454,11 +471,13 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 reported_ambient_statement,
             );
             self.resume_at(checkpoint(start));
+            self.sync_statement_list_comments(list.comments, statements, list.directives);
 
             // Parse statements until the first parse is reached again
             let mut next = start + 1;
             let overran = loop {
-                let Some(statement) = self.parse_top_level_statement(reported_ambient_statement)
+                let Some(statement) =
+                    self.parse_top_level_statement(list, reported_ambient_statement)
                 else {
                     break true;
                 };
@@ -506,6 +525,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 reported_ambient_statement,
             );
             self.resume_at(checkpoint(end_index));
+            self.sync_statement_list_comments(list.comments, statements, list.directives);
             // The statement with the module syntax is kept, which the other records are of
             self.module_record_builder.append(declarations);
         }
@@ -618,6 +638,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) {
         let (from, to) = (&checkpoints[0], &checkpoints[checkpoints.len() - 1]);
         let (from_lexer, to_lexer) = (from.parser.lexer(), to.parser.lexer());
+        // The statement before the kept ones, which may have been parsed again
+        let previous = statements.last().map(GetNodeId::node_id);
         let statements_len = statements.len();
         statements.extend(
             original.statements.take(first_statement..first_statement + checkpoints.len() - 1),
@@ -643,6 +665,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             *comment = original;
             if comment.node_id.get() == NodeId::ROOT {
                 trivia.unassigned_comments += 1;
+            } else if comment.placement == CommentPlacement::Trailing
+                && let Some(previous) = previous
+            {
+                // Trailing comments before a statement trail the previous statement
+                comment.node_id.set(previous);
             }
         }
         for comment in comments {
