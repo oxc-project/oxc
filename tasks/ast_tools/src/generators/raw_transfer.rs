@@ -1059,6 +1059,66 @@ fn generate_enum(
     };
 
     let body = body.unwrap_or_else(|| {
+        let delegated_parent = if enum_def.inherits.len() == 1 {
+            let parent = schema.enum_def(enum_def.inherits[0]);
+            if parent.generates_derive(estree_derive_id)
+                && !parent.estree.skip
+                && parent.estree.via.is_none()
+                && parent.layout_64().align == payload_offset
+            {
+                let own_count =
+                    enum_def.variants.iter().filter(|v| !should_skip_enum_variant(v)).count();
+                let parent_count =
+                    parent.all_variants(schema).filter(|v| !should_skip_enum_variant(v)).count();
+                (parent_count >= 4 && parent_count > own_count).then_some(parent)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        if let Some(parent) = delegated_parent {
+            let parent_fn_name = parent.deser_name(schema);
+            let mut own_variants = enum_def
+                .variants
+                .iter()
+                .filter(|variant| !should_skip_enum_variant(variant))
+                .collect::<Vec<_>>();
+            own_variants.sort_by_key(|variant| variant.discriminant);
+
+            return match own_variants.as_slice() {
+                [] => format!("return {parent_fn_name}(pos);"),
+                [variant] => {
+                    let ret = generate_enum_variant_return(enum_def, variant, payload_offset, schema);
+                    format!(
+                        "if (uint8[pos] === {}) {{ {ret} }} return {parent_fn_name}(pos);",
+                        variant.discriminant
+                    )
+                }
+                variants => {
+                    let mut switch_cases = String::new();
+                    for variant in variants {
+                        write_it!(switch_cases, "case {}: ", variant.discriminant);
+                        switch_cases.push_str(&generate_enum_variant_return(
+                            enum_def,
+                            variant,
+                            payload_offset,
+                            schema,
+                        ));
+                    }
+                    format!(
+                        "
+                        switch(uint8[pos]) {{
+                            {switch_cases}
+                            default: return {parent_fn_name}(pos);
+                        }}
+                        "
+                    )
+                }
+            };
+        }
+
         let mut variants = enum_def
             .all_variants(schema)
             .filter(|variant| !should_skip_enum_variant(variant))
@@ -1104,22 +1164,12 @@ fn generate_enum(
         } else {
             for variant in variants {
                 write_it!(switch_cases, "case {}: ", variant.discriminant);
-
-                if let Some(converter_name) = &variant.estree.via {
-                    let ret =
-                        apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
-                    switch_cases.push_str(&ret);
-                } else if let Some(variant_type) = variant.field_type(schema) {
-                    let variant_fn_name = variant_type.deser_name(schema);
-                    let payload_pos = pos_offset(payload_offset);
-                    write_it!(switch_cases, "return {variant_fn_name}({payload_pos});");
-                } else {
-                    write_it!(
-                        switch_cases,
-                        "return '{}';",
-                        get_fieldless_variant_value(enum_def, variant)
-                    );
-                }
+                switch_cases.push_str(&generate_enum_variant_return(
+                    enum_def,
+                    variant,
+                    payload_offset,
+                    schema,
+                ));
             }
 
             format!(
@@ -1139,6 +1189,24 @@ fn generate_enum(
             {body}
         }}
     ");
+}
+
+/// Generate the return statement for a single enum variant in a switch/if branch.
+fn generate_enum_variant_return(
+    enum_def: &EnumDef,
+    variant: &crate::schema::VariantDef,
+    payload_offset: u32,
+    schema: &Schema,
+) -> String {
+    if let Some(converter_name) = &variant.estree.via {
+        apply_converter_for_enum(converter_name, payload_offset, schema).unwrap()
+    } else if let Some(variant_type) = variant.field_type(schema) {
+        let variant_fn_name = variant_type.deser_name(schema);
+        let payload_pos = pos_offset(payload_offset);
+        format!("return {variant_fn_name}({payload_pos});")
+    } else {
+        format!("return '{}';", get_fieldless_variant_value(enum_def, variant))
+    }
 }
 
 /// Generate deserialize function for a primitive.
