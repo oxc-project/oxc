@@ -54,6 +54,46 @@ fn in_jsx_tag(tokens: &TokensView, p: usize) -> bool {
     false
 }
 
+/// Is the `;` at `p` in a for head? Scans back over groups to the paren or brace holding it; past
+/// the cap, assumes a head, which only costs an anchor.
+#[cpu_version(Generic)]
+fn in_for_head(tokens: &TokensView, p: usize) -> bool {
+    let cpu = BASELINE;
+
+    let mut q = tokens.prev_sig(p, cpu);
+    let mut steps = 0u32;
+    // A head's second `;` has the first before it.
+    let mut semicolons = 0u32;
+    while let Some(w) = q {
+        steps += 1;
+        if steps > RULE_SCAN_CAP {
+            return true;
+        }
+        if tokens.base_kind(w, cpu) >= OP_KIND_BASE {
+            match tokens.src[w] {
+                b'(' => return true,
+                b'{' => return false,
+                b';' => {
+                    semicolons += 1;
+                    if semicolons > 1 {
+                        return false;
+                    }
+                }
+                b'}' | b')' | b']' => {
+                    let Some(o) = tokens.match_delim_back(w, cpu) else {
+                        return true;
+                    };
+                    q = tokens.prev_sig(o, cpu);
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        q = tokens.prev_sig(w, cpu);
+    }
+    false
+}
+
 /// Can the token at `f` follow a statement keyword but not a property, member or attribute name?
 #[cpu_version(Generic)]
 #[rustfmt::skip::macros(matches_tk)]
@@ -77,6 +117,8 @@ fn stmt_boundary(tokens: &TokensView, p: usize, prev: Prev) -> bool {
         Prev::None => true,
         Prev::Op(_, b';' | b'{' | b')' | b':') => true,
         Prev::Op(_, b'}') => !in_jsx_tag(tokens, p),
+        // A paren holds no statement: a declaration after it is a for head's, on any line.
+        Prev::Op(_, b'(') => false,
         Prev::Word(_, tk!(KwElse | KwDo | KwExport | KwDefault | KwDeclare | KwAbstract)) => true,
         Prev::Op(q, _) | Prev::Word(q, _) | Prev::Other(q) => {
             let e = tokens.next_start(q + 1, cpu);
@@ -125,7 +167,8 @@ fn anchor_of(tokens: &TokensView, p: usize, e: usize, kw: u8) -> Option<Anchor> 
             let named = head.kind == tk!(Ident)
                 || (kw != tk!(KwClass) && head.kind >= OP_KIND_BASE && head.byte == b'*');
             let start = match prev {
-                Prev::None | Prev::Op(_, b';' | b'{') => true,
+                Prev::None | Prev::Op(_, b'{') => true,
+                Prev::Op(q, b';') => !in_for_head(tokens, q),
                 Prev::Op(_, b'}') => !in_jsx_tag(tokens, p),
                 Prev::Word(_, w) => {
                     matches_tk!(w, KwElse | KwDo | KwExport | KwDefault | KwDeclare | KwAbstract)
