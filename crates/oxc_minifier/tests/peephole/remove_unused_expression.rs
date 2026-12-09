@@ -761,6 +761,11 @@ fn test_remove_side_effect_free_iife() {
     // Args that are themselves side-effect-free drop with the call.
     test("(function (a, b) { return a })(1, 2)", "");
     test("(function (...rest) { return rest })()", "");
+    // Side-effect-bearing arguments are preserved while the pure call is dropped.
+    test("(function (a) { return a })(sideEffect())", "sideEffect();");
+    // Empty pure IIFE calls in value position fold to `void 0`.
+    test("console.log((function () {})())", "console.log(void 0);");
+    test("console.log((function (a) {})(sideEffect()))", "console.log((sideEffect(), void 0));");
     // The exact issue reproduction: an unused `var` initialized by the IIFE.
     let remove = CompressOptions { unused: CompressOptionsUnused::Remove, ..default_options() };
     test_options("var unused = (function () { function test() {} return test })()", "", &remove);
@@ -771,7 +776,6 @@ fn test_remove_side_effect_free_iife() {
     test_same("(function () { globalRead })()"); // global read can throw ReferenceError
     test_same("(function () { throw 1 })()"); // throws
     test_same("(function () { for (;;) sideEffect() })()"); // loop body
-    test_same("(function (a) { return a })(sideEffect())"); // side-effect-bearing argument
     test_same("(function (a = sideEffect()) { })()"); // param default runs user code
     test_same("(function ({ x }) { })(obj)"); // destructuring param reads properties
     test_same("(function* () { return 1 })()"); // generator: kept conservatively
