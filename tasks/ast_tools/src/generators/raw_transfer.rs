@@ -913,69 +913,57 @@ fn generate_enum(
             .collect::<Vec<_>>();
         variants.sort_by_key(|variant| variant.discriminant);
 
+        // Hoist the single pointer load before the switch when every variant is a `Box` / `Pointer`,
+        // avoiding repeated pointer loads across multiple switch arms.
         let all_boxed = variants.len() >= 2
-            && payload_offset.is_multiple_of(4)
             && variants.iter().all(|variant| {
                 variant.estree.via.is_none()
-                    && matches!(
-                        variant.field_type(schema),
-                        Some(TypeDef::Box(_) | TypeDef::Pointer(_))
-                    )
+                    && variant
+                        .field_type(schema)
+                        .is_some_and(|ty| boxed_inner_type(ty, schema).is_some())
             });
 
         let mut switch_cases = String::new();
-        if all_boxed {
-            for variant in variants {
-                let inner_type = match variant.field_type(schema).unwrap() {
-                    TypeDef::Box(box_def) => box_def.inner_type(schema),
-                    TypeDef::Pointer(ptr_def) => ptr_def.inner_type(schema),
-                    _ => unreachable!(),
-                };
-                let deser = generate_deser_expr(inner_type, PosExpr::Offset(0), schema);
-                write_it!(switch_cases, "case {}: return {deser};", variant.discriminant);
-            }
+        for variant in variants {
+            write_it!(switch_cases, "case {}: ", variant.discriminant);
 
-            let ptr_pos32 = pos_offset_shift(payload_offset, 2);
-            format!(
-                "
-                const tag = uint8[pos];
-                pos = int32[{ptr_pos32}];
-                switch(tag) {{
-                    {switch_cases}
-                    default: throw new Error(`Unexpected discriminant ${{tag}} for {type_name}`);
-                }}
-                "
-            )
-        } else {
-            for variant in variants {
-                write_it!(switch_cases, "case {}: ", variant.discriminant);
-
-                if let Some(converter_name) = &variant.estree.via {
-                    let ret =
-                        apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
-                    switch_cases.push_str(&ret);
-                } else if let Some(variant_type) = variant.field_type(schema) {
-                    let deser =
-                        generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema);
-                    write_it!(switch_cases, "return {deser};");
+            if let Some(converter_name) = &variant.estree.via {
+                let ret = apply_converter_for_enum(converter_name, payload_offset, schema).unwrap();
+                switch_cases.push_str(&ret);
+            } else if let Some(variant_type) = variant.field_type(schema) {
+                let deser = if all_boxed {
+                    let inner_type = boxed_inner_type(variant_type, schema).unwrap();
+                    generate_deser_expr(inner_type, PosExpr::Offset(0), schema)
                 } else {
-                    write_it!(
-                        switch_cases,
-                        "return '{}';",
-                        get_fieldless_variant_value(enum_def, variant)
-                    );
-                }
+                    generate_deser_expr(variant_type, PosExpr::Offset(payload_offset), schema)
+                };
+                write_it!(switch_cases, "return {deser};");
+            } else {
+                write_it!(
+                    switch_cases,
+                    "return '{}';",
+                    get_fieldless_variant_value(enum_def, variant)
+                );
             }
-
-            format!(
-                "
-                switch(uint8[pos]) {{
-                    {switch_cases}
-                    default: throw new Error(`Unexpected discriminant ${{uint8[pos]}} for {type_name}`);
-                }}
-                "
-            )
         }
+
+        let (prelude, tag_expr) = if all_boxed {
+            assert!(payload_offset.is_multiple_of(4));
+            let ptr_pos32 = pos_offset_shift(payload_offset, 2);
+            (format!("const tag = uint8[pos];\npos = int32[{ptr_pos32}];"), "tag")
+        } else {
+            (String::new(), "uint8[pos]")
+        };
+
+        format!(
+            "
+            {prelude}
+            switch({tag_expr}) {{
+                {switch_cases}
+                default: throw new Error(`Unexpected discriminant ${{{tag_expr}}} for {type_name}`);
+            }}
+            "
+        )
     });
 
     #[rustfmt::skip]
@@ -1283,6 +1271,15 @@ impl PosExpr<'_> {
     }
 }
 
+/// Return the inner type if `type_def` is a `Box` or `Pointer`.
+fn boxed_inner_type<'s>(type_def: &'s TypeDef, schema: &'s Schema) -> Option<&'s TypeDef> {
+    match type_def {
+        TypeDef::Box(box_def) => Some(box_def.inner_type(schema)),
+        TypeDef::Pointer(ptr_def) => Some(ptr_def.inner_type(schema)),
+        _ => None,
+    }
+}
+
 /// Generate an inlined deserializer expression for trivial types, or `None` if the type
 /// uses a dedicated deserializer function.
 fn generate_inline_deser_expr(
@@ -1290,6 +1287,10 @@ fn generate_inline_deser_expr(
     pos: PosExpr<'_>,
     schema: &Schema,
 ) -> Option<String> {
+    if let Some(inner_type) = boxed_inner_type(type_def, schema) {
+        let ptr = format!("int32[{}]", pos.to_pos_shift(2));
+        return Some(generate_deser_expr(inner_type, PosExpr::Expr(&ptr), schema));
+    }
     match type_def {
         TypeDef::Primitive(primitive_def) => match primitive_def.plain_name(schema).as_ref() {
             "Bool" => Some(format!("(uint8[{}] === 1)", pos.to_pos())),
@@ -1299,14 +1300,6 @@ fn generate_inline_deser_expr(
             "F64" => Some(format!("float64[{}]", pos.to_pos_shift(3))),
             _ => None,
         },
-        TypeDef::Box(box_def) => {
-            let ptr = format!("int32[{}]", pos.to_pos_shift(2));
-            Some(generate_deser_expr(box_def.inner_type(schema), PosExpr::Expr(&ptr), schema))
-        }
-        TypeDef::Pointer(pointer_def) => {
-            let ptr = format!("int32[{}]", pos.to_pos_shift(2));
-            Some(generate_deser_expr(pointer_def.inner_type(schema), PosExpr::Expr(&ptr), schema))
-        }
         TypeDef::Cell(cell_def) => {
             generate_inline_deser_expr(cell_def.inner_type(schema), pos, schema)
         }
