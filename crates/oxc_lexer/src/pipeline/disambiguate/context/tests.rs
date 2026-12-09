@@ -421,3 +421,9 @@ fn decorators_decide_only_the_class_they_decorate(cpu: DynCpu) {
     division("x = @dec\nclass {} / 2 /g", ScriptTS, cpu);
     division("x = @a(class {}) class {} / 2 /g", ScriptTS, cpu);
 }
+
+#[test_cpus]
+fn using_declares_in_javascript(cpu: DynCpu) {
+    regex("async function f() { for (await using of of /re/) {} }", ScriptJS, cpu);
+    regex("for (await using of of /re/) {}", ModuleJS, cpu);
+}
