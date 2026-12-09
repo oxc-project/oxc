@@ -22,7 +22,8 @@ if (!rawTransferSupported()) {
   throw new Error(
     "`experimentalRawTransfer` and `experimentalLazy` options are not supported "
       + "on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
-      + "versions of Deno prior to v2.0.0, or other runtimes",
+      + "versions of Deno prior to v2.0.0, runtimes that do not support external `ArrayBuffer`s "
+      + "(e.g. Electron), or other runtimes",
   );
 }
 

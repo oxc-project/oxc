@@ -22,6 +22,7 @@ use std::{
     mem::ManuallyDrop,
     ptr::{self, NonNull},
     str,
+    sync::{OnceLock, atomic::AtomicU8},
 };
 
 use napi::{
@@ -173,6 +174,74 @@ impl FromNapiValue for RawTransferBuffer {
 
         Ok(Self { ptr })
     }
+}
+
+/// Check if raw transfer is supported in this JS runtime.
+///
+/// This module is only compiled on 64-bit little-endian platforms, so this function only checks
+/// requirements of the JS runtime. [`crate::raw_transfer_supported`] checks the platform.
+///
+/// Checks that the JS runtime supports external `ArrayBuffer`s (see `external_array_buffers_supported`).
+///
+/// The checks are only performed once per process, and the result is cached.
+/// What's checked depends on how the JS runtime was built, so the result is the same for all
+/// JS environments (e.g. worker threads) in the process.
+pub fn raw_transfer_supported(env: Env) -> bool {
+    /// Result of the checks. Set on first call.
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+
+    // If multiple threads call this function at the same time, only one performs the checks,
+    // and the others wait for it to complete
+    *SUPPORTED.get_or_init(|| external_array_buffers_supported(env))
+}
+
+/// Check if the JS runtime supports external `ArrayBuffer`s.
+///
+/// [`create_buffer`] creates an external `ArrayBuffer`. Some JS runtimes do not allow that
+/// (e.g. Electron, which enables V8's sandbox). Checks by creating a 1-byte external `ArrayBuffer`.
+/// It's never returned to JS, so it becomes garbage when this function returns.
+///
+/// The `ArrayBuffer` is 1 byte, not 0 bytes, because a JS runtime may handle empty `ArrayBuffer`s
+/// as a special case (e.g. create a normal empty `ArrayBuffer`, without checking whether external
+/// `ArrayBuffer`s are supported). Then the check would not exercise the same path as `create_buffer`.
+///
+/// Must only be called once per process, so only one `ArrayBuffer` is ever created using `PROBE_DATA`.
+/// [`raw_transfer_supported`] ensures this.
+fn external_array_buffers_supported(env: Env) -> bool {
+    /// Memory for the `ArrayBuffer`.
+    ///
+    /// It's static, so it never needs to be freed, and no finalizer is required.
+    /// It's an `AtomicU8`, so it's mutable memory, and a `*mut u8` pointer to it is valid for writes.
+    /// `AtomicU8` is only used as a `Sync` cell with interior mutability. It's never accessed atomically.
+    ///
+    /// Node.js 14 and 16 (at least) abort the process if 2 external `ArrayBuffer`s with the same address
+    /// exist at the same time, because V8 tracked all `ArrayBuffer` memory in a global registry keyed by address
+    /// (<https://github.com/nodejs/node/issues/32463>). Newer versions of V8 only do that for WASM memory.
+    ///
+    /// This function is only called once, so only one `ArrayBuffer` is ever created using this memory.
+    static PROBE_DATA: AtomicU8 = AtomicU8::new(0);
+
+    let mut array_buffer = ptr::null_mut();
+
+    // SAFETY: `env` is a valid `napi_env`.
+    // `PROBE_DATA` is 1 byte, and lives for the whole life of the process, so it outlives the `ArrayBuffer`.
+    // It's static, so doesn't need to be freed, and no finalizer is required.
+    // The pointer from `AtomicU8::as_ptr` is valid for reads and writes.
+    let status = unsafe {
+        napi_create_external_arraybuffer(
+            env.raw(),
+            PROBE_DATA.as_ptr().cast::<c_void>(),
+            1,
+            None,
+            ptr::null_mut(),
+            &raw mut array_buffer,
+        )
+    };
+
+    // `napi_no_external_buffers_allowed` means external `ArrayBuffer`s are not supported.
+    // Treat any other error as not supported too.
+    // Whatever the result, there's nothing to free, because `PROBE_DATA` is static.
+    status == Status::napi_ok
 }
 
 /// Create a raw transfer buffer, and return it to JS as an `ArrayBuffer`.
