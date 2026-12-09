@@ -339,3 +339,11 @@ fn class_members_named_by_keywords_are_not_anchors(cpu: DynCpu) {
     division("class A { x;import\n y = {} / 2 /g }", ScriptJS, cpu);
     division("class A { x;export\n *g() {} y = {} / 2 /g }", ScriptJS, cpu);
 }
+
+#[test_cpus]
+fn jsx_expression_containers_are_not_anchors(cpu: DynCpu) {
+    division("x = <div>{function f(){} / 2 /g}</div>", ScriptTSX, cpu);
+    division("x = <div a={class C {} / 2 /g} />", ScriptTSX, cpu);
+    division("x = <div>text{async function f(){} / 2 /g}</div>", ScriptTSX, cpu);
+    division("x = <X export function a={function(){} / 2 /g} />", ScriptTSX, cpu);
+}

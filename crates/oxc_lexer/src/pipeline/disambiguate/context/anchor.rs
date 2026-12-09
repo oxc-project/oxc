@@ -54,6 +54,27 @@ fn in_jsx_tag(tokens: &TokensView, p: usize) -> bool {
     false
 }
 
+/// May the `{` at `q` hold an expression: a JSX child or attribute value (after a tag's `>`, text,
+/// an `=`, or another such `{...}`)? A `{` there never opens a block with a named function or class.
+#[cpu_version(Generic)]
+fn maybe_jsx_container(tokens: &TokensView, mut q: usize) -> bool {
+    let cpu = BASELINE;
+
+    for _ in 0..RULE_SCAN_CAP {
+        match tokens.prev_token(q, cpu) {
+            Prev::Op(w, b'}') => match tokens.match_delim_back(w, cpu) {
+                Some(o) => q = o,
+                None => return true,
+            },
+            Prev::Op(w, b'=') => return tokens.src[w + 1] != b'>',
+            Prev::Op(_, b'>') => return true,
+            Prev::Other(w) => return matches_tk!(tokens.base_kind(w, cpu), JsxText | JsxTagEnd),
+            _ => return false,
+        }
+    }
+    true
+}
+
 /// Is the `;` at `p` in a for head? Scans back over groups to the paren or brace holding it; past
 /// the cap, assumes a head, which only costs an anchor.
 #[cpu_version(Generic)]
@@ -169,11 +190,13 @@ fn anchor_of(tokens: &TokensView, p: usize, e: usize, kw: u8) -> Option<Anchor> 
                 || (kw != tk!(KwClass) && head.kind >= OP_KIND_BASE && head.byte == b'*'))
                 && !tokens.line_break_between(p, head.pos, cpu);
             let start = match prev {
-                Prev::None | Prev::Op(_, b'{') => true,
+                Prev::None => true,
+                Prev::Op(q, b'{') => !maybe_jsx_container(tokens, q),
                 Prev::Op(q, b';') => !in_for_head(tokens, q),
                 Prev::Op(_, b'}') => !in_jsx_tag(tokens, p),
                 Prev::Word(_, w) => {
                     matches_tk!(w, KwElse | KwDo | KwExport | KwDefault | KwDeclare | KwAbstract)
+                        && !in_jsx_tag(tokens, p)
                 }
                 _ => false,
             };
