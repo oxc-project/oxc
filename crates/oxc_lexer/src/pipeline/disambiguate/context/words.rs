@@ -93,11 +93,21 @@ impl Walk {
     /// Is the spelling with keyword code `kw` a keyword here? A contextual keyword (`yield`,
     /// `await`, `of`, `let`, `using`, `async`, the TypeScript declaration words, `as`,
     /// `satisfies`, `static`, `implements`, `from`) is a plain name (0) unless its position and
-    /// the token after it say otherwise; every other code stands.
+    /// the token after it say otherwise; every other code stands, except in an import or export
+    /// clause.
     #[cpu_version(Generic)]
     fn resolve_keyword(&mut self, tokens: &TokensView, end: usize, kw: u8) -> u8 {
         let cpu = BASELINE;
 
+        if kw == 0 {
+            return 0;
+        }
+        // In an import or export clause every word but `from` is a name: `export * as default`.
+        if self.top_kind() == FrameKind::ModuleSpec
+            || (kw != tk!(KwFrom) && matches!(self.stmt_reg(), StmtReg::Import | StmtReg::Export))
+        {
+            return 0;
+        }
         let keyword = match kw {
             tk!(KwYield | KwAwait) => self.scoped_keyword(kw == tk!(KwYield)),
             tk!(KwOf) => {
@@ -140,9 +150,7 @@ impl Walk {
                 // Only after a value in an expression, in TS; `export as` opens `export as
                 // namespace X`.
                 let export_as = kw == tk!(KwAs) && self.prev_kw == tk!(KwExport);
-                let in_module_clause = self.top_kind() == FrameKind::ModuleSpec
-                    || matches!(self.stmt_reg(), StmtReg::Import | StmtReg::Export);
-                export_as || (tokens.is_ts && !self.operand_allowed() && !in_module_clause)
+                export_as || (tokens.is_ts && !self.operand_allowed())
             }
             tk!(KwStatic) => {
                 self.top_kind() == FrameKind::ClassBody && self.top().member == Member::KeyPos

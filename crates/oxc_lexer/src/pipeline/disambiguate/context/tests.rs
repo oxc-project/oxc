@@ -380,3 +380,10 @@ fn module_declarations_go_on_across_line_breaks(cpu: DynCpu) {
     regex("import * as\nx from 'm'\n/re/g.test(s);", ModuleJS, cpu);
     regex("import type\n{ x } from 'm'\n/re/g.test(s);", ModuleTS, cpu);
 }
+
+#[test_cpus]
+fn words_in_module_clauses_are_names(cpu: DynCpu) {
+    regex("export * as default from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    regex("export * as break from 'm'\n/re/g.test(s);", ModuleJS, cpu);
+    division("export * as function from 'm'\nx = {} / 2 /g", ModuleJS, cpu);
+}
