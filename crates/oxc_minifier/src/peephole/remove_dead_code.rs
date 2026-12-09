@@ -431,8 +431,8 @@ impl<'a> PeepholeOptimizations {
 
     pub fn try_fold_try(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::TryStatement(s) = stmt else { return };
-        if let Some(handler) = &s.handler
-            && s.block.body.is_empty()
+        if s.block.body.is_empty()
+            && let Some(handler) = &mut s.handler
         {
             let body = &handler.body.body;
             let is_canonical_body =
@@ -440,7 +440,6 @@ impl<'a> PeepholeOptimizations {
             if !is_canonical_body {
                 let mut var = KeepVar::new();
                 var.visit_block_statement(&handler.body);
-                let Some(handler) = &mut s.handler else { return };
 
                 for dropped in handler.body.body.take_in(ctx) {
                     ctx.drop_statement(&dropped);
