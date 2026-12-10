@@ -227,7 +227,7 @@ fn build_context<'a>(
         options.variant,
         standalone,
         options.astro_compress_html,
-        options.sort_tailwindcss.as_deref(),
+        options.sort_tailwindcss.as_ref().map(|tw| tw.attributes.as_slice()),
     ));
     HtmlishFormatContext::new(options, tree, embedded_in)
 }

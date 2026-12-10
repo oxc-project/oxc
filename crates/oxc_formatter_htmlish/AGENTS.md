@@ -142,7 +142,7 @@ JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroEx
    - Whitespace at a block's edge is free by its CSS display, as in every dialect, though an element whose children render nothing then matches `:empty`
      (`<div> <slot /> </div>`): the plugin keeps it around a slot and a comment only (DIVERGENCES.md#astro-empty-slot-whitespace)
 4. A tag's form and an HTML element's attribute values as in every dialect, in every mode: a tag as written but a void element's `/>`,
-   a class list collapsed, `style`, `on*`, `srcset` and `allow` formatted (in `jsx` holes), a doctype as in an HTML document (DIVERGENCES.md#doctype-case);
+   a class list collapsed (as written under `sortTailwindcss.preserveWhitespace`), `style`, `on*`, `srcset` and `allow` formatted (in `jsx` holes), a doctype as in an HTML document (DIVERGENCES.md#doctype-case);
    no text dropped, one before the frontmatter's fence included, which its compiler renders nothing of
 5. A `{}`'s code, Astro's own language, laid out by JS as a JSX expression container's in every mode, in `pre` too:
    one of no code as an empty one (`{/* c */}`), one of markup up to its `}` (`{<a/> && b}`, children to Astro) as that markup;
