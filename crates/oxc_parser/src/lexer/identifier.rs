@@ -10,21 +10,30 @@ use oxc_syntax::identifier::{
 use crate::{config::LexerConfig as Config, diagnostics};
 
 use super::{
-    FinishTokenMode, Kind, Lexer, PendingToken, SourcePosition, Token, cold_branch, keyword,
+    FinishTokenMode, Kind, Lexer, PendingToken, SourcePosition, Token, keyword,
     search::{SafeByteMatchTable, byte_search, safe_byte_match_table},
 };
 
 const MIN_ESCAPED_STR_LEN: usize = 16;
 
-static ASCII_ID_START_TABLE: SafeByteMatchTable =
-    safe_byte_match_table!(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'$');
+// Not a `SafeByteMatchTable`, as it's not searched with, and a plain table is cheaper to test
+// a byte against
+static ASCII_ID_START_TABLE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut b = 0u8;
+    while b < 128 {
+        table[b as usize] = b.is_ascii_alphabetic() || b == b'_' || b == b'$';
+        b += 1;
+    }
+    table
+};
 
 static NOT_ASCII_ID_CONTINUE_TABLE: SafeByteMatchTable =
     safe_byte_match_table!(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'$'));
 
 #[inline]
 pub(super) fn is_identifier_start_ascii_byte(byte: u8) -> bool {
-    ASCII_ID_START_TABLE.matches(byte)
+    ASCII_ID_START_TABLE[byte as usize]
 }
 
 impl<'a, C: Config> Lexer<'a, C> {
@@ -57,8 +66,8 @@ impl<'a, C: Config> Lexer<'a, C> {
             handle_eof: {
                 if CHECK_KEYWORD {
                     // SAFETY: The source is at EOF, after the saved identifier start.
-                    let id = unsafe { self.source.str_from_pos_to_current_unchecked(start_pos) };
-                    return (keyword::match_keyword(id.as_bytes()), self.source.position());
+                    let kind = unsafe { self.match_keyword_from(start_pos) };
+                    return (kind, self.source.position());
                 }
                 return (Kind::Ident, self.source.position());
             },
@@ -78,8 +87,7 @@ impl<'a, C: Config> Lexer<'a, C> {
 
         let kind = if CHECK_KEYWORD {
             // SAFETY: The scanner only moves forwards from the saved identifier start.
-            let id = unsafe { self.source.str_from_pos_to_current_unchecked(start_pos) };
-            keyword::match_keyword(id.as_bytes())
+            unsafe { self.match_keyword_from(start_pos) }
         } else {
             Kind::Ident
         };
@@ -128,8 +136,7 @@ impl<'a, C: Config> Lexer<'a, C> {
         let end = self.source.position();
         let kind = if CHECK_KEYWORD {
             // SAFETY: The scanner only moves forwards from the saved identifier start.
-            let id = unsafe { self.source.str_from_pos_to_current_unchecked(start_pos) };
-            keyword::match_keyword(id.as_bytes())
+            unsafe { self.match_keyword_from(start_pos) }
         } else {
             Kind::Ident
         };
@@ -138,6 +145,21 @@ impl<'a, C: Config> Lexer<'a, C> {
         } else {
             self.finish_fresh_token(kind, start_pos, end)
         }
+    }
+
+    /// Classify the identifier which starts at `start_pos`, and ends at current position
+    /// of source, as a keyword or [`Kind::Ident`].
+    ///
+    /// # SAFETY
+    /// `start_pos` must not be after current position of source.
+    #[expect(clippy::inline_always)]
+    #[inline(always)]
+    unsafe fn match_keyword_from(&self, start_pos: SourcePosition<'a>) -> Kind {
+        // SAFETY: Caller guarantees `start_pos` is not after current position of source
+        let len = unsafe { self.source.position().offset_from(start_pos) };
+        // SAFETY: `start_pos` is in bounds of source text, or at its end
+        let bytes = unsafe { start_pos.read_array() };
+        keyword::match_keyword_in_source(bytes, len)
     }
 
     /// Finish an identifier which contains a Unicode character or an escape.
@@ -308,24 +330,17 @@ impl<'a, C: Config> Lexer<'a, C> {
     /// Unicode characters and escapes are handled on paths marked `#[cold]` to keep the common ASCII
     /// fast path as fast as possible.
     pub fn private_identifier(&mut self) -> Kind {
-        // Handle EOF directly after `#`
+        // Handle if not an ASCII identifier byte, or EOF directly after `#`.
+        // At EOF, the byte read is 0 (the first byte of padding after the source text).
         let start_pos = self.source.position();
-        if start_pos.is_end_of(&self.source) {
-            return cold_branch(|| {
-                let start = self.offset();
-                self.error(diagnostics::unexpected_end(Span::empty(start)));
-                Kind::Undetermined
-            });
-        }
-
-        // Handle if not an ASCII identifier byte.
-        // SAFETY: Not at EOF, so safe to read a byte.
+        // SAFETY: `start_pos` is in bounds of source text, or at its end
         let b = unsafe { start_pos.read() };
         if !is_identifier_start_ascii_byte(b) {
             return self.private_identifier_not_ascii_id();
         }
 
-        // SAFETY: Not at EOF, so can advance 1 byte without going out of bounds
+        // SAFETY: Byte at `start_pos` is an ASCII identifier start byte, so `start_pos` is
+        // not the end of source text, and can advance 1 byte without going out of bounds
         let after_first = unsafe { start_pos.add(1) };
 
         // Consume bytes which are part of identifier
@@ -356,10 +371,16 @@ impl<'a, C: Config> Lexer<'a, C> {
         Kind::PrivateIdentifier
     }
 
-    /// Handle private identifier whose first byte is not an ASCII identifier start byte.
+    /// Handle private identifier whose first byte is not an ASCII identifier start byte,
+    /// or EOF directly after `#`.
     #[cold]
     fn private_identifier_not_ascii_id(&mut self) -> Kind {
-        let b = self.peek_byte().unwrap();
+        let Some(b) = self.peek_byte() else {
+            // EOF directly after `#`
+            let start = self.offset();
+            self.error(diagnostics::unexpected_end(Span::empty(start)));
+            return Kind::Undetermined;
+        };
         if !b.is_ascii() {
             let c = self.peek_char().unwrap();
             if is_identifier_start_unicode(c) {

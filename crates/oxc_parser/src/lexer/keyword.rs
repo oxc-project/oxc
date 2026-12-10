@@ -8,7 +8,16 @@
 //! complete spelling into an eight-byte prefix and a three-byte suffix, with the length stored
 //! alongside the suffix. A multiply-and-shift hash selects one entry in a 512-entry (8 KiB)
 //! static table. Comparing the full spelling and length rejects non-keywords that hash to the
-//! same slot. Lookup needs no allocation, padded input, or collision probing.
+//! same slot. Lookup needs no allocation or collision probing.
+//!
+//! There are 2 versions of the lookup, which differ only in how they load the spelling:
+//!
+//! * [`match_keyword`] takes a slice, and reads only the bytes of the slice. It selects which
+//!   overlapping loads to perform from the length, which costs 2 branches on the length.
+//! * [`match_keyword_in_source`] is for an identifier in source text. Source text is followed
+//!   by padding, so it loads 12 bytes from the start of the identifier whatever its length,
+//!   and masks off the bytes after the identifier. It has no branches on the length,
+//!   other than the check that it's a length a keyword can have.
 //!
 //! The table is built at compile time from [`Kind::VARIANTS`], using [`Kind::is_any_keyword`]
 //! and [`Kind::to_str`] as the source of keyword spellings. The hash gives each current keyword
@@ -72,6 +81,38 @@ static TABLE: [Entry; 512] = {
     table
 };
 
+/// Number of bytes which [`match_keyword_in_source`] requires to be readable from the start
+/// of an identifier.
+pub(super) const KEYWORD_LOAD_LEN: usize = 12;
+
+/// Classify an identifier in source text as a keyword or [`Kind::Ident`].
+///
+/// `bytes` is the [`KEYWORD_LOAD_LEN`] bytes of source starting at the start of the identifier.
+/// `len` is the length of the identifier in bytes. Where the identifier is shorter than
+/// `KEYWORD_LOAD_LEN`, the rest of `bytes` is whatever follows it in source (possibly padding),
+/// and is ignored.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+pub(super) fn match_keyword_in_source(bytes: [u8; KEYWORD_LOAD_LEN], len: usize) -> Kind {
+    if !(2..12).contains(&len) {
+        return Kind::Ident;
+    }
+
+    let [b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11] = bytes;
+    let prefix = u64::from_le_bytes([b0, b1, b2, b3, b4, b5, b6, b7]);
+    let suffix = u32::from_le_bytes([b8, b9, b10, b11]);
+
+    // Mask off bytes after the end of the identifier.
+    // 2 <= len <= 11, so number of bytes in prefix is 2 to 8, and number in suffix is 0 to 3.
+    // So the shifts are 0 to 48 bits for prefix, and 0 to 24 bits for suffix.
+    let prefix_len = if len < 8 { len } else { 8 };
+    let prefix = prefix & (u64::MAX >> ((8 - prefix_len) * 8));
+    let suffix_len = len - prefix_len;
+    let suffix = suffix & ((1u32 << (suffix_len * 8)) - 1);
+
+    lookup(prefix, suffix, len)
+}
+
 #[expect(clippy::inline_always)]
 #[inline(always)]
 pub(super) fn match_keyword(bytes: &[u8]) -> Kind {
@@ -80,8 +121,8 @@ pub(super) fn match_keyword(bytes: &[u8]) -> Kind {
         return Kind::Ident;
     }
 
-    // Overlapping loads assemble the identifier without padding or reading beyond
-    // its slice. Decoded escaped identifiers need not have any trailing source bytes.
+    // Overlapping loads assemble the identifier without reading beyond its slice.
+    // Decoded escaped identifiers are not followed by padding, as source text is.
     // SAFETY: The length check proves 2 <= len <= 11. Each branch reads the first
     // 2/4/8 bytes and the last 2/4 bytes, all within the slice. Unaligned loads do not
     // require the identifier to start at an aligned address.
@@ -101,7 +142,19 @@ pub(super) fn match_keyword(bytes: &[u8]) -> Kind {
             (first, last >> ((12 - len) * 8))
         }
     };
-    // The length check above proves len fits in u32.
+    lookup(prefix, suffix, len)
+}
+
+/// Look up an identifier in the table.
+///
+/// `prefix` is the first 8 bytes of the identifier, and `suffix` the rest of them.
+/// Both are little-endian, and zero in the bytes after the end of the identifier.
+/// `len` is the length of the identifier in bytes, which must be 2 to 11.
+#[expect(clippy::inline_always)]
+#[inline(always)]
+fn lookup(prefix: u64, suffix: u32, len: usize) -> Kind {
+    debug_assert!((2..12).contains(&len));
+    // Caller guarantees `len <= 11`, so it fits in u32.
     #[expect(clippy::cast_possible_truncation)]
     let suffix_and_len = suffix | ((len as u32) << 24);
     let entry = TABLE[slot(prefix, suffix_and_len)];

@@ -13,8 +13,8 @@ impl<C: Config> Lexer<'_, C> {
     ///
     /// # SAFETY
     ///
-    /// * Lexer must not be at end of file.
     /// * `byte` must be next byte of source code, corresponding to current position of `lexer.source`.
+    ///   If lexer is at end of file, that is 0 (the first byte of padding after the source text).
     /// * Only byte handlers for ASCII characters may use the `ascii_byte_handler!()` macro.
     // `#[inline(always)]` to ensure is inlined into `read_next_token`
     #[expect(clippy::inline_always)]
@@ -72,7 +72,7 @@ macro_rules! byte_handlers {
     () => {
         [
         //  0    1    2    3    4    5    6    7    8    9    A    B    C    D    E    F    //
-            ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, SPS, LIN, ISP, ISP, LIN, ERR, ERR, // 0
+            NUL, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, SPS, LIN, ISP, ISP, LIN, ERR, ERR, // 0
             ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, ERR, // 1
             SPS, EXL, QOD, HAS, IDT, PRC, AMP, QOS, UER, UER, ATR, PLS, UER, MIN, PRD, SLH, // 2
             ZER, DIG, DIG, DIG, DIG, DIG, DIG, DIG, DIG, DIG, UER, UER, LSS, EQL, UER, QST, // 3
@@ -105,7 +105,9 @@ pub mod byte_handler_tables {
 /// # SAFETY
 /// All token handlers have the same requirements. `Lexer::next_token_impl` upholds them.
 /// * `pos` must be the position of a byte which selects the handler in `Lexer::TOKEN_HANDLERS`.
-/// * At least `TOKEN_HANDLER_MIN_BYTES` bytes of source must remain from `pos`.
+///   It must be in bounds of the source text, or at its end. The byte at the end of the source
+///   text is 0 (the first byte of padding), which selects `NUL`. So for all other handlers,
+///   `pos` is in bounds, and the byte after it can be read (it may be the first byte of padding).
 /// * No whitespace or comments must have been seen since the previous token, other than
 ///   a single space.
 type TokenHandler<C> = for<'a> unsafe fn(&mut Lexer<'a, C>, SourcePosition<'a>) -> Token;
@@ -156,8 +158,8 @@ mod token_handlers {
                     lexer: &mut Lexer<'a, C>,
                     pos: SourcePosition<'a>,
                 ) -> Token {
-                    // SAFETY: Caller guarantees `TOKEN_HANDLER_MIN_BYTES` bytes can be read
-                    // from `pos`. A digit is ASCII, so `pos + 1` is on a UTF-8 char boundary.
+                    // SAFETY: Caller guarantees `pos` is the position of a digit, so `pos + 1`
+                    // is in bounds or at the end of source text, and on a UTF-8 char boundary
                     let (after_digit, next_byte) = unsafe {
                         let after_digit = pos.add(1);
                         (after_digit, after_digit.read())
@@ -216,7 +218,7 @@ mod token_handlers {
     );
 
     token_handlers!(
-        general: ERR, ESC, HAS, ISP, SLH, SPS, TPL, UER, UNI,
+        general: ERR, ESC, HAS, ISP, NUL, SLH, SPS, TPL, UER, UNI,
     );
 
     // `A..=Z`, `h`, `j`, `q`, `x`, `z`, `_`, `$`: no keyword starts with these bytes.
@@ -248,8 +250,8 @@ mod token_handlers {
     // Almost always a property access, where what follows is an identifier.
     #[expect(non_snake_case)]
     pub unsafe fn PRD<'a, C: Config>(lexer: &mut Lexer<'a, C>, pos: SourcePosition<'a>) -> Token {
-        // SAFETY: Caller guarantees `TOKEN_HANDLER_MIN_BYTES` bytes can be read from `pos`.
-        // `.` is ASCII, so `pos + 1` is on a UTF-8 char boundary.
+        // SAFETY: Caller guarantees `pos` is the position of `.`, so `pos + 1` is in bounds
+        // or at the end of source text, and on a UTF-8 char boundary
         let (after_dot, next_byte) = unsafe {
             let after_dot = pos.add(1);
             (after_dot, after_dot.read())
@@ -269,24 +271,23 @@ mod token_handlers {
     // They have no flags, and are finished without calling the byte handler.
     #[expect(non_snake_case)]
     pub unsafe fn DIG<'a, C: Config>(lexer: &mut Lexer<'a, C>, pos: SourcePosition<'a>) -> Token {
-        // SAFETY: Caller guarantees `TOKEN_HANDLER_MIN_BYTES` bytes can be read from `pos`.
-        // A digit is ASCII, so `pos + 1` is on a UTF-8 char boundary.
+        // SAFETY: Caller guarantees `pos` is the position of a digit, so `pos + 1` is in bounds
+        // or at the end of source text, and on a UTF-8 char boundary
         let (mut end, mut byte) = unsafe {
             let after_digit = pos.add(1);
             (after_digit, after_digit.read())
         };
         while byte.is_ascii_digit() {
-            // SAFETY: `byte` is the byte at `end`, and it is ASCII, so `end + 1` is in bounds
-            // and on a UTF-8 char boundary
-            end = unsafe { end.add(1) };
-            if !end.is_not_end_of(&lexer.source) {
-                // A number at the very end of the source. Any byte which does not end a number.
-                byte = b'.';
-                break;
-            }
-            // SAFETY: `end` is not the end of the source
-            byte = unsafe { end.read() };
+            // SAFETY: `byte` is the byte at `end`, and it is a digit, so `end` is not the end
+            // of source text. So `end + 1` is in bounds or at the end of source text,
+            // and on a UTF-8 char boundary, and a byte can be read from it.
+            (end, byte) = unsafe {
+                let after_digit = end.add(1);
+                (after_digit, after_digit.read())
+            };
         }
+        // A number at the very end of the source is followed by 0 (the first byte of padding),
+        // which ends a decimal integer, as a NUL character does
         if ends_decimal_integer(byte) {
             lexer.source.set_position(end);
             return lexer.finish_fresh_token(Kind::Decimal, pos, end);
@@ -301,8 +302,8 @@ mod token_handlers {
     // Usually a comparison, or the start of type arguments or a JSX element.
     #[expect(non_snake_case)]
     pub unsafe fn LSS<'a, C: Config>(lexer: &mut Lexer<'a, C>, pos: SourcePosition<'a>) -> Token {
-        // SAFETY: Caller guarantees `TOKEN_HANDLER_MIN_BYTES` bytes can be read from `pos`.
-        // `<` is ASCII, so `pos + 1` is on a UTF-8 char boundary.
+        // SAFETY: Caller guarantees `pos` is the position of `<`, so `pos + 1` is in bounds
+        // or at the end of source text, and on a UTF-8 char boundary
         let (after_angle, next_byte) = unsafe {
             let after_angle = pos.add(1);
             (after_angle, after_angle.read())
@@ -321,8 +322,8 @@ mod token_handlers {
     // Usually a subtraction or a negative number.
     #[expect(non_snake_case)]
     pub unsafe fn MIN<'a, C: Config>(lexer: &mut Lexer<'a, C>, pos: SourcePosition<'a>) -> Token {
-        // SAFETY: Caller guarantees `TOKEN_HANDLER_MIN_BYTES` bytes can be read from `pos`.
-        // `-` is ASCII, so `pos + 1` is on a UTF-8 char boundary.
+        // SAFETY: Caller guarantees `pos` is the position of `-`, so `pos + 1` is in bounds
+        // or at the end of source text, and on a UTF-8 char boundary
         let (after_minus, next_byte) = unsafe {
             let after_minus = pos.add(1);
             (after_minus, after_minus.read())
@@ -341,8 +342,8 @@ mod token_handlers {
     // Almost always an assignment, where what follows is a space or the start of an expression.
     #[expect(non_snake_case)]
     pub unsafe fn EQL<'a, C: Config>(lexer: &mut Lexer<'a, C>, pos: SourcePosition<'a>) -> Token {
-        // SAFETY: Caller guarantees `TOKEN_HANDLER_MIN_BYTES` bytes can be read from `pos`.
-        // `=` is ASCII, so `pos + 1` is on a UTF-8 char boundary.
+        // SAFETY: Caller guarantees `pos` is the position of `=`, so `pos + 1` is in bounds
+        // or at the end of source text, and on a UTF-8 char boundary
         let (after_eq, next_byte) = unsafe {
             let after_eq = pos.add(1);
             (after_eq, after_eq.read())
@@ -363,7 +364,7 @@ impl<'a, C: Config> Lexer<'a, C> {
     /// `pending` must reflect the trivia seen since the previous token.
     ///
     /// # SAFETY
-    /// * `pos` must not be the end of the source.
+    /// * `pos` must be in bounds of the source text, or at its end.
     /// * `byte_handler` must be the byte handler for the byte at `pos`.
     #[expect(clippy::inline_always)]
     #[inline(always)]
@@ -463,7 +464,27 @@ macro_rules! ascii_byte_handler {
     };
 }
 
-// `\0` `\1` etc
+// `\0`, which is either a NUL character in the source text, or the end of the source text.
+//
+// Source text is followed by zero bytes of padding, and code which dispatches on the next byte
+// of source reads it without checking for end of source first. So at the end of the source text,
+// the byte read is the first byte of padding, and this is where end of file is detected.
+//
+// Note: Must not use `ascii_byte_handler!` macro, as lexer may be at end of file.
+#[expect(non_snake_case)]
+fn NUL<'a, C: Config>(
+    lexer: &mut Lexer<'a, C>,
+    pos: SourcePosition<'a>,
+) -> (Kind, SourcePosition<'a>) {
+    if pos.is_end_of(&lexer.source) {
+        lexer.source.set_position(pos);
+        return (Kind::Eof, pos);
+    }
+    // A NUL character
+    ERR(lexer, pos)
+}
+
+// `\1` `\2` etc, and `\0` where it is not the end of the source text
 ascii_byte_handler!(ERR(lexer) {
     let c = lexer.consume_char();
     lexer.error(diagnostics::invalid_character(c, lexer.unterminated_range()));

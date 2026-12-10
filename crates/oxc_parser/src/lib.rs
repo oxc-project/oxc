@@ -128,7 +128,7 @@ pub use crate::{
 //
 // The limit is 256 bytes below Rust's limit:
 //
-// 1. `oxc_lexer` will require source text to be followed by 64 bytes of padding.
+// 1. The lexer requires source text to be followed by 64 bytes of padding (`Source::PADDING`).
 //    This means *padded* length can fit in a `u32`.
 //    256 instead of 64 to leave headroom, in case the padding requirement expands in future.
 // 2. Counts of tokens, comments and errors are all bounded by source length plus a small constant,
@@ -326,8 +326,12 @@ pub struct Parser<'a, C: ParserConfig = NoTokensParserConfig> {
 impl<'a> Parser<'a> {
     /// Create a new [`Parser`]
     ///
-    /// `source_text` is parsed in place. It is not copied into `allocator`.
-    /// [`Program::source_text`] and strings in the AST refer to `source_text` itself.
+    /// `source_text` is copied into `allocator` when it is parsed, because the lexer requires
+    /// the source to be followed by [`Source::PADDING`] zero bytes.
+    /// [`Program::source_text`] and strings in the AST refer to that copy, not to `source_text`.
+    ///
+    /// Use [`Source`] instead to avoid the copy, e.g. [`Source::read_from_file`] reads a file
+    /// directly into the arena.
     ///
     /// # Parameters
     /// - `allocator`: [Memory arena](oxc_allocator::Allocator) for allocating AST nodes
@@ -370,8 +374,8 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     #[inline]
     pub fn parse(self) -> ParserReturn<'a> {
         let Self { allocator, source_text, source_type, options, config } = self;
-        match ValidSource::from_str(source_text, source_type, allocator) {
-            Ok(source) => Source::parse_valid_source(source, options, config),
+        match Self::copy_source(source_text, source_type, allocator) {
+            Ok(source) => source.parse_with_config(options, config),
             Err(error) => invalid_parser_return(error, source_type, allocator),
         }
     }
@@ -400,9 +404,27 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// If the source code being parsed has syntax errors.
     #[inline]
     pub fn parse_expression(self) -> Result<Expression<'a>, Diagnostics> {
-        let source = ValidSource::from_str(self.source_text, self.source_type, self.allocator)
+        let source = Self::copy_source(self.source_text, self.source_type, self.allocator)
             .map_err(ParserDiagnostic::into_diagnostic)?;
-        Source::parse_expression_valid_source(source, self.options, self.config)
+        source.parse_expression_with_config(self.options, self.config)
+    }
+
+    /// Copy `source_text` into `allocator`, followed by padding.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`ParserDiagnostic`] to report, if source text is longer than [`MAX_LEN`].
+    /// The length is checked here, before copying, so that an overlong source is reported
+    /// as a diagnostic instead of [`Source::from_str`] panicking.
+    fn copy_source(
+        source_text: &str,
+        source_type: SourceType,
+        allocator: &'a Allocator,
+    ) -> Result<Source<'a>, ParserDiagnostic<'a>> {
+        if source_text.len() > MAX_LEN {
+            return Err(diagnostics::overlong_source());
+        }
+        Ok(Source::from_str(source_text, source_type, allocator))
     }
 }
 
@@ -1960,15 +1982,15 @@ mod test {
         source.parse_section(SourceType::mjs(), 3, 5);
     }
 
-    /// `Parser` parses the source text in place, without copying it.
+    /// `Parser` copies the source text into the arena, where it is followed by padding.
     #[test]
-    fn parser_new_does_not_copy_source_text() {
+    fn parser_new_copies_source_text() {
         let allocator = Allocator::default();
         let source_text = "let x = 1;";
         #[expect(clippy::disallowed_methods)]
         let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
         assert_eq!(ret.program.source_text, source_text);
-        assert_eq!(ret.program.source_text.as_ptr(), source_text.as_ptr());
+        assert_ne!(ret.program.source_text.as_ptr(), source_text.as_ptr());
     }
 
     /// `Parser` passes its options and config on to the parser.
