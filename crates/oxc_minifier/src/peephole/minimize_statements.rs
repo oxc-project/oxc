@@ -1379,17 +1379,18 @@ impl<'a> PeepholeOptimizations {
                 return true;
             }
             ctx.debug_assert_reference_counts_current(prev_decl_id.symbol_id());
-            let Some(symbol_value) = ctx.state.symbols.value(prev_decl_id.symbol_id()) else {
+            if ctx.state.symbols.value(prev_decl_id.symbol_id()).is_none() {
                 return true;
-            };
+            }
+            let references = ctx.state.symbols.references(prev_decl_id.symbol_id());
             // Implicitly observable bindings remain live independently of
             // their resolved-reference count.
             // An `export { foo }` specifier also contributes a reference, but
             // consult the shared metadata explicitly for consistency with the
             // other count-based consumers.
             if ctx.state.symbols.is_implicitly_observable(prev_decl_id.symbol_id())
-                || symbol_value.references.has_multiple_reads()
-                || symbol_value.references.has_writes()
+                || references.has_multiple_reads()
+                || references.has_writes()
             {
                 return true;
             }
@@ -1877,16 +1878,20 @@ impl<'a> PeepholeOptimizations {
                                 replacement_has_side_effect,
                                 ctx,
                             ) {
-                                if prop.shorthand && prop.key.is_specific_id("__proto__") {
-                                    // { __proto__ } -> { ['__proto__']: value }
-                                    prop.key = PropertyKey::new_string_literal(
-                                        prop.key.span(),
-                                        "__proto__",
-                                        None,
-                                        ctx,
-                                    );
+                                // Only a replaced value stops being shorthand: `Some(false)`
+                                // means the search stopped here without replacing anything.
+                                if changed {
+                                    if prop.shorthand && prop.key.is_specific_id("__proto__") {
+                                        // { __proto__ } -> { ['__proto__']: value }
+                                        prop.key = PropertyKey::new_string_literal(
+                                            prop.key.span(),
+                                            "__proto__",
+                                            None,
+                                            ctx,
+                                        );
+                                    }
+                                    prop.shorthand = false;
                                 }
-                                prop.shorthand = false;
                                 return Some(changed);
                             }
                         }

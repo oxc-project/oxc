@@ -48,8 +48,8 @@ pub struct PassChanges<'a> {
     /// a direct array store instead of a hash + heap insert.
     ///
     /// INVARIANT (the "capacity guard", relied on by `DroppedSubtreeCollector`,
-    /// `Scoping::retain_resolved_references_excluding`, and the over-prune
-    /// debug assert): references minted MID-pass have indices beyond the
+    /// `Scoping::retain_resolved_references_excluding`, and the semantic
+    /// oracle's over-prune check): references minted MID-pass have indices beyond the
     /// bitset's capacity and are treated as live everywhere — never marked,
     /// never excluded. Conservative: such a reference stays in its symbol's
     /// list until callers rebuild scoping (a missed optimization, never a
@@ -171,6 +171,14 @@ pub struct MinifierState<'a> {
 
     /// The mark of the statement list `minimize_statements` is processing.
     pub(crate) dirty_since: usize,
+
+    /// Scratch set of live references for the semantic oracle (see
+    /// `crate::semantic_oracle`), allocated once and reused by every flush.
+    /// Sized to `Scoping::references_len()` when the run started: references
+    /// with larger indices are minted during the run and exempt from the
+    /// oracle's under-prune check.
+    #[cfg(debug_assertions)]
+    pub(crate) oracle_live_references: BitSet<'a>,
 }
 
 impl<'a> MinifierState<'a> {
@@ -200,6 +208,8 @@ impl<'a> MinifierState<'a> {
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             dirty_marks: Vec::new(),
             dirty_since: 0,
+            #[cfg(debug_assertions)]
+            oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
         }
     }
 

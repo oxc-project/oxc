@@ -88,14 +88,24 @@ for in-place edits that retain their subtrees.
 ### State Management (`state.rs`, `symbol_state.rs`)
 
 `MinifierState` stores configuration, per-body state, private-member usage, and
-per-pass changes. `SymbolState` groups symbol values, metadata, and liveness.
+per-pass changes. `SymbolState` groups symbol values, metadata, liveness, and
+the usage table: each symbol's read/write counts of references still in the AST.
+`create_reference`, `mark_reference_as_read` and the `drop_*` / `replace_*`
+helpers keep the table current, so read counts drop as soon as a reference is
+dropped. The checks that read a symbol value's counts read the table.
 
 ### Pass Completion (`compression_pass.rs`)
 
 After normalization and each peephole traversal, pass completion prunes removed
 semantic references, refreshes direct-eval scope flags when needed, and updates
 function reachability. Its outcome drives `Compressor::run_in_loop`; debug
-guards check for references that were incorrectly removed or left behind.
+guards check for references that were incorrectly removed or left behind. See
+[Semantic Bookkeeping](./CORRECTNESS.md#semantic-bookkeeping) for why semantic
+facts may only over-approximate until this point.
+
+Only `traverse_context` can reach a mutable `Scoping`: peepholes write it
+through the `TraverseCtx` helpers, and pass completion through
+`traverse_context/pass_flush.rs`.
 
 ## Optimization Pipeline
 

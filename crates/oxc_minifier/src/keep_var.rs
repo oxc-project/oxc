@@ -4,11 +4,7 @@ use oxc_ast_visit::VisitJs;
 use oxc_ecmascript::BoundNames;
 use oxc_span::{SPAN, Span};
 use oxc_str::Ident;
-use oxc_syntax::{
-    node::NodeId,
-    scope::ScopeId,
-    symbol::{SymbolFlags, SymbolId},
-};
+use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 
 use crate::traverse_context::redeclared_symbols;
 
@@ -131,12 +127,7 @@ impl<'a> KeepVar<'a> {
                 // The regenerated `var` redeclares the surviving catch parameter, which links
                 // that catch to `var_binding` (see `Scoping::catch_var_binding`).
                 if scoping.catch_var_binding(catch).is_none() {
-                    ctx.scoping_mut().add_symbol_redeclaration(
-                        catch,
-                        SymbolFlags::FunctionScopedVariable,
-                        NodeId::DUMMY,
-                        span,
-                    );
+                    ctx.add_var_redeclaration(catch, span);
                 }
                 debug_assert_eq!(ctx.scoping().catch_var_binding(catch), Some(var_binding));
                 catch
