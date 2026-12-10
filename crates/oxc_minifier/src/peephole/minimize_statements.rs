@@ -1768,16 +1768,20 @@ impl<'a> PeepholeOptimizations {
                                 replacement_has_side_effect,
                                 ctx,
                             ) {
-                                if prop.shorthand && prop.key.is_specific_id("__proto__") {
-                                    // { __proto__ } -> { ['__proto__']: value }
-                                    prop.key = PropertyKey::new_string_literal(
-                                        prop.key.span(),
-                                        "__proto__",
-                                        None,
-                                        ctx,
-                                    );
+                                // Only a replaced value stops being shorthand: `Some(false)`
+                                // means the search stopped here without replacing anything.
+                                if changed {
+                                    if prop.shorthand && prop.key.is_specific_id("__proto__") {
+                                        // { __proto__ } -> { ['__proto__']: value }
+                                        prop.key = PropertyKey::new_string_literal(
+                                            prop.key.span(),
+                                            "__proto__",
+                                            None,
+                                            ctx,
+                                        );
+                                    }
+                                    prop.shorthand = false;
                                 }
-                                prop.shorthand = false;
                                 return Some(changed);
                             }
                         }

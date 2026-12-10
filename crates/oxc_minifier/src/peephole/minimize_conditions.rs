@@ -129,9 +129,11 @@ impl<'a> PeepholeOptimizations {
             match e.operator {
                 BinaryOperator::StrictInequality => {
                     e.operator = BinaryOperator::Inequality;
+                    ctx.notice_change();
                 }
                 BinaryOperator::StrictEquality => {
                     e.operator = BinaryOperator::Equality;
+                    ctx.notice_change();
                 }
                 _ => {}
             }
