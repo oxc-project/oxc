@@ -1982,3 +1982,33 @@ function useResource(unsafe: (resource: { readonly release: () => void }) => voi
     Tester::new(NoUselessAssignment::NAME, NoUselessAssignment::PLUGIN, pass, fail)
         .test_and_snapshot();
 }
+
+#[test]
+fn test_deep_cfg_does_not_overflow_stack() {
+    use std::fmt::Write;
+
+    use crate::tester::Tester;
+
+    // A loop followed by many sequential branches gives both the liveness DFS and the loop walk a
+    // depth proportional to the number of branches.
+    let mut source = String::from("function f(a) {\n  let x = 0;\n  while (a()) { x = x + 1; }\n");
+    for i in 0..20_000 {
+        writeln!(source, "  if (a({i})) {{ a(x); }}").unwrap();
+    }
+    source.push_str("  return x;\n}\n");
+
+    std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || {
+            Tester::new(
+                NoUselessAssignment::NAME,
+                NoUselessAssignment::PLUGIN,
+                vec![source],
+                Vec::<String>::new(),
+            )
+            .test();
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
