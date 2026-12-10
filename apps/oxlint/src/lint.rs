@@ -2232,6 +2232,18 @@ mod test {
     }
 
     #[test]
+    #[cfg(all(not(target_os = "windows"), not(target_endian = "big")))]
+    fn test_tsgolint_type_check_warning() {
+        // The fixture has a fake `tsgolint` reporting a warning-category type-check
+        // diagnostic (`tsrs-lint` >= 7.1.0-beta.tsrs6 sends the tsc category). Like
+        // `tsc --noEmit`, a warning must not fail the run.
+        let args = &["--type-aware", "--type-check"];
+        Tester::new()
+            .with_cwd("fixtures/cli/tsgolint_type_check_warning".into())
+            .test_and_snapshot(args);
+    }
+
+    #[test]
     #[cfg(not(target_endian = "big"))]
     fn test_tsgolint_type_check_only() {
         let args = &["--type-check-only"];

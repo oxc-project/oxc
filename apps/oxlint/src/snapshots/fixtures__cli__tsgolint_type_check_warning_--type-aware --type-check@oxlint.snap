@@ -1,0 +1,20 @@
+---
+source: apps/oxlint/src/tester.rs
+---
+########## 
+arguments: --type-aware --type-check
+working directory: fixtures/cli/tsgolint_type_check_warning
+----------
+
+  ! typescript(TS377000): @effect-diagnostics directive has no effect.
+   ,-[index.ts:1:1]
+ 1 | /** @effect-diagnostics unused:off */
+   : ^^^^^^^^^^
+ 2 | export const foo: number = 1;
+   `----
+
+Found 1 warning and 0 errors.
+Finished in <variable>ms on 1 file with 111 rules using 1 threads.
+----------
+CLI result: LintSucceeded
+----------

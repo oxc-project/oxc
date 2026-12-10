@@ -807,6 +807,21 @@ impl<'de> Deserialize<'de> for DiagnosticKind {
     }
 }
 
+/// Category of a type-check diagnostic, reported by `tsrs-lint` since `7.1.0-beta.tsrs6`
+/// (oxc-project/tsrs#1033). The Go `tsgolint` sends no category, which is treated the same
+/// as [`TsGoLintDiagnosticCategory::Error`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TsGoLintDiagnosticCategory {
+    Error,
+    Warning,
+    Message,
+    /// Fallback for categories reported by newer backends (e.g. `"suggestion"`),
+    /// treated like an error, like a missing category.
+    #[serde(other)]
+    Unknown,
+}
+
 /// Represents the raw output binary data from `tsgolint`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TsGoLintDiagnosticPayload {
@@ -817,6 +832,9 @@ struct TsGoLintDiagnosticPayload {
     // Only for kind="rule"
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rule: Option<String>,
+    // Only for kind="internal" (type-check diagnostics)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<TsGoLintDiagnosticCategory>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixes: Vec<Fix>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -872,6 +890,8 @@ pub struct TsGoLintInternalDiagnostic {
     pub message: RuleMessage,
     pub span: Option<Span>,
     pub file_path: Option<PathBuf>,
+    /// Category of a type-check diagnostic; `None` when the backend does not send one.
+    pub category: Option<TsGoLintDiagnosticCategory>,
 }
 
 #[derive(Debug, Clone)]
@@ -915,8 +935,15 @@ impl From<TsGoLintRuleDiagnostic> for OxcDiagnostic {
 }
 impl From<TsGoLintInternalDiagnostic> for OxcDiagnostic {
     fn from(val: TsGoLintInternalDiagnostic) -> Self {
-        let mut d = OxcDiagnostic::error(val.message.description)
-            .with_error_code("typescript", val.message.id);
+        // Only warnings from the backend are downgraded: `tsc` fails on error and
+        // message category diagnostics (e.g. TS1450), so those stay errors, as do
+        // diagnostics without a category (sent by the Go `tsgolint`).
+        let mut d = if val.category == Some(TsGoLintDiagnosticCategory::Warning) {
+            OxcDiagnostic::warn(val.message.description)
+        } else {
+            OxcDiagnostic::error(val.message.description)
+        }
+        .with_error_code("typescript", val.message.id);
         if let Some(help) = val.message.help {
             d = d.with_help(help);
         }
@@ -1410,6 +1437,7 @@ fn parse_single_message(
                         message: diagnostic_payload.message,
                         span: diagnostic_payload.range.map(|range| Span::new(range.pos, range.end)),
                         file_path: diagnostic_payload.file_path.map(PathBuf::from),
+                        category: diagnostic_payload.category,
                     })
                 }
             }))
@@ -1520,12 +1548,15 @@ pub fn try_find_tsgolint_executable(cwd: &Path) -> Result<PathBuf, String> {
 
 #[cfg(test)]
 mod test {
-    use oxc_diagnostics::{LabeledSpan, OxcCode, Severity};
+    use oxc_diagnostics::{LabeledSpan, OxcCode, OxcDiagnostic, Severity};
     use oxc_span::Span;
 
     use crate::{
         fixer::{FixKind, Message, PossibleFixes},
-        tsgolint::{Fix, LabeledRange, Range, RuleMessage, Suggestion, TsGoLintRuleDiagnostic},
+        tsgolint::{
+            Fix, LabeledRange, Range, RuleMessage, Suggestion, TsGoLintDiagnosticCategory,
+            TsGoLintDiagnosticPayload, TsGoLintInternalDiagnostic, TsGoLintRuleDiagnostic,
+        },
     };
 
     #[test]
@@ -1917,5 +1948,63 @@ mod test {
 
         // Identical rules should be deduplicated
         assert_eq!(rules.len(), 1, "BTreeSet should deduplicate identical rules");
+    }
+
+    #[test]
+    fn test_diagnostic_payload_category_deserialization() {
+        let internal_diagnostic_payload = |category: &str| {
+            format!(
+                r#"{{"kind":1,"message":{{"id":"TS377000","description":"has no effect"}},"file_path":"index.ts","category":"{category}","range":{{"pos":0,"end":10}}}}"#
+            )
+        };
+
+        // Absent category (sent by the Go `tsgolint`)
+        let payload = r#"{"kind":1,"message":{"id":"TS2322","description":"Type 'string' is not assignable to type 'number'."},"file_path":"index.ts","range":{"pos":0,"end":1}}"#;
+        let payload: TsGoLintDiagnosticPayload = serde_json::from_str(payload).unwrap();
+        assert_eq!(payload.category, None);
+
+        for (category, expected) in [
+            ("error", TsGoLintDiagnosticCategory::Error),
+            ("warning", TsGoLintDiagnosticCategory::Warning),
+            ("message", TsGoLintDiagnosticCategory::Message),
+            // Unknown categories are tolerated, like a missing category
+            ("suggestion", TsGoLintDiagnosticCategory::Unknown),
+        ] {
+            let payload: TsGoLintDiagnosticPayload =
+                serde_json::from_str(&internal_diagnostic_payload(category)).unwrap();
+            assert_eq!(payload.category, Some(expected), "category {category}");
+        }
+    }
+
+    #[test]
+    fn test_internal_diagnostic_severity_from_category() {
+        let internal_diagnostic =
+            |category: Option<TsGoLintDiagnosticCategory>| TsGoLintInternalDiagnostic {
+                message: RuleMessage {
+                    id: "TS377000".into(),
+                    description: "@effect-diagnostics directive has no effect.".into(),
+                    help: None,
+                },
+                span: Some(Span::new(0, 10)),
+                file_path: Some("index.ts".into()),
+                category,
+            };
+
+        // A warning-category diagnostic is a warning; `tsc` does not fail on those.
+        let diagnostic: OxcDiagnostic =
+            internal_diagnostic(Some(TsGoLintDiagnosticCategory::Warning)).into();
+        assert_eq!(diagnostic.severity, Severity::Warning);
+
+        // Error and message categories stay errors, as does a missing category
+        // (`tsc` fails on message category diagnostics such as TS1450).
+        for category in [
+            Some(TsGoLintDiagnosticCategory::Error),
+            Some(TsGoLintDiagnosticCategory::Message),
+            Some(TsGoLintDiagnosticCategory::Unknown),
+            None,
+        ] {
+            let diagnostic: OxcDiagnostic = internal_diagnostic(category).into();
+            assert_eq!(diagnostic.severity, Severity::Error, "category {category:?}");
+        }
     }
 }
