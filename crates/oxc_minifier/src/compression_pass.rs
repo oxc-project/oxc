@@ -14,7 +14,7 @@ use oxc_allocator::{BitSet, GetAllocator};
 use oxc_ast::ast::*;
 use oxc_semantic::{Scoping, SymbolId};
 use oxc_span::Span;
-use oxc_syntax::scope::{ScopeFlags, ScopeId};
+use oxc_syntax::scope::ScopeId;
 
 use crate::{
     ReusableTraverseCtx, TraverseCtx,
@@ -29,39 +29,6 @@ use crate::{
 #[must_use]
 pub struct PassOutcome {
     pub(crate) needs_another_pass: bool,
-}
-
-/// Refresh `ScopeFlags::DirectEval` from live direct-eval call sites.
-///
-/// `direct_eval_scopes` lists scopes that still contain a direct `eval(...)` call.
-/// Clears `DirectEval` from every scope, then re-propagates from each scope in the
-/// set up to the root.
-///
-/// Skipping this leaves `DirectEval` set on scopes whose only eval call was just
-/// DCE'd, which keeps unused-declaration removal conservative until reparse.
-fn refresh_direct_eval_flags(scoping: &mut Scoping, direct_eval_scopes: &FxHashSet<ScopeId>) {
-    // Semantic propagates `DirectEval` to the root, so an empty live set plus a
-    // clean root means no scope has the flag — nothing to clear or set.
-    if direct_eval_scopes.is_empty() && !scoping.root_scope_flags().contains_direct_eval() {
-        return;
-    }
-
-    for index in 0..scoping.scopes_len() {
-        scoping.scope_flags_mut(ScopeId::from_usize(index)).remove(ScopeFlags::DirectEval);
-    }
-
-    for &scope_id in direct_eval_scopes {
-        let mut ancestor = Some(scope_id);
-        while let Some(scope_id) = ancestor {
-            let flags = scoping.scope_flags_mut(scope_id);
-            // An earlier iteration already flagged this chain; stop walking up.
-            if flags.contains_direct_eval() {
-                break;
-            }
-            flags.insert(ScopeFlags::DirectEval);
-            ancestor = scoping.scope_parent_id(scope_id);
-        }
-    }
 }
 
 /// Whether `span` identifies exactly one recorded declaration of `symbol_id`.
@@ -113,10 +80,7 @@ fn prune_removed_declarations(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) 
         })
         .visit_program(program);
     }
-    let scoping = ctx.scoping.scoping_mut();
-    for &(symbol_id, span) in removed.iter() {
-        scoping.remove_symbol_declaration(symbol_id, span);
-    }
+    ctx.remove_dropped_declarations();
 }
 
 /// Consume the [`crate::state::PassChanges`] accumulator: batch-prune removed
@@ -137,10 +101,7 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
     //     Change data is built by `replace_*` / `drop_*` helpers as subtrees
     //     are removed and is consumed here in one batch.
     if had_removed_references {
-        // Disjoint-field borrows: `state.pass_changes` and `scoping` don't overlap.
-        ctx.scoping
-            .scoping_mut()
-            .retain_resolved_references_excluding(&ctx.state.pass_changes.removed_references);
+        ctx.prune_removed_references();
     }
 
     // (2) Direct-eval — gated full walk only when an eval was dropped.
@@ -149,7 +110,7 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
         let mut live = LiveDirectEvalCollector::new(scoping);
         live.visit_program(program);
         let scopes = live.scopes;
-        refresh_direct_eval_flags(ctx.scoping_mut(), &scopes);
+        ctx.refresh_direct_eval_flags(&scopes);
     }
 
     // (3) Declarations — drop the redeclarations of removed declarations.

@@ -13,8 +13,10 @@ use oxc_ecmascript::{
 use oxc_semantic::{IsGlobalReference, SymbolId};
 use oxc_str::{Ident, format_str};
 use oxc_syntax::{
+    node::NodeId,
     reference::{ReferenceFlags, ReferenceId},
     scope::ScopeFlags,
+    symbol::SymbolFlags,
 };
 
 use crate::{
@@ -477,6 +479,17 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             &mut self.state.symbols,
             self.scoping.scoping(),
         )
+    }
+
+    /// Record a regenerated `var` at `span` as another declaration of
+    /// `symbol_id`.
+    pub fn add_var_redeclaration(&mut self, symbol_id: SymbolId, span: Span) {
+        self.scoping.scoping_mut().add_symbol_redeclaration(
+            symbol_id,
+            SymbolFlags::FunctionScopedVariable,
+            NodeId::DUMMY,
+            span,
+        );
     }
 
     /// Add `Read` to a write reference that now also reads its binding, such

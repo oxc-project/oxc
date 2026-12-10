@@ -101,6 +101,10 @@ semantic references, refreshes direct-eval scope flags when needed, and updates
 function reachability. Its outcome drives `Compressor::run_in_loop`; debug
 guards check for references that were incorrectly removed or left behind.
 
+Only `traverse_context` can reach a mutable `Scoping`: peepholes write it
+through the `TraverseCtx` helpers, and pass completion through
+`traverse_context/pass_flush.rs`.
+
 ## Optimization Pipeline
 
 ```text
