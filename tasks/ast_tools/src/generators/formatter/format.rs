@@ -6,6 +6,9 @@
 //!   - they change the shape of the generated code, nothing else
 //! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `leading_comments_start`)
 //!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
+//! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
+//!   a node owning its terminator is decided before its own `fmt`, by its container
+//!   (`Statement`'s fmt, the class element and directive lists), so its `;` follows `semi`
 //!
 //! Add a new list only for a variation the emitted shape must express;
 //! for anything a node merely answers, add a trait method with a total default.

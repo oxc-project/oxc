@@ -2,7 +2,7 @@
 
 | language | files | match | semantics | invariant | uniform-rule | cost | style-hold | ❓ |
 | :--- | ---: | ---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| javascript | 912/999 | 91.29% | 1 | 7 | 14 | 1 |  | 64 |
+| javascript | 915/999 | 91.59% | 1 | 7 | 12 | 1 |  | 63 |
 | jsx | 44/44 | 100.00% |  |  |  |  |  |  |
 | typescript | 559/608 | 91.94% |  | 1 | 9 |  | 1 | 38 |
 | tsx | 19/19 | 100.00% |  |  |  |  |  |  |
@@ -131,8 +131,6 @@
   - ❓unclassified
 - externals/prettier/js/ignore/semi/class-expression-decorator.js (💥💥, 25.00%)
   - ❓unclassified
-- externals/prettier/js/ignore/semi/directive.js (💥✨, 88.89%)
-  - ❓unclassified
 - externals/prettier/js/label/comment.js (💥, 58.82%)
   - ❓unclassified
 - externals/prettier/js/last-argument-expansion/dangling-comment-in-arrow-function.js (💥, 0.00%)
@@ -177,10 +175,6 @@
   - crates/oxc_formatter/DIVERGENCES.md#start-token-no-double-parens
 - externals/prettier/js/ignore/issue-9335.js (💥, 33.33%)
   - crates/oxc_formatter/DIVERGENCES.md#heritage-keyword-comment
-- externals/prettier/js/ignore/semi/class-property-without-semicolon.js (💥✨, 97.06%)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
-- externals/prettier/js/ignore/semi/statements-without-semicolon.js (💥💥, 97.56%)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - externals/prettier/js/import-assertions/empty.js (💥, 71.43%)
   - crates/oxc_formatter/DIVERGENCES.md#head-body-comment-relocation
 - externals/prettier/js/import-assertions/keyword-detect.js (💥, 33.33%)
@@ -206,7 +200,6 @@
 - externals/prettier/js/for-statement/continue-and-break-comment-without-blocks.js
 - externals/prettier/js/function/issue-12967.js
 - externals/prettier/js/ignore/semi/class-expression-decorator.js
-- externals/prettier/js/ignore/semi/class-property-without-semicolon.js
 - externals/prettier/js/ignore/semi/head-ignored.js
 - externals/prettier/jsx/comments/in-attributes.js
 

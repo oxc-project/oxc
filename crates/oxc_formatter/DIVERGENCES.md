@@ -690,9 +690,6 @@ One char over and the outputs converge.
 
 - Why: uniform-rule (same construct, same output: suppressed statement; prettier/prettier#20557)
 - Pin: `tests/fixtures/js/semicolons/suppressed-statement.js`, `tests/fixtures/ts/semicolons/suppressed-class-member.ts`
-- Conformance:
-  - `externals/prettier/js/ignore/semi/class-property-without-semicolon.js` (`c /* comment */` gets its `;` after the comment)
-  - `externals/prettier/js/ignore/semi/statements-without-semicolon.js` (a directive keeps its `;` as written)
 
 ```ts
 // input (semi: true)
@@ -720,12 +717,13 @@ abstract class C {
 }
 ```
 
-A suppression comment protects content; a terminator the formatter owns (a statement's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
-Prettier does so for a statement and a class property since prettier/prettier#20557,
-but prints type aliases, `declare function`s, abstract methods and index signatures whole, `;` included, under both `semi` values.
-One rule instead, the statement's, for every terminator-owned node.
-Ours adds a missing `;` after the content, a comment ending it included (`c /* comment */;`), where Prettier puts it before the comment;
-and a suppressed directive keeps its `;` as written, where the rule would have it follow `semi`, as Prettier's does.
+A suppression comment protects content; a terminator the formatter owns (a statement's, directive's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
+Prettier does so for a statement, a directive and a class property since prettier/prettier#20557,
+but prints unexported type aliases, `declare function`s, abstract methods and index signatures whole, `;` included.
+Its node list is still converging on that rule, so ours takes it now for every terminator-owned node:
+- the review of #20557: [“many cases not tested”](https://github.com/prettier/prettier/pull/20557#discussion_r4626459387)
+- prettier/prettier#20716: no `;` after an exported function, class, interface or enum
+- prettier/prettier#20719 (open): no `;` for any node without a terminator of its own; ours already matches
 
 ## suppressed-cast-comment-asi-guard
 
