@@ -61,6 +61,78 @@ fn redeclarations_with_synthetic_spans() {
     );
 }
 
+/// Each case discards a subtree that reads a local binding. The semantic
+/// oracle's reference checks skip globals, so with global-only inputs a missing
+/// `ctx.drop_*` call at these sites goes unseen. Each case names its drop site.
+#[test]
+fn discarded_subtrees_drop_references_to_local_bindings() {
+    // `minimize_conditional_expression`
+    test_smallest(
+        "export function f(a, b, c, y) { return a ? b ? c : y : y; }",
+        "export function f(a, b, c, y) { return a && b ? c : y; }",
+    );
+    // `minimize_conditional_expression`
+    test_smallest(
+        "export function f(a, b, c, y) { return a ? y : b ? y : c; }",
+        "export function f(a, b, c, y) { return a || b ? y : c; }",
+    );
+    // `minimize_expression_in_boolean_context`
+    test_smallest(
+        "export function f(a, y) { if (a && (() => y)) g(); }",
+        "export function f(a, y) { a && g(); }",
+    );
+    // `minimize_expression_in_boolean_context`
+    test_smallest(
+        "export function f(a, b, y) { if (a ? () => y : b) g(); }",
+        "export function f(a, b, y) { (a || b) && g(); }",
+    );
+    // `minimize_expression_in_boolean_context`
+    test_smallest(
+        "export function f(a, b, y) { if (a ? b : () => y) g(); }",
+        "export function f(a, b, y) { (!a || b) && g(); }",
+    );
+    // `try_fold_if`
+    test_smallest(
+        "export function f(y) { if ((g(), 1)) h(); else y(); }",
+        "export function f(y) { g(), h(); }",
+    );
+    // `try_fold_for`
+    test_smallest(
+        "export function f(a, y) { for (y; a;) g(); }",
+        "export function f(a, y) { for (; a;) g(); }",
+    );
+    // `try_fold_for`
+    test_smallest(
+        "export function f(a, y) { for (; a; y) g(); }",
+        "export function f(a, y) { for (; a;) g(); }",
+    );
+    // `try_fold_for`
+    test_smallest(
+        "export function f(y) { for (; () => y;) g(); }",
+        "export function f(y) { for (;;) g(); }",
+    );
+    // `remove_unused_private_members`
+    test_smallest(
+        "export function f(y) { return class { #p = y; #m() { y(); } }; }",
+        "export function f(y) { return class {}; }",
+    );
+    // `try_fold_and_or`
+    test_smallest(
+        "export function f(a, b, y) { return a && (() => y) && b; }",
+        "export function f(a, b, y) { return a && b; }",
+    );
+    // `unfold_left_from_logical_expression`
+    test_smallest(
+        "export function f(y) { return [] ?? y; }",
+        "export function f(y) { return []; }",
+    );
+    // `merge_identical_switch_cases`
+    test_smallest(
+        "export function f(x, a) { switch (x) { case 1: return a; case 2: return a; default: b(); } }",
+        "export function f(x, a) { switch (x) { case 1: case 2: return a; default: b(); } }",
+    );
+}
+
 #[test]
 fn iteration_counts() {
     let options = CompressOptions::smallest();
