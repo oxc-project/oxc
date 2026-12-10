@@ -1,6 +1,6 @@
 // A suppressed class member, by a leading or a trailing comment, prints its content verbatim;
 // its `;` stays the formatter's and follows `semi`, like a statement
-// (Prettier prints the member whole, DIVERGENCES.md#suppressed-terminator-per-semi).
+// (Prettier prints a member but a property whole, DIVERGENCES.md#suppressed-terminator-per-semi).
 // A method with a body and a static block have no terminator: whole span.
 
 abstract class C {
