@@ -268,6 +268,17 @@ impl<'a> FunctionInliner<'a, '_> {
         func
     }
 
+    /// Whether a nested scope can be entered: it runs at most once per evaluation of
+    /// the declaring statement list (checked by the caller), and it declares nothing,
+    /// so a function created inside it closes over the same bindings as one created
+    /// in the declaring scope.
+    fn can_enter_scope(&self, scope_id: Option<ScopeId>) -> bool {
+        let Some(scope_id) = scope_id else { return false };
+        let scoping = self.ctx.scoping();
+        scoping.get_bindings(scope_id).is_empty()
+            && !scoping.scope_flags(scope_id).contains_direct_eval()
+    }
+
     fn lookup_candidate(&self, symbol_id: SymbolId) -> Option<usize> {
         self.candidates.binary_search_by_key(&symbol_id, |c| c.symbol_id).ok()
     }
@@ -394,8 +405,21 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure);
     }
 
-    // Same-scope only: do not enter nested scopes or repeatable loop bodies.
-    fn visit_block_statement(&mut self, _it: &mut BlockStatement<'a>) {}
+    // Enter binding-free blocks (also `if`, labeled, `try`, `catch` and `finally`
+    // bodies). Loop bodies are never entered.
+    fn visit_block_statement(&mut self, it: &mut BlockStatement<'a>) {
+        if self.remaining == 0 || !self.can_enter_scope(it.scope_id.get()) {
+            return;
+        }
+        // A sloppy plain block function's binding is moved to the var scope, so the
+        // block's binding table is empty although the block shadows that name.
+        if !self.ctx.current_scope_flags().is_strict_mode()
+            && it.body.iter().any(is_annex_b_function_declaration)
+        {
+            return;
+        }
+        self.visit_statements(&mut it.body);
+    }
 
     fn visit_function(&mut self, _it: &mut Function<'a>, _flags: ScopeFlags) {}
 
@@ -415,7 +439,12 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_expression(&mut it.discriminant);
     }
 
-    fn visit_catch_clause(&mut self, _it: &mut CatchClause<'a>) {}
+    fn visit_catch_clause(&mut self, it: &mut CatchClause<'a>) {
+        if self.remaining == 0 || it.param.is_some() || !self.can_enter_scope(it.scope_id.get()) {
+            return;
+        }
+        self.visit_block_statement(&mut it.body);
+    }
 
     fn visit_with_statement(&mut self, it: &mut WithStatement<'a>) {
         if self.remaining == 0 {
@@ -424,13 +453,41 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_expression(&mut it.object);
     }
 
-    fn visit_for_statement(&mut self, _it: &mut ForStatement<'a>) {}
+    // Loop heads that run once (`for` init, `for-in`/`for-of` right-hand side), when
+    // the head declares nothing (`var` binds in the enclosing var scope).
+    fn visit_for_statement(&mut self, it: &mut ForStatement<'a>) {
+        if self.remaining == 0 || !self.can_enter_scope(it.scope_id.get()) {
+            return;
+        }
+        if let Some(init) = &mut it.init {
+            self.visit_for_statement_init(init);
+        }
+    }
 
-    fn visit_for_in_statement(&mut self, _it: &mut ForInStatement<'a>) {}
+    fn visit_for_in_statement(&mut self, it: &mut ForInStatement<'a>) {
+        if self.remaining == 0 || !self.can_enter_scope(it.scope_id.get()) {
+            return;
+        }
+        self.visit_expression(&mut it.right);
+    }
 
-    fn visit_for_of_statement(&mut self, _it: &mut ForOfStatement<'a>) {}
+    fn visit_for_of_statement(&mut self, it: &mut ForOfStatement<'a>) {
+        if self.remaining == 0 || !self.can_enter_scope(it.scope_id.get()) {
+            return;
+        }
+        self.visit_expression(&mut it.right);
+    }
 
     fn visit_while_statement(&mut self, _it: &mut WhileStatement<'a>) {}
 
     fn visit_do_while_statement(&mut self, _it: &mut DoWhileStatement<'a>) {}
+}
+
+/// A plain function declaration directly in a block (through labels).
+fn is_annex_b_function_declaration(stmt: &Statement<'_>) -> bool {
+    match stmt {
+        Statement::FunctionDeclaration(f) => !f.r#async && !f.generator,
+        Statement::LabeledStatement(s) => is_annex_b_function_declaration(&s.body),
+        _ => false,
+    }
 }

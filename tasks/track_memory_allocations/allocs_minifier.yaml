@@ -5,7 +5,7 @@ checker.ts:
   sys deallocs: 39
   sys alloc bytes: 14996708 # 15.00 MB
   sys peak growth: 10169664 # 10.17 MB
-  arena allocs: 35184
+  arena allocs: 35183
   arena reallocs: 2170
   arena size: 17022952 # 17.02 MB
 
