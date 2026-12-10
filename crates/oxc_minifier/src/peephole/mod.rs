@@ -401,15 +401,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         debug_assert!(ctx.is_tree_shake_only() || ctx.state.private_member_usage.is_at_root());
     }
 
-    fn enter_statements(
-        &mut self,
-        _stmts: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let mark = ctx.state.pass_changes.dirty_symbols.len();
-        ctx.state.dirty_marks.push(mark);
-    }
-
     fn exit_statements(
         &mut self,
         stmts: &mut ArenaVec<'a, Statement<'a>>,
@@ -418,11 +409,8 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         // Statement-list rewrites can revisit a statement after later declarators were
         // traversed, so the in-order initialization proof must stay conservative here.
         let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
-        let mark = ctx.state.dirty_marks.pop().unwrap_or(0);
-        let was_since = std::mem::replace(&mut ctx.state.dirty_since, mark);
         Self::inline_single_use_function_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
-        ctx.state.dirty_since = was_since;
         ctx.state.reprocessing_statements = was_reprocessing;
     }
 

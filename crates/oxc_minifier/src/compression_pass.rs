@@ -349,9 +349,7 @@ fn flush_pass_changes(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) -> bool 
     }
     ctx.state.pass_changes.direct_eval_dropped = false;
     ctx.state.pass_changes.reemitted_declarations.clear();
-    let symbols_len = ctx.scoping().symbols_len();
-    let allocator = ctx.allocator();
-    ctx.state.pass_changes.reset_dirty_symbols(symbols_len, allocator);
+    ctx.state.pass_changes.dirty_symbols.clear();
     liveness_inputs_changed
 }
 

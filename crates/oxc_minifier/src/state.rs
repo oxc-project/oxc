@@ -69,17 +69,19 @@ pub struct PassChanges<'a> {
     /// re-emitted. These may be in `removed_declarations` and still be live.
     pub(crate) reemitted_declarations: FxHashSet<(SymbolId, Span)>,
 
-    /// Symbols whose last counted live reference was dropped this pass, in
-    /// the order they became unused, for retrying their declarations.
+    /// Symbols that lost their last counted live reference while a statement
+    /// list was being minimized (see `record_dirty_symbols`). A list retries its
+    /// declarations of the symbols recorded during its own minimization.
     pub(crate) dirty_symbols: ArenaVec<'a, SymbolId>,
 
-    /// Membership bits for `dirty_symbols`, sized to `symbols_len()` at the
-    /// last flush. Symbols created mid-pass are beyond it and never queued.
-    dirty_symbol_bits: BitSet<'a>,
+    /// Set while `minimize_statements` runs. Symbols freed at any other time
+    /// are seen by their statement list's own minimization, which runs later,
+    /// so recording them would only cost time.
+    pub(crate) record_dirty_symbols: bool,
 }
 
 impl<'a> PassChanges<'a> {
-    pub fn new(references_len: usize, symbols_len: usize, allocator: &'a Allocator) -> Self {
+    pub fn new(references_len: usize, allocator: &'a Allocator) -> Self {
         Self {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
@@ -87,34 +89,16 @@ impl<'a> PassChanges<'a> {
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
             dirty_symbols: ArenaVec::new_in(&allocator),
-            dirty_symbol_bits: BitSet::new_in(symbols_len, allocator),
+            record_dirty_symbols: false,
         }
     }
 
-    /// Queue `symbol_id`, whose last counted live reference was just dropped.
-    pub(crate) fn mark_symbol_dirty(&mut self, symbol_id: SymbolId) {
-        let index = symbol_id.index();
-        if index < self.dirty_symbol_bits.capacity() && !self.dirty_symbol_bits.has_bit(index) {
-            self.dirty_symbol_bits.set_bit(index);
-            self.dirty_symbols.push(symbol_id);
-        }
-    }
-
+    /// Record `symbol_id`, whose last counted live reference was just dropped,
+    /// if a statement list is being minimized.
     #[inline]
-    pub(crate) fn symbol_is_dirty(&self, symbol_id: SymbolId) -> bool {
-        let index = symbol_id.index();
-        index < self.dirty_symbol_bits.capacity() && self.dirty_symbol_bits.has_bit(index)
-    }
-
-    /// Forget this pass's dirty symbols, resizing for symbols created since.
-    pub(crate) fn reset_dirty_symbols(&mut self, symbols_len: usize, allocator: &'a Allocator) {
-        if self.dirty_symbol_bits.capacity() == symbols_len {
-            for symbol_id in self.dirty_symbols.drain(..) {
-                self.dirty_symbol_bits.unset_bit(symbol_id.index());
-            }
-        } else {
-            self.dirty_symbols.clear();
-            self.dirty_symbol_bits = BitSet::new_in(symbols_len, allocator);
+    pub(crate) fn symbol_became_unused(&mut self, symbol_id: SymbolId) {
+        if self.record_dirty_symbols {
+            self.dirty_symbols.push(symbol_id);
         }
     }
 }
@@ -163,14 +147,6 @@ pub struct MinifierState<'a> {
 
     /// Reused statement indices for retrying declarations dirtied this pass.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
-
-    /// `pass_changes.dirty_symbols.len()` when each enclosing statement list
-    /// was entered. Symbols dirtied before a list was entered are seen by the
-    /// list's own statement processing, so only later ones need a retry.
-    pub(crate) dirty_marks: Vec<usize>,
-
-    /// The mark of the statement list `minimize_statements` is processing.
-    pub(crate) dirty_since: usize,
 }
 
 impl<'a> MinifierState<'a> {
@@ -192,14 +168,8 @@ impl<'a> MinifierState<'a> {
                 this_initialized_at: None,
             }),
             reprocessing_statements: false,
-            pass_changes: PassChanges::new(
-                scoping.references_len(),
-                scoping.symbols_len(),
-                allocator,
-            ),
+            pass_changes: PassChanges::new(scoping.references_len(), allocator),
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
-            dirty_marks: Vec::new(),
-            dirty_since: 0,
         }
     }
 

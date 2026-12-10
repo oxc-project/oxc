@@ -142,7 +142,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
             if let Some(symbol_id) = reference.symbol_id()
                 && self.symbols.forget_reference(symbol_id, reference.flags())
             {
-                self.pass_changes.mark_symbol_dirty(symbol_id);
+                self.pass_changes.symbol_became_unused(symbol_id);
             }
         }
     }

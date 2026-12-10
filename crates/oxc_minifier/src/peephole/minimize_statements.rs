@@ -51,6 +51,11 @@ impl<'a> PeepholeOptimizations {
     /// ## MinimizeExitPoints:
     /// <https://github.com/google/closure-compiler/blob/v20240609/src/com/google/javascript/jscomp/MinimizeExitPoints.java>
     pub fn minimize_statements(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
+        // Record symbols freed while this list is minimized: a declarator the
+        // loop already passed is retried by `drain_dirty_declarators`.
+        let dirty_since = ctx.state.pass_changes.dirty_symbols.len();
+        let was_recording =
+            std::mem::replace(&mut ctx.state.pass_changes.record_dirty_symbols, true);
         let mut new_stmts = ArenaVec::with_capacity_in(stmts.len(), ctx);
         let mut old_stmts = stmts.take_in(ctx).into_iter();
         let mut is_control_flow_dead = false;
@@ -114,13 +119,22 @@ impl<'a> PeepholeOptimizations {
             let dropped = new_stmts.pop().unwrap();
             ctx.drop_statement(&dropped);
         }
-        Self::drain_dirty_declarators(&mut new_stmts, ctx);
+        if ctx.state.pass_changes.dirty_symbols.len() > dirty_since {
+            Self::drain_dirty_declarators(&mut new_stmts, dirty_since, ctx);
+            // A nested call leaves its records to the enclosing list.
+            if !was_recording {
+                ctx.state.pass_changes.dirty_symbols.truncate(dirty_since);
+            }
+        }
+        ctx.state.pass_changes.record_dirty_symbols = was_recording;
         *stmts = new_stmts;
     }
 
     /// Retry declarations in this statement list whose binding lost its last
-    /// live reference earlier in this pass, after the list was already
-    /// processed. Statement indices stay stable while it runs: emptied
+    /// live reference while the list was being minimized, after the loop had
+    /// already passed the declarator. Callers run it only when such a binding
+    /// was recorded (`dirty_since` onwards), so lists it cannot help pay
+    /// nothing. Statement indices stay stable while it runs: emptied
     /// declarations are kept as placeholders and removed at the end.
     ///
     /// Removing one declarator can dirty more symbols, so chains such as
@@ -128,15 +142,29 @@ impl<'a> PeepholeOptimizations {
     /// pass.
     ///
     /// Based on the approach in #25589.
-    fn drain_dirty_declarators(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
-        // Only symbols dirtied after this list was entered need a retry.
-        let since = ctx.state.dirty_since.min(ctx.state.pass_changes.dirty_symbols.len());
-        if ctx.state.pass_changes.dirty_symbols.len() == since
-            || !Self::can_remove_unused_declarators(ctx)
-        {
+    fn drain_dirty_declarators(
+        stmts: &mut ArenaVec<'a, Statement<'a>>,
+        dirty_since: usize,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if !Self::can_remove_unused_declarators(ctx) {
             return;
         }
-
+        // Only a list that declares a recorded symbol can gain anything. The
+        // recorded slice is usually one or two symbols long; sort a copy when
+        // it is long so the check stays linear in the list's declarators.
+        let recorded = &ctx.state.pass_changes.dirty_symbols[dirty_since..];
+        let sorted_recorded = (recorded.len() > 16).then(|| {
+            let mut sorted = ArenaVec::from_iter_in(recorded.iter().copied(), &ctx.allocator());
+            sorted.sort_unstable_by_key(|symbol_id| symbol_id.index());
+            sorted
+        });
+        let is_recorded = |symbol_id: SymbolId| match &sorted_recorded {
+            Some(sorted) => {
+                sorted.binary_search_by_key(&symbol_id.index(), |id| id.index()).is_ok()
+            }
+            None => recorded.contains(&symbol_id),
+        };
         let mut declaration_count = 0;
         let mut owns_dirty_symbol = false;
         for stmt in stmts.iter() {
@@ -144,10 +172,7 @@ impl<'a> PeepholeOptimizations {
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
                 declaration_count += 1;
-                owns_dirty_symbol |= ident
-                    .symbol_id
-                    .get()
-                    .is_some_and(|id| ctx.state.pass_changes.symbol_is_dirty(id));
+                owns_dirty_symbol |= ident.symbol_id.get().is_some_and(is_recorded);
             }
         }
         if !owns_dirty_symbol {
@@ -177,7 +202,7 @@ impl<'a> PeepholeOptimizations {
         let mut pending = BitSet::new_in(stmts.len(), ctx.allocator());
         let empty = ArenaVec::new_in(ctx);
         let mut worklist = std::mem::replace(&mut ctx.state.dirty_statement_scratch, empty);
-        let mut cursor = since;
+        let mut cursor = dirty_since;
 
         loop {
             while cursor < ctx.state.pass_changes.dirty_symbols.len() {
