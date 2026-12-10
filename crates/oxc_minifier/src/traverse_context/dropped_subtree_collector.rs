@@ -40,7 +40,7 @@ pub fn redeclared_symbols(
 
 /// The symbol of a simple catch parameter: the one binding [`redeclared_symbols`]
 /// must be told about, since it does not also declare the enclosing var binding.
-fn catch_parameter_symbol(it: &CatchParameter<'_>) -> Option<SymbolId> {
+pub fn catch_parameter_symbol(it: &CatchParameter<'_>) -> Option<SymbolId> {
     match &it.pattern {
         BindingPattern::BindingIdentifier(ident) => ident.symbol_id.get(),
         _ => None,

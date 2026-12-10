@@ -211,8 +211,8 @@ impl<'a> PeepholeOptimizations {
             return true;
         }
 
-        if let Some(sv) = ctx.state.symbols.value(symbol_id) {
-            sv.references.has_writes()
+        if ctx.state.symbols.value(symbol_id).is_some() {
+            ctx.state.symbols.references(symbol_id).has_writes()
         } else {
             scoping.symbol_is_mutated(symbol_id)
         }
@@ -589,7 +589,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 }
                 Expression::ObjectExpression(e) => Self::fold_object_exp(e, ctx),
                 Expression::BinaryExpression(e) => {
-                    Self::substitute_swap_binary_expressions(e);
+                    Self::substitute_swap_binary_expressions(e, ctx);
                     Self::fold_binary_expr(expr, ctx);
                     Self::fold_binary_typeof_comparison(expr, ctx);
                     Self::fold_sequence_expression(expr, ctx);
@@ -610,7 +610,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::YieldExpression(e) => {
-                    Self::substitute_yield_expression(e);
+                    Self::substitute_yield_expression(e, ctx);
                     Self::fold_sequence_expression(expr, ctx);
                 }
                 Expression::AwaitExpression(_) => {
@@ -659,7 +659,7 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::remove_unused_assignment_expr(expr, ctx);
                 }
                 Expression::SequenceExpression(_) => Self::remove_sequence_expression(expr, ctx),
-                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e),
+                Expression::ArrowFunctionExpression(e) => Self::substitute_arrow_expression(e, ctx),
                 Expression::FunctionExpression(e) => Self::try_remove_name_from_functions(e, ctx),
                 Expression::ClassExpression(e) => Self::try_remove_name_from_classes(e, ctx),
                 Expression::NewExpression(e) => {

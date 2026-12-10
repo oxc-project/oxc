@@ -835,10 +835,10 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         ctx.debug_assert_reference_counts_current(symbol_id);
-        let Some(symbol_value) = ctx.state.symbols.value(symbol_id) else {
+        if ctx.state.symbols.value(symbol_id).is_none() {
             return false;
-        };
-        if symbol_value.references.has_reads() {
+        }
+        if ctx.state.symbols.references(symbol_id).has_reads() {
             return false;
         }
         // Eval in the binding's scope can read writes from a nested block or function,
@@ -1066,7 +1066,7 @@ impl<'a> PeepholeOptimizations {
             return false;
         }
         // Check: all references are member write targets (O(1) via pre-computed count).
-        sv.references.has_only_member_write_target_reads()
+        ctx.state.symbols.references(symbol_id).has_only_member_write_target_reads()
     }
 
     fn remove_unused_class_expr(e: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) -> bool {
