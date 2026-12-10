@@ -122,6 +122,7 @@ fn in_place_rewrites_request_another_pass() {
         ("x(1 == y)", "x(y == 1)"),
         // Strict to loose equality.
         ("x(+y === 1)", "x(+y == 1)"),
+        ("x(+y !== 1)", "x(+y != 1)"),
         // Inverted conditional test.
         ("x(y != null ? y : z)", "x(y == null ? z : y)"),
         // Arrow body unwrap.
@@ -136,6 +137,9 @@ fn in_place_rewrites_request_another_pass() {
         ("export function* g() { yield void 0 }", "export function* g() { yield }"),
         // Empty `else`.
         ("f: { if (x()) { y(); break f } else; z() }", "f: { if (x()) { y(); break f } z() }"),
+        ("f: { if (x()) { y(); break f } else {} z() }", "f: { if (x()) { y(); break f } z() }"),
+        // Shorthand property.
+        ("x({ a: a })", "x({ a })"),
         // Zero-length typed array.
         ("x(new Uint8Array(0))", "x(/* @__PURE__ */ new Uint8Array())"),
     ] {
@@ -154,6 +158,21 @@ fn in_place_rewrites_request_another_pass() {
     test_options_with_iterations(
         "/* @__NO_SIDE_EFFECTS__ */ export function f() { g() } if (false) f = 1; x(f())",
         "/* @__NO_SIDE_EFFECTS__ */ export function f() { g() } x(/* @__PURE__ */ f())",
+        2,
+        &options,
+    );
+    // Inlining `a` stops at `b` without replacing it, which must leave `{ b }`
+    // shorthand, or the shorthand rewrite and this undo each other every pass.
+    test_options_with_iterations(
+        "export function g() { let a = f(); return { b: b, a } }",
+        "export function g() { let a = f(); return { b, a } }",
+        1,
+        &options,
+    );
+    // The same for `new` of a `@__NO_SIDE_EFFECTS__` function.
+    test_options_with_iterations(
+        "/* @__NO_SIDE_EFFECTS__ */ export function F() { g() } if (false) F = 1; x(new F())",
+        "/* @__NO_SIDE_EFFECTS__ */ export function F() { g() } x(/* @__PURE__ */ new F())",
         2,
         &options,
     );

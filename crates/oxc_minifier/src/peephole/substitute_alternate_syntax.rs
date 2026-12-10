@@ -45,7 +45,7 @@ impl<'a> PeepholeOptimizations {
         // can turn `{ "x": x }` into `{ x: x }`, which then becomes a candidate
         // for shorthand normalisation in the same visit.
         Self::try_compress_property_key(&mut prop.key, ctx);
-        Self::normalize_object_property_shorthand(prop);
+        Self::normalize_object_property_shorthand(prop, ctx);
     }
 
     pub fn substitute_object_method_property(
@@ -61,9 +61,12 @@ impl<'a> PeepholeOptimizations {
     /// adjacent `if` statements with identical jump bodies) treat the two
     /// forms as different on the first pass and only converge on the second.
     ///
-    /// Output text is unchanged, so we deliberately do not record a
-    /// mutation.
-    fn normalize_object_property_shorthand(prop: &mut ObjectProperty<'a>) {
+    /// Output text is unchanged, but the AST is not, so record a change like
+    /// any other in-place rewrite.
+    fn normalize_object_property_shorthand(
+        prop: &mut ObjectProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
         if prop.shorthand {
             return;
         }
@@ -79,6 +82,7 @@ impl<'a> PeepholeOptimizations {
         // Converting would change observable behaviour, so bail out.
         if key.name == value.name && key.name != "__proto__" {
             prop.shorthand = true;
+            ctx.notice_change();
         }
     }
 
