@@ -209,6 +209,14 @@ impl Builder<'_> {
             pending_space = trailing;
         }
         self.facts(parent).last_child = prev;
+        // Astro's `<pre>⏎{x}`: the line break the parser drops after the start tag is whitespace before the `{}`,
+        // which its compiler puts in the HTML (`<pre>⏎${x}`), where the browser drops it and not one `x` starts with
+        if let Some(first) = self.tree[parent].first_child
+            && matches!(root[first].kind, NodeKind::AstroExpression(_))
+            && self.tree.element(parent).is_some_and(|el| el.leading_lf)
+        {
+            self.facts(first).has_leading_spaces = true;
+        }
         self.side_sensitivities(parent, any_hidden);
         let mut next = self.tree[parent].first_child;
         while let Some(id) = next {

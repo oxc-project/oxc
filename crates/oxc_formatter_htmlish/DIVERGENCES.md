@@ -289,6 +289,7 @@ a self-closing element's attributes kept on one line past the width, its `/>` mo
 the content of `title`, `iframe`, `noembed`, `noframes` and `math` as written (the plugin's raw text elements, which Prettier's HTML printer and ours lay out, in every mode),
 and no line break after `<textarea>`, which HTML drops (in every mode: in `jsx` a `<textarea>` is a hole this crate prints).
 The plugin's printer also lends an inline element's `>` to a glued text in one place and not in another of the same form.
+A `{}` right after `<pre>`'s dropped line break keeps it as written, which its compiler puts in the HTML (htmlish's AGENTS.md "What Astro reads", rule 1).
 
 ## astro-component-prop-as-written
 

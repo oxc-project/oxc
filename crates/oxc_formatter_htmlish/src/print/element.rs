@@ -132,7 +132,10 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
     }
 
     let line_before = format_with(|f| {
-        if hug {
+        if t[first].has_leading_spaces && item.pre_like {
+            // Astro's `<pre>⏎{x}`, the one whitespace a `pre`'s first child has (the tree's `children`): as written
+            write!(f, dedent_to_root(&hard_line_break()));
+        } else if hug {
             write!(f, if_group_breaks(&soft_line_break()).with_group_id(Some(attr_group_id)));
         } else if t[first].has_leading_spaces && t[first].leading_sensitive {
             write!(f, soft_line_break_or_space());
