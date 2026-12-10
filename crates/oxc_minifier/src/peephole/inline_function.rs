@@ -1,6 +1,6 @@
 use oxc_allocator::{ArenaBox, ArenaVec};
 use oxc_ast::ast::*;
-use oxc_ast_visit::{VisitJsMut, walk_js_mut};
+use oxc_ast_visit::{Visit, VisitJsMut, walk, walk_js_mut};
 use oxc_semantic::{ScopeFlags, Scoping};
 use oxc_span::SPAN;
 use oxc_str::IdentHashSet;
@@ -143,6 +143,7 @@ impl<'a> PeepholeOptimizations {
         // become EmptyStatement and are dropped by minimize_statements without
         // drop_statement.
         let mut remaining = candidates.len();
+        let mut scopes = ArenaVec::new_in(ctx);
         for stmt_idx in 0..stmts.len() {
             let (before, rest) = stmts.split_at_mut(stmt_idx);
             let Some((current, after)) = rest.split_first_mut() else { unreachable!() };
@@ -150,6 +151,7 @@ impl<'a> PeepholeOptimizations {
                 ctx,
                 candidates: &mut candidates,
                 remaining,
+                scopes: &mut scopes,
                 stmt_idx,
                 before,
                 after,
@@ -244,6 +246,9 @@ struct FunctionInliner<'a, 's> {
     ctx: &'s mut TraverseCtx<'a>,
     candidates: &'s mut ArenaVec<'a, Candidate>,
     remaining: usize,
+    /// Scopes entered between the declaring statement list and the current node,
+    /// outermost first. Each is evaluated at most once per evaluation of that list.
+    scopes: &'s mut ArenaVec<'a, ScopeId>,
     /// Index of the statement being walked.
     stmt_idx: usize,
     /// Statements before and after `stmt_idx`, where candidate declarations live.
@@ -268,6 +273,48 @@ impl<'a> FunctionInliner<'a, '_> {
         func
     }
 
+    fn candidate_function(&self, candidate_stmt_idx: usize) -> &Function<'a> {
+        let stmt = if candidate_stmt_idx < self.stmt_idx {
+            &self.before[candidate_stmt_idx]
+        } else {
+            &self.after[candidate_stmt_idx - self.stmt_idx - 1]
+        };
+        let Statement::FunctionDeclaration(func) = stmt else { unreachable!() };
+        func
+    }
+
+    /// Whether creating the candidate function inside the entered scopes gives it the
+    /// same view of outer bindings as creating it in the declaring scope: no entered
+    /// scope binds a name the function body mentions, and none contains direct eval.
+    fn closure_env_unchanged(&self, candidate_stmt_idx: usize, func_scope_id: ScopeId) -> bool {
+        let scoping = self.ctx.scoping();
+        let mut has_bindings = false;
+        for &scope_id in self.scopes.iter() {
+            if scoping.scope_flags(scope_id).contains_direct_eval() {
+                return false;
+            }
+            has_bindings |= !scoping.get_bindings(scope_id).is_empty();
+        }
+        if !has_bindings {
+            return true;
+        }
+        let mut finder = NameFinder { scoping, scopes: self.scopes, func_scope_id, found: false };
+        finder.visit_function(self.candidate_function(candidate_stmt_idx), ScopeFlags::Function);
+        !finder.found
+    }
+
+    fn enter_scope(&mut self, scope_id: Option<ScopeId>) -> bool {
+        let Some(scope_id) = scope_id else { return false };
+        self.scopes.push(scope_id);
+        true
+    }
+
+    fn leave_scope(&mut self, entered: bool) {
+        if entered {
+            self.scopes.pop();
+        }
+    }
+
     fn lookup_candidate(&self, symbol_id: SymbolId) -> Option<usize> {
         self.candidates.binary_search_by_key(&symbol_id, |c| c.symbol_id).ok()
     }
@@ -283,11 +330,19 @@ impl<'a> FunctionInliner<'a, '_> {
         if candidate.placed {
             return None;
         }
-        candidate.placed = true;
         let scope_id = candidate.scope_id;
         let candidate_stmt_idx = candidate.stmt_idx;
+        if !self.scopes.is_empty() && !self.closure_env_unchanged(candidate_stmt_idx, scope_id) {
+            return None;
+        }
+        self.candidates[candidate_idx].placed = true;
         let mut func = self.take_function(candidate_stmt_idx);
         let pure = func.pure;
+
+        // The function now closes over the innermost entered scope.
+        if let Some(&parent_scope_id) = self.scopes.last() {
+            self.ctx.scoping_mut().change_scope_parent_id(scope_id, Some(parent_scope_id));
+        }
 
         if let Some(liveness) = self.ctx.state.symbols.liveness_mut() {
             liveness.unregister_function_declaration(scope_id, symbol_id);
@@ -394,8 +449,23 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_call_or_new(&mut it.callee, &mut it.arguments, &mut it.pure);
     }
 
-    // Same-scope only: do not enter nested scopes or repeatable loop bodies.
-    fn visit_block_statement(&mut self, _it: &mut BlockStatement<'a>) {}
+    // Blocks run at most once per evaluation of the enclosing statement list
+    // (loop bodies are never entered).
+    fn visit_block_statement(&mut self, it: &mut BlockStatement<'a>) {
+        if self.remaining == 0 {
+            return;
+        }
+        // A sloppy plain block function's binding is moved to the var scope, so
+        // the block scope does not list the block-local name it shadows.
+        if !self.ctx.current_scope_flags().is_strict_mode()
+            && it.body.iter().any(is_annex_b_function_declaration)
+        {
+            return;
+        }
+        let entered = self.enter_scope(it.scope_id.get());
+        self.visit_statements(&mut it.body);
+        self.leave_scope(entered);
+    }
 
     fn visit_function(&mut self, _it: &mut Function<'a>, _flags: ScopeFlags) {}
 
@@ -415,7 +485,17 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_expression(&mut it.discriminant);
     }
 
-    fn visit_catch_clause(&mut self, _it: &mut CatchClause<'a>) {}
+    fn visit_catch_clause(&mut self, it: &mut CatchClause<'a>) {
+        if self.remaining == 0 {
+            return;
+        }
+        let entered = self.enter_scope(it.scope_id.get());
+        if let Some(param) = &mut it.param {
+            self.visit_catch_parameter(param);
+        }
+        self.visit_block_statement(&mut it.body);
+        self.leave_scope(entered);
+    }
 
     fn visit_with_statement(&mut self, it: &mut WithStatement<'a>) {
         if self.remaining == 0 {
@@ -424,13 +504,96 @@ impl<'a> VisitJsMut<'a> for FunctionInliner<'a, '_> {
         self.visit_expression(&mut it.object);
     }
 
-    fn visit_for_statement(&mut self, _it: &mut ForStatement<'a>) {}
+    // Loop heads that run once: `for` init and the `for-in`/`for-of` right-hand side.
+    // They run in the head scope, which has the `let`/`const` bindings of the head.
+    fn visit_for_statement(&mut self, it: &mut ForStatement<'a>) {
+        if self.remaining == 0 {
+            return;
+        }
+        if let Some(init) = &mut it.init {
+            let entered = self.enter_scope(it.scope_id.get());
+            self.visit_for_statement_init(init);
+            self.leave_scope(entered);
+        }
+    }
 
-    fn visit_for_in_statement(&mut self, _it: &mut ForInStatement<'a>) {}
+    fn visit_for_in_statement(&mut self, it: &mut ForInStatement<'a>) {
+        if self.remaining == 0 {
+            return;
+        }
+        let entered = self.enter_scope(it.scope_id.get());
+        self.visit_expression(&mut it.right);
+        self.leave_scope(entered);
+    }
 
-    fn visit_for_of_statement(&mut self, _it: &mut ForOfStatement<'a>) {}
+    fn visit_for_of_statement(&mut self, it: &mut ForOfStatement<'a>) {
+        if self.remaining == 0 {
+            return;
+        }
+        let entered = self.enter_scope(it.scope_id.get());
+        self.visit_expression(&mut it.right);
+        self.leave_scope(entered);
+    }
 
     fn visit_while_statement(&mut self, _it: &mut WhileStatement<'a>) {}
 
     fn visit_do_while_statement(&mut self, _it: &mut DoWhileStatement<'a>) {}
+}
+
+/// A plain function declaration directly in a block (through labels).
+fn is_annex_b_function_declaration(stmt: &Statement<'_>) -> bool {
+    match stmt {
+        Statement::FunctionDeclaration(f) => !f.r#async && !f.generator,
+        Statement::LabeledStatement(s) => is_annex_b_function_declaration(&s.body),
+        _ => false,
+    }
+}
+
+/// Finds whether a function has an identifier reference that does not resolve
+/// inside the function and is named like a binding in any of `scopes`.
+struct NameFinder<'s> {
+    scoping: &'s Scoping,
+    scopes: &'s [ScopeId],
+    func_scope_id: ScopeId,
+    found: bool,
+}
+
+impl NameFinder<'_> {
+    /// Whether the reference resolves to a symbol declared in the function or a scope
+    /// nested in it. This uses the symbol's scope rather than `Reference::scope_id`,
+    /// which other passes may leave stale.
+    fn resolves_inside(&self, it: &IdentifierReference<'_>) -> bool {
+        let Some(reference_id) = it.reference_id.get() else { return false };
+        let Some(symbol_id) = self.scoping.get_reference(reference_id).symbol_id() else {
+            return false;
+        };
+        let symbol_scope_id = self.scoping.symbol_scope_id(symbol_id);
+        self.scoping.scope_ancestors(symbol_scope_id).any(|scope_id| scope_id == self.func_scope_id)
+    }
+}
+
+impl<'a> Visit<'a> for NameFinder<'_> {
+    fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+        if !self.found
+            && self
+                .scopes
+                .iter()
+                .any(|&scope_id| self.scoping.get_bindings(scope_id).contains_key(&it.name))
+            && !self.resolves_inside(it)
+        {
+            self.found = true;
+        }
+    }
+
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        if !self.found {
+            walk::walk_expression(self, it);
+        }
+    }
+
+    fn visit_statement(&mut self, it: &Statement<'a>) {
+        if !self.found {
+            walk::walk_statement(self, it);
+        }
+    }
 }

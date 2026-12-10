@@ -347,7 +347,7 @@ fn same_scope_positions_and_scoping() {
     );
     test_same_smallest("function f() { return g(); } export class A { [f()]() {} }");
 
-    // Statement heads: switch discriminant and with object are same-scope; loops and finally stay.
+    // Statement heads: switch discriminant and with object are same-scope.
     test_smallest(
         "function f() { return g(); } switch (f()) { case 1: h(); break; case 2: k(); }",
         "switch (function() { return g(); }()) { case 1: h(); break; case 2: k(); }",
@@ -358,12 +358,10 @@ fn same_scope_positions_and_scoping() {
         SourceType::cjs(),
         &CompressOptions::smallest(),
     );
-    test_same_smallest("function f() { return g(); } for (var i = f; cond();) h(i);");
     test_same_smallest("function f() { return g(); } do h(f); while (cond());");
     test_same_smallest(
         "function f() { return g(); } loop: for (; cond();) for (; cond2();) { h(f); break loop; }",
     );
-    test_same_smallest("function f() { return g(); } try { a(); } finally { h(f); }");
 
     // Expression forms.
     test_smallest(
@@ -401,6 +399,112 @@ fn same_scope_positions_and_scoping() {
         "function c(o) { with (o) { function f() { return g(); } console.log(f()); } } c(x);",
         "(function(o) { with (o) console.log(function() { return g(); }()); })(x);",
         SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn nested_once_evaluated_positions() {
+    // Blocks, `try`/`catch`/`finally`, labeled blocks and `if` bodies.
+    test_smallest(
+        "function f() { return g(); } { let y = a(); h(f, y); }",
+        "{ let y = a(); h(function() { return g(); }, y); }",
+    );
+    test_smallest(
+        "function f() { return g(); } try { h(f); } catch { k(); }",
+        "try { h(function() { return g(); }); } catch { k(); }",
+    );
+    test_smallest(
+        "function f() { return g(); } try { a(); } catch (e) { h(f, e); }",
+        "try { a(); } catch (e) { h(function() { return g(); }, e); }",
+    );
+    test_smallest(
+        "function f() { return g(); } try { a(); } finally { h(f); }",
+        "try { a(); } finally { h(function() { return g(); }); }",
+    );
+    test_smallest(
+        "function f() { return g(); } l: { if (a()) break l; let y = a(); h(f, y); }",
+        "l: { if (a()) break l; let y = a(); h(function() { return g(); }, y); }",
+    );
+    test_smallest(
+        "function f() { return g(); } if (a()) { let y = a(); h(f, y); } else k();",
+        "if (a()) { let y = a(); h(function() { return g(); }, y); } else k();",
+    );
+    // Loop heads that run once.
+    test_smallest(
+        "function f() { return g(); } for (var i = f; cond();) h(i);",
+        "for (var i = function() { return g(); }; cond();) h(i);",
+    );
+    test_smallest(
+        "function f() { return g(); } for (let i = f(); i < 3; i++) h(i);",
+        "for (let i = function() { return g(); }(); i < 3; i++) h(i);",
+    );
+    test_smallest(
+        "function f() { return g(); } for (const x of f()) h(x);",
+        "for (let x of function() { return g(); }()) h(x);",
+    );
+    test_smallest(
+        "function f() { return g(); } for (const k in f()) h(k);",
+        "for (let k in function() { return g(); }()) h(k);",
+    );
+    // Locals of the function named like block bindings do not block placement.
+    test_smallest(
+        "function f(x) { let y = g(x); return y; } { let x = a(), y = b(); h(f, x, y); }",
+        "{ let x = a(), y = b(); h(function(x) { return g(x); }, x, y); }",
+    );
+    // Block bindings the body does not mention, and closures over the outer scope.
+    test_smallest(
+        "export function c(x) { function f() { return x; } { let y = a(); h(f, () => y); } }",
+        "export function c(x) { { let y = a(); h(function() { return x; }, () => y); } }",
+    );
+}
+
+#[test]
+fn nested_positions_skips() {
+    // A block binding shadows a name the body resolves outside.
+    test_same_smallest("let x = a(); function f() { return x; } { let x = b(); h(f, x); }");
+    test_same_smallest(
+        "let x = a(); function f() { return () => x; } { let x = b(); h(f, x), x = 0; }",
+    );
+    test_same_smallest("function f() { return x; } { class x {} h(f, x); }");
+    // Shadowing of an unresolved global.
+    test_same_smallest("function f() { return console; } { let console = b(); h(f, console); }");
+    // Catch parameters.
+    test_same_smallest("function f() { return e; } try { a(); } catch (e) { h(f, e); }");
+    test_same_smallest("function f() { return x; } try { a(); } catch ({ x }) { h(f, x); }");
+    // `for (let …)` head bindings, including per-iteration copies.
+    test_same_smallest("let i = a(); function f() { return i; } for (let i = f; i;) h(i), i = 0;");
+    test_same_smallest("let x = a(); function f() { return x; } for (let x of f()) h(x);");
+    // Loop bodies, tests and updates may run repeatedly.
+    test_same_smallest("function f() { return g(); } for (;;) { h(f); break; }");
+    test_same_smallest("function f() { return g(); } for (; h(f);) break;");
+    test_same_smallest("function f() { return g(); } for (let i = 0; i < 1; i = h(f));");
+    test_same_smallest("function f() { return g(); } for (let x of a) { h(f, x); break; }");
+    test_same_smallest("function f() { return g(); } for (; a();) h(f);");
+    test_same_smallest(
+        "function f() { return g(); } l: for (; b();) { try { h(f); } finally { for (; a();) continue l; } k(); }",
+    );
+    // Switch case bodies are not entered.
+    test_same_smallest(
+        "function f() { return g(); } switch (a()) { case 1: h(f); break; case 2: k(); }",
+    );
+    // `with` bodies and direct eval in the block.
+    test_options_source_type(
+        "function c(o) { function f() { return g(); } with (o) { h(f); } } c(x);",
+        "(function(o) { function f() { return g(); } with (o) h(f); })(x);",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    test_options_source_type(
+        "function c() { function f() { return g(); } { let y; eval('y'); h(f); } } c();",
+        "function c() { function f() { return g(); } { let y; eval('y'), h(f); } } c();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    // A sloppy block function shadows the outer name only inside the block.
+    test_same_options_source_type(
+        "function c() { function f() { return g; } { h(f()); function g() {} } } c();",
+        SourceType::script(),
         &CompressOptions::smallest(),
     );
 }
