@@ -1,7 +1,7 @@
 //! Whitespace sensitivity: which gaps between nodes render, from CSS display and the options,
 //! past hidden elements and Angular blocks.
 
-use oxc_htmlish_parser::ast::{Element, Namespace, NodeId, NodeKind};
+use oxc_htmlish_parser::ast::{AstroElement, Element, Namespace, NodeId, NodeKind};
 
 use super::{Builder, is_pre_like, is_whitespace_text};
 use crate::{
@@ -16,6 +16,10 @@ impl Builder<'_> {
         let Some(el) = self.tree.element(id) else {
             // An omitted element's end tag (`</body>`): no whitespace around it renders
             if matches!(self.tree.kind(id), NodeKind::EndTag(_)) {
+                return Display::Block;
+            }
+            // Astro's frontmatter is code before the markup, no part of its flow
+            if matches!(self.tree.kind(id), NodeKind::AstroFrontmatter(_)) {
                 return Display::Block;
             }
             // Text, comments and the document: only the option applies
@@ -82,6 +86,9 @@ impl Builder<'_> {
     pub(super) fn side_sensitivities(&mut self, parent: NodeId, any_hidden: bool) {
         // Inside a hidden parent (`head`) no whitespace renders: nothing to look past
         let past_hidden = any_hidden && self.tree[parent].display != Display::None;
+        let glued_comments =
+            !self.tree[parent].display.edges_sensitive() && self.holds_only_glued_comments(parent);
+        self.facts(parent).glued_comments = glued_comments;
         // Runs meet the nodes that render around them, past hidden ones (Angular's blocks look past them themselves):
         // the one before is the last seen, the one ahead is looked up again on reaching it, so each child is read once
         let look_past = past_hidden && !self.tree.rules.has_blocks;
@@ -196,13 +203,14 @@ impl Builder<'_> {
         } else if let Some(neighbor) = neighbor {
             self.display_of(neighbor).sides_sensitive()
         } else {
-            // An HTML `pre`'s own edges, not those of all pre-like content
+            // An HTML `pre`'s own edges, not those of all pre-like content.
+            // An Astro expression's markup chunk renders where the expression is, inline: its edges are an inline element's
             !(parent_id == NodeId::DOCUMENT
                 || t.element(id).is_some_and(is_pre_like)
                 || parent.script_like
                 || !(parent.display.edges_sensitive()
                     // Unless whitespace is ignored (comments are blocks then)
-                    || (self.display_of(id).sides_sensitive() && self.holds_only_glued_comments(parent_id))))
+                    || (self.display_of(id).sides_sensitive() && parent.glued_comments)))
         };
         // The line break HTML drops after `<pre>` is not content
         if leading
@@ -217,11 +225,15 @@ impl Builder<'_> {
 
     /// An element of comments only and no whitespace, which matches `:empty` until a line break goes in
     /// (DIVERGENCES.md#comment-only-element-edges); a `template`'s content is no child of it, so it always does.
+    /// An empty `<slot />` counts as a comment where `DialectRules::empty_slot_counts_as_comment` says so.
     fn holds_only_glued_comments(&self, id: NodeId) -> bool {
         let t = &self.tree;
         t.element(id).is_some_and(|el| el.key != "template")
             && t.children(id).all(|child| {
-                matches!(t.kind(child), NodeKind::Comment(_) | NodeKind::ConditionalComment(_))
+                (matches!(t.kind(child), NodeKind::Comment(_) | NodeKind::ConditionalComment(_))
+                    || (t.rules.empty_slot_counts_as_comment
+                        && t.astro_element(child) == AstroElement::Slot
+                        && t.root[child].first_child.is_none()))
                     && !t[child].has_leading_spaces
                     && !t[child].has_trailing_spaces
             })

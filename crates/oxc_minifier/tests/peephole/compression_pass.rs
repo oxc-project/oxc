@@ -72,7 +72,26 @@ fn iteration_counts() {
 }
 
 #[test]
+fn dropped_reads_leave_reference_counts_in_same_pass() {
+    // Folding the copy loop drops its read of `r` in `r[a - 1] = ...`, so the
+    // same pass sees a single read left and inlines it.
+    let options = CompressOptions::smallest();
+    test_options_with_iterations(
+        "export function f(g) {
+            var r = [];
+            for (var a = 1; a < arguments.length; a++) r[a - 1] = arguments[a];
+            return g(r);
+        }",
+        "export function f(g) { return g([...arguments].slice(1)) }",
+        2,
+        &options,
+    );
+}
+
+#[test]
 fn removed_references_are_visible_within_pass() {
+    // Removing `d` drops its read of `c`, which leaves `c` unused in the same
+    // pass, and so on down the chain.
     let options = CompressOptions::smallest();
     test_options_with_iterations("var d = c; var c = b; var b = a; var a = 0;", "", 1, &options);
 }

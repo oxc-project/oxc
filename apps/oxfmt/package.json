@@ -1,6 +1,6 @@
 {
   "name": "oxfmt-app",
-  "version": "0.81.0",
+  "version": "0.82.0",
   "private": true,
   "description": "Internal development package for oxfmt. For the published package.json template, see `npm/oxfmt/package.json`.",
   "license": "MIT",
@@ -23,27 +23,27 @@
     "generate-config-types": "node scripts/generate-config-types.ts"
   },
   "dependencies": {
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "prettier-plugin-astro": "1.1.2",
-    "prettier-plugin-svelte": "4.1.1",
+    "prettier-plugin-svelte": "4.2.0",
     "prettier-plugin-tailwindcss": "0.0.0-insiders.5b27f94",
     "tinypool": "2.2.0"
   },
   "devDependencies": {
     "@arethetypeswrong/core": "catalog:",
-    "@astrojs/compiler-rs": "^0.5.1",
+    "@astrojs/compiler-rs": "^0.5.3",
     "@napi-rs/cli": "catalog:",
     "@oxapps/shared": "workspace:*",
     "@types/node": "catalog:",
     "diff": "^9.0.0",
-    "execa": "^10.0.0",
+    "execa": "^10.2.1",
     "json-schema-to-typescript": "catalog:",
-    "svelte": "^5.56.2",
+    "svelte": "^5.60.2",
     "tsdown": "catalog:",
     "vite-plus": "catalog:",
     "vitest": "catalog:",
-    "vscode-languageserver-protocol": "^3.17.5",
-    "vscode-languageserver-textdocument": "^1.0.12"
+    "vscode-languageserver-protocol": "^3.18.7",
+    "vscode-languageserver-textdocument": "^1.0.16"
   },
   "napi": {
     "binaryName": "oxfmt",

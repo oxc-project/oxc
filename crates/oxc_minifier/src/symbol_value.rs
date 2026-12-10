@@ -28,6 +28,15 @@ pub enum FreshValueKind {
 
 /// Cached counts for the resolved references to a symbol.
 ///
+/// Reads and live references stay current within a pass: dropping a
+/// reference removes it from both, and new references and reads are counted
+/// where they are created. `writes` keeps dropped writes until the next pass,
+/// because a dropped write reference does not always drop the write (see
+/// [`Self::forget`]). Declaration removal uses the live count
+/// (`TraverseCtx::symbol_has_no_live_references`); that is sound because a merged write
+/// such as `var x; x = 1` → `var x = 1` leaves no assignment behind. See
+/// `TraverseCtx::debug_assert_reference_counts_current`.
+///
 /// Keep queries here so consumers do not have to coordinate related counters
 /// or repeat the invariant that member-write target reads are a subset of all
 /// reads.
@@ -36,12 +45,17 @@ pub struct ReferenceCounts {
     reads: u32,
     writes: u32,
     member_write_target_reads: u32,
+    /// Resolved references still in the AST, reads and writes alike. Unlike
+    /// `writes`, this drops when a write reference is dropped, so it answers
+    /// "is the binding referenced at all" within a pass.
+    live: u32,
 }
 
 impl ReferenceCounts {
     #[inline]
     pub fn record(&mut self, flags: ReferenceFlags) {
         debug_assert!(!flags.is_member_write_target() || flags.is_read());
+        self.live += 1;
         if flags.is_read() {
             self.reads += 1;
         }
@@ -51,6 +65,50 @@ impl ReferenceCounts {
         if flags.is_member_write_target() {
             self.member_write_target_reads += 1;
         }
+    }
+
+    /// Count `Read` added to a reference that [`Self::record`] already counted.
+    #[inline]
+    pub fn add_read(&mut self) {
+        self.reads += 1;
+    }
+
+    /// Forget a reference that [`Self::record`] counted and that left the AST,
+    /// so reads and live references stay current within a pass.
+    ///
+    /// Writes stay counted. Dropping a write reference does not always drop
+    /// the write: merging `var x; x = 1` into `var x = 1` moves the value into
+    /// an initializer that `SymbolValue::initialized_constant` never saw.
+    #[inline]
+    pub fn forget(&mut self, flags: ReferenceFlags) -> bool {
+        debug_assert!(self.live > 0);
+        self.live -= 1;
+        let became_unused = self.live == 0;
+        if flags.is_read() {
+            debug_assert!(self.reads > 0);
+            self.reads -= 1;
+            if flags.is_member_write_target() {
+                debug_assert!(self.member_write_target_reads > 0);
+                self.member_write_target_reads -= 1;
+            }
+        }
+        became_unused
+    }
+
+    /// Whether these counts match `current`, the counts of the references
+    /// still live in scoping: the same reads, member-write-target reads and
+    /// live references, and at least as many writes (see [`Self::forget`]).
+    pub fn is_current(self, current: Self) -> bool {
+        self.live == current.live
+            && self.reads == current.reads
+            && self.member_write_target_reads == current.member_write_target_reads
+            && self.writes >= current.writes
+    }
+
+    /// No resolved reference to the binding is left in the AST.
+    #[inline]
+    pub fn is_unused(self) -> bool {
+        self.live == 0
     }
 
     #[inline]
@@ -79,16 +137,26 @@ impl ReferenceCounts {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum ValueOrigin {
+    Other,
+    /// IIFE arguments stay at the call site, so their constants guide folding but are not inlined.
+    IifeArgument,
+    /// Inert class initializer at a straight-line declarator in its own binding scope.
+    /// Only later reads in that body during the in-order walk may use this fact.
+    /// `derived` records that the default constructor also calls its current superclass.
+    InertClass {
+        derived: bool,
+    },
+}
+
 #[derive(Debug)]
 pub struct SymbolValue<'a> {
+    pub origin: ValueOrigin,
+
     /// Initialized constant value evaluated from expressions.
     /// `None` when the value is not a constant evaluated value.
     pub initialized_constant: Option<ConstantValue<'a>>,
-
-    /// Whether bare reads may be replaced with the constant. IIFE parameter
-    /// constants guide folding, but their arguments remain at the call site,
-    /// so replacing bare reads would duplicate the argument's text.
-    pub allow_constant_inlining: bool,
 
     /// The `initialized_constant` originates from the implicit `undefined` of
     /// a declaration with no initializer, possibly through direct aliases.
@@ -130,7 +198,9 @@ impl SymbolValue<'_> {
     /// [esbuild]: https://github.com/evanw/esbuild/blob/f6058f8364fe7ab91ca57a83e02577ed74c9cae4/internal/js_ast/js_ast.go#L1650-L1685
     /// [swc]: https://github.com/swc-project/swc/blob/6c778430811853d4feee2ab3af1473669deb7b2a/crates/swc_ecma_minifier/src/compress/optimize/inline.rs#L277-L295
     pub fn can_inline_initialized_constant(&self) -> bool {
-        if !self.allow_constant_inlining || self.references.has_writes() || self.implicit_undefined
+        if matches!(self.origin, ValueOrigin::IifeArgument)
+            || self.references.has_writes()
+            || self.implicit_undefined
         {
             return false;
         }

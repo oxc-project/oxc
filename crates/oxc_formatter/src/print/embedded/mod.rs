@@ -4,7 +4,10 @@
 //! JS as the child; JS as the parent (css-in-js and the like) is `print/template/embed/`.
 
 mod expression;
+pub mod host_js_string;
+pub mod host_markup;
 pub mod host_pipe;
+pub mod host_raw_text;
 mod params;
 mod program;
 mod template_expressions;
@@ -24,13 +27,13 @@ use crate::{
     formatter::{JsFormatter, prelude::*},
 };
 
-use super::block_statement::is_empty_block;
+use super::{block_statement::is_empty_block, jsx};
 
 /// The text the code is wrapped in to parse as `root` says.
 /// A line break before the closing one lets a trailing line comment parse; [`check_root`] checks whether the code closes it.
 pub fn root_wrapper(root: JsRoot) -> (&'static str, &'static str) {
     match root {
-        JsRoot::Program { .. } => ("", ""),
+        JsRoot::Program { .. } | JsRoot::EmptyJsxContainer => ("", ""),
         JsRoot::Expression(_) => ("(", "\n)"),
         JsRoot::FunctionParams { .. } => ("function _(", "\n) {}"),
         JsRoot::TypeParameters => ("type T<", "\n> = any"),
@@ -121,6 +124,7 @@ pub fn check_root(
         | (JsRoot::FunctionParams { .. }, [Statement::FunctionDeclaration(_)])
         // `type T<` … `> = any`, never empty: `type T<> = any` does not parse
         | (JsRoot::TypeParameters, [Statement::TSTypeAliasDeclaration(_)]) => {}
+        (JsRoot::EmptyJsxContainer, []) if program.directives.is_empty() => {}
         (JsRoot::Expression(expression), _) => {
             expression::check(program, source, expression, embedded_in)?;
         }
@@ -147,8 +151,12 @@ pub struct FormatRoot<'a, 'b> {
 impl<'a> Format<'a, JsFormatContext<'a>> for FormatRoot<'a, '_> {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
         let program = self.program;
-        if let JsRoot::Program { semicolons, layout } = self.root {
-            return program::write_program(program, semicolons, layout, f);
+        match self.root {
+            JsRoot::Program { semicolons, layout } => {
+                return program::write_program(program, semicolons, layout, f);
+            }
+            JsRoot::EmptyJsxContainer => return jsx::write_empty_container(program.span, f),
+            _ => {}
         }
         let body = program.body();
         let statement = body.iter().next().expect("`check_root` checked the code's shape");

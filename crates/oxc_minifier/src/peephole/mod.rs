@@ -1,6 +1,7 @@
 mod convert_to_dotted_properties;
 mod fold_constants;
 mod inline;
+mod inline_function;
 mod minimize_binary_expression;
 mod minimize_conditional_expression;
 mod minimize_conditions;
@@ -405,7 +406,12 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
         stmts: &mut ArenaVec<'a, Statement<'a>>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        // Statement-list rewrites can revisit a statement after later declarators were
+        // traversed, so the in-order initialization proof must stay conservative here.
+        let was_reprocessing = std::mem::replace(&mut ctx.state.reprocessing_statements, true);
+        Self::inline_single_use_function_declarations(stmts, ctx);
         Self::minimize_statements(stmts, ctx);
+        ctx.state.reprocessing_statements = was_reprocessing;
     }
 
     fn enter_statement(&mut self, stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -594,7 +600,10 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                     Self::substitute_typeof_undefined(expr, ctx);
                     Self::substitute_rotate_binary_expression(expr, ctx);
                 }
-                Expression::UnaryExpression(_) => {
+                Expression::UnaryExpression(e) => {
+                    if e.operator.is_not() {
+                        Self::minimize_expression_in_boolean_context(&mut e.argument, ctx);
+                    }
                     Self::fold_unary_expr(expr, ctx);
                     Self::minimize_unary(expr, ctx);
                     Self::substitute_unary_plus(expr, ctx);
@@ -666,15 +675,6 @@ impl<'a> Traverse<'a> for PeepholeOptimizations {
                 Expression::Identifier(_) => Self::inline_identifier_reference(expr, ctx),
                 _ => {}
             }
-        }
-    }
-
-    fn exit_unary_expression(&mut self, expr: &mut UnaryExpression<'a>, ctx: &mut TraverseCtx<'a>) {
-        if ctx.is_tree_shake_only() {
-            return;
-        }
-        if expr.operator.is_not() {
-            Self::minimize_expression_in_boolean_context(&mut expr.argument, ctx);
         }
     }
 

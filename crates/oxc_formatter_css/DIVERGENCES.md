@@ -1087,6 +1087,7 @@ as every unknown at-rule's (AGENTS.md "Printing raw vs typed").
   - `externals/prettier/css/fill-value/fill.css`
   - `externals/gitlab/stylesheets/framework/variables.scss`
   - `externals/ng-zorro-antd/components/table/style/index.less`
+  - `externals/astro-examples/advanced-routing/src/layouts/Layout.astro`
 
 ```css
 /* input */
@@ -1185,7 +1186,7 @@ A spaced `/` is not part of this: it glues to its left operand and breaks after,
 ## grammar-owner-rejected
 
 - Why: uniform-rule (acceptance: the grammar owner decides)
-- Pin: `tests/fixtures/mod.rs::parse_error_is_err` (parser-level: the rejection is asserted directly)
+- Pin: `tests/fixtures/mod.rs` (parser-level: the rejection is asserted directly by its parse_error_is_err test)
 - Conformance:
   - `externals/prettier/css/atrule/charset.css`
   - `externals/prettier/css/atrule/import.css`
@@ -2228,6 +2229,7 @@ the group stays flat when the whole comment, measured as one line, fits.
   - `externals/prettier/css/comments/declaration.css`
   - `externals/prettier/less/comments/between-decl.less`
   - `externals/prettier/scss/comments/between-decl.scss`
+  - `externals/astro-starlight/src/components/PageSidebar.astro`
 
 ```scss
 /* input */

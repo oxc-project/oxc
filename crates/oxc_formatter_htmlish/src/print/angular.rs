@@ -353,8 +353,8 @@ pub fn format_block_parameters<'a>(
     block: &'a AngularBlock<'a>,
     f: &HtmlishFormatter<'_, 'a>,
 ) -> Option<impl Format<'a, HtmlishFormatContext<'a>> + use<'a>> {
-    // With no dispatcher (`embeddedLanguageFormatting: off`), every block's parameters print as written, as their code does
-    if block.parameters.is_empty() || !f.session().has_dispatcher() {
+    // Where embedded languages are not formatted (`embeddedLanguageFormatting: off`), every block's parameters print as written, as their code does
+    if block.parameters.is_empty() || !f.session().formats_embedded_languages() {
         return None;
     }
     let source = f.context().tree().source();
@@ -624,14 +624,14 @@ fn encode(
 /// Writes `code` to `out`, each pipe below its root as [`encode`] writes one.
 fn encode_code(code: &AngularCode<'_>, source: &str, out: &mut StringBuilder<'_>) -> Option<()> {
     let mut at = code.span.start as usize;
-    for AngularNestedPipe { span, parens, expression, .. } in &code.nested {
+    for AngularNestedPipe { span, parens, expression } in &code.nested {
         // A comment, which would comment out the code after it
         if expression.comment.is_some() {
             return None;
         }
         out.push_str(&source[at..span.start as usize]);
         // Its parens are part of its span, which TS needs too (`(a | p).b`); elsewhere TS reads it whole without them (`f(a | p)`)
-        if parens.is_some() {
+        if *parens {
             out.push_ascii_byte(b'(');
             encode(expression, source, out)?;
             out.push_ascii_byte(b')');

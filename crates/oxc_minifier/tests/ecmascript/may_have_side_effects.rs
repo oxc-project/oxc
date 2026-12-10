@@ -11,7 +11,7 @@ use oxc_ecmascript::{
         MayHaveSideEffects, MayHaveSideEffectsContext, PropertyReadSideEffects, is_pure_function,
     },
 };
-use oxc_parser::Parser;
+use oxc_parser::Source;
 use oxc_span::SourceType;
 
 struct Ctx {
@@ -84,7 +84,7 @@ fn test(source_text: &str, expected: bool) {
 fn test_ts(source_text: &str, expected: bool) {
     let ctx = Ctx::default();
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::tsx()).parse();
+    let ret = Source::from_str(source_text, SourceType::tsx(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -117,7 +117,7 @@ fn test_with_target(source_text: &str, target: &str, expected: bool) {
 #[track_caller]
 fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -131,7 +131,7 @@ fn test_with_ctx(source_text: &str, ctx: &Ctx, expected: bool) {
 fn test_in_function(source_text: &str, expected: bool) {
     let ctx = Ctx::default();
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -163,7 +163,7 @@ fn test_assign_target_with_global_variables(
         ..Default::default()
     };
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
+    let ret = Source::from_str(source_text, SourceType::mjs(), &allocator).parse();
     assert!(!ret.fatal_error, "{source_text}");
     assert!(ret.diagnostics.is_empty(), "{source_text}");
 
@@ -953,8 +953,96 @@ fn test_known_global_property_reads() {
     test("Object.keys", false);
     test("Object.create", false);
     test("Object.assign", false);
+    test("Object.hasOwn", false);
+    test("Object.groupBy", false);
     test("Object.prototype", false);
     test("Object.unknownProp", true);
+
+    // Array properties
+    test("Array.isArray", false);
+    test("Array.from", false);
+    test("Array.fromAsync", false);
+    test("Array.of", false);
+    test("Array.prototype", false);
+    test("Array['isArray']", false);
+    test("(Array).isArray", false);
+    test("Array.unknownProp", true);
+
+    // String, Number, Function, RegExp, Date, Promise, Map, Set, etc.
+    test("String.fromCharCode", false);
+    test("String.fromCodePoint", false);
+    test("String.raw", false);
+    test("String.prototype", false);
+    test("String.unknownProp", true);
+
+    test("Number.isFinite", false);
+    test("Number.isInteger", false);
+    test("Number.isNaN", false);
+    test("Number.isSafeInteger", false);
+    test("Number.parseFloat", false);
+    test("Number.parseInt", false);
+    test("Number.prototype", false);
+
+    test("Boolean.prototype", false);
+    test("Function.prototype", false);
+    test("Function.caller", true);
+    test("Function.arguments", true);
+    test("Array.caller", true);
+    test("Array.arguments", true);
+
+    test("RegExp.escape", false);
+    test("RegExp.prototype", false);
+    test("RegExp.input", true);
+    test("RegExp.$1", true);
+
+    test("Date.now", false);
+    test("Date.parse", false);
+    test("Date.UTC", false);
+    test("Date.prototype", false);
+
+    test("Map.groupBy", false);
+    test("Map.prototype", false);
+    test("Set.prototype", false);
+    test("WeakMap.prototype", false);
+    test("WeakSet.prototype", false);
+
+    test("Promise.all", false);
+    test("Promise.allSettled", false);
+    test("Promise.any", false);
+    test("Promise.race", false);
+    test("Promise.reject", false);
+    test("Promise.resolve", false);
+    test("Promise.try", false);
+    test("Promise.withResolvers", false);
+    test("Promise.prototype", false);
+
+    test("BigInt.asIntN", false);
+    test("BigInt.asUintN", false);
+    test("BigInt.prototype", false);
+
+    test("Error.isError", false);
+    test("Error.prototype", false);
+    test("TypeError.prototype", false);
+    test("AggregateError.prototype", false);
+
+    test("ArrayBuffer.isView", false);
+    test("ArrayBuffer.prototype", false);
+    test("DataView.prototype", false);
+    test("Uint8Array.from", false);
+    test("Uint8Array.of", false);
+    test("Uint8Array.BYTES_PER_ELEMENT", false);
+    test("Uint8Array.fromBase64", false);
+    test("Uint8Array.prototype", false);
+    test("BigInt64Array.from", false);
+    test("BigInt64Array.prototype", false);
+
+    test("Proxy.revocable", false);
+    test("Proxy.prototype", true);
+    test("Intl.DateTimeFormat", false);
+    test("URL.canParse", false);
+    test("URL.parse", false);
+    test("URL.prototype", false);
+    test_with_global_variables("URLSearchParams.prototype", &["URLSearchParams"], false);
 
     // Reflect properties
     test("Reflect.apply", false);
@@ -964,11 +1052,16 @@ fn test_known_global_property_reads() {
     // Symbol properties
     test("Symbol.iterator", false);
     test("Symbol.asyncIterator", false);
+    test("Symbol.for", false);
+    test("Symbol.keyFor", false);
+    test("Symbol.prototype", false);
     test("Symbol.unknownProp", true);
 
     // JSON properties
     test("JSON.parse", false);
     test("JSON.stringify", false);
+    test("JSON.rawJSON", false);
+    test("JSON.isRawJSON", false);
     test("JSON.unknownProp", true);
 
     // console needs to be explicitly in the global set
@@ -981,16 +1074,94 @@ fn test_known_global_property_reads() {
 #[test]
 fn test_known_global_property_deep() {
     // 3-level chains on Object.prototype
+    test("Object.prototype.constructor", false);
     test("Object.prototype.hasOwnProperty", false);
     test("Object.prototype.isPrototypeOf", false);
     test("Object.prototype.toString", false);
     test("Object.prototype.valueOf", false);
     test("Object.prototype.propertyIsEnumerable", false);
+    test("Object.prototype.__proto__", true);
     test("Object.prototype.unknownProp", true);
 
-    // Non-Object 3-level chains are not supported
+    // 3-level chains on Array.prototype (including computed and parenthesized forms)
+    test("Array.prototype.indexOf", false);
+    test("Array.prototype.includes", false);
+    test("Array.prototype.push", false);
+    test("Array.prototype.slice", false);
+    test("Array.prototype.toSorted", false);
+    test("Array.prototype.length", false);
+    test("Array.prototype.hasOwnProperty", false);
+    test("Array.prototype['indexOf']", false);
+    test("Array['prototype'].indexOf", false);
+    test("Array['prototype']['indexOf']", false);
+    test("Array[`prototype`].includes", false);
+    test("(Array.prototype).indexOf", false);
+    test("(Array).prototype.indexOf", false);
+    test("Array.prototype.unknownProp", true);
+
+    // Other standard built-in prototypes
+    test("String.prototype.slice", false);
+    test("String.prototype.replaceAll", false);
+    test("String.prototype.length", false);
+    test("String.prototype.unknownProp", true);
+    test("Number.prototype.toFixed", false);
+    test("Boolean.prototype.valueOf", false);
+    test("Function.prototype.call", false);
+    test("Function.prototype.apply", false);
+    test("Function.prototype.bind", false);
+    test("Function.prototype.toString", false);
+    test("RegExp.prototype.test", false);
+    test("RegExp.prototype.exec", false);
+    test("Date.prototype.getTime", false);
+    test("Date.prototype.toISOString", false);
+    test("Map.prototype.get", false);
+    test("Map.prototype.set", false);
+    test("Set.prototype.add", false);
+    test("Set.prototype.has", false);
+    test("Set.prototype.union", false);
+    test("WeakMap.prototype.get", false);
+    test("WeakSet.prototype.has", false);
+    test("Promise.prototype.then", false);
+    test("Promise.prototype.catch", false);
+    test("Promise.prototype.finally", false);
+    test("Symbol.prototype.toString", false);
+    test("BigInt.prototype.toString", false);
+    test("Error.prototype.toString", false);
+    test("Error.prototype.message", false);
+    test("TypeError.prototype.name", false);
+    test("ArrayBuffer.prototype.slice", false);
+    test("DataView.prototype.getInt32", false);
+    test("Uint8Array.prototype.subarray", false);
+    test("Uint8Array.prototype.toBase64", false);
+    test("Int32Array.prototype.slice", false);
+    test("URL.prototype.toJSON", false);
+    test_with_global_variables("URLSearchParams.prototype.get", &["URLSearchParams"], false);
+
+    // Brand-checked / throwing or accessor prototype properties must still have side effects
+    test("Function.prototype.caller", true);
+    test("Function.prototype.arguments", true);
+    test("Map.prototype.size", true);
+    test("Set.prototype.size", true);
+    test("Symbol.prototype.description", true);
+    test("ArrayBuffer.prototype.byteLength", true);
+    test("ArrayBuffer.prototype.detached", true);
+    test("DataView.prototype.buffer", true);
+    test("DataView.prototype.byteLength", true);
+    test("DataView.prototype.byteOffset", true);
+    test("Uint8Array.prototype.length", true);
+    test("Uint8Array.prototype.buffer", true);
+    test("Uint8Array.prototype.byteLength", true);
+    test("Uint8Array.prototype.byteOffset", true);
+    test("RegExp.prototype.source", true);
+    test("RegExp.prototype.flags", true);
+    test("Error.prototype.stack", true);
+    test("URL.prototype.href", true);
+    test_with_global_variables("URLSearchParams.prototype.size", &["URLSearchParams"], true);
+
+    // Non-prototype 3-level chains and shadowed globals still have side effects
     test("Math.PI.toString", true);
-    test("Array.prototype.push", true);
+    test_with_global_variables("Array.isArray", &[], true);
+    test_with_global_variables("Array.prototype.indexOf", &[], true);
 }
 
 // `[ValueProperties]: PURE` in <https://github.com/rollup/rollup/blob/master/src/ast/nodes/shared/knownGlobals.ts>

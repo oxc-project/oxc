@@ -24,7 +24,8 @@ export interface Node extends Span {}
 export type NodeOrToken = Node | Token | Comment;
 
 // Buffer with typed array views of itself stored as properties.
-export interface BufferWithArrays extends Uint8Array {
+// Raw transfer buffers are always backed by an `ArrayBuffer` (not a `SharedArrayBuffer`).
+export interface BufferWithArrays extends Uint8Array<ArrayBuffer> {
   int32: Int32Array;
   float64: Float64Array;
 }

@@ -16,7 +16,7 @@ use oxc_str::Ident;
 
 use super::{FunctionKind, grammar::CoverGrammar};
 use crate::{
-    Context, ParserConfig as Config, ParserImpl,
+    ParserConfig as Config, ParserImpl,
     diagnostics::{self, ParserDiagnostic},
     lexer::Kind,
 };
@@ -155,7 +155,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     break 'list None;
                 }
                 let comma = self.cur_start();
-                self.bump_any(); // `,`
+                self.advance(Kind::Comma);
                 if self.at(Kind::RParen) {
                     trailing_comma = Some(comma);
                     break 'list None;
@@ -169,9 +169,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             CoverList::Parameters(self.parse_cover_parameters(lparen, base, parameter))
         } else {
             let end = self.prev_token_end;
-            if self.at(Kind::RParen) {
-                self.bump_any();
-            } else {
+            if !self.eat(Kind::RParen) {
                 self.expect_cover_closing(lparen);
             }
             CoverList::Undecided { trailing_comma, end }
@@ -214,7 +212,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let element = match self.cur_kind() {
             Kind::Comma | Kind::RParen => CoverElement::Identifier { span, name },
             Kind::Eq => {
-                self.bump_any(); // `=`
+                self.advance(Kind::Eq);
                 let initializer = self.parse_assignment_expression_or_higher();
                 let end = self.prev_token_end;
                 CoverElement::IdentifierWithInitializer { span, name, end, initializer }
@@ -229,7 +227,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     && let Expression::ArrowFunctionExpression(function) = &mut arrow
                 {
                     function.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
                 CoverElement::Expression(arrow)
             }
@@ -239,7 +237,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Kind::Question if self.is_ts => {
                 let question_span = self.cur_token().span();
-                self.bump_any(); // `?`
+                self.advance(Kind::Question);
                 // `(a?: T)`, `(a?, b)`, `(a?)`, `(a? = b)`. A conditional expression cannot
                 // continue with any of these tokens.
                 if matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq) {
@@ -321,19 +319,21 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // parse, but they can also name a parameter. Only an optional parameter has to
             // be recognized up front: `(async?: T) => …`.
             Kind::Async | Kind::Await | Kind::Yield => {
-                if self.is_ts
-                    && self.lexer.peek_token().kind() == Kind::Question
-                    && self.lookahead(|p| {
-                        p.bump_any(); // the identifier
-                        p.bump_any(); // `?`
-                        matches!(p.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq)
-                    })
-                {
-                    let start = self.cur_start();
-                    let ident = self.parse_binding_identifier();
-                    self.bump_any(); // `?`
-                    let pattern = BindingPattern::BindingIdentifier(self.alloc(ident));
-                    return Some(CoverParameter::Binding { start, pattern, optional: true });
+                if self.is_ts {
+                    let checkpoint = self.lexer.checkpoint();
+                    let is_optional = self.lexer.next_token().kind() == Kind::Question
+                        && matches!(
+                            self.lexer.next_token().kind(),
+                            Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq
+                        );
+                    self.lexer.rewind(checkpoint);
+                    if is_optional {
+                        let start = self.cur_start();
+                        let ident = self.parse_binding_identifier();
+                        self.bump_any(); // `?`
+                        let pattern = BindingPattern::BindingIdentifier(self.alloc(ident));
+                        return Some(CoverParameter::Binding { start, pattern, optional: true });
+                    }
                 }
             }
             _ => {
@@ -396,7 +396,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Kind::Eq => {
                 // `({ a } = b)`. The literal is only refined once it is known whether this is
                 // a parameter or an assignment, instead of to an assignment target first.
-                self.bump_any(); // `=`
+                self.advance(Kind::Eq);
                 let initializer = self.parse_assignment_expression_or_higher();
                 let end = self.prev_token_end;
                 let element = CoverElement::LiteralWithInitializer { literal, end, initializer };
@@ -410,7 +410,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             }
             Kind::Question if self.is_ts => {
                 let question_span = self.cur_token().span();
-                self.bump_any(); // `?`
+                self.advance(Kind::Question);
                 if matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen | Kind::Eq) {
                     // `({ a }?: T) => …`
                     let pattern = self.cover_literal_to_binding_pattern(literal);
@@ -437,7 +437,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             // A parenthesized expression has no spread elements: this is a rest parameter.
             return Some(CoverParameter::Start);
         }
-        if self.is_ts && self.lookahead(Self::is_optional_rest_parameter) {
+        if self.is_ts && self.is_optional_rest_parameter() {
             // `async (...a?: T[]) => …` is an error, reported on the rest parameter.
             return Some(CoverParameter::Start);
         }
@@ -452,16 +452,12 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
     /// Whether the tokens from `...` on are `...a?` followed by `:`, `,` or `)`.
     fn is_optional_rest_parameter(&mut self) -> bool {
-        self.bump_any(); // `...`
-        if !self.cur_kind().is_binding_identifier() {
-            return false;
-        }
-        self.bump_any();
-        if !self.at(Kind::Question) {
-            return false;
-        }
-        self.bump_any();
-        matches!(self.cur_kind(), Kind::Colon | Kind::Comma | Kind::RParen)
+        let checkpoint = self.lexer.checkpoint();
+        let is_optional = self.lexer.next_token().kind().is_binding_identifier()
+            && self.lexer.next_token().kind() == Kind::Question
+            && matches!(self.lexer.next_token().kind(), Kind::Colon | Kind::Comma | Kind::RParen);
+        self.lexer.rewind(checkpoint);
+        is_optional
     }
 
     /// Complete a cover list as the parameters of an arrow function, up to and including `)`.
@@ -520,8 +516,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) -> FormalParameter<'a> {
         let type_annotation = self.parse_ts_type_annotation();
         let initializer = if self.eat(Kind::Eq) {
-            let initializer =
-                self.context_add(Context::In, Self::parse_assignment_expression_or_higher);
+            let initializer = self.parse_assignment_expression_or_higher();
             if optional {
                 self.error(diagnostics::a_parameter_cannot_have_question_mark_and_initializer(
                     pattern.span(),
@@ -779,14 +774,14 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 arrow_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     arrow_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             Expression::FunctionExpression(func_expr) => {
                 func_expr.pife = true;
                 if let Some(comments) = no_side_effects_comments {
                     func_expr.pure = true;
-                    self.lexer.trivia_builder.mark_no_side_effects_comments_applied(comments);
+                    self.apply_no_side_effects_comments(comments);
                 }
             }
             _ => {}

@@ -4,6 +4,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.82.0] - 2026-12-07
+
+### ⚡ Performance
+
+- b995f05 formatter: Optimize `normalize_newlines` (#30807) (overlookmotel)
+- 3a19e81 formatter: Do not copy source text into the arena in non-JS formatters (#30492) (overlookmotel)
+- cc7ae61 formatter: Normalize line endings directly into the arena (#30491) (overlookmotel)
+
 ## [0.81.0] - 2026-11-30
 
 ### 💥 BREAKING CHANGES

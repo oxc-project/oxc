@@ -3,7 +3,7 @@ use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
 use oxc_str::{Ident, IdentHashSet};
-use oxc_syntax::{reference::ReferenceId, scope::ScopeId, symbol::SymbolId};
+use oxc_syntax::{scope::ScopeId, symbol::SymbolId};
 use rustc_hash::FxHashSet;
 
 use crate::{CompressOptions, symbol_state::SymbolState};
@@ -57,18 +57,6 @@ pub struct PassChanges<'a> {
     /// taken at construction is exact for the first pass.
     pub(crate) removed_references: BitSet<'a>,
 
-    /// Number of resolved references removed from each symbol during this
-    /// pass. This is the incremental overlay on top of `Scoping`, whose lists
-    /// are batch-pruned only at pass completion.
-    removed_reference_counts: ArenaVec<'a, u32>,
-
-    /// Symbols whose last live resolved reference was removed this pass, in
-    /// transition order, for retrying the affected declarations.
-    pub(crate) dirty_symbols: ArenaVec<'a, SymbolId>,
-
-    /// Sparse reset list for `removed_reference_counts`.
-    touched_symbols: ArenaVec<'a, SymbolId>,
-
     /// At least one direct `eval(...)` call was dropped this pass. Gates
     /// the small `LiveDirectEvalCollector` walk at flush time.
     pub(crate) direct_eval_dropped: bool,
@@ -80,6 +68,14 @@ pub struct PassChanges<'a> {
     /// Declarations `(symbol, binding span)` of redeclared symbols that `KeepVar`
     /// re-emitted. These may be in `removed_declarations` and still be live.
     pub(crate) reemitted_declarations: FxHashSet<(SymbolId, Span)>,
+
+    /// Symbols whose last counted live reference was dropped this pass, in
+    /// the order they became unused, for retrying their declarations.
+    pub(crate) dirty_symbols: ArenaVec<'a, SymbolId>,
+
+    /// Membership bits for `dirty_symbols`, sized to `symbols_len()` at the
+    /// last flush. Symbols created mid-pass are beyond it and never queued.
+    dirty_symbol_bits: BitSet<'a>,
 }
 
 impl<'a> PassChanges<'a> {
@@ -87,57 +83,39 @@ impl<'a> PassChanges<'a> {
         Self {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
-            removed_reference_counts: ArenaVec::from_iter_in(
-                std::iter::repeat_n(0, symbols_len),
-                &allocator,
-            ),
-            dirty_symbols: ArenaVec::new_in(&allocator),
-            touched_symbols: ArenaVec::new_in(&allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
+            dirty_symbols: ArenaVec::new_in(&allocator),
+            dirty_symbol_bits: BitSet::new_in(symbols_len, allocator),
         }
     }
 
-    /// Record one reference removed from the live AST. Returns early for a
-    /// duplicate removal or a reference minted beyond this pass's capacity.
-    pub fn remove_reference(&mut self, reference_id: ReferenceId, scoping: &Scoping) {
-        let index = reference_id.index();
-        if index >= self.removed_references.capacity() || self.removed_references.has_bit(index) {
-            return;
-        }
-        self.removed_references.set_bit(index);
-
-        let Some(symbol_id) = scoping.get_reference(reference_id).symbol_id() else { return };
-        let removed_count = &mut self.removed_reference_counts[symbol_id.index()];
-        if *removed_count == 0 {
-            self.touched_symbols.push(symbol_id);
-        }
-        *removed_count += 1;
-        if *removed_count as usize == scoping.get_resolved_reference_ids(symbol_id).len() {
+    /// Queue `symbol_id`, whose last counted live reference was just dropped.
+    pub(crate) fn mark_symbol_dirty(&mut self, symbol_id: SymbolId) {
+        let index = symbol_id.index();
+        if index < self.dirty_symbol_bits.capacity() && !self.dirty_symbol_bits.has_bit(index) {
+            self.dirty_symbol_bits.set_bit(index);
             self.dirty_symbols.push(symbol_id);
         }
     }
 
     #[inline]
-    pub fn symbol_is_unused(&self, symbol_id: SymbolId, scoping: &Scoping) -> bool {
-        self.removed_reference_counts[symbol_id.index()] as usize
-            == scoping.get_resolved_reference_ids(symbol_id).len()
+    pub(crate) fn symbol_is_dirty(&self, symbol_id: SymbolId) -> bool {
+        let index = symbol_id.index();
+        index < self.dirty_symbol_bits.capacity() && self.dirty_symbol_bits.has_bit(index)
     }
 
-    #[inline]
-    pub fn symbol_became_unused(&self, symbol_id: SymbolId, scoping: &Scoping) -> bool {
-        let removed_count = self.removed_reference_counts[symbol_id.index()] as usize;
-        removed_count != 0 && removed_count == scoping.get_resolved_reference_ids(symbol_id).len()
-    }
-
-    /// Reset the incremental reference overlay after it has been flushed into
-    /// `Scoping`. Dense counts are cleared through the sparse touched list.
-    pub fn reset_reference_changes(&mut self) {
-        for symbol_id in self.touched_symbols.drain(..) {
-            self.removed_reference_counts[symbol_id.index()] = 0;
+    /// Forget this pass's dirty symbols, resizing for symbols created since.
+    pub(crate) fn reset_dirty_symbols(&mut self, symbols_len: usize, allocator: &'a Allocator) {
+        if self.dirty_symbol_bits.capacity() == symbols_len {
+            for symbol_id in self.dirty_symbols.drain(..) {
+                self.dirty_symbol_bits.unset_bit(symbol_id.index());
+            }
+        } else {
+            self.dirty_symbols.clear();
+            self.dirty_symbol_bits = BitSet::new_in(symbols_len, allocator);
         }
-        self.dirty_symbols.clear();
     }
 }
 
@@ -175,11 +153,15 @@ pub struct MinifierState<'a> {
     /// Pushed by `enter_function_body` and popped by `exit_function_body`.
     pub body_frames: NonEmptyStack<BodyFrame>,
 
+    /// Statement-list rewrites can revisit a statement after later declarators have been
+    /// traversed. Symbol values cannot establish initialization order during those rewrites.
+    pub reprocessing_statements: bool,
+
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
 
-    /// Reused statement indices for retrying declarations dirtied during this pass.
+    /// Reused statement indices for retrying declarations dirtied this pass.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
 }
 
@@ -201,6 +183,7 @@ impl<'a> MinifierState<'a> {
                 hoisted_var_inlining_unsafe: false,
                 this_initialized_at: None,
             }),
+            reprocessing_statements: false,
             pass_changes: PassChanges::new(
                 scoping.references_len(),
                 scoping.symbols_len(),
@@ -260,7 +243,6 @@ impl<'a> MinifierState<'a> {
     pub(crate) fn pass_changes_are_clean(&self) -> bool {
         !self.pass_changes.revisit_requested
             && self.pass_changes.removed_references.is_empty()
-            && self.pass_changes.dirty_symbols.is_empty()
             && !self.pass_changes.direct_eval_dropped
             && self.pass_changes.removed_declarations.is_empty()
             && self.pass_changes.reemitted_declarations.is_empty()

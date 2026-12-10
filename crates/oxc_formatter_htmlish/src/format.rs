@@ -24,7 +24,7 @@ use crate::{
 /// Returns an [`OxcDiagnostic`] when the parser reports broken structure.
 pub fn format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: HtmlishFormatOptions,
 ) -> Result<Formatted<'a, HtmlishFormatContext<'a>>, OxcDiagnostic> {
     // A service-less session: front matter stays as-is.
@@ -43,7 +43,7 @@ pub fn format<'a>(
 /// Same as [`format()`].
 pub fn format_with_session<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: HtmlishFormatOptions,
 ) -> Result<Formatted<'a, HtmlishFormatContext<'a>>, OxcDiagnostic> {
     debug_assert!(
@@ -64,7 +64,13 @@ pub fn format_with_session<'a>(
     write!(&mut buffer, FormatHtmlishRoot { parsed: &parsed });
 
     let elements = buffer.into_vec();
-    let context = state.into_context();
+    let mut context = state.into_context();
+    if let Some(mut err) = context.take_syntax_error() {
+        let stripped = split_bom(source_text).1;
+        oxc_formatter_core::restore_crlf_labels(&mut err.labels, stripped);
+        oxc_formatter_core::rebase_labels(&mut err.labels, source_text, stripped);
+        return Err(err);
+    }
 
     let ir = Document::new(elements, session.take_sorted_tailwind_classes());
 
@@ -74,7 +80,7 @@ pub fn format_with_session<'a>(
 /// [`parse_for_format`] output: the AST, plus the envelope [`format()`] prints around it.
 pub struct ParsedHtmlish<'a> {
     pub root: &'a Root<'a>,
-    /// The arena source every span indexes into, `\r` normalized away and the front matter blanked.
+    /// The source every span indexes into, `\r` normalized away and the front matter blanked.
     pub source: &'a str,
     /// The leading `---` / `+++` block (it is not markup), sliced from the unblanked source.
     pub front_matter: Option<FrontMatter<'a>>,
@@ -91,7 +97,7 @@ pub struct ParsedHtmlish<'a> {
 /// Same as [`format()`].
 pub fn parse_for_format<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     options: &HtmlishFormatOptions,
 ) -> Result<ParsedHtmlish<'a>, OxcDiagnostic> {
     let (has_bom, stripped) = split_bom(source_text);
@@ -113,7 +119,7 @@ pub fn parse_for_format<'a>(
 /// Same as [`format()`], and when a fragment starts with front matter.
 pub fn format_to_ir<'a>(
     session: &FormatSession<'a>,
-    source_text: &str,
+    source_text: &'a str,
     options: HtmlishFormatOptions,
     embedded_in: Option<HtmlishEmbeddedIn>,
 ) -> Result<EmbeddedIr<'a>, OxcDiagnostic> {
@@ -136,7 +142,12 @@ pub fn format_to_ir<'a>(
 
     write!(&mut buffer, FormatHtmlishEmbedded { parsed: &parsed });
 
-    Ok(EmbeddedIr { ir: buffer.into_vec() })
+    let ir = buffer.into_vec();
+    if let Some(mut err) = state.into_context().take_syntax_error() {
+        oxc_formatter_core::restore_crlf_labels(&mut err.labels, source_text);
+        return Err(err);
+    }
+    Ok(EmbeddedIr { ir })
 }
 
 /// What the HTML is embedded in, for the print rules that depend on it.
@@ -173,20 +184,19 @@ impl HtmlishEmbeddedIn {
 
 /// Parse the source into the AST, bailing out on any diagnostic.
 ///
-/// Copies the source into the arena so every slice taken from it carries `'a`.
 /// Entries own the BOM strip; this layer assumes BOM-free input (see [`split_bom`]).
 fn parse_root<'a>(
     allocator: &'a Allocator,
-    source_text: &str,
+    source_text: &'a str,
     has_bom: bool,
     dialect: Dialect,
     options: ParserOptions,
 ) -> Result<ParsedHtmlish<'a>, OxcDiagnostic> {
     // The printer slices verbatim text from the source, and the IR forbids `\r`.
-    let unblanked: &'a str =
-        allocator.alloc_str(&oxc_formatter_core::normalize_newlines(source_text, ['\r']));
+    let unblanked = oxc_formatter_core::normalize_newlines_in(source_text, allocator);
     // Blanked byte for byte, so every span still indexes the same source.
-    let front_matter = parse_front_matter(unblanked);
+    // Astro's frontmatter is the parser's (`NodeKind::AstroFrontmatter`): code, and not only at the start
+    let front_matter = if dialect == Dialect::Astro { None } else { parse_front_matter(unblanked) };
     let source: &'a str = match &front_matter {
         Some(fm) => allocator.alloc_str(&blank_front_matter(unblanked, fm.raw.len())),
         None => unblanked,
@@ -216,7 +226,8 @@ fn build_context<'a>(
         options.whitespace_sensitivity,
         options.variant,
         standalone,
-        options.sort_tailwindcss.as_deref(),
+        options.astro_compress_html,
+        options.sort_tailwindcss.as_ref().map(|tw| tw.attributes.as_slice()),
     ));
     HtmlishFormatContext::new(options, tree, embedded_in)
 }

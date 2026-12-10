@@ -7,6 +7,7 @@ packages:
   - tasks/e2e
   - tasks/transform_conformance
   - tasks/compat_data
+  - tasks/pgo
   - tasks/sprout
 
 catalog:
@@ -62,7 +63,6 @@ minimumReleaseAgeExclude:
   - vite
   - vite-plus
   - vitest
-  - prettier@3.10.1
 
 patchedDependencies:
   # Babel 8 removed the internal traversal context scope used by FBT 1.0.0.

@@ -13,12 +13,13 @@
 //! cargo run -p oxc_formatter --example formatter -- --diff [filename]
 //! ```
 
-use std::{fs, path::Path};
+use std::path::Path;
 
 use oxc_allocator::Allocator;
-use oxc_formatter::{BracketSameLine, JsFormatOptions, JsdocOptions, Semicolons};
+use oxc_formatter::{
+    BracketSameLine, FormatReturn, JsFormatOptions, JsdocOptions, Semicolons, Source,
+};
 use oxc_formatter_core::LineWidth;
-use oxc_span::SourceType;
 use oxc_tasks_common::print_diff_in_terminal;
 use pico_args::Arguments;
 
@@ -33,10 +34,12 @@ fn main() -> Result<(), String> {
     let print_width = args.opt_value_from_str::<&'static str, u16>("--print-width").unwrap_or(None);
     let name = args.free_from_str().unwrap_or_else(|_| "test.js".to_string());
 
-    // Read source file
+    // Read source file directly into the arena.
+    // `SourceType` is inferred from the file extension.
     let path = Path::new(&name);
-    let source_text = fs::read_to_string(path).map_err(|_| format!("Missing '{name}'"))?;
-    let source_type = SourceType::from_path(path).unwrap();
+    let allocator = Allocator::new();
+    let source = Source::read_from_file(path, &allocator)
+        .map_err(|err| format!("Failed to read '{name}': {err}"))?;
 
     // Format the parsed code
     let semicolons = if no_semi { Semicolons::AsNeeded } else { Semicolons::Always };
@@ -53,20 +56,20 @@ fn main() -> Result<(), String> {
         ..Default::default()
     };
 
-    let allocator = Allocator::new();
-
-    // Parse + format the source code
-    let formatted = match oxc_formatter::format(&allocator, &source_text, source_type, options) {
+    // Parse + format the source code.
+    // Formatting consumes the `Source`, and returns the source text along with the result.
+    let FormatReturn { source_text, result } = oxc_formatter::format(source, options);
+    let formatted = match result {
         Ok(formatted) => formatted,
         Err(error) => {
-            println!("{}", error.render_with_source_code(source_text.as_str()));
+            println!("{}", error.render_with_source_code(source_text));
             return Err("Parsed with Errors.".to_string());
         }
     };
 
     if show_ir {
         println!("--- IR ---");
-        println!("{}", formatted.document().display(&source_text));
+        println!("{}", formatted.document().display(source_text));
         println!("--- End IR ---\n");
     }
 
@@ -77,7 +80,7 @@ fn main() -> Result<(), String> {
         if source_text == formatted_code {
             print!("{formatted_code}");
         } else {
-            print_diff_in_terminal(&source_text, &formatted_code);
+            print_diff_in_terminal(source_text, &formatted_code);
         }
     } else {
         print!("{formatted_code}");

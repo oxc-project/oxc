@@ -6,7 +6,7 @@ use oxc_allocator::Allocator;
 use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::SourceType;
-use oxc_syntax::symbol::SymbolId;
+use oxc_syntax::{reference::ReferenceFlags, symbol::SymbolId};
 
 use crate::{
     CompressOptions,
@@ -57,17 +57,39 @@ impl<'a> SymbolState<'a> {
     }
 
     #[inline]
-    pub fn init_value(
-        &mut self,
-        symbol_id: SymbolId,
-        value: SymbolValue<'a>,
-    ) -> &mut SymbolValue<'a> {
-        self.values[symbol_id].insert(value)
+    pub fn init_value(&mut self, symbol_id: SymbolId, value: SymbolValue<'a>) {
+        self.values[symbol_id] = Some(value);
     }
 
     #[inline]
     pub fn value(&self, symbol_id: SymbolId) -> Option<&SymbolValue<'a>> {
         self.values.get(symbol_id)?.as_ref()
+    }
+
+    /// Count a reference created after `symbol_id`'s value was initialized.
+    #[inline]
+    pub fn record_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
+        if let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut) {
+            value.references.record(flags);
+        }
+    }
+
+    /// Count `Read` added to an existing reference to `symbol_id`.
+    #[inline]
+    pub fn record_read(&mut self, symbol_id: SymbolId) {
+        if let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut) {
+            value.references.add_read();
+        }
+    }
+
+    /// Stop counting a reference to `symbol_id` that left the AST. Returns
+    /// whether that was the binding's last counted live reference.
+    #[inline]
+    pub fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
+        self.values
+            .get_mut(symbol_id)
+            .and_then(Option::as_mut)
+            .is_some_and(|value| value.references.forget(flags))
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {

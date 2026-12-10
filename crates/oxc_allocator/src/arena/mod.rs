@@ -11,6 +11,7 @@ use std::{
     cell::Cell,
     fmt::{self, Debug},
     ptr::NonNull,
+    sync::atomic::AtomicBool,
 };
 
 #[cfg(all(feature = "track_allocations", not(feature = "disable_track_allocations")))]
@@ -32,7 +33,7 @@ use create::DEFAULT_CHUNK_SIZE_WITHOUT_FOOTER;
 #[cfg_attr(not(feature = "testing"), expect(clippy::redundant_pub_crate))]
 pub(crate) mod fixed_size;
 
-#[cfg(feature = "from_raw_parts")]
+#[cfg(all(feature = "fixed_size", target_pointer_width = "64", target_endian = "little"))]
 mod from_raw_parts;
 
 #[cfg(test)]
@@ -192,7 +193,8 @@ pub struct Arena<const MIN_ALIGN: usize = 1> {
     /// * When arena owns at least one chunk (`current_chunk_footer_ptr` is `Some`):
     ///   `cursor_ptr` is always in the range `self.start_ptr..=self.current_chunk_footer_ptr`.
     ///
-    /// This field is duplicated in `ChunkFooter`, but the pointer here is authoritative for current chunk.
+    /// When the current chunk is retired, this pointer is copied into its [`ChunkFooter`]'s
+    /// `cursor_ptr` field.
     cursor_ptr: Cell<NonNull<u8>>,
 
     /// Pointer to footer of current chunk we are bump allocating within.
@@ -205,7 +207,8 @@ pub struct Arena<const MIN_ALIGN: usize = 1> {
     /// When arena owns no chunks (`current_chunk_footer_ptr` is `None`), this is set to [`EMPTY_ARENA_DATA_PTR`]
     /// (equal to `cursor_ptr`).
     ///
-    /// This field is duplicated in `ChunkFooter`.
+    /// [`ChunkFooter::cursor_ptr`] must always be equal to this for the current chunk.
+    /// Any code which changes this field must update that too.
     start_ptr: Cell<NonNull<u8>>,
 
     /// Parent allocator, which backing memory for chunks is allocated from and deallocated to.
@@ -312,7 +315,7 @@ pub(crate) struct ChunkFooter {
     /// Pointer to the start of the allocation backing this chunk.
     ///
     /// This pointer is passed to the `Arena`'s parent allocator (the global allocator by default),
-    /// or to `System.dealloc` if `is_fixed_size` is `true`, when deallocating the chunk.
+    /// or to system allocator if `is_fixed_size` is `true`, when deallocating the chunk.
     backing_alloc_ptr: NonNull<u8>,
 
     /// The layout of this chunk's backing allocation.
@@ -323,21 +326,49 @@ pub(crate) struct ChunkFooter {
     /// `None` for the oldest chunk in the linked list.
     previous_chunk_footer_ptr: Cell<Option<NonNull<ChunkFooter>>>,
 
-    /// Bump allocation cursor, valid only for retired (non-current) chunks.
-    /// This field is written when a chunk is retired (when a new chunk is created).
-    /// Allocation methods use `Arena::cursor_ptr` instead, which is the authoritative pointer for current chunk.
-    /// This field is only used in `ChunkIter` and `ChunkRawIter` iterators, and `used_bytes` method.
+    /// Meaning of this field depends on whether the chunk is the `Arena`'s current chunk.
+    ///
+    /// - Current chunk:
+    ///   Start of the chunk's allocatable region (same as `Arena::start_ptr`).
+    ///   Written when the chunk is created.
+    ///   Fixed-size chunks on Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
+    ///   updates this field when it does.
+    ///   Recording it here makes it available to code which has access to the chunk, but not the `Arena`.
+    ///   The current chunk's bump cursor is NOT stored here. `Arena::cursor_ptr` is the authoritative cursor.
+    ///
+    /// - Retired chunks:
+    ///   Bump allocation cursor at the time the chunk was retired.
+    ///   Written when the chunk is retired (when a new chunk is created).
+    ///   Only read by `ChunkIter` and `ChunkRawIter` iterators, and `used_bytes` method.
+    ///
+    /// Fixed-size chunks are never retired, so for them this field always holds start of allocatable region.
     cursor_ptr: Cell<NonNull<u8>>,
 
-    /// `true` if backing allocation was made via [`System`] allocator (rather than the `Arena`'s parent allocator).
+    /// `true` if backing allocation was made via system allocator (rather than the `Arena`'s parent allocator).
     ///
-    /// `Arena`'s [`Drop`] impl uses this to know whether to free the backing allocation via [`System`]
+    /// `Arena`'s [`Drop`] impl uses this to know whether to free the backing allocation via system allocator,
     /// or the `Arena`'s parent allocator.
     ///
     /// Set to `true` for chunks created via [`Arena::from_raw_parts`], `false` otherwise.
-    ///
-    /// [`System`]: std::alloc::System
     is_fixed_size: bool,
+
+    /// `true` if both Rust and JS currently hold references to this fixed-size chunk.
+    ///
+    /// Only used for fixed-size chunks. Always `false` for other chunks.
+    ///
+    /// - `false` initially.
+    /// - Set to `true` when buffer is shared with JS.
+    /// - When JS garbage collector collects the buffer, set back to `false` again.
+    ///   Memory will be freed when the `FixedSizeAllocator` is dropped on Rust side.
+    /// - Also set to `false` if `FixedSizeAllocator` is dropped on Rust side.
+    ///   Memory will be freed in finalizer when JS garbage collector collects the buffer.
+    is_double_owned: AtomicBool,
+
+    /// ID of the fixed-size allocator which owns this chunk.
+    ///
+    /// Set to the `id` passed to `Arena::new_fixed_size` when the chunk is created, and never changed after that.
+    /// `0` for all other chunks.
+    id: u32,
 }
 
 /// We only support alignments of up to 16 bytes for `iter_allocated_chunks`.

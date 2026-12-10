@@ -1,7 +1,6 @@
 use oxc_allocator::TakeIn;
 use oxc_ast::ast::*;
 use oxc_compat::ESFeature;
-use oxc_semantic::ReferenceFlags;
 use oxc_span::{ContentEq, GetSpan, SPAN};
 
 use crate::{TraverseCtx, symbol_metadata::MemberWriteEffect};
@@ -234,62 +233,56 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let Expression::LogicalExpression(e) = expr else { return };
-        if let Expression::SequenceExpression(sequence_expr) = &e.right {
-            let Some(Expression::AssignmentExpression(assignment_expr)) =
-                Self::last_expression_in_sequence(sequence_expr)
-            else {
-                return;
-            };
-            if assignment_expr.operator != AssignmentOperator::Assign {
-                return;
+        let LogicalExpression { span, operator, left, right, .. } = e.as_mut();
+        match right {
+            Expression::SequenceExpression(sequence_expr) => {
+                let Some(Expression::AssignmentExpression(assignment_expr)) =
+                    Self::last_expression_in_sequence(sequence_expr)
+                else {
+                    return;
+                };
+                if assignment_expr.operator != AssignmentOperator::Assign
+                    || !Self::can_compress_to_logical_assignment(&assignment_expr.left, left, ctx)
+                {
+                    return;
+                }
+
+                let Some(Expression::AssignmentExpression(assignment_expr)) =
+                    Self::pop_expression_from_sequence(sequence_expr)
+                else {
+                    unreachable!()
+                };
+
+                let AssignmentExpression { left: assign_left, right: assign_right, .. } =
+                    assignment_expr.unbox();
+                Self::mark_assignment_target_as_read(&assign_left, ctx);
+
+                sequence_expr.expressions.push(assign_right);
+                let new_expr = Expression::new_assignment_expression(
+                    *span,
+                    operator.to_assignment_operator(),
+                    assign_left,
+                    right.take_in(ctx),
+                    ctx,
+                );
+                ctx.replace_expression(expr, new_expr);
             }
-            if !Self::can_compress_to_logical_assignment(&assignment_expr.left, &e.left, ctx) {
-                return;
+            Expression::AssignmentExpression(assignment_expr) => {
+                if assignment_expr.operator != AssignmentOperator::Assign
+                    || !Self::can_compress_to_logical_assignment(&assignment_expr.left, left, ctx)
+                {
+                    return;
+                }
+
+                Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
+
+                assignment_expr.span = *span;
+                assignment_expr.operator = operator.to_assignment_operator();
+                let new_expr = right.take_in(ctx);
+                ctx.replace_expression(expr, new_expr);
             }
-
-            let Expression::SequenceExpression(sequence_expr) = &mut e.right else { return };
-            let Some(Expression::AssignmentExpression(assignment_expr)) =
-                Self::pop_expression_from_sequence(sequence_expr)
-            else {
-                unreachable!()
-            };
-
-            let AssignmentExpression { left, right, .. } = assignment_expr.unbox();
-            Self::mark_assignment_target_as_read(&left, ctx);
-
-            sequence_expr.expressions.push(right);
-            let new_expr = Expression::new_assignment_expression(
-                e.span,
-                e.operator.to_assignment_operator(),
-                left,
-                e.right.take_in(ctx),
-                ctx,
-            );
-            ctx.replace_expression(expr, new_expr);
-            return;
+            _ => {}
         }
-
-        let Expression::AssignmentExpression(assignment_expr) = &e.right else {
-            return;
-        };
-        if assignment_expr.operator != AssignmentOperator::Assign {
-            return;
-        }
-        let new_op = e.operator.to_assignment_operator();
-        if !Self::can_compress_to_logical_assignment(&assignment_expr.left, &e.left, ctx) {
-            return;
-        }
-
-        Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
-
-        let span = e.span;
-        let Expression::AssignmentExpression(assignment_expr) = &mut e.right else {
-            return;
-        };
-        assignment_expr.span = span;
-        assignment_expr.operator = new_op;
-        let new_expr = e.right.take_in(ctx);
-        ctx.replace_expression(expr, new_expr);
     }
 
     /// Marks the AssignmentTargetIdentifier of assignment expressions as ReferenceFlags::Read
@@ -311,8 +304,7 @@ impl<'a> PeepholeOptimizations {
     ) {
         let object = match assign_target {
             AssignmentTarget::AssignmentTargetIdentifier(id) => {
-                let reference = ctx.scoping_mut().get_reference_mut(id.reference_id());
-                reference.flags_mut().insert(ReferenceFlags::Read);
+                ctx.mark_reference_as_read(id.reference_id());
                 return;
             }
             AssignmentTarget::StaticMemberExpression(e) => &e.object,

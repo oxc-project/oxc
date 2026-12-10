@@ -15,6 +15,7 @@ use oxc_htmlish_parser::{
 use crate::{context::HtmlishFormatContext, rules::TemplateExpressions, tree::Tree};
 
 mod angular;
+mod astro;
 mod attribute;
 mod block;
 mod children;
@@ -25,11 +26,12 @@ mod text;
 mod vue;
 
 pub use angular::JsInAngularTemplate;
+pub use astro::{AstroExpressionPosition, JsInAstroExpression};
 pub use embed::{CssInHtmlStyleAttribute, JsInHtmlEventHandler};
 pub use vue::JsInVueTemplate;
 
 use block::write_block;
-use children::write_children;
+use children::write_siblings;
 use element::write_element;
 use tag::{
     after_html_word, closing_end_borrowed, closing_end_marker, closing_tag_suffix,
@@ -75,7 +77,17 @@ pub fn format_ir<'a>(
 
 pub fn write_root(f: &mut HtmlishFormatter<'_, '_>) {
     let t = f.context().tree();
-    write!(f, group(&format_with(|f| write_children(t, NodeId::DOCUMENT, false, f))));
+    let skip = astro::write_leading_frontmatter(t, f);
+    if t.rules().jsx_template {
+        astro::jsx::write_template(t, skip, f);
+        return;
+    }
+    write!(
+        f,
+        group(&format_with(|f| {
+            write_siblings(t, t.children(NodeId::DOCUMENT).skip(skip), false, f);
+        }))
+    );
 }
 
 fn write_child<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
@@ -166,11 +178,9 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
         }
         // Comments and CDATA sections are printed as written,
         // a `</ div>` too (DIVERGENCES.md#end-tag-with-space-is-comment), and an omitted element's end tag (`</body>`).
-        // An Angular ICU expression too, whose message ID hashes it (DIVERGENCES.md#angular-i18n-content-as-written).
         NodeKind::Comment(_)
         | NodeKind::Cdata
         | NodeKind::EndTag(_)
-        | NodeKind::AngularIcu(_)
         | NodeKind::AngularIcuCase(_) => write!(
             f,
             [
@@ -179,7 +189,27 @@ fn write_node<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>)
                 closing_tag_suffix(t, id)
             ]
         ),
+        // An Angular ICU expression is printed as written too, as its message ID hashes it
+        // (DIVERGENCES.md#angular-i18n-content-as-written); the text glued before it may print its `{`
+        NodeKind::AngularIcu(_) => {
+            let mut written = item.span.slice(t.source());
+            if opening_start_borrowed(t, id) {
+                written = &written[opening_start_marker(t, id).len()..];
+            }
+            write!(f, [opening_tag_prefix(t, id), text(written), closing_tag_suffix(t, id)]);
+        }
         NodeKind::AngularBlock(block) => write_block(t, id, block, f),
+        NodeKind::AstroFrontmatter(frontmatter) => {
+            write!(f, opening_tag_prefix(t, id));
+            astro::write_frontmatter(t, id, *frontmatter, f);
+            write!(f, closing_tag_suffix(t, id));
+        }
+        NodeKind::AstroExpression(_) => {
+            write_opening_tag_start(t, id, f);
+            astro::write_expression(t, id, AstroExpressionPosition::Child, false, f);
+            write_closing_tag_end(t, id, f);
+        }
+        NodeKind::AstroChunk => unreachable!("a chunk is written by its expression"),
         NodeKind::Document => unreachable!("the root is written by `write_root`"),
     }
 }

@@ -17,14 +17,14 @@ use oxc_allocator::{Allocator, ArenaVec, StringBuilder};
 use oxc_htmlish_parser::{
     Span,
     ast::{
-        AngularAttribute, AngularBlock, AngularBlockKind, Attribute, AttributeKind, Element,
-        Namespace, NodeId, NodeKind, Root,
+        AngularAttribute, AngularBlock, AngularBlockKind, AstroElement, Attribute, AttributeKind,
+        Element, Namespace, NodeId, NodeKind, Root,
     },
 };
 
-pub use tailwind::TailwindAttributes;
+pub use tailwind::{ASTRO_CLASS_LIST, TailwindAttributes};
 
-use crate::rules::DialectRules;
+use crate::rules::{DialectRules, LoneWhitespace};
 
 pub use display::Display;
 
@@ -50,6 +50,9 @@ pub struct Facts {
     pub pre_like: bool,
     /// `script` / `style`: children keep their whitespace.
     pub script_like: bool,
+    /// Another element whose content the parser reads as no markup (Astro's `is:raw`, a Vue block that is no markup):
+    /// it prints as written.
+    pub raw: bool,
     /// The deepest last descendant is text-like, or the node itself is
     /// (an interpolation ends in its text).
     pub ends_in_text_like: bool,
@@ -62,6 +65,9 @@ pub struct Facts {
     pub foreign: bool,
     /// The tag name prints lowercase, written otherwise in the start or end tag (`Tree::printed_name`).
     pub lowercase_name: bool,
+    /// An element of comments only and no whitespace, whose display leaves its edges free:
+    /// they stay glued to keep it matching `:empty` (DIVERGENCES.md#comment-only-element-edges).
+    pub glued_comments: bool,
     pub has_leading_spaces: bool,
     pub has_trailing_spaces: bool,
     pub leading_sensitive: bool,
@@ -95,7 +101,7 @@ pub struct Borrows {
 impl Facts {
     /// Children keep their whitespace.
     pub fn whitespace_sensitive(&self) -> bool {
-        self.pre_like || self.script_like
+        self.pre_like || self.script_like || self.raw
     }
 
     /// Whitespace before the node is significant and there is none.
@@ -155,6 +161,31 @@ impl<'a> Tree<'a> {
         self.rules
     }
 
+    /// The dialect's compiler drops `parent`'s only child, a whitespace-only text ([`DialectRules::lone_whitespace`]).
+    pub fn drops_lone_whitespace(&self, parent: NodeId) -> bool {
+        match self.rules.lone_whitespace {
+            LoneWhitespace::Kept => false,
+            LoneWhitespace::Dropped => true,
+            LoneWhitespace::DroppedInComponents => {
+                let tag = self.tag(parent);
+                self.astro_element(parent) == AstroElement::Component
+                    && (tag.starts_with(|c: char| c.is_ascii_uppercase())
+                        || tag.contains(['.', ':']))
+            }
+        }
+    }
+
+    /// What Astro's compiler renders `id` as; [`AstroElement::Html`] for a node that is no element.
+    pub fn astro_element(&self, id: NodeId) -> AstroElement {
+        self.element(id).map_or(AstroElement::Html, |el| el.astro)
+    }
+
+    /// The document, or an Astro expression's markup chunk: what no tag contains, its edges no element's
+    /// (whitespace there renders as at an inline element's edges in a chunk, `tree/build/sensitivity.rs`).
+    pub fn is_flow_root(&self, id: NodeId) -> bool {
+        id == NodeId::DOCUMENT || matches!(self.kind(id), NodeKind::AstroChunk)
+    }
+
     /// A Vue single-file component block: an element of the root but `html`.
     pub fn is_sfc_block(&self, id: NodeId) -> bool {
         self.rules.vue_sfc
@@ -163,6 +194,7 @@ impl<'a> Tree<'a> {
     }
 
     /// A Vue block whose content is no markup: a custom block (`<i18n>`), or a `<template lang="pug">`.
+    /// By its name, not the parser's reading: a file read as HTML has its blocks too (`DialectRules::vue_sfc`), which the parser reads as markup.
     pub fn is_non_html_sfc_block(&self, id: NodeId) -> bool {
         self.is_sfc_block(id)
             && match self.tag(id) {
@@ -196,6 +228,54 @@ impl<'a> Tree<'a> {
     /// An Angular control flow block: transparent, its markers print no box (`@if (a) {` … `}`).
     pub fn is_block(&self, id: NodeId) -> bool {
         self.rules.has_blocks && matches!(self.kind(id), NodeKind::AngularBlock(_))
+    }
+
+    /// Node `id`'s markers lend nothing, no line break going between their characters:
+    /// an Angular block's, which are no tags, an Astro fragment's `<>` / `</>`, which have no name to break after,
+    /// and an Astro expression's markup chunk, which has none.
+    pub fn lends_no_marker(&self, id: NodeId) -> bool {
+        self.is_block(id)
+            || self.element(id).is_some_and(|el| el.key.is_empty())
+            || matches!(self.kind(id), NodeKind::AstroChunk)
+    }
+
+    /// An Angular ICU expression: printed as written (DIVERGENCES.md#angular-i18n-content-as-written),
+    /// nothing breaks in it, and it lends only its `{` (to text glued before it).
+    pub fn is_icu(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::AngularIcu(_))
+    }
+
+    /// The innermost Astro expression whose source holds `offset`, its `}` included (one an attribute's value holds too).
+    /// A scan of every node: only a syntax error asks.
+    pub fn expression_at(&self, offset: u32) -> Option<NodeId> {
+        self.root
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| {
+                matches!(node.kind, NodeKind::AstroExpression(_))
+                    && node.span.start <= offset
+                    && offset < node.span.end
+            })
+            .min_by_key(|(_, node)| node.span.end - node.span.start)
+            .map(|(index, _)| NodeId::from_index(index))
+    }
+
+    /// Text `id` ends a markup chunk of an Astro expression in whitespace that renders (`{<b/> hello }world`):
+    /// an Astro expression's code, which a chunk's edge is, renders it as the chunk's text.
+    pub fn renders_trailing_space(&self, id: NodeId) -> bool {
+        let item = &self[id];
+        self.is_text(id)
+            && item.next.is_none()
+            && item.has_trailing_spaces
+            && item.trailing_sensitive
+            && matches!(self.kind(self.parent(id)), NodeKind::AstroChunk)
+    }
+
+    /// A node whose closing marker no neighbor prints, so nothing breaks before it:
+    /// an ICU expression's `}` ([`Self::is_icu`]), and an Astro expression's, which hugs its code as JSX's container does (`)}.`).
+    pub fn lends_no_closing_end(&self, id: NodeId) -> bool {
+        matches!(self.kind(id), NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_))
     }
 
     /// `next` is a block that continues `prev` (`@if` … `@else`), printed after its `}`.
@@ -270,8 +350,9 @@ impl<'a> Tree<'a> {
             })
     }
 
+    /// `{{ }}`, or Astro's `{expr}`: text that holds its expression as an element holds its children.
     pub fn is_interpolation(&self, id: NodeId) -> bool {
-        matches!(self.kind(id), NodeKind::Interpolation(_))
+        matches!(self.kind(id), NodeKind::Interpolation(_) | NodeKind::AstroExpression(_))
     }
 
     /// A text or `{{ }}`: what renders as text, no markup.
@@ -281,6 +362,11 @@ impl<'a> Tree<'a> {
 
     pub fn is_text(&self, id: NodeId) -> bool {
         matches!(self.kind(id), NodeKind::Text(_))
+    }
+
+    /// The markup chunks of Astro expression `id`, in order.
+    pub fn chunks(&self, id: NodeId) -> impl Iterator<Item = NodeId> + 'a {
+        self.root.children(id).map(|(chunk, _)| chunk)
     }
 
     pub fn element(&self, id: NodeId) -> Option<&'a Element<'a>> {

@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 210/210 (100.00%)
-Positive Passed: 210/210 (100.00%)
-Negative Passed: 351/351 (100.00%)
+AST Parsed     : 212/212 (100.00%)
+Positive Passed: 212/212 (100.00%)
+Negative Passed: 357/357 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -42,6 +42,51 @@ Negative Passed: 351/351 (100.00%)
    ╭─[misc/fail/accessor-modifier-static-setter.ts:1:18]
  1 │ class C { static accessor set x(value: number) {} }
    ·                  ────────
+   ╰────
+
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[misc/fail/ambient-module-import-attributes-readonly.ts:1:31]
+ 1 │ declare module "*.css" with { readonly type: "css" } {
+   ·                               ────────
+ 2 │   const stylesheet: CSSStyleSheet;
+   ╰────
+
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[misc/fail/ambient-module-import-attributes-readonly.ts:6:32]
+ 5 │ 
+ 6 │ declare module "*.json" with { readonly type: "json", readonly kind: "data" } {}
+   ·                                ────────
+ 7 │ 
+   ╰────
+
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[misc/fail/ambient-module-import-attributes-readonly.ts:6:55]
+ 5 │ 
+ 6 │ declare module "*.json" with { readonly type: "json", readonly kind: "data" } {}
+   ·                                                       ────────
+ 7 │ 
+   ╰────
+
+  × TS(1558): An import attributes property cannot have a 'readonly' modifier.
+   ╭─[misc/fail/ambient-module-import-attributes-readonly.ts:8:34]
+ 7 │ 
+ 8 │ declare module "*.config" with { readonly "mode": "strict" };
+   ·                                  ────────
+   ╰────
+
+  × TS(1555): An import attributes property must have a string literal type annotation.
+   ╭─[misc/fail/ambient-module-import-attributes-template.ts:1:40]
+ 1 │ declare module "*.config" with { mode: `strict`, type: "config" } {}
+   ·                                        ────────
+ 2 │ declare module "*.css" with { type: `${kind}` } {}
+   ╰────
+
+  × TS(1555): An import attributes property must have a string literal type annotation.
+   ╭─[misc/fail/ambient-module-import-attributes-template.ts:2:37]
+ 1 │ declare module "*.config" with { mode: `strict`, type: "config" } {}
+ 2 │ declare module "*.css" with { type: `${kind}` } {}
+   ·                                     ─────────
+ 3 │ declare module "*.text" with { type: "text" };
    ╰────
 
   × Cannot assign to 'arguments' in strict mode
@@ -1045,6 +1090,21 @@ Negative Passed: 351/351 (100.00%)
  25 │ class D3 { @this.x m() {} }
     ╰────
 
+  × Expression must be enclosed in parentheses to be used as a decorator.
+   ╭─[misc/fail/decorator-nested-body-context.js:1:2]
+ 1 │ @function() { let y = x[0]; } class A {}
+   ·  ────────────────────────────
+ 2 │ 
+   ╰────
+
+  × Expression must be enclosed in parentheses to be used as a decorator.
+   ╭─[misc/fail/decorator-nested-body-context.js:4:4]
+ 3 │ class B {
+ 4 │   @class { static { let y = x[0]; } } m() {}
+   ·    ──────────────────────────────────
+ 5 │ }
+   ╰────
+
   × Encountered diff marker
     ╭─[misc/fail/diff-markers.js:10:1]
   9 │ function test() {
@@ -1843,6 +1903,13 @@ Negative Passed: 351/351 (100.00%)
    ╭─[misc/fail/irregular-whitespace-nel.js:1:4]
  1 │ varx;
    ·    ─
+   ╰────
+
+  × Invalid Character `​`
+   ╭─[misc/fail/irregular-whitespace-zwsp-nel.ts:1:4]
+ 1 │ var​x;
+   ·    ─
+ 2 │ vary;
    ╰────
 
   × Invalid Character `​`
@@ -5757,6 +5824,38 @@ Negative Passed: 351/351 (100.00%)
    · ╰── Opened here
    ╰────
 
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:2:3]
+ 1 │ interface I {
+ 2 │   readonly get x(): number;
+   ·   ────────
+ 3 │   readonly set x(value: number);
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:3:3]
+ 2 │   readonly get x(): number;
+ 3 │   readonly set x(value: number);
+   ·   ────────
+ 4 │   public get y(): number;
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:4:3]
+ 3 │   readonly set x(value: number);
+ 4 │   public get y(): number;
+   ·   ──────
+ 5 │ }
+   ╰────
+
+  × TS(1131): Property or signature expected.
+   ╭─[misc/fail/oxc-30966.ts:8:3]
+ 7 │ type T = {
+ 8 │   readonly get z(): number;
+   ·   ────────
+ 9 │ };
+   ╰────
+
   × Expected `:` but found `[`
    ╭─[misc/fail/oxc-3320.tsx:1:8]
  1 │ m< $<{3[   $<{3[  $<{3[ m< m$<{3[ m< mm< $<{3[   $<{3[  $<{3[ m< m$<{3[ m< m$<{3[  $<{3[ m< m$<{3[
@@ -6448,6 +6547,14 @@ Negative Passed: 351/351 (100.00%)
  2 │   g<await>();
    ·          ─
  3 │ }
+   ╰────
+
+  × Unexpected private identifier
+   ╭─[misc/fail/ts-type-arguments-private-identifier.ts:4:20]
+ 3 │   m() {
+ 4 │     return a < b > #foo in this;
+   ·                    ────
+ 5 │   }
    ╰────
 
   × Unexpected token

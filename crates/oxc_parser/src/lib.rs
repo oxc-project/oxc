@@ -316,7 +316,9 @@ impl Default for ParseOptions {
 ///
 /// See [`Parser::parse`] for entry function.
 pub struct Parser<'a, C: ParserConfig = NoTokensParserConfig> {
-    source: Source<'a>,
+    allocator: &'a Allocator,
+    source_text: &'a str,
+    source_type: SourceType,
     options: ParseOptions,
     config: C,
 }
@@ -324,20 +326,16 @@ pub struct Parser<'a, C: ParserConfig = NoTokensParserConfig> {
 impl<'a> Parser<'a> {
     /// Create a new [`Parser`]
     ///
-    /// `source_text` is copied into `allocator`.
-    /// [`Program::source_text`] and all strings in the AST refer to that copy.
+    /// `source_text` is parsed in place. It is not copied into `allocator`.
+    /// [`Program::source_text`] and strings in the AST refer to `source_text` itself.
     ///
     /// # Parameters
     /// - `allocator`: [Memory arena](oxc_allocator::Allocator) for allocating AST nodes
     /// - `source_text`: Source code to parse
     /// - `source_type`: Source type (e.g. JavaScript, TypeScript, JSX, ESM Module, Script)
-    ///
-    /// # Panics
-    ///
-    /// Panics if `source_text.len() + Source::PADDING` exceeds `isize::MAX`.
     pub fn new(allocator: &'a Allocator, source_text: &'a str, source_type: SourceType) -> Self {
-        let source = Source::from_str(source_text, source_type, allocator);
-        Self { source, options: ParseOptions::default(), config: NoTokensParserConfig }
+        let options = ParseOptions::default();
+        Self { allocator, source_text, source_type, options, config: NoTokensParserConfig }
     }
 }
 
@@ -354,7 +352,13 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// See [`ParserConfig`] for more details.
     #[must_use]
     pub fn with_config<Config: ParserConfig>(self, config: Config) -> Parser<'a, Config> {
-        Parser { source: self.source, options: self.options, config }
+        Parser {
+            allocator: self.allocator,
+            source_text: self.source_text,
+            source_type: self.source_type,
+            options: self.options,
+            config,
+        }
     }
 
     /// Main entry point
@@ -365,7 +369,11 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// See the [module-level documentation](crate) for examples and more information.
     #[inline]
     pub fn parse(self) -> ParserReturn<'a> {
-        self.source.parse_with_config(self.options, self.config)
+        let Self { allocator, source_text, source_type, options, config } = self;
+        match ValidSource::from_str(source_text, source_type, allocator) {
+            Ok(source) => Source::parse_valid_source(source, options, config),
+            Err(error) => invalid_parser_return(error, source_type, allocator),
+        }
     }
 
     /// Parse a single [`Expression`].
@@ -392,7 +400,9 @@ impl<'a, C: ParserConfig> Parser<'a, C> {
     /// If the source code being parsed has syntax errors.
     #[inline]
     pub fn parse_expression(self) -> Result<Expression<'a>, Diagnostics> {
-        self.source.parse_expression_with_config(self.options, self.config)
+        let source = ValidSource::from_str(self.source_text, self.source_type, self.allocator)
+            .map_err(ParserDiagnostic::into_diagnostic)?;
+        Source::parse_expression_valid_source(source, self.options, self.config)
     }
 }
 
@@ -433,6 +443,23 @@ impl<'a> Source<'a> {
     /// Recoverable errors are stored inside [`ParserReturn::diagnostics`].
     ///
     /// See [`ParserConfig`] for more details.
+    #[inline]
+    pub fn parse_with_config<C: ParserConfig>(
+        self,
+        options: ParseOptions,
+        config: C,
+    ) -> ParserReturn<'a> {
+        let allocator = self.allocator();
+        let source_type = self.source_type();
+        match ValidSource::new(self) {
+            Ok(source) => Self::parse_valid_source(source, options, config),
+            Err(error) => invalid_parser_return(error, source_type, allocator),
+        }
+    }
+
+    /// Parse a [`ValidSource`], with the provided [`ParseOptions`] and [`ParserConfig`].
+    ///
+    /// [`Source::parse_with_config`] and [`Parser::parse`] both call this.
     //
     // # Implementation note
     //
@@ -443,7 +470,7 @@ impl<'a> Source<'a> {
     // copies of every parser method in the final cdylib. None of them can be deduped by COMDAT
     // (different names) or fat LTO (slightly different inlining contexts).
     //
-    // To avoid that, this method and `parse_expression_with_config` dispatch via `Any`
+    // To avoid that, this method and `parse_expression_valid_source` dispatch via `Any`
     // to a non-generic helper for each of the 3 known configs.
     //
     // - Each helper is non-generic, so it's emitted exactly once in `oxc_parser`'s rlib,
@@ -458,39 +485,158 @@ impl<'a> Source<'a> {
     //   monomorphized per consuming crate. That's the same cost the parser had without
     //   this pattern. It's just contained to the rare custom-config case.
     #[inline]
-    pub fn parse_with_config<C: ParserConfig>(
-        self,
+    fn parse_valid_source<C: ParserConfig>(
+        source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
     ) -> ParserReturn<'a> {
         let config_any: &dyn Any = &config;
         if config_any.is::<NoTokensParserConfig>() {
             #[inline(never)]
-            fn parse(source: Source<'_>, options: ParseOptions) -> ParserReturn<'_> {
+            fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, NoTokensParserConfig)
             }
-            parse(self, options)
+            parse(source, options)
         } else if config_any.is::<TokensParserConfig>() {
             #[inline(never)]
-            fn parse(source: Source<'_>, options: ParseOptions) -> ParserReturn<'_> {
+            fn parse(source: ValidSource<'_>, options: ParseOptions) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, TokensParserConfig)
             }
-            parse(self, options)
+            parse(source, options)
         } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: Source<'_>,
+                source: ValidSource<'_>,
                 options: ParseOptions,
                 config: RuntimeParserConfig,
             ) -> ParserReturn<'_> {
                 ParserImpl::parse(source, options, config)
             }
-            parse(self, options, config)
+            parse(source, options, config)
         } else {
             // User-defined `ParserConfig`. Generic codegen here, monomorphized per consuming crate.
             // Users using custom configs would need to perform the monomorphization themselves.
-            ParserImpl::parse(self, options, config)
+            ParserImpl::parse(source, options, config)
         }
+    }
+
+    /// Parse a section of this [`Source`], with default [`ParseOptions`].
+    ///
+    /// This is for files which contain JS/TS code embedded in something else
+    /// (e.g. `.vue`, `.svelte`, `.astro`). The section is parsed in place, without copying it.
+    ///
+    /// The section is the bytes of the source from offset `start` up to (not including) `end`.
+    /// It's parsed as `source_type`. The [`SourceType`] of the [`Source`] itself is not used.
+    ///
+    /// [`Span`]s in the returned AST are relative to the start of the section,
+    /// and [`Program::source_text`] is the text of the section only.
+    /// Use [`Source::into_str`] to get the text of the whole source, after parsing its sections.
+    /// If a section is the whole source, and it's valid UTF-8, [`Source::into_str`] does not
+    /// validate the source again.
+    ///
+    /// Sections must be parsed in the order they appear in the source, and must not overlap.
+    /// The ASTs of sections which have been parsed borrow their source text.
+    ///
+    /// Returns an empty `Program` on unrecoverable error.
+    /// Recoverable errors are stored inside [`ParserReturn::diagnostics`].
+    /// It's an unrecoverable error if the section is not valid UTF-8, which includes `start`
+    /// or `end` not being on a UTF-8 character boundary. The rest of the source does not need
+    /// to be valid UTF-8.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use oxc_allocator::Allocator;
+    /// use oxc_parser::Source;
+    /// use oxc_span::SourceType;
+    ///
+    /// let allocator = Allocator::default();
+    /// let html = "<script>let x = 1;</script><script>let y = 2;</script>";
+    /// let mut source = Source::from_str(html, SourceType::mjs(), &allocator);
+    ///
+    /// let ret1 = source.parse_section(SourceType::mjs(), 8, 18);
+    /// assert_eq!(ret1.program.source_text, "let x = 1;");
+    ///
+    /// let ret2 = source.parse_section(SourceType::ts(), 35, 45);
+    /// assert_eq!(ret2.program.source_text, "let y = 2;");
+    ///
+    /// assert_eq!(source.into_str().unwrap(), html);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if any of:
+    ///
+    /// - `start > end`.
+    /// - `end > self.len()`.
+    /// - `start` is before the end of a section which was parsed previously.
+    ///
+    /// [`Span`]: oxc_span::Span
+    pub fn parse_section(
+        &mut self,
+        source_type: SourceType,
+        start: usize,
+        end: usize,
+    ) -> ParserReturn<'a> {
+        self.parse_section_with_options(source_type, start, end, ParseOptions::default())
+    }
+
+    /// Parse a section of this [`Source`], with the provided [`ParseOptions`].
+    ///
+    /// See [`Source::parse_section`] for details.
+    ///
+    /// # Panics
+    ///
+    /// Panics in the same circumstances as [`Source::parse_section`].
+    pub fn parse_section_with_options(
+        &mut self,
+        source_type: SourceType,
+        start: usize,
+        end: usize,
+        options: ParseOptions,
+    ) -> ParserReturn<'a> {
+        self.parse_section_with_config(source_type, start, end, options, NoTokensParserConfig)
+    }
+
+    /// Parse a section of this [`Source`], with the provided [`ParseOptions`]
+    /// and [`ParserConfig`].
+    ///
+    /// See [`Source::parse_section`] and [`ParserConfig`] for details.
+    ///
+    /// # Panics
+    ///
+    /// Panics in the same circumstances as [`Source::parse_section`].
+    #[inline]
+    pub fn parse_section_with_config<C: ParserConfig>(
+        &mut self,
+        source_type: SourceType,
+        start: usize,
+        end: usize,
+        options: ParseOptions,
+        config: C,
+    ) -> ParserReturn<'a> {
+        // SAFETY: `parse_with_config` consumes the section `Source`. The parser and lexer
+        // it creates are dropped before it returns, and `SourcePosition`s cannot outlive them,
+        // because they're branded. `ParserReturn` contains only references to the section's
+        // source text, and offsets into it.
+        let ret = unsafe {
+            self.with_section(source_type, start, end, |section| {
+                section.parse_with_config(options, config)
+            })
+        };
+
+        // If the section is the whole source, and the parser found it to be valid UTF-8,
+        // record that, so `Source::as_str` and `Source::into_str` do not validate it again
+        if start == 0 && ret.program.source_text.len() == self.len() {
+            // SAFETY: `Program::source_text` is the text of the section if the parser found
+            // the section to be valid UTF-8, and is empty if it did not.
+            // The section starts at the start of the source, and `Program::source_text`
+            // is as long as the source. So either the section is the whole source,
+            // and it's valid UTF-8, or the source is empty, which is also valid UTF-8.
+            unsafe { self.set_valid_utf8() };
+        }
+
+        ret
     }
 
     /// Parse this [`Source`] as a single [`Expression`], with default [`ParseOptions`].
@@ -538,12 +684,26 @@ impl<'a> Source<'a> {
     /// # Errors
     ///
     /// Returns `Err` if the source has syntax errors, or is not valid UTF-8.
-    //
-    // # Implementation note
-    // Dispatches via `Any`, same as `parse_with_config` does.
     #[inline]
     pub fn parse_expression_with_config<C: ParserConfig>(
         self,
+        options: ParseOptions,
+        config: C,
+    ) -> Result<Expression<'a>, Diagnostics> {
+        let source = ValidSource::new(self).map_err(ParserDiagnostic::into_diagnostic)?;
+        Self::parse_expression_valid_source(source, options, config)
+    }
+
+    /// Parse a [`ValidSource`] as a single [`Expression`], with the provided [`ParseOptions`]
+    /// and [`ParserConfig`].
+    ///
+    /// [`Source::parse_expression_with_config`] and [`Parser::parse_expression`] both call this.
+    //
+    // # Implementation note
+    // Dispatches via `Any`, same as `parse_valid_source` does.
+    #[inline]
+    fn parse_expression_valid_source<C: ParserConfig>(
+        source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
     ) -> Result<Expression<'a>, Diagnostics> {
@@ -551,33 +711,33 @@ impl<'a> Source<'a> {
         if config_any.is::<NoTokensParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: Source<'_>,
+                source: ValidSource<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, NoTokensParserConfig)
             }
-            parse(self, options)
+            parse(source, options)
         } else if config_any.is::<TokensParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: Source<'_>,
+                source: ValidSource<'_>,
                 options: ParseOptions,
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, TokensParserConfig)
             }
-            parse(self, options)
+            parse(source, options)
         } else if let Some(&config) = config_any.downcast_ref::<RuntimeParserConfig>() {
             #[inline(never)]
             fn parse(
-                source: Source<'_>,
+                source: ValidSource<'_>,
                 options: ParseOptions,
                 config: RuntimeParserConfig,
             ) -> Result<Expression<'_>, Diagnostics> {
                 ParserImpl::parse_expression(source, options, config)
             }
-            parse(self, options, config)
+            parse(source, options, config)
         } else {
-            ParserImpl::parse_expression(self, options, config)
+            ParserImpl::parse_expression(source, options, config)
         }
     }
 }
@@ -673,7 +833,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     ///
     /// Returns an empty `Program` on unrecoverable error,
     /// Recoverable errors are stored inside `errors`.
-    fn parse(source: Source<'a>, options: ParseOptions, config: C) -> ParserReturn<'a> {
+    fn parse(source: ValidSource<'a>, options: ParseOptions, config: C) -> ParserReturn<'a> {
         // The `ParserImpl` is created inside the closure, with the closure's lifetime `'brand`.
         // The closure must accept any `'brand`, so code in it can't treat `'brand` as the same
         // as any other lifetime. That makes `'brand` a brand (see `oxc_data_structures::brands`).
@@ -696,18 +856,11 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     /// [`brands`]: oxc_data_structures::brands
     #[inline]
     fn parse_impl(
-        source: Source<'a>,
+        source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> ParserReturn<'a> {
-        let allocator = source.allocator();
-        let source_type = source.source_type();
-        let source = match ValidSource::new(source) {
-            Ok(source) => source,
-            Err(error) => return invalid_parser_return(error, source_type, allocator),
-        };
-
         let mut parser = Self::new(source, options, config, brand_origin);
 
         let mut program = parser.parse_program();
@@ -797,7 +950,7 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     }
 
     fn parse_expression(
-        source: Source<'a>,
+        source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
     ) -> Result<Expression<'a>, Diagnostics> {
@@ -829,13 +982,11 @@ impl<'a, C: ParserConfig> ParserImpl<'a, C> {
     ///
     /// [`brands`]: oxc_data_structures::brands
     fn parse_expression_impl(
-        source: Source<'a>,
+        source: ValidSource<'a>,
         options: ParseOptions,
         config: C,
         brand_origin: BrandOrigin<'a>,
     ) -> Result<Expression<'a>, Diagnostics> {
-        let source = ValidSource::new(source).map_err(ParserDiagnostic::into_diagnostic)?;
-
         let mut parser = Self::new(source, options, config, brand_origin);
 
         // Initialize by moving onto the first token
@@ -1646,13 +1797,178 @@ mod test {
         assert_eq!(diagnostics[0].to_string(), "File appears to be binary.");
     }
 
+    /// Get the `start` and `end` offsets of the 1st occurrence of `section` in `source_text`.
+    fn section_offsets(source_text: &str, section: &str) -> (usize, usize) {
+        let start = source_text.find(section).unwrap();
+        (start, start + section.len())
+    }
+
+    /// `Source::parse_section` parses only the section, and leaves the source unaltered.
     #[test]
-    fn parser_new_copies_source_text() {
+    fn source_parse_section() {
+        let allocator = Allocator::default();
+
+        // The lexer must not read on into what follows a section.
+        // If it did, 1st section would end with identifier `foobar` and a comment,
+        // and 2nd with an unterminated string.
+        let source_text =
+            "<script>let x = foo</script>bar // <script lang='ts'>let y: T = 'qux</script>'";
+        let mut source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+
+        let (start, end) = section_offsets(source_text, "let x = foo");
+        let ret1 = source.parse_section(SourceType::mjs(), start, end);
+        assert!(!ret1.fatal_error);
+        assert!(ret1.diagnostics.is_empty());
+        assert_eq!(ret1.program.source_text, "let x = foo");
+        assert_eq!(ret1.program.body.len(), 1);
+        assert_eq!(ret1.program.span.end, 11);
+        assert!(ret1.program.comments.is_empty());
+        assert!(ret1.program.source_type.is_javascript());
+        assert_eq!(source.as_bytes(), source_text.as_bytes());
+
+        let (start, end) = section_offsets(source_text, "let y: T = 'qux");
+        let options = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
+        let ret2 = source.parse_section_with_options(SourceType::ts(), start, end, options);
+        assert!(ret2.fatal_error);
+        assert_eq!(ret2.diagnostics.len(), 1);
+        assert_eq!(ret2.diagnostics[0].to_string(), "Unterminated string");
+        assert_eq!(ret2.program.source_text, "let y: T = 'qux");
+        assert!(ret2.program.source_type.is_typescript());
+        assert_eq!(source.as_bytes(), source_text.as_bytes());
+
+        // Source text of the sections is within the `Source`, not a copy
+        let source_text_in_arena = source.into_str().unwrap();
+        assert_eq!(source_text_in_arena, source_text);
+        let range = source_text_in_arena.as_bytes().as_ptr_range();
+        assert!(range.contains(&ret1.program.source_text.as_ptr()));
+        assert!(range.contains(&ret2.program.source_text.as_ptr()));
+        assert_eq!(ret1.program.source_text, "let x = foo");
+    }
+
+    /// `Source::parse_section` handles sections at the start and end of the source,
+    /// empty sections, and a section which is the whole source.
+    #[test]
+    fn source_parse_section_bounds() {
+        let allocator = Allocator::default();
+        let source_text = "a;b;c";
+        let len = source_text.len();
+
+        for (start, end, expected) in
+            [(0, 2, "a;"), (2, 2, ""), (2, 4, "b;"), (4, len, "c"), (len, len, "")]
+        {
+            let mut source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+            let ret = source.parse_section(SourceType::mjs(), start, end);
+            assert!(ret.diagnostics.is_empty());
+            assert_eq!(ret.program.source_text, expected);
+            assert_eq!(ret.program.body.len(), usize::from(!expected.is_empty()));
+            assert_eq!(source.as_bytes(), source_text.as_bytes());
+        }
+
+        // All sections of 1 source, in order. 2 sections can share a boundary.
+        let mut source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+        for (start, end, expected) in [(0, 2, "a;"), (2, 4, "b;"), (4, 4, ""), (4, len, "c")] {
+            let ret = source.parse_section(SourceType::mjs(), start, end);
+            assert!(ret.diagnostics.is_empty());
+            assert_eq!(ret.program.source_text, expected);
+        }
+        assert_eq!(source.into_str(), Ok(source_text));
+
+        // Whole source, followed by parsing the `Source` itself
+        let mut source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+        let ret = source.parse_section(SourceType::mjs(), 0, len);
+        assert_eq!(ret.program.body.len(), 3);
+        let ret = source.parse();
+        assert_eq!(ret.program.body.len(), 3);
+        assert_eq!(ret.program.source_text, source_text);
+
+        // Section longer than the padding, followed by more than the padding
+        let section = format!("x = [{}];", "1,".repeat(Source::PADDING * 2));
+        let source_text = format!("{}{section}{}", "(".repeat(100), ")".repeat(100));
+        let mut source = Source::from_str(&source_text, SourceType::mjs(), &allocator);
+        let ret = source.parse_section(SourceType::mjs(), 100, 100 + section.len());
+        assert!(ret.diagnostics.is_empty());
+        assert_eq!(ret.program.source_text, section);
+        assert_eq!(source.into_str(), Ok(source_text.as_str()));
+    }
+
+    /// `Source::parse_section` only requires the section itself to be valid UTF-8.
+    #[test]
+    fn source_parse_section_utf8() {
+        let allocator = Allocator::default();
+
+        // Source which is known to be valid UTF-8. Section on character boundaries.
+        let source_text = "日本語;'日本語';日本語";
+        let (start, end) = section_offsets(source_text, "'日本語';");
+        let mut source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+        let ret = source.parse_section(SourceType::mjs(), start, end);
+        assert!(ret.diagnostics.is_empty());
+        assert_eq!(ret.program.source_text, "'日本語';");
+
+        // Same source, but section starts or ends in the middle of a character
+        for (start, end) in [(start - 2, end), (start, end + 1), (start + 2, end)] {
+            let mut source = Source::from_str(source_text, SourceType::mjs(), &allocator);
+            let ret = source.parse_section(SourceType::mjs(), start, end);
+            assert!(ret.fatal_error);
+            assert_eq!(ret.program.source_text, "");
+            assert_eq!(ret.diagnostics.len(), 1);
+            assert_eq!(ret.diagnostics[0].to_string(), "File appears to be binary.");
+            assert_eq!(source.as_bytes(), source_text.as_bytes());
+        }
+
+        // Source which is not valid UTF-8, but the section is
+        let source_bytes = b"\xFF;'abc';\xFF";
+        let mut source = Source::from_bytes(source_bytes, SourceType::mjs(), &allocator);
+        let ret = source.parse_section(SourceType::mjs(), 2, 8);
+        assert!(ret.diagnostics.is_empty());
+        assert_eq!(ret.program.source_text, "'abc';");
+        assert_eq!(source.as_bytes(), source_bytes);
+        assert!(source.into_str().is_err());
+
+        // Source which is not valid UTF-8, and nor is the section
+        let mut source = Source::from_bytes(source_bytes, SourceType::mjs(), &allocator);
+        let ret = source.parse_section(SourceType::mjs(), 2, source_bytes.len());
+        assert!(ret.fatal_error);
+        assert_eq!(ret.diagnostics.len(), 1);
+        assert_eq!(ret.diagnostics[0].to_string(), "File appears to be binary.");
+    }
+
+    /// `Source::parse_section` panics if section ends before it starts.
+    #[test]
+    #[should_panic(expected = "Section is out of bounds")]
+    fn source_parse_section_start_after_end() {
+        let allocator = Allocator::default();
+        let mut source = Source::from_str("a;b;c", SourceType::mjs(), &allocator);
+        source.parse_section(SourceType::mjs(), 3, 2);
+    }
+
+    /// `Source::parse_section` panics if section ends after end of the source.
+    #[test]
+    #[should_panic(expected = "Section is out of bounds")]
+    fn source_parse_section_end_out_of_bounds() {
+        let allocator = Allocator::default();
+        let mut source = Source::from_str("a;b;c", SourceType::mjs(), &allocator);
+        source.parse_section(SourceType::mjs(), 2, 6);
+    }
+
+    /// `Source::parse_section` panics if section starts before the end of the previous section.
+    #[test]
+    #[should_panic(expected = "Section overlaps a section which is already parsed")]
+    fn source_parse_section_overlap() {
+        let allocator = Allocator::default();
+        let mut source = Source::from_str("a;b;c", SourceType::mjs(), &allocator);
+        source.parse_section(SourceType::mjs(), 2, 4);
+        source.parse_section(SourceType::mjs(), 3, 5);
+    }
+
+    /// `Parser` parses the source text in place, without copying it.
+    #[test]
+    fn parser_new_does_not_copy_source_text() {
         let allocator = Allocator::default();
         let source_text = "let x = 1;";
+        #[expect(clippy::disallowed_methods)]
         let ret = Parser::new(&allocator, source_text, SourceType::mjs()).parse();
         assert_eq!(ret.program.source_text, source_text);
-        assert_ne!(ret.program.source_text.as_ptr(), source_text.as_ptr());
+        assert_eq!(ret.program.source_text.as_ptr(), source_text.as_ptr());
     }
 
     /// `Parser` passes its options and config on to the parser.
@@ -1661,6 +1977,7 @@ mod test {
         let allocator = Allocator::default();
         let options = ParseOptions { preserve_parens: false, ..ParseOptions::default() };
 
+        #[expect(clippy::disallowed_methods)]
         let ret = Parser::new(&allocator, "(x);", SourceType::mjs())
             .with_options(options)
             .with_config(config::TokensParserConfig)
@@ -1670,6 +1987,7 @@ mod test {
         assert!(matches!(stmt.expression, Expression::Identifier(_)));
         assert!(!ret.tokens.is_empty());
 
+        #[expect(clippy::disallowed_methods)]
         let expr = Parser::new(&allocator, "(x)", SourceType::mjs())
             .with_options(options)
             .with_config(config::TokensParserConfig)

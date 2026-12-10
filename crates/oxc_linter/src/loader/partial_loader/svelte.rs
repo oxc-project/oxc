@@ -18,7 +18,13 @@ impl<'a> SveltePartialLoader<'a> {
         Self { source_text }
     }
 
-    pub fn parse(self) -> Vec<JavaScriptSource<'a>> {
+    /// Find the JS/TS code in the file.
+    ///
+    /// The sections must be returned in the order they appear in the file, and must not overlap.
+    /// See [`PartialLoader::parse`].
+    ///
+    /// [`PartialLoader::parse`]: super::PartialLoader::parse
+    pub fn parse(self) -> Vec<JavaScriptSource> {
         self.parse_scripts()
     }
 
@@ -26,7 +32,7 @@ impl<'a> SveltePartialLoader<'a> {
     ///  * one `<script>` block
     ///  * one `<script context="module">` or `<script module>` block
     ///    <https://github.com/sveltejs/svelte.dev/blob/ba7ad256f786aa5bc67eac3a58608f3f50b59e91/apps/svelte.dev/content/tutorial/02-advanced-svelte/08-script-module/02-module-exports/index.md>
-    fn parse_scripts(&self) -> Vec<JavaScriptSource<'a>> {
+    fn parse_scripts(&self) -> Vec<JavaScriptSource> {
         let mut pointer = 0;
         let Some(result1) = self.parse_script(&mut pointer) else {
             return vec![];
@@ -37,7 +43,8 @@ impl<'a> SveltePartialLoader<'a> {
         vec![result1, result2]
     }
 
-    fn parse_script(&self, pointer: &mut usize) -> Option<JavaScriptSource<'a>> {
+    /// Find the next `<script>` block, starting at offset `pointer`, and advance `pointer` past it.
+    fn parse_script(&self, pointer: &mut usize) -> Option<JavaScriptSource> {
         let script_start_finder = Finder::new(SCRIPT_START);
         let script_end_finder = Finder::new(SCRIPT_END);
         let comment_start_finder = FinderRev::new(COMMENT_START);
@@ -83,11 +90,9 @@ impl<'a> SveltePartialLoader<'a> {
             let js_end = *pointer + offset;
             *pointer += offset + SCRIPT_END.len();
 
-            let source_text = &self.source_text[js_start..js_end];
-
             // NOTE: loader checked that source_text.len() is less than u32::MAX
             #[expect(clippy::cast_possible_truncation)]
-            return Some(JavaScriptSource::partial(source_text, source_type, js_start as u32));
+            return Some(JavaScriptSource::partial(source_type, js_start as u32, js_end as u32));
         }
     }
 
@@ -106,10 +111,18 @@ impl<'a> SveltePartialLoader<'a> {
 
 #[cfg(test)]
 mod test {
-    use super::{JavaScriptSource, SveltePartialLoader};
+    use crate::loader::partial_loader::test_utils::SourcePart;
 
-    fn parse_svelte(source_text: &str) -> JavaScriptSource<'_> {
-        let sources = SveltePartialLoader::new(source_text).parse();
+    use super::SveltePartialLoader;
+
+    /// Parse `source_text` as a `.svelte` file, and get its JS/TS sections.
+    fn parse_svelte_sections(source_text: &str) -> Vec<SourcePart<'_>> {
+        SourcePart::collect(SveltePartialLoader::new(source_text).parse(), source_text)
+    }
+
+    /// Parse `source_text` as a `.svelte` file, and get the first JS/TS section.
+    fn parse_svelte(source_text: &str) -> SourcePart<'_> {
+        let sources = parse_svelte_sections(source_text);
         *sources.first().unwrap()
     }
 
@@ -167,7 +180,7 @@ mod test {
         <h1>Hello World</h1>
         "#;
 
-        let sources = SveltePartialLoader::new(source_text).parse();
+        let sources = parse_svelte_sections(source_text);
         assert_eq!(sources.len(), 2);
         assert_eq!(
             sources[0].source_text.trim(),
@@ -189,7 +202,7 @@ mod test {
         </script>
         "#;
 
-        let sources = SveltePartialLoader::new(source_text).parse();
+        let sources = parse_svelte_sections(source_text);
         assert_eq!(sources.len(), 2);
         assert_eq!(sources[0].source_text.trim(), "debugger;");
         assert_eq!(sources[1].source_text.trim(), r#"console.log("hi");"#);
@@ -333,7 +346,7 @@ let browser = true;
   <script src="/" onload={() => {}}></script>
 {/if}"#;
 
-        let sources = SveltePartialLoader::new(source_text).parse();
+        let sources = parse_svelte_sections(source_text);
         assert_eq!(sources.len(), 2);
         assert_eq!(sources[0].source_text.trim(), "let browser = true;");
         assert_eq!(sources[1].source_text, "");
@@ -345,7 +358,7 @@ let browser = true;
   <script src="/" onload={() => {}}></script>
 {/if}"#;
 
-        let sources = SveltePartialLoader::new(source_text).parse();
+        let sources = parse_svelte_sections(source_text);
         assert_eq!(sources.len(), 1);
         assert_eq!(sources[0].source_text, "");
     }

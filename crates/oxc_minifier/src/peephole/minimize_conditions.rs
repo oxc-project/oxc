@@ -4,7 +4,6 @@ use oxc_ecmascript::{
     constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, IsInt32OrUint32},
     side_effects::MayHaveSideEffects,
 };
-use oxc_semantic::ReferenceFlags;
 use oxc_span::GetSpan;
 
 use crate::TraverseCtx;
@@ -48,6 +47,31 @@ impl<'a> PeepholeOptimizations {
                     a = Self::join_with_left_associative_op(span, op, a, left, ctx);
                     b = right;
                 }
+                // "a op (b, c op d)" => "a op (b, c) op d" when `c` needs parentheses
+                // as the left operand of `op`, which the sequence's own parentheses
+                // then cover: "a && (b, (c || d) && e)" => "a && (b, c || d) && e"
+                Expression::SequenceExpression(mut sequence_expr)
+                    if matches!(
+                        sequence_expr.expressions.last(),
+                        Some(Expression::LogicalExpression(last))
+                            if last.operator == op && Self::binds_looser_than_logical(&last.left, op)
+                    ) =>
+                {
+                    let Some(Expression::LogicalExpression(last)) = sequence_expr.expressions.pop()
+                    else {
+                        unreachable!()
+                    };
+                    let LogicalExpression { left, right, .. } = last.unbox();
+                    sequence_expr.expressions.push(left);
+                    a = Self::join_with_left_associative_op(
+                        span,
+                        op,
+                        a,
+                        Expression::SequenceExpression(sequence_expr),
+                        ctx,
+                    );
+                    b = right;
+                }
                 b => break b,
             }
         };
@@ -56,6 +80,19 @@ impl<'a> PeepholeOptimizations {
         let mut logic_expr = Expression::new_logical_expression(span, a, op, b, ctx);
         Self::minimize_logical_expression(&mut logic_expr, ctx);
         logic_expr
+    }
+
+    /// Whether `expr` needs parentheses as the left operand of a logical `op`.
+    fn binds_looser_than_logical(expr: &Expression<'a>, op: LogicalOperator) -> bool {
+        match expr {
+            Expression::LogicalExpression(e) => e.operator != op,
+            Expression::AssignmentExpression(_)
+            | Expression::ConditionalExpression(_)
+            | Expression::ArrowFunctionExpression(_)
+            | Expression::YieldExpression(_)
+            | Expression::SequenceExpression(_) => true,
+            _ => false,
+        }
     }
 
     // `typeof foo === 'number'` -> `typeof foo == 'number'`
@@ -129,28 +166,20 @@ impl<'a> PeepholeOptimizations {
         if !matches!(e.operator, BinaryOperator::Equality | BinaryOperator::Inequality) {
             return;
         }
-        if let Some(ConstantValue::Boolean(left_bool)) = e.left.evaluate_value(ctx)
-            && !e.left.may_have_side_effects(ctx)
-        {
-            let new_left = Expression::new_numeric_literal(
-                e.left.span(),
-                if left_bool { 1.0 } else { 0.0 },
-                None,
-                ctx,
-            );
-            ctx.replace_expression(&mut e.left, new_left);
-            return;
-        }
-        if let Some(ConstantValue::Boolean(right_bool)) = e.right.evaluate_value(ctx)
-            && !e.right.may_have_side_effects(ctx)
-        {
-            let new_right = Expression::new_numeric_literal(
-                e.right.span(),
-                if right_bool { 1.0 } else { 0.0 },
-                None,
-                ctx,
-            );
-            ctx.replace_expression(&mut e.right, new_right);
+        let e = e.as_mut();
+        for operand in [&mut e.left, &mut e.right] {
+            if let Some(ConstantValue::Boolean(value)) = operand.evaluate_value(ctx)
+                && !operand.may_have_side_effects(ctx)
+            {
+                let new_expr = Expression::new_numeric_literal(
+                    operand.span(),
+                    if value { 1.0 } else { 0.0 },
+                    None,
+                    ctx,
+                );
+                ctx.replace_expression(operand, new_expr);
+                return;
+            }
         }
     }
 
@@ -204,8 +233,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
 
-        let reference = ctx.scoping_mut().get_reference_mut(write_id_ref.reference_id());
-        reference.flags_mut().insert(ReferenceFlags::Read);
+        ctx.mark_reference_as_read(write_id_ref.reference_id());
 
         expr.operator = logical_expr.operator.to_assignment_operator();
         ctx.drop_expression(&logical_expr.left);

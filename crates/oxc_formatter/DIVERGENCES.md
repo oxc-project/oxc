@@ -501,6 +501,11 @@ A union type claims the after-operator comments as its leading comments and plac
 
 - Why: invariant (prettier/prettier#19894, prettier/prettier#12880, prettier/prettier#7745, prettier/prettier#5900)
 - Pin: see the per-shape list below
+- Conformance:
+  - `externals/prettier/js/import-assertions/empty.js` (an import's `with`)
+  - `externals/prettier/js/import-assertions/keyword-detect.js` (an import's `with`)
+  - `externals/prettier/js/import-attributes/empty.js` (an import's `with`)
+  - `externals/prettier/js/import-attributes/keyword-detect.js` (an import's `with`)
 
 The head-body comment policy family (see AGENTS.md "Head-body and operator gaps (class 3)"): comments between a head and its body keep their position, where Prettier's attachment relocates them across the delimiters (a body's braces, a head's parens), user content.
 The invariant: an own-line comment pulled inside braces or parens, or hoisted above a label, no longer has the code after it starting its next line (a `-next-line` target lost), and the for-in/for-of head is not a fixpoint.
@@ -535,6 +540,9 @@ The shapes, each pinned by its fixture:
   - `tests/fixtures/js/comments/for-head-slots.js`
 - Comments between a `}` and a following `else`/`catch`/`finally`/`while` keep their side of the keyword; Prettier pulls them into the next block (or past a do-while's whole `while (x);` head)
   - `tests/fixtures/js/comments/try-catch-finally-head.js`, `tests/fixtures/js/comments/do-while-head.js`
+- Comments around a module's `with` (`assert`) keep their side of the keyword, and one in its empty `{}` stays inside;
+  Prettier moves them before the keyword (`"m" /* c */ with {}`), a line comment past the statement's `;`
+  - `tests/fixtures/js/import-attributes/keyword-comments.js`, `tests/fixtures/ts/comments/declaration-head-body.ts`
 - A line comment inside a for-in/for-of head stays before the `)` (the head flushes it); Prettier moves it past the body's `{` and is not a fixpoint there (prettier/prettier#12880)
   - `tests/fixtures/js/comments/head-paren-line-comment.js`
 - A blank line between an own-line comment and a following `else` is preserved like any other leading position; Prettier collapses it
@@ -569,6 +577,8 @@ The shapes, each pinned by its fixture:
   - `externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts`
   - `externals/ng-zorro-antd/components/tree-select/tree-select.component.ts`
   - `externals/ng-zorro-antd/components/upload/upload.component.ts`
+  - `externals/astrowind/components/common/Metadata.astro`
+  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/prettier/typescript/union/consistent-with-flow/81-characters.ts`
   - `externals/prettier/typescript/union/union-parens.ts` (the `as (string | undefined)[]` cast)
   - `externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue`
@@ -678,41 +688,42 @@ One char over and the outputs converge.
 
 ## suppressed-terminator-per-semi
 
-- Why: uniform-rule (same construct, same output: suppressed statement)
+- Why: uniform-rule (same construct, same output: suppressed statement; prettier/prettier#20557)
 - Pin: `tests/fixtures/js/semicolons/suppressed-statement.js`, `tests/fixtures/ts/semicolons/suppressed-class-member.ts`
-- Conformance:
-  - `externals/prettier/js/ignore/issue-11077.js`
-  - `externals/prettier/markdown/markdown/real-world-case.md`
-  - `externals/plugin-astro/other/prettier-ignore-js/input.astro`
 
-```js
+```ts
 // input (semi: true)
-stmt(   ) // prettier-ignore
-a => a
-class C {
-  q   = 2 // prettier-ignore
+// prettier-ignore
+type A = 1
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void
 }
 
 // ours
-stmt(   ); // prettier-ignore
-(a) => a;
-class C {
-  q   = 2; // prettier-ignore
+// prettier-ignore
+type A = 1;
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void;
 }
 
 // prettier
-stmt(   ) // prettier-ignore
-(a) => a;
-class C {
-  q   = 2 // prettier-ignore
+// prettier-ignore
+type A = 1
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void
 }
 ```
 
-A suppression comment protects content; a terminator the formatter owns (a statement's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
-Prettier prints that way for statements whose source had a `;` (its `__contentEnd`), but leaves a `;`-less statement alone (the output above re-parses as `stmt(   )(a) => a`, a syntax error),
-and prints a class property whole under `semi: true`, so it never adds one there (under `semi: false` it drops the source `;` since prettier/prettier#20429),
-and type aliases, `declare function`s, abstract methods and index signatures whole under both, `;` included.
-One rule instead, the statement's, for every terminator-owned node.
+A suppression comment protects content; a terminator the formatter owns (a statement's, directive's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
+Prettier does so for a statement, a directive and a class property since prettier/prettier#20557,
+but prints unexported type aliases, `declare function`s, abstract methods and index signatures whole, `;` included.
+Its node list is still converging on that rule, so ours takes it now for every terminator-owned node:
+- the review of #20557: [“many cases not tested”](https://github.com/prettier/prettier/pull/20557#discussion_r4626459387)
+- prettier/prettier#20716: no `;` after an exported function, class, interface or enum
+- prettier/prettier#20719 (open): no `;` for any node without a terminator of its own; ours already matches
 
 ## suppressed-cast-comment-asi-guard
 

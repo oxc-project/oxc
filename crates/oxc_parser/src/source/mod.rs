@@ -46,6 +46,14 @@ mod tests;
 ///
 /// `Source` does not check that the source bytes are valid UTF-8.
 ///
+/// # Parsing
+///
+/// - [`parse`] parses the whole source. There are variants of it which take
+///   [`ParseOptions`] and a [`ParserConfig`].
+/// - [`parse_expression`] parses the whole source as a single expression.
+/// - [`parse_section`] parses a section of the source, for files which contain JS/TS code
+///   embedded in something else (e.g. `.vue`, `.svelte`, `.astro`).
+///
 /// # Example
 ///
 /// ```
@@ -65,6 +73,11 @@ mod tests;
 /// [`read_from_file`]: Self::read_from_file
 /// [`read_from_file_with_source_type`]: Self::read_from_file_with_source_type
 /// [`read_from_reader`]: Self::read_from_reader
+/// [`parse`]: Self::parse
+/// [`parse_expression`]: Self::parse_expression
+/// [`parse_section`]: Self::parse_section
+/// [`ParseOptions`]: crate::ParseOptions
+/// [`ParserConfig`]: crate::config::ParserConfig
 //
 // # Invariants
 //
@@ -72,8 +85,12 @@ mod tests;
 // 2. `ptr` is valid for reading and writing all of that region, for the whole of `'a`.
 // 3. The first `len` bytes of the region are initialized.
 // 4. The `PADDING` bytes after them are zero.
-// 5. No reference to any part of the region exists, except ones which borrow this `Source`.
-// 6. If `is_valid_utf8` is `true`, the first `len` bytes are valid UTF-8.
+// 5. No reference to any byte of the region at offset `sections_end` or later exists,
+//    except ones which borrow this `Source`.
+// 6. Bytes of the region before offset `sections_end` may be referenced for the whole of `'a`
+//    (by ASTs of sections which have been parsed). Nothing writes to them.
+// 7. `sections_end <= len`.
+// 8. If `is_valid_utf8` is `true`, the first `len` bytes are valid UTF-8.
 //
 // `Source` is not `Clone` or `Copy`. A 2nd copy would be a way to break invariant (5).
 pub struct Source<'a> {
@@ -81,6 +98,9 @@ pub struct Source<'a> {
     ptr: NonNull<u8>,
     /// Length of source in bytes, not including padding.
     len: usize,
+    /// Offset of end of the last section parsed with `Source::parse_section`.
+    /// 0 if no section has been parsed.
+    sections_end: usize,
     /// `true` if source bytes are known to be valid UTF-8.
     is_valid_utf8: bool,
     /// Source type to parse source as.
@@ -271,7 +291,7 @@ impl<'a> Source<'a> {
         // and that no reference to the last `PADDING` bytes of them exists
         unsafe { ptr.add(len).write_bytes(0, Self::PADDING) };
 
-        Self { ptr, len, is_valid_utf8, source_type, allocator }
+        Self { ptr, len, sections_end: 0, is_valid_utf8, source_type, allocator }
     }
 
     /// Convert this [`Source`] into its raw parts.
@@ -296,6 +316,10 @@ impl<'a> Source<'a> {
     /// It must be treated as read-only. Nothing may be written through it, or through any pointer
     /// derived from it. The only exception is passing it to [`from_raw_parts`] to recreate
     /// the [`Source`].
+    ///
+    /// Recreating the [`Source`] is subject to [`from_raw_parts`]'s safety requirements.
+    /// In particular, if sections of this [`Source`] have been parsed, it cannot be recreated
+    /// while any reference to their source text exists (e.g. in their ASTs).
     ///
     /// Code which created this [`Source`] may rely on the source bytes being unchanged
     /// (e.g. to recreate it later as known-valid UTF-8).
@@ -385,9 +409,15 @@ impl<'a> Source<'a> {
     /// If source is not already known to be valid UTF-8, this validates it,
     /// which is a pass over the whole source.
     ///
+    /// Use this to get the whole source text after parsing sections of it with
+    /// [`Source::parse_section`]. When the whole source is parsed with [`Source::parse`],
+    /// [`Program::source_text`] is the source text.
+    ///
     /// # Errors
     ///
     /// Returns [`Utf8Error`] if source is not valid UTF-8.
+    ///
+    /// [`Program::source_text`]: oxc_ast::ast::Program::source_text
     #[inline]
     pub fn into_str(mut self) -> Result<&'a str, Utf8Error> {
         if !self.is_valid_utf8 {
@@ -442,10 +472,135 @@ impl<'a> Source<'a> {
         }
 
         // Source bytes consist only of UTF-8 encodings of whitespace characters,
-        // so they are valid UTF-8. This upholds invariant (6).
+        // so they are valid UTF-8. This upholds invariant (8).
         self.is_valid_utf8 = true;
 
         true
+    }
+
+    /// Run `parse` on a section of this [`Source`].
+    ///
+    /// The section is the bytes of the source from offset `start` up to (not including) `end`.
+    /// `parse` receives the section as a [`Source`] of its own, with [`SourceType`] `source_type`.
+    /// The section is not copied.
+    ///
+    /// A [`Source`] must be followed by [`Source::PADDING`] zero bytes, but what follows the section
+    /// is the rest of the source. So the bytes following the section are saved, overwritten
+    /// with zeros while `parse` runs, and written back once it returns (or panics).
+    ///
+    /// # Panics
+    ///
+    /// Panics if any of:
+    ///
+    /// - `start > end`.
+    /// - `end > self.len()`.
+    /// - `start` is before the end of a section which was passed to this method previously.
+    ///
+    /// # SAFETY
+    ///
+    /// Once `parse` returns, neither the [`Source`] passed to it, nor anything created from it
+    /// which can read its padding (a `Lexer`, and its `SourcePosition`s), may exist.
+    /// References to the section's source text may. They are valid for `'a`.
+    pub(crate) unsafe fn with_section<R>(
+        &mut self,
+        source_type: SourceType,
+        start: usize,
+        end: usize,
+        parse: impl FnOnce(Source<'a>) -> R,
+    ) -> R {
+        /// Guard which writes back the bytes which followed a section, when it's dropped.
+        struct Restore {
+            /// Pointer to the `PADDING` bytes after the section.
+            ptr: NonNull<[u8; Source::PADDING]>,
+            /// The bytes to write back.
+            bytes: [u8; Source::PADDING],
+        }
+
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                // SAFETY: Same as for the write of zeros in `with_section`.
+                // `with_section`'s caller guarantees nothing which reads the padding exists now.
+                unsafe { self.ptr.write(self.bytes) };
+            }
+        }
+
+        assert!(start <= end && end <= self.len, "Section is out of bounds");
+        assert!(start >= self.sections_end, "Section overlaps a section which is already parsed");
+
+        // Section's source bytes are only known to be valid UTF-8 if the whole source is,
+        // and section starts and ends on character boundaries.
+        // If not, `is_valid_utf8` is `false` for the section, so the parser checks it.
+        let is_valid_utf8 = self.is_valid_utf8 && {
+            // SAFETY: `start <= end <= self.len` (checked above), so both offsets are within
+            // the first `len + 1` bytes of the region. The first `len` bytes are source bytes,
+            // which are initialized. The byte after them is the 1st byte of the padding,
+            // which is zero. So both reads are in bounds of the region, and of initialized bytes.
+            let (start_byte, after_end_byte) =
+                unsafe { (self.ptr.add(start).read(), self.ptr.add(end).read()) };
+
+            // Source bytes are valid UTF-8, so an offset is on a character boundary unless the byte
+            // at that offset is a continuation byte. That holds for offset `len` too,
+            // where the byte read is the zero byte of padding.
+            is_utf8_char_boundary(start_byte) && is_utf8_char_boundary(after_end_byte)
+        };
+
+        // `parse` can hand out references to the section's source bytes which live for `'a`,
+        // so they must not be written to from now on. Record that, to uphold invariant (6).
+        // Do it before calling `parse`, so it's recorded even if `parse` panics.
+        self.sections_end = end;
+
+        // The `PADDING` bytes after the section are the tail of the source which follows it,
+        // and then, if the tail is shorter than `PADDING`, the start of the source's own padding,
+        // which is already zero. Save all `PADDING` bytes, and overwrite them with zeros.
+        // Saving bytes of the source's own padding is not necessary, but it makes the reads
+        // and writes a fixed size.
+        // SAFETY: `end <= self.len`, so `tail_ptr` is in bounds of the region
+        let tail_ptr = unsafe { self.ptr.add(end) }.cast::<[u8; Source::PADDING]>();
+        // SAFETY:
+        // - `end <= self.len`, and the region is `self.len + PADDING` bytes long, so the `PADDING`
+        //   bytes starting at `tail_ptr` are within the region, and valid for reads.
+        // - They are initialized (they're source bytes, or padding).
+        // - `[u8; PADDING]` has no alignment requirement.
+        let _restore = Restore { ptr: tail_ptr, bytes: unsafe { tail_ptr.read() } };
+        // SAFETY:
+        // - The `PADDING` bytes starting at `tail_ptr` are within the region (see above),
+        //   and valid for writes.
+        // - `[u8; PADDING]` has no alignment requirement.
+        // - They are at offset `end` or later, and `sections_end == end`, so no reference
+        //   to them exists, except ones which borrow `self`. `self` is mutably borrowed here.
+        unsafe { tail_ptr.write([0; Self::PADDING]) };
+
+        // The section fulfils all the invariants of a `Source`:
+        // - Its region is `end - start + PADDING` bytes, starting at offset `start`.
+        //   `end <= self.len`, so that's within this `Source`'s region,
+        //   and so is valid for reads and writes for `'a`.
+        // - Its first `end - start` bytes are initialized.
+        // - The `PADDING` bytes after them were just set to zero. Nothing writes to them until
+        //   `_restore` is dropped. Caller guarantees the section `Source` does not exist then.
+        // - `start` was at or after the previous value of `sections_end`,
+        //   so no reference to any byte of the section's region exists.
+        // - `is_valid_utf8` is only `true` if the section's source bytes are valid UTF-8.
+        //
+        // The section's `sections_end` is its length, so it cannot be split into sections itself.
+        // Doing that would write to bytes of this `Source` which are before its `sections_end`,
+        // and invariant (6) says nothing writes to those.
+        // Probably this restriction is unnecessary, but better to be safe.
+        //
+        // SAFETY: `start <= self.len`, so `start` is in bounds of the region
+        let ptr = unsafe { self.ptr.add(start) };
+        let len = end - start;
+        let section = Self {
+            ptr,
+            len,
+            sections_end: len,
+            is_valid_utf8,
+            source_type,
+            allocator: self.allocator,
+        };
+
+        parse(section)
+
+        // `_restore` is dropped here, which writes back the bytes which followed the section
     }
 
     /// Check that source bytes are valid UTF-8, and record that they are.
@@ -465,6 +620,17 @@ impl<'a> Source<'a> {
 
         self.is_valid_utf8 = true;
         Ok(())
+    }
+
+    /// Record that source bytes are valid UTF-8, so [`Source::as_str`] and [`Source::into_str`]
+    /// do not validate them again.
+    ///
+    /// # SAFETY
+    ///
+    /// The first `len` bytes of the source must be valid UTF-8.
+    #[inline]
+    pub(crate) unsafe fn set_valid_utf8(&mut self) {
+        self.is_valid_utf8 = true;
     }
 
     /// Copy `bytes` into `allocator`, and create a [`Source`] from the copy.
@@ -512,4 +678,13 @@ impl<'a> Source<'a> {
 fn padded_layout(len: usize) -> Option<Layout> {
     let size = len.checked_add(Source::PADDING)?;
     Layout::from_size_align(size, 1).ok()
+}
+
+/// Check if a byte is a UTF-8 char boundary.
+///
+/// Implementation copied from std library.
+#[expect(clippy::cast_possible_wrap)]
+fn is_utf8_char_boundary(byte: u8) -> bool {
+    // This is bit magic equivalent to: b < 128 || b >= 192
+    (byte as i8) >= -0x40
 }

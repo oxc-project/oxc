@@ -118,13 +118,16 @@ impl<'a> PeepholeOptimizations {
         *stmts = new_stmts;
     }
 
-    /// Consume symbols whose last live reference was removed during this pass
-    /// and retry declarations owned by this statement list. Statement indices
-    /// remain stable while the rounds run: empty declarations are retained as
-    /// placeholders and removed only after all queued work is complete.
+    /// Retry declarations in this statement list whose binding lost its last
+    /// live reference earlier in this pass, after the list was already
+    /// processed. Statement indices stay stable while it runs: emptied
+    /// declarations are kept as placeholders and removed at the end.
     ///
-    /// Removing one declarator can append more dirty symbols, allowing
-    /// declaration chains to collapse without another full AST traversal.
+    /// Removing one declarator can dirty more symbols, so chains such as
+    /// `var a = 0; var b = [a, a]; var c = [b, b];` collapse without another
+    /// pass.
+    ///
+    /// Based on the approach in #25589.
     fn drain_dirty_declarators(stmts: &mut ArenaVec<'a, Statement<'a>>, ctx: &mut TraverseCtx<'a>) {
         if ctx.state.pass_changes.dirty_symbols.is_empty()
             || !Self::can_remove_unused_declarators(ctx)
@@ -139,16 +142,18 @@ impl<'a> PeepholeOptimizations {
             for decl in &var_decl.declarations {
                 let BindingPattern::BindingIdentifier(ident) = &decl.id else { continue };
                 declaration_count += 1;
-                owns_dirty_symbol |=
-                    ident.symbol_id.get().is_some_and(|id| ctx.symbol_became_unused(id));
+                owns_dirty_symbol |= ident
+                    .symbol_id
+                    .get()
+                    .is_some_and(|id| ctx.state.pass_changes.symbol_is_dirty(id));
             }
         }
         if !owns_dirty_symbol {
             return;
         }
 
-        // A sorted flat index avoids one heap allocation per symbol while
-        // still supporting multiple declarations for a redeclared symbol.
+        // A sorted flat index avoids one allocation per symbol while still
+        // supporting several declarations of a redeclared symbol.
         let mut declarations_by_symbol =
             ArenaVec::<(SymbolId, usize)>::with_capacity_in(declaration_count, ctx);
         for (statement_index, stmt) in stmts.iter().enumerate() {
@@ -164,9 +169,9 @@ impl<'a> PeepholeOptimizations {
         });
         declarations_by_symbol.dedup();
 
-        // One scan handles every declarator in a statement. Keep its pending
-        // bit set until the scan starts, so newly dirty symbols cannot queue
-        // duplicate scans of a statement that is still waiting.
+        // One scan handles every declarator in a statement. A statement's
+        // pending bit stays set until its scan starts, so symbols dirtied in
+        // the meantime do not queue it twice.
         let mut pending = BitSet::new_in(stmts.len(), ctx.allocator());
         let empty = ArenaVec::new_in(ctx);
         let mut worklist = std::mem::replace(&mut ctx.state.dirty_statement_scratch, empty);
@@ -197,11 +202,9 @@ impl<'a> PeepholeOptimizations {
                 if !Self::should_remove_unused_declarator(decl, kind, ctx) {
                     return true;
                 }
-
-                // Reuse the ordinary unused-expression reducer. If it
-                // leaves an observable residue, keep the declarator for
-                // the normal statement pipeline to lower on the next pass;
-                // any reductions already made remain valid AST progress.
+                // Reuse the unused-expression reducer. If it leaves an
+                // observable residue, keep the declarator for the next pass
+                // to lower; any reductions already made stay valid.
                 if let Some(mut init) = decl.init.take() {
                     if !Self::remove_unused_expression(&mut init, ctx) {
                         decl.init = Some(init);
@@ -215,8 +218,7 @@ impl<'a> PeepholeOptimizations {
         }
         ctx.state.dirty_statement_scratch = worklist;
 
-        // All semantic references in emptied declarations were already routed
-        // through the typed drop helpers above.
+        // References in emptied declarations were already dropped above.
         stmts.retain(|stmt| {
             !matches!(stmt, Statement::VariableDeclaration(decl) if decl.declarations.is_empty())
         });
@@ -413,9 +415,6 @@ impl<'a> PeepholeOptimizations {
             false,
         );
 
-        // `function a() {} b.a = a;` => `b.a = function a() {};`
-        Self::inline_single_use_function_declaration(&mut expr_stmt.expression, result, ctx);
-
         // In a derived constructor, `this` after an unconditional `super()` is safe to drop.
         // Walk backwards through preceding sibling statements looking for `super()`.
         // Only consider top-level expression statements — `super()` inside `if`/loops
@@ -557,155 +556,6 @@ impl<'a> PeepholeOptimizations {
                     }
                 }
             }
-            _ => false,
-        }
-    }
-
-    /// Move a single-use function declaration from earlier in this statement list
-    /// into the assignment that uses it.
-    /// `function a() {} b.a = a;` => `b.a = function a() {};`
-    /// `function a() {} function b() {} x.a = a, x.b = b;` => `x.a = function a() {}, x.b = function b() {};`
-    fn inline_single_use_function_declaration(
-        expr: &mut Expression<'a>,
-        result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        if ctx.is_tree_shake_only()
-            || Self::is_script_root_scope(ctx)
-            || ctx.current_scope_flags().contains_direct_eval()
-        {
-            return;
-        }
-
-        if let Expression::SequenceExpression(sequence) = expr {
-            for expr in &mut sequence.expressions {
-                Self::inline_function_declaration_into_assignment(expr, result, ctx);
-            }
-        } else {
-            Self::inline_function_declaration_into_assignment(expr, result, ctx);
-        }
-    }
-
-    fn inline_function_declaration_into_assignment(
-        expr: &mut Expression<'a>,
-        result: &mut ArenaVec<'a, Statement<'a>>,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        let Expression::AssignmentExpression(assignment) = expr else { return };
-        // `a = b = f`
-        if matches!(assignment.right, Expression::AssignmentExpression(_)) {
-            Self::inline_function_declaration_into_assignment(&mut assignment.right, result, ctx);
-            return;
-        }
-        if assignment.operator != AssignmentOperator::Assign {
-            return;
-        }
-        let Expression::Identifier(reference) = &assignment.right else { return };
-        let reference_id = reference.reference_id();
-        let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id() else {
-            return;
-        };
-        // check if symbol: is referenced once, is implicitly observable, as function is dead, has redeclarations
-        if ctx.scoping().get_resolved_reference_ids(symbol_id) != [reference_id]
-            || ctx.state.symbols.is_implicitly_observable(symbol_id)
-            || ctx.state.symbols.function_is_dead(symbol_id)
-            || !ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
-        {
-            return;
-        }
-        // A hoisted sloppy block declaration is bound in the enclosing var scope, so a
-        // direct eval there can read it even when this block has no eval. `DirectEval`
-        // propagates upward and the binding scope encloses this list, so its flag
-        // covers every eval that can see the binding.
-        let binding_scope_flags =
-            ctx.scoping().scope_flags(ctx.scoping().symbol_scope_id(symbol_id));
-        if binding_scope_flags.contains_direct_eval() {
-            return;
-        }
-        // Creating a function has no side effects, and this assignment holds the only
-        // reference, so no statement in between can observe the move. Searching the
-        // whole list keeps the result independent of which statements a pass has
-        // already merged or removed, since those steps do not request another pass.
-        let Some(index) = result.iter().rposition(|stmt| {
-            matches!(stmt, Statement::FunctionDeclaration(function)
-                if function.id.as_ref().is_some_and(|id| id.symbol_id() == symbol_id))
-        }) else {
-            return;
-        };
-        let Statement::FunctionDeclaration(function) = &result[index] else { unreachable!() };
-
-        // A sloppy block declaration can also initialize an enclosing var binding.
-        // Converting it to an expression loses that Annex B write. Check this even
-        // when `unused: false` disables function-liveness registration.
-        if !function.r#async
-            && !function.generator
-            && !binding_scope_flags.is_var()
-            && !binding_scope_flags.is_strict_mode()
-        {
-            return;
-        }
-        // The reverse Annex B write: a sloppy block function of the same name that
-        // semantic left block-scoped still assigns itself to this var binding when
-        // it is evaluated, with no resolved reference. Within this var scope, only
-        // the statements already in `result` run before this assignment.
-        if !binding_scope_flags.is_strict_mode()
-            && let Some(id) = &function.id
-            && result.iter().any(|stmt| Self::nests_annex_b_function(stmt, id.name, false))
-        {
-            return;
-        }
-
-        let Some(scope_id) = function.scope_id.get() else { return };
-        if let Some(liveness) = ctx.state.symbols.liveness_mut() {
-            liveness.unregister_function_declaration(scope_id, symbol_id);
-        }
-
-        let Statement::FunctionDeclaration(mut function) = result.remove(index) else {
-            unreachable!();
-        };
-        function.r#type = FunctionType::FunctionExpression;
-        // After the sole reference is removed, the retained name's original outer
-        // symbol has no live uses. Compression can keep that metadata; mangling
-        // rebuilds the function-expression binding from the transformed AST.
-        ctx.replace_expression(&mut assignment.right, Expression::FunctionExpression(function));
-    }
-
-    /// Whether `stmt` nests a plain function declaration named `name` below a
-    /// block, `if`, `switch`, loop, `try` or `with`, without crossing into an
-    /// expression or function body (a different var scope). In sloppy mode,
-    /// evaluating such a declaration also writes the enclosing var binding
-    /// (Annex B.3.2.1, B.3.4).
-    fn nests_annex_b_function(stmt: &Statement<'a>, name: Ident<'a>, nested: bool) -> bool {
-        let any = |stmts: &[Statement<'a>]| {
-            stmts.iter().any(|stmt| Self::nests_annex_b_function(stmt, name, true))
-        };
-        match stmt {
-            Statement::FunctionDeclaration(function) => {
-                nested
-                    && !function.r#async
-                    && !function.generator
-                    && function.id.as_ref().is_some_and(|id| id.name == name)
-            }
-            Statement::LabeledStatement(s) => Self::nests_annex_b_function(&s.body, name, nested),
-            Statement::BlockStatement(s) => any(&s.body),
-            Statement::IfStatement(s) => {
-                Self::nests_annex_b_function(&s.consequent, name, true)
-                    || s.alternate
-                        .as_ref()
-                        .is_some_and(|s| Self::nests_annex_b_function(s, name, true))
-            }
-            Statement::SwitchStatement(s) => s.cases.iter().any(|case| any(&case.consequent)),
-            Statement::TryStatement(s) => {
-                any(&s.block.body)
-                    || s.handler.as_ref().is_some_and(|handler| any(&handler.body.body))
-                    || s.finalizer.as_ref().is_some_and(|finalizer| any(&finalizer.body))
-            }
-            Statement::WithStatement(s) => Self::nests_annex_b_function(&s.body, name, true),
-            Statement::ForStatement(s) => Self::nests_annex_b_function(&s.body, name, true),
-            Statement::ForInStatement(s) => Self::nests_annex_b_function(&s.body, name, true),
-            Statement::ForOfStatement(s) => Self::nests_annex_b_function(&s.body, name, true),
-            Statement::WhileStatement(s) => Self::nests_annex_b_function(&s.body, name, true),
-            Statement::DoWhileStatement(s) => Self::nests_annex_b_function(&s.body, name, true),
             _ => false,
         }
     }
@@ -1221,7 +1071,7 @@ impl<'a> PeepholeOptimizations {
         }
 
         if ctx.options().sequences {
-            match result.last_mut() {
+            match result.last() {
                 // "a; for (var b in c) d" => "for (var b in a, c) d"
                 Some(Statement::ExpressionStatement(_)) => {
                     // Annex B.3.5 allows initializers in non-strict mode
@@ -1258,31 +1108,8 @@ impl<'a> PeepholeOptimizations {
                     }
                 }
                 // "var a; for (a in b) c" => "for (var a in b) c"
-                Some(Statement::VariableDeclaration(prev_var_decl)) => {
-                    if let ForStatementLeft::AssignmentTargetIdentifier(id) = &for_in_stmt.left {
-                        let prev_var_decl_no_init_item = {
-                            if prev_var_decl.kind.is_var()
-                                && prev_var_decl.declarations.len() == 1
-                                && prev_var_decl.declarations[0].init.is_none()
-                            {
-                                Some(&prev_var_decl.declarations[0])
-                            } else {
-                                None
-                            }
-                        };
-                        if let Some(prev_var_decl_item) = prev_var_decl_no_init_item
-                            && let BindingPattern::BindingIdentifier(decl_id) =
-                                &prev_var_decl_item.id
-                            && id.name == decl_id.name
-                        {
-                            let Some(Statement::VariableDeclaration(prev_var_decl)) = result.pop()
-                            else {
-                                unreachable!()
-                            };
-                            let new_left = ForStatementLeft::VariableDeclaration(prev_var_decl);
-                            ctx.replace_for_statement_left(&mut for_in_stmt.left, new_left);
-                        }
-                    }
+                Some(Statement::VariableDeclaration(_)) => {
+                    Self::merge_prev_var_decl_into_for_left(&mut for_in_stmt.left, result, ctx);
                 }
                 _ => {}
             }
@@ -1314,31 +1141,31 @@ impl<'a> PeepholeOptimizations {
         }
 
         // "var a; for (a of b) c" => "for (var a of b) c"
-        if let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last_mut()
-            && let ForStatementLeft::AssignmentTargetIdentifier(id) = &for_of_stmt.left
-        {
-            let prev_var_decl_no_init_item = {
-                if prev_var_decl.kind.is_var()
-                    && prev_var_decl.declarations.len() == 1
-                    && prev_var_decl.declarations[0].init.is_none()
-                {
-                    Some(&prev_var_decl.declarations[0])
-                } else {
-                    None
-                }
-            };
-            if let Some(prev_var_decl_item) = prev_var_decl_no_init_item
-                && let BindingPattern::BindingIdentifier(decl_id) = &prev_var_decl_item.id
-                && id.name == decl_id.name
-            {
-                let Some(Statement::VariableDeclaration(prev_var_decl)) = result.pop() else {
-                    unreachable!()
-                };
-                let new_left = ForStatementLeft::VariableDeclaration(prev_var_decl);
-                ctx.replace_for_statement_left(&mut for_of_stmt.left, new_left);
-            }
-        }
+        Self::merge_prev_var_decl_into_for_left(&mut for_of_stmt.left, result, ctx);
         result.push(Statement::ForOfStatement(for_of_stmt));
+    }
+
+    /// `"var a; for (a in b) c"` => `"for (var a in b) c"`
+    /// `"var a; for (a of b) c"` => `"for (var a of b) c"`
+    fn merge_prev_var_decl_into_for_left(
+        left: &mut ForStatementLeft<'a>,
+        result: &mut ArenaVec<'a, Statement<'a>>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let ForStatementLeft::AssignmentTargetIdentifier(id) = left
+            && let Some(Statement::VariableDeclaration(prev_var_decl)) = result.last()
+            && prev_var_decl.kind.is_var()
+            && let [decl] = prev_var_decl.declarations.as_slice()
+            && decl.init.is_none()
+            && let BindingPattern::BindingIdentifier(decl_id) = &decl.id
+            && id.name == decl_id.name
+        {
+            let Some(Statement::VariableDeclaration(prev_var_decl)) = result.pop() else {
+                unreachable!()
+            };
+            let new_left = ForStatementLeft::VariableDeclaration(prev_var_decl);
+            ctx.replace_for_statement_left(left, new_left);
+        }
     }
 
     /// `appendIfOrLabelBodyPreservingScope`: <https://github.com/evanw/esbuild/blob/v0.24.2/internal/js_parser/js_parser.go#L9839>
@@ -1400,12 +1227,37 @@ impl<'a> PeepholeOptimizations {
         ctx: &mut TraverseCtx<'a>,
         non_scoped_literal_only: bool,
     ) -> bool {
-        if Self::is_script_root_scope(ctx) || ctx.current_scope_flags().contains_direct_eval() {
+        if Self::is_script_root_scope(ctx)
+            || ctx.current_scope_flags().contains_direct_eval()
+            || expr_in_stmt.is_literal()
+        {
             return false;
         }
 
+        // Sloppy-mode block/switch function declarations assign to an outer `var` binding at
+        // their syntactic position (Annex B.3.2), so only skip them in hoisted/strict scopes.
+        let skip_fn_decls = {
+            let flags = ctx.current_scope_flags();
+            flags.is_function() || flags.is_top() || flags.is_strict_mode()
+        };
+
         let mut inlined = false;
-        while let Some(Statement::VariableDeclaration(prev_var_decl)) = stmts.last_mut() {
+        let mut read = stmts.len();
+        let mut write = read;
+        loop {
+            let mut next = read;
+            while skip_fn_decls
+                && next > 0
+                && matches!(stmts[next - 1], Statement::FunctionDeclaration(_))
+            {
+                next -= 1;
+            }
+            if next == 0 {
+                break;
+            }
+            let Statement::VariableDeclaration(prev_var_decl) = &mut stmts[next - 1] else {
+                break;
+            };
             if prev_var_decl.kind.is_using() {
                 break;
             }
@@ -1422,8 +1274,16 @@ impl<'a> PeepholeOptimizations {
             // references (computed keys in a type literal).
             if new_len == 0 {
                 inlined = true;
-                let dropped = stmts.pop().unwrap();
-                ctx.drop_statement(&dropped);
+                if read == write {
+                    write = next;
+                } else {
+                    for index in (next..read).rev() {
+                        write -= 1;
+                        stmts.swap(index, write);
+                    }
+                }
+                ctx.drop_statement(&stmts[next - 1]);
+                read = next - 1;
             } else if old_len != new_len {
                 inlined = true;
                 for decl in prev_var_decl.declarations.drain(new_len..) {
@@ -1433,6 +1293,9 @@ impl<'a> PeepholeOptimizations {
             } else {
                 break;
             }
+        }
+        if read < write {
+            stmts.drain(read..write);
         }
         inlined
     }
@@ -1513,6 +1376,7 @@ impl<'a> PeepholeOptimizations {
             if ctx.is_expression_whose_name_needs_to_be_kept(prev_decl_init) {
                 return true;
             }
+            ctx.debug_assert_reference_counts_current(prev_decl_id.symbol_id());
             let Some(symbol_value) = ctx.state.symbols.value(prev_decl_id.symbol_id()) else {
                 return true;
             };
