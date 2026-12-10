@@ -1,0 +1,5 @@
+// A comment leading a unary operand keeps the gap after the operator as written
+a {
+  glued: -/* c */foo(1);
+  spaced: - /* c */ foo(1);
+}
