@@ -14,6 +14,7 @@ use oxc_ecmascript::{
     },
 };
 use oxc_semantic::{IsGlobalReference, SymbolId};
+use oxc_span::Span;
 use oxc_str::{Ident, format_str};
 use oxc_syntax::{
     node::NodeId,
@@ -26,6 +27,7 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
+    symbol_metadata::MemberWriteEffect,
     symbol_value::{FreshValueKind, SymbolValue, ValueOrigin},
 };
 
@@ -414,7 +416,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
                 counted == current,
                 "reference counts for `{}` are stale in {}: counted {counted:?}, current \
                  {current:?}. A site minted a bound reference or added `Read` to one without \
-                 `create_reference` or `mark_reference_as_read`. Its references:{}",
+                 `create_read_reference` or `set_assignment_operator`. Its references:{}",
                 self.scoping().symbol_name(symbol_id),
                 self.state.oracle_journal.pass(),
                 self.state.oracle_journal.describe_symbol_references(self.scoping(), symbol_id),
@@ -508,13 +510,15 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         );
     }
 
-    /// Add `Read` to a write reference that now also reads its binding, such
-    /// as the target of `a = a || b` rewritten to `a ||= b`.
+    /// Add `Read` to a write reference that now also reads its binding.
     ///
     /// Counts the new read in the usage table, which
     /// [`DroppedSubtreeCollector`] lowers when the replaced read is dropped.
+    /// Private: callers change an assignment's operator through
+    /// [`Self::set_assignment_operator`] or build one with
+    /// [`Self::new_assignment_expression`], which call this for them.
     #[cfg_attr(debug_assertions, track_caller)]
-    pub fn mark_reference_as_read(&mut self, reference_id: ReferenceId) {
+    fn mark_reference_as_read(&mut self, reference_id: ReferenceId) {
         let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
         if reference.flags().is_read() {
             return;
@@ -529,6 +533,76 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         if let Some(symbol_id) = reference.symbol_id() {
             self.state.symbols.record_read(symbol_id);
         }
+    }
+
+    /// Record that an assignment with `operator` now reads `target`, when the
+    /// operator reads it.
+    ///
+    /// A compound or logical operator (`+=`, `||=`, `??=`) reads the target
+    /// before writing it. An identifier target gets `Read`, so later passes
+    /// don't see it as write-only and delete the assignment (#21546). A member
+    /// target's base symbol is added to the member-write hazard set: Normalize
+    /// only saw the plain-`=` source shape, and the default-mode drop of
+    /// write-only property assignments must not remove a sibling plain write
+    /// whose value the formed read observes.
+    #[cfg_attr(debug_assertions, track_caller)]
+    fn mark_assignment_target_read_by(
+        &mut self,
+        target: &AssignmentTarget<'a>,
+        operator: AssignmentOperator,
+    ) {
+        if operator == AssignmentOperator::Assign {
+            return;
+        }
+        let object = match target {
+            AssignmentTarget::AssignmentTargetIdentifier(id) => {
+                self.mark_reference_as_read(id.reference_id());
+                return;
+            }
+            AssignmentTarget::StaticMemberExpression(e) => &e.object,
+            AssignmentTarget::ComputedMemberExpression(e) => &e.object,
+            AssignmentTarget::PrivateFieldExpression(e) => &e.object,
+            _ => return,
+        };
+        if let Expression::Identifier(ident) = object
+            && let Some(symbol_id) = self.scoping().get_reference(ident.reference_id()).symbol_id()
+        {
+            self.state.symbols.record_member_write_effect(symbol_id, MemberWriteEffect::Hazard);
+        }
+    }
+
+    /// Set the operator of an existing assignment, keeping its target's flags
+    /// in sync.
+    ///
+    /// Use this instead of writing `expr.operator` directly. When the new
+    /// operator reads the target (`a = a || b` → `a ||= b`), the target gets
+    /// `Read` and, for member targets, the member-write hazard. Doesn't signal
+    /// a change: the caller's `replace_*` or `notice_change` does.
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn set_assignment_operator(
+        &mut self,
+        expr: &mut AssignmentExpression<'a>,
+        operator: AssignmentOperator,
+    ) {
+        self.mark_assignment_target_read_by(&expr.left, operator);
+        expr.operator = operator;
+    }
+
+    /// Build an assignment expression, keeping its target's flags in sync.
+    ///
+    /// Use this instead of `Expression::new_assignment_expression`. When
+    /// `operator` reads the target, `left` gets `Read` and, for member targets,
+    /// the member-write hazard, as in [`Self::set_assignment_operator`].
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn new_assignment_expression(
+        &mut self,
+        span: Span,
+        operator: AssignmentOperator,
+        left: AssignmentTarget<'a>,
+        right: Expression<'a>,
+    ) -> Expression<'a> {
+        self.mark_assignment_target_read_by(&left, operator);
+        Expression::new_assignment_expression(span, operator, left, right, self)
     }
 
     /// Whether no resolved reference to `symbol_id` is left in the AST,
@@ -547,15 +621,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         }
     }
 
-    /// Create a reference optionally bound to a `SymbolId`, and count it in
-    /// the binding's reference counts.
+    /// Create a read reference to `name`, bound to `symbol_id` when given, and
+    /// count it in the binding's reference counts.
+    ///
+    /// Use it to give a copied identifier its own reference (`clone_in` leaves
+    /// `reference_id` unset). The minifier only mints references in read
+    /// positions; a write target is moved, never minted, so its flags come
+    /// from the original reference.
     #[cfg_attr(debug_assertions, track_caller)]
-    pub fn create_reference(
+    pub fn create_read_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
     ) -> ReferenceId {
+        let flags = ReferenceFlags::Read;
         let reference_id = self.scoping.create_reference(name, symbol_id, flags);
         #[cfg(debug_assertions)]
         self.state.oracle_journal.record_reference(
@@ -567,6 +646,19 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             self.state.symbols.record_reference(symbol_id, flags);
         }
         reference_id
+    }
+
+    /// Build `name` as an identifier expression with a fresh read reference,
+    /// bound to `symbol_id` when given (see [`Self::create_read_reference`]).
+    #[cfg_attr(debug_assertions, track_caller)]
+    pub fn new_read_identifier(
+        &mut self,
+        span: Span,
+        name: Ident<'a>,
+        symbol_id: Option<SymbolId>,
+    ) -> Expression<'a> {
+        let reference_id = self.create_read_reference(name, symbol_id);
+        Expression::new_identifier_with_reference_id(span, name, reference_id, self)
     }
 
     /// Replace an expression slot. Marks the pass as having mutated the AST.

@@ -98,14 +98,17 @@ for the reasoning.
   `ReferenceId` and needs no bookkeeping. `clone_in` sets `reference_id` to
   `None`: counts don't see the copy, and the next `reference_id()` call panics.
   `clone_in_with_semantic_ids` aliases the id. When the output needs another
-  reference, mint it with `ctx.create_reference`, which also counts it in the
-  usage table.
-- **Fix flags when a reference changes role.** A moved reference keeps its
-  `ReferenceFlags`. When a rewrite makes an assignment also read its target
-  (`x = x + y` → `x += y`, `x == null && (x = y)` → `x ??= y`), call
-  `PeepholeOptimizations::mark_assignment_target_as_read`. It adds `Read` and
-  records the member-write hazard for member targets. A target left write-only
-  lets a later pass delete the assignment.
+  reference, mint it with `ctx.create_read_reference` or build the identifier
+  with `ctx.new_read_identifier`; both set `Read` and count it in the usage
+  table. Raw-flag reference constructors are private to `traverse_context`.
+- **Set assignment operators through `ctx`.** A moved reference keeps its
+  `ReferenceFlags`, so a rewrite that makes an assignment also read its target
+  (`x = x + y` → `x += y`, `x == null && (x = y)` → `x ??= y`) must add `Read`.
+  Use `ctx.set_assignment_operator` instead of writing `expr.operator`, and
+  `ctx.new_assignment_expression` instead of `Expression::new_assignment_expression`.
+  They add `Read` and record the member-write hazard for member targets. A target
+  left write-only lets a later pass delete the assignment; the debug oracle's
+  reference-flags check fails on it in tests.
 - **Only over-approximate within a pass.** Until the pass completes, a symbol may
   look more used than it is, never less. Don't delete references or clear flags
   mid-pass; the drop helpers update the usage table, which is exact at all times.

@@ -14,7 +14,6 @@ use oxc_ecmascript::{
         is_typed_array_constructor,
     },
 };
-use oxc_semantic::ReferenceFlags;
 use oxc_span::{GetSpan, SPAN};
 use oxc_str::static_ident;
 use oxc_syntax::{
@@ -619,7 +618,7 @@ impl<'a> PeepholeOptimizations {
             new_left_expr_binary.operator =
                 if inversed { BinaryOperator::Inequality } else { BinaryOperator::Equality };
             let fresh_reference_id =
-                ctx.create_reference(typeof_id_ref.name, typeof_symbol_id, ReferenceFlags::Read);
+                ctx.create_read_reference(typeof_id_ref.name, typeof_symbol_id);
             let BinaryExpression { left, right, .. } = &mut **new_left_expr_binary;
             for operand in [left, right] {
                 if let Expression::UnaryExpression(unary) = operand
@@ -633,14 +632,8 @@ impl<'a> PeepholeOptimizations {
             unreachable!();
         }
 
-        let is_null_reference_id =
-            ctx.create_reference(is_null_id_ref.name, is_null_symbol_id, ReferenceFlags::Read);
-        let is_null_id_ref = Expression::new_identifier_with_reference_id(
-            is_null_id_ref.span,
-            is_null_id_ref.name,
-            is_null_reference_id,
-            ctx,
-        );
+        let is_null_id_ref =
+            ctx.new_read_identifier(is_null_id_ref.span, is_null_id_ref.name, is_null_symbol_id);
 
         let new_right_expr = if inversed {
             Expression::new_unary_expression(SPAN, UnaryOperator::LogicalNot, is_null_id_ref, ctx)
@@ -1384,13 +1377,7 @@ impl<'a> PeepholeOptimizations {
                     .is_some_and(|mem_expr| mem_expr.is_specific_member_access("window", "Object"))
             {
                 let object = static_ident!("Object");
-                let reference_id = ctx.create_unbound_reference(object, ReferenceFlags::Read);
-                let new_callee = Expression::new_identifier_with_reference_id(
-                    call_expr.callee.span(),
-                    object,
-                    reference_id,
-                    ctx,
-                );
+                let new_callee = ctx.new_read_identifier(call_expr.callee.span(), object, None);
                 ctx.replace_expression(&mut call_expr.callee, new_callee);
             }
         }

@@ -218,9 +218,12 @@ impl<'a> PeepholeOptimizations {
                                 )
                             {
                                 assignment_expr.span = *logical_span;
-                                assignment_expr.operator = AssignmentOperator::LogicalNullish;
-                                // `??=` reads the LHS to check for nullish, so update reference flags.
-                                Self::mark_assignment_target_as_read(&assignment_expr.left, ctx);
+                                // `??=` reads the LHS to check for nullish, so this
+                                // also adds `Read` to it.
+                                ctx.set_assignment_operator(
+                                    assignment_expr,
+                                    AssignmentOperator::LogicalNullish,
+                                );
                                 let new_expr = logical_right.take_in(ctx);
                                 ctx.replace_expression(e, new_expr);
                                 return false;

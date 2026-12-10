@@ -137,7 +137,7 @@ impl TraverseScoping {
 
     /// Create a reference optionally bound to a `SymbolId`.
     ///
-    /// Use `TraverseCtx::create_reference`, which also counts the reference.
+    /// Use `TraverseCtx::create_read_reference`, which also counts the reference.
     pub(super) fn create_reference(
         &mut self,
         name: Ident<'_>,
