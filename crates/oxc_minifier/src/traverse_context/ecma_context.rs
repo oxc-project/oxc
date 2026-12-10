@@ -200,12 +200,11 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         &self,
         reference_id: ReferenceId,
     ) -> Option<&ConstantValue<'a>> {
-        self.scoping()
-            .get_reference(reference_id)
-            .symbol_id()
-            .and_then(|symbol_id| self.state.symbols.value(symbol_id))
-            .filter(|sv| !sv.references.has_writes())
-            .and_then(|sv| sv.initialized_constant.as_ref())
+        let symbol_id = self.scoping().get_reference(reference_id).symbol_id()?;
+        if self.state.symbols.references(symbol_id).has_writes() {
+            return None;
+        }
+        self.state.symbols.value(symbol_id)?.initialized_constant.as_ref()
     }
 
     pub fn eval_binary(&self, e: &BinaryExpression<'a>) -> Option<Expression<'a>> {
@@ -307,7 +306,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         implicit_undefined_source: bool,
         origin: ValueOrigin,
     ) {
-        let references = self.current_reference_counts(symbol_id);
+        let references = self.state.symbols.usage(symbol_id);
 
         let scope_id = self.scoping().symbol_scope_id(symbol_id);
         let scope_flags = self.scoping().scope_flags(scope_id);
@@ -365,18 +364,19 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             origin,
             initialized_constant,
             implicit_undefined,
-            references,
+            written: references.has_writes(),
             kind: if has_multiple_value_declarations { FreshValueKind::None } else { kind },
             boolean_falsy,
         };
         self.state.symbols.init_value(symbol_id, symbol_value);
     }
 
-    /// Count the resolved references to `symbol_id` that are still live.
+    /// Count the resolved references to `symbol_id` that are still live, by
+    /// walking `Scoping`. Only the debug check below uses this; everything else
+    /// reads the usage table.
     ///
     /// Scoping keeps references dropped earlier in this pass until the pass
-    /// finishes, so skip them here. After a value is initialized,
-    /// `DroppedSubtreeCollector` removes later drops from its counts.
+    /// finishes, so skip them here.
     fn current_reference_counts(&self, symbol_id: SymbolId) -> ReferenceCounts {
         let mut references = ReferenceCounts::default();
         let removed_references = &self.state.pass_changes.removed_references;
@@ -388,27 +388,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         references
     }
 
-    /// Debug-only check that `symbol_id`'s per-pass reference counts are
-    /// current. Call it before a decision that relies on how many reads a
-    /// binding has.
+    /// Debug-only check that `symbol_id`'s reference counts are current. Call
+    /// it before a decision that relies on how many reads a binding has.
     ///
     /// A read missing from the counts lets an unused or single-use check fire
     /// on a binding that is still read. A read that stays counted after it was
     /// dropped delays the optimization to a later pass.
     #[inline]
     pub fn debug_assert_reference_counts_current(&self, symbol_id: SymbolId) {
-        if cfg!(debug_assertions)
-            && let Some(value) = self.state.symbols.value(symbol_id)
-        {
+        if cfg!(debug_assertions) {
             let current = self.current_reference_counts(symbol_id);
+            let counted = self.state.symbols.usage(symbol_id);
             assert!(
-                value.references.is_current(current),
-                "per-pass reference counts for `{}` are stale: counted {:?}, current {:?}. A \
-                 site minted a bound reference or added `Read` to one without \
-                 `create_counted_reference` or `mark_reference_as_read`",
+                counted == current,
+                "reference counts for `{}` are stale: counted {counted:?}, current {current:?}. \
+                 A site minted a bound reference or added `Read` to one without \
+                 `create_reference` or `mark_reference_as_read`",
                 self.scoping().symbol_name(symbol_id),
-                value.references,
-                current,
             );
         }
     }
@@ -486,7 +482,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Add `Read` to a write reference that now also reads its binding, such
     /// as the target of `a = a || b` rewritten to `a ||= b`.
     ///
-    /// Counts the new read in the binding's per-pass reference counts, which
+    /// Counts the new read in the usage table, which
     /// [`DroppedSubtreeCollector`] lowers when the replaced read is dropped.
     pub fn mark_reference_as_read(&mut self, reference_id: ReferenceId) {
         let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
@@ -504,48 +500,26 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// Scoping keeps dropped references until the pass finishes, so
     /// `Scoping::symbol_is_unused` only sees them leave on the next pass. The
-    /// binding's per-pass `live` count is a cheap filter; scoping confirms
-    /// that every resolved reference was dropped. A bound reference minted
-    /// without `create_counted_reference` is a bug that debug builds catch
-    /// here; release builds then keep the binding instead of removing it.
+    /// usage table drops them at once. Bindings without a value this pass
+    /// still ask scoping, as before the table existed.
     pub fn symbol_has_no_live_references(&self, symbol_id: SymbolId) -> bool {
         self.debug_assert_reference_counts_current(symbol_id);
-        let counted_unused =
-            self.state.symbols.value(symbol_id).is_some_and(|value| value.references.is_unused());
-        let removed_references = &self.state.pass_changes.removed_references;
-        let all_dropped = || {
-            self.scoping()
-                .get_resolved_reference_ids(symbol_id)
-                .iter()
-                .all(|reference_id| removed_references.contains(reference_id.index()))
-        };
-        if counted_unused {
-            let all_dropped = all_dropped();
-            debug_assert!(
-                all_dropped,
-                "`{}` has no counted live references but scoping still has one. A site \
-                 minted a bound reference without `create_counted_reference`",
-                self.scoping().symbol_name(symbol_id),
-            );
-            all_dropped
+        if self.state.symbols.value(symbol_id).is_some() {
+            self.state.symbols.usage(symbol_id).is_unused()
         } else {
             self.scoping().symbol_is_unused(symbol_id)
         }
     }
 
-    /// Create a reference and count it in the binding's per-pass reference counts.
-    ///
-    /// Use this instead of [`Self::create_reference`] for a bound reference
-    /// that replaces one in a dropped subtree. [`DroppedSubtreeCollector`]
-    /// stops counting the dropped reference, so an uncounted replacement
-    /// would leave the binding with fewer counted reads than it has.
-    pub fn create_counted_reference(
+    /// Create a reference optionally bound to a `SymbolId`, and count it in
+    /// the binding's reference counts.
+    pub fn create_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
         flags: ReferenceFlags,
     ) -> ReferenceId {
-        let reference_id = self.create_reference(name, symbol_id, flags);
+        let reference_id = self.scoping.create_reference(name, symbol_id, flags);
         if let Some(symbol_id) = symbol_id {
             self.state.symbols.record_reference(symbol_id, flags);
         }

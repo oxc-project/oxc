@@ -88,7 +88,11 @@ for in-place edits that retain their subtrees.
 ### State Management (`state.rs`, `symbol_state.rs`)
 
 `MinifierState` stores configuration, per-body state, private-member usage, and
-per-pass changes. `SymbolState` groups symbol values, metadata, and liveness.
+per-pass changes. `SymbolState` groups symbol values, metadata, liveness, and
+the usage table: each symbol's read/write counts of references still in the AST.
+`create_reference`, `mark_reference_as_read` and the `drop_*` / `replace_*`
+helpers keep the table current, so read counts drop as soon as a reference is
+dropped. The checks that read a symbol value's counts read the table.
 
 ### Pass Completion (`compression_pass.rs`)
 

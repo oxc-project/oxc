@@ -618,11 +618,8 @@ impl<'a> PeepholeOptimizations {
         if let Expression::BinaryExpression(new_left_expr_binary) = &mut new_left_expr {
             new_left_expr_binary.operator =
                 if inversed { BinaryOperator::Inequality } else { BinaryOperator::Equality };
-            let fresh_reference_id = ctx.create_counted_reference(
-                typeof_id_ref.name,
-                typeof_symbol_id,
-                ReferenceFlags::Read,
-            );
+            let fresh_reference_id =
+                ctx.create_reference(typeof_id_ref.name, typeof_symbol_id, ReferenceFlags::Read);
             let BinaryExpression { left, right, .. } = &mut **new_left_expr_binary;
             for operand in [left, right] {
                 if let Expression::UnaryExpression(unary) = operand
@@ -636,11 +633,8 @@ impl<'a> PeepholeOptimizations {
             unreachable!();
         }
 
-        let is_null_reference_id = ctx.create_counted_reference(
-            is_null_id_ref.name,
-            is_null_symbol_id,
-            ReferenceFlags::Read,
-        );
+        let is_null_reference_id =
+            ctx.create_reference(is_null_id_ref.name, is_null_symbol_id, ReferenceFlags::Read);
         let is_null_id_ref = Expression::new_identifier_with_reference_id(
             is_null_id_ref.span,
             is_null_id_ref.name,
