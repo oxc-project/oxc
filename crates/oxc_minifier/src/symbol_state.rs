@@ -82,12 +82,14 @@ impl<'a> SymbolState<'a> {
         }
     }
 
-    /// Stop counting a reference to `symbol_id` that left the AST.
+    /// Stop counting a reference to `symbol_id` that left the AST. Returns
+    /// whether that was the binding's last counted live reference.
     #[inline]
-    pub fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) {
-        if let Some(value) = self.values.get_mut(symbol_id).and_then(Option::as_mut) {
-            value.references.forget(flags);
-        }
+    pub fn forget_reference(&mut self, symbol_id: SymbolId, flags: ReferenceFlags) -> bool {
+        self.values
+            .get_mut(symbol_id)
+            .and_then(Option::as_mut)
+            .is_some_and(|value| value.references.forget(flags))
     }
 
     pub fn set_function_summary(&mut self, symbol_id: SymbolId, summary: FunctionSummary) {

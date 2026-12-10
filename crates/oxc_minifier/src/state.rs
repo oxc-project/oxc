@@ -1,4 +1,4 @@
-use oxc_allocator::{Allocator, BitSet};
+use oxc_allocator::{Allocator, ArenaVec, BitSet};
 use oxc_data_structures::stack::NonEmptyStack;
 use oxc_semantic::Scoping;
 use oxc_span::{SourceType, Span};
@@ -68,16 +68,53 @@ pub struct PassChanges<'a> {
     /// Declarations `(symbol, binding span)` of redeclared symbols that `KeepVar`
     /// re-emitted. These may be in `removed_declarations` and still be live.
     pub(crate) reemitted_declarations: FxHashSet<(SymbolId, Span)>,
+
+    /// Symbols whose last counted live reference was dropped this pass, in
+    /// the order they became unused, for retrying their declarations.
+    pub(crate) dirty_symbols: ArenaVec<'a, SymbolId>,
+
+    /// Membership bits for `dirty_symbols`, sized to `symbols_len()` at the
+    /// last flush. Symbols created mid-pass are beyond it and never queued.
+    dirty_symbol_bits: BitSet<'a>,
 }
 
 impl<'a> PassChanges<'a> {
-    pub fn new(references_len: usize, allocator: &'a Allocator) -> Self {
+    pub fn new(references_len: usize, symbols_len: usize, allocator: &'a Allocator) -> Self {
         Self {
             revisit_requested: false,
             removed_references: BitSet::new_in(references_len, allocator),
             direct_eval_dropped: false,
             removed_declarations: FxHashSet::default(),
             reemitted_declarations: FxHashSet::default(),
+            dirty_symbols: ArenaVec::new_in(&allocator),
+            dirty_symbol_bits: BitSet::new_in(symbols_len, allocator),
+        }
+    }
+
+    /// Queue `symbol_id`, whose last counted live reference was just dropped.
+    pub(crate) fn mark_symbol_dirty(&mut self, symbol_id: SymbolId) {
+        let index = symbol_id.index();
+        if index < self.dirty_symbol_bits.capacity() && !self.dirty_symbol_bits.has_bit(index) {
+            self.dirty_symbol_bits.set_bit(index);
+            self.dirty_symbols.push(symbol_id);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn symbol_is_dirty(&self, symbol_id: SymbolId) -> bool {
+        let index = symbol_id.index();
+        index < self.dirty_symbol_bits.capacity() && self.dirty_symbol_bits.has_bit(index)
+    }
+
+    /// Forget this pass's dirty symbols, resizing for symbols created since.
+    pub(crate) fn reset_dirty_symbols(&mut self, symbols_len: usize, allocator: &'a Allocator) {
+        if self.dirty_symbol_bits.capacity() == symbols_len {
+            for symbol_id in self.dirty_symbols.drain(..) {
+                self.dirty_symbol_bits.unset_bit(symbol_id.index());
+            }
+        } else {
+            self.dirty_symbols.clear();
+            self.dirty_symbol_bits = BitSet::new_in(symbols_len, allocator);
         }
     }
 }
@@ -123,6 +160,9 @@ pub struct MinifierState<'a> {
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
+
+    /// Reused statement indices for retrying declarations dirtied this pass.
+    pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
 }
 
 impl<'a> MinifierState<'a> {
@@ -144,7 +184,12 @@ impl<'a> MinifierState<'a> {
                 this_initialized_at: None,
             }),
             reprocessing_statements: false,
-            pass_changes: PassChanges::new(scoping.references_len(), allocator),
+            pass_changes: PassChanges::new(
+                scoping.references_len(),
+                scoping.symbols_len(),
+                allocator,
+            ),
+            dirty_statement_scratch: ArenaVec::new_in(&allocator),
         }
     }
 

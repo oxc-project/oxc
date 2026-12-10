@@ -80,9 +80,10 @@ impl ReferenceCounts {
     /// the write: merging `var x; x = 1` into `var x = 1` moves the value into
     /// an initializer that `SymbolValue::initialized_constant` never saw.
     #[inline]
-    pub fn forget(&mut self, flags: ReferenceFlags) {
+    pub fn forget(&mut self, flags: ReferenceFlags) -> bool {
         debug_assert!(self.live > 0);
         self.live -= 1;
+        let became_unused = self.live == 0;
         if flags.is_read() {
             debug_assert!(self.reads > 0);
             self.reads -= 1;
@@ -91,6 +92,7 @@ impl ReferenceCounts {
                 self.member_write_target_reads -= 1;
             }
         }
+        became_unused
     }
 
     /// Whether these counts match `current`, the counts of the references
