@@ -1863,6 +1863,37 @@ A `<script>` of a `type` no language names is raw text to Astro's compiler and t
 so it is no code to format, and its body prints as written as any that does not format (crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body).
 `prettier-plugin-astro` formats it as JS.
 
+## astro-rejected-code-as-written
+
+- Why: uniform-rule (a part whose boundary is the host's prints as written where its compiler rejects it, in every dialect and mode: crates/oxc_formatter_core/FORMATTER_POLICY.md "Error semantics")
+- Pin: `conformance/fixtures/astro/jsx/rejected-code.astro`, `conformance/fixtures/astro/compress-html/rejected-code.astro`, `conformance/fixtures/astro/rejected-frontmatter.astro`
+
+```astro
+<!-- input -->
+---
+const a =
+---
+<p>{a +}</p>
+<p>{  ok  }</p>
+
+<!-- ours -->
+---
+const a =
+---
+
+<p>
+  {a +}
+</p>
+<p>{ok}</p>
+
+<!-- prettier: the file fails, `SyntaxError: Unexpected token` -->
+```
+
+An expression JS cannot parse, and a frontmatter, print as written and the rest formats: this crate's parser finds a `{}`'s `}` by tokens and the frontmatter's fences, as Astro's compiler does,
+so the part bounds its failure, as a Vue `{{ a + }}` or an Angular `(click)="// c"` prints as written in Prettier's output and ours, and a Markdown fence's code.
+In `"jsx"`, where JS reads the template in one piece, the error's position finds the expression, which prints as a hole (crates/oxc_formatter_htmlish/AGENTS.md "Embedded languages").
+Astro's compiler reports the code, and `astro build` fails; `prettier-plugin-astro` fails the whole file.
+
 ## astro-jsx-mode-decides-layout-only
 
 - Why: uniform-rule (`astro.compressHTML` decides how whitespace reads and the markup's layout only: an option and a comment's directive as in `"html"` and `"none"`)

@@ -242,6 +242,22 @@ impl<'a> Tree<'a> {
         matches!(self.kind(id), NodeKind::AngularIcu(_))
     }
 
+    /// The innermost Astro expression whose source holds `offset`, its `}` included (one an attribute's value holds too).
+    /// A scan of every node: only a syntax error asks.
+    pub fn expression_at(&self, offset: u32) -> Option<NodeId> {
+        self.root
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| {
+                matches!(node.kind, NodeKind::AstroExpression(_))
+                    && node.span.start <= offset
+                    && offset < node.span.end
+            })
+            .min_by_key(|(_, node)| node.span.end - node.span.start)
+            .map(|(index, _)| NodeId::from_index(index))
+    }
+
     /// Text `id` ends a markup chunk of an Astro expression in whitespace that renders (`{<b/> hello }world`):
     /// an Astro expression's code, which a chunk's edge is, renders it as the chunk's text.
     pub fn renders_trailing_space(&self, id: NodeId) -> bool {

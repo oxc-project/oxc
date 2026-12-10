@@ -132,7 +132,8 @@ pub enum DispatchResponse<'a> {
     PreserveOriginal,
     /// The child could not parse the part, and tells a syntax error apart (JS; another child's parse failure is [`Self::PreserveOriginal`]):
     /// the error, its labels pointing into the request's text.
-    /// The host decides what it is: a [`DispatchRequest::host_language`] part's fails the host's format, any other part stays as written.
+    /// The host decides what it does with it (FORMATTER_POLICY.md "Error semantics"): it keeps the part as written,
+    /// or finds the part by the error's position where the text holds more than one (Astro's `jsx` template).
     SyntaxError(OxcDiagnostic),
 }
 
