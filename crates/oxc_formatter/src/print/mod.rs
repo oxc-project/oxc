@@ -39,8 +39,8 @@ pub use arrow_function_expression::{
 };
 pub use binary_like_expression::{BinaryLikeExpression, BinaryLikeOperator, should_flatten};
 pub use embedded::{
-    FormatName, FormatRoot, check_root, host_pipe, object_prints_double_brace, root_wrapper,
-    split_host_suffix,
+    FormatName, FormatRoot, check_root, host_js_string, host_markup, host_pipe, host_raw_text,
+    object_prints_double_brace, root_wrapper, split_host_suffix,
 };
 pub use semicolon::write_comments_before_closing_paren;
 pub use template::embed_hug;
@@ -1313,13 +1313,7 @@ impl<'a> FormatWrite<'a> for AstNode<'_, 'a, StringLiteral<'a>> {
             write_tailwind_string_literal(self, ctx, f);
         } else {
             // Not in Tailwind context - use normal string literal formatting
-            let is_jsx = matches!(self.parent(), AstNodes::JSXAttribute(_));
-            FormatLiteralStringToken::new(
-                f.source_text().text_for(self),
-                is_jsx,
-                StringLiteralParentKind::Expression,
-            )
-            .fmt(f);
+            FormatLiteralStringToken::of_literal(self, f).fmt(f);
         }
     }
 }

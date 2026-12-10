@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use oxc_ast::ast::{JSXAttributeItem, JSXAttributeValue, JSXOpeningElement};
+use oxc_ast::ast::{JSXAttributeItem, JSXAttributeValue, JSXElementName, JSXOpeningElement};
 use oxc_span::GetSpan;
 
 use crate::{
@@ -48,7 +48,7 @@ impl<'a, 'b> FormatOpeningElement<'a, 'b> {
         } else if attributes.len() == 1
             && !name_has_comment
             && !last_attribute_has_comment
-            && string_literal_attribute_has_line_break(&attributes[0], f) == Some(false)
+            && string_literal_attribute_has_line_break(&attributes[0], &self.name, f) == Some(false)
         {
             OpeningElementLayout::SingleStringAttribute
         } else {
@@ -63,6 +63,7 @@ impl<'a, 'b> FormatOpeningElement<'a, 'b> {
 ///   so checking the source value alone would make formatting non-idempotent
 fn string_literal_attribute_has_line_break(
     attribute: &JSXAttributeItem<'_>,
+    element: &JSXElementName<'_>,
     f: &JsFormatter<'_, '_>,
 ) -> Option<bool> {
     let JSXAttributeItem::Attribute(attr) = attribute else {
@@ -76,7 +77,7 @@ fn string_literal_attribute_has_line_break(
         return Some(false);
     }
 
-    let collapses_whitespace = tailwind_context_for_jsx_attribute(&attr.name, f)
+    let collapses_whitespace = tailwind_context_for_jsx_attribute(attr, element, f)
         .is_some_and(|ctx| !ctx.preserve_whitespace);
     Some(!collapses_whitespace)
 }
@@ -130,7 +131,7 @@ impl<'a> Format<'a, JsFormatContext<'a>> for FormatOpeningElement<'a, '_> {
                 });
 
                 let has_multiline_string_attribute = attributes.iter().any(|attribute| {
-                    string_literal_attribute_has_line_break(&attribute, f) == Some(true)
+                    string_literal_attribute_has_line_break(&attribute, &self.name, f) == Some(true)
                 });
                 write!(f, [group(&format_inner).should_expand(has_multiline_string_attribute)]);
             }
