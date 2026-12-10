@@ -1253,6 +1253,32 @@ Prettier prints the comment after the `;`, outside the declaration, where Angula
 `bind-class` is Angular's other spelling of `[class]` and sorts as it does, as `bind-x` does for a listed `[x]`.
 prettier-plugin-tailwindcss reads the names in `[…]` only.
 
+## tailwind-preserve-whitespace-class
+
+- Why: uniform-rule (a user option governs everywhere)
+- Pin: `conformance/fixtures/sort-tailwindcss/preserve-whitespace/class-attribute.html`
+
+```html
+<!-- input (sortTailwindcss: { preserveWhitespace: true }) -->
+<div class="  p-4   flex
+    m-2 "></div>
+
+<!-- ours -->
+<div
+  class="  m-2   flex
+    p-4 "
+></div>
+
+<!-- prettier (prettier-plugin-tailwindcss) -->
+<div class="m-2 flex p-4"></div>
+```
+
+`sortTailwindcss.preserveWhitespace` keeps a sorted class list's whitespace in every language, a `class` in HTML, Vue, Angular and Astro markup too,
+as it does in a JSX `className` and a JS string or template literal (`conformance/fixtures/sort-tailwindcss/preserve-whitespace/`).
+A line break it keeps breaks the tag, as one in any attribute's value does.
+Prettier's HTML printer collapses a `class` after the plugin sorts it, whatever the option.
+Without the option a class list prints its names one space apart, as HTML's rule does (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line).
+
 ## styled-extend-tag
 
 - Why: cost

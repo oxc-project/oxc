@@ -255,7 +255,7 @@ pub(super) fn write_attribute<'a>(
     // A placeholder would hide in the sorted class list, out of the parent's reach
     let tailwind = t.tailwind().is_some_and(|tailwind| class || tailwind.holds(name))
         && !embedded_in.is_some_and(|e| e.has_placeholder(value));
-    if tailwind && write_tailwind_classes(raw, class && embedded_in.is_none(), "\"", f) {
+    if tailwind && write_tailwind_classes(raw, "\"", f) {
         return;
     }
     // `{{` may be a template's interpolation: those values print as written.
@@ -299,25 +299,34 @@ pub(super) fn write_attribute<'a>(
     }
 }
 
-/// A class list for the session's Tailwind sorter, in `quote`, which collapses its whitespace unless told to preserve it;
-/// `class` collapses it anyway when printed on its own (`collapse`).
+/// A class list for the session's Tailwind sorter, in `quote`, which collapses its whitespace but under `preserveWhitespace`
+/// (apps/oxfmt/DIVERGENCES.md#tailwind-preserve-whitespace-class).
 /// Writes nothing and returns `false` for a value the sorter leaves alone (`{{`, whitespace only),
 /// or one holding `quote`.
 pub(super) fn write_tailwind_classes<'a>(
     value: &'a str,
-    collapse: bool,
     quote: &'static str,
     f: &mut HtmlishFormatter<'_, 'a>,
 ) -> bool {
-    if value.contains(quote) || value.contains("{{") || value.trim_ascii().is_empty() {
+    if value.contains(quote) || !sorts_classes(value) {
         return false;
     }
-    let classes = if collapse { collapse_whitespace(f.allocator(), value) } else { value };
-    let index = f.session().add_tailwind_class(classes.to_string());
+    let index = f.session().add_tailwind_class(value.to_string());
     write!(f, text(quote));
     f.write_element(FormatElement::TailwindClass(index));
     write!(f, text(quote));
+    // The sorted classes are no text here: a line break the sorter keeps breaks the tag as one in a value does
+    if f.options().sort_tailwindcss.as_ref().is_some_and(|tw| tw.preserve_whitespace)
+        && value.contains('\n')
+    {
+        write!(f, expand_parent());
+    }
     true
+}
+
+/// The session's Tailwind sorter sorts `value`, as prettier-plugin-tailwindcss's `sortClasses` does: not one holding `{{` or whitespace only.
+pub(super) fn sorts_classes(value: &str) -> bool {
+    !value.contains("{{") && !value.trim_ascii().is_empty()
 }
 
 /// A quoted attribute value, its quote entities read back (`raw`), so the choice does not depend on how the source quoted:

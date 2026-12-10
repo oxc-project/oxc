@@ -55,9 +55,17 @@ pub struct HtmlishFormatOptions {
     pub astro_allow_shorthand: Option<bool>,
     /// Astro: the frontmatter prints as written. Mirrors `prettier-plugin-astro`'s `astroSkipFrontmatter`.
     pub astro_skip_frontmatter: bool,
-    /// Sort Tailwind CSS classes (by the session's sorter, as prettier-plugin-tailwindcss does):
-    /// those of `class`, and of the attributes listed here; `None` leaves them as they are.
-    pub sort_tailwindcss: Option<Vec<String>>,
+    /// Sort Tailwind CSS classes (by the session's sorter, as prettier-plugin-tailwindcss does); `None` leaves them as they are.
+    pub sort_tailwindcss: Option<SortTailwindcss>,
+}
+
+/// `sortTailwindcss` as the session's sorter is configured.
+#[derive(Debug, Default, Clone, Eq, PartialEq)]
+pub struct SortTailwindcss {
+    /// The attributes whose classes sort besides `class`.
+    pub attributes: Vec<String>,
+    /// The sorter keeps the classes' whitespace (`preserveWhitespace`).
+    pub preserve_whitespace: bool,
 }
 
 /// Which whitespace Astro's compiler drops (its `compressHTML`).

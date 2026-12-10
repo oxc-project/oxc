@@ -141,7 +141,7 @@ pub fn write_attribute<'a>(
         };
         let quote = if double { "'" } else { "\"" };
         write!(f, [text(name), "="]);
-        if !(prop_sorts_classes(t, name, value) && write_tailwind_classes(value, false, quote, f)) {
+        if !(prop_sorts_classes(t, name, value) && write_tailwind_classes(value, quote, f)) {
             write!(f, [text(quote), text(value), text(quote)]);
         }
         return true;

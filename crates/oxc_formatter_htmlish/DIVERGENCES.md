@@ -171,6 +171,7 @@ Prettier's JSX and HTML printers keep the form as written, the layouts of `"jsx"
 
 A class list prints its names one space apart, in every mode as in every dialect and as Prettier prints a `.html` or `.vue` file's (DIVERGENCES.md#class-ascii-whitespace, apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted).
 `prettier-plugin-astro` joins each line's names and keeps the line breaks, in every mode. HTML reads both lists alike.
+Under `sortTailwindcss.preserveWhitespace` the list keeps its whitespace as written (apps/oxfmt/DIVERGENCES.md#tailwind-preserve-whitespace-class).
 
 ## astro-expression-comment-prettier-ignore
 

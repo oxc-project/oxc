@@ -60,7 +60,10 @@ pub fn to_oxc_formatter_htmlish(
     #[cfg(feature = "napi")]
     {
         options.sort_tailwindcss =
-            config.tailwind_config().map(|tw_config| tw_config.attributes.unwrap_or_default());
+            config.tailwind_config().map(|tw| oxc_formatter_htmlish::SortTailwindcss {
+                attributes: tw.attributes.unwrap_or_default(),
+                preserve_whitespace: tw.preserve_whitespace.unwrap_or(false),
+            });
     }
 
     options
