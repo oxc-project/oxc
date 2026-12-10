@@ -8,6 +8,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <div class="whitespace-only"> </div>
 <div class="conditional"><!--[if IE]><p>an old browser, reading this message and taking it to heart</p><![endif]--></div>
 <template><!-- the content of a template element is a fragment, never a child of it --></template>
+<ul><!-- the items render here once the list has loaded from the server --></ul>
+<table><!-- c --></table>
+<select><!-- a --><!-- b --></select>
 
 ==================== Output ====================
 ------------------
@@ -29,6 +32,9 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
 <template
   ><!-- the content of a template element is a fragment, never a child of it --></template
 >
+<ul><!-- the items render here once the list has loaded from the server --></ul>
+<table><!-- c --></table>
+<select><!-- a --><!-- b --></select>
 
 -------------------
 { printWidth: 100 }
@@ -43,5 +49,8 @@ source: crates/oxc_formatter_htmlish/tests/fixtures/mod.rs
   ><!--[if IE]><p>an old browser, reading this message and taking it to heart</p><![endif]--></div
 >
 <template><!-- the content of a template element is a fragment, never a child of it --></template>
+<ul><!-- the items render here once the list has loaded from the server --></ul>
+<table><!-- c --></table>
+<select><!-- a --><!-- b --></select>
 
 ===================== End =====================

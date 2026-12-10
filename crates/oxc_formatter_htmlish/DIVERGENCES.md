@@ -49,6 +49,7 @@ which changes what `pre` renders and what `textarea` submits.
 ```
 
 An element holding only comments and no whitespace gets no line breaks at its edges, as under `htmlWhitespaceSensitivity: strict` (`ignore` aside).
+Nor does it break its children where Prettier puts its items on lines of their own (`ul`, `select`, `table`, `body`): it has no items, and the breaks would go into its tags (`<ul⏎  ><!-- c --></ul⏎>`).
 `:empty` skips comments but not whitespace: Prettier's line breaks stop it matching (`#app:empty::before` showing a loading state).
 An element with whitespace in it formats as in Prettier, even where dropping that whitespace makes it match `:empty` (`<div> <!-- c --> </div>`, `<div> </div>`):
 the rule keeps an empty element as written, not whitespace. A `template` always matches `:empty` (its content is no child of it), so the rule skips it.

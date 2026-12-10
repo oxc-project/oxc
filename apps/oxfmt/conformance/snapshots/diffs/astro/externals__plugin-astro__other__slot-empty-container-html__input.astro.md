@@ -152,16 +152,7 @@
 ===================================================================
 --- prettier
 +++ oxfmt
-@@ -4,19 +4,21 @@
- <div class="aside__content">
-   <slot />
- </div>
- <div class="aside__content-with-a-very-long-class-name-that-wraps"><slot /><slot name="x" /></div>
--<ul class="aside__content-with-a-very-long-class-name-that-wraps-here"><slot /></ul>
-+<ul class="aside__content-with-a-very-long-class-name-that-wraps-here"
-+  ><slot
-+/></ul>
- <div class="aside__content-with-a-very-long-class-name-that-wraps"><slot>fallback</slot></div>
+@@ -10,13 +10,13 @@
  <div class="aside__content-with-a-very-long-class-name-that-wraps"><span>x</span></div>
  <div is:raw class="aside__content-with-a-very-long-class-name-that-wrap"><slot /></div>
  <div is:raw class="aside__content-with-a-very-long-class-name-that-wrap">  <slot />  </div>
@@ -191,9 +182,7 @@
   <slot />
 </div>
 <div class="aside__content-with-a-very-long-class-name-that-wraps"><slot /><slot name="x" /></div>
-<ul class="aside__content-with-a-very-long-class-name-that-wraps-here"
-  ><slot
-/></ul>
+<ul class="aside__content-with-a-very-long-class-name-that-wraps-here"><slot /></ul>
 <div class="aside__content-with-a-very-long-class-name-that-wraps"><slot>fallback</slot></div>
 <div class="aside__content-with-a-very-long-class-name-that-wraps"><span>x</span></div>
 <div is:raw class="aside__content-with-a-very-long-class-name-that-wrap"><slot /></div>

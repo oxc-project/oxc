@@ -86,6 +86,9 @@ impl Builder<'_> {
     pub(super) fn side_sensitivities(&mut self, parent: NodeId, any_hidden: bool) {
         // Inside a hidden parent (`head`) no whitespace renders: nothing to look past
         let past_hidden = any_hidden && self.tree[parent].display != Display::None;
+        let glued_comments =
+            !self.tree[parent].display.edges_sensitive() && self.holds_only_glued_comments(parent);
+        self.facts(parent).glued_comments = glued_comments;
         // Runs meet the nodes that render around them, past hidden ones (Angular's blocks look past them themselves):
         // the one before is the last seen, the one ahead is looked up again on reaching it, so each child is read once
         let look_past = past_hidden && !self.tree.rules.has_blocks;
@@ -207,7 +210,7 @@ impl Builder<'_> {
                 || parent.script_like
                 || !(parent.display.edges_sensitive()
                     // Unless whitespace is ignored (comments are blocks then)
-                    || (self.display_of(id).sides_sensitive() && self.holds_only_glued_comments(parent_id))))
+                    || (self.display_of(id).sides_sensitive() && parent.glued_comments)))
         };
         // The line break HTML drops after `<pre>` is not content
         if leading
