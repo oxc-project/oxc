@@ -584,7 +584,13 @@ fn write_sass_parameters<'a>(parameters: &SassParameters<'a>, f: &mut CssFormatt
             value::write_text_with_leading_comments(to_span(arbitrary.name.span()), f);
             write!(f, "...");
         }
-        value::flush_paren_tail_comments(r_paren, /* body_hard_broken */ false, f);
+        let after_content = !parameters.params.is_empty() || parameters.arbitrary_param.is_some();
+        value::flush_paren_tail_comments(
+            r_paren,
+            /* body_hard_broken */ false,
+            after_content,
+            f,
+        );
     });
     write!(
         f,
@@ -642,7 +648,13 @@ pub(super) fn write_sass_include<'a>(include: &SassInclude<'a>, f: &mut CssForma
                 };
                 write_top_level_list_element(arg, arg_ctx, f);
             }
-            value::flush_paren_tail_comments(r_paren, /* body_hard_broken */ false, f);
+            let after_content = !args.is_empty();
+            value::flush_paren_tail_comments(
+                r_paren,
+                /* body_hard_broken */ false,
+                after_content,
+                f,
+            );
         });
         write!(
             f,

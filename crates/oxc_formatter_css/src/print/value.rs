@@ -1023,10 +1023,11 @@ fn write_paren_tail_comments(
 pub(super) fn flush_paren_tail_comments(
     r_paren: u32,
     body_hard_broken: bool,
+    after_content: bool,
     f: &mut CssFormatter<'_, '_>,
 ) {
     let tail = f.context().comments().take_before(r_paren);
-    write_paren_tail_comments(tail, body_hard_broken, /* after_content */ true, f);
+    write_paren_tail_comments(tail, body_hard_broken, after_content, f);
 }
 
 /// `[a, b]` is a Sass list like `(a, b)`: same construct, same output
@@ -1784,7 +1785,9 @@ pub(super) fn write_component_value<'a>(
                             write!(f, ",");
                         }
                     }
-                    flush_paren_tail_comments(r_paren, /* body_hard_broken */ true, f);
+                    flush_paren_tail_comments(
+                        r_paren, /* body_hard_broken */ true, /* after_content */ true, f,
+                    );
                 });
                 write!(f, ["(", indent(&body), hard_line_break(), ")"]);
                 return;
@@ -1811,7 +1814,9 @@ pub(super) fn write_component_value<'a>(
                 } else {
                     write_list_element(&paren.expr, inner_ctx, f);
                 }
-                flush_paren_tail_comments(r_paren, /* body_hard_broken */ false, f);
+                flush_paren_tail_comments(
+                    r_paren, /* body_hard_broken */ false, /* after_content */ true, f,
+                );
             });
             write!(
                 f,
@@ -2290,7 +2295,13 @@ pub(super) fn write_function<'a>(
     write_verbatim(name_span, f);
 
     if func.args.is_empty() {
-        write!(f, ["(", ")"]);
+        write!(f, "(");
+        // The comments are the body, glued (`f(/* c */)`, as Prettier)
+        let r_paren = func.span().end.saturating_sub(1);
+        flush_paren_tail_comments(
+            r_paren, /* body_hard_broken */ false, /* after_content */ false, f,
+        );
+        write!(f, ")");
         return;
     }
     let groups = split_comma_groups(&func.args);
@@ -2317,6 +2328,8 @@ pub(super) fn write_function<'a>(
                     write!(f, " ");
                 }
             }
+            // The comments before the `)` stay inside it
+            flush_trailing_value_comments(func.span().end.saturating_sub(1), f);
         }
         write!(f, ")");
         return;
@@ -2497,7 +2510,10 @@ pub(super) fn write_url<'a>(url: &Url<'a>, f: &mut CssFormatter<'_, 'a>) {
             flush_trailing_value_comments(url.span.end - 1, f);
         }
         // Quoted url with interpolation: requote the outer quotes only
-        Some(UrlValue::Str(istr)) => write_requoted_verbatim(to_span(istr.span()), f),
+        Some(UrlValue::Str(istr)) => {
+            write_requoted_verbatim(to_span(istr.span()), f);
+            flush_trailing_value_comments(url.span.end - 1, f);
+        }
         Some(UrlValue::LessEscapedStr(escaped)) => write_less_escaped_str(escaped, f),
         // Unquoted url contents are printed verbatim, including inner spaces
         _ => {
