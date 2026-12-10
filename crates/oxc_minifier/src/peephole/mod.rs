@@ -211,8 +211,8 @@ impl<'a> PeepholeOptimizations {
             return true;
         }
 
-        if let Some(sv) = ctx.state.symbols.value(symbol_id) {
-            sv.references.has_writes()
+        if ctx.state.symbols.value(symbol_id).is_some() {
+            ctx.state.symbols.references(symbol_id).has_writes()
         } else {
             scoping.symbol_is_mutated(symbol_id)
         }

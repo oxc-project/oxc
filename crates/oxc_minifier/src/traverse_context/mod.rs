@@ -1,15 +1,13 @@
-use oxc_allocator::{Allocator, ArenaBox, ArenaVec, GetAllocator};
+use oxc_allocator::{Allocator, ArenaVec, GetAllocator};
 use oxc_ast::{
-    ast::{Expression, IdentifierReference, Statement},
+    ast::Statement,
     builder::{AstBuilder, GetAstBuilder},
 };
 use oxc_semantic::Scoping;
-use oxc_span::Span;
 use oxc_str::Ident;
 use oxc_syntax::{
     reference::{ReferenceFlags, ReferenceId},
     scope::{ScopeFlags, ScopeId},
-    symbol::SymbolId,
 };
 
 use crate::{
@@ -209,32 +207,6 @@ impl<'a, State> TraverseCtx<'a, State> {
         flags: ReferenceFlags,
     ) -> ReferenceId {
         self.scoping.create_unbound_reference(name, flags)
-    }
-
-    /// Create a reference optionally bound to a `SymbolId`.
-    ///
-    /// This is a shortcut for `ctx.scoping.create_reference`.
-    #[inline]
-    pub fn create_reference(
-        &mut self,
-        name: Ident<'_>,
-        symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
-    ) -> ReferenceId {
-        self.scoping.create_reference(name, symbol_id, flags)
-    }
-
-    /// Create an `Expression::Identifier` optionally bound to a `SymbolId`.
-    pub fn create_ident_expr(
-        &mut self,
-        span: Span,
-        name: Ident<'a>,
-        symbol_id: Option<SymbolId>,
-        flags: ReferenceFlags,
-    ) -> Expression<'a> {
-        let reference_id = self.create_reference(name, symbol_id, flags);
-        let ident = IdentifierReference::new_with_reference_id(span, name, reference_id, self);
-        Expression::Identifier(ArenaBox::new_in(ident, self))
     }
 }
 

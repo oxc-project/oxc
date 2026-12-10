@@ -1270,17 +1270,18 @@ impl<'a> PeepholeOptimizations {
                 return true;
             }
             ctx.debug_assert_reference_counts_current(prev_decl_id.symbol_id());
-            let Some(symbol_value) = ctx.state.symbols.value(prev_decl_id.symbol_id()) else {
+            if ctx.state.symbols.value(prev_decl_id.symbol_id()).is_none() {
                 return true;
-            };
+            }
+            let references = ctx.state.symbols.references(prev_decl_id.symbol_id());
             // Implicitly observable bindings remain live independently of
             // their resolved-reference count.
             // An `export { foo }` specifier also contributes a reference, but
             // consult the shared metadata explicitly for consistency with the
             // other count-based consumers.
             if ctx.state.symbols.is_implicitly_observable(prev_decl_id.symbol_id())
-                || symbol_value.references.has_multiple_reads()
-                || symbol_value.references.has_writes()
+                || references.has_multiple_reads()
+                || references.has_writes()
             {
                 return true;
             }

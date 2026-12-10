@@ -44,6 +44,10 @@
 //! 6. **Reference ids**: every live `IdentifierReference` has a reference id.
 //!    One without came from a plain `clone_in`, and is invisible to every
 //!    reference count — the unsafe direction.
+//! 7. **Symbol usage**: the usage table (`SymbolState::usage`) holds the
+//!    counts of each symbol's resolved references. A violation means a site
+//!    minted a reference, changed its flags or dropped it without the
+//!    `TraverseCtx` helpers that update the table.
 
 use oxc_allocator::BitSet;
 use oxc_ast::ast::*;
@@ -64,6 +68,7 @@ use crate::{
     TraverseCtx,
     compression_pass::has_unique_span,
     state::MinifierState,
+    symbol_value::ReferenceCounts,
     traverse_context::{
         RedeclaredBindings, as_direct_eval_call, catch_parameter_symbol, redeclared_symbols,
     },
@@ -77,7 +82,7 @@ use crate::{
 /// references and pruned declarations. See the module docs for the checks.
 pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) {
     let scoping = ctx.scoping.scoping();
-    let MinifierState { pass_changes, oracle_live_references: live, .. } = &mut ctx.state;
+    let MinifierState { pass_changes, oracle_live_references: live, symbols, .. } = &mut ctx.state;
     live.clear();
     let initial_references_len = live.capacity();
     let mut oracle = SemanticOracle {
@@ -125,7 +130,20 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
         }
     }
 
-    for reference_ids in scoping.resolved_references() {
+    for (index, reference_ids) in scoping.resolved_references().enumerate() {
+        let symbol_id = SymbolId::from_usize(index);
+        let mut counts = ReferenceCounts::default();
+        for &reference_id in reference_ids {
+            counts.record(scoping.get_reference(reference_id).flags());
+        }
+        assert_eq!(
+            symbols.usage(symbol_id),
+            counts,
+            "semantic oracle: the usage table is out of step with the resolved references of \
+             `{}` — a site minted, re-flagged or dropped a reference without the `TraverseCtx` \
+             helpers",
+            scoping.symbol_name(symbol_id),
+        );
         for reference_id in reference_ids {
             let idx = reference_id.index();
             assert!(

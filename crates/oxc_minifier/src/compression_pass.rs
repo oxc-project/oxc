@@ -218,7 +218,8 @@ pub fn run_peephole_pass<'a>(
     traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
 
     let ctx = ctx.get_mut();
-    // Debug-only guard for every binding's per-pass reference counts. With
+    // Debug-only guard for every binding's reference counts, before the flush
+    // (the semantic oracle checks them again after it). With
     // `debug_assert_no_over_prune`, which checks that no reference whose read
     // was forgotten is still in the program, it keeps single-use checks from
     // seeing fewer reads than the program has.
