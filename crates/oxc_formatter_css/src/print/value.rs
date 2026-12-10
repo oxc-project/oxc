@@ -369,7 +369,9 @@ pub(super) fn adjust_numbers_and_strings<'a>(
 
 /// Re-quotes the OUTER quotes of a raw quoted string per `singleQuote`,
 /// keeping the content (e.g. `#{...}` interpolation) verbatim, the comments inside it included.
+/// Its leading comments print before it, as [`write_verbatim_value`]'s do.
 pub(super) fn write_requoted_verbatim(span: Span, f: &mut CssFormatter<'_, '_>) {
+    flush_value_comments(span.start, f);
     claim_comments_in(span, f);
     let raw = f.context().source_text().text_for(&span);
     if raw.len() < 2 || !(raw.starts_with('\'') || raw.starts_with('"')) {

@@ -35,3 +35,4 @@ a {
   o: url(/* c */ a#{/* d */ $x}b /* e */);
 }
 [data-x="#{/* c */$x}"] {top:0}
+@supports selector([attr= /* c */ "#{$x}"]) {a{top:0}}
