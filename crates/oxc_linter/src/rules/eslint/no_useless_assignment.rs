@@ -13,7 +13,7 @@ use oxc_cfg::{
     BasicBlockId, BlockNodeId, ControlFlowGraph, EdgeType, ErrorEdgeKind, Graph,
     graph::{
         Direction,
-        visit::{Control, DfsEvent, EdgeRef, depth_first_search},
+        visit::{Control, DfsEvent, EdgeRef, set_depth_first_search},
     },
 };
 use oxc_diagnostics::OxcDiagnostic;
@@ -375,7 +375,7 @@ impl Rule for NoUselessAssignment {
         let mut cached_loop_liveness: Vec<Option<BitSet<'_>>> =
             std::iter::repeat_with(|| None).take(graph.node_count()).collect();
 
-        depth_first_search(
+        let _: Control<()> = set_depth_first_search(
             graph,
             Some(ctx.nodes().cfg_id(ctx.nodes().get_node(NodeId::ROOT).id())),
             |e| match e {
@@ -851,23 +851,79 @@ impl NoUselessAssignment {
                 == Self::get_parent_variable_scope(ctx, scope_id_b)
     }
 
-    fn analyze_loop_recursive(
+    /// Depth-first walk from `loop_header_id` collecting symbols read before being written on
+    /// some path. Uses an explicit stack because the walk can be as deep as the number of blocks
+    /// reachable from the loop header.
+    fn analyze_loop(
         graph: &Graph,
-        node: BlockNodeId,
         loop_header_id: BlockNodeId,
         cfg_ops: &CfgOps,
         result_gen: &mut BitSet,
         killed_on_path: &mut BitSet,
         visited: &mut BitSet,
     ) {
+        let mut stack = Vec::new();
+        if let Some(newly_killed) = Self::enter_loop_block(
+            graph,
+            loop_header_id,
+            cfg_ops,
+            result_gen,
+            killed_on_path,
+            visited,
+        ) {
+            stack.push((graph.edges_directed(loop_header_id, Direction::Outgoing), newly_killed));
+        }
+
+        while let Some((edges, _)) = stack.last_mut() {
+            let next = edges.find(|edge| {
+                matches!(
+                    edge.weight(),
+                    EdgeType::Normal
+                        | EdgeType::Jump
+                        | EdgeType::NewFunction
+                        | EdgeType::Backedge
+                        | EdgeType::Error(_)
+                ) && edge.target() != loop_header_id
+            });
+
+            if let Some(edge) = next {
+                let target = edge.target();
+                if let Some(newly_killed) = Self::enter_loop_block(
+                    graph,
+                    target,
+                    cfg_ops,
+                    result_gen,
+                    killed_on_path,
+                    visited,
+                ) {
+                    stack.push((graph.edges_directed(target, Direction::Outgoing), newly_killed));
+                }
+            } else if let Some((_, newly_killed)) = stack.pop() {
+                // Backtrack: remove only the bits that this block added.
+                for sym_idx in newly_killed {
+                    killed_on_path.unset_bit(sym_idx);
+                }
+            }
+        }
+    }
+
+    /// Applies a block's ops to the loop walk state. Returns the symbols this block killed, or
+    /// `None` if the block was already visited.
+    fn enter_loop_block(
+        graph: &Graph,
+        node: BlockNodeId,
+        cfg_ops: &CfgOps,
+        result_gen: &mut BitSet,
+        killed_on_path: &mut BitSet,
+        visited: &mut BitSet,
+    ) -> Option<SmallVec<[usize; 8]>> {
         let block_id = *graph.node_weight(node).expect("expected a valid node id in graph");
 
         if visited.has_bit(block_id.index()) {
-            return;
+            return None;
         }
         visited.set_bit(block_id.index());
 
-        // Track bits we set in THIS block so we can undo them later
         let mut newly_killed: SmallVec<[usize; 8]> = SmallVec::new();
 
         for op in &cfg_ops[block_id] {
@@ -888,36 +944,7 @@ impl NoUselessAssignment {
             }
         }
 
-        for edge in graph.edges_directed(node, Direction::Outgoing) {
-            match edge.weight() {
-                EdgeType::Normal
-                | EdgeType::Jump
-                | EdgeType::NewFunction
-                | EdgeType::Backedge
-                | EdgeType::Error(_) => {
-                    let target = edge.target();
-                    if target == loop_header_id {
-                        continue;
-                    }
-
-                    Self::analyze_loop_recursive(
-                        graph,
-                        target,
-                        loop_header_id,
-                        cfg_ops,
-                        result_gen,
-                        killed_on_path,
-                        visited,
-                    );
-                }
-                EdgeType::Finalize | EdgeType::Join | EdgeType::Unreachable => {}
-            }
-        }
-
-        // BACKTRACK: Remove only the bits that this specific block call added
-        for sym_idx in newly_killed {
-            killed_on_path.unset_bit(sym_idx);
-        }
+        Some(newly_killed)
     }
 
     fn merge_loop_liveness<'a>(
@@ -940,9 +967,8 @@ impl NoUselessAssignment {
         scratch_loop_visited.clear();
         scratch_loop_killed.clear();
 
-        Self::analyze_loop_recursive(
+        Self::analyze_loop(
             graph,
-            loop_header,
             loop_header,
             cfg_ops,
             scratch_loop_req,
