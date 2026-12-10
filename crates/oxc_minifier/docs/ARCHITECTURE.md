@@ -99,7 +99,9 @@ dropped. The checks that read a symbol value's counts read the table.
 After normalization and each peephole traversal, pass completion prunes removed
 semantic references, refreshes direct-eval scope flags when needed, and updates
 function reachability. Its outcome drives `Compressor::run_in_loop`; debug
-guards check for references that were incorrectly removed or left behind.
+guards check for references that were incorrectly removed or left behind. See
+[Semantic Bookkeeping](./CORRECTNESS.md#semantic-bookkeeping) for why semantic
+facts may only over-approximate until this point.
 
 Only `traverse_context` can reach a mutable `Scoping`: peepholes write it
 through the `TraverseCtx` helpers, and pass completion through
