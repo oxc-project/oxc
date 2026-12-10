@@ -227,13 +227,13 @@
 
 ## svelte
 
-### Option 1: 79/79 (100.00%)
+### Option 1: 87/87 (100.00%)
 
 ```json
 {"printWidth":80,"svelte":{}}
 ```
 
-### Option 2: 79/79 (100.00%)
+### Option 2: 87/87 (100.00%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"htmlWhitespaceSensitivity":"ignore","bracketSameLine":true,"svelteIndentScriptAndStyle":true,"svelteSortOrder":"options-scripts-styles-markup","svelte":{"indentScriptAndStyle":true,"sortOrder":"options-scripts-styles-markup"}}
@@ -241,7 +241,7 @@
 
 ## astro
 
-### Option 1: 722/751 (96.14%)
+### Option 1: 723/751 (96.27%)
 
 ```json
 {"printWidth":80,"astro":{}}
@@ -290,8 +290,6 @@
   - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
 - [externals/plugin-astro/other/preserve-tag-case/input.astro](diffs/astro/externals__plugin-astro__other__preserve-tag-case__input.astro.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-tag-form-as-written
-- [externals/plugin-astro/other/prettier-ignore-js/input.astro](diffs/astro/externals__plugin-astro__other__prettier-ignore-js__input.astro.md)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
 - [externals/plugin-astro/other/slot-empty-container-html/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container-html__input.astro.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#comment-only-element-edges
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child

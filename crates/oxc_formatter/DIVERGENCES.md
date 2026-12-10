@@ -688,41 +688,44 @@ One char over and the outputs converge.
 
 ## suppressed-terminator-per-semi
 
-- Why: uniform-rule (same construct, same output: suppressed statement)
+- Why: uniform-rule (same construct, same output: suppressed statement; prettier/prettier#20557)
 - Pin: `tests/fixtures/js/semicolons/suppressed-statement.js`, `tests/fixtures/ts/semicolons/suppressed-class-member.ts`
 - Conformance:
-  - `externals/prettier/js/ignore/issue-11077.js`
-  - `externals/prettier/markdown/markdown/real-world-case.md`
-  - `externals/plugin-astro/other/prettier-ignore-js/input.astro`
+  - `externals/prettier/js/ignore/semi/class-property-without-semicolon.js` (`c /* comment */` gets its `;` after the comment)
+  - `externals/prettier/js/ignore/semi/statements-without-semicolon.js` (a directive keeps its `;` as written)
 
-```js
+```ts
 // input (semi: true)
-stmt(   ) // prettier-ignore
-a => a
-class C {
-  q   = 2 // prettier-ignore
+// prettier-ignore
+type A = 1
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void
 }
 
 // ours
-stmt(   ); // prettier-ignore
-(a) => a;
-class C {
-  q   = 2; // prettier-ignore
+// prettier-ignore
+type A = 1;
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void;
 }
 
 // prettier
-stmt(   ) // prettier-ignore
-(a) => a;
-class C {
-  q   = 2 // prettier-ignore
+// prettier-ignore
+type A = 1
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void
 }
 ```
 
 A suppression comment protects content; a terminator the formatter owns (a statement's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
-Prettier prints that way for statements whose source had a `;` (its `__contentEnd`), but leaves a `;`-less statement alone (the output above re-parses as `stmt(   )(a) => a`, a syntax error),
-and prints a class property whole under `semi: true`, so it never adds one there (under `semi: false` it drops the source `;` since prettier/prettier#20429),
-and type aliases, `declare function`s, abstract methods and index signatures whole under both, `;` included.
+Prettier does so for a statement and a class property since prettier/prettier#20557,
+but prints type aliases, `declare function`s, abstract methods and index signatures whole, `;` included, under both `semi` values.
 One rule instead, the statement's, for every terminator-owned node.
+Ours adds a missing `;` after the content, a comment ending it included (`c /* comment */;`), where Prettier puts it before the comment;
+and a suppressed directive keeps its `;` as written, where the rule would have it follow `semi`, as Prettier's does.
 
 ## suppressed-cast-comment-asi-guard
 
