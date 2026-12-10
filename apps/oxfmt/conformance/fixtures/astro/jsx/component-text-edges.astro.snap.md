@@ -10,6 +10,7 @@
   Preview{" "}
 </Comp>
 <Comp> a </Comp>
+<AnchorHeading level="2" id="a">A heading</AnchorHeading>
 
 `````
 
@@ -31,5 +32,6 @@
 <Comp>
   a
 </Comp>
+<AnchorHeading level="2" id="a">A heading</AnchorHeading>
 
 `````
