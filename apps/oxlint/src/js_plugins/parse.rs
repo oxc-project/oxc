@@ -1,9 +1,9 @@
-use std::ptr;
+use std::{mem::ManuallyDrop, ptr};
 
 use napi::{Env, Unknown};
 use napi_derive::napi;
 
-use oxc_allocator::fixed_size::RawTransferMetadata;
+use oxc_allocator::{Allocator, fixed_size::RawTransferMetadata};
 use oxc_ast::ast::{Comment, CommentContent, CommentKind};
 use oxc_ast_visit::utf8_to_utf16::Utf8ToUtf16;
 use oxc_estree_tokens::update_tokens_as_js;
@@ -111,10 +111,22 @@ pub unsafe fn parse_raw_sync(
     source_len: u32,
     options: Option<ParserOptions>,
 ) {
+    // Create `Allocator` which uses the buffer's block.
+    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
+    // So this `Allocator` must not free the block - hence `ManuallyDrop`.
+    //
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    // No references to data in the block exist - the block contains only the source text which JS
+    // has written into it, and no reference to it has been taken yet.
+    let allocator = unsafe { buffer.to_allocator() };
+    let allocator = ManuallyDrop::new(allocator);
+
     // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
     // This function is called synchronously, so JS cannot access the buffer during this call,
     // and the buffer is kept alive by being an argument of this call.
-    unsafe { parse_raw_impl(&filename, buffer, source_start, source_len, options) };
+    unsafe { parse_raw_impl(&filename, &allocator, source_start, source_len, options) };
 }
 
 /// Parse AST into buffer.
@@ -122,11 +134,12 @@ pub unsafe fn parse_raw_sync(
 /// # SAFETY
 ///
 /// Caller must ensure:
-/// * The buffer was created by `createBuffer`.
+/// * `allocator` was created with `RawTransferBuffer::to_allocator`, from a buffer created by `createBuffer`.
 /// * The buffer's committed region starts at or before `source_start`.
 ///   On Windows, that may require calling `commitBuffer` first.
 /// * The buffer is not freed, and is not accessed by anything other than this function,
 ///   until this function returns.
+/// * No references to data in the buffer exist.
 /// * Source text is written into the buffer.
 /// * Start of source text is at `source_start` bytes from the start of the buffer.
 /// * End of source text is not after `ACTIVE_SIZE` bytes from the start of the buffer.
@@ -139,7 +152,7 @@ pub unsafe fn parse_raw_sync(
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
 unsafe fn parse_raw_impl(
     filename: &str,
-    buffer: RawTransferBuffer,
+    allocator: &Allocator,
     source_start: u32,
     source_len: u32,
     options: Option<ParserOptions>,
@@ -153,9 +166,13 @@ unsafe fn parse_raw_impl(
     // SAFETY: Caller guarantees the same requirements as `parse_into_buffer` has.
     // `parse` only accesses the buffer via the `Source` it's passed.
     unsafe {
-        raw_transfer::parse_into_buffer(buffer, source_start, source_len, source_type, |source| {
-            parse_source(source, &options)
-        });
+        raw_transfer::parse_into_buffer(
+            allocator,
+            source_start,
+            source_len,
+            source_type,
+            |source| parse_source(source, &options),
+        );
     }
 }
 

@@ -1209,3 +1209,32 @@ fn keeps_numeric_identities() {
     // Rewriting `a * 1` to `+a` only shrinks code, so tree-shake-only mode leaves it.
     test_same("foo(a * 1), foo(b - 0), foo(1 * c / 1)");
 }
+
+#[test]
+fn dce_drops_unused_builtin_property_reads() {
+    test(
+        "const is_array = Array.isArray;
+        const index_of = Array.prototype.indexOf;
+        const includes = Array.prototype.includes;
+        const array_from = Array.from;
+        const array_prototype = Array.prototype;",
+        "",
+    );
+    test(
+        "const slice = String.prototype.slice;
+        const call = Function.prototype.call;
+        const hasOwn = Object.hasOwn;
+        const then = Promise.prototype.then;
+        const mapGet = Map.prototype.get;
+        const setAdd = Set.prototype.add;",
+        "",
+    );
+    // Throwing prototype getters and shadowed globals must be kept.
+    test("const x = Map.prototype.size;", "Map.prototype.size;");
+    test("const x = Function.prototype.caller;", "Function.prototype.caller;");
+    test("const x = Uint8Array.prototype.length;", "Uint8Array.prototype.length;");
+    test(
+        "export function f(Array) { const x = Array.isArray; const y = Array.prototype.indexOf; }",
+        "export function f(Array) { Array.isArray; Array.prototype.indexOf; }",
+    );
+}

@@ -49,10 +49,12 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// The returned [`Arena`] uses a single chunk of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
     /// It cannot grow.
     ///
+    /// `id` is stored in the `ChunkFooter`, and can be retrieved with [`Arena::fixed_size_id`].
+    ///
     /// Returns `None` if the allocation fails.
     ///
     /// See module-level docs for the rationale and platform-specific allocation strategy.
-    pub fn new_fixed_size() -> Option<Self> {
+    pub fn new_fixed_size(id: u32) -> Option<Self> {
         // Allocate block of memory.
         // SAFETY: `ALLOC_LAYOUT` does not have zero size.
         let alloc_ptr = unsafe { System.alloc(ALLOC_LAYOUT) };
@@ -79,7 +81,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // * `chunk_ptr` has high alignment (4 GiB).
         // * `BLOCK_SIZE` is large and a multiple of 16.
         // * `chunk_ptr` and `alloc_ptr` have permission for writes.
-        let arena = unsafe { Self::from_raw_parts(chunk_ptr, BLOCK_SIZE, alloc_ptr, ALLOC_LAYOUT) };
+        let arena =
+            unsafe { Self::from_raw_parts(chunk_ptr, BLOCK_SIZE, alloc_ptr, ALLOC_LAYOUT, id) };
 
         Some(arena)
     }
@@ -124,8 +127,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 /// Deallocate the chunk whose footer is pointed to by `footer_ptr`, when the chunk is fixed size
 /// (created via `Arena::from_raw_parts` or `Arena::new_fixed_size`).
 ///
-/// `dealloc_chunk` in `drop` module delegates to this function when chunk's `is_fixed_size` flag is set.
-/// `free_fixed_size_allocator` in `pool/fixed_size.rs` also uses this function for deallocation.
+/// `release_fixed_size_chunk` calls this function when the last owner of the chunk releases it.
 ///
 /// # SAFETY
 ///

@@ -99,6 +99,12 @@ Each kind's wrapper, checks and printing live in `print/embedded/`, one module p
 a host's new use is a new policy of a kind (Astro's frontmatter is a `Program`), or a new `JsRoot` variant and module there (Svelte's `{@const}`).
 A host's syntax JS has not goes to JS as code the host's grammar has not, which prints as the host writes it (Angular's pipe as `(a) | new (~"name")((x))`, `JsEmbeddedIn::pipes`):
 its rules live in its module there (`print/embedded/host_pipe.rs`), each asked from one line where a generic printer decides (find them by `host_pipe::`), never for a file.
+A host's markup in the code (Astro's `{a && <b>x</b>}`) goes as an element of its own, and its IR, formatted first, as `format_to_ir`'s `preformatted`:
+the JSX printer writes the IR in place of the element, so every layout decision sees the real content (`print/embedded/host_markup.rs`).
+The host masks or rewrites its syntax so JS parses it, so a printer writing the code as written goes through `host_markup::verbatim` / `printed_pieces`:
+a slice of `source_text()` prints the mask, and nothing catches it.
+A host whose markup JSX reads as its own (Astro's `jsx`) states how it reads it (`JsEmbeddedIn::jsx_markup`), each a fact named by what the host reads, never by the host;
+their rules live in `print/embedded/` (`host_markup.rs`, `host_raw_text.rs`, `host_js_string.rs`), each asked from one line where a generic printer decides.
 
 An embedded expression's root prints with the parsed `Program` as its parent, skipping its `ExpressionStatement`,
 so no statement rule applies to it (no `;`, no ASI guard):
@@ -110,7 +116,7 @@ so no statement rule applies to it (no `;`, no ASI guard):
 - A root the host reads as statements (`ExpressionRoot::reads_as_statements`) starts one, as an expression statement does (`parentheses::expression::starts_statement`):
   a leading `{`, `function`, `class` or `let[` prints in parens
 
-For now, Svelte and Astro are hosted (formatted) by Prettier, but `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`). See `apps/oxfmt` in details.
+For now, Svelte is hosted (formatted) by Prettier, but `<script>` goes through `prettier-plugin-oxfmt` (`format_with_session`). See `apps/oxfmt` in details.
 
 ## Comments
 
@@ -218,9 +224,9 @@ A suppression comment protects content; the token classes above still apply to w
 - Target: a trailing suppression comment counts like a leading one for every node (`is_span_suppressed` in the generated `fmt`), and the outermost node ending there claims it.
   The one exception to FORMATTER_POLICY's leading-only target, kept because Prettier honors it in JS/TS
 - Placement and target are separate questions: a suppression line comment ending the `=` line (or a property's `:` line) keeps its line (printed right after the operator) and targets the right-hand side
-- Statements and class members: content verbatim, terminator per `semi` (`write_suppressed_statement`, `FormatClassElementWithSemicolon`);
+- Statements, directives and class members: content verbatim, terminator per `semi` (`write_suppressed_statement`, `FormatClassElementWithSemicolon`, the directive list's fmt);
   a node without a terminator of its own prints its whole span.
-  Prettier re-adds a statement's `;` only when the source had one and prints class members whole (DIVERGENCES.md#suppressed-terminator-per-semi)
+  Prettier differs for some TS declarations (DIVERGENCES.md#suppressed-terminator-per-semi)
   - A statement is decided before its own generated `fmt`, so leading and trailing comments take one path and a pre-`export` decorator is inside the ignored range (`statement_span`)
   - A `for` head declaration has no terminator of its own and stays verbatim
 - Expressions: `write_suppressed_expression` (`utils/suppressed.rs`) owns the whole sequence for expression-shaped nodes

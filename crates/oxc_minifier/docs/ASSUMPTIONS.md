@@ -119,13 +119,22 @@ console.log(x); // 1
 
 ### Known globals exist and are side-effect-free to access
 
-Accessing known global identifiers (e.g. `Math`, `Array`, `Object`, `console`, `document`, `window`, DOM classes, etc.) does not throw a `ReferenceError` and has no side effects. Reading their properties (e.g. `Math.PI`, `Object.keys`) and select 3-level chains (e.g. `Object.prototype.hasOwnProperty`) are also side-effect-free. This list is ported from Rolldown's `GLOBAL_IDENT` set, which mirrors Rollup's [`knownGlobals`](https://github.com/rollup/rollup/blob/e3d65918b7527c24093534d9f8a10e715f6c30c3/src/ast/nodes/shared/knownGlobals.ts#L171), and includes browser/host-specific APIs intentionally.
+Accessing known global identifiers (e.g. `Math`, `Array`, `Object`, `console`, `document`, `window`, DOM classes, etc.) does not throw a `ReferenceError` and has no side effects. The identifier list is based on Rolldown's `GLOBAL_IDENT` set, which mirrors Rollup's [`knownGlobals`](https://github.com/rollup/rollup/blob/e3d65918b7527c24093534d9f8a10e715f6c30c3/src/ast/nodes/shared/knownGlobals.ts#L171), and includes browser/host-specific APIs intentionally.
+
+Reading known static data properties on standard built-ins (e.g. `Math.PI`, `Object.keys`, `Array.isArray`, `Array.prototype`) and known data properties on their `.prototype` objects (e.g. `Object.prototype.hasOwnProperty`, `Array.prototype.indexOf`) is also treated as side-effect-free. This relies on two assumptions:
+
+- Built-ins and their prototypes are not monkey-patched or polyfilled with side-effectful accessors.
+- Reading a newer standard data property that is absent on an older engine evaluates to `undefined` without side effects.
+
+Brand-checked, throwing, and legacy accessors — such as `Function.prototype.caller`, `Function.prototype.arguments`, `Object.prototype.__proto__`, `Map.prototype.size`, `Set.prototype.size`, `Symbol.prototype.description`, `ArrayBuffer` / `DataView` / TypedArray prototype getters, `RegExp` static and prototype getters, `Error.prototype.stack`, `URL` prototype getters, and `URLSearchParams.prototype.size` — are excluded and remain treated as potentially side-effectful.
 
 ```javascript
 // The minifier assumes these are always available:
 Math.PI; // side-effect-free
 Array.isArray; // side-effect-free
+Array.prototype.indexOf; // side-effect-free
 console; // side-effect-free to access (calling methods may still have side effects)
+Map.prototype.size; // kept (brand-checked getter throws TypeError)
 ```
 
 ### No side effects from accessing to a global variable named `arguments`

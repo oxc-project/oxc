@@ -133,51 +133,49 @@ impl<'a> PeepholeOptimizations {
         prop: &mut MethodDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, true, ctx);
     }
 
     pub fn substitute_property_definition(
         prop: &mut PropertyDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
     }
 
     pub fn substitute_accessor_property(
         prop: &mut AccessorProperty<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
+    }
+
+    /// Compress a class element's property key, preserving computed string keys that would
+    /// trigger early errors if made non-computed.
+    ///
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
+    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
+    fn substitute_class_property_key(
+        key: &mut PropertyKey<'a>,
+        is_static: bool,
+        is_method: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let PropertyKey::StringLiteral(str) = &*key
+            && let Some(value) = str.value.as_str()
         {
-            return;
+            let keep_computed = match value {
+                "prototype" => is_static,
+                "constructor" => !is_method || !is_static,
+                "#constructor" => true,
+                _ => false,
+            };
+            if keep_computed {
+                return;
+            }
         }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::try_compress_property_key(key, ctx);
     }
 
     pub fn substitute_for_statement(stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -593,7 +591,8 @@ impl<'a> PeepholeOptimizations {
         // The replacement must not alias `ReferenceId`s from the dropped subtree:
         // `replace_expression` walks the old tree and marks its references dead,
         // so a reused id would be pruned from scoping while still live in the
-        // program. Mint fresh references (same name, same resolution) instead.
+        // program. Mint fresh references (same name, same resolution) instead,
+        // counted so the bindings' per-pass read counts still match the AST.
         let typeof_symbol_id =
             ctx.scoping().get_reference(typeof_id_ref.reference_id()).symbol_id();
         let is_null_symbol_id =
@@ -607,8 +606,11 @@ impl<'a> PeepholeOptimizations {
         if let Expression::BinaryExpression(new_left_expr_binary) = &mut new_left_expr {
             new_left_expr_binary.operator =
                 if inversed { BinaryOperator::Inequality } else { BinaryOperator::Equality };
-            let fresh_reference_id =
-                ctx.create_reference(typeof_id_ref.name, typeof_symbol_id, ReferenceFlags::Read);
+            let fresh_reference_id = ctx.create_counted_reference(
+                typeof_id_ref.name,
+                typeof_symbol_id,
+                ReferenceFlags::Read,
+            );
             let BinaryExpression { left, right, .. } = &mut **new_left_expr_binary;
             for operand in [left, right] {
                 if let Expression::UnaryExpression(unary) = operand
@@ -622,11 +624,16 @@ impl<'a> PeepholeOptimizations {
             unreachable!();
         }
 
-        let is_null_id_ref = ctx.create_ident_expr(
-            is_null_id_ref.span,
+        let is_null_reference_id = ctx.create_counted_reference(
             is_null_id_ref.name,
             is_null_symbol_id,
             ReferenceFlags::Read,
+        );
+        let is_null_id_ref = Expression::new_identifier_with_reference_id(
+            is_null_id_ref.span,
+            is_null_id_ref.name,
+            is_null_reference_id,
+            ctx,
         );
 
         let new_right_expr = if inversed {
@@ -2059,67 +2066,5 @@ impl<'a> PeepholeOptimizations {
             e.pure,
             ctx,
         )
-    }
-}
-
-struct ClassPropertyKeyParent {
-    pub ty: ClassPropertyKeyParentType,
-    /// Whether the property is static.
-    pub r#static: bool,
-}
-
-impl ClassPropertyKeyParent {
-    /// Whether the key should be kept as a computed property to avoid early errors.
-    ///
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
-    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
-    fn should_keep_as_computed_property(&self, key: &str) -> bool {
-        match key {
-            "prototype" => self.r#static,
-            "constructor" => match self.ty {
-                // Uncaught SyntaxError: Class constructor may not be an accessor
-                ClassPropertyKeyParentType::MethodDefinition => !self.r#static,
-                // Uncaught SyntaxError: Classes may not have a field named 'constructor'
-                // Uncaught SyntaxError: Class constructor may not be a private method
-                ClassPropertyKeyParentType::AccessorProperty
-                | ClassPropertyKeyParentType::PropertyDefinition => true,
-            },
-            "#constructor" => true,
-            _ => false,
-        }
-    }
-}
-
-enum ClassPropertyKeyParentType {
-    PropertyDefinition,
-    AccessorProperty,
-    MethodDefinition,
-}
-
-impl From<&PropertyDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(prop: &PropertyDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::PropertyDefinition, r#static: prop.r#static }
-    }
-}
-
-impl From<&AccessorProperty<'_>> for ClassPropertyKeyParent {
-    fn from(accessor: &AccessorProperty<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::AccessorProperty, r#static: accessor.r#static }
-    }
-}
-
-impl From<&MethodDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(method: &MethodDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::MethodDefinition, r#static: method.r#static }
-    }
-}
-
-impl<T> From<&mut T> for ClassPropertyKeyParent
-where
-    ClassPropertyKeyParent: for<'a> std::convert::From<&'a T>,
-{
-    fn from(prop: &mut T) -> Self {
-        (&*prop).into()
     }
 }

@@ -577,6 +577,8 @@ The shapes, each pinned by its fixture:
   - `externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts`
   - `externals/ng-zorro-antd/components/tree-select/tree-select.component.ts`
   - `externals/ng-zorro-antd/components/upload/upload.component.ts`
+  - `externals/astrowind/components/common/Metadata.astro`
+  - `externals/astrowind/pages/[...blog]/index.astro`
   - `externals/prettier/typescript/union/consistent-with-flow/81-characters.ts`
   - `externals/prettier/typescript/union/union-parens.ts` (the `as (string | undefined)[]` cast)
   - `externals/vue-vben-admin/@core/ui-kit/shadcn-ui/src/components/render-content/render-content.vue`
@@ -686,41 +688,42 @@ One char over and the outputs converge.
 
 ## suppressed-terminator-per-semi
 
-- Why: uniform-rule (same construct, same output: suppressed statement)
+- Why: uniform-rule (same construct, same output: suppressed statement; prettier/prettier#20557)
 - Pin: `tests/fixtures/js/semicolons/suppressed-statement.js`, `tests/fixtures/ts/semicolons/suppressed-class-member.ts`
-- Conformance:
-  - `externals/prettier/js/ignore/issue-11077.js`
-  - `externals/prettier/markdown/markdown/real-world-case.md`
-  - `externals/plugin-astro/other/prettier-ignore-js/input.astro`
 
-```js
+```ts
 // input (semi: true)
-stmt(   ) // prettier-ignore
-a => a
-class C {
-  q   = 2 // prettier-ignore
+// prettier-ignore
+type A = 1
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void
 }
 
 // ours
-stmt(   ); // prettier-ignore
-(a) => a;
-class C {
-  q   = 2; // prettier-ignore
+// prettier-ignore
+type A = 1;
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void;
 }
 
 // prettier
-stmt(   ) // prettier-ignore
-(a) => a;
-class C {
-  q   = 2 // prettier-ignore
+// prettier-ignore
+type A = 1
+abstract class C {
+  // prettier-ignore
+  abstract m( ): void
 }
 ```
 
-A suppression comment protects content; a terminator the formatter owns (a statement's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
-Prettier prints that way for statements whose source had a `;` (its `__contentEnd`), but leaves a `;`-less statement alone (the output above re-parses as `stmt(   )(a) => a`, a syntax error),
-and prints a class property whole under `semi: true`, so it never adds one there (under `semi: false` it drops the source `;` since prettier/prettier#20429),
-and type aliases, `declare function`s, abstract methods and index signatures whole under both, `;` included.
-One rule instead, the statement's, for every terminator-owned node.
+A suppression comment protects content; a terminator the formatter owns (a statement's, directive's or class member's `;`, the token-class table in AGENTS.md) follows `semi` as it does everywhere else.
+Prettier does so for a statement, a directive and a class property since prettier/prettier#20557,
+but prints unexported type aliases, `declare function`s, abstract methods and index signatures whole, `;` included.
+Its node list is still converging on that rule, so ours takes it now for every terminator-owned node:
+- the review of #20557: [“many cases not tested”](https://github.com/prettier/prettier/pull/20557#discussion_r4626459387)
+- prettier/prettier#20716: no `;` after an exported function, class, interface or enum
+- prettier/prettier#20719 (open): no `;` for any node without a terminator of its own; ours already matches
 
 ## suppressed-cast-comment-asi-guard
 

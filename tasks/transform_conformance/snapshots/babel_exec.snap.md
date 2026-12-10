@@ -261,7 +261,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-classes--to-es2015-replacement-static-this-exec.test.js:4
-@((() => Bar)) class Foo {
+@(() => Bar) class Foo {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -581,7 +581,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods--to-es2015-private-async-and-generator-exec.test.js:4
-  @((function(fn) {
+  @(function(fn) {
   ^
 
 SyntaxError: Invalid or unexpected token
@@ -671,7 +671,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-methods-private-async-and-generator-exec.test.js:4
-  @((function(fn) {
+  @(function(fn) {
   ^
 
 SyntaxError: Invalid or unexpected token
@@ -1139,7 +1139,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1184,7 +1184,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering--to-es2015-static-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1265,7 +1265,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token
@@ -1274,7 +1274,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-field-initializers-after-methods-private-exec.test.js:4
-  @(((_, { addInitializer }) => {
+  @((_, { addInitializer }) => {
   ^
 
 SyntaxError: Invalid or unexpected token
@@ -1319,7 +1319,7 @@ SyntaxError: Invalid or unexpected token
 
 ./fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js
 ./tasks/transform_conformance/fixtures/babel/babel-plugin-proposal-decorators-test-fixtures-2023-11-ordering-static-field-initializers-after-methods-exec.test.js:3
-@(((x) => x)) class A {
+@((x) => x) class A {
 ^
 
 SyntaxError: Invalid or unexpected token

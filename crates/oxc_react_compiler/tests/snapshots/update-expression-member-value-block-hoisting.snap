@@ -1,0 +1,161 @@
+---
+source: crates/oxc_react_compiler/tests/snapshot.rs
+input_file: crates/oxc_react_compiler/fixtures/update-expression-member-value-block-hoisting.js
+---
+import { c as _c } from "react/compiler-runtime";
+function Badge(t0) {
+	const $ = _c(2);
+	const { count } = t0;
+	const t1 = String(count);
+	let t2;
+	if ($[0] !== t1) {
+		t2 = <span>{t1}</span>;
+		$[0] = t1;
+		$[1] = t2;
+	} else {
+		t2 = $[1];
+	}
+	return t2;
+}
+function Component(t0) {
+	const $ = _c(30);
+	let t17, t18, t19, t20, t21, t24, t25, T1, t26, t27;
+	const { a, b, initial } = t0;
+	let assigned;
+	let badge;
+	let compounded;
+	let o2;
+	let second;
+	let t1;
+	let t2;
+	let t3;
+	let t4;
+	let third;
+	if ($[0] !== a || $[1] !== b || $[2] !== initial) {
+		let x = 0;
+		const getX = () => x;
+		const o1 = { current: initial };
+		const first = a ? (t17 = x = 1, t18 = o1.current, t19 = ++t18, o1.current = t18, t17 + t19) : 0;
+		o2 = { current: initial };
+		second = b ? (t20 = o2.current, t21 = ++t20, o2.current = t20, t21) : 0;
+		const runInner = () => {
+			let t22, t23;
+			return a ? (t22 = o2.current, t23 = ++t22, o2.current = t22, t23) : 0;
+		};
+		third = runInner();
+		let t12;
+		if ($[13] !== a || $[14] !== b) {
+			const box = { value: null };
+			assigned = a ? (t24 = box, t24.value ?? (t24.value = 7)) : 0;
+			const getBox = () => box;
+			t12 = b ? (t25 = getBox(), t25.value = t25.value + 3) : 0;
+			$[13] = a;
+			$[14] = b;
+			$[15] = assigned;
+			$[16] = t12;
+		} else {
+			assigned = $[15];
+			t12 = $[16];
+		}
+		compounded = t12;
+		let t13;
+		if ($[17] === Symbol.for("react.memo_cache_sentinel")) {
+			t13 = { Comp: Badge };
+			$[17] = t13;
+		} else {
+			t13 = $[17];
+		}
+		const holder = t13;
+		let t14;
+		if ($[18] !== a) {
+			const counter = { n: 0 };
+			t14 = a ? (T1 = holder.Comp, t26 = counter.n, t27 = ++t26, counter.n = t26, <T1 count={t27} />) : null;
+			$[18] = a;
+			$[19] = t14;
+		} else {
+			t14 = $[19];
+		}
+		badge = t14;
+		t3 = String(first);
+		t4 = "|";
+		t1 = String;
+		t2 = getX();
+		$[0] = a;
+		$[1] = b;
+		$[2] = initial;
+		$[3] = assigned;
+		$[4] = badge;
+		$[5] = compounded;
+		$[6] = o2;
+		$[7] = second;
+		$[8] = t1;
+		$[9] = t2;
+		$[10] = t3;
+		$[11] = t4;
+		$[12] = third;
+	} else {
+		assigned = $[3];
+		badge = $[4];
+		compounded = $[5];
+		o2 = $[6];
+		second = $[7];
+		t1 = $[8];
+		t2 = $[9];
+		t3 = $[10];
+		t4 = $[11];
+		third = $[12];
+	}
+	const t5 = t1(t2);
+	const t6 = String(second);
+	const t7 = String(third);
+	const t8 = String(o2.current);
+	const t9 = String(assigned);
+	const t10 = String(compounded);
+	let t11;
+	if ($[20] !== badge || $[21] !== t10 || $[22] !== t3 || $[23] !== t4 || $[24] !== t5 || $[25] !== t6 || $[26] !== t7 || $[27] !== t8 || $[28] !== t9) {
+		t11 = <div>{t3}{t4}{t5}|{t6}|{t7}|{t8}|{t9}|{t10}|{badge}</div>;
+		$[20] = badge;
+		$[21] = t10;
+		$[22] = t3;
+		$[23] = t4;
+		$[24] = t5;
+		$[25] = t6;
+		$[26] = t7;
+		$[27] = t8;
+		$[28] = t9;
+		$[29] = t11;
+	} else {
+		t11 = $[29];
+	}
+	return t11;
+}
+export const FIXTURE_ENTRYPOINT = {
+	fn: Component,
+	params: [{
+		a: true,
+		b: true,
+		initial: "5"
+	}],
+	sequentialRenders: [
+		{
+			a: true,
+			b: true,
+			initial: "5"
+		},
+		{
+			a: true,
+			b: false,
+			initial: 10
+		},
+		{
+			a: false,
+			b: true,
+			initial: "2"
+		},
+		{
+			a: false,
+			b: false,
+			initial: "5"
+		}
+	]
+};

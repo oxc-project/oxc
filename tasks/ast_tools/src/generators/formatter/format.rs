@@ -6,8 +6,9 @@
 //!   - they change the shape of the generated code, nothing else
 //! - Behavior the skeleton queries per node lives on `FormatWrite` (`write`, `leading_comments_start`)
 //!   - defaults cover the common case, overrides sit next to the node's `write` and need no regeneration
-//!   - EXCEPT: expression-shaped nodes bypass the suppressed hooks entirely (their suppressed path goes to `write_suppressed_expression`, see below),
-//!     so an override on such a node would silently never be called
+//! - A suppressed node prints its whole span verbatim here (an expression-shaped one through `write_suppressed_expression`);
+//!   a node owning its terminator is decided before its own `fmt`, by its container
+//!   (`Statement`'s fmt, the class element and directive lists), so its `;` follows `semi`
 //!
 //! Add a new list only for a variation the emitted shape must express;
 //! for anything a node merely answers, add a trait method with a total default.
@@ -24,12 +25,18 @@ use crate::{
 
 use super::ast_nodes::formatter_output_path;
 
-/// Based on the prettier printing comments algorithm, these nodes don't need to print comments.
+/// Nodes whose generated `fmt` prints none of their comments (no leading or trailing pass),
+/// because their own `write` or a parent places them at a position the generic passes can't express.
 const AST_NODE_WITHOUT_PRINTING_COMMENTS_LIST: &[&str] = &[
+    // Prints the comments still unprinted after the body itself (`FormatProgramBody`)
     "Program",
+    // A comment before `(` prints in the head, after the name (`function foo /**/ () {}`)
     "FormalParameters",
+    // The body places its comments: between the head and `{` (`write_head_body_separator`),
+    // dangling ones inside an empty `{}` (the class prints those for `ClassBody`)
     "FunctionBody",
     "ClassBody",
+    // `try_statement.rs` splits the comments between the blocks and inside `catch ( )`
     "CatchParameter",
     "CatchClause",
     // Manually prints it because class's decorators can be appears before `export class Cls {}`.
@@ -37,20 +44,25 @@ const AST_NODE_WITHOUT_PRINTING_COMMENTS_LIST: &[&str] = &[
     "ExportNamedDeclaration",
     "ExportFromDeclaration",
     "ExportDefaultDeclaration",
-    //
+    // Print their own comments and suppression (JSX comments sit in `{}` children)
     "JSXElement",
     "JSXFragment",
-    //
+    // Raw quasi text: a comment is never in it, the `${}` expressions own theirs
     "TemplateElement",
 ];
 
-// `ExpressionStatement` prints leading comments in its `write` implementation,
-// so the ASI-guard semicolon can be printed before a leading type cast comment.
-const AST_NODE_WITHOUT_PRINTING_LEADING_COMMENTS_LIST: &[&str] =
-    &["TSUnionType", "ExpressionStatement"];
+/// Nodes whose `write` prints their leading comments, as their order against a token the node adds matters.
+const AST_NODE_WITHOUT_PRINTING_LEADING_COMMENTS_LIST: &[&str] = &[
+    // Leading comments print behind the synthesized leading `|` (`type X = | /* c */ A`)
+    "TSUnionType",
+    // The ASI-guard semicolon prints before a leading type cast comment
+    "ExpressionStatement",
+];
 
+/// TS types with a `NeedsParentheses` impl (`parentheses/ts_type.rs`),
+/// so their `fmt` gets the formatter-added parentheses frame;
+/// every `Expression` variant is added on top (`get_needs_parentheses_type_ids`).
 const AST_NODE_NEEDS_PARENTHESES: &[&str] = &[
-    "TSTypeAssertion",
     "TSInferType",
     "TSConditionalType",
     "TSUnionType",

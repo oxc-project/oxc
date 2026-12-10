@@ -263,6 +263,14 @@ struct OxcContext<'a, 'env> {
     env: &'env mut Environment<'a>,
     next_cache_index: u32,
     declarations: FxHashSet<DeclarationId>,
+    /// Bindings hoisted out of value blocks for a function-top `let` declaration.
+    hoisted: Vec<Ident<'a>>,
+    /// Remaps hoisted value-block `DeclarationId`s to their fresh function-scoped names.
+    hoisted_names: FxHashMap<DeclarationId, Ident<'a>>,
+    /// Next candidate suffix for `fresh_temp_name(false)` (`tN`).
+    next_temp_index: u32,
+    /// Next candidate suffix for `fresh_temp_name(true)` (`TN`).
+    next_jsx_temp_index: u32,
     temp: OxcTemporaries<'a>,
     object_methods: FxHashMap<IdentifierId, (InstructionValue<'a>, Option<Span>)>,
     unique_identifiers: IdentHashSet<'a>,
@@ -282,6 +290,10 @@ impl<'a, 'env> OxcContext<'a, 'env> {
             env,
             next_cache_index: 0,
             declarations: FxHashSet::default(),
+            hoisted: Vec::default(),
+            hoisted_names: FxHashMap::default(),
+            next_temp_index: 0,
+            next_jsx_temp_index: 0,
             temp: FxHashMap::default(),
             object_methods: FxHashMap::default(),
             unique_identifiers,
@@ -322,17 +334,22 @@ impl<'a, 'env> OxcContext<'a, 'env> {
         validated
     }
 
-    /// A new name that is not used anywhere in the function, unlike
-    /// `synthesize_name`, which returns the same name for the same input.
-    fn fresh_name(&mut self, name: &str) -> Ident<'a> {
+    /// A new `tN` (or `TN` for JSX tags) name not used anywhere in the function,
+    /// unlike `synthesize_name`, which returns the same name for the same input.
+    fn fresh_temp_name(&mut self, is_jsx_tag: bool) -> Ident<'a> {
+        let (prefix, counter) = if is_jsx_tag {
+            ('T', &mut self.next_jsx_temp_index)
+        } else {
+            ('t', &mut self.next_temp_index)
+        };
         let allocator = self.env.allocator;
-        let mut index = 0u32;
         loop {
-            let candidate = format_ident!(allocator, "{name}{index}");
+            let index = *counter;
+            *counter += 1;
+            let candidate = format_ident!(allocator, "{prefix}{index}");
             if self.unique_identifiers.insert(candidate) {
                 return candidate;
             }
-            index += 1;
         }
     }
 
@@ -492,6 +509,30 @@ fn ox_codegen_reactive_function<'a>(
     let params = ox_convert_parameters(cx, &func.params)?;
     let mut statements = ox_codegen_block(cx, &func.body)?;
 
+    let hoisted = std::mem::take(&mut cx.hoisted);
+    if !hoisted.is_empty() {
+        let mut declarators: oxc_allocator::Vec<'a, oxc_ast::ast::VariableDeclarator<'a>> =
+            oxc_allocator::ArenaVec::with_capacity_in(hoisted.len(), &cx.ast);
+        for &name in &hoisted {
+            declarators.push(oxc_ast::ast::VariableDeclarator::new(
+                SPAN,
+                oxc_ast::ast::BindingPattern::new_binding_identifier(SPAN, name, &cx.ast),
+                None,
+                None,
+                false,
+                &cx.ast,
+            ));
+        }
+        let declaration = oxc_ast::ast::VariableDeclaration::boxed(
+            SPAN,
+            oxc::VariableDeclarationKind::Let,
+            declarators,
+            false,
+            &cx.ast,
+        );
+        statements.insert(0, oxc::Statement::VariableDeclaration(declaration));
+    }
+
     // Directives
     let directives = oxc_allocator::ArenaVec::from_iter_in(
         func.directives.iter().map(|d| {
@@ -596,15 +637,20 @@ fn ox_binding_for_identifier_at_span<'a>(
     identifier_id: IdentifierId,
     span: Span,
 ) -> Result<oxc::BindingPattern<'a>, OxcDiagnostic> {
-    let name = ox_identifier_name(cx.env, identifier_id)?;
+    let name = ox_identifier_name(cx, identifier_id)?;
     Ok(oxc_ast::ast::BindingPattern::new_binding_identifier(span, name, &cx.ast))
 }
 
 fn ox_identifier_name<'a>(
-    env: &Environment<'a>,
+    cx: &OxcContext<'a, '_>,
     identifier_id: IdentifierId,
 ) -> Result<Ident<'a>, OxcDiagnostic> {
-    let ident = &env.identifiers[identifier_id];
+    let ident = &cx.env.identifiers[identifier_id];
+    if !cx.hoisted_names.is_empty()
+        && let Some(&name) = cx.hoisted_names.get(&ident.declaration_id)
+    {
+        return Ok(name);
+    }
     match ident.name {
         Some(crate::react_compiler_hir::IdentifierName::Named(n))
         | Some(crate::react_compiler_hir::IdentifierName::Promoted(n)) => Ok(n),
@@ -749,7 +795,7 @@ fn ox_codegen_reactive_scope<'a>(
         // The scope reassigns the dependency, so read it once before the scope runs:
         // storing it afterwards would key the cache on the scope's output instead.
         if reassigned_declarations.contains(&cx.env.identifiers[dep.identifier].declaration_id) {
-            let name = cx.fresh_name("t");
+            let name = cx.fresh_temp_name(false);
             let binding = oxc_ast::ast::BindingPattern::new_binding_identifier(
                 SPAN,
                 ox_str(&cx.ast, &name),
@@ -811,7 +857,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx.env, decl.identifier)?;
+        let name = ox_identifier_name(cx, decl.identifier)?;
         if !cx.has_declared(decl.identifier) {
             let binding = ox_binding_for_identifier(cx, decl.identifier, None)?;
             let declarator =
@@ -835,7 +881,7 @@ fn ox_codegen_reactive_scope<'a>(
         if first_output_index.is_none() {
             first_output_index = Some(index);
         }
-        let name = ox_identifier_name(cx.env, reassignment_id)?;
+        let name = ox_identifier_name(cx, reassignment_id)?;
         cache_loads.push((name, index));
     }
 
@@ -1352,6 +1398,20 @@ fn ox_extract_for_in_of_lval<'a>(
     Ok((lval, var_decl_kind))
 }
 
+fn ox_prepend_expressions<'a>(
+    ast: &oxc_ast::builder::AstBuilder<'a>,
+    pending: &mut oxc_allocator::Vec<'a, oxc::Expression<'a>>,
+    last: oxc::Expression<'a>,
+) -> oxc::Expression<'a> {
+    if pending.is_empty() {
+        return last;
+    }
+    let mut exprs = std::mem::replace(pending, oxc_allocator::ArenaVec::new_in(ast));
+    exprs.push(last);
+    let span = exprs.first().unwrap().span().merge(exprs.last().unwrap().span());
+    oxc_ast::ast::Expression::new_sequence_expression(span, exprs, ast)
+}
+
 fn ox_codegen_for_init<'a>(
     cx: &mut OxcContext<'a, '_>,
     init: &ReactiveValue<'a>,
@@ -1371,6 +1431,10 @@ fn ox_codegen_for_init<'a>(
             return Ok(None);
         }
 
+        // Unlike the TS implementation, hoist compiler-promoted temporaries out of
+        // `for`-init sequences; upstream never emits these temporaries, whereas
+        // oxc's ToNumeric member-update and reused-operand lowerings do.
+        ox_hoist_sequence_declarations(cx, instructions, true);
         let block_items = oxc_allocator::Vec::from_iter_in(
             instructions
                 .iter()
@@ -1380,49 +1444,120 @@ fn ox_codegen_for_init<'a>(
         let body = ox_codegen_block(cx, &block_items)?;
         let mut declarators: oxc_allocator::Vec<'a, oxc::VariableDeclarator<'a>> =
             oxc_allocator::ArenaVec::new_in(&cx.ast);
+        let mut pending_exprs: oxc_allocator::Vec<'a, oxc::Expression<'a>> =
+            oxc_allocator::ArenaVec::new_in(&cx.ast);
         let mut kind = oxc::VariableDeclarationKind::Const;
-        for stmt in body {
-            // Fold `name = init` assignment into the last declarator when possible.
-            if let oxc::Statement::ExpressionStatement(ref expr_stmt) = stmt
-                && let oxc::Expression::AssignmentExpression(ref assign) = expr_stmt.expression
-                && matches!(assign.operator, oxc::AssignmentOperator::Assign)
-                && let oxc::AssignmentTarget::AssignmentTargetIdentifier(ref left_ident) =
-                    assign.left
-                && let Some(top) = declarators.last_mut()
-                && let oxc::BindingPattern::BindingIdentifier(ref top_ident) = top.id
-                && top_ident.name == left_ident.name
-                && top.init.is_none()
-            {
-                // Move the assignment's right-hand side into the declarator.
-                if let oxc::Statement::ExpressionStatement(expr_stmt) = stmt
-                    && let oxc::Expression::AssignmentExpression(assign) =
-                        expr_stmt.unbox().expression
-                {
-                    top.init = Some(assign.unbox().right);
-                }
-                continue;
-            }
-
-            if let oxc::Statement::VariableDeclaration(var_decl) = stmt {
-                let var_decl = var_decl.unbox();
-                match var_decl.kind {
-                    oxc::VariableDeclarationKind::Let | oxc::VariableDeclarationKind::Const => {}
-                    _ => {
-                        return Err(
-                            diagnostics::invariant_expected_let_or_const_variable_declaration(None),
-                        );
+        let mut body_iter = body.into_iter().peekable();
+        while let Some(stmt) = body_iter.next() {
+            match stmt {
+                oxc::Statement::ExpressionStatement(expr_stmt) => {
+                    let expr = expr_stmt.unbox().expression;
+                    // Fold `name = init` assignment into the last declarator when possible.
+                    if let oxc::Expression::AssignmentExpression(ref assign) = expr
+                        && matches!(assign.operator, oxc::AssignmentOperator::Assign)
+                        && let oxc::AssignmentTarget::AssignmentTargetIdentifier(ref left_ident) =
+                            assign.left
+                        && let Some(top) = declarators.last_mut()
+                        && let oxc::BindingPattern::BindingIdentifier(ref top_ident) = top.id
+                        && top_ident.name == left_ident.name
+                        && top.init.is_none()
+                    {
+                        if let oxc::Expression::AssignmentExpression(assign) = expr {
+                            let rhs = assign.unbox().right;
+                            top.init =
+                                Some(ox_prepend_expressions(&cx.ast, &mut pending_exprs, rhs));
+                        }
+                        continue;
                     }
+                    pending_exprs.push(expr);
                 }
-                if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
-                    kind = oxc::VariableDeclarationKind::Let;
+                oxc::Statement::VariableDeclaration(var_decl) => {
+                    let mut var_decl = var_decl.unbox();
+                    match var_decl.kind {
+                        oxc::VariableDeclarationKind::Let | oxc::VariableDeclarationKind::Const => {
+                        }
+                        _ => {
+                            return Err(
+                                diagnostics::invariant_expected_let_or_const_variable_declaration(
+                                    None,
+                                ),
+                            );
+                        }
+                    }
+                    if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
+                        kind = oxc::VariableDeclarationKind::Let;
+                    }
+                    if !pending_exprs.is_empty() {
+                        let is_single_decl = var_decl.declarations.len() == 1;
+                        let Some(first_decl) = var_decl.declarations.first_mut() else {
+                            return Err(diagnostics::invariant_expected_variable_declaration(None));
+                        };
+                        if let Some(init_expr) = first_decl.init.take() {
+                            first_decl.init = Some(ox_prepend_expressions(
+                                &cx.ast,
+                                &mut pending_exprs,
+                                init_expr,
+                            ));
+                        } else if matches!(var_decl.kind, oxc::VariableDeclarationKind::Let) {
+                            let folds_next_assign = is_single_decl
+                                && matches!(
+                                    (&first_decl.id, body_iter.peek()),
+                                    (
+                                        oxc::BindingPattern::BindingIdentifier(decl_ident),
+                                        Some(oxc::Statement::ExpressionStatement(next_stmt)),
+                                    ) if matches!(
+                                        &next_stmt.expression,
+                                        oxc::Expression::AssignmentExpression(assign)
+                                            if matches!(assign.operator, oxc::AssignmentOperator::Assign)
+                                                && matches!(
+                                                    &assign.left,
+                                                    oxc::AssignmentTarget::AssignmentTargetIdentifier(left_ident)
+                                                        if left_ident.name == decl_ident.name
+                                                )
+                                    )
+                                );
+                            if !folds_next_assign {
+                                let void_zero = oxc_ast::ast::Expression::new_unary_expression(
+                                    SPAN,
+                                    oxc::UnaryOperator::Void,
+                                    ox_number(&cx.ast, 0.0, SPAN),
+                                    &cx.ast,
+                                );
+                                first_decl.init = Some(ox_prepend_expressions(
+                                    &cx.ast,
+                                    &mut pending_exprs,
+                                    void_zero,
+                                ));
+                            }
+                        } else {
+                            return Err(diagnostics::invariant_expected_variable_declaration(None));
+                        }
+                    }
+                    declarators.extend(var_decl.declarations);
                 }
-                declarators.extend(var_decl.declarations);
-            } else {
-                return Err(diagnostics::invariant_expected_variable_declaration(None));
+                _ => {
+                    return Err(diagnostics::invariant_expected_variable_declaration(None));
+                }
             }
         }
         if declarators.is_empty() {
-            return Err(diagnostics::invariant_expected_variable_declaration_init(None));
+            if pending_exprs.is_empty() {
+                return Err(diagnostics::invariant_expected_variable_declaration_init(None));
+            }
+            let expr = if pending_exprs.len() == 1 {
+                pending_exprs.pop().unwrap()
+            } else {
+                let span = pending_exprs
+                    .first()
+                    .unwrap()
+                    .span()
+                    .merge(pending_exprs.last().unwrap().span());
+                oxc_ast::ast::Expression::new_sequence_expression(span, pending_exprs, &cx.ast)
+            };
+            return Ok(Some(oxc::ForStatementInit::from(expr)));
+        }
+        if !pending_exprs.is_empty() {
+            return Err(diagnostics::invariant_expected_variable_declaration(None));
         }
         let span = declarators.first().unwrap().span.merge(declarators.last().unwrap().span);
         let decl =
@@ -1717,7 +1852,7 @@ fn ox_codegen_instruction<'a>(
         return Ok(oxc_ast::ast::Statement::new_empty_statement(SPAN, &cx.ast));
     }
     let expr_value = ox_convert_value_to_expression(&cx.ast, value);
-    let name = ox_identifier_name(cx.env, lvalue.identifier)?;
+    let name = ox_identifier_name(cx, lvalue.identifier)?;
     if cx.has_declared(lvalue.identifier) {
         let target = oxc::AssignmentTarget::AssignmentTargetIdentifier(
             oxc_ast::ast::IdentifierReference::boxed(span, ox_str(&cx.ast, &name), &cx.ast),
@@ -1758,6 +1893,61 @@ fn ox_codegen_instruction_value_to_expression<'a>(
     Ok(ox_convert_value_to_expression(&cx.ast, value))
 }
 
+/// Hoist declaration-producing instructions in a sequence (value block or `for`
+/// initializer) to function scope
+/// so codegen emits assignment expressions instead of `VariableDeclaration`s.
+/// `Destructure`, `DeclareLocal`, and `DeclareContext` are intentionally left
+/// unhoisted so they continue to hit the value-block Todo diagnostic.
+fn ox_hoist_sequence_declarations<'a>(
+    cx: &mut OxcContext<'a, '_>,
+    instructions: &[ReactiveInstruction<'a>],
+    only_promoted: bool,
+) {
+    for instr in instructions {
+        let place = match &instr.value {
+            ReactiveValue::Instruction(InstructionValue::StoreLocal { lvalue, .. })
+                if matches!(lvalue.kind, InstructionKind::Let | InstructionKind::Const)
+                    && instr.lvalue.is_none() =>
+            {
+                Some(lvalue.place)
+            }
+            ReactiveValue::Instruction(InstructionValue::StoreContext { lvalue, .. })
+                if matches!(lvalue.kind, InstructionKind::Reassign) =>
+            {
+                instr.lvalue
+            }
+            ReactiveValue::Instruction(
+                InstructionValue::StoreLocal { .. }
+                | InstructionValue::StoreContext { .. }
+                | InstructionValue::Destructure { .. }
+                | InstructionValue::DeclareLocal { .. }
+                | InstructionValue::DeclareContext { .. }
+                | InstructionValue::StartMemoize { .. }
+                | InstructionValue::FinishMemoize { .. }
+                | InstructionValue::Debugger { .. }
+                | InstructionValue::TSEnumDeclaration { .. }
+                | InstructionValue::ObjectMethod { .. },
+            ) => None,
+            _ => instr.lvalue,
+        };
+        let Some(place) = place else { continue };
+        let ident = &cx.env.identifiers[place.identifier];
+        let Some(orig_name) = ident.name else { continue };
+        if cx.has_declared(place.identifier) {
+            continue;
+        }
+        let decl_id = ident.declaration_id;
+        if only_promoted && !cx.env.is_promoted_declaration(decl_id) {
+            continue;
+        }
+        let is_jsx_tag = !orig_name.value().as_bytes().first().is_some_and(u8::is_ascii_lowercase);
+        let name = cx.fresh_temp_name(is_jsx_tag);
+        cx.hoisted_names.insert(decl_id, name);
+        cx.hoisted.push(name);
+        cx.declare(place.identifier);
+    }
+}
+
 fn ox_codegen_instruction_value<'a>(
     cx: &mut OxcContext<'a, '_>,
     instr_value: &ReactiveValue<'a>,
@@ -1782,6 +1972,11 @@ fn ox_codegen_instruction_value<'a>(
             )))
         }
         ReactiveValue::SequenceExpression { instructions, value, .. } => {
+            // Unlike the TS implementation, hoist compiler-generated value-block
+            // declarations to function scope instead of bailing out with a Todo;
+            // upstream never emits these temporaries, whereas oxc's ToNumeric
+            // member-update and reused-operand lowerings do.
+            ox_hoist_sequence_declarations(cx, instructions, false);
             let block_items = oxc_allocator::Vec::from_iter_in(
                 instructions
                     .iter()
@@ -2462,7 +2657,7 @@ fn ox_codegen_place<'a>(
     } else if ident.name.is_none() {
         return Err(diagnostics::missing_codegen_temporary(place.identifier.index(), place.span));
     }
-    let name = ox_identifier_name(cx.env, place.identifier)?;
+    let name = ox_identifier_name(cx, place.identifier)?;
     Ok(OxValue::Expression(oxc_ast::ast::Expression::new_identifier(
         place.span.unwrap_or_default(),
         ox_str(&cx.ast, &name),
@@ -2653,7 +2848,7 @@ fn ox_codegen_dependency<'a>(
     cx: &mut OxcContext<'a, '_>,
     dep: &crate::react_compiler_hir::ReactiveScopeDependency,
 ) -> Result<oxc::Expression<'a>, OxcDiagnostic> {
-    let name = ox_identifier_name(cx.env, dep.identifier)?;
+    let name = ox_identifier_name(cx, dep.identifier)?;
     let span = dep.span.unwrap_or_default();
     let mut object =
         oxc_ast::ast::Expression::new_identifier(span, ox_str(&cx.ast, &name), &cx.ast);
@@ -2937,7 +3132,7 @@ fn ox_codegen_function_expression<'a>(
             let renamed_name = reactive_fn
                 .self_binding
                 .as_ref()
-                .map(|place| ox_identifier_name(cx.env, place.identifier))
+                .map(|place| ox_identifier_name(cx, place.identifier))
                 .transpose()?;
             let id = renamed_name.as_ref().or(name.as_ref()).map(|n| {
                 oxc_ast::ast::BindingIdentifier::new(
@@ -3012,14 +3207,21 @@ fn ox_codegen_inner_function<'a>(
     cx: &mut OxcContext<'a, '_>,
     reactive_fn: &ReactiveFunction<'a>,
 ) -> Result<OxcCompiledFunction<'a>, OxcDiagnostic> {
+    let unique_identifiers = std::mem::take(&mut cx.unique_identifiers);
     let mut inner_cx = OxcContext::new(
         oxc_ast::builder::AstBuilder::new(cx.ast.allocator()),
         cx.env,
-        cx.unique_identifiers.clone(),
+        unique_identifiers,
         cx.fbt_operands.clone(),
     );
     inner_cx.temp = cx.temp.clone();
-    ox_codegen_reactive_function(&mut inner_cx, reactive_fn)
+    inner_cx.next_temp_index = cx.next_temp_index;
+    inner_cx.next_jsx_temp_index = cx.next_jsx_temp_index;
+    let result = ox_codegen_reactive_function(&mut inner_cx, reactive_fn);
+    cx.unique_identifiers = inner_cx.unique_identifiers;
+    cx.next_temp_index = inner_cx.next_temp_index;
+    cx.next_jsx_temp_index = inner_cx.next_jsx_temp_index;
+    result
 }
 
 fn ox_codegen_object_expression<'a>(

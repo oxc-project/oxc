@@ -1087,6 +1087,7 @@ as every unknown at-rule's (AGENTS.md "Printing raw vs typed").
   - `externals/prettier/css/fill-value/fill.css`
   - `externals/gitlab/stylesheets/framework/variables.scss`
   - `externals/ng-zorro-antd/components/table/style/index.less`
+  - `externals/astro-examples/advanced-routing/src/layouts/Layout.astro`
 
 ```css
 /* input */
@@ -2228,6 +2229,7 @@ the group stays flat when the whole comment, measured as one line, fits.
   - `externals/prettier/css/comments/declaration.css`
   - `externals/prettier/less/comments/between-decl.less`
   - `externals/prettier/scss/comments/between-decl.scss`
+  - `externals/astro-starlight/src/components/PageSidebar.astro`
 
 ```scss
 /* input */

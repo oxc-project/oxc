@@ -10,11 +10,7 @@ use napi::{
 };
 use serde::Deserialize;
 
-use oxc_allocator::{
-    Allocator,
-    fixed_size::{BLOCK_ALIGN, BUFFER_SIZE},
-    free_fixed_size_allocator,
-};
+use oxc_allocator::{Allocator, fixed_size::BUFFER_SIZE};
 use oxc_linter::{
     ExternalLinter, ExternalLinterCreateWorkspaceCb, ExternalLinterDestroyWorkspaceCb,
     ExternalLinterLintFileCb, ExternalLinterLoadPluginCb, ExternalLinterSetupRuleConfigsCb,
@@ -241,8 +237,8 @@ fn wrap_lint_file(cb: JsLintFileCb) -> ExternalLinterLintFileCb {
 ///
 /// So only create a `Uint8Array` if it's not already sent to JS.
 ///
-/// Whether the buffer has already been sent to JS is tracked by a flag in `FixedSizeAllocatorMetadata`,
-/// which is stored in memory backing the `Allocator`.
+/// Whether the buffer has already been sent to JS is tracked by `is_double_owned` flag,
+/// which is stored in memory backing the `Allocator` (see `Allocator::fixed_size_is_double_owned_flag`).
 ///
 /// # SAFETY
 /// `allocator` must have been created via `FixedSizeAllocator`
@@ -252,18 +248,16 @@ unsafe fn get_buffer(
     u32,                // Buffer ID
     Option<Uint8Array>, // Buffer, if not already sent to JS
 ) {
-    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`.
-    // We only create an immutable ref from this pointer.
-    let metadata_ptr = unsafe { allocator.fixed_size_metadata_ptr() };
-    // SAFETY: Fixed-size allocators always have a valid `FixedSizeAllocatorMetadata`
-    // stored at the pointer returned by `Allocator::fixed_size_metadata_ptr`
-    let metadata = unsafe { metadata_ptr.as_ref() };
-
-    let buffer_id = metadata.id;
+    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`,
+    // which creates it with `Allocator::new_fixed_size`
+    let buffer_id = unsafe { allocator.fixed_size_id() };
 
     // Get whether this buffer has already been sent to JS
+    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`,
+    // which creates it with `Allocator::new_fixed_size`
+    let is_double_owned_flag = unsafe { allocator.fixed_size_is_double_owned_flag() };
     // TODO: Is `SeqCst` excessive here?
-    let already_sent_to_js = metadata.is_double_owned.swap(true, Ordering::SeqCst);
+    let already_sent_to_js = is_double_owned_flag.swap(true, Ordering::SeqCst);
 
     // If buffer has already been sent to JS, don't send it again
     if already_sent_to_js {
@@ -272,18 +266,13 @@ unsafe fn get_buffer(
 
     // Buffer has not already been sent to JS. Send it.
 
-    // Get pointer to start of allocator chunk.
-    // SAFETY: Fixed-size allocators have their chunk aligned on `BLOCK_ALIGN`, and size less than `BLOCK_ALIGN`.
-    // So we can get pointer to start of `Allocator` chunk by rounding down to next multiple of `BLOCK_ALIGN`.
-    // That can't go out of bounds of the backing allocation.
-    let chunk_ptr = unsafe {
-        let ptr = metadata_ptr.cast::<u8>();
-        let offset = ptr.addr().get() % BLOCK_ALIGN;
-        ptr.sub(offset)
-    };
+    // Get pointer to start of the `Allocator`'s block.
+    // SAFETY: Caller guarantees `Allocator` was created by a `FixedSizeAllocator`,
+    // which creates it with `Allocator::new_fixed_size`
+    let block_ptr = unsafe { allocator.fixed_size_block_ptr() };
 
     // SAFETY:
-    // Range of memory starting at `chunk_ptr` and encompassing `BUFFER_SIZE` is all within
+    // Range of memory starting at `block_ptr` and encompassing `BUFFER_SIZE` is all within
     // the allocation backing the `Allocator`.
     //
     // We can't prove that no mutable references to data in the buffer exist,
@@ -298,10 +287,10 @@ unsafe fn get_buffer(
     // This is all a bit wavy, but such is the way with sharing memory outside of Rust.
     //
     // The `Uint8Array` shared with JS covers the allocatable region plus `RawTransferMetadata`.
-    // It does not include `FixedSizeAllocatorMetadata` or `ChunkFooter`, which sit at the end of the block.
+    // It does not include `ChunkFooter`, which sits at the end of the block.
     let buffer = unsafe {
-        Uint8Array::with_external_data(chunk_ptr.as_ptr(), BUFFER_SIZE, move |_ptr, _len| {
-            free_fixed_size_allocator(metadata_ptr);
+        Uint8Array::with_external_data(block_ptr.as_ptr(), BUFFER_SIZE, move |_ptr, _len| {
+            Allocator::release_fixed_size(block_ptr);
         })
     };
 

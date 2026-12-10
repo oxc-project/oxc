@@ -37,94 +37,69 @@ impl<'a> PeepholeOptimizations {
         if body_has_function_declaration {
             return;
         }
-        let is_sloppy_mode = !ctx.current_scope_flags().is_strict_mode();
 
         // "for (;;) if (x) break;" => "for (; !x;) ;"
         // "for (; a;) if (x) break;" => "for (; a && !x;) ;"
         // "for (;;) if (x) break; else y();" => "for (; !x;) y();"
         // "for (; a;) if (x) break; else y();" => "for (; a && !x;) y();"
-        if let Some(Statement::BreakStatement(break_stmt)) = if_stmt.consequent.get_one_child() {
-            if break_stmt.label.is_some() {
-                return;
-            }
-            // Annex B gives a direct function declaration in an `if` branch an implicit scope.
-            if is_sloppy_mode
-                && if_stmt.alternate.as_ref().is_some_and(Self::statement_has_function_declaration)
-            {
-                return;
-            }
-
-            let span = for_stmt.body.span();
-            let (first, body) = match for_stmt.body.take_in(ctx) {
-                Statement::BlockStatement(mut block_stmt) => (
-                    block_stmt.body.get_mut(0).unwrap().take_in(ctx),
-                    Some(Statement::BlockStatement(block_stmt)),
-                ),
-                stmt => (stmt, None),
-            };
-
-            let Statement::IfStatement(if_stmt) = first else { unreachable!() };
-            let IfStatement { test, alternate, .. } = if_stmt.unbox();
-            let expr = Self::minimize_not(test.span(), test, ctx, true);
-
-            if let Some(left) = for_stmt.test.take() {
-                for_stmt.test = Some(Self::join_with_left_associative_op(
-                    left.span(),
-                    LogicalOperator::And,
-                    left,
-                    expr,
-                    ctx,
-                ));
-            } else {
-                for_stmt.test = Some(expr);
-            }
-
-            let new_body = Self::drop_first_statement(span, body, alternate, ctx);
-            ctx.replace_statement(&mut for_stmt.body, new_body);
-            return;
-        }
         // "for (;;) if (x) y(); else break;" => "for (; x;) y();"
         // "for (; a;) if (x) y(); else break;" => "for (; a && x;) y();"
-        if let Some(Statement::BreakStatement(break_stmt)) =
-            if_stmt.alternate.as_ref().and_then(|stmt| stmt.get_one_child())
+        let (negate, kept_branch) = if let Some(Statement::BreakStatement(break_stmt)) =
+            if_stmt.consequent.get_one_child()
         {
             if break_stmt.label.is_some() {
                 return;
             }
-            // Annex B gives a direct function declaration in an `if` branch an implicit scope.
-            if is_sloppy_mode && Self::statement_has_function_declaration(&if_stmt.consequent) {
+            (true, if_stmt.alternate.as_ref())
+        } else if let Some(Statement::BreakStatement(break_stmt)) =
+            if_stmt.alternate.as_ref().and_then(Statement::get_one_child)
+        {
+            if break_stmt.label.is_some() {
                 return;
             }
+            (false, Some(&if_stmt.consequent))
+        } else {
+            return;
+        };
 
-            let span = for_stmt.body.span();
-            let (first, body) = match for_stmt.body.take_in(ctx) {
-                Statement::BlockStatement(mut block_stmt) => (
-                    block_stmt.body.get_mut(0).unwrap().take_in(ctx),
-                    Some(Statement::BlockStatement(block_stmt)),
-                ),
-                stmt => (stmt, None),
-            };
-
-            let Statement::IfStatement(if_stmt) = first else { unreachable!() };
-            let IfStatement { test, consequent, .. } = if_stmt.unbox();
-
-            let expr = test;
-
-            if let Some(left) = for_stmt.test.take() {
-                for_stmt.test = Some(Self::join_with_left_associative_op(
-                    left.span(),
-                    LogicalOperator::And,
-                    left,
-                    expr,
-                    ctx,
-                ));
-            } else {
-                for_stmt.test = Some(expr);
-            }
-
-            let new_body = Self::drop_first_statement(span, body, Some(consequent), ctx);
-            ctx.replace_statement(&mut for_stmt.body, new_body);
+        // Annex B gives a direct function declaration in an `if` branch an implicit scope.
+        if !ctx.current_scope_flags().is_strict_mode()
+            && kept_branch.is_some_and(Self::statement_has_function_declaration)
+        {
+            return;
         }
+
+        let span = for_stmt.body.span();
+        let (first, body) = match for_stmt.body.take_in(ctx) {
+            Statement::BlockStatement(mut block_stmt) => (
+                block_stmt.body.get_mut(0).unwrap().take_in(ctx),
+                Some(Statement::BlockStatement(block_stmt)),
+            ),
+            stmt => (stmt, None),
+        };
+
+        let Statement::IfStatement(if_stmt) = first else { unreachable!() };
+        let IfStatement { test, consequent, alternate, .. } = if_stmt.unbox();
+        let (expr, replacement) = if negate {
+            (Self::minimize_not(test.span(), test, ctx, true), alternate)
+        } else {
+            (test, Some(consequent))
+        };
+
+        if let Some(left) = for_stmt.test.take() {
+            for_stmt.test = Some(Self::join_with_left_associative_op(
+                left.span(),
+                LogicalOperator::And,
+                left,
+                expr,
+                ctx,
+            ));
+        } else {
+            for_stmt.test = Some(expr);
+        }
+
+        let new_body = Self::drop_first_statement(span, body, replacement, ctx);
+        ctx.replace_statement(&mut for_stmt.body, new_body);
     }
 
     fn statement_has_function_declaration(stmt: &Statement<'a>) -> bool {

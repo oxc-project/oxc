@@ -46,7 +46,8 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   if (!rawTransferSupported()) {
     throw new Error(
       "`RuleTester` is not supported on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
-        + "versions of Deno prior to v2.0.0, or other runtimes",
+        + "versions of Deno prior to v2.0.0, runtimes that do not support external `ArrayBuffer`s (e.g. Electron), "
+        + "or other runtimes",
     );
   }
 
@@ -98,7 +99,7 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
+ * which excludes `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
  * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,
@@ -133,8 +134,10 @@ export function initBuffer() {
  * Buffers are now created on Rust side, so they may no longer be a problem, but they have not been re-tested.
  * Support on Deno v1 is unknown and it's EOL, so treating Deno before v2.0.0 as unsupported.
  *
- * No easy way to determining pointer width (64 bit or 32 bit) in JS,
- * so call a function on Rust side to find out.
+ * Raw transfer also requires the JS runtime to support external `ArrayBuffer`s (e.g. Electron does not).
+ *
+ * No easy way to determining pointer width (64 bit or 32 bit) in JS, or whether the JS runtime supports
+ * external `ArrayBuffer`s, so call a function on Rust side to find out.
  *
  * @returns {boolean} - `true` if raw transfer is supported on this platform
  */

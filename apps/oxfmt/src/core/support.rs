@@ -162,8 +162,6 @@ pub enum PrettierLanguage {
     Mdx,
     /// Formatted only when `prettier-plugin-svelte` is enabled (`svelte` config key).
     Svelte,
-    /// Formatted only when `prettier-plugin-astro` is enabled (`astro` config key).
-    Astro,
     /// Whole files only: [`route_embedded`](super::language::route_embedded) never returns it.
     #[cfg(feature = "napi")]
     Mjml,
@@ -181,7 +179,6 @@ impl PrettierLanguage {
         match self {
             Self::Mdx => "mdx",
             Self::Svelte => "svelte",
-            Self::Astro => "astro",
             Self::Mjml => "mjml",
             Self::Glimmer => "glimmer",
         }
@@ -189,12 +186,10 @@ impl PrettierLanguage {
 
     /// The config key of the opt-in plugin this language requires, when `config` does NOT enable it.
     ///
-    /// `svelte` / `astro` cannot be formatted without `prettier-plugin-svelte` / `prettier-plugin-astro`,
-    /// which are enabled by the `svelte` / `astro` config keys.
+    /// `svelte` cannot be formatted without `prettier-plugin-svelte`, which the `svelte` config key enables.
     pub fn missing_plugin(self, config: &FormatConfig) -> Option<&'static str> {
         match self {
             Self::Svelte if !config.is_svelte_enabled() => Some("svelte"),
-            Self::Astro if !config.is_astro_enabled() => Some("astro"),
             _ => None,
         }
     }
@@ -385,6 +380,7 @@ fn html_variant(file_name: &str, ext: &str) -> Option<HtmlishVariant> {
         // An XML parser may read XHTML
         "xhtml" | "xht" => Some(HtmlishVariant::Xhtml),
         "vue" => Some(HtmlishVariant::Vue),
+        "astro" => Some(HtmlishVariant::Astro),
         _ => None,
     }
 }
@@ -396,10 +392,9 @@ fn html_variant(file_name: &str, ext: &str) -> Option<HtmlishVariant> {
 #[cfg(feature = "napi")]
 fn prettier_language(ext: &str) -> Option<PrettierLanguage> {
     Some(match ext {
-        // Formatting is gated by `ResolveOutcome::MissingPlugin` (requires `svelte` / `astro` config),
+        // Formatting is gated by `ResolveOutcome::MissingPlugin` (requires `svelte` config),
         // classified here so that each caller can surface a friendly error or skip.
         "svelte" => PrettierLanguage::Svelte,
-        "astro" => PrettierLanguage::Astro,
         "mdx" => PrettierLanguage::Mdx,
         "mjml" => PrettierLanguage::Mjml,
         "handlebars" | "hbs" => PrettierLanguage::Glimmer,

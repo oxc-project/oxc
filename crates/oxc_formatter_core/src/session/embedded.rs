@@ -7,7 +7,7 @@
 //! every further embedded call goes through a [`FormatDispatcher`] that the orchestrator assembles,
 //! mapping a language name to a formatter implementation (or a fallback).
 //!
-//! Core only carries the shared plumbing (arena, group-id space, Tailwind class scope, recursion handle);
+//! Core only carries the shared plumbing (arena, group-id space, Tailwind class scope, recursion handle, IR a parent formatted first);
 //! anything truly language-pair specific crosses as a `dyn Any` passthrough.
 //! Core knows nothing about any concrete language.
 
@@ -42,9 +42,72 @@ pub struct DispatchRequest<'a, 'r> {
     /// downcast by the implementation (`None` for most pairs; e.g. JS's `CssInJsTemplate`).
     /// Only parent→child: a child formats what the parent asks for, it reports nothing back.
     pub parent_context: Option<&'r dyn Any>,
+    /// The parent's own syntax in `text`, masked so the child parses it, and the IR the parent formatted first for it;
+    /// `None` for a pair that does not need it.
+    pub preformatted: Option<Preformatted<'a>>,
     /// The part is in the host's own language, not one embedded in it (Astro's frontmatter and `{}`, whose code is JS):
     /// it formats under `embeddedLanguageFormatting: off`.
     pub host_language: bool,
+}
+
+/// What a parent writes in a child's [`DispatchRequest::text`] so the child parses it, not to print
+/// (Astro's markup in its JS, `{a && <b>…</b>}`), and where `text` is in the parent's source.
+///
+/// The sibling of [`FormatElement::EmbedPlaceholder`], which the parent substitutes after instead:
+/// the child writes [`Self::parts`] while it builds its own IR, so its layout decisions see the real content.
+/// All of it lives in the session's arena, as `text` does, so the child keeps it as it is.
+#[derive(Clone, Copy)]
+pub struct Preformatted<'a> {
+    /// The parent's source, which [`Self::runs`] point into.
+    pub source: &'a str,
+    /// Where `text` is in [`Self::source`], in ascending order: a run copied from it, or a point (`len` 0) where a node starts or ends
+    /// in both (the parent's syntax rewritten in between). A part the child prints as written prints from the source between where its ends map,
+    /// and fails where one does not ([`SourceRun::map_range`]).
+    pub runs: &'a [SourceRun],
+    /// The texts `text` masks, each as it prints at its offset in `text` (of its length there), in ascending order:
+    /// the child prints them so where it prints the text itself (a JSX text's words).
+    pub masked: &'a [(u32, &'a str)],
+    /// IR the parent formatted first, each for the child's node that starts at its offset in `text`, in ascending order.
+    /// Each is host IR in the child's, so the parent writes it as a `host_part`, and the child's IR in a `host_frame`
+    /// (`builders::host_part`).
+    pub parts: &'a [(u32, &'a [FormatElement<'a>])],
+}
+
+/// `len` bytes at `at` in a child's text are at `src` in the parent's source ([`Preformatted::runs`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SourceRun {
+    pub at: u32,
+    pub src: u32,
+    pub len: u32,
+}
+
+impl SourceRun {
+    /// The source range of `start..end` in a child's text, if both ends map through `runs` (ascending):
+    /// a start by the last entry there (a node starting where another ends), an end by the first;
+    /// a run maps its inside and its start (an end: its end), a point its own offset.
+    pub fn map_range(runs: &[Self], start: u32, end: u32) -> Option<std::ops::Range<u32>> {
+        let map = |run: &Self, offset: u32, is_end: bool| {
+            let inside = if is_end {
+                run.at < offset && offset <= run.at + run.len
+            } else {
+                run.at <= offset && offset < run.at + run.len
+            };
+            (inside || (run.len == 0 && offset == run.at)).then(|| run.src + (offset - run.at))
+        };
+        let first = runs[..runs.partition_point(|run| run.at <= start)].last()?;
+        let last = runs.get(runs.partition_point(|run| run.at + run.len < end))?;
+        let range = map(first, start, false)?..map(last, end, true)?;
+        (range.start <= range.end).then_some(range)
+    }
+
+    /// The source offset nearest to `offset` in a child's text, for an error there:
+    /// past a run's end (text the parent wrote, a hole), the run's end.
+    pub fn nearest_source(runs: &[Self], offset: u32) -> u32 {
+        match runs[..runs.partition_point(|run| run.at <= offset)].last() {
+            Some(run) => run.src + (offset - run.at).min(run.len),
+            None => runs.first().map_or(0, |run| run.src),
+        }
+    }
 }
 
 impl DispatchRequest<'_, '_> {
@@ -69,7 +132,8 @@ pub enum DispatchResponse<'a> {
     PreserveOriginal,
     /// The child could not parse the part, and tells a syntax error apart (JS; another child's parse failure is [`Self::PreserveOriginal`]):
     /// the error, its labels pointing into the request's text.
-    /// The host decides what it is: a [`DispatchRequest::host_language`] part's fails the host's format, any other part stays as written.
+    /// The host decides what it does with it (FORMATTER_POLICY.md "Error semantics"): it keeps the part as written,
+    /// or finds the part by the error's position where the text holds more than one (Astro's `jsx` template).
     SyntaxError(OxcDiagnostic),
 }
 
@@ -135,6 +199,7 @@ pub fn dispatch_fragment_ir<'a, C: FormatContext>(
             text,
             input_kind: InputKind::Fragment,
             parent_context,
+            preformatted: None,
             host_language: false,
         },
     )
@@ -278,4 +343,32 @@ where
         }
     }
     rebuilt.then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SourceRun;
+
+    #[test]
+    fn source_run_map_range() {
+        // `ab` copied from 10, a node rewritten as 3 bytes from 20 to 25 (points), `cd` copied from 30
+        let runs = [
+            SourceRun { at: 0, src: 10, len: 2 },
+            SourceRun { at: 2, src: 20, len: 0 },
+            SourceRun { at: 5, src: 25, len: 0 },
+            SourceRun { at: 5, src: 30, len: 2 },
+        ];
+        let map = |start, end| SourceRun::map_range(&runs, start, end);
+        // A run's inside and end
+        assert_eq!(map(0, 1), Some(10..11));
+        assert_eq!(map(1, 2), Some(11..12));
+        // A node between its points, a start or an end tying with the run next to it
+        assert_eq!(map(2, 5), Some(20..25));
+        assert_eq!(map(0, 5), Some(10..25));
+        assert_eq!(map(5, 7), Some(30..32));
+        assert_eq!(map(2, 7), Some(20..32));
+        // An end inside the rewritten node maps nowhere
+        assert_eq!(map(0, 3), None);
+        assert_eq!(map(3, 7), None);
+    }
 }

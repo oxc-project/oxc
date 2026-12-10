@@ -1,10 +1,13 @@
-//! [`Arena::new_fixed_size`], [`Arena::from_fixed_size_block`], and [`Arena::fixed_size_block_ptr`].
+//! [`Arena::new_fixed_size`], [`Arena::from_fixed_size_block`], [`Arena::fixed_size_block_ptr`],
+//! and other methods for fixed-size [`Arena`]s.
 //!
 //! [`Arena::new_fixed_size`] constructs an [`Arena`] of fixed size, aligned on a high boundary,
 //! backed by memory obtained directly from the system. Used by raw transfer.
 //!
 //! [`Arena::from_fixed_size_block`] constructs an [`Arena`] which uses an existing fixed-size block.
 //! [`Arena::fixed_size_block_ptr`] gets pointer to the block of a fixed-size [`Arena`].
+//! [`Arena::fixed_size_id`] and [`Arena::fixed_size_is_double_owned_flag`] access metadata stored
+//! in the block's `ChunkFooter`.
 //! They are the same on all platforms.
 //!
 //! Allocating directly from the system bypasses any registered alternative global allocator
@@ -33,7 +36,10 @@
 //!
 //! [`System`]: std::alloc::System
 
-use std::ptr::NonNull;
+use std::{
+    ptr::NonNull,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use crate::fixed_size::{BLOCK_ALIGN, BLOCK_SIZE};
 
@@ -51,12 +57,12 @@ const _: () = {
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub use windows::dealloc_fixed_size_arena_chunk;
+use windows::dealloc_fixed_size_arena_chunk;
 
 #[cfg(not(target_os = "windows"))]
 mod unix;
 #[cfg(not(target_os = "windows"))]
-pub use unix::dealloc_fixed_size_arena_chunk;
+use unix::dealloc_fixed_size_arena_chunk;
 
 impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Construct an [`Arena`] which uses an existing fixed-size block, without altering the block.
@@ -67,7 +73,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Unlike [`Arena::from_raw_parts`], this method does not write a new `ChunkFooter`.
     /// It uses the block's existing `ChunkFooter`, which records the block's backing allocation,
     /// and the start of its allocatable region (which on Windows grows as more memory is committed).
-    /// So the returned [`Arena`] can grow, and free the block, the same as the original [`Arena`] could.
+    /// So the returned [`Arena`] can grow, and release the block, the same as the original [`Arena`] could.
     ///
     /// The returned [`Arena`] is empty. Its cursor is at the end of the block's allocatable region.
     ///
@@ -76,8 +82,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// * `block_ptr` must point to start of a block belonging to an [`Arena`] created with
     ///   [`Arena::new_fixed_size`].
     /// * The block must not be freed while the returned [`Arena`] exists.
-    /// * Dropping the returned [`Arena`] frees the block. Caller must not allow that to happen
-    ///   (e.g. by wrapping it in [`ManuallyDrop`]), unless no other code will free the block.
+    /// * Dropping the returned [`Arena`] releases ownership of the block (see `release_fixed_size_chunk`).
+    ///   Caller must not allow that to happen (e.g. by wrapping it in [`ManuallyDrop`]),
+    ///   unless caller holds one of the block's ownerships, and transfers it to the returned [`Arena`].
     /// * While the returned [`Arena`] exists, no other [`Arena`] using the same block can be used to allocate.
     /// * No live references to data in the block's allocatable region can exist.
     ///
@@ -115,6 +122,110 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             footer_ptr.cast::<u8>().sub(BLOCK_SIZE - CHUNK_FOOTER_SIZE)
         }
     }
+
+    /// Get ID of this fixed-size [`Arena`].
+    ///
+    /// This is the `id` which was passed to [`Arena::new_fixed_size`] when the block was created.
+    ///
+    /// # SAFETY
+    ///
+    /// This [`Arena`] must have been created with [`Arena::new_fixed_size`] or [`Arena::from_fixed_size_block`].
+    pub unsafe fn fixed_size_id(&self) -> u32 {
+        // SAFETY: Caller guarantees this is a fixed-size `Arena`, so it has a current chunk,
+        // with a valid `ChunkFooter`
+        let footer = unsafe { self.current_chunk_footer_ptr.get().unwrap_unchecked().as_ref() };
+        footer.id
+    }
+
+    /// Get reference to `is_double_owned` flag of this fixed-size [`Arena`].
+    ///
+    /// # SAFETY
+    ///
+    /// This [`Arena`] must have been created with [`Arena::new_fixed_size`] or [`Arena::from_fixed_size_block`].
+    pub unsafe fn fixed_size_is_double_owned_flag(&self) -> &AtomicBool {
+        // SAFETY: Caller guarantees this is a fixed-size `Arena`, so it has a current chunk,
+        // with a valid `ChunkFooter`. The `ChunkFooter` lives as long as the `Arena`,
+        // so the returned `&AtomicBool` lives as long as the borrow of `&self`.
+        unsafe {
+            let footer_ptr = self.current_chunk_footer_ptr.get().unwrap_unchecked();
+            ChunkFooter::is_double_owned_flag(footer_ptr)
+        }
+    }
+}
+
+impl ChunkFooter {
+    /// Get reference to `is_double_owned` field of the `ChunkFooter` at `footer_ptr`.
+    ///
+    /// Does not create a reference to the whole `ChunkFooter`, so can be used while another thread
+    /// is using the `Arena` which owns the chunk (and may be writing to other fields of the `ChunkFooter`).
+    ///
+    /// # SAFETY
+    ///
+    /// `footer_ptr` must point to a valid `ChunkFooter`, which remains valid for the lifetime `'a`.
+    //
+    // This method could probably take `&self` instead. Other threads only write to `Cell` fields
+    // of the `ChunkFooter` (`cursor_ptr`), and a shared reference makes no claims about the contents
+    // of a `Cell`. So a `&ChunkFooter` held on this thread would not conflict with those writes,
+    // as long as this thread does not read those fields.
+    // But `ChunkFooter` is `!Sync`, so that would rely on reasoning which the type system does not check.
+    // `AtomicBool` is `Sync`, so sharing a `&AtomicBool` between threads is unambiguously sound.
+    // We err on the side of caution, and only create a reference to the `AtomicBool` field alone.
+    pub unsafe fn is_double_owned_flag<'a>(footer_ptr: NonNull<Self>) -> &'a AtomicBool {
+        // SAFETY: Caller guarantees `footer_ptr` points to a valid `ChunkFooter`, which lives for `'a`.
+        // Borrowing the field through the raw pointer creates a reference to only that field,
+        // not to the whole `ChunkFooter`.
+        unsafe { &(*footer_ptr.as_ptr()).is_double_owned }
+    }
+}
+
+/// Release one owner's ownership of the fixed-size chunk whose footer is pointed to by `footer_ptr`.
+///
+/// A fixed-size chunk can have 2 owners at once (see [`ChunkFooter::is_double_owned`]).
+///
+/// * If the chunk's [`is_double_owned`] flag is `true`, set it to `false`, and do not deallocate the chunk.
+///   The other owner still holds the chunk, and it will be deallocated when the other owner releases it.
+/// * If the flag is `false`, this is the last owner, so deallocate the chunk.
+///
+/// `dealloc_chunk` in [`drop`] module calls this function when a fixed-size [`Arena`] is dropped.
+/// [`Allocator::release_fixed_size`] also calls it.
+///
+/// Only the [`is_double_owned`] flag is accessed before deciding whether to deallocate the chunk,
+/// so this function can be called while another thread is using an [`Arena`] which owns the chunk.
+///
+/// # SAFETY
+///
+/// * `footer_ptr` must point to a valid [`ChunkFooter`] of a chunk created via [`Arena::new_fixed_size`].
+/// * Caller must hold one of the chunk's ownerships, and must not use the chunk after calling this function.
+///
+/// [`is_double_owned`]: ChunkFooter::is_double_owned
+/// [`drop`]: super::drop
+/// [`Allocator::release_fixed_size`]: crate::Allocator::release_fixed_size
+pub unsafe fn release_fixed_size_chunk(footer_ptr: NonNull<ChunkFooter>) {
+    // Swap `is_double_owned` flag in a block, so the `&AtomicBool` reference is not live
+    // during the deallocation below (the `ChunkFooter` lives in the memory we're about to free)
+    {
+        // SAFETY: Caller guarantees `footer_ptr` points to a valid `ChunkFooter`.
+        // The reference does not outlive this block.
+        let is_double_owned_flag = unsafe { ChunkFooter::is_double_owned_flag(footer_ptr) };
+
+        // * If `is_double_owned` is `true`, set it to `false` and exit.
+        //   The other owner still holds the chunk. It will be deallocated when the other owner releases it.
+        //
+        // * If `is_double_owned` is already `false`, then either the chunk only ever had 1 owner,
+        //   or the other owner has already released it. We can deallocate the chunk.
+        //
+        // Maybe a more relaxed `Ordering` would be OK, but I (@overlookmotel) am not sure,
+        // so going with `Ordering::SeqCst` to be on safe side.
+        // Releasing a chunk is rare, so it shouldn't matter much.
+        // TODO: Figure out if can use `Ordering::Relaxed`.
+        if is_double_owned_flag.swap(false, Ordering::SeqCst) {
+            return;
+        }
+    }
+
+    // SAFETY: Caller guarantees `footer_ptr` points to a valid `ChunkFooter` for a fixed-size chunk.
+    // `is_double_owned` was `false`, so no other owner remains.
+    unsafe { dealloc_fixed_size_arena_chunk(footer_ptr) };
 }
 
 #[cfg(test)]
@@ -131,7 +242,7 @@ mod tests {
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn from_fixed_size_block() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
         // SAFETY: `arena` was created with `Arena::new_fixed_size`
         let block_ptr = unsafe { arena.fixed_size_block_ptr() };
@@ -189,7 +300,7 @@ mod tests {
         ignore = "Miri does not support allocations aligned on 2 GiB"
     )]
     fn drop_from_fixed_size_block_frees_block() {
-        let arena: Arena = Arena::new_fixed_size().unwrap();
+        let arena: Arena = Arena::new_fixed_size(0).unwrap();
         // SAFETY: `arena` was created with `Arena::new_fixed_size`
         let block_ptr = unsafe { arena.fixed_size_block_ptr() };
 
@@ -209,5 +320,95 @@ mod tests {
 
         // Dropping `view` frees the block
         drop(view);
+    }
+
+    /// When a block has 2 owners, the block is not freed until both have released it.
+    ///
+    /// Here, the 2nd owner (e.g. a JS buffer's finalizer) releases the block first, via [`release_fixed_size_chunk`],
+    /// and then the [`Arena`] is dropped.
+    ///
+    /// If the block was freed too early, writing to it would fault, because the block is returned to the OS
+    /// when it's freed. Under Miri, this test also checks that the block is freed exactly once, and not leaked.
+    #[test]
+    // See comment on `from_fixed_size_block` test above
+    #[cfg_attr(
+        all(miri, not(target_os = "windows")),
+        ignore = "Miri does not support allocations aligned on 2 GiB"
+    )]
+    fn double_owned_block_released_by_other_owner_first() {
+        let arena = Arena::new_fixed_size(0).unwrap();
+        let footer_ptr = arena.current_chunk_footer_ptr.get().unwrap();
+
+        // Add a 2nd owner of the block
+        // SAFETY: `arena` was created with `Arena::new_fixed_size`
+        let is_double_owned_flag = unsafe { arena.fixed_size_is_double_owned_flag() };
+        let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
+        assert!(!was_double_owned);
+
+        // 2nd owner releases the block. Block is not freed, because `arena` still owns it.
+        // SAFETY: `footer_ptr` points to the `ChunkFooter` of `arena`'s chunk, created via `Arena::new_fixed_size`.
+        // The 2nd owner holds one of the block's ownerships, and does not use the block after this.
+        unsafe { release_fixed_size_chunk(footer_ptr) };
+        assert!(!is_double_owned_flag.load(Ordering::SeqCst));
+
+        // Block is still usable via `arena`
+        write_to_arena(&arena);
+
+        // Dropping `arena` frees the block
+        drop(arena);
+    }
+
+    /// When a block has 2 owners, the block is not freed until both have released it.
+    ///
+    /// Here, the [`Arena`] is dropped first, and then the 2nd owner releases the block.
+    /// The 2nd owner is an [`Arena`] created with [`Arena::from_fixed_size_block`].
+    ///
+    /// See [`double_owned_block_released_by_other_owner_first`] for how this test detects errors.
+    #[test]
+    // See comment on `from_fixed_size_block` test above
+    #[cfg_attr(
+        all(miri, not(target_os = "windows")),
+        ignore = "Miri does not support allocations aligned on 2 GiB"
+    )]
+    fn double_owned_block_released_by_arena_first() {
+        let arena = Arena::new_fixed_size(0).unwrap();
+        // SAFETY: `arena` was created with `Arena::new_fixed_size`
+        let block_ptr = unsafe { arena.fixed_size_block_ptr() };
+
+        // Add a 2nd owner of the block
+        // SAFETY: `arena` was created with `Arena::new_fixed_size`
+        let is_double_owned_flag = unsafe { arena.fixed_size_is_double_owned_flag() };
+        let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
+        assert!(!was_double_owned);
+
+        write_to_arena(&arena);
+
+        // Drop `arena`. Block is not freed, because the 2nd owner still owns it.
+        drop(arena);
+
+        // 2nd owner uses the block.
+        // SAFETY: `block_ptr` is start of the block of an `Arena` created with `Arena::new_fixed_size`.
+        // The 2nd owner holds one of the block's ownerships, and transfers it to `owner`.
+        // No other `Arena` using the block exists. No references to data in the block exist.
+        let owner: Arena = unsafe { Arena::from_fixed_size_block(block_ptr) };
+        // SAFETY: `owner` was created with `Arena::from_fixed_size_block`
+        let is_double_owned_flag = unsafe { owner.fixed_size_is_double_owned_flag() };
+        assert!(!is_double_owned_flag.load(Ordering::SeqCst));
+        write_to_arena(&owner);
+
+        // Dropping `owner` frees the block
+        drop(owner);
+    }
+
+    /// Allocate space for a `u64` in `arena`, and write to it.
+    ///
+    /// The allocation is small, so it's within the region which is committed initially on Windows,
+    /// and `arena` does not grow. So no memory is committed, and if the block has been freed,
+    /// the write faults.
+    fn write_to_arena(arena: &Arena) {
+        let ptr = arena.alloc_layout(Layout::new::<u64>()).cast::<u64>();
+        // SAFETY: `ptr` points to an allocation of a `u64`, and is aligned for `u64`.
+        // Write is volatile, so compiler cannot remove it.
+        unsafe { ptr.write_volatile(0x0123_4567_89AB_CDEF) };
     }
 }

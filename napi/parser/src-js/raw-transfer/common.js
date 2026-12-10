@@ -22,7 +22,8 @@ if (!rawTransferSupported()) {
   throw new Error(
     "`experimentalRawTransfer` and `experimentalLazy` options are not supported "
       + "on 32-bit or big-endian systems, versions of NodeJS prior to v22.0.0, "
-      + "versions of Deno prior to v2.0.0, or other runtimes",
+      + "versions of Deno prior to v2.0.0, runtimes that do not support external `ArrayBuffer`s "
+      + "(e.g. Electron), or other runtimes",
   );
 }
 
@@ -92,15 +93,10 @@ const queue = [];
  *
  * This function contains logic shared by both `parseAsyncRaw` and `parseAsyncLazy`.
  *
- * SAFETY: `convert` must read from the buffer it's passed. That keeps the buffer alive while Rust
- * writes to it on another thread. If the buffer was garbage collected before then, Rust would
- * write to freed memory. See comment in body of this function.
- *
  * @param {string} filename - Filename
  * @param {string} sourceText - Source text of file
  * @param {Object} options - Parsing options
  * @param {function} convert - Function to convert the buffer returned from Rust into a JS object.
- *   Must read from the buffer (see above).
  * @returns {Object} - The return value of `convert`
  */
 export async function parseAsyncRawImpl(filename, sourceText, options, convert) {
@@ -126,12 +122,9 @@ export async function parseAsyncRawImpl(filename, sourceText, options, convert) 
 
   // Parse.
   //
-  // Rust side does not keep `buffer` alive while it parses on another thread,
-  // so `buffer` must not be garbage collected until `parseRawBinding` resolves.
-  // `convert` reads from `buffer` after `await`, which ensures it isn't.
-  //
-  // Note: It's not sufficient just to pass `buffer` to `convert`. If `convert` didn't read from `buffer`,
-  // JS engines would be permitted to garbage collect `buffer` while `parseRawBinding` is still running.
+  // `buffer` must not be accessed until `parseRawBinding` resolves.
+  // `prepareRaw` takes `buffer` out of the buffer cache, so nothing else can access it until it's returned
+  // to the cache (after `convert` has deserialized it, or when a lazy AST is disposed or garbage collected).
   const { buffer, sourceStartPos, sourceByteLen } = prepareRaw(sourceText);
   await parseRawBinding(filename, buffer.buffer, sourceStartPos, sourceByteLen, options);
   const data = convert(buffer, sourceText, sourceStartPos, sourceByteLen, options);
@@ -293,7 +286,7 @@ function clearBuffersCache() {
  * Rust side frees its memory when the `ArrayBuffer` is garbage collected.
  *
  * `buffer` itself, and `int32` and `float64` views of `buffer`, are `BUFFER_SIZE` bytes,
- * which excludes `FixedSizeAllocatorMetadata` and `ChunkFooter`.
+ * which excludes `ChunkFooter`.
  * This ensures this critical data cannot be accidentally overwritten on JS side.
  * We pass the `ArrayBuffer` (`buffer.buffer`) to Rust.
  * `committedStartView` is a view of the bottom 32 bits of the pointer to start of the buffer's committed region,

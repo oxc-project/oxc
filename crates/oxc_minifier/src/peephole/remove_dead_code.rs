@@ -617,6 +617,37 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    fn is_pure_function_params(params: &FormalParameters<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        // Destructuring can throw. Default initializers run for missing or `undefined`
+        // arguments, and function summaries are call-independent, so reject an initializer
+        // that may have side effects. TDZ-only throws follow the minifier's documented
+        // `No TDZ Violation` assumption.
+        params.items.iter().all(|param| {
+            param.pattern.is_binding_identifier()
+                && param.initializer.as_ref().is_none_or(|init| !init.may_have_side_effects(ctx))
+        }) && params.rest.as_ref().is_none_or(|rest| rest.rest.argument.is_binding_identifier())
+    }
+
+    pub(super) fn classify_function_expression_summary(
+        f: &Function<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> FunctionSummary {
+        if f.r#async || f.generator || !Self::is_pure_function_params(&f.params, ctx) {
+            return FunctionSummary::Unknown;
+        }
+        let Some(body) = &f.body else {
+            return FunctionSummary::Unknown;
+        };
+        if body.statements.iter().any(|stmt| stmt.may_have_side_effects(ctx)) {
+            return FunctionSummary::Unknown;
+        }
+        if body.is_empty() {
+            FunctionSummary::SideEffectFreeReturnsUndefined
+        } else {
+            FunctionSummary::SideEffectFree
+        }
+    }
+
     fn try_save_pure_function(
         id: Option<&BindingIdentifier<'a>>,
         params: &FormalParameters<'a>,
@@ -626,21 +657,7 @@ impl<'a> PeepholeOptimizations {
         returns_undefined: bool,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if r#async || generator {
-            return;
-        }
-        // Destructuring can throw. Default initializers run for missing or `undefined`
-        // arguments, and function summaries are call-independent, so reject an initializer
-        // that may have side effects. TDZ-only throws follow the minifier's documented
-        // `No TDZ Violation` assumption.
-        if !params.items.iter().all(|param| {
-            param.pattern.is_binding_identifier()
-                && param.initializer.as_ref().is_none_or(|init| !init.may_have_side_effects(ctx))
-        }) || params
-            .rest
-            .as_ref()
-            .is_some_and(|rest| !rest.rest.argument.is_binding_identifier())
-        {
+        if r#async || generator || !Self::is_pure_function_params(params, ctx) {
             return;
         }
         if body_has_side_effects {
@@ -680,21 +697,27 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_dead_code_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
-        if let Expression::Identifier(ident) = &e.callee {
-            let reference_id = ident.reference_id();
-            if let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id()
-                && ctx.state.symbols.function_summary(symbol_id).returns_undefined()
-            {
-                let mut exprs = Self::fold_arguments_into_needed_expressions(&mut e.arguments, ctx);
-                if exprs.is_empty() {
-                    let new_expr = Expression::new_void_0(e.span, ctx);
-                    ctx.replace_expression(expr, new_expr);
-                    return;
-                }
-                exprs.push(Expression::new_void_0(e.span, ctx));
-                let new_expr = Expression::new_sequence_expression(e.span, exprs, ctx);
-                ctx.replace_expression(expr, new_expr);
+        let returns_undefined = match &e.callee {
+            Expression::Identifier(ident) => {
+                ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some_and(
+                    |symbol_id| ctx.state.symbols.function_summary(symbol_id).returns_undefined(),
+                )
             }
+            Expression::FunctionExpression(f) if !ctx.is_tree_shake_only() => {
+                Self::classify_function_expression_summary(f, ctx).returns_undefined()
+            }
+            _ => false,
+        };
+        if returns_undefined {
+            let mut exprs = Self::fold_arguments_into_needed_expressions(&mut e.arguments, ctx);
+            if exprs.is_empty() {
+                let new_expr = Expression::new_void_0(e.span, ctx);
+                ctx.replace_expression(expr, new_expr);
+                return;
+            }
+            exprs.push(Expression::new_void_0(e.span, ctx));
+            let new_expr = Expression::new_sequence_expression(e.span, exprs, ctx);
+            ctx.replace_expression(expr, new_expr);
         }
     }
 

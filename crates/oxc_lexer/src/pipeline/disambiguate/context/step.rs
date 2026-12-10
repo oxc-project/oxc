@@ -206,6 +206,10 @@ impl Walk {
             return tokens.base_kind(pos, cpu) >= OP_KIND_BASE
                 && b"(<=:?!".contains(&tokens.src[pos]);
         }
+        // Decorators go on to their class on any line.
+        if self.top().decorated {
+            return true;
+        }
         // Nothing ends an import or export declaration before its specifier and attributes.
         if matches!(self.stmt_reg(), StmtReg::Import | StmtReg::Export | StmtReg::Attrs) {
             return true;
