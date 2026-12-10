@@ -331,7 +331,7 @@ pub(crate) struct ChunkFooter {
     /// - Current chunk:
     ///   Start of the chunk's allocatable region (same as `Arena::start_ptr`).
     ///   Written when the chunk is created.
-    ///   Fixed-size chunks on Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
+    ///   Fixed-size chunks on Linux and Windows grow by committing more memory, and `Arena::grow_fixed_size_chunk`
     ///   updates this field when it does.
     ///   Recording it here makes it available to code which has access to the chunk, but not the `Arena`.
     ///   The current chunk's bump cursor is NOT stored here. `Arena::cursor_ptr` is the authoritative cursor.

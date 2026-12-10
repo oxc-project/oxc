@@ -138,7 +138,7 @@ export declare function lint(args: Array<string>, loadPlugin: JsLoadPluginCb, se
  * Caller must ensure:
  * * The buffer was created by `createBuffer`.
  * * The buffer's committed region starts at or before `source_start`.
- *   On Windows, that may require calling `commitBuffer` first.
+ *   On Linux and Windows, that may require calling `commitBuffer` first.
  * * Source text is written into the buffer.
  * * Start of source text is at `source_start` bytes from the start of the buffer.
  * * Source text's UTF-8 byte length is `source_len`.

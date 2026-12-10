@@ -31,7 +31,7 @@ impl Allocator {
     /// The returned [`Allocator`] uses a single block of `BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`.
     /// It cannot grow beyond that size.
     ///
-    /// On Windows, memory is reserved via `VirtualAlloc`, and committed lazily, as the [`Allocator`] needs it.
+    /// On Linux and Windows, memory is reserved up front, and committed lazily, as the [`Allocator`] needs it.
     /// On other platforms, memory is allocated via [`System`] allocator.
     ///
     /// Either way, allocation bypasses any registered alternative global allocator (e.g. Mimalloc in linter).
@@ -56,7 +56,7 @@ impl Allocator {
     ///
     /// This method does not write a new `ChunkFooter`.
     /// It uses the block's existing `ChunkFooter`, which records the block's backing allocation,
-    /// and the start of its allocatable region (which on Windows grows as more memory is committed).
+    /// and the start of its allocatable region (which on Linux and Windows grows as more memory is committed).
     /// So the returned [`Allocator`] can grow, and release the block, the same as the original [`Allocator`] could.
     ///
     /// The returned [`Allocator`] is empty. Its cursor is at the end of the block's allocatable region.

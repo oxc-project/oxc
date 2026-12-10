@@ -1,12 +1,20 @@
-//! Windows fixed-size allocator.
+//! Fixed-size allocator for Linux and Windows, using virtual memory.
+//!
+//! Address space is reserved up front, and memory is committed lazily, as the Arena grows.
+//! See module-level docs in `mod.rs` for why.
+//!
+//! Reserving and committing memory are OS-specific operations. `VirtualMemory` performs them.
+//! It's implemented in `vm_linux.rs` and `vm_windows.rs` (and `vm_miri.rs` under Miri).
 //!
 //! # Regions
 //!
 //! In descending order of size:
 //!
 //! 1. Reserved (`RESERVED_SIZE` = 6 GiB)
-//!    The address range we obtain from `VirtualAlloc(MEM_RESERVE)`.
-//!    Address space only, no physical memory committed.
+//!    The address range we obtain from `VirtualMemory::reserve`.
+//!    Address space only, no memory committed.
+//!    On Linux, the parts outside the Container are freed as soon as the Container is located
+//!    (see `VirtualMemory::trim`), so only the Container remains reserved.
 //!
 //! 2. Container (`CONTAINER_SIZE` = 2 GiB, `CONTAINER_ALIGN`-aligned = 4 GiB-aligned)
 //!    The 4 GiB-aligned region within Reserved where the Arena lives.
@@ -14,12 +22,12 @@
 //!
 //! 3. Block (`BLOCK_SIZE` = `CONTAINER_SIZE - 16`)
 //!    The cross-platform notion of the Arena's region (sized by the `BLOCK_SIZE` constant).
-//!    We avoid using this term here - this Windows implementation works with the page-aligned Container instead,
+//!    We avoid using this term here - this implementation works with the page-aligned Container instead,
 //!    which is 16 bytes larger than Block. Those 16 trailing bytes are committed but never touched by
 //!    the allocator (the cursor never goes above `ChunkFooter`).
 //!
 //! 4. Committed (page-aligned, dynamic)
-//!    Pages within Container backed by physical memory (via `VirtualAlloc(MEM_COMMIT)`).
+//!    Pages within Container which are committed (via `VirtualMemory::commit`).
 //!    `start_ptr..container_end_ptr`.
 //!    The start expands downwards as the Arena grows.
 //!    End is fixed at end of Container's region.
@@ -33,7 +41,7 @@
 //! # Diagram
 //!
 //! ```txt
-//!                                                           RESERVED (size 6 GiB, align 4 KiB)
+//!                                                           RESERVED (size 6 GiB, page-aligned)
 //! <-------------------------------------------------------> Reserved address space (`RESERVED_SIZE` bytes)
 //!
 //!                                                           CONTAINER (size 2 GiB, align 4 GiB)
@@ -57,13 +65,13 @@
 //!
 //! # Allocation strategy
 //!
-//! We use `VirtualAlloc(MEM_RESERVE)` to reserve `CONTAINER_SIZE + CONTAINER_ALIGN` bytes of address space,
-//! then locate a `CONTAINER_ALIGN`-aligned Container inside it. Over-reservation gives us room to find
-//! an aligned position.
+//! We reserve `CONTAINER_SIZE + CONTAINER_ALIGN` bytes of address space, then locate
+//! a `CONTAINER_ALIGN`-aligned Container inside it. Over-reservation gives us room to find an aligned position.
 //!
-//! `VirtualAlloc` only guarantees alignment to the OS allocation granularity (typically 64 KiB),
-//! so we have to align manually. The over-reservation only consumes address space, not physical memory,
-//! so the cost is negligible on 64-bit Windows (~128 TB of user-mode address space).
+//! The OS only guarantees the reservation is aligned on the page size (Linux), or the allocation granularity
+//! (Windows, typically 64 KiB), so we have to align manually. The over-reservation only consumes address space,
+//! not physical memory, so the cost is negligible on 64-bit systems (~128 TB of user-mode address space).
+//! On Linux, the excess is freed once the Container has been located.
 //!
 //! Initially we commit only the last `INITIAL_COMMIT_SIZE` bytes of the Container
 //! (`FIRST_ALLOCATION_GOAL` = 16 KiB, rounded up to a multiple of `PAGE_SIZE`).
@@ -71,10 +79,6 @@
 //! 16 KiB covers the majority of real-world JS/TS files, so in many cases arenas never need to grow.
 //! Additional pages are committed lazily by `grow_fixed_size_chunk` as the bump allocator needs them,
 //! using a doubling strategy.
-//!
-//! Reserve + commit also avoids `std`'s workaround for high-alignment allocations on Windows, which over-allocates
-//! and stores the real allocation pointer in a hidden slot, committing an extra page just for that pointer.
-//! <https://github.com/rust-lang/rust/blob/556d20a834126d2d0ac20743b9792b8474d6d03c/library/std/src/sys/alloc/windows.rs#L120-L137>
 //!
 //! # Location of `ChunkFooter`
 //!
@@ -106,8 +110,8 @@ const CONTAINER_ALIGN: usize = BLOCK_ALIGN;
 ///
 /// The `-16` baked into `BLOCK_SIZE` is there to leave room for a `malloc`-style allocator's per-allocation metadata
 /// (see comments in `arena/create.rs`).
-/// This doesn't apply to `VirtualAlloc` - the OS tracks reservations in kernel structures, not in user space.
-/// So on Windows we work in terms of the page-aligned size, which makes the committed-region tracking cleaner.
+/// This doesn't apply to reserving virtual memory - the OS tracks reservations in kernel structures,
+/// not in user space. So we work in terms of the page-aligned size, which makes the committed-region tracking cleaner.
 /// The committed size is always a multiple of `PAGE_SIZE`.
 ///
 /// The 16 trailing bytes (Container minus Block) are inside our reservation but never used by the `Arena`.
@@ -125,7 +129,7 @@ const RESERVED_SIZE: usize = CONTAINER_SIZE + CONTAINER_ALIGN;
 /// Size of the region at the end of the Container which is committed initially.
 ///
 /// `FIRST_ALLOCATION_GOAL` (16 KiB), rounded up to a multiple of `PAGE_SIZE`.
-/// So 16 KiB, unless `PAGE_SIZE` is larger.
+/// So 16 KiB, unless `PAGE_SIZE` is larger (64 KiB on Linux).
 const INITIAL_COMMIT_SIZE: usize = match round_up_to(FIRST_ALLOCATION_GOAL, PAGE_SIZE) {
     Some(x) => x,
     None => panic!(),
@@ -136,12 +140,12 @@ const _: () = {
     assert!(CONTAINER_ALIGN.is_power_of_two());
     assert!(CONTAINER_SIZE <= CONTAINER_ALIGN);
     // Initial commit must fit inside the Block, and be a multiple of `PAGE_SIZE`
-    // so we can pass it directly to `VirtualAlloc(MEM_COMMIT)`
+    // so we can pass it directly to `VirtualMemory::commit`
     assert!(INITIAL_COMMIT_SIZE <= BLOCK_SIZE);
     assert!(INITIAL_COMMIT_SIZE.is_multiple_of(PAGE_SIZE));
     // Container alignment must be a multiple of page size, so the Container is itself page-aligned
     assert!(CONTAINER_ALIGN.is_multiple_of(PAGE_SIZE));
-    // `RESERVED_SIZE` must be a multiple of `PAGE_SIZE`. `VirtualAlloc(MEM_RESERVE)` would round it up anyway.
+    // `RESERVED_SIZE` must be a multiple of `PAGE_SIZE`. The OS would round it up anyway.
     // We make it explicit so we don't depend on that behaviour.
     assert!(RESERVED_SIZE.is_multiple_of(PAGE_SIZE));
 };
@@ -168,7 +172,7 @@ const _: () = {
 };
 
 impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
-    /// Construct a static-sized [`Arena`] backed by a Windows virtual-memory reservation.
+    /// Construct a static-sized [`Arena`] backed by a virtual memory reservation.
     ///
     /// Reserves `RESERVED_SIZE` bytes of address space.
     /// Within that, locates the Container region (`CONTAINER_SIZE` bytes (2 GiB), aligned on `CONTAINER_ALIGN` (4 GiB)).
@@ -242,7 +246,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             // Commit failed - free the reservation before returning.
             // SAFETY: `backing_ptr` and `backing_size` were just returned by `VirtualMemory::trim`.
             unsafe { VirtualMemory::free(backing_ptr, backing_size) }.unwrap_or_else(|err| {
-                panic!("`VirtualFree` failed during cleanup: {err}");
+                panic!("Freeing virtual memory reservation failed during cleanup: {err}");
             });
             return None;
         }
@@ -294,7 +298,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Returns `None` if growth is not possible, due to any of:
     /// * All of Container region is already committed, so no further growth is possible.
     /// * There is insufficient space for `layout`, even with whole Container region committed.
-    /// * `VirtualAlloc(MEM_COMMIT)` failed.
+    /// * `VirtualMemory::commit` failed.
     ///
     /// # SAFETY
     ///
@@ -426,7 +430,7 @@ pub unsafe fn dealloc_fixed_size_arena_chunk(footer_ptr: NonNull<ChunkFooter>) {
     // Caller guarantees chunk was created with `Arena::new_fixed_size`, so `backing_alloc_ptr` and `layout.size()`
     // are the pointer and size returned by `VirtualMemory::trim` for a reservation made by `VirtualMemory::reserve`.
     unsafe { VirtualMemory::free(backing_alloc_ptr, layout.size()) }.unwrap_or_else(|err| {
-        panic!("`VirtualFree` failed: {err}");
+        panic!("Freeing virtual memory reservation failed: {err}");
     });
 }
 
