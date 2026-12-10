@@ -108,7 +108,10 @@ for the reasoning.
   `ctx.new_assignment_expression` instead of `Expression::new_assignment_expression`.
   They add `Read` and record the member-write hazard for member targets. A target
   left write-only lets a later pass delete the assignment; the debug oracle's
-  reference-flags check fails on it in tests.
+  reference-flags check fails on it in tests. The oracle doesn't check the
+  member-write hazard, so for a member target (`o.x = o.x + 1` → `o.x += 1`) a
+  raw write is caught only by output tests such as
+  `test_drop_write_only_property_assignments_by_default`.
 - **Only over-approximate within a pass.** Until the pass completes, a symbol may
   look more used than it is, never less. Don't delete references or clear flags
   mid-pass; the drop helpers update the usage table, which is exact at all times.
