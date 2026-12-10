@@ -1,4 +1,4 @@
-name: Oxc DynamoRIO and CodSpeed comparison
+name: Oxc end-to-end benchmark timing
 
 on:
   push:
@@ -105,11 +105,13 @@ jobs:
               }
           }
           RS
+          start=$SECONDS
           cargo build --locked --release -p oxc_parser --example dr_parse_probe
-          wc -c packages/codegen/src-js/print/expression.ts
+          printf 'Common Oxc build and dependency setup: %ss\n' "$((SECONDS - start))"
       - name: Install CodSpeed Callgrind
         shell: bash
         run: |
+          start=$SECONDS
           version=3.26.0-0codspeed14
           package="$RUNNER_TEMP/valgrind-codspeed.deb"
           url="https://github.com/CodSpeedHQ/valgrind-codspeed/releases/download/$version/valgrind_${version}_ubuntu-24.04_arm64.deb"
@@ -118,47 +120,35 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends "$package" libc6-dbg
           valgrind --version
-      - name: Build the cache-locality control
+          printf 'CodSpeed Callgrind cold setup: %ss\n' "$((SECONDS - start))"
+      - name: Install the CodSpeed CLI
+        id: cli
+        continue-on-error: true
         shell: bash
         run: |
-          cat > "$RUNNER_TEMP/locality.c" <<'C'
-          #include <stddef.h>
-          #include <stdint.h>
-
-          enum { N = 256, REPEATS = 128 };
-          _Alignas(64) static volatile uint64_t matrix[N * N];
-
-          static __attribute__((noipa)) uint64_t
-          scan(size_t outer_stride, size_t inner_stride) {
-              uint64_t sum = 0;
-              for (size_t i = 0; i < N; ++i)
-                  for (size_t j = 0; j < N; ++j)
-                      sum += matrix[i * outer_stride + j * inner_stride];
-              return sum;
-          }
-
-          int main(int argc, char **argv) {
-              if (argc != 2)
-                  return 2;
-              int column = argv[1][0] == 'c';
-              size_t outer_stride = column ? 1 : N;
-              size_t inner_stride = column ? N : 1;
-              for (size_t i = 0; i < N * N; ++i)
-                  matrix[i] = 1;
-              uint64_t sum = 0;
-              for (int i = 0; i < REPEATS; ++i)
-                  sum += scan(outer_stride, inner_stride);
-              return sum != (uint64_t)N * N * REPEATS;
-          }
-          C
-          gcc -std=c11 -O2 -g -Wall -Wextra -fno-pie -no-pie "$RUNNER_TEMP/locality.c" \
-            -o "$RUNNER_TEMP/locality"
-      - name: Compare native time and both instrumentation methods
+          start=$SECONDS
+          version=v5.8.0
+          file=codspeed-runner-aarch64-unknown-linux-musl.tar.gz
+          url="https://github.com/CodSpeedHQ/codspeed/releases/download/$version"
+          mkdir -p "$RUNNER_TEMP/codspeed-cli"
+          cd "$RUNNER_TEMP/codspeed-cli"
+          curl --fail --silent --show-error --location --retry 3 "$url/$file" -o "$file"
+          curl --fail --silent --show-error --location --retry 3 "$url/$file.sha256" -o "$file.sha256"
+          sha256sum --check "$file.sha256"
+          tar -xzf "$file"
+          cli=$(find "$PWD" -type f -name codspeed -perm -u+x -print -quit)
+          test -n "$cli"
+          "$cli" --version
+          printf 'CODSPEED_BIN=%s\n' "$cli" >> "$GITHUB_ENV"
+          printf 'CodSpeed CLI cold setup: %ss\n' "$((SECONDS - start))"
+      - name: Time DynamoRIO and native A/B on the same runner
         shell: bash
         run: |
           python3 - <<'PY'
           import json
+          import math
           import os
+          import random
           import re
           import statistics
           import subprocess
@@ -166,7 +156,8 @@ jobs:
           from pathlib import Path
 
           temp = Path(os.environ["RUNNER_TEMP"])
-          raw_profile = temp / "comparison.callgrind"
+          binary = str(Path("target/release/examples/dr_parse_probe").resolve())
+          raw_profile = temp / "timing.callgrind"
           dr = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
           callgrind = [
               "valgrind", "-q", "--tool=callgrind", "--cache-sim=yes",
@@ -175,59 +166,104 @@ jobs:
               "--read-inline-info=yes", "--collect-systime=nsec", "--compress-strings=no",
               "--combine-dumps=yes", "--dump-line=no", f"--callgrind-out-file={raw_profile}",
           ]
-          modes = {"native": [], "dynamorio": dr, "callgrind": callgrind}
-          commands = {
-              "oxc-64": ["target/release/examples/dr_parse_probe", "64"],
-              "oxc-65": ["target/release/examples/dr_parse_probe", "65"],
-              "matrix-row": [str(temp / "locality"), "row"],
-              "matrix-column": [str(temp / "locality"), "column"],
-          }
-          event_names = ("Ir", "Ct", "Cl", "I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw")
 
-          def run(mode, command):
-              start = time.perf_counter_ns()
-              proc = subprocess.run(
-                  [*modes[mode], *command], text=True,
-                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90,
-              )
-              elapsed_ms = (time.perf_counter_ns() - start) / 1e6
-              if proc.returncode:
-                  raise RuntimeError(f"{mode} / {command}: {proc.returncode}\n{proc.stdout}")
-              if mode == "native":
-                  return elapsed_ms, {}
+          def run(mode, iterations, sample=0):
+              command = [binary, str(iterations)]
               if mode == "dynamorio":
-                  matches = re.findall(r"Instrumentation results: (\d+) instructions executed", proc.stdout)
-                  if len(matches) != 1:
-                      raise RuntimeError(proc.stdout)
-                  return elapsed_ms, {"instructions": int(matches[0])}
-              data = raw_profile.read_text()
-              events = next(line.split()[1:] for line in data.splitlines() if line.startswith("events:"))
-              totals = next(line.split()[1:] for line in data.splitlines() if line.startswith("totals:"))
-              totals += ["0"] * (len(events) - len(totals))
-              counts = dict(zip(events, map(int, totals), strict=True))
-              if counts["Ct"] == 0 or counts["Cl"] == 0:
-                  raise RuntimeError(f"Cycle counters are empty: {counts}")
-              return elapsed_ms, {name: counts[name] for name in event_names}
+                  command = dr + command
+              if mode == "callgrind":
+                  command = callgrind + command
+              if mode == "codspeed_cli":
+                  command = [
+                      os.environ["CODSPEED_BIN"], "exec", "--mode", "simulation",
+                      "--skip-upload", "--profile-folder", str(temp / f"cli-{iterations}-{sample}"),
+                      "--", *command,
+                  ]
+              start = time.perf_counter_ns()
+              proc = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, timeout=150)
+              if proc.returncode:
+                  raise RuntimeError(f"{mode}: {proc.returncode}\n{proc.stdout}")
+              if mode == "dynamorio" and not re.search(r"Instrumentation results: \d+ instructions executed", proc.stdout):
+                  raise RuntimeError(proc.stdout)
+              if mode == "callgrind" and "\ntotals: " not in raw_profile.read_text():
+                  raise RuntimeError("Callgrind profile has no totals")
+              return (time.perf_counter_ns() - start) / 1e6
 
-          samples = {case: {mode: [] for mode in modes} for case in commands}
-          order = list(modes)
-          for trial in range(3):
-              cases = list(commands)
-              if trial % 2:
-                  cases.reverse()
-              for case in cases:
-                  for mode in order[trial:] + order[:trial]:
-                      samples[case][mode].append(run(mode, commands[case]))
-          report = {}
-          for case, measurements in samples.items():
-              row = {}
-              for mode, records in measurements.items():
-                  row[mode] = {
-                      "median_ms": round(statistics.median(ms for ms, _ in records), 3),
-                      "counters": records[0][1],
-                      "identical_counts": all(counts == records[0][1] for _, counts in records),
+          def paired_modes(mode, iterations_a, iterations_b, pairs):
+              durations = []
+              start = time.perf_counter_ns()
+              for i in range(pairs):
+                  if i % 2:
+                      b = run(mode, iterations_b, i)
+                      a = run(mode, iterations_a, i)
+                  else:
+                      a = run(mode, iterations_a, i)
+                      b = run(mode, iterations_b, i)
+                  durations.append((a, b))
+              elapsed_ms = (time.perf_counter_ns() - start) / 1e6
+              return durations, elapsed_ms
+
+          def native_ab(iterations_a, iterations_b):
+              warm_start = time.perf_counter_ns()
+              for _ in range(2):
+                  run("native", iterations_a)
+                  run("native", iterations_b)
+              warmup_ms = (time.perf_counter_ns() - warm_start) / 1e6
+              pairs = []
+              checkpoint_ms = {}
+              start = time.perf_counter_ns()
+              for i in range(30):
+                  if i % 2:
+                      b = run("native", iterations_b)
+                      a = run("native", iterations_a)
+                  else:
+                      a = run("native", iterations_a)
+                      b = run("native", iterations_b)
+                  pairs.append((a, b))
+                  if len(pairs) in (5, 30):
+                      checkpoint_ms[len(pairs)] = (time.perf_counter_ns() - start) / 1e6
+              rng = random.Random(101)
+              checkpoints = {}
+              for n in (5, 30):
+                  subset = pairs[:n]
+                  log_ratios = [math.log(b / a) for a, b in subset]
+                  resampled = sorted(statistics.median(rng.choices(log_ratios, k=n)) for _ in range(4000))
+                  checkpoints[n] = {
+                      "elapsed_ms_with_warmup": round(warmup_ms + checkpoint_ms[n], 3),
+                      "baseline_median_ms": round(statistics.median(a for a, _ in subset), 3),
+                      "candidate_median_ms": round(statistics.median(b for _, b in subset), 3),
+                      "paired_delta_percent": round(100 * math.expm1(statistics.median(log_ratios)), 3),
+                      "bootstrap_95_percent_interval": [
+                          round(100 * math.expm1(resampled[100]), 3),
+                          round(100 * math.expm1(resampled[3899]), 3),
+                      ],
                   }
-              report[case] = row
+              return checkpoints
+
+          report = {}
+          for mode in ("dynamorio", "callgrind", "codspeed_cli"):
+              if mode == "codspeed_cli" and "CODSPEED_BIN" not in os.environ:
+                  report[mode] = {"unavailable": "CLI installation did not complete"}
+                  continue
+              try:
+                  durations, elapsed = paired_modes(mode, 64, 65, 3)
+              except (RuntimeError, subprocess.TimeoutExpired) as error:
+                  if mode != "codspeed_cli":
+                      raise
+                  print(str(error), flush=True)
+                  report[mode] = {"unavailable": "CLI collection failed, see job output"}
+                  continue
+              report[mode] = {
+                  "baseline_median_ms": round(statistics.median(a for a, _ in durations), 3),
+                  "candidate_median_ms": round(statistics.median(b for _, b in durations), 3),
+                  "pair_median_ms": round(statistics.median(a + b for a, b in durations), 3),
+                  "three_pair_total_ms": round(elapsed, 3),
+              }
+
+          report["native_AA_64_64"] = native_ab(64, 64)
+          report["native_AB_64_65"] = native_ab(64, 65)
+          report["native_AB_1024_1040"] = native_ab(1024, 1040)
           rendered = json.dumps(report, indent=2)
           print(rendered, flush=True)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
