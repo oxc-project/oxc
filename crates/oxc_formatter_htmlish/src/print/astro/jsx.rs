@@ -125,8 +125,13 @@ fn node<'a>(t: &'a Tree<'a>, id: NodeId, s: &mut JsText<'a>, f: &mut HtmlishForm
                 return;
             }
             let name = el.name.slice(source);
-            // A name JSX cannot read, or with type arguments (`C<T>`): as written
-            if name != el.key || !jsx_element_name(name) {
+            // A name JSX cannot read, or with type arguments (`C<T>`): as written;
+            // the host's children element's name too, which JS would print without its tags.
+            // Not laid out then (the plugin formats it): JS telling the children element by its offset would lay it out
+            if name != el.key
+                || !jsx_element_name(name)
+                || name == JsInAstroExpression::MARKUP_CHILDREN
+            {
                 as_written(t, id, s, f);
                 return;
             }
