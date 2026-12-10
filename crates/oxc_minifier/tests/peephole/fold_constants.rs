@@ -1370,7 +1370,7 @@ fn test_instance_of_preserves_left_side_effects() {
     }
     test(
         "function main() { var log = []; return [(log.push(1) > 0) instanceof Object, log]; } console.log(JSON.stringify(main()));",
-        "function main() { var log = []; return [log.push(1) > 0 instanceof Object, log]; } console.log(JSON.stringify(main()));",
+        "console.log(JSON.stringify(function() { var log = []; return [log.push(1) > 0 instanceof Object, log]; }()));",
     );
 }
 

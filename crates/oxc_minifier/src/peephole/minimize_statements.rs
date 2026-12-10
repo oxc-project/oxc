@@ -308,9 +308,6 @@ impl<'a> PeepholeOptimizations {
             false,
         );
 
-        // `function a() {} b.a = a;` => `b.a = function a() {};`
-        Self::inline_single_use_function_declaration(&mut expr_stmt.expression, result, ctx);
-
         // In a derived constructor, `this` after an unconditional `super()` is safe to drop.
         // Walk backwards through preceding sibling statements looking for `super()`.
         // Only consider top-level expression statements — `super()` inside `if`/loops
