@@ -18,6 +18,7 @@ use crate::{
 mod ancestry;
 mod dropped_subtree_collector;
 mod ecma_context;
+mod pass_flush;
 mod reusable;
 mod scopes_collector;
 mod scoping;
@@ -38,7 +39,7 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 ///
 /// Provides ability to:
 /// * Query parent/ancestor of current node via [`parent`], [`ancestor`], [`ancestors`].
-/// * Get scopes tree and symbols table via [`scoping`] and [`scoping_mut`],
+/// * Get scopes tree and symbols table via [`scoping`],
 ///   [`ancestor_scopes`].
 /// * Create AST nodes via AST builder [`ast`].
 ///
@@ -61,7 +62,6 @@ pub type ReusableMinifierTraverseCtx<'a> = ReusableTraverseCtx<'a, MinifierState
 /// [`ancestor`]: `TraverseCtx::ancestor`
 /// [`ancestors`]: `TraverseCtx::ancestors`
 /// [`scoping`]: `TraverseCtx::scoping`
-/// [`scoping_mut`]: `TraverseCtx::scoping_mut`
 /// [`ancestor_scopes`]: `TraverseCtx::ancestor_scopes`
 /// [`ast`]: `TraverseCtx::ast`
 pub struct TraverseCtx<'a, State> {
@@ -152,14 +152,6 @@ impl<'a, State> TraverseCtx<'a, State> {
     #[inline]
     pub fn scoping(&self) -> &Scoping {
         self.scoping.scoping()
-    }
-
-    /// Get mutable scopes tree.
-    ///
-    /// Shortcut for `ctx.scoping.scopes_mut`.
-    #[inline]
-    pub fn scoping_mut(&mut self) -> &mut Scoping {
-        self.scoping.scoping_mut()
     }
 
     /// Get iterator over scopes, starting with current scope and working up.

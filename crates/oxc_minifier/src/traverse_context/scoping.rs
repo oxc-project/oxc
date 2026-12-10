@@ -56,9 +56,12 @@ impl TraverseScoping {
         &self.scoping
     }
 
-    /// Get mutable scopes tree
+    /// Get mutable scopes tree.
+    ///
+    /// Private to `traverse_context`: other code changes semantic data only
+    /// through the journaling helpers on `TraverseCtx` and the pass flush.
     #[inline]
-    pub fn scoping_mut(&mut self) -> &mut Scoping {
+    pub(super) fn scoping_mut(&mut self) -> &mut Scoping {
         &mut self.scoping
     }
 
@@ -121,7 +124,7 @@ impl TraverseScoping {
     }
 
     /// Create an unbound reference
-    pub fn create_unbound_reference(
+    pub(super) fn create_unbound_reference(
         &mut self,
         name: Ident<'_>,
         flags: ReferenceFlags,
@@ -133,7 +136,9 @@ impl TraverseScoping {
     }
 
     /// Create a reference optionally bound to a `SymbolId`.
-    pub fn create_reference(
+    ///
+    /// Use `TraverseCtx::create_reference`, which also counts the reference.
+    pub(super) fn create_reference(
         &mut self,
         name: Ident<'_>,
         symbol_id: Option<SymbolId>,
