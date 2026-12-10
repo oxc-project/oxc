@@ -16,6 +16,8 @@ pub enum HtmlishVariant {
     /// Prettier's `parser: html` on an XHTML file (`.xhtml`, `.xht`), which an XML parser may read:
     /// read and printed as HTML, but `/>` closes every element and the doctype keeps its case.
     Xhtml,
+    /// An Astro component (`prettier-plugin-astro`'s `parser: astro`), read as its compiler reads it.
+    Astro,
 }
 
 impl HtmlishVariant {
@@ -25,6 +27,7 @@ impl HtmlishVariant {
             Self::Xhtml => Dialect::Xhtml,
             Self::Vue => Dialect::Vue,
             Self::Angular => Dialect::Angular,
+            Self::Astro => Dialect::Astro,
         }
     }
 }
@@ -45,9 +48,28 @@ pub struct HtmlishFormatOptions {
     pub single_attribute_per_line: bool,
     /// Indent the content of a Vue file's `<script>` and `<style>` blocks. Mirrors Prettier's `vueIndentScriptAndStyle`.
     pub vue_indent_script_and_style: bool,
+    /// Astro: which whitespace its compiler drops, mirroring its `compressHTML` (`prettier-plugin-astro`'s `astroCompressHTML`).
+    pub astro_compress_html: AstroCompressHtml,
+    /// Astro: `a={a}` prints `{a}` (`Some(true)`), `{a}` prints `a={a}` (`Some(false)`), as written when `None`;
+    /// only for an identifier named as the attribute. Mirrors `prettier-plugin-astro`'s `astroAllowShorthand`.
+    pub astro_allow_shorthand: Option<bool>,
+    /// Astro: the frontmatter prints as written. Mirrors `prettier-plugin-astro`'s `astroSkipFrontmatter`.
+    pub astro_skip_frontmatter: bool,
     /// Sort Tailwind CSS classes (by the session's sorter, as prettier-plugin-tailwindcss does):
     /// those of `class`, and of the attributes listed here; `None` leaves them as they are.
     pub sort_tailwindcss: Option<Vec<String>>,
+}
+
+/// Which whitespace Astro's compiler drops (its `compressHTML`).
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum AstroCompressHtml {
+    /// Whitespace with a line break between two nodes or at an element's edge; a same-line one is content (Astro's default).
+    #[default]
+    Jsx,
+    /// As HTML collapses it (`compressHTML: true`).
+    Html,
+    /// None (`compressHTML: false`).
+    None,
 }
 
 /// Which whitespace between elements is significant.

@@ -85,7 +85,7 @@ pub fn opening_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
         NodeKind::ConditionalStart(start) => Marker::two("<!--[if ", t.collapsed(start.condition)),
         NodeKind::ConditionalEnd => Marker::one("<!--<!"),
         NodeKind::Interpolation(_) => Marker::one("{{"),
-        NodeKind::AngularIcu(_) => Marker::one("{"),
+        NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_) => Marker::one("{"),
         // `<!doctype html>` where `DialectRules::lowercase_doctype`, otherwise as written
         // (DIVERGENCES.md#doctype-case, DIVERGENCES.md#doctype-html-in-one-pass)
         NodeKind::DocType(doctype) => {
@@ -151,6 +151,7 @@ pub fn closing_end_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
         NodeKind::ConditionalComment(_) | NodeKind::ConditionalEnd => Marker::one("[endif]-->"),
         NodeKind::ConditionalStart(_) => Marker::one("]><!-->"),
         NodeKind::Interpolation(_) => Marker::one("}}"),
+        NodeKind::AstroExpression(_) => Marker::one("}"),
         // A void element prints `/>` too
         NodeKind::Element(_) if item.self_closing => Marker::one("/>"),
         NodeKind::Element(el) if el.end_tag.is_none() => Marker::default(),

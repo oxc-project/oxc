@@ -50,6 +50,275 @@ An element holding only comments and no whitespace gets no line breaks at its ed
 An element with whitespace in it formats as in Prettier, even where dropping that whitespace makes it match `:empty` (`<div> <!-- c --> </div>`, `<div> </div>`):
 the rule keeps an empty element as written, not whitespace. A `template` always matches `:empty` (its content is no child of it), so the rule skips it.
 It applies in every dialect, one template one layout, though Vue's and (by default) Angular's and Svelte's compilers drop that whitespace themselves.
+In Astro's `compressHTML: "html"` and `"none"`, an empty `<slot />` counts as a comment, rendering nothing when no content fills it (`<div class="footer"><slot name="footer" /></div>`);
+in `"jsx"`, JS lays out the template, and its compiler drops the line breaks printed there.
+
+## astro-dropped-whitespace-only-child
+
+- Why: uniform-rule (whitespace the compiler drops prints as none, as an HTML element's lone whitespace under `astro.compressHTML: "html"`, which `prettier-plugin-astro` drops too)
+- Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<p>a<slot> </slot><my-el> </my-el><Comp> </Comp></p>
+
+<!-- ours -->
+<p>a<slot></slot><my-el></my-el><Comp></Comp></p>
+
+<!-- prettier -->
+<p>a<slot> </slot><my-el> </my-el><Comp /></p>
+```
+
+The mode decides which whitespace Astro's compiler keeps; what it drops renders nothing, and prints as none:
+an element's only child, a whitespace-only text, under `"html"` (a slot's fallback, a custom element's children too),
+and a component's in every mode (`<Card> </Card>` passes it no slot), but a custom element's (`<my-el>`), which keeps it as an HTML element does under `"jsx"` and `"none"`;
+under `"jsx"`, whitespace with a line break renders nothing either (`<slot>⏎</slot>` prints `<slot></slot>`, which the plugin prints `<slot> </slot>`, a space its fallback).
+`prettier-plugin-astro` drops it in an HTML element only. The tag keeps its form (DIVERGENCES.md#astro-tag-form-as-written).
+
+## astro-empty-slot-whitespace
+
+- Why: uniform-rule (whitespace at a block's edge is free by its CSS display, in every mode and dialect)
+- Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<div class="footer"> <slot name="footer" /> </div>
+
+<!-- ours -->
+<div class="footer"><slot name="footer" /></div>
+
+<!-- prettier -->
+<div class="footer"> <slot name="footer" /> </div>
+```
+
+Whitespace at a block's edge is free by its CSS display, in every Astro mode as in every dialect: the mode decides which whitespace the compiler keeps, the display whether it renders.
+Prettier drops it around a comment or a `<slot>` in a `.html` file too (`<div> <!-- c --> </div>` prints `<div><!-- c --></div>`).
+Dropping it may make an element match `:empty` once its slot is empty, as Prettier's `.html` output does; DIVERGENCES.md#comment-only-element-edges keeps no whitespace, only an empty element.
+`prettier-plugin-astro` keeps it around an empty slot and a comment, which render nothing (its `canRenderEmpty`),
+but not around an expression or a component, which may render nothing too (`<div> {x} </div>` prints `<div>{x}</div>`):
+the element matches `:empty` then, in both outputs alike, and keeping the whitespace around every child that may render nothing would leave no block edge free.
+`"jsx"` is alike, where the plugin writes the spaces as `{" "}` on lines of their own.
+
+## astro-tag-form-as-written
+
+- Why: uniform-rule (a tag prints in the form written, in every mode and dialect)
+- Pin: `tests/fixtures/astro/compress-html/tag-form.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+
+<!-- ours -->
+<Comp></Comp>
+<slot></slot>
+<h1 set:html={c}></h1>
+<Astro.self></Astro.self>
+
+<!-- prettier -->
+<Comp />
+<slot />
+<h1 set:html={c} />
+<Astro.self></Astro.self>
+```
+
+A tag prints in the form written, in every mode as in every dialect, a void element's `/>` the one normalization (`<br>` prints `<br />`).
+`prettier-plugin-astro` self-closes an element of no content where its compiler renders the same (a component, a slot, one with `set:html` / `set:text`), in every mode,
+but not a component whose name holds `.` (`<Astro.self></Astro.self>`, `<Card.Header></Card.Header>`), which renders alike either way too.
+Prettier's JSX and HTML printers keep the form as written, the layouts of `"jsx"` and of `"html"` / `"none"` (an empty element of a `.vue` or `.html` file too). A file the plugin formatted keeps its form.
+
+## astro-class-on-one-line
+
+- Why: uniform-rule (an attribute value formats by the language it holds, in every mode and dialect)
+- Pin: `tests/fixtures/astro/compress-html/class.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<div class="  a   b
+		c  "></div>
+
+<!-- ours -->
+<div class="a b c"></div>
+
+<!-- prettier -->
+<div
+  class="a b
+		c"
+></div>
+```
+
+A class list prints its names one space apart, in every mode as in every dialect and as Prettier prints a `.html` or `.vue` file's (DIVERGENCES.md#class-ascii-whitespace).
+`prettier-plugin-astro` joins each line's names and keeps the line breaks, in every mode. HTML reads both lists alike.
+
+## astro-expression-comment-prettier-ignore
+
+- Why: invariant (withastro/prettier-plugin-astro#507)
+- Pin: `tests/fixtures/astro/prettier-ignore-expression.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+<!-- ours -->
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>. text after
+</p>
+
+<!-- prettier -->
+<p>
+  text before
+  {/* prettier-ignore */}
+  <a   href="/x"  >link</a>>. text after
+</p>
+```
+
+A `{}` of a `prettier-ignore` comment only, Astro's JSX form of `<!-- prettier-ignore -->`, suppresses the next node as that does, in every mode.
+Under `"html"` and `"none"`, `prettier-plugin-astro`'s output is not a fixpoint: the ignored element's `>` prints again after it on every run.
+
+## astro-caption-expression-spaces
+
+- Why: semantics (Astro's compiler keeps the spaces between a caption's text and its expressions; withastro/prettier-plugin-astro#505)
+- Pin: `tests/fixtures/astro/compress-html/caption.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<table>
+  <caption>Compare {a} or {b} today</caption>
+</table>
+
+<!-- ours -->
+<table>
+  <caption>
+    Compare
+    {a}
+    or
+    {b}
+    today
+  </caption>
+</table>
+
+<!-- prettier -->
+<table>
+  <caption>
+    Compare{a}or{b}today
+  </caption>
+</table>
+```
+
+A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file, its children one per line, the spaces between them line breaks (DIVERGENCES.md#astro-plugin-html-printer).
+`prettier-plugin-astro` drops the spaces around an expression there, in every mode: the caption reads "CompareAorBtoday".
+
+## astro-plugin-html-printer
+
+- Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, as Prettier prints a `.html` file; a `{}` as Vue's `{{ }}`)
+- Pin: `tests/fixtures/astro/compress-html/html-printer.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<p>a: <br /> b</p>
+<h1>
+{x}</h1>
+<textarea>
+</textarea>
+
+<!-- ours -->
+<p>
+  a: <br />
+  b
+</p>
+<h1>
+  {x}
+</h1>
+<textarea></textarea>
+
+<!-- prettier -->
+<p>a: <br /> b</p>
+<h1>{x}</h1>
+<textarea>
+</textarea>
+```
+
+In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML, which this crate prints as for a `.html` file.
+`prettier-plugin-astro` lays it out by a printer of its own, older than Prettier's HTML printer:
+a line break after a `<br />` that whitespace follows, one before a lone child after a line break (an element, or a `{}` as Vue's `{{ }}`), line breaks kept between inline siblings,
+an end tag's `>` borrowed onto the next line after an inline child glued to its end (`c.</span⏎>`), an element of comments only glued to them (DIVERGENCES.md#comment-only-element-edges),
+a self-closing element's attributes kept on one line past the width, its `/>` moved to the next line (`<svg … ⏎/>`, where ours breaks the attributes),
+the content of `title`, `iframe`, `noembed`, `noframes` and `math` as written (the plugin's raw text elements, which Prettier's HTML printer and ours lay out, in every mode),
+and no line break after `<textarea>`, which HTML drops (in every mode: in `jsx` a `<textarea>` is a hole this crate prints).
+The plugin's printer also lends an inline element's `>` to a glued text in one place and not in another of the same form.
+
+## astro-component-prop-as-written
+
+- Why: semantics
+- Pin: `tests/fixtures/astro/compress-html/props.astro`, `tests/fixtures/astro/prop-quotes.astro`
+
+```astro
+<!-- input -->
+<Card class="  a   b
+  c  " a="&quot;x&quot;" style="color:red" />
+
+<!-- ours -->
+<Card
+  class="  a   b
+  c  "
+  a="&quot;x&quot;"
+  style="color:red"
+/>
+
+<!-- prettier -->
+<Card
+  class="a b
+  c"
+  a='"x"'
+  style="color:red"
+/>
+```
+
+A component's or a custom element's attribute is a prop, whose string Astro's compiler reads as JS's: its escapes, but no character reference
+(`{ "class": "  a   b\n  c  " }`, `a="&quot;"` passes `&quot;`), unlike an HTML value (and a Vue prop), whose references are its encoding.
+Its value prints as written in every mode, only its quote the mode's (HTML's rule in `html` / `none`, JSX's in `jsx`), which the value holds none of, as written where it holds both.
+`prettier-plugin-astro` changes the value: it collapses a prop's class list as an HTML element's, and reads `&quot;` and `&apos;` as quotes.
+Under `sortTailwindcss`, its Tailwind classes sort as JSX's do, the classes kept, their order and whitespace the sorter's (`preserveWhitespace`), except in one holding a `\`, an escape the sort could move.
+
+## astro-text-before-frontmatter
+
+- Why: uniform-rule (same construct, same output: text after `</html>` in a `.html` file, which Prettier keeps)
+- Pin: `tests/fixtures/astro/basic.astro`
+
+```astro
+<!-- input -->
+before the fence
+---
+const a = 1
+---
+<p>{a}</p>
+
+<!-- ours -->
+before the fence
+---
+const a = 1;
+---
+
+<p>{a}</p>
+
+<!-- prettier -->
+---
+const a = 1;
+---
+
+<p>{a}</p>
+```
+
+A text before the frontmatter's fence prints before it: Astro's compiler renders nothing of it, but a formatter drops no text, in every dialect.
+`prettier-plugin-astro` drops it.
 
 ## cj-whitespace
 
@@ -117,7 +386,8 @@ Markdown keeps it the same way (crates/oxc_formatter_markdown/DIVERGENCES.md#cj-
 ```
 
 `<!DOCTYPE html>` prints `<!doctype html>` in a standalone HTML document, whose reader is an HTML parser
-(`.hta` / `.inc` files in oxfmt too, and a Vue file read as HTML, as its names: DIVERGENCES.md#tag-name-case), and an Angular template (a `.html` file to Prettier).
+(`.hta` / `.inc` files in oxfmt too, and a Vue file read as HTML, as its names: DIVERGENCES.md#tag-name-case), an Angular template (a `.html` file to Prettier), and an Astro file, which compiles to HTML.
+A doctype with an identifier (`<!DOCTYPE html PUBLIC …>`) keeps its `DOCTYPE` as written, as in a `.html` file to Prettier, though `prettier-plugin-astro` lowercases it.
 Prettier lowercases it in a file named `.html` / `.htm` only, as it decides by file name.
 Elsewhere (XHTML, a Vue single-file component, an embedded part) it prints as written, as in Prettier (but apps/oxfmt/DIVERGENCES.md#doctype-case-in-script).
 The `html` in any doctype prints lowercase (`<!DOCTYPE html PUBLIC …>`), as in Prettier.

@@ -218,10 +218,10 @@ fn ends_at_indentation(
     if !tail.bytes().all(|b| b == unit) {
         return false;
     }
-    // The element's own indentation: one level per ancestor below the document
+    // The element's own indentation: one level per ancestor below the document (an Astro chunk's, at its code's)
     let mut depth = 0;
     let mut ancestor = t.parent(id);
-    while ancestor != NodeId::DOCUMENT {
+    while !t.is_flow_root(ancestor) {
         depth += 1;
         ancestor = t.parent(ancestor);
     }
@@ -239,9 +239,10 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 // `<!--[if lt IE 9]><html><![endif]-->`: an unclosed element inside
                 || item.last_child.is_some_and(|last| t.is_unclosed(last))
         }
-        // `<pre>` with markup inside, a Vue block that is no markup
+        // `<pre>` with markup inside, a Vue block that is no markup, Astro's `is:raw`
         _ => {
             (item.pre_like && t.children(id).any(|child| !t.is_text_content(child)))
+                || item.raw
                 || t.is_non_html_sfc_block(id)
         }
     }
