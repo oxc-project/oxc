@@ -187,6 +187,11 @@ export const sources = [
     repo: "lucide-icons/lucide/icons",
     version: "v0.265.0",
   },
+  {
+    name: "tei",
+    repo: "TEIC/TEI",
+    version: "P5_Release_4.12.0",
+  },
   // jsdoc
   {
     name: "svelte",

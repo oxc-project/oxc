@@ -700,23 +700,402 @@
 
 ## xml
 
-### Option 1: 1600/1600 (100.00%)
+### Option 1: 2741/2798 (97.96%)
 
 ```json
 {"printWidth":80}
 ```
 
-### Option 2: 1600/1600 (100.00%)
+- [externals/tei/Documents/GettingStarted/gstb-TechnicalBackground.xml](diffs/xml/externals__tei__Documents__GettingStarted__gstb-TechnicalBackground.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/howtomakep5.xml](diffs/xml/externals__tei__Documents__howtomakep5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Documents/notatedMusic/notatedMusic.xml](diffs/xml/externals__tei__Documents__notatedMusic__notatedMusic.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/Documents/ODDintro/2013-version.xml](diffs/xml/externals__tei__Documents__ODDintro__2013-version.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/pureODD/howtoGenerate.xml](diffs/xml/externals__tei__Documents__pureODD__howtoGenerate.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Documents/TCW/anyXMLproposal.xml](diffs/xml/externals__tei__Documents__TCW__anyXMLproposal.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Extensions/Lite/teilite.xml](diffs/xml/externals__tei__Extensions__Lite__teilite.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Extensions/Lite/testlite-es.xml](diffs/xml/externals__tei__Extensions__Lite__testlite-es.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/Extensions/Lite/testlite.xml](diffs/xml/externals__tei__Extensions__Lite__testlite.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/ReleaseNotes/readme-2.7.0.xml](diffs/xml/externals__tei__P5__ReleaseNotes__readme-2.7.0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Defunct/data.language.xml](diffs/xml/externals__tei__P5__Source__Defunct__data.language.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Defunct/data.temporal.iso.xml](diffs/xml/externals__tei__P5__Source__Defunct__data.temporal.iso.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Defunct/TEI.elementNames.xml](diffs/xml/externals__tei__P5__Source__Defunct__TEI.elementNames.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/AI-AnalyticMechanisms.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__AI-AnalyticMechanisms.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Guidelines/en/DI-PrintDictionaries.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__DI-PrintDictionaries.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/FS-FeatureStructures.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__FS-FeatureStructures.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/HD-Header.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__HD-Header.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/ND-NamesDates.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__ND-NamesDates.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/NH-Non-hierarchical.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__NH-Non-hierarchical.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/PH-PrimarySources.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__PH-PrimarySources.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/PrefatoryNote.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__PrefatoryNote.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Guidelines/en/SA-LinkingSegmentationAlignment.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__SA-LinkingSegmentationAlignment.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/SG-GentleIntroduction.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__SG-GentleIntroduction.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/ST-Infrastructure.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__ST-Infrastructure.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/TD-DocumentationElements.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__TD-DocumentationElements.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/USE.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__USE.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Guidelines/en/WD-NonStandardCharacters.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__WD-NonStandardCharacters.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/anyElement.xml](diffs/xml/externals__tei__P5__Source__Specs__anyElement.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.edition.xml](diffs/xml/externals__tei__P5__Source__Specs__att.edition.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/att.notated.xml](diffs/xml/externals__tei__P5__Source__Specs__att.notated.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.performed.xml](diffs/xml/externals__tei__P5__Source__Specs__att.performed.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.written.xml](diffs/xml/externals__tei__P5__Source__Specs__att.written.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/attDef.xml](diffs/xml/externals__tei__P5__Source__Specs__attDef.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/classes.xml](diffs/xml/externals__tei__P5__Source__Specs__classes.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/gap.xml](diffs/xml/externals__tei__P5__Source__Specs__gap.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/model.lexicalRefinement.xml](diffs/xml/externals__tei__P5__Source__Specs__model.lexicalRefinement.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/msDesc.xml](diffs/xml/externals__tei__P5__Source__Specs__msDesc.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/msIdentifier.xml](diffs/xml/externals__tei__P5__Source__Specs__msIdentifier.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/p.xml](diffs/xml/externals__tei__P5__Source__Specs__p.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/teidata.prefix.xml](diffs/xml/externals__tei__P5__Source__Specs__teidata.prefix.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Test/aphrodisias.xml](diffs/xml/externals__tei__P5__Test__aphrodisias.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Test/tei_lite.xml](diffs/xml/externals__tei__P5__Test__tei_lite.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testall.xml](diffs/xml/externals__tei__P5__Test__testall.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testbare.xml](diffs/xml/externals__tei__P5__Test__testbare.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testchinese.xml](diffs/xml/externals__tei__P5__Test__testchinese.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testcorpus.xml](diffs/xml/externals__tei__P5__Test__testcorpus.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testdrama.xml](diffs/xml/externals__tei__P5__Test__testdrama.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testglobals1.xml](diffs/xml/externals__tei__P5__Test__testglobals1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testi18n.xml](diffs/xml/externals__tei__P5__Test__testi18n.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/tei/P5/Test/testminimal.xml](diffs/xml/externals__tei__P5__Test__testminimal.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testms.xml](diffs/xml/externals__tei__P5__Test__testms.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Test/testnames.xml](diffs/xml/externals__tei__P5__Test__testnames.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testplus.xml](diffs/xml/externals__tei__P5__Test__testplus.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testtite1.xml](diffs/xml/externals__tei__P5__Test__testtite1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testtite4.xml](diffs/xml/externals__tei__P5__Test__testtite4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testtite5.xml](diffs/xml/externals__tei__P5__Test__testtite5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/TEIC/newsfeed/old-atom-test-file.xml](diffs/xml/externals__tei__TEIC__newsfeed__old-atom-test-file.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+
+### Option 2: 2746/2798 (98.14%)
 
 ```json
 {"printWidth":100,"xmlWhitespaceSensitivity":"ignore","xmlQuoteAttributes":"double","xmlSortAttributesByKey":true,"xmlSelfClosingSpace":false,"bracketSameLine":true,"singleAttributePerLine":true}
 ```
 
-### Option 3: 1600/1600 (100.00%)
+- [externals/tei/Documents/howtomakep5.xml](diffs/xml/externals__tei__Documents__howtomakep5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Documents/ODDintro/2020-version.xml](diffs/xml/externals__tei__Documents__ODDintro__2020-version.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/oldODDmanual/index.xml](diffs/xml/externals__tei__Documents__oldODDmanual__index.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/oldODDmanual/oddmanual.xml](diffs/xml/externals__tei__Documents__oldODDmanual__oddmanual.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/pureODD/howtoGenerate.xml](diffs/xml/externals__tei__Documents__pureODD__howtoGenerate.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Documents/TCW/anyXMLproposal.xml](diffs/xml/externals__tei__Documents__TCW__anyXMLproposal.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/ReleaseNotes/readme-2.0.1.xml](diffs/xml/externals__tei__P5__ReleaseNotes__readme-2.0.1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/ReleaseNotes/readme-2.0.2.xml](diffs/xml/externals__tei__P5__ReleaseNotes__readme-2.0.2.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/ReleaseNotes/readme-2.0.xml](diffs/xml/externals__tei__P5__ReleaseNotes__readme-2.0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/ReleaseNotes/readme-2.1.0.xml](diffs/xml/externals__tei__P5__ReleaseNotes__readme-2.1.0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Defunct/data.temporal.iso.xml](diffs/xml/externals__tei__P5__Source__Defunct__data.temporal.iso.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/guidelines-en.xml](diffs/xml/externals__tei__P5__Source__guidelines-en.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/guidelines-fr.xml](diffs/xml/externals__tei__P5__Source__guidelines-fr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/DEPRECATIONS.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__DEPRECATIONS.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/DI-PrintDictionaries.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__DI-PrintDictionaries.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/FS-FeatureStructures.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__FS-FeatureStructures.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/REF-ATTRIBUTES.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__REF-ATTRIBUTES.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/REF-CLASSES-ATTS.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__REF-CLASSES-ATTS.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/REF-CLASSES-MODEL.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__REF-CLASSES-MODEL.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/REF-ELEMENTS.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__REF-ELEMENTS.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/REF-MACROS.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__REF-MACROS.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Source/Guidelines/en/SA-LinkingSegmentationAlignment.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__SA-LinkingSegmentationAlignment.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/SG-GentleIntroduction.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__SG-GentleIntroduction.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/TD-DocumentationElements.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__TD-DocumentationElements.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/USE.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__USE.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Guidelines/en/WD-NonStandardCharacters.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__WD-NonStandardCharacters.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/anyElement.xml](diffs/xml/externals__tei__P5__Source__Specs__anyElement.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.notated.xml](diffs/xml/externals__tei__P5__Source__Specs__att.notated.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.performed.xml](diffs/xml/externals__tei__P5__Source__Specs__att.performed.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.written.xml](diffs/xml/externals__tei__P5__Source__Specs__att.written.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/attDef.xml](diffs/xml/externals__tei__P5__Source__Specs__attDef.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/classes.xml](diffs/xml/externals__tei__P5__Source__Specs__classes.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/gap.xml](diffs/xml/externals__tei__P5__Source__Specs__gap.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/model.lexicalRefinement.xml](diffs/xml/externals__tei__P5__Source__Specs__model.lexicalRefinement.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/msDesc.xml](diffs/xml/externals__tei__P5__Source__Specs__msDesc.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/msIdentifier.xml](diffs/xml/externals__tei__P5__Source__Specs__msIdentifier.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/p.xml](diffs/xml/externals__tei__P5__Source__Specs__p.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/teidata.prefix.xml](diffs/xml/externals__tei__P5__Source__Specs__teidata.prefix.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Test/names-demo-en.xml](diffs/xml/externals__tei__P5__Test__names-demo-en.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Test/testall.xml](diffs/xml/externals__tei__P5__Test__testall.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testbare.xml](diffs/xml/externals__tei__P5__Test__testbare.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testchinese.xml](diffs/xml/externals__tei__P5__Test__testchinese.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testcorpus.xml](diffs/xml/externals__tei__P5__Test__testcorpus.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testdrama.xml](diffs/xml/externals__tei__P5__Test__testdrama.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testglobals1.xml](diffs/xml/externals__tei__P5__Test__testglobals1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testi18n.xml](diffs/xml/externals__tei__P5__Test__testi18n.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/tei/P5/Test/testminimal.xml](diffs/xml/externals__tei__P5__Test__testminimal.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testms.xml](diffs/xml/externals__tei__P5__Test__testms.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Test/testplace-nogml.xml](diffs/xml/externals__tei__P5__Test__testplace-nogml.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Test/testtite4.xml](diffs/xml/externals__tei__P5__Test__testtite4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testtite5.xml](diffs/xml/externals__tei__P5__Test__testtite5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/TEIC/newsfeed/old-atom-test-file.xml](diffs/xml/externals__tei__TEIC__newsfeed__old-atom-test-file.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+
+### Option 3: 2738/2798 (97.86%)
 
 ```json
 {"printWidth":120,"xmlWhitespaceSensitivity":"preserve","xmlQuoteAttributes":"single"}
 ```
+
+- [externals/tei/Documents/GettingStarted/gstb-TechnicalBackground.xml](diffs/xml/externals__tei__Documents__GettingStarted__gstb-TechnicalBackground.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/howtomakep5.xml](diffs/xml/externals__tei__Documents__howtomakep5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Documents/ODDintro/2013-version.xml](diffs/xml/externals__tei__Documents__ODDintro__2013-version.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/ODDintro/2020-version.xml](diffs/xml/externals__tei__Documents__ODDintro__2020-version.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/oldODDmanual/examples/macros.xml](diffs/xml/externals__tei__Documents__oldODDmanual__examples__macros.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/oldODDmanual/index.xml](diffs/xml/externals__tei__Documents__oldODDmanual__index.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/oldODDmanual/oddmanual.xml](diffs/xml/externals__tei__Documents__oldODDmanual__oddmanual.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/pureODD/chainingTuto/justMetadata.xml](diffs/xml/externals__tei__Documents__pureODD__chainingTuto__justMetadata.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/pureODD/howtoGenerate-fr.xml](diffs/xml/externals__tei__Documents__pureODD__howtoGenerate-fr.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Documents/pureODD/howtoGenerate.xml](diffs/xml/externals__tei__Documents__pureODD__howtoGenerate.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Documents/TCW/anyXMLproposal.xml](diffs/xml/externals__tei__Documents__TCW__anyXMLproposal.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/Extensions/Lite/teilite.xml](diffs/xml/externals__tei__Extensions__Lite__teilite.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/Extensions/Lite/testlite-es.xml](diffs/xml/externals__tei__Extensions__Lite__testlite-es.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/Extensions/Lite/testlite.xml](diffs/xml/externals__tei__Extensions__Lite__testlite.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/ReleaseNotes/readme-4.6.0.xml](diffs/xml/externals__tei__P5__ReleaseNotes__readme-4.6.0.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Defunct/data.temporal.iso.xml](diffs/xml/externals__tei__P5__Source__Defunct__data.temporal.iso.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Guidelines/en/AI-AnalyticMechanisms.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__AI-AnalyticMechanisms.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Guidelines/en/DI-PrintDictionaries.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__DI-PrintDictionaries.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/FS-FeatureStructures.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__FS-FeatureStructures.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/HD-Header.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__HD-Header.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/ND-NamesDates.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__ND-NamesDates.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/NH-Non-hierarchical.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__NH-Non-hierarchical.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/PH-PrimarySources.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__PH-PrimarySources.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/SA-LinkingSegmentationAlignment.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__SA-LinkingSegmentationAlignment.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/SG-GentleIntroduction.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__SG-GentleIntroduction.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/ST-Infrastructure.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__ST-Infrastructure.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/TD-DocumentationElements.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__TD-DocumentationElements.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Guidelines/en/USE.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__USE.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Guidelines/en/WD-NonStandardCharacters.xml](diffs/xml/externals__tei__P5__Source__Guidelines__en__WD-NonStandardCharacters.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/anyElement.xml](diffs/xml/externals__tei__P5__Source__Specs__anyElement.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.notated.xml](diffs/xml/externals__tei__P5__Source__Specs__att.notated.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.performed.xml](diffs/xml/externals__tei__P5__Source__Specs__att.performed.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/att.written.xml](diffs/xml/externals__tei__P5__Source__Specs__att.written.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/attDef.xml](diffs/xml/externals__tei__P5__Source__Specs__attDef.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/char.xml](diffs/xml/externals__tei__P5__Source__Specs__char.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Specs/classes.xml](diffs/xml/externals__tei__P5__Source__Specs__classes.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/egXML.xml](diffs/xml/externals__tei__P5__Source__Specs__egXML.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Specs/gap.xml](diffs/xml/externals__tei__P5__Source__Specs__gap.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/model.lexicalRefinement.xml](diffs/xml/externals__tei__P5__Source__Specs__model.lexicalRefinement.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/msDesc.xml](diffs/xml/externals__tei__P5__Source__Specs__msDesc.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/msIdentifier.xml](diffs/xml/externals__tei__P5__Source__Specs__msIdentifier.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/p.xml](diffs/xml/externals__tei__P5__Source__Specs__p.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Source/Specs/specDesc.xml](diffs/xml/externals__tei__P5__Source__Specs__specDesc.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Specs/teidata.prefix.xml](diffs/xml/externals__tei__P5__Source__Specs__teidata.prefix.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
+- [externals/tei/P5/Source/Specs/vColl.xml](diffs/xml/externals__tei__P5__Source__Specs__vColl.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Source/Specs/vMerge.xml](diffs/xml/externals__tei__P5__Source__Specs__vMerge.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Test/aphrodisias.xml](diffs/xml/externals__tei__P5__Test__aphrodisias.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+- [externals/tei/P5/Test/tei_lite.xml](diffs/xml/externals__tei__P5__Test__tei_lite.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testall.xml](diffs/xml/externals__tei__P5__Test__testall.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+- [externals/tei/P5/Test/testbare.xml](diffs/xml/externals__tei__P5__Test__testbare.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testchinese.xml](diffs/xml/externals__tei__P5__Test__testchinese.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testcorpus.xml](diffs/xml/externals__tei__P5__Test__testcorpus.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testdrama.xml](diffs/xml/externals__tei__P5__Test__testdrama.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testglobals1.xml](diffs/xml/externals__tei__P5__Test__testglobals1.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testi18n.xml](diffs/xml/externals__tei__P5__Test__testi18n.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#non-ascii-names
+- [externals/tei/P5/Test/testminimal.xml](diffs/xml/externals__tei__P5__Test__testminimal.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testms.xml](diffs/xml/externals__tei__P5__Test__testms.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#hex-character-reference, greedy-processing-instruction
+- [externals/tei/P5/Test/testtite4.xml](diffs/xml/externals__tei__P5__Test__testtite4.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/P5/Test/testtite5.xml](diffs/xml/externals__tei__P5__Test__testtite5.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#doctype-internal-subset
+- [externals/tei/TEIC/newsfeed/old-atom-test-file.xml](diffs/xml/externals__tei__TEIC__newsfeed__old-atom-test-file.xml.md)
+  - crates/oxc_formatter_xml/DIVERGENCES.md#multi-line-string-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#tab-width
+  - crates/oxc_formatter_xml/DIVERGENCES.md#line-breaks-in-markup
 
 ## jsdoc
 

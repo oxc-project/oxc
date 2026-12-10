@@ -7,6 +7,43 @@ The differential run (`tasks/differential/fmt.ts` in `oxc-xml-parser`) classifie
 
 - Why: core printer behavior
 - Pin: `tests/fixtures/xml/attributes.xml`, `attribute-values.xml`
+- Conformance:
+  - `externals/tei/Documents/GettingStarted/gstb-TechnicalBackground.xml`
+  - `externals/tei/Documents/ODDintro/2013-version.xml`
+  - `externals/tei/Documents/ODDintro/2020-version.xml`
+  - `externals/tei/Documents/oldODDmanual/examples/macros.xml`
+  - `externals/tei/Documents/oldODDmanual/index.xml`
+  - `externals/tei/Documents/oldODDmanual/oddmanual.xml`
+  - `externals/tei/Documents/pureODD/chainingTuto/justMetadata.xml`
+  - `externals/tei/Documents/pureODD/howtoGenerate-fr.xml`
+  - `externals/tei/Extensions/Lite/teilite.xml`
+  - `externals/tei/P5/Source/Defunct/TEI.elementNames.xml`
+  - `externals/tei/P5/Source/Defunct/data.language.xml`
+  - `externals/tei/P5/Source/Guidelines/en/AI-AnalyticMechanisms.xml`
+  - `externals/tei/P5/Source/Guidelines/en/DI-PrintDictionaries.xml`
+  - `externals/tei/P5/Source/Guidelines/en/FS-FeatureStructures.xml`
+  - `externals/tei/P5/Source/Guidelines/en/HD-Header.xml`
+  - `externals/tei/P5/Source/Guidelines/en/ND-NamesDates.xml`
+  - `externals/tei/P5/Source/Guidelines/en/NH-Non-hierarchical.xml`
+  - `externals/tei/P5/Source/Guidelines/en/PH-PrimarySources.xml`
+  - `externals/tei/P5/Source/Guidelines/en/SA-LinkingSegmentationAlignment.xml`
+  - `externals/tei/P5/Source/Guidelines/en/SG-GentleIntroduction.xml`
+  - `externals/tei/P5/Source/Guidelines/en/ST-Infrastructure.xml`
+  - `externals/tei/P5/Source/Guidelines/en/TD-DocumentationElements.xml`
+  - `externals/tei/P5/Source/Guidelines/en/USE.xml`
+  - `externals/tei/P5/Source/Guidelines/en/WD-NonStandardCharacters.xml`
+  - `externals/tei/P5/Source/Specs/attDef.xml`
+  - `externals/tei/P5/Source/Specs/char.xml`
+  - `externals/tei/P5/Source/Specs/egXML.xml`
+  - `externals/tei/P5/Source/Specs/msDesc.xml`
+  - `externals/tei/P5/Source/Specs/msIdentifier.xml`
+  - `externals/tei/P5/Source/Specs/p.xml`
+  - `externals/tei/P5/Source/Specs/specDesc.xml`
+  - `externals/tei/P5/Source/Specs/vColl.xml`
+  - `externals/tei/P5/Source/Specs/vMerge.xml`
+  - `externals/tei/P5/Test/aphrodisias.xml`
+  - `externals/tei/P5/Test/testall.xml`
+  - `externals/tei/TEIC/newsfeed/old-atom-test-file.xml`
 
 Prettier measures a string that holds a line break by all its lines, the core printer up to the first.
 It shows where a comment, CDATA, a processing instruction or an attribute value spans lines:
@@ -16,6 +53,29 @@ a group that Prettier breaks for the total width may stay flat here, or the reve
 
 - Why: core printer behavior (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width"; prettier/prettier#20381)
 - Pin: `tests/fixtures/xml/tab-width.xml`
+- Conformance:
+  - `externals/tei/Documents/notatedMusic/notatedMusic.xml`
+  - `externals/tei/Extensions/Lite/testlite-es.xml`
+  - `externals/tei/Extensions/Lite/testlite.xml`
+  - `externals/tei/P5/ReleaseNotes/readme-2.7.0.xml`
+  - `externals/tei/P5/ReleaseNotes/readme-4.6.0.xml`
+  - `externals/tei/P5/Source/Guidelines/en/AI-AnalyticMechanisms.xml`
+  - `externals/tei/P5/Source/Guidelines/en/PrefatoryNote.xml`
+  - `externals/tei/P5/Source/Guidelines/en/USE.xml`
+  - `externals/tei/P5/Source/Guidelines/en/WD-NonStandardCharacters.xml`
+  - `externals/tei/P5/Source/Specs/att.edition.xml`
+  - `externals/tei/P5/Source/Specs/attDef.xml`
+  - `externals/tei/P5/Source/Specs/msDesc.xml`
+  - `externals/tei/P5/Source/Specs/msIdentifier.xml`
+  - `externals/tei/P5/Source/Specs/p.xml`
+  - `externals/tei/P5/Test/tei_lite.xml`
+  - `externals/tei/P5/Test/testall.xml`
+  - `externals/tei/P5/Test/testi18n.xml`
+  - `externals/tei/P5/Test/testms.xml`
+  - `externals/tei/P5/Test/testnames.xml`
+  - `externals/tei/P5/Test/testplus.xml`
+  - `externals/tei/P5/Test/testtite1.xml`
+  - `externals/tei/TEIC/newsfeed/old-atom-test-file.xml`
 
 ```xml
 <!-- input (print width 80; the indentation is tabs) -->
@@ -62,6 +122,23 @@ CSS, JSON and YAML (the sibling crates) match the plugin; a language the host do
 
 - Why: parser (see `oxc-xml-parser` `DIVERGENCES.md`)
 - Pin: `tests/fixtures/xml/references.xml`, `kept.xml`, `processing-instructions-one-line.xml`, `references-boundaries.xml`
+- Conformance:
+  - `externals/tei/P5/ReleaseNotes/readme-2.0.1.xml`
+  - `externals/tei/P5/ReleaseNotes/readme-2.0.2.xml`
+  - `externals/tei/P5/ReleaseNotes/readme-2.0.xml`
+  - `externals/tei/P5/ReleaseNotes/readme-2.1.0.xml`
+  - `externals/tei/P5/Source/Guidelines/en/DEPRECATIONS.xml`
+  - `externals/tei/P5/Source/Guidelines/en/REF-ATTRIBUTES.xml`
+  - `externals/tei/P5/Source/Guidelines/en/REF-CLASSES-ATTS.xml`
+  - `externals/tei/P5/Source/Guidelines/en/REF-CLASSES-MODEL.xml`
+  - `externals/tei/P5/Source/Guidelines/en/REF-ELEMENTS.xml`
+  - `externals/tei/P5/Source/Guidelines/en/REF-MACROS.xml`
+  - `externals/tei/P5/Source/guidelines-en.xml`
+  - `externals/tei/P5/Source/guidelines-fr.xml`
+  - `externals/tei/P5/Test/names-demo-en.xml`
+  - `externals/tei/P5/Test/testcorpus.xml`
+  - `externals/tei/P5/Test/testms.xml`
+  - `externals/tei/P5/Test/testplace-nogml.xml`
 
 The parser reads what `@xml-tools/parser` mis-tokenizes (an `&#x` reference, a processing instruction that runs on in the plugin) as the XML spec does,
 so the printed text differs for those inputs.
@@ -77,6 +154,15 @@ Names with non-ASCII letters may sort differently.
 
 - Why: parser (see `oxc-xml-parser` `DIVERGENCES.md` "Internal DTD subset")
 - Pin: `tests/fixtures/xml/doctype-internal-subset.xml`, `doctype-empty-subset.xml`
+- Conformance:
+  - `externals/tei/P5/Test/testbare.xml`
+  - `externals/tei/P5/Test/testchinese.xml`
+  - `externals/tei/P5/Test/testcorpus.xml`
+  - `externals/tei/P5/Test/testdrama.xml`
+  - `externals/tei/P5/Test/testglobals1.xml`
+  - `externals/tei/P5/Test/testminimal.xml`
+  - `externals/tei/P5/Test/testtite4.xml`
+  - `externals/tei/P5/Test/testtite5.xml`
 
 ```xml
 <!-- input -->
@@ -102,6 +188,8 @@ We format it: the subset is one opaque span that prints as written, its indentat
 
 - Why: parser (see `oxc-xml-parser` `DIVERGENCES.md` "Names")
 - Pin: `tests/fixtures/xml/non-ascii-names.xml`
+- Conformance:
+  - `externals/tei/P5/Test/testi18n.xml`
 
 ```xml
 <!-- input -->
@@ -121,6 +209,20 @@ XML 1.0 allows them, and we parse and print them.
 
 - Why: parser (see `oxc-xml-parser` `DIVERGENCES.md` "Line breaks in comments, CDATA sections and processing instructions")
 - Pin: `tests/fixtures/xml/processing-instructions.xml`, `markup-line-breaks.xml`
+- Conformance:
+  - `externals/tei/Documents/TCW/anyXMLproposal.xml`
+  - `externals/tei/Documents/howtomakep5.xml`
+  - `externals/tei/Documents/pureODD/howtoGenerate.xml`
+  - `externals/tei/P5/Source/Defunct/data.temporal.iso.xml`
+  - `externals/tei/P5/Source/Specs/anyElement.xml`
+  - `externals/tei/P5/Source/Specs/att.notated.xml`
+  - `externals/tei/P5/Source/Specs/att.performed.xml`
+  - `externals/tei/P5/Source/Specs/att.written.xml`
+  - `externals/tei/P5/Source/Specs/classes.xml`
+  - `externals/tei/P5/Source/Specs/gap.xml`
+  - `externals/tei/P5/Source/Specs/model.lexicalRefinement.xml`
+  - `externals/tei/P5/Source/Specs/teidata.prefix.xml`
+  - `externals/tei/TEIC/newsfeed/old-atom-test-file.xml`
 
 ```xml
 <!-- input -->

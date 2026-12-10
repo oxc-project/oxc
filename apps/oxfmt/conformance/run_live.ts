@@ -237,6 +237,12 @@ const categories: Category[] = [
       { dir: join(EXTERNALS_DIR, "plugin-xml"), ext: ".xml" },
       { dir: join(EXTERNALS_DIR, "zotero-chinese"), ext: ".csl" },
       { dir: join(EXTERNALS_DIR, "lucide"), ext: ".svg" },
+      {
+        dir: join(EXTERNALS_DIR, "tei"),
+        ext: ".xml",
+        // These files have multiple root elements, which is not allowed in XML
+        excludes: ["Documents/ODDintro/examples/odd6a.xml", "P5/fasc-tail.xml"],
+      },
     ],
     optionSets: [
       { printWidth: 80 },
