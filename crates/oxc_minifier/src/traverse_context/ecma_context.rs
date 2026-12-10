@@ -23,7 +23,7 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
-    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue, ValueOrigin},
+    symbol_value::{FreshValueKind, SymbolValue, ValueOrigin},
 };
 
 use oxc_ast_visit::Visit;
@@ -379,8 +379,12 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// Scoping keeps references dropped earlier in this pass until the pass
     /// finishes, so skip them here.
-    fn current_reference_counts(&self, symbol_id: SymbolId) -> ReferenceCounts {
-        let mut references = ReferenceCounts::default();
+    #[cfg(debug_assertions)]
+    fn current_reference_counts(
+        &self,
+        symbol_id: SymbolId,
+    ) -> crate::symbol_value::ReferenceCounts {
+        let mut references = crate::symbol_value::ReferenceCounts::default();
         let removed_references = &self.state.pass_changes.removed_references;
         for &reference_id in self.scoping().get_resolved_reference_ids(symbol_id) {
             if !removed_references.contains(reference_id.index()) {
@@ -398,15 +402,20 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// dropped delays the optimization to a later pass.
     #[inline]
     pub fn debug_assert_reference_counts_current(&self, symbol_id: SymbolId) {
-        if cfg!(debug_assertions) {
+        #[cfg(not(debug_assertions))]
+        let _ = symbol_id;
+        #[cfg(debug_assertions)]
+        {
             let current = self.current_reference_counts(symbol_id);
             let counted = self.state.symbols.usage(symbol_id);
             assert!(
                 counted == current,
-                "reference counts for `{}` are stale: counted {counted:?}, current {current:?}. \
-                 A site minted a bound reference or added `Read` to one without \
-                 `create_reference` or `mark_reference_as_read`",
+                "reference counts for `{}` are stale in {}: counted {counted:?}, current \
+                 {current:?}. A site minted a bound reference or added `Read` to one without \
+                 `create_reference` or `mark_reference_as_read`. Its references:{}",
                 self.scoping().symbol_name(symbol_id),
+                self.state.oracle_journal.pass(),
+                self.state.oracle_journal.describe_symbol_references(self.scoping(), symbol_id),
             );
         }
     }
@@ -473,11 +482,14 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Construct a [`DroppedSubtreeCollector`] borrowing the per-pass change accumulator.
     /// Used by the `replace_*` / `drop_*` helpers.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     fn dropped_subtree_collector(&mut self) -> DroppedSubtreeCollector<'a, '_> {
         DroppedSubtreeCollector::new(
             &mut self.state.pass_changes,
             &mut self.state.symbols,
             self.scoping.scoping(),
+            #[cfg(debug_assertions)]
+            (&mut self.state.oracle_journal, std::panic::Location::caller()),
         )
     }
 
@@ -497,11 +509,18 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// Counts the new read in the usage table, which
     /// [`DroppedSubtreeCollector`] lowers when the replaced read is dropped.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn mark_reference_as_read(&mut self, reference_id: ReferenceId) {
         let reference = self.scoping.scoping_mut().get_reference_mut(reference_id);
         if reference.flags().is_read() {
             return;
         }
+        #[cfg(debug_assertions)]
+        self.state.oracle_journal.record_reference(
+            reference_id,
+            crate::oracle_journal::ReferenceEventKind::MarkedRead,
+            std::panic::Location::caller(),
+        );
         reference.flags_mut().insert(ReferenceFlags::Read);
         if let Some(symbol_id) = reference.symbol_id() {
             self.state.symbols.record_read(symbol_id);
@@ -526,6 +545,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     /// Create a reference optionally bound to a `SymbolId`, and count it in
     /// the binding's reference counts.
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn create_reference(
         &mut self,
         name: Ident<'_>,
@@ -533,6 +553,12 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         flags: ReferenceFlags,
     ) -> ReferenceId {
         let reference_id = self.scoping.create_reference(name, symbol_id, flags);
+        #[cfg(debug_assertions)]
+        self.state.oracle_journal.record_reference(
+            reference_id,
+            crate::oracle_journal::ReferenceEventKind::Minted,
+            std::panic::Location::caller(),
+        );
         if let Some(symbol_id) = symbol_id {
             self.state.symbols.record_reference(symbol_id, flags);
         }
@@ -545,6 +571,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// the typed helper keeps dropped-subtree bookkeeping, the slot update,
     /// and the pass revisit request together.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_expression(&mut self, slot: &mut Expression<'a>, new: Expression<'a>) {
         self.dropped_subtree_collector().visit_expression(slot);
         *slot = new;
@@ -573,6 +600,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// the typed helper keeps dropped-subtree bookkeeping, the slot update,
     /// and the pass revisit request together.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_statement(&mut self, slot: &mut Statement<'a>, new: Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = new;
@@ -587,6 +615,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// references, symbol values, side effects). Dropped-subtree bookkeeping
     /// still runs, so the caller must not drop any references.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_statement_settled(&mut self, slot: &mut Statement<'a>, new: Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(slot);
         *slot = new;
@@ -610,6 +639,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     /// Replace an assignment-target-property slot. Marks the pass as having mutated the AST.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_assignment_target_property(
         &mut self,
         slot: &mut AssignmentTargetProperty<'a>,
@@ -622,6 +652,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
 
     /// Replace a property-key slot. Marks the pass as having mutated the AST.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_property_key(&mut self, slot: &mut PropertyKey<'a>, new: PropertyKey<'a>) {
         self.dropped_subtree_collector().visit_property_key(slot);
         *slot = new;
@@ -631,6 +662,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Replace a `for-in` / `for-of` statement's `left` slot. Same contract
     /// as `replace_expression`.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn replace_for_statement_left(
         &mut self,
         slot: &mut ForStatementLeft<'a>,
@@ -658,6 +690,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// without an immediate slot-replacement helper (e.g. inside a `retain_mut`
     /// predicate, before `field = None`, after `vec.pop()`).
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_expression(&mut self, expr: &Expression<'a>) {
         self.dropped_subtree_collector().visit_expression(expr);
         self.state.record_ast_change();
@@ -666,6 +699,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Mark a statement subtree as about to be dropped. Same contract as
     /// `drop_expression`.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_statement(&mut self, stmt: &Statement<'a>) {
         self.dropped_subtree_collector().visit_statement(stmt);
         self.state.record_ast_change();
@@ -674,6 +708,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Mark a class element subtree as about to be dropped. Same contract as
     /// `drop_expression`.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_class_element(&mut self, element: &ClassElement<'a>) {
         self.dropped_subtree_collector().visit_class_element(element);
         self.state.record_ast_change();
@@ -685,6 +720,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// attached. Same contract as `drop_expression`. If the init is kept
     /// alive elsewhere, `take()` it out of the declarator before calling this.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_variable_declarator(&mut self, decl: &VariableDeclarator<'a>) {
         self.dropped_subtree_collector().visit_variable_declarator(decl);
         self.state.record_ast_change();
@@ -695,6 +731,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// as `drop_expression`. Use this helper when removing a case from a switch statement's
     /// case vector to properly notify the scope tracking system about dropped references.
     #[inline]
+    #[cfg_attr(debug_assertions, track_caller)]
     pub fn drop_switch_case(&mut self, switch_case: &SwitchCase<'a>) {
         self.dropped_subtree_collector().visit_switch_case(switch_case);
         self.state.record_ast_change();

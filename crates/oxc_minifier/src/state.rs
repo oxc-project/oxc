@@ -156,6 +156,11 @@ pub struct MinifierState<'a> {
     /// oracle's under-prune check.
     #[cfg(debug_assertions)]
     pub(crate) oracle_live_references: BitSet<'a>,
+
+    /// The current pass and the helper calls that last touched each
+    /// reference, for the semantic oracle's error messages.
+    #[cfg(debug_assertions)]
+    pub(crate) oracle_journal: crate::oracle_journal::OracleJournal,
 }
 
 impl<'a> MinifierState<'a> {
@@ -181,6 +186,8 @@ impl<'a> MinifierState<'a> {
             dirty_statement_scratch: ArenaVec::new_in(&allocator),
             #[cfg(debug_assertions)]
             oracle_live_references: BitSet::new_in(scoping.references_len(), allocator),
+            #[cfg(debug_assertions)]
+            oracle_journal: crate::oracle_journal::OracleJournal::new(scoping.references_len()),
         }
     }
 
