@@ -2,6 +2,7 @@
 //! whose JS goes to the session's dispatcher with its markup formatted first (`JsInAstroExpression`).
 
 use oxc_allocator::{ArenaVec, StringBuilder};
+use oxc_diagnostics::OxcDiagnostic;
 use oxc_formatter_core::{
     DispatchRequest, DispatchResponse, EmbeddedIr, FormatElement, InputKind, Preformatted,
     SourceRun,
@@ -192,7 +193,8 @@ pub fn write_frontmatter<'a>(
             write!(f, ["---", hard_line_break(), "---"]);
             return;
         }
-        if let Some(ir) = dispatch_js(code, None, None, &[source_run(0, frontmatter.code)], f) {
+        // As written where JS cannot parse it: its fences bound it
+        if let Ok(Some(ir)) = dispatch_js(code, None, None, &[source_run(0, frontmatter.code)], f) {
             write!(f, ["---", hard_line_break(), format_ir(ir), hard_line_break(), "---"]);
             return;
         }
@@ -224,6 +226,8 @@ pub struct JsText<'a> {
     masked: ArenaVec<'a, (u32, &'a str)>,
     /// The markup's IR, by the offset of its hole in [`Self::code`].
     parts: ArenaVec<'a, (u32, &'a [FormatElement<'a>])>,
+    /// The Astro expressions JS could not parse, which print as written (`jsx::write_template`).
+    verbatim: Vec<NodeId>,
 }
 
 impl<'a> JsText<'a> {
@@ -234,7 +238,19 @@ impl<'a> JsText<'a> {
             runs: ArenaVec::new_in(&allocator),
             masked: ArenaVec::new_in(&allocator),
             parts: ArenaVec::new_in(&allocator),
+            verbatim: Vec::new(),
         }
+    }
+
+    /// Prints each of `expressions` as written, a hole.
+    pub fn with_verbatim(mut self, expressions: Vec<NodeId>) -> Self {
+        self.verbatim = expressions;
+        self
+    }
+
+    /// Astro expression `id` prints as written ([`Self::with_verbatim`]).
+    pub fn is_verbatim(&self, id: NodeId) -> bool {
+        self.verbatim.contains(&id)
     }
 
     /// Writes `text`, which JS reads as it is.
@@ -310,9 +326,9 @@ impl<'a> JsText<'a> {
     pub fn dispatch(
         self,
         part: JsInAstroExpression,
-        f: &mut HtmlishFormatter<'_, 'a>,
-    ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
-        let Self { source, code, runs, masked, parts } = self;
+        f: &HtmlishFormatter<'_, 'a>,
+    ) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
+        let Self { source, code, runs, masked, parts, verbatim: _ } = self;
         let runs = runs.into_arena_slice();
         let preformatted = Preformatted {
             source,
@@ -325,15 +341,15 @@ impl<'a> JsText<'a> {
 }
 
 /// Dispatches `text`, Astro's JS (the host's own language: formatted under `embeddedLanguageFormatting: off` too),
-/// its markup in `preformatted` ([`JsText`]); `None` with no dispatcher, or where JS cannot parse it,
-/// whose error the format fails with (`HtmlishFormatContext::set_syntax_error`), pointing into the file through `runs`.
+/// its markup in `preformatted` ([`JsText`]); `Ok(None)` with no dispatcher.
+/// `Err` where JS cannot parse it, its labels mapped to the file through `runs` (htmlish's AGENTS.md "Embedded languages", rule 2).
 pub fn dispatch_js<'a>(
     text: &'a str,
     part: Option<&JsInAstroExpression>,
     preformatted: Option<Preformatted<'a>>,
     runs: &[SourceRun],
-    f: &mut HtmlishFormatter<'_, 'a>,
-) -> Option<ArenaVec<'a, FormatElement<'a>>> {
+    f: &HtmlishFormatter<'_, 'a>,
+) -> Result<Option<ArenaVec<'a, FormatElement<'a>>>, OxcDiagnostic> {
     let request = DispatchRequest {
         language: "tsx",
         text,
@@ -343,15 +359,14 @@ pub fn dispatch_js<'a>(
         host_language: true,
     };
     match f.session().dispatch(request) {
-        Ok(DispatchResponse::Formatted(EmbeddedIr { ir })) => Some(ir),
+        Ok(DispatchResponse::Formatted(EmbeddedIr { ir })) => Ok(Some(ir)),
         Ok(DispatchResponse::SyntaxError(mut err)) => {
             for label in &mut err.labels {
                 label.set_span_offset(SourceRun::nearest_source(runs, label.offset()));
             }
-            f.context_mut().set_syntax_error(err);
-            None
+            Err(err)
         }
-        Ok(DispatchResponse::PreserveOriginal) | Err(_) => None,
+        Ok(DispatchResponse::PreserveOriginal) | Err(_) => Ok(None),
     }
 }
 
@@ -444,9 +459,11 @@ fn format_expression<'a>(
 ) -> Option<ArenaVec<'a, FormatElement<'a>>> {
     let source = t.source();
     let mut chunks = t.chunks(id).peekable();
-    // No markup: the code as written, no copy
+    // As written where JS cannot parse it (`None`). No markup: the code as written, no copy
     if chunks.peek().is_none() {
-        return dispatch_js(code.slice(source), Some(&part), None, &[source_run(0, code)], f);
+        return dispatch_js(code.slice(source), Some(&part), None, &[source_run(0, code)], f)
+            .ok()
+            .flatten();
     }
     let mut js = JsText::new(source, f.allocator());
     let mut at = code.start;
@@ -457,7 +474,7 @@ fn format_expression<'a>(
         at = t[chunk].span.end;
     }
     js.copy(Span::new(at, code.end));
-    js.dispatch(part, f)
+    js.dispatch(part, f).ok().flatten()
 }
 
 /// Writes markup chunk `chunk` of an Astro expression, and the space its text ends in where that renders (`{<b/> hello }world`):

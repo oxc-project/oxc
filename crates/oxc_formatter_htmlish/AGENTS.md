@@ -47,13 +47,16 @@ the dialect's own syntax formats, a part of it another formatter lays out includ
 
 A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
 Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
-The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`): JS failing to parse it is the file's syntax error, which fails the format, as Astro's compiler fails.
+The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`); JS failing to parse one prints it as written (rule 2 below).
 
 What the dialect's compiler makes of a part decides how it prints, in every dialect:
 
 1. A part it accepts is laid out by its construct's rule: Astro's `{/* c */}`, which renders nothing, as JSX lays out an empty container
-2. A part it rejects fails the format, as a JS file's syntax error does (FORMATTER_POLICY.md "Error semantics"):
-   Astro's, by JS's reading of its own language; Vue's and Angular's do not yet ("Known issues")
+2. A part it rejects prints as written, its boundary this crate's (FORMATTER_POLICY.md "Error semantics"): `{{ a + }}`, `(click)="// c"`, Astro's `{a +}` and frontmatter.
+   What tells a rejection is the parser's reading (`None`: Angular's own grammar, what printing it as TS would read otherwise) and JS's parse error;
+   a rejection neither tells (an Angular binding's `a = b`) formats, which changes nothing the compiler reads.
+   In Astro's `jsx`, where the template is one dispatch, the error's position finds the expression (`print/astro/jsx.rs`'s `write_template`).
+   The structure (an unclosed `{`, a tag) is the parser's error, which fails the format
 3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
 
 #### What Vue reads
@@ -162,12 +165,6 @@ whose reader is an HTML parser (DIVERGENCES.md#doctype-case),
 and the tag and attribute names Prettier knows print lowercase in a `.html` file and a Vue file read as HTML only (DIVERGENCES.md#tag-name-case).
 
 The borrow rules (`src/print/tag.rs`) are shaped like Prettier's `print/tag.js` against the policy, kept deliberately (why: its module doc).
-
-## Known issues
-
-- Vue and Angular print a part their compiler rejects as written (`{{ a + }}`, `{{ /* c */ }}`, `(click)="// c"`), as Prettier does, where rule 2 under "Embedded languages" fails the format.
-  - Vue's expressions are JS's grammar, so JS's parse error tells one.
-  - Angular's grammar is its own (`/* */` is no comment there), so the parser would report its errors (`AngularExpression`), not JS.
 
 ## Verification
 
