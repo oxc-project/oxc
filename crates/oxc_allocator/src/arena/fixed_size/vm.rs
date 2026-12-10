@@ -44,13 +44,13 @@
 //!                                     ^^                    16 trailing bytes (in Container, past Block)
 //!
 //!                                                           COMMITTED (page-aligned, dynamic)
-//!                                 <---->                    Initially: `FIRST_ALLOCATION_GOAL` bytes
+//!                                 <---->                    Initially: `INITIAL_COMMIT_SIZE` bytes
 //!                    <----------------->                    After growth: Doubles, capped at `CONTAINER_SIZE`
 //!                    ^                 ^
 //!                    start_ptr         container_end_ptr (fixed)
 //!
 //!                                                           CHUNK (same start as Committed, same end as Block)
-//!                                 <-->                      Initial: `INITIAL_CHUNK_SIZE` = `FIRST_ALLOCATION_GOAL - 16`
+//!                                 <-->                      Initial: `INITIAL_CHUNK_SIZE` = `INITIAL_COMMIT_SIZE - 16`
 //!                    <--------------->                      After growth: `committed_size - 16`
 //!                                     ^^                    16 trailing bytes (in Committed, past Chunk)
 //! ```
@@ -65,7 +65,7 @@
 //! so we have to align manually. The over-reservation only consumes address space, not physical memory,
 //! so the cost is negligible on 64-bit Windows (~128 TB of user-mode address space).
 //!
-//! Initially we commit only the last `FIRST_ALLOCATION_GOAL` bytes of the Container (16 KiB).
+//! Initially we commit only the last `INITIAL_COMMIT_SIZE` bytes of the Container (16 KiB).
 //! This region will contain the `ChunkFooter` at its end, and space for the first batch of allocations.
 //! 16 KiB covers the majority of real-world JS/TS files, so in many cases arenas never need to grow.
 //! Additional pages are committed lazily by `grow_fixed_size_chunk` as the bump allocator needs them,
@@ -129,14 +129,19 @@ const RESERVED_LAYOUT: Layout = match Layout::from_size_align(RESERVED_SIZE, PAG
     Err(_) => unreachable!(),
 };
 
+/// Size of the region at the end of the Container which is committed initially.
+///
+/// Same as `FIRST_ALLOCATION_GOAL` (16 KiB).
+const INITIAL_COMMIT_SIZE: usize = FIRST_ALLOCATION_GOAL;
+
 const _: () = {
     assert!(PAGE_SIZE.is_power_of_two());
     assert!(CONTAINER_ALIGN.is_power_of_two());
     assert!(CONTAINER_SIZE <= CONTAINER_ALIGN);
     // Initial commit must fit inside the Block, and be a multiple of `PAGE_SIZE`
     // so we can pass it directly to `VirtualAlloc(MEM_COMMIT)`
-    assert!(FIRST_ALLOCATION_GOAL <= BLOCK_SIZE);
-    assert!(FIRST_ALLOCATION_GOAL.is_multiple_of(PAGE_SIZE));
+    assert!(INITIAL_COMMIT_SIZE <= BLOCK_SIZE);
+    assert!(INITIAL_COMMIT_SIZE.is_multiple_of(PAGE_SIZE));
     // Container alignment must be a multiple of page size, so the Container is itself page-aligned
     assert!(CONTAINER_ALIGN.is_multiple_of(PAGE_SIZE));
     // `RESERVED_SIZE` must be a multiple of `PAGE_SIZE`. `VirtualAlloc(MEM_RESERVE)` would round it up anyway.
@@ -147,7 +152,7 @@ const _: () = {
 const _: () = assert!(RESERVED_LAYOUT.size() > 0);
 
 /// Offset within the Container of the start of the initially committed region (which contains the `ChunkFooter`).
-const INITIAL_COMMITTED_START_OFFSET: usize = CONTAINER_SIZE - FIRST_ALLOCATION_GOAL;
+const INITIAL_COMMITTED_START_OFFSET: usize = CONTAINER_SIZE - INITIAL_COMMIT_SIZE;
 
 /// Initial Chunk size = bytes from start of initially committed region to Block's end.
 /// This is the `size` we pass to `Arena::from_raw_parts` in [`Arena::new_fixed_size`].
@@ -162,7 +167,7 @@ const _: () = {
     assert!(INITIAL_COMMITTED_START_OFFSET.is_multiple_of(PAGE_SIZE));
     // The `ChunkFooter` must live entirely within the initially committed region.
     // Footer occupies `BLOCK_SIZE - CHUNK_FOOTER_SIZE..BLOCK_SIZE` within the Container.
-    // Initial commit covers `CONTAINER_SIZE - FIRST_ALLOCATION_GOAL..CONTAINER_SIZE`.
+    // Initial commit covers `CONTAINER_SIZE - INITIAL_COMMIT_SIZE..CONTAINER_SIZE`.
     // So footer start must be `>= initial commit start`.
     assert!(BLOCK_SIZE - CHUNK_FOOTER_SIZE >= INITIAL_COMMITTED_START_OFFSET);
 };
@@ -173,7 +178,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// Reserves `RESERVED_SIZE` bytes of address space.
     /// Within that, locates the Container region (`CONTAINER_SIZE` bytes (2 GiB), aligned on `CONTAINER_ALIGN` (4 GiB)).
     ///
-    /// Commits the last `FIRST_ALLOCATION_GOAL` bytes of the Container region (where the `ChunkFooter` lives).
+    /// Commits the last `INITIAL_COMMIT_SIZE` bytes of the Container region (where the `ChunkFooter` lives).
     /// Subsequent allocations can grow the committed region downwards on demand via `grow_fixed_size_chunk`.
     /// The `Arena` cannot grow beyond `CONTAINER_SIZE` bytes (2 GiB) - it cannot add further chunks.
     ///
@@ -220,9 +225,9 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         let committed_ptr = unsafe { container_ptr.add(INITIAL_COMMITTED_START_OFFSET) };
         debug_assert!(is_pointer_aligned_to(committed_ptr, PAGE_SIZE));
 
-        // Commit the initial region - the last `FIRST_ALLOCATION_GOAL` bytes of the Container.
+        // Commit the initial region - the last `INITIAL_COMMIT_SIZE` bytes of the Container.
         // SAFETY: `committed_ptr` is page-aligned and within the reservation we just made.
-        let commit_result = unsafe { VirtualMemory::commit(committed_ptr, FIRST_ALLOCATION_GOAL) };
+        let commit_result = unsafe { VirtualMemory::commit(committed_ptr, INITIAL_COMMIT_SIZE) };
         if commit_result.is_err() {
             // Commit failed - free the reservation before returning.
             // SAFETY: `reservation_ptr` was just returned by `VirtualMemory::reserve(RESERVED_SIZE)`.
@@ -455,8 +460,8 @@ mod tests {
         let arena: Arena = Arena::new_fixed_size(0).unwrap();
         let initial_start_addr = committed_start_addr(&arena);
 
-        // 1. Initial chunk is sized for `FIRST_ALLOCATION_GOAL`
-        let initial_capacity = FIRST_ALLOCATION_GOAL - OVERHEAD;
+        // 1. Initial chunk is sized for `INITIAL_COMMIT_SIZE`
+        let initial_capacity = INITIAL_COMMIT_SIZE - OVERHEAD;
         assert_eq!(data_capacity(&arena), initial_capacity);
         assert_eq!(available(&arena), initial_capacity);
 
@@ -474,13 +479,13 @@ mod tests {
         assert_eq!(available(&arena), initial_capacity - consumed);
 
         // 3. Bulk allocation that overflows current chunk - chunk grows in place, committed region doubles.
-        // `start_ptr` moves down by `FIRST_ALLOCATION_GOAL` (the previous committed size). If a new
+        // `start_ptr` moves down by `INITIAL_COMMIT_SIZE` (the previous committed size). If a new
         // chunk had been allocated instead of growing in place, `start_ptr` would be at an unrelated address.
         let alloc_size2 = 12 * 1024;
         arena.alloc_layout(Layout::from_size_align(alloc_size2, 1).unwrap());
         consumed += alloc_size2;
-        let capacity_after_grow1 = 2 * FIRST_ALLOCATION_GOAL - OVERHEAD;
-        assert_eq!(committed_start_addr(&arena), initial_start_addr - FIRST_ALLOCATION_GOAL);
+        let capacity_after_grow1 = 2 * INITIAL_COMMIT_SIZE - OVERHEAD;
+        assert_eq!(committed_start_addr(&arena), initial_start_addr - INITIAL_COMMIT_SIZE);
         assert_eq!(data_capacity(&arena), capacity_after_grow1);
         assert_eq!(available(&arena), capacity_after_grow1 - consumed);
 
@@ -491,13 +496,13 @@ mod tests {
         consumed += 1;
 
         // 4. Another overflow - chunk grows in place again. `start_ptr` moves down by another
-        // `2 * FIRST_ALLOCATION_GOAL` (committed size before this grow), so `3 * FIRST_ALLOCATION_GOAL`
+        // `2 * INITIAL_COMMIT_SIZE` (committed size before this grow), so `3 * INITIAL_COMMIT_SIZE`
         // total below the initial position.
         let alloc_size3 = 20 * 1024;
         arena.alloc_layout(Layout::from_size_align(alloc_size3, 1).unwrap());
         consumed += alloc_size3;
-        let capacity_after_grow2 = 4 * FIRST_ALLOCATION_GOAL - OVERHEAD;
-        assert_eq!(committed_start_addr(&arena), initial_start_addr - 3 * FIRST_ALLOCATION_GOAL);
+        let capacity_after_grow2 = 4 * INITIAL_COMMIT_SIZE - OVERHEAD;
+        assert_eq!(committed_start_addr(&arena), initial_start_addr - 3 * INITIAL_COMMIT_SIZE);
         assert_eq!(data_capacity(&arena), capacity_after_grow2);
         assert_eq!(available(&arena), capacity_after_grow2 - consumed);
 
@@ -519,7 +524,7 @@ mod tests {
     fn grow_capped_at_container_size() {
         let arena: Arena = Arena::new_fixed_size(0).unwrap();
         let initial_start_addr = committed_start_addr(&arena);
-        let container_end_addr = initial_start_addr + FIRST_ALLOCATION_GOAL;
+        let container_end_addr = initial_start_addr + INITIAL_COMMIT_SIZE;
 
         // Step 1: A large allocation that pushes committed region just past `CONTAINER_SIZE / 2`.
         // Allocating `CONTAINER_SIZE / 2` bytes lands `new_ptr` 64 bytes inside a page
@@ -579,7 +584,7 @@ mod tests {
         // Case A: `new_ptr.addr()` is page-aligned, so `round_down` is identity.
         // For this, `alloc_size = (k+1) * PAGE_SIZE - OVERHEAD`
         // (cursor starts `OVERHEAD` bytes below the container's top page boundary).
-        // Smallest `k` with `alloc_size > 2 * FIRST_ALLOCATION_GOAL - OVERHEAD = 32704` (the doubling threshold)
+        // Smallest `k` with `alloc_size > 2 * INITIAL_COMMIT_SIZE - OVERHEAD = 32704` (the doubling threshold)
         // is `k = 8`.
         {
             let arena: Arena = Arena::new_fixed_size(0).unwrap();
@@ -614,12 +619,12 @@ mod tests {
         let initial_start_addr = committed_start_addr(&arena);
 
         // Trigger a grow by allocating just over initial capacity
-        arena.alloc_layout(Layout::from_size_align(FIRST_ALLOCATION_GOAL, 1).unwrap());
-        let capacity_after_grow = 2 * FIRST_ALLOCATION_GOAL - OVERHEAD;
-        let start_after_grow = initial_start_addr - FIRST_ALLOCATION_GOAL;
+        arena.alloc_layout(Layout::from_size_align(INITIAL_COMMIT_SIZE, 1).unwrap());
+        let capacity_after_grow = 2 * INITIAL_COMMIT_SIZE - OVERHEAD;
+        let start_after_grow = initial_start_addr - INITIAL_COMMIT_SIZE;
         assert_eq!(committed_start_addr(&arena), start_after_grow);
         assert_eq!(data_capacity(&arena), capacity_after_grow);
-        assert_eq!(available(&arena), capacity_after_grow - FIRST_ALLOCATION_GOAL);
+        assert_eq!(available(&arena), capacity_after_grow - INITIAL_COMMIT_SIZE);
 
         // Reset: cursor returns to the top, but the grown chunk persists
         arena.reset();
