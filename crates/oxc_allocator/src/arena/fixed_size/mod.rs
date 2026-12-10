@@ -33,8 +33,6 @@
 //!
 //! * Other: Same as Mac and Linux.
 //!   Note: Fixed size arenas are only supported on 64-bit platforms, so WASM32 is not relevant here.
-//!
-//! [`System`]: std::alloc::System
 
 use std::{
     ptr::NonNull,
