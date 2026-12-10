@@ -20,9 +20,9 @@ pub use crate::utils::jest::parse_jest_fn::{
     ParsedJestFnCall as ParsedJestFnCallNew, parse_jest_fn_call, validate_expect_type_of_call,
 };
 use crate::{LintContext, ast_util::get_symbol_id_of_variable};
-pub use padding_around_block::report_missing_padding_before_jest_block;
+pub use padding::{PaddingConfig, PaddingStatement, check_padding};
 
-mod padding_around_block;
+mod padding;
 mod parse_jest_fn;
 
 const JEST_METHOD_NAMES: [&str; 19] = [
@@ -503,7 +503,7 @@ mod test {
     use std::{rc::Rc, sync::Arc};
 
     use oxc_allocator::Allocator;
-    use oxc_parser::Parser;
+    use oxc_parser::Source;
     use oxc_semantic::SemanticBuilder;
     use oxc_span::SourceType;
 
@@ -519,7 +519,7 @@ mod test {
 
         let build_ctx = |path: &'static str| {
             let source_type = SourceType::default();
-            let parser_ret = Parser::new(&allocator, "", source_type).parse();
+            let parser_ret = Source::from_str("", source_type, &allocator).parse();
             let program = allocator.alloc(parser_ret.program);
             let semantic = SemanticBuilder::new_linter().build(program).semantic;
             Rc::new(ContextHost::new(

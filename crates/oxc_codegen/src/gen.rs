@@ -232,12 +232,26 @@ impl Gen for IfStatement<'_> {
 
 fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     p.print_space_before_identifier();
+    // A synthetic condition can contain source expressions, such as the props
+    // compared by React Compiler cache checks. Mapping those expressions makes
+    // coverage tools attribute the generated branches to the original source.
+    #[cfg(feature = "sourcemap")]
+    let synthetic_sourcemap = if if_stmt.span.is_empty() {
+        p.add_unmapped_source_mapping();
+        p.sourcemap_builder.take()
+    } else {
+        None
+    };
     p.add_source_mapping(if_stmt.span);
     p.print_str("if");
     p.print_soft_space();
     p.print_ascii_byte(b'(');
     p.print_expression(&if_stmt.test);
     p.print_ascii_byte(b')');
+    #[cfg(feature = "sourcemap")]
+    if let Some(builder) = synthetic_sourcemap {
+        p.sourcemap_builder = Some(builder);
+    }
 
     match &if_stmt.consequent {
         Statement::BlockStatement(block) => {
@@ -271,6 +285,9 @@ fn print_if(if_stmt: &IfStatement<'_>, p: &mut Codegen, ctx: Context) {
     if let Some(alternate) = if_stmt.alternate.as_ref() {
         p.print_semicolon_if_needed();
         p.print_space_before_identifier();
+        if if_stmt.span.is_empty() {
+            p.add_unmapped_source_mapping();
+        }
         p.print_str("else");
         match alternate {
             Statement::BlockStatement(block) => {
@@ -1611,6 +1628,20 @@ impl GenExpr for PrivateFieldExpression<'_> {
     }
 }
 
+/// The span of the node a callee prints first, which is the node that maps the start of a call.
+///
+/// Member expressions and calls do not map their own span; their first token comes from their
+/// object or callee.
+fn callee_start_span(callee: &Expression<'_>) -> Span {
+    match callee {
+        Expression::StaticMemberExpression(e) => callee_start_span(&e.object),
+        Expression::ComputedMemberExpression(e) => callee_start_span(&e.object),
+        Expression::PrivateFieldExpression(e) => callee_start_span(&e.object),
+        Expression::CallExpression(e) => callee_start_span(&e.callee),
+        _ => callee.span(),
+    }
+}
+
 impl GenExpr for CallExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
         let is_statement = p.start_of_stmt == p.code_len();
@@ -1625,6 +1656,11 @@ impl GenExpr for CallExpression<'_> {
             if pure {
                 p.add_source_mapping(self.span);
                 p.print_annotation_comment(self.span.start, AnnotationKind::Pure, false);
+            } else if callee_start_span(&self.callee).is_empty() {
+                // A callee that starts with a generated node, such as a helper reference or
+                // `Math` in `Math.pow(a, b)`, prints no mapping at the start of the call. A stack
+                // trace reports a call at its callee, so map the call's own span there instead.
+                p.add_source_mapping(self.span);
             }
             if is_export_default {
                 p.start_of_default_export = p.code_len();
@@ -1782,6 +1818,7 @@ impl Gen for ObjectPropertyKind<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
             Self::ObjectProperty(prop) => prop.print(p, ctx),
+            Self::MethodProperty(prop) => prop.print(p, ctx),
             Self::SpreadProperty(elem) => elem.print(p, ctx),
         }
     }
@@ -1789,55 +1826,8 @@ impl Gen for ObjectPropertyKind<'_> {
 
 impl Gen for ObjectProperty<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
-        if let Expression::FunctionExpression(func) = &self.value {
+        if matches!(self.value, Expression::FunctionExpression(_)) {
             p.add_source_mapping(self.span);
-            let is_accessor = match &self.kind {
-                PropertyKind::Init => false,
-                PropertyKind::Get => {
-                    p.print_str("get");
-                    p.print_soft_space();
-                    true
-                }
-                PropertyKind::Set => {
-                    p.print_str("set");
-                    p.print_soft_space();
-                    true
-                }
-            };
-            if self.method || is_accessor {
-                if func.r#async {
-                    p.print_space_before_identifier();
-                    p.print_str("async");
-                    p.print_soft_space();
-                }
-                if func.generator {
-                    p.print_ascii_byte(b'*');
-                }
-                self.key.print(p, ctx);
-                if let Some(type_parameters) = &func.type_parameters {
-                    type_parameters.print(p, ctx);
-                }
-                p.print_ascii_byte(b'(');
-                if let Some(this_param) = &func.this_param {
-                    this_param.print(p, ctx);
-                    if !func.params.is_empty() || func.params.rest.is_some() {
-                        p.print_ascii_byte(b',');
-                        p.print_soft_space();
-                    }
-                }
-                func.params.print(p, ctx);
-                p.print_ascii_byte(b')');
-                if let Some(return_type) = &func.return_type {
-                    p.print_colon();
-                    p.print_soft_space();
-                    return_type.print(p, ctx);
-                }
-                if let Some(body) = &func.body {
-                    p.print_soft_space();
-                    body.print(p, ctx);
-                }
-                return;
-            }
         }
 
         let mut shorthand = false;
@@ -1874,6 +1864,55 @@ impl Gen for ObjectProperty<'_> {
     }
 }
 
+impl Gen for ObjectMethodProperty<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        let func = &self.value;
+        p.add_source_mapping(self.span);
+        match self.kind {
+            ObjectMethodKind::Method => {}
+            ObjectMethodKind::Get => {
+                p.print_str("get");
+                p.print_soft_space();
+            }
+            ObjectMethodKind::Set => {
+                p.print_str("set");
+                p.print_soft_space();
+            }
+        }
+        if func.r#async {
+            p.print_space_before_identifier();
+            p.print_str("async");
+            p.print_soft_space();
+        }
+        if func.generator {
+            p.print_ascii_byte(b'*');
+        }
+        self.key.print(p, ctx);
+        if let Some(type_parameters) = &func.type_parameters {
+            type_parameters.print(p, ctx);
+        }
+        p.print_ascii_byte(b'(');
+        if let Some(this_param) = &func.this_param {
+            this_param.print(p, ctx);
+            if !func.params.is_empty() || func.params.rest.is_some() {
+                p.print_ascii_byte(b',');
+                p.print_soft_space();
+            }
+        }
+        func.params.print(p, ctx);
+        p.print_ascii_byte(b')');
+        if let Some(return_type) = &func.return_type {
+            p.print_colon();
+            p.print_soft_space();
+            return_type.print(p, ctx);
+        }
+        if let Some(body) = &func.body {
+            p.print_soft_space();
+            body.print(p, ctx);
+        }
+    }
+}
+
 impl Gen for PropertyKey<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         match self {
@@ -1907,11 +1946,11 @@ impl Gen for PropertyKey<'_> {
 
 impl GenExpr for ArrowFunctionExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        let wrap = precedence >= Precedence::Assign || self.pife;
-        // Clear FORBID_IN: always for param defaults (always parenthesized), and for
-        // the concise body only when the arrow is wrapped (which resets the `for` init).
-        let params_ctx = ctx & Context::FORBID_IN.not();
-        let body_ctx = if wrap { params_ctx } else { ctx };
+        // Wrap arrows in a `for` init: JavaScriptCore rejects an `in` in their params or block
+        // body there (https://bugs.webkit.org/show_bug.cgi?id=313669).
+        let wrap = precedence >= Precedence::Assign || self.pife || ctx.forbid_in();
+        // Params and body are either wrapped or outside a `for` init, so `in` is allowed.
+        let inner_ctx = ctx & Context::FORBID_IN.not();
         p.wrap(wrap, |p| {
             // `pife` wrap: emit leading comments inside the `(`, so the
             // source position `(/* c */ arrow)` is preserved.
@@ -1942,7 +1981,7 @@ impl GenExpr for ArrowFunctionExpression<'_> {
                         && !param.optional
                 };
             p.wrap(!remove_params_wrap, |p| {
-                self.params.print(p, params_ctx);
+                self.params.print(p, inner_ctx);
             });
             if let Some(return_type) = &self.return_type {
                 p.print_colon();
@@ -1954,12 +1993,12 @@ impl GenExpr for ArrowFunctionExpression<'_> {
             p.print_soft_space();
             match &self.body {
                 ArrowFunctionBody::FunctionBody(b) => {
-                    b.print(p, body_ctx);
+                    b.print(p, inner_ctx);
                 }
                 expression @ match_expression!(ArrowFunctionBody) => {
                     let expression = expression.to_expression();
                     p.start_of_arrow_expr = p.code_len();
-                    expression.print_expr(p, Precedence::Comma, body_ctx);
+                    expression.print_expr(p, Precedence::Comma, inner_ctx);
                 }
             }
         });
@@ -2122,7 +2161,7 @@ impl GenExpr for AssignmentExpression<'_> {
             && matches!(self.left, AssignmentTarget::ObjectAssignmentTarget(_));
         p.wrap(wrap || precedence >= self.precedence(), |p| {
             p.add_source_mapping(self.span);
-            if !cjs_module_lexer::try_print_exports_computed_target(p, &self.left, ctx) {
+            if !cjs_module_lexer::try_print_exports_assignment_target(p, self, ctx) {
                 self.left.print(p, ctx);
             }
             // `a! = b`: keep a separator so the non-null `!` doesn't glue to `=` as `!=`.
@@ -2183,6 +2222,15 @@ impl Gen for AssignmentTargetPattern<'_> {
     }
 }
 
+impl Gen for ArrayAssignmentTargetElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_assignment_target_maybe_default().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayAssignmentTarget<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
@@ -2190,9 +2238,7 @@ impl Gen for ArrayAssignmentTarget<'_> {
 
         if let Some((first, others)) = self.elements.split_first() {
             let mut item = first;
-            if let Some(item) = item {
-                item.print(p, ctx);
-            }
+            item.print(p, ctx);
 
             for item_ref in others {
                 item = item_ref;
@@ -2200,16 +2246,14 @@ impl Gen for ArrayAssignmentTarget<'_> {
                 p.print_comma();
                 p.print_soft_space();
 
-                if let Some(item) = item {
-                    item.print(p, ctx);
-                }
+                item.print(p, ctx);
             }
 
             if let Some(rest) = &self.rest {
                 p.print_comma();
                 p.print_soft_space();
                 rest.print(p, ctx);
-            } else if item.is_none() {
+            } else if item.is_elision() {
                 p.print_comma();
             }
         } else if let Some(rest) = &self.rest {
@@ -2474,8 +2518,11 @@ impl GenExpr for NewExpression<'_> {
                 type_parameters.print(p, ctx);
             }
 
-            // Omit the "()" when minifying, but only when safe to do so
-            if !p.options.minify || !self.arguments.is_empty() || precedence >= Precedence::Postfix
+            // Without `()`, `<`, `>`, `+`, or `-` after `new C<T>` reparses `<T>` as operators.
+            if !p.options.minify
+                || !self.arguments.is_empty()
+                || self.type_arguments.is_some()
+                || precedence >= Precedence::Postfix
             {
                 p.print_arguments(self.span, &self.arguments, ctx);
             }
@@ -2492,12 +2539,15 @@ impl GenExpr for TSAsExpression<'_> {
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("as");
-            if type_starts_with_non_identifier(&self.type_annotation) {
+            let wrap_type = ends_with_asserts_reference(&self.type_annotation);
+            if wrap_type || type_starts_with_non_identifier(&self.type_annotation) {
                 p.print_soft_space();
             } else {
                 p.print_hard_space();
             }
-            self.type_annotation.print(p, ctx);
+            p.wrap(wrap_type, |p| {
+                self.type_annotation.print(p, ctx);
+            });
         });
     }
 }
@@ -2511,12 +2561,15 @@ impl GenExpr for TSSatisfiesExpression<'_> {
             p.print_soft_space();
             p.print_space_before_identifier();
             p.print_str("satisfies");
-            if type_starts_with_non_identifier(&self.type_annotation) {
+            let wrap_type = ends_with_asserts_reference(&self.type_annotation);
+            if wrap_type || type_starts_with_non_identifier(&self.type_annotation) {
                 p.print_soft_space();
             } else {
                 p.print_hard_space();
             }
-            self.type_annotation.print(p, ctx);
+            p.wrap(wrap_type, |p| {
+                self.type_annotation.print(p, ctx);
+            });
         });
     }
 }
@@ -2533,11 +2586,12 @@ impl GenExpr for TSNonNullExpression<'_> {
 
 impl GenExpr for TSInstantiationExpression<'_> {
     fn gen_expr(&self, p: &mut Codegen, precedence: Precedence, ctx: Context) {
-        // Member access and other postfix operations need grouping around the type arguments.
-        let wrap = precedence >= Precedence::Postfix;
+        // Wrap any operand: a following `<`, `>`, `+`, `-`, call, member access, or template
+        // would stop `f<T>` from reparsing as an instantiation expression.
+        let wrap = precedence > Precedence::Conditional;
         p.wrap(wrap, |p| {
             // Wrap a lower-precedence operand so `(a ?? b)<T>` isn't emitted as `a ?? b<T>`.
-            self.expression.print_expr(p, Precedence::Prefix, ctx);
+            self.expression.print_expr(p, Precedence::Postfix, ctx);
             self.type_arguments.print(p, ctx);
         });
         if p.options.minify && !wrap {
@@ -3198,6 +3252,15 @@ impl Gen for BindingRestElement<'_> {
     }
 }
 
+impl Gen for ArrayPatternElement<'_> {
+    fn r#gen(&self, p: &mut Codegen, ctx: Context) {
+        match self {
+            Self::Elision(_) => {}
+            _ => self.to_binding_pattern().print(p, ctx),
+        }
+    }
+}
+
 impl Gen for ArrayPattern<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.add_source_mapping(self.span);
@@ -3205,9 +3268,7 @@ impl Gen for ArrayPattern<'_> {
 
         if let Some((first, others)) = self.elements.split_first() {
             let mut item = first;
-            if let Some(item) = item {
-                item.print(p, ctx);
-            }
+            item.print(p, ctx);
 
             for item_ref in others {
                 item = item_ref;
@@ -3215,16 +3276,14 @@ impl Gen for ArrayPattern<'_> {
                 p.print_comma();
                 p.print_soft_space();
 
-                if let Some(item) = item {
-                    item.print(p, ctx);
-                }
+                item.print(p, ctx);
             }
 
             if let Some(rest) = &self.rest {
                 p.print_comma();
                 p.print_soft_space();
                 rest.print(p, ctx);
-            } else if item.is_none() {
+            } else if item.is_elision() {
                 p.print_comma();
             }
         } else if let Some(rest) = &self.rest {
@@ -3247,25 +3306,16 @@ impl Gen for AssignmentPattern<'_> {
 
 impl Gen for Decorator<'_> {
     fn r#gen(&self, p: &mut Codegen, _ctx: Context) {
-        fn need_wrap(expr: &Expression) -> bool {
-            match expr {
-                // "@foo"
-                // "@foo.bar"
-                // "@foo.#bar"
-                Expression::Identifier(_)
-                | Expression::StaticMemberExpression(_)
-                | Expression::PrivateFieldExpression(_) => false,
-                Expression::CallExpression(call_expr) => need_wrap(&call_expr.callee),
-                // "@(foo + bar)"
-                // "@(() => {})"
-                // "@(foo['bar'])"
-                _ => true,
-            }
-        }
-
         p.add_source_mapping(self.span);
         p.print_ascii_byte(b'@');
-        let wrap = need_wrap(&self.expression);
+        let wrap = match &self.expression {
+            Expression::CallExpression(call) => !call.callee.is_decorator_member_expression(),
+            expr => match expr.without_parentheses() {
+                Expression::FunctionExpression(f) if f.pife && f.is_expression() => false,
+                Expression::ArrowFunctionExpression(a) if a.pife => false,
+                _ => !expr.is_decorator_member_expression(),
+            },
+        };
         p.wrap(wrap, |p| {
             self.expression.print_expr(p, Precedence::Lowest, Context::empty());
         });
@@ -3477,9 +3527,62 @@ fn type_starts_with_non_identifier(ty: &TSType) -> bool {
         TSType::TSLiteralType(lit) => {
             matches!(&lit.literal, TSLiteral::TemplateLiteral(_) | TSLiteral::StringLiteral(_))
         }
-        TSType::TSUnionType(u) => u.types.first().is_some_and(type_starts_with_non_identifier),
-        TSType::TSIntersectionType(i) => {
-            i.types.first().is_some_and(type_starts_with_non_identifier)
+        TSType::TSUnionType(u) => u.types.first().is_some_and(|first| {
+            parenthesize_check_type_of_union_type(first) || type_starts_with_non_identifier(first)
+        }),
+        TSType::TSIntersectionType(i) => i.types.first().is_some_and(|first| {
+            parenthesize_check_type_of_intersection_type(first)
+                || type_starts_with_non_identifier(first)
+        }),
+        _ => false,
+    }
+}
+
+/// Whether `ty` prints ending in a bare reference to a type named `asserts`.
+///
+/// TypeScript reads `asserts` followed by an identifier or keyword on the same line as the start
+/// of an assertion predicate (`asserts x`), so `(asserts) extends T ? A : B` must keep its
+/// parentheses wherever a keyword can follow the type. The type is followed through the nodes
+/// that print a child type last, such as `keyof asserts`, `T | asserts`, `() => asserts`,
+/// `infer U extends asserts`, and `!asserts`.
+/// A child the printer parenthesizes anyway may also count, which only adds redundant parentheses.
+fn ends_with_asserts_reference(ty: &TSType) -> bool {
+    match ty {
+        TSType::TSTypeReference(reference) => {
+            reference.type_arguments.is_none()
+                && matches!(
+                    &reference.type_name,
+                    TSTypeName::IdentifierReference(ident) if ident.name == "asserts"
+                )
+        }
+        TSType::TSUnionType(union) => union.types.last().is_some_and(ends_with_asserts_reference),
+        TSType::TSIntersectionType(intersection) => {
+            intersection.types.last().is_some_and(ends_with_asserts_reference)
+        }
+        TSType::TSTypeOperatorType(operator) => {
+            ends_with_asserts_reference(&operator.type_annotation)
+        }
+        TSType::TSFunctionType(function) => {
+            ends_with_asserts_reference(&function.return_type.type_annotation)
+        }
+        TSType::TSConstructorType(constructor) => {
+            ends_with_asserts_reference(&constructor.return_type.type_annotation)
+        }
+        TSType::TSConditionalType(conditional) => {
+            ends_with_asserts_reference(&conditional.false_type)
+        }
+        TSType::TSTypePredicate(predicate) => predicate
+            .type_annotation
+            .as_ref()
+            .is_some_and(|annotation| ends_with_asserts_reference(&annotation.type_annotation)),
+        TSType::TSInferType(infer) => {
+            infer.type_parameter.constraint.as_ref().is_some_and(ends_with_asserts_reference)
+        }
+        TSType::JSDocNullableType(nullable) => {
+            !nullable.postfix && ends_with_asserts_reference(&nullable.type_annotation)
+        }
+        TSType::JSDocNonNullableType(non_nullable) => {
+            !non_nullable.postfix && ends_with_asserts_reference(&non_nullable.type_annotation)
         }
         _ => false,
     }
@@ -3493,7 +3596,7 @@ impl Gen for TSConditionalType<'_> {
                 TSType::TSFunctionType(_)
                     | TSType::TSConstructorType(_)
                     | TSType::TSConditionalType(_)
-            ),
+            ) || ends_with_asserts_reference(&self.check_type),
             |p| {
                 self.check_type.print(p, ctx);
             },
@@ -3533,7 +3636,20 @@ impl Gen for TSConditionalType<'_> {
 impl Gen for TSInferType<'_> {
     fn r#gen(&self, p: &mut Codegen, ctx: Context) {
         p.print_str("infer ");
-        self.type_parameter.print(p, ctx);
+        let type_parameter = &self.type_parameter;
+        type_parameter.name.print(p, ctx);
+        if let Some(constraint) = &type_parameter.constraint {
+            p.print_str(" extends");
+            // An `infer` constraint is parsed with conditional types disallowed, so
+            // `infer U extends (A extends B ? C : D)` must keep its parentheses.
+            let wrap = matches!(constraint, TSType::TSConditionalType(_));
+            if wrap || type_starts_with_non_identifier(constraint) {
+                p.print_soft_space();
+            } else {
+                p.print_hard_space();
+            }
+            p.wrap(wrap, |p| constraint.print(p, ctx));
+        }
     }
 }
 
@@ -3564,7 +3680,9 @@ impl Gen for TSMappedType<'_> {
         p.print_ascii_byte(b'[');
         self.key.print(p, ctx);
         p.print_str(" in ");
-        self.constraint.print(p, ctx);
+        p.wrap(self.name_type.is_some() && ends_with_asserts_reference(&self.constraint), |p| {
+            self.constraint.print(p, ctx);
+        });
         if let Some(name_type) = &self.name_type {
             p.print_str(" as ");
             name_type.print(p, ctx);
@@ -4014,6 +4132,13 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         p.print_space_before_identifier();
         p.print_string_literal(&self.id, false);
 
+        if let Some(attributes) = &self.attributes {
+            p.print_soft_space();
+            p.print_str("with");
+            p.print_soft_space();
+            print_ts_module_attributes(attributes, p, ctx);
+        }
+
         if let Some(body) = &self.body {
             p.print_soft_space();
             body.print(p, ctx);
@@ -4022,6 +4147,25 @@ impl Gen for TSExternalModuleDeclaration<'_> {
         }
         p.needs_semicolon = false;
     }
+}
+
+fn print_ts_module_attributes(attributes: &WithClause<'_>, p: &mut Codegen, ctx: Context) {
+    let Some(first) = attributes.with_entries.first() else {
+        p.print_str("{}");
+        return;
+    };
+    // ESTree exposes only the entries. Anchor braces to the first and last entries
+    // so native and ESTree codegen produce the same source maps.
+    let span = Span::new(first.span.start, attributes.with_entries.last().unwrap().span.end);
+    p.print_curly_braces(span, false, |p| {
+        for attribute in &attributes.with_entries {
+            p.print_leading_comments(attribute.span.start);
+            p.print_indent();
+            attribute.print(p, ctx);
+            p.print_semicolon();
+            p.print_soft_newline();
+        }
+    });
 }
 
 impl Gen for TSNamespaceDeclaration<'_> {

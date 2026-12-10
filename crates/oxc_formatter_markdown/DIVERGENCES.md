@@ -2,6 +2,44 @@
 
 Admission reasons and rules: see `crates/oxc_formatter_core/FORMATTER_POLICY.md` "Known divergences".
 
+## blank-line-in-html-block-in-container
+
+- Why: uniform-rule (an empty line takes no indention; `oxc_formatter_core`'s FORMATTER_POLICY.md "Blank lines")
+- Pin: `tests/fixtures/markdown/html-block-blank-line-in-container.md`
+
+````markdown
+<!-- input -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- ours -->
+- item
+
+  <pre>
+  a
+
+  b
+  </pre>
+
+<!-- prettier: the blank line is `  ` (`> ` in a blockquote) -->
+- item
+
+  <pre>
+  a
+  
+  b
+  </pre>
+````
+
+A blank line of an HTML block in a list item or a blockquote takes no indentation, and the blockquote's `>` no trailing space,
+as Prettier prints a blank line of an HTML comment block there.
+Prettier prints an HTML block's lines with literal lines, which write the container's indentation without trimming it.
+
 ## indented-code-tab
 
 - Why: uniform-rule (same construct, same output: space-indented code block)
@@ -499,7 +537,7 @@ Next to one only, every browser renders a space, so a break there is whitespace 
 ```
 
 Under `proseWrap: always`, a space next to one Chinese / Japanese character only may wrap, as between Latin words (DIVERGENCES.md#cj-line-break).
-The rule applies in HTML too (`oxc_formatter_htmlish`'s DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
+The rule applies in HTML too (crates/oxc_formatter_htmlish/DIVERGENCES.md#cj-whitespace), and Prettier itself wraps a space between a Korean and a CJ letter.
 
 ## wiki-link-risk-link-text
 
@@ -625,3 +663,33 @@ A footnote's single paragraph follows the marker only when it prints as one line
 Prettier asks `preserve` whether the source is one line, and its block form above moves the lazy `=` into the footnote,
 where it underlines the paragraph.
 Its `never` keeps the marker line whatever the paragraph holds (admissible here); ours follows the same rule as the other modes.
+
+## definition-multiline-title-width
+
+- Why: cost
+- Pin: `tests/fixtures/markdown/prose-wrap/definition-multiline-title-width.md`
+- Drop when: the core printer can measure a multi-line `Text` as a whole, the way Prettier measures a string
+
+```markdown
+<!-- input (proseWrap: always) -->
+[label]: https://example.com/a/b "ttttttttttttttttttttttttttt
+second line of the title that is long enough"
+
+<!-- ours -->
+[label]: https://example.com/a/b "ttttttttttttttttttttttttttt
+second line of the title that is long enough"
+
+<!-- prettier -->
+[label]:
+  https://example.com/a/b
+  "ttttttttttttttttttttttttttt
+second line of the title that is long enough"
+```
+
+Under `proseWrap: always`, a definition that does not fit on one line puts its destination and title on lines of their own.
+With a multi-line title, ours measures only up to the title's first line break, as the core printer does for any multi-line `Text` (`oxc_formatter_core`'s FORMATTER_POLICY.md "Text width");
+Prettier measures the title as one string, the widths of all its lines summed, so the definition breaks even when every line fits.
+Layout-only, and only for a multi-line definition title under `always`.
+Matching it fully needs a core `TextWidth` mode for a whole-string measure, as markdown does not know the definition's start column when building the IR.
+Summing the widths from column 0 and expanding the group where they overflow would match a top-level definition, not yet done here:
+`oxc_formatter_htmlish` does so for Angular's block parameters (crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-multiline-as-written-width).

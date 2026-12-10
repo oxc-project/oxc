@@ -34,6 +34,16 @@ fn continues_expression(tokens: &TokensView, pos: usize) -> bool {
     matches_tk!(k, TemplateHead | TemplateNoSub)
 }
 
+/// Does the token at `pos` (of kind `k`) close or separate expressions: `:`, `,`, `;`, a closer, or
+/// the next part of a template?
+#[cpu_version(Generic)]
+fn closes_or_separates(tokens: &TokensView, pos: usize, k: u8) -> bool {
+    if k >= OP_KIND_BASE {
+        return matches!(tokens.src[pos], b':' | b',' | b')' | b']' | b'}' | b';');
+    }
+    matches_tk!(k, TemplateMiddle | TemplateTail)
+}
+
 impl Walk {
     #[cpu_version(Generic)]
     pub(super) fn step(&mut self, tokens: &TokensView, pos: usize) -> usize {
@@ -64,8 +74,13 @@ impl Walk {
         if newline && !self.operand_allowed() && !self.continues_line(tokens, pos) {
             self.asi(tokens, pos);
         }
-        // A binding that ended the line goes on with =, a comma or a type annotation only.
-        if newline && !self.operand_allowed() && self.top().declarator == Declarator::Bound {
+        // A binding that ended the line goes on with =, a comma or a type annotation only; a for or
+        // catch head stays open.
+        if newline
+            && !self.operand_allowed()
+            && self.top().declarator == Declarator::Bound
+            && self.top_kind() != FrameKind::Head
+        {
             let c = tokens.src[pos];
             if !(k >= OP_KIND_BASE && matches!(c, b'=' | b',' | b':')) {
                 self.end_statement();
@@ -81,7 +96,8 @@ impl Walk {
             self.end_region_by_break();
         }
         // Restricted productions: `return` / `throw` / `yield` / `break` / `continue` followed by a
-        // line break end their statement.
+        // line break end their statement. A bare `yield` ends only itself before a token that goes
+        // on with the expression around it.
         if newline
             && matches_tk!(
                 self.prev_kw,
@@ -89,7 +105,11 @@ impl Walk {
             )
             && self.top_kind() != FrameKind::TypeRegion
         {
-            self.end_statement();
+            if self.prev_kw == tk!(KwYield) && closes_or_separates(tokens, pos, k) {
+                self.value_done();
+            } else {
+                self.end_statement();
+            }
         }
         // A token that cannot continue a completed type ends it, as in x as T - 1.
         if self.top_kind() == FrameKind::TypeRegion
@@ -113,7 +133,7 @@ impl Walk {
                 let in_type = self.in_type();
                 let f = self.push(FrameKind::Sub);
                 f.decl = in_type;
-                self.set_operand();
+                self.operand_done();
                 e
             }
             tk!(TemplateTail) => {
@@ -186,6 +206,14 @@ impl Walk {
             return tokens.base_kind(pos, cpu) >= OP_KIND_BASE
                 && b"(<=:?!".contains(&tokens.src[pos]);
         }
+        // Decorators go on to their class on any line.
+        if self.top().decorated {
+            return true;
+        }
+        // Nothing ends an import or export declaration before its specifier and attributes.
+        if matches!(self.stmt_reg(), StmtReg::Import | StmtReg::Export | StmtReg::Attrs) {
+            return true;
+        }
         continues_expression(tokens, pos)
     }
 
@@ -214,6 +242,8 @@ impl Walk {
     fn end_region_by_break(&mut self) {
         let r = self.pop();
         match r.region {
+            // `for (let x: T` then a new line: the head goes on.
+            RegionRule::Inline if self.top_kind() == FrameKind::Head => self.set_value(),
             RegionRule::Stmt | RegionRule::Inline => self.end_statement(),
             RegionRule::Expr => {
                 // `x as T` then a new line: the value is complete.
@@ -239,11 +269,12 @@ impl Walk {
                 || (reg == StmtReg::Export && self.prev_kw == tk!(KwFrom))
             {
                 self.value_done();
+                // `with` may open the attributes on a later line, `assert` only on the same one.
                 let nx = tokens.peek(end, cpu);
                 let attrs = nx.kind == tk!(Ident)
-                    && !tokens.line_break_between(end, nx.pos, cpu)
                     && (tokens.ident_is(nx.pos, b"with", cpu)
-                        || tokens.ident_is(nx.pos, b"assert", cpu));
+                        || (tokens.ident_is(nx.pos, b"assert", cpu)
+                            && !tokens.line_break_between(end, nx.pos, cpu)));
                 if attrs {
                     self.set_stmt_reg(StmtReg::Attrs);
                     return;

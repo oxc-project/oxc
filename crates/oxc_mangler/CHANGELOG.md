@@ -4,6 +4,40 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0).
 
+## [0.162.0] - 2026-12-07
+
+### 💥 BREAKING CHANGES
+
+- 3d81e40 ast: [**BREAKING**] Add `Elision` to `ArrayPattern` elements (#30607) (Yuji Sugiura)
+
+### 🐛 Bug Fixes
+
+- d966992 mangler: Keep names of parameters and `catch` bindings with anonymous function defaults (#27732) (baltasarblanco)
+
+Full release notes: [0.162.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01620---2026-12-07)
+
+## [0.161.0] - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- a0c41dd mangler: Keep CommonJS wrapper names on top-level bindings (#27975) (Cestercian)
+
+Full release notes: [0.161.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01610---2026-11-30)
+
+## [0.160.0] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- adf284e mangler: Use debug names for private members (#30061) (Cameron)
+- 41dbc08 mangler: Keep names set by redeclarations with keepNames (#30055) (Dunqing)
+- 2f6a11f semantic: Keep catch parameters in the catch clause scope (#29635) (Dunqing)
+
+### ⚡ Performance
+
+- 209f078 mangler: Include digits in trailing character frequency order (#29437) (camc314)
+
+Full release notes: [0.160.0](https://github.com/oxc-project/oxc/blob/main/crates/CHANGELOG.md#01600---2026-11-23)
+
 ## [0.159.0] - 2026-11-16
 
 ### 🚀 Features

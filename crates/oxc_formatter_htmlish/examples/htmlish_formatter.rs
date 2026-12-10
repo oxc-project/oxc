@@ -15,7 +15,9 @@ use pico_args::Arguments;
 
 use oxc_allocator::Allocator;
 use oxc_formatter_core::{IndentStyle, LineWidth};
-use oxc_formatter_htmlish::{HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity};
+use oxc_formatter_htmlish::{
+    AstroCompressHtml, HtmlishFormatOptions, HtmlishVariant, WhitespaceSensitivity,
+};
 
 fn main() -> Result<(), String> {
     let mut args = Arguments::from_env();
@@ -32,10 +34,20 @@ fn main() -> Result<(), String> {
         Some("ignore") => WhitespaceSensitivity::Ignore,
         _ => WhitespaceSensitivity::Css,
     };
+    let astro_compress_html = match args
+        .opt_value_from_str::<&'static str, String>("--astro-compress-html")
+        .unwrap_or(None)
+        .as_deref()
+    {
+        Some("html") => AstroCompressHtml::Html,
+        Some("none") => AstroCompressHtml::None,
+        _ => AstroCompressHtml::Jsx,
+    };
     let name = args.free_from_str().unwrap_or_else(|_| "test.html".to_string());
     let source_text = fs::read_to_string(&name).map_err(|_| format!("Missing '{name}'"))?;
     let variant = match std::path::Path::new(&name).extension().and_then(|ext| ext.to_str()) {
         Some("vue") => HtmlishVariant::Vue,
+        Some("astro") => HtmlishVariant::Astro,
         Some("xhtml" | "xht") => HtmlishVariant::Xhtml,
         _ if name.ends_with(".component.html") => HtmlishVariant::Angular,
         _ => HtmlishVariant::Html,
@@ -47,6 +59,7 @@ fn main() -> Result<(), String> {
         bracket_same_line,
         single_attribute_per_line,
         variant,
+        astro_compress_html,
         ..Default::default()
     };
 

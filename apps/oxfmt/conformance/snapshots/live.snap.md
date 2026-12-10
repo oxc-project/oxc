@@ -117,7 +117,7 @@
 
 ## angular-in-js
 
-### Option 1: 222/240 (92.50%)
+### Option 1: 221/240 (92.08%)
 
 ```json
 {"printWidth":80}
@@ -155,6 +155,8 @@
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/ng-zorro-antd/components/time-picker/time-picker-panel.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__time-picker__time-picker-panel.component.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/ng-zorro-antd/components/transfer/transfer-list.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__transfer__transfer-list.component.ts.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
 - [externals/ng-zorro-antd/components/tree-select/tree-select.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__tree-select__tree-select.component.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 - [externals/ng-zorro-antd/components/upload/upload.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__upload__upload.component.ts.md)
@@ -179,15 +181,59 @@
 - [externals/ng-zorro-antd/components/tabs/tab-body.component.ts](diffs/angular-in-js/externals__ng-zorro-antd__components__tabs__tab-body.component.ts.md)
   - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
 
+## angular
+
+### Option 1: 791/804 (98.38%)
+
+```json
+{"printWidth":80}
+```
+
+- [externals/angular-adev/content/examples/i18n/src/app/app.component.html](diffs/angular/externals__angular-adev__content__examples__i18n__src__app__app.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#angular-i18n-content-as-written
+- [externals/angular-components/dev-app/input/input-demo.component.html](diffs/angular/externals__angular-components__dev-app__input__input-demo.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-action-without-parens
+- [externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/profiler/recording-timeline/visualizer-controls/visualizer-controls.component.html](diffs/angular/externals__angular-devtools__projects__ng-devtools__src__lib__devtools-tabs__profiler__recording-timeline__visualizer-controls__visualizer-controls.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/angular-devtools/projects/ng-devtools/src/lib/devtools-tabs/router-tree/router-details-row/route-details-row.component.html](diffs/angular/externals__angular-devtools__projects__ng-devtools__src__lib__devtools-tabs__router-tree__router-details-row__route-details-row.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/angular-devtools/src/app/demo-app/todo/home/todos.component.html](diffs/angular/externals__angular-devtools__src__app__demo-app__todo__home__todos.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-license-web/auth/sso/sso-manage.component.html](diffs/angular/externals__bitwarden-license-web__auth__sso__sso-manage.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-license-web/pam/approvals/withdraw-approval-dialog/withdraw-approval-dialog.component.html](diffs/angular/externals__bitwarden-license-web__pam__approvals__withdraw-approval-dialog__withdraw-approval-dialog.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-license-web/pam/rotation/managed-credentials/rotation-history.component.html](diffs/angular/externals__bitwarden-license-web__pam__rotation__managed-credentials__rotation-history.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent
+- [externals/bitwarden-license-web/pam/rotation/managed-credentials/rotation-job-drawer/rotation-job-drawer.component.html](diffs/angular/externals__bitwarden-license-web__pam__rotation__managed-credentials__rotation-job-drawer__rotation-job-drawer.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#interpolation-in-broken-parent
+- [externals/bitwarden-web/admin-console/organizations/shared/components/collection-dialog/collection-dialog.component.html](diffs/angular/externals__bitwarden-web__admin-console__organizations__shared__components__collection-dialog__collection-dialog.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
+- [externals/bitwarden-web/billing/organizations/change-plan-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__change-plan-dialog.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-root-chain-not-indented
+- [externals/bitwarden-web/billing/organizations/churn-mitigation-offer-dialog.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__churn-mitigation-offer-dialog.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+- [externals/bitwarden-web/billing/organizations/organization-subscription-cloud.component.html](diffs/angular/externals__bitwarden-web__billing__organizations__organization-subscription-cloud.component.html.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#interpolation-element-as-text
+
+### Option 2: 803/804 (99.88%)
+
+```json
+{"printWidth":100,"htmlWhitespaceSensitivity":"ignore"}
+```
+
+- [externals/angular-components/dev-app/input/input-demo.component.html](diffs/angular/externals__angular-components__dev-app__input__input-demo.component.html.md)
+  - apps/oxfmt/DIVERGENCES.md#js-in-angular-action-without-parens
+
 ## svelte
 
-### Option 1: 79/79 (100.00%)
+### Option 1: 87/87 (100.00%)
 
 ```json
 {"printWidth":80,"svelte":{}}
 ```
 
-### Option 2: 79/79 (100.00%)
+### Option 2: 87/87 (100.00%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"htmlWhitespaceSensitivity":"ignore","bracketSameLine":true,"svelteIndentScriptAndStyle":true,"svelteSortOrder":"options-scripts-styles-markup","svelte":{"indentScriptAndStyle":true,"sortOrder":"options-scripts-styles-markup"}}
@@ -195,29 +241,230 @@
 
 ## astro
 
-### Option 1: 108/112 (96.43%)
+### Option 1: 723/751 (96.27%)
 
 ```json
 {"printWidth":80,"astro":{}}
 ```
 
-- [externals/plugin-astro/other/prettier-ignore-js/input.astro](diffs/astro/externals__plugin-astro__other__prettier-ignore-js__input.astro.md)
-  - crates/oxc_formatter/DIVERGENCES.md#suppressed-terminator-per-semi
+- [externals/astro-examples/advanced-routing/src/layouts/Layout.astro](diffs/astro/externals__astro-examples__advanced-routing__src__layouts__Layout.astro.md)
+  - crates/oxc_formatter_css/DIVERGENCES.md#signed-value-resplit
+- [externals/astro-examples/framework-alpine/src/components/Counter.astro](diffs/astro/externals__astro-examples__framework-alpine__src__components__Counter.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-code-as-js
+- [externals/astro-starlight/src/user-components/Tabs.astro](diffs/astro/externals__astro-starlight__src__user-components__Tabs.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/common/Metadata.astro](diffs/astro/externals__astrowind__components__common__Metadata.astro.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/astrowind/pages/[...blog]/index.astro](diffs/astro/externals__astrowind__pages__[...blog]__index.astro.md)
+  - crates/oxc_formatter/DIVERGENCES.md#union-annotation-flat-retry
+- [externals/fulldev-ui/components/ui/sheet/sheet-content.astro](diffs/astro/externals__fulldev-ui__components__ui__sheet__sheet-content.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/fulldev-ui/components/ui/textarea/textarea.astro](diffs/astro/externals__fulldev-ui__components__ui__textarea__textarea.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/basic/html-class-attribute-with-line-breaks/input.astro](diffs/astro/externals__plugin-astro__basic__html-class-attribute-with-line-breaks__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/basic/html-srcset-attribute/input.astro](diffs/astro/externals__plugin-astro__basic__html-srcset-attribute__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/basic/html-style-attribute/input.astro](diffs/astro/externals__plugin-astro__basic__html-style-attribute__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/options/option-astro-compress-html-html/input.astro](diffs/astro/externals__plugin-astro__options__option-astro-compress-html-html__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/options/option-astro-compress-html-none/input.astro](diffs/astro/externals__plugin-astro__options__option-astro-compress-html-none__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/options/option-html-whitespace-sensitivity-ignore-component/input.astro](diffs/astro/externals__plugin-astro__options__option-html-whitespace-sensitivity-ignore-component__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-component-text-edges
+- [externals/plugin-astro/other/directive/input.astro](diffs/astro/externals__plugin-astro__other__directive__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-tag-form-as-written
+- [externals/plugin-astro/other/doctype-with-extra-attributes/input.astro](diffs/astro/externals__plugin-astro__other__doctype-with-extra-attributes__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
+- [externals/plugin-astro/other/dotted-component-name/input.astro](diffs/astro/externals__plugin-astro__other__dotted-component-name__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-component-text-edges
+- [externals/plugin-astro/other/expression-multiple-roots-stress/input.astro](diffs/astro/externals__plugin-astro__other__expression-multiple-roots-stress__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-multiple-roots
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/expression-multiple-roots/input.astro](diffs/astro/externals__plugin-astro__other__expression-multiple-roots__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-multiple-roots
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/preserve-tag-case/input.astro](diffs/astro/externals__plugin-astro__other__preserve-tag-case__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-tag-form-as-written
+- [externals/plugin-astro/other/slot-empty-container-html/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container-html__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#comment-only-element-edges
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace
+- [externals/plugin-astro/other/slot-empty-container-jsx/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container-jsx__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace
+- [externals/plugin-astro/other/slot-empty-container/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#comment-only-element-edges
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace
+- [externals/plugin-astro/other/srcset-commas/input.astro](diffs/astro/externals__plugin-astro__other__srcset-commas__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/other/style-attribute-quotes/input.astro](diffs/astro/externals__plugin-astro__other__style-attribute-quotes__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
 - [externals/plugin-astro/styles/format-nested-sass-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-sass-style-tag-content__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
+- [externals/plugin-astro/styles/format-nested-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-style-tag-content__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - [externals/plugin-astro/styles/with-indented-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-indented-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 - [externals/plugin-astro/styles/with-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 
-### Option 2: 109/112 (97.32%)
+### Option 2: 681/751 (90.68%)
 
 ```json
 {"printWidth":120,"singleQuote":true,"semi":false,"astroAllowShorthand":true,"astroCompressHTML":"html","astro":{"allowShorthand":true,"compressHTML":"html"}}
 ```
 
+- [externals/astro-examples/advanced-routing/src/layouts/Layout.astro](diffs/astro/externals__astro-examples__advanced-routing__src__layouts__Layout.astro.md)
+  - crates/oxc_formatter_css/DIVERGENCES.md#signed-value-resplit
+- [externals/astro-examples/basics/src/components/Welcome.astro](diffs/astro/externals__astro-examples__basics__src__components__Welcome.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#line-break-before-borrowed-end
+- [externals/astro-examples/framework-alpine/src/components/Counter.astro](diffs/astro/externals__astro-examples__framework-alpine__src__components__Counter.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-code-as-js
+- [externals/astro-examples/starlog/src/pages/index.astro](diffs/astro/externals__astro-examples__starlog__src__pages__index.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astro-starlight/src/components/AnchorHeading.astro](diffs/astro/externals__astro-starlight__src__components__AnchorHeading.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/astro-starlight/src/components/Head.astro](diffs/astro/externals__astro-starlight__src__components__Head.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astro-starlight/src/components/Hero.astro](diffs/astro/externals__astro-starlight__src__components__Hero.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astro-starlight/src/components/PageSidebar.astro](diffs/astro/externals__astro-starlight__src__components__PageSidebar.astro.md)
+  - crates/oxc_formatter_css/DIVERGENCES.md#block-comment-ending-line
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astro-starlight/src/components/Select.astro](diffs/astro/externals__astro-starlight__src__components__Select.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astro-starlight/src/components/SiteTitle.astro](diffs/astro/externals__astro-starlight__src__components__SiteTitle.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astro-starlight/src/components/SocialIcons.astro](diffs/astro/externals__astro-starlight__src__components__SocialIcons.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/blog/Grid.astro](diffs/astro/externals__astrowind__components__blog__Grid.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/blog/Headline.astro](diffs/astro/externals__astrowind__components__blog__Headline.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/blog/ListItem.astro](diffs/astro/externals__astrowind__components__blog__ListItem.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/blog/SinglePost.astro](diffs/astro/externals__astrowind__components__blog__SinglePost.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/blog/Tags.astro](diffs/astro/externals__astrowind__components__blog__Tags.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/common/Image.astro](diffs/astro/externals__astrowind__components__common__Image.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/ui/Headline.astro](diffs/astro/externals__astrowind__components__ui__Headline.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/ui/Timeline.astro](diffs/astro/externals__astrowind__components__ui__Timeline.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/widgets/Content.astro](diffs/astro/externals__astrowind__components__widgets__Content.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/widgets/Footer.astro](diffs/astro/externals__astrowind__components__widgets__Footer.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/widgets/Header.astro](diffs/astro/externals__astrowind__components__widgets__Header.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/widgets/Hero.astro](diffs/astro/externals__astrowind__components__widgets__Hero.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/widgets/Hero2.astro](diffs/astro/externals__astrowind__components__widgets__Hero2.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/components/widgets/HeroText.astro](diffs/astro/externals__astrowind__components__widgets__HeroText.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/astrowind/pages/homes/mobile-app.astro](diffs/astro/externals__astrowind__pages__homes__mobile-app.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/astrowind/pages/homes/personal.astro](diffs/astro/externals__astrowind__pages__homes__personal.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/astrowind/pages/homes/saas.astro](diffs/astro/externals__astrowind__pages__homes__saas.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/astrowind/pages/index.astro](diffs/astro/externals__astrowind__pages__index.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/fulldev-ui/components/blocks/header-4.astro](diffs/astro/externals__fulldev-ui__components__blocks__header-4.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/blocks/header-5.astro](diffs/astro/externals__fulldev-ui__components__blocks__header-5.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/blocks/sidebar-1.astro](diffs/astro/externals__fulldev-ui__components__blocks__sidebar-1.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/style-preview.astro](diffs/astro/externals__fulldev-ui__components__style-preview.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/avatar/avatar-image.astro](diffs/astro/externals__fulldev-ui__components__ui__avatar__avatar-image.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/combobox/combobox-input.astro](diffs/astro/externals__fulldev-ui__components__ui__combobox__combobox-input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/icon/icon.astro](diffs/astro/externals__fulldev-ui__components__ui__icon__icon.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/resizable/resizable-handle.astro](diffs/astro/externals__fulldev-ui__components__ui__resizable__resizable-handle.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/slider/slider.astro](diffs/astro/externals__fulldev-ui__components__ui__slider__slider.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/tabs/tabs-list.astro](diffs/astro/externals__fulldev-ui__components__ui__tabs__tabs-list.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/fulldev-ui/components/ui/textarea/textarea.astro](diffs/astro/externals__fulldev-ui__components__ui__textarea__textarea.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/fulldev-ui/components/ui/video/video.astro](diffs/astro/externals__fulldev-ui__components__ui__video__video.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/basic/html-class-attribute-with-line-breaks/input.astro](diffs/astro/externals__plugin-astro__basic__html-class-attribute-with-line-breaks__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/basic/html-custom-elements/input.astro](diffs/astro/externals__plugin-astro__basic__html-custom-elements__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+- [externals/plugin-astro/basic/inline-whitespace/input.astro](diffs/astro/externals__plugin-astro__basic__inline-whitespace__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/options/option-astro-allow-shorthand-false/input.astro](diffs/astro/externals__plugin-astro__options__option-astro-allow-shorthand-false__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/options/option-astro-compress-html-html/input.astro](diffs/astro/externals__plugin-astro__options__option-astro-compress-html-html__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/options/option-astro-compress-html-none/input.astro](diffs/astro/externals__plugin-astro__options__option-astro-compress-html-none__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted
+- [externals/plugin-astro/options/option-html-whitespace-sensitivity-css/input.astro](diffs/astro/externals__plugin-astro__options__option-html-whitespace-sensitivity-css__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/options/option-html-whitespace-sensitivity-ignore/input.astro](diffs/astro/externals__plugin-astro__options__option-html-whitespace-sensitivity-ignore__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/options/option-html-whitespace-sensitivity-strict/input.astro](diffs/astro/externals__plugin-astro__options__option-html-whitespace-sensitivity-strict__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/other/binary-expression/input.astro](diffs/astro/externals__plugin-astro__other__binary-expression__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/other/clean-self-closing/input.astro](diffs/astro/externals__plugin-astro__other__clean-self-closing__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/other/directive/input.astro](diffs/astro/externals__plugin-astro__other__directive__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-tag-form-as-written
+- [externals/plugin-astro/other/doctype-with-extra-attributes/input.astro](diffs/astro/externals__plugin-astro__other__doctype-with-extra-attributes__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#doctype-case
+- [externals/plugin-astro/other/expression-in-inline-tag/input.astro](diffs/astro/externals__plugin-astro__other__expression-in-inline-tag__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-code-as-js
+- [externals/plugin-astro/other/expression-multiple-roots-stress/input.astro](diffs/astro/externals__plugin-astro__other__expression-multiple-roots-stress__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-multiple-roots
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/expression-multiple-roots/input.astro](diffs/astro/externals__plugin-astro__other__expression-multiple-roots__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-jsx-multiple-roots
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/format-with-cursor-position/input.astro](diffs/astro/externals__plugin-astro__other__format-with-cursor-position__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-plugin-html-printer
+- [externals/plugin-astro/other/non-jsx-compatible-characters/input.astro](diffs/astro/externals__plugin-astro__other__non-jsx-compatible-characters__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/preserve-tag-case/input.astro](diffs/astro/externals__plugin-astro__other__preserve-tag-case__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-tag-form-as-written
+- [externals/plugin-astro/other/self-closing-script-expression/input.astro](diffs/astro/externals__plugin-astro__other__self-closing-script-expression__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/shorthand-in-expression/input.astro](diffs/astro/externals__plugin-astro__other__shorthand-in-expression__input.astro.md)
+  - apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode
+- [externals/plugin-astro/other/slot-empty-container-html/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container-html__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#comment-only-element-edges
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace
+- [externals/plugin-astro/other/slot-empty-container-jsx/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container-jsx__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace
+- [externals/plugin-astro/other/slot-empty-container/input.astro](diffs/astro/externals__plugin-astro__other__slot-empty-container__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#comment-only-element-edges
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-empty-slot-whitespace
+- [externals/plugin-astro/other/slots/input.astro](diffs/astro/externals__plugin-astro__other__slots__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-dropped-whitespace-only-child
 - [externals/plugin-astro/styles/format-nested-sass-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-sass-style-tag-content__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
+- [externals/plugin-astro/styles/format-nested-style-tag-content/input.astro](diffs/astro/externals__plugin-astro__styles__format-nested-style-tag-content__input.astro.md)
+  - crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body
 - [externals/plugin-astro/styles/with-indented-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-indented-sass__input.astro.md)
   - apps/oxfmt/DIVERGENCES.md#astro-style-lang-sass
 - [externals/plugin-astro/styles/with-sass/input.astro](diffs/astro/externals__plugin-astro__styles__with-sass__input.astro.md)
@@ -225,7 +472,7 @@
 
 ## markdown-mdn
 
-### Option 1: 359/362 (99.17%)
+### Option 1: 358/362 (98.90%)
 
 ```json
 {"printWidth":80,"bracketSameLine":true}
@@ -233,12 +480,14 @@
 
 - [externals/mdn-css-guides/custom_functions_and_mixins/using_custom_functions/index.md](diffs/markdown-mdn/externals__mdn-css-guides__custom_functions_and_mixins__using_custom_functions__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#value-semicolon-glue
+- [externals/mdn-css-guides/scroll-driven_animations/timeline_insets/index.md](diffs/markdown-mdn/externals__mdn-css-guides__scroll-driven_animations__timeline_insets__index.md.md)
+  - apps/oxfmt/DIVERGENCES.md#multiline-text-in-code-block-fits
 - [externals/mdn-css-guides/values_and_units/textual_data_types/index.md](diffs/markdown-mdn/externals__mdn-css-guides__values_and_units__textual_data_types__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#prelude-string-requote
 - [externals/mdn-learn/structuring_content/basic_html_syntax/index.md](diffs/markdown-mdn/externals__mdn-learn__structuring_content__basic_html_syntax__index.md.md)
   - crates/oxc_formatter_htmlish/DIVERGENCES.md#unquoted-value-with-slash
 
-### Option 2: 359/362 (99.17%)
+### Option 2: 358/362 (98.90%)
 
 ```json
 {"printWidth":100}
@@ -246,6 +495,8 @@
 
 - [externals/mdn-css-guides/custom_functions_and_mixins/using_custom_functions/index.md](diffs/markdown-mdn/externals__mdn-css-guides__custom_functions_and_mixins__using_custom_functions__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#value-semicolon-glue
+- [externals/mdn-css-guides/scroll-driven_animations/timeline_insets/index.md](diffs/markdown-mdn/externals__mdn-css-guides__scroll-driven_animations__timeline_insets__index.md.md)
+  - apps/oxfmt/DIVERGENCES.md#multiline-text-in-code-block-fits
 - [externals/mdn-css-guides/values_and_units/textual_data_types/index.md](diffs/markdown-mdn/externals__mdn-css-guides__values_and_units__textual_data_types__index.md.md)
   - crates/oxc_formatter_css/DIVERGENCES.md#prelude-string-requote
 - [externals/mdn-learn/structuring_content/basic_html_syntax/index.md](diffs/markdown-mdn/externals__mdn-learn__structuring_content__basic_html_syntax__index.md.md)
@@ -359,12 +610,14 @@
 - [externals/aws-cloudformation-templates/RainModules/load-balancer.yml](diffs/yaml/externals__aws-cloudformation-templates__RainModules__load-balancer.yml.md)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#comment-over-indented
 
-### Option 2: 301/302 (99.67%)
+### Option 2: 300/302 (99.34%)
 
 ```json
 {"printWidth":100,"tabWidth":4,"proseWrap":"always"}
 ```
 
+- [externals/aws-cloudformation-templates/EC2/ec2_with_waitcondition_template.yaml](diffs/yaml/externals__aws-cloudformation-templates__EC2__ec2_with_waitcondition_template.yaml.md)
+  - crates/oxc_formatter_yaml/DIVERGENCES.md#block-scalar-explicit-indent
 - [externals/aws-cloudformation-templates/RainModules/load-balancer.yml](diffs/yaml/externals__aws-cloudformation-templates__RainModules__load-balancer.yml.md)
   - crates/oxc_formatter_yaml/DIVERGENCES.md#comment-over-indented
 
@@ -447,11 +700,8 @@
 
 ## jsdoc
 
-### Option 1: 369/370 (99.73%)
+### Option 1: 370/370 (100.00%)
 
 ```json
 {"printWidth":100}
 ```
-
-- [externals/svelte/compiler/print/index.js](diffs/jsdoc/externals__svelte__compiler__print__index.js.md)
-  - ❓unclassified

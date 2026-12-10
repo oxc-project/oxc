@@ -7,12 +7,6 @@ Known divergences live in DIVERGENCES.md.
 
 Prettier compatible YAML formatter (`oxfmt`'s Tier 1 backend), using the `oxc_formatter_core` APIs.
 
-- Built on `oxc_formatter_core` for the language-agnostic IR + Printer + builders + macros
-  - See `crates/oxc_formatter_core/AGENTS.md` for the IR/pipeline details
-- Entry points (see their docs in `src/format.rs`):
-  - `format()` for standalone files, `format_to_ir()` for embedded use via the dispatcher (e.g. CSS front matter, JSDoc fenced blocks)
-  - `parse_for_format()`: the parse `format()` runs, exposed for callers that inspect the AST (e.g. the fixture harness's fingerprint)
-
 ### Parser
 
 Parses with [`oxc-yaml-parser`](https://crates.io/crates/oxc-yaml-parser).
@@ -28,6 +22,12 @@ The shared policy applies; YAML specifics:
 - `oxc-yaml-parser` is fail-fast (no partial AST), so any syntax error is an `Err`
 - Under-indented multi-line flow scalars (prettier#8602) are one such error
   - Prettier 3.9.6 also rejects them since its `yaml@2` upgrade, so the string corruption reported there cannot happen in either implementation
+
+### Semantics reference
+
+A `semantics` divergence is verified with yaml@2, the version Prettier bundles:
+the parser Prettier's `--debug-check` compares values with, and `oxc-yaml-parser`'s reference.
+Other implementations (libyaml, js-yaml) read some edge cases differently; the entry cites yaml@2's reading.
 
 ### Line endings
 

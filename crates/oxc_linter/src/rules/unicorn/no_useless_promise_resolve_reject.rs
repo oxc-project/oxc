@@ -1,13 +1,19 @@
+use schemars::JsonSchema;
+use serde::Deserialize;
+
 use oxc_ast::{
     AstKind,
-    ast::{Argument, CallExpression, MemberExpression},
+    ast::{
+        Argument, BinaryExpression, CallExpression, FunctionBody, MemberExpression,
+        ParenthesizedExpression,
+    },
 };
+use oxc_ast_visit::{Visit, walk};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
 use oxc_str::JSStr;
-use schemars::JsonSchema;
-use serde::Deserialize;
+use oxc_syntax::operator::BinaryOperator;
 
 use crate::{
     AstNode,
@@ -251,7 +257,7 @@ fn is_bind_member_expression(node: &AstNode) -> bool {
 }
 
 fn generate_fix<'a>(
-    call_expr: &CallExpression,
+    call_expr: &CallExpression<'a>,
     is_reject: bool,
     is_yield: bool,
     is_in_try_statement: bool,
@@ -263,14 +269,14 @@ fn generate_fix<'a>(
         return fixer.noop();
     }
 
-    let arg_text = if call_expr.arguments.is_empty() {
-        &String::new()
-    } else {
-        let arg = &call_expr.arguments[0];
+    let arg = call_expr.arguments.first();
+    let arg_text = if let Some(arg) = arg {
         if arg.is_spread() {
             return fixer.noop();
         }
         fixer.source_range(arg.span())
+    } else {
+        ""
     };
 
     if is_reject {
@@ -331,7 +337,10 @@ fn generate_fix<'a>(
                 text
             }
         } else {
-            if matches!(&call_expr.arguments[0], Argument::ObjectExpression(_)) {
+            if is_arrow_function_body
+                && let Some(arg) = arg
+                && needs_concise_arrow_parens(arg, &text, parent, ctx)
+            {
                 text = format!("({text})");
             }
             text
@@ -339,6 +348,61 @@ fn generate_fix<'a>(
     };
 
     fixer.replace(replace_range, replacement_text)
+}
+
+fn needs_concise_arrow_parens<'a>(
+    arg: &Argument<'a>,
+    arg_text: &str,
+    arrow_node: &AstNode<'a>,
+    ctx: &LintContext<'a>,
+) -> bool {
+    arg_text.starts_with('{')
+        || matches!(arg, Argument::AssignmentExpression(_))
+        || (is_inside_for_statement_init(arrow_node, ctx) && contains_in_operator(arg))
+}
+
+fn is_inside_for_statement_init(node: &AstNode, ctx: &LintContext) -> bool {
+    let mut current = node;
+    loop {
+        let parent = ctx.nodes().parent_node(current.id());
+        match parent.kind() {
+            AstKind::Program(_)
+            | AstKind::BlockStatement(_)
+            | AstKind::FunctionBody(_)
+            | AstKind::ParenthesizedExpression(_) => return false,
+            AstKind::ForStatement(for_stmt) => {
+                return for_stmt
+                    .init
+                    .as_ref()
+                    .is_some_and(|init| init.span() == current.kind().span());
+            }
+            _ => current = parent,
+        }
+    }
+}
+
+fn contains_in_operator(arg: &Argument<'_>) -> bool {
+    struct InOperatorFinder {
+        found: bool,
+    }
+
+    impl<'a> Visit<'a> for InOperatorFinder {
+        fn visit_binary_expression(&mut self, expr: &BinaryExpression<'a>) {
+            if expr.operator == BinaryOperator::In {
+                self.found = true;
+                return;
+            }
+            walk::walk_binary_expression(self, expr);
+        }
+
+        fn visit_parenthesized_expression(&mut self, _: &ParenthesizedExpression<'a>) {}
+
+        fn visit_function_body(&mut self, _: &FunctionBody<'a>) {}
+    }
+
+    let mut finder = InOperatorFinder { found: false };
+    finder.visit_argument(arg);
+    finder.found
 }
 
 #[test]
@@ -1186,6 +1250,44 @@ fn test() {
         (r"async () => Promise.resolve((bar, baz))", r"async () => (bar, baz)", None),
         // Arrow function returning an object
         (r"async () => Promise.resolve({})", r"async () => ({})", None),
+        (
+            r"async () => Promise.resolve({ ok: true } as object)",
+            r"async () => ({ ok: true } as object)",
+            None,
+        ),
+        (
+            r"async () => Promise.resolve({ ok: true } satisfies object)",
+            r"async () => ({ ok: true } satisfies object)",
+            None,
+        ),
+        (r"async () => Promise.resolve({value: 1}.value)", r"async () => ({value: 1}.value)", None),
+        (r"async () => Promise.resolve({} || fallback)", r"async () => ({} || fallback)", None),
+        (
+            r"async () => Promise.resolve(({value: 1}.value))",
+            r"async () => ({value: 1}.value)",
+            None,
+        ),
+        (r"async () => Promise.resolve(foo = bar)", r"async () => (foo = bar)", None),
+        (
+            r#"for (const getValue = async () => Promise.resolve("key" in object);;) {}"#,
+            r#"for (const getValue = async () => ("key" in object);;) {}"#,
+            None,
+        ),
+        (
+            r"async function foo() { return Promise.resolve({}); }",
+            r"async function foo() { return {}; }",
+            None,
+        ),
+        (
+            r"async function foo() { return Promise.resolve({ ok: true } as object); }",
+            r"async function foo() { return { ok: true } as object; }",
+            None,
+        ),
+        (
+            r"async function * foo() { yield Promise.resolve({}); }",
+            r"async function * foo() { yield {}; }",
+            None,
+        ),
         // Try statements
         (
             r"

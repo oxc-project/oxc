@@ -24,19 +24,46 @@ Content in another language goes to the session's dispatcher (`src/print/embed.r
 and in Angular (`src/print/angular.rs`) `{{ }}`, `[x]`, `[(x)]`, `(x)`, `*x`, `{{ }}` in another attribute's value, block parameters and `@let`.
 Vue's JS is a part in the file's script language, named by `JsInVueTemplate`;
 Angular's is TS, named by `JsInAngularTemplate`, read as the parser splits it (`AngularExpression`):
-each piece of code is dispatched on its own (the code, each pipe's argument, each statement of `(x)`, each expression of `*x` or a block's parameters),
-Angular's own syntax around them (pipes, comment, `;`, microsyntax, block parameters) prints in `src/print/angular.rs`,
-and the host tells JS what Angular reads of the code (`JsEmbeddedIn::template_expressions_only`).
+each piece of code is dispatched on its own (the code with its pipes, each statement of `(x)`, each expression of `*x` or a block's parameters),
+Angular's own syntax around them (comment, `;`, microsyntax, block parameters) prints in `src/print/angular.rs`,
+and the host tells JS what Angular reads of the code (`JsEmbeddedIn::template_expressions_only`, and `JsEmbeddedIn::pipes`:
+a pipe goes to JS as `(a) | new (~"name")((x))`, which JS prints as Angular writes it).
 The host translates either into JS's `JsRoot` and `JsEmbeddedIn`.
 An attribute's value is laid out by its language, in the layout its marker names (JS's `JsRoot`, CSS's `CssEmbeddedIn`):
-this crate only quotes it (`write_quoted`: the `"`, `&quot;` for a `"` in it, a group), and knows nothing of the language's syntax,
+this crate only quotes it (`write_quoted`: the `"` and a group; a `"` in the value is `&quot;`, by `dispatch_attribute_value`), and knows nothing of the language's syntax,
 but Angular's own (laid out around the pieces of JS in `src/print/angular.rs`).
+A `<script>` body's output gets one HTML fact back, which no source body holds: a `</script` it prints, which would end the element, is `<\/script` (`escape_script_end`),
+the same in a JS string or template and in JSON (an html-in-js template re-cooked from `<\/script>` prints one).
+
+`embeddedLanguageFormatting: off` keeps an embedded language as written, what the dialect's oracle leaves as written there;
+the dialect's own syntax formats, a part of it another formatter lays out included (DIVERGENCES.md#class-srcset-embedded-off):
+
+| Dialect | Embedded, as written under `off`                                           |
+| ------- | -------------------------------------------------------------------------- |
+| HTML    | `<script>` / `<style>` bodies, `style` / `on*` values, a front matter body |
+| Vue     | HTML's, and the blocks that are no markup, `{{ }}` and directive values    |
+| Angular | HTML's, and `{{ }}`, bindings, block parameters and `@let` values          |
+| Astro   | `<script>` / `<style>` bodies, `style` / `on*` values                      |
+
+A host asks the session (`FormatSession::formats_embedded_languages`), not whether a dispatcher is installed, which it is under `off` too.
+Astro's frontmatter, `{}` and its `jsx` template are its own language, whose code is JS: they format under `off`, and only `astroSkipFrontmatter` leaves the frontmatter as written.
+The host marks such a request (`DispatchRequest::host_language`, `print/astro/mod.rs`'s `dispatch_js`); JS failing to parse one prints it as written (rule 2 below).
+
+What the dialect's compiler makes of a part decides how it prints, in every dialect:
+
+1. A part it accepts is laid out by its construct's rule: Astro's `{/* c */}`, which renders nothing, as JSX lays out an empty container
+2. A part it rejects prints as written, its boundary this crate's (FORMATTER_POLICY.md "Error semantics"): `{{ a + }}`, `(click)="// c"`, Astro's `{a +}` and frontmatter.
+   What tells a rejection is the parser's reading (`None`: Angular's own grammar, what printing it as TS would read otherwise) and JS's parse error;
+   a rejection neither tells (an Angular binding's `a = b`) formats, which changes nothing the compiler reads.
+   In Astro's `jsx`, where the template is one dispatch, the error's position finds the expression (`print/astro/jsx.rs`'s `write_template`).
+   The structure (an unclosed `{`, a tag) is the parser's error, which fails the format
+3. A part it accepts that the part's formatter cannot stand behind prints as written (a comment JS has no place for)
 
 #### What Vue reads
 
 The output compiles as the input does, a template that does not compile included: to the same values and side effects.
 A handler's value is part of it: Vue reports a promise it rejects, and vue-tsc types it; a `;` decides whether the handler returns it (`$event => (…)` or `{…}`).
-The oracle is `@vue/compiler-sfc`, which compiles every `.vue` file (`@vue/compiler-dom`'s Node build);
+The oracle is `@vue/compiler-sfc`, which compiles every `.vue` file (`@vue/compiler-dom`'s Node build; oxc-htmlish-parser's `tasks/differential`, `probe.ts vue <source>`);
 the browser build, which reads some code otherwise (`isFnExpression` is a regex there), is none: it compiles in-DOM templates, no `.vue` file.
 vue-tsc (`@vue/language-core` 3.3.14) is one where it agrees with the compiler, and the compiler wins where it does not:
 vue-tsc returns the value of a lone expression statement whose last token is no `;` (`foo(() => { a(); })` too, which the compiler reads as statements),
@@ -51,17 +78,82 @@ Vue reads a value by its AST, but for its text in these places (`@vue/compiler-c
 | `v-for`     | split at `in` / `of` and the last commas               | the alias printed as the params Vue splits (`JsRoot::FunctionParams { parens_when_many }`), as written holding `in` / `of`                                                               |
 | `:style`    | a leading `[`                                          | no rule: no formatting moves the first token                                                                                                                                             |
 | every value | put in the render function as written                  | a line comment closed, a top-level sequence in no parens as written (`JsEmbeddedIn::inlines_code`)                                                                                       |
-| every value | character references, decoded before the code is read  | as written when it holds one (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written); a `{{ }}` is not checked                                                                |
+| every value | character references, decoded before the code is read  | as written when it holds one, a `{{ }}` one to a quote (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written)                                                                |
 
 A Vue release reading more of the text adds a row here, and its rule.
 
-- A part keeps what Vue reads by a print rule where one exists (a handler's `;`, parens, the value on its own lines before the quote)
+- A part keeps what Vue reads by a print rule where one exists (a handler's `;`, parens, the value on its own lines before the quote), JS's through its markers ("js-in-xxx" in `oxc_formatter`'s AGENTS.md)
   - What Vue reads wins over the options: under `semi: false`, a `;` still joins a handler's statements, a guard for Vue as the ASI guard is for JS
 - Where none does, or where the formatter cannot tell, it prints as written (`v-pre`, a top-level sequence in no parens, a line comment no line break closes)
-- Which reading a part has is its `JsInVueTemplate`, translated by the host into JS's markers, whose contract is `oxc_formatter`'s AGENTS.md "js-in-xxx"
-- Otherwise Prettier is matched, but for the divergences (`apps/oxfmt/DIVERGENCES.md`, this crate's DIVERGENCES.md); one where Prettier's output compiles otherwise is `semantics`
-  - Which parts dispatch, and how one lays out in the markup, shows only with its language formatted:
-    an embedding divergence, `apps/oxfmt`'s (this crate's fixtures run no dispatcher, every part prints as written)
+- A divergence where Prettier's output compiles otherwise is `semantics`;
+  one that shows only with a part's language formatted is an embedding divergence, `apps/oxfmt`'s (this crate's fixtures run no dispatcher)
+
+#### What Angular reads
+
+The output parses to the input's template AST, its expressions and i18n messages included.
+The oracle is the latest stable `@angular/compiler`'s `parseTemplate`, spans aside:
+oxc-htmlish-parser's `tasks/differential` pins it (`probe.ts angular <source>`; its AGENTS.md "The one rule" names the version).
+The output reads as the input does in every release Angular still supports (active and LTS), not in the oracle's only:
+no two tokens are glued into one that another release reads otherwise,
+so `- -a` prints `-(-a)`, never `--a`, which 22.2 reads as two negations and 22.3 as a decrement
+(apps/oxfmt's `conformance/fixtures/js-in-angular/update-formatted.component.html`).
+The formatter cannot see `preserveWhitespaces` (a component's, the app's, or `ngPreserveWhitespaces`), so a whitespace change must render the same under both:
+
+- `false` (the default) drops a whitespace-only text: whitespace added in a text renders, where only whitespace-only text was it does not
+- `true` keeps every text, as HTML does, which this crate's whitespace sensitivity already covers
+
+Angular reads the AST, but for its text in these places, each kept as Vue's are (a print rule, as written where none):
+
+| Where                              | What of the text                                                         | Kept by                                                                                                                                                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{{ }}`                            | the first `}}` outside a string ends it                                  | parens around an object (`oxc_formatter`'s AGENTS.md "js-in-xxx" names the known gap)                                                                                                                               |
+| every expression                   | Angular's own grammar, not TS's                                          | only what JS reads the same (`JsEmbeddedIn::template_expressions_only`); a JS reserved word as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-reserved-word-as-written), a block comment too (a regex to Angular) |
+| every expression                   | character references, decoded before the code is read                    | as written when it holds one, a `{{ }}` one to a quote (apps/oxfmt/DIVERGENCES.md#character-reference-in-code-as-written)                                                                                           |
+| `@let`                             | its `;` ends the value                                                   | the `;`, even under `semi: false`; a value ending in a comment as written (apps/oxfmt/DIVERGENCES.md#js-in-angular-let-comment-as-written)                                                                          |
+| `@placeholder` / `@loading`        | the last parameter runs to the `)`, whitespace included: an invalid time | the `)` right after it (DIVERGENCES.md#angular-time-parameter-before-paren)                                                                                                                                         |
+| around a block's markers           | whitespace                                                               | the markers glued where it renders and there is none (DIVERGENCES.md#angular-glued-block-markers)                                                                                                                   |
+| a block name                       | `@else⏎if` is an unknown block                                           | as written, on its own line (DIVERGENCES.md#angular-block-name-with-line-break)                                                                                                                                     |
+| a `//` comment in a start tag      | it runs to the line break, past the tag's `>`                            | a line break after it (DIVERGENCES.md#angular-start-tag-line-comment-end)                                                                                                                                           |
+| i18n content, `i18n-x` values, ICU | the message ID hashes it as written                                      | as written (DIVERGENCES.md#angular-i18n-content-as-written)                                                                                                                                                         |
+
+An Angular release reading more of the text adds a row here, and its rule.
+
+#### What Astro reads
+
+Astro's markup is neither HTML nor JSX: it parses only as htmlish, and compiles to HTML.
+`prettier-plugin-astro` (1.1.2) prints `jsx` by Prettier's JSX printer and `html` / `none` by Prettier's HTML printer, each its own way
+(it normalizes a tag's form and a class list in every mode, and keeps a `{}` in `pre` as written in no other dialect):
+this crate decides each part by one rule, in every mode but where the compiler reads the mode, checked in this order.
+
+`compressHTML` decides how the compiler reads whitespace, and so the markup's layout (rule 3); the file is Astro's in every mode, `jsx` too:
+the syntax it accepts, comments and their directives (`<!-- prettier-ignore -->`, `<!-- prettier-ignore-attribute -->`, `{/* prettier-ignore */}`),
+the options (`astro.allowShorthand`) and the values' formatting are the same in every mode.
+In `jsx`, what this crate decides that JSX cannot express is a hole it writes (`print/astro/jsx.rs`):
+JS lays out the JSX it reads and knows of Astro only the host facts `JsInAstroExpression` names, so no Astro rule goes into `oxc_formatter`.
+
+1. Semantics: the output compiles to the input's static HTML, under the file's `compressHTML`, and renders the same.
+   The oracle is `@astrojs/compiler-rs`'s `transform` (`compact`: `"jsx"`, `true` for `html`, `false` for `none`);
+   a plugin output that compiles otherwise is not followed (`semantics`), however the plugin prints it:
+   no `<>` around several roots (a `Fragment` to Astro), a prop as written (a component's, a custom element's: its compiler passes the string on),
+   `is:raw` content as written, the line break HTML drops after `<pre>` before a `{}` as written (its compiler puts it in the HTML); in `jsx`, a component's text edges as written
+2. The invariants (FORMATTER_POLICY.md "Known divergences" (2)), whatever the plugin prints
+3. The whitespace between nodes, and so the markup's layout, by how `compressHTML` reads it, the one part that differs by mode:
+   - `jsx` (the default) reads it as JSX does: JS lays out the template, the frontmatter aside, as one JSX element (`print/astro/jsx.rs`, `DialectRules::jsx_template`);
+     what JSX cannot hold is a hole this crate formats first (that module's doc), and a component's direct text reaches it as written (withastro/compiler-rs#216),
+     which JS keeps by the element's name (`JsxMarkup::reads_raw_text`). With no dispatcher (this crate's fixtures), the template prints as written: only JS lays it out.
+     An element whose name JSX cannot read prints as written: laid out by HTML's printer, its line breaks would drop spaces that render (none is in the corpora, and the plugin fails on one)
+   - `html` / `none` read it as HTML does: this crate lays out the template, as a `DialectRules` field lists where the two differ
+     (`lone_whitespace`, `empty_slot_counts_as_comment`), markup in `{}` hugging the code around it (`expression_markup_as_html`)
+   - Whitespace at a block's edge is free by its CSS display, as in every dialect, though an element whose children render nothing then matches `:empty`
+     (`<div> <slot /> </div>`): the plugin keeps it around a slot and a comment only (DIVERGENCES.md#astro-empty-slot-whitespace)
+4. A tag's form and an HTML element's attribute values as in every dialect, in every mode: a tag as written but a void element's `/>`,
+   a class list collapsed (as written under `sortTailwindcss.preserveWhitespace`), `style`, `on*`, `srcset` and `allow` formatted (in `jsx` holes), a doctype as in an HTML document (DIVERGENCES.md#doctype-case);
+   no text dropped, one before the frontmatter's fence included, which its compiler renders nothing of
+5. A `{}`'s code, Astro's own language, laid out by JS as a JSX expression container's in every mode, in `pre` too:
+   one of no code as an empty one (`{/* c */}`), one of markup up to its `}` (`{<a/> && b}`, children to Astro) as that markup;
+   a sequence in parens where its compiler reads it as one value (a child's, a prop's: `{(a, b)}`),
+   as written where it puts the code in a call's arguments (an HTML element's value, a spread's: apps/oxfmt/DIVERGENCES.md#astro-sequence-in-call-arguments-as-written)
+6. Where none of these decides, the plugin's layout of the file's mode; one not matched is `cost`, its entry naming what matching would require
 
 ### Preprocess
 
@@ -73,7 +165,7 @@ The AST is never rewritten.
 
 An end tag the source omits is never added (DIVERGENCES.md#unclosed-at-end, DIVERGENCES.md#omitted-end-tag).
 A normalization is applied only where it is known safe for every reader, as in `oxc_formatter_css` (its AGENTS.md "Case"):
-a void element prints `/>`, a doctype `<!doctype html>` in a standalone HTML document (a Vue file read as HTML too) or Angular template only,
+a void element prints `/>`, a doctype `<!doctype html>` in a standalone HTML document (a Vue file read as HTML too), Angular template or Astro file only,
 whose reader is an HTML parser (DIVERGENCES.md#doctype-case),
 and the tag and attribute names Prettier knows print lowercase in a `.html` file and a Vue file read as HTML only (DIVERGENCES.md#tag-name-case).
 
@@ -89,4 +181,4 @@ DUMP_IR=1 cargo run -p oxc_formatter_htmlish --example htmlish_formatter [filena
 node apps/oxfmt/node_modules/prettier/bin/prettier.cjs [filename]
 ```
 
-Fixtures and the example read `.vue` as Vue, `.xhtml` / `.xht` as XHTML and `*.component.html` as Angular.
+The example reads `.vue` as Vue, `.xhtml` / `.xht` as XHTML and `*.component.html` as Angular; fixtures do too, of the extensions `build.rs` lists (no `.xht`).

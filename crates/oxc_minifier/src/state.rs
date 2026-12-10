@@ -116,6 +116,10 @@ pub struct MinifierState<'a> {
     /// Pushed by `enter_function_body` and popped by `exit_function_body`.
     pub body_frames: NonEmptyStack<BodyFrame>,
 
+    /// Statement-list rewrites can revisit a statement after later declarators have been
+    /// traversed. Symbol values cannot establish initialization order during those rewrites.
+    pub reprocessing_statements: bool,
+
     /// Per-pass change accumulator populated by typed mutation helpers and
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
@@ -139,6 +143,7 @@ impl<'a> MinifierState<'a> {
                 hoisted_var_inlining_unsafe: false,
                 this_initialized_at: None,
             }),
+            reprocessing_statements: false,
             pass_changes: PassChanges::new(scoping.references_len(), allocator),
         }
     }

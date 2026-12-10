@@ -164,7 +164,7 @@ impl<'a> Transformer<'a> {
             x0_typescript: program
                 .source_type
                 .is_typescript()
-                .then(|| TypeScript::new(&self.typescript, &self.state)),
+                .then(|| TypeScript::new(&self.typescript, decorator_mode, &self.state)),
             x1_jsx: Jsx::new(
                 self.jsx,
                 self.env.es2018.object_rest_spread,
@@ -177,6 +177,7 @@ impl<'a> Transformer<'a> {
                 self.state.class_transform,
                 !self.typescript.allow_declare_fields
                     || self.typescript.remove_class_fields_without_initializer,
+                decorator_mode.is_legacy(),
             ),
             x2_es2021: ES2021::new(self.env.es2021),
             x2_es2020: ES2020::new(self.env.es2020),

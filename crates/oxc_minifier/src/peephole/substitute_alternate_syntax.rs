@@ -34,10 +34,7 @@ use super::PeepholeOptimizations;
 impl<'a> PeepholeOptimizations {
     pub fn substitute_object_property(prop: &mut ObjectProperty<'a>, ctx: &mut TraverseCtx<'a>) {
         // <https://tc39.es/ecma262/2024/multipage/ecmascript-language-expressions.html#sec-runtime-semantics-propertydefinitionevaluation>
-        if !prop.method
-            && let PropertyKey::StringLiteral(str) | PropertyKey::StaticStringLiteral(str) =
-                &prop.key
-        {
+        if let PropertyKey::StringLiteral(str) | PropertyKey::StaticStringLiteral(str) = &prop.key {
             // "{ __proto__ }" sets prototype, while "{ ['__proto__'] }" does not
             if str.value == "__proto__" {
                 return;
@@ -49,6 +46,13 @@ impl<'a> PeepholeOptimizations {
         // for shorthand normalisation in the same visit.
         Self::try_compress_property_key(&mut prop.key, ctx);
         Self::normalize_object_property_shorthand(prop);
+    }
+
+    pub fn substitute_object_method_property(
+        prop: &mut ObjectMethodProperty<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        Self::try_compress_property_key(&mut prop.key, ctx);
     }
 
     /// `{ x: x }` is observationally equivalent to `{ x }`, and codegen always
@@ -64,7 +68,7 @@ impl<'a> PeepholeOptimizations {
             return;
         }
         let Expression::Identifier(value) = &prop.value else { return };
-        if prop.key.is_computed() || prop.method || prop.kind != PropertyKind::Init {
+        if prop.key.is_computed() {
             return;
         }
         let PropertyKey::StaticIdentifier(key) = &prop.key else { return };
@@ -129,51 +133,49 @@ impl<'a> PeepholeOptimizations {
         prop: &mut MethodDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, true, ctx);
     }
 
     pub fn substitute_property_definition(
         prop: &mut PropertyDefinition<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
-        {
-            return;
-        }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
     }
 
     pub fn substitute_accessor_property(
         prop: &mut AccessorProperty<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        let property_key_parent: ClassPropertyKeyParent = prop.into();
-        // Only check for computed property restrictions if this is actually a computed property
-        if let PropertyKey::StringLiteral(str) = &prop.key
-            && str
-                .value
-                .as_str()
-                .is_some_and(|value| property_key_parent.should_keep_as_computed_property(value))
+        Self::substitute_class_property_key(&mut prop.key, prop.r#static, false, ctx);
+    }
+
+    /// Compress a class element's property key, preserving computed string keys that would
+    /// trigger early errors if made non-computed.
+    ///
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
+    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
+    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
+    fn substitute_class_property_key(
+        key: &mut PropertyKey<'a>,
+        is_static: bool,
+        is_method: bool,
+        ctx: &mut TraverseCtx<'a>,
+    ) {
+        if let PropertyKey::StringLiteral(str) = &*key
+            && let Some(value) = str.value.as_str()
         {
-            return;
+            let keep_computed = match value {
+                "prototype" => is_static,
+                "constructor" => !is_method || !is_static,
+                "#constructor" => true,
+                _ => false,
+            };
+            if keep_computed {
+                return;
+            }
         }
-        Self::try_compress_property_key(&mut prop.key, ctx);
+        Self::try_compress_property_key(key, ctx);
     }
 
     pub fn substitute_for_statement(stmt: &mut ForStatement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -184,8 +186,17 @@ impl<'a> PeepholeOptimizations {
         decl: &mut VariableDeclaration<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) {
+        if decl.kind != VariableDeclarationKind::Let {
+            return;
+        }
         for declarator in &mut decl.declarations {
-            Self::compress_variable_declarator(declarator, decl.kind, ctx);
+            // Destructuring Pattern has error throwing side effect.
+            if !declarator.id.is_destructuring_pattern()
+                && declarator.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
+                && let Some(old) = declarator.init.take()
+            {
+                ctx.drop_expression(&old);
+            }
         }
     }
 
@@ -1096,29 +1107,6 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
-    fn compress_variable_declarator(
-        decl: &mut VariableDeclarator<'a>,
-        kind: VariableDeclarationKind,
-        ctx: &mut TraverseCtx<'a>,
-    ) {
-        // Destructuring Pattern has error throwing side effect.
-        if matches!(
-            kind,
-            VariableDeclarationKind::Const
-                | VariableDeclarationKind::Using
-                | VariableDeclarationKind::AwaitUsing
-        ) || decl.id.is_destructuring_pattern()
-        {
-            return;
-        }
-        if !kind.is_var()
-            && decl.init.as_ref().is_some_and(|init| ctx.is_expression_undefined(init))
-            && let Some(old) = decl.init.take()
-        {
-            ctx.drop_expression(&old);
-        }
-    }
-
     /// Fold `Boolean`, ///
     /// `Boolean(a)` -> `!!a`
     /// `Number(0)` -> `0`
@@ -1400,7 +1388,22 @@ impl<'a> PeepholeOptimizations {
     }
 
     pub fn substitute_template_literal(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
-        let Expression::TemplateLiteral(t) = &*expr else { return };
+        let Expression::TemplateLiteral(t) = expr else { return };
+        // Tagged templates have observable raw text and do not reach this expression pass.
+        if !t.expressions.is_empty() {
+            for quasi in &mut t.quasis {
+                if !quasi.value.raw.contains('\\') {
+                    continue;
+                }
+                let Some(cooked) = quasi.value.cooked else { continue };
+                if !Self::is_escaped_template_literal_shorter(cooked, quasi.value.raw.len()) {
+                    continue;
+                }
+                let raw = Self::escape_string_for_template_literal(cooked);
+                quasi.value.raw = Str::from_cow_in(&raw, ctx);
+                ctx.notice_change();
+            }
+        }
         if t.may_have_side_effects(ctx) {
             return;
         }
@@ -1928,65 +1931,53 @@ impl<'a> PeepholeOptimizations {
         // `manual_pure_functions` (which matches named paths like `styled`)
         // can never apply — only an explicit `/* @__PURE__ */` annotation can.
         let is_pure = call_expr.pure && ctx.annotations();
+        let span = call_expr.span;
 
         if let Expression::ArrowFunctionExpression(f) = &mut call_expr.callee
             && !f.r#async
             && !f.params.has_parameter()
         {
-            if let Some(expr) = f.get_expression_mut() {
-                // Replace "(() => foo())()" with "foo()"
-                let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                    Expression::new_void_0(call_expr.span, ctx)
-                } else if let Some(taken) = Self::try_take_iife_body(expr, is_pure, ctx) {
-                    // Replace "(() => o.f)()()" with "(0, o.f)()"
-                    Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                } else {
-                    return;
-                };
-                ctx.replace_expression(e, new_value);
-                return;
-            }
-            let Some(body) = f.get_function_body_mut() else { return };
-            if body.statements.len() != 1 || !body.directives.is_empty() {
-                return;
-            }
-            match &mut body.statements[0] {
-                Statement::ExpressionStatement(expr_stmt) => {
-                    // Replace "(() => { foo() })()" with "(foo(), undefined)"
-                    let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                        Expression::new_void_0(call_expr.span, ctx)
-                    } else if let Some(taken) =
-                        Self::try_take_iife_body(&mut expr_stmt.expression, is_pure, ctx)
-                    {
-                        Self::join_sequence(
-                            expr_stmt.span,
-                            taken,
-                            Expression::new_void_0(call_expr.span, ctx),
-                            ctx,
-                        )
-                    } else {
+            let (body_expr, expr_stmt_span) = match &mut f.body {
+                ArrowFunctionBody::FunctionBody(body) => {
+                    if !body.directives.is_empty() {
                         return;
-                    };
-
-                    ctx.replace_expression(e, new_value);
-                }
-                Statement::ReturnStatement(ret_stmt) => {
-                    if let Some(argument) = &mut ret_stmt.argument {
+                    }
+                    match body.statements.as_mut_slice() {
+                        // Replace "(() => { foo() })()" with "(foo(), undefined)"
+                        [Statement::ExpressionStatement(expr_stmt)] => {
+                            let expr_stmt_span = expr_stmt.span;
+                            (&mut expr_stmt.expression, Some(expr_stmt_span))
+                        }
                         // Replace "(() => { return foo() })()" with "foo()"
-                        let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
-                            Expression::new_void_0(call_expr.span, ctx)
-                        } else if let Some(taken) = Self::try_take_iife_body(argument, is_pure, ctx)
-                        {
-                            // Replace "(() => { return o.f })()()" with "(0, o.f)()"
-                            Self::preserve_indirect_access_if_needed(call_expr.span, taken, ctx)
-                        } else {
-                            return;
-                        };
-                        ctx.replace_expression(e, new_value);
+                        [Statement::ReturnStatement(ret_stmt)] => {
+                            let Some(argument) = &mut ret_stmt.argument else { return };
+                            (argument, None)
+                        }
+                        _ => return,
                     }
                 }
-                _ => {}
-            }
+                // Replace "(() => foo())()" with "foo()"
+                body => (body.to_expression_mut(), None),
+            };
+
+            let new_value = if is_pure && Self::is_expression_result_unused(ctx) {
+                Expression::new_void_0(span, ctx)
+            } else if let Some(taken) = Self::try_take_iife_body(body_expr, is_pure, ctx) {
+                if let Some(expr_stmt_span) = expr_stmt_span {
+                    Self::join_sequence(
+                        expr_stmt_span,
+                        taken,
+                        Expression::new_void_0(span, ctx),
+                        ctx,
+                    )
+                } else {
+                    // Replace "(() => o.f)()()" / "(() => { return o.f })()()" with "(0, o.f)()"
+                    Self::preserve_indirect_access_if_needed(span, taken, ctx)
+                }
+            } else {
+                return;
+            };
+            ctx.replace_expression(e, new_value);
         }
     }
 
@@ -2075,67 +2066,5 @@ impl<'a> PeepholeOptimizations {
             e.pure,
             ctx,
         )
-    }
-}
-
-struct ClassPropertyKeyParent {
-    pub ty: ClassPropertyKeyParentType,
-    /// Whether the property is static.
-    pub r#static: bool,
-}
-
-impl ClassPropertyKeyParent {
-    /// Whether the key should be kept as a computed property to avoid early errors.
-    ///
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-static-semantics-classelementkind>
-    /// <https://tc39.es/ecma262/2024/multipage/ecmascript-language-functions-and-classes.html#sec-class-definitions-static-semantics-early-errors>
-    /// <https://arai-a.github.io/ecma262-compare/?pr=2417&id=sec-class-definitions-static-semantics-early-errors>
-    fn should_keep_as_computed_property(&self, key: &str) -> bool {
-        match key {
-            "prototype" => self.r#static,
-            "constructor" => match self.ty {
-                // Uncaught SyntaxError: Class constructor may not be an accessor
-                ClassPropertyKeyParentType::MethodDefinition => !self.r#static,
-                // Uncaught SyntaxError: Classes may not have a field named 'constructor'
-                // Uncaught SyntaxError: Class constructor may not be a private method
-                ClassPropertyKeyParentType::AccessorProperty
-                | ClassPropertyKeyParentType::PropertyDefinition => true,
-            },
-            "#constructor" => true,
-            _ => false,
-        }
-    }
-}
-
-enum ClassPropertyKeyParentType {
-    PropertyDefinition,
-    AccessorProperty,
-    MethodDefinition,
-}
-
-impl From<&PropertyDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(prop: &PropertyDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::PropertyDefinition, r#static: prop.r#static }
-    }
-}
-
-impl From<&AccessorProperty<'_>> for ClassPropertyKeyParent {
-    fn from(accessor: &AccessorProperty<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::AccessorProperty, r#static: accessor.r#static }
-    }
-}
-
-impl From<&MethodDefinition<'_>> for ClassPropertyKeyParent {
-    fn from(method: &MethodDefinition<'_>) -> Self {
-        Self { ty: ClassPropertyKeyParentType::MethodDefinition, r#static: method.r#static }
-    }
-}
-
-impl<T> From<&mut T> for ClassPropertyKeyParent
-where
-    ClassPropertyKeyParent: for<'a> std::convert::From<&'a T>,
-{
-    fn from(prop: &mut T) -> Self {
-        (&*prop).into()
     }
 }

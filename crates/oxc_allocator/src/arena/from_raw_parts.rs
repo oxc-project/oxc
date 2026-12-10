@@ -1,7 +1,7 @@
-//! Methods only available when `from_raw_parts` feature is enabled.
+//! Methods only available when `fixed_size` feature is enabled.
 //! These methods are only used by raw transfer.
 
-use std::{alloc::Layout, cell::Cell, ptr::NonNull};
+use std::{alloc::Layout, cell::Cell, ptr::NonNull, sync::atomic::AtomicBool};
 
 use super::{
     Arena, CHUNK_ALIGN, CHUNK_FOOTER_SIZE, ChunkFooter, EMPTY_ARENA_DATA_PTR,
@@ -18,17 +18,20 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     /// The chunk region (`start_ptr..start_ptr + size`) must lie entirely within the allocation described by
     /// `backing_alloc_ptr` and `layout`.
     ///
+    /// `id` is stored in the `ChunkFooter`, and can be retrieved with [`Arena::fixed_size_id`].
+    ///
     /// The [`Arena`] which is returned takes ownership of the backing allocation, and it will be freed
     /// when the `Arena` is dropped, using `backing_alloc_ptr` and `layout`.
     ///
-    /// The method used to free the backing allocation depends on platform and Cargo features:
+    /// The method used to free the backing allocation depends on platform:
     /// * Linux/Mac: via [`System`] allocator
-    /// * Windows with `fixed_size` Cargo feature disabled: via [`System`] allocator
-    /// * Windows with `fixed_size` Cargo feature enabled: `VirtualFree`
+    /// * Windows: `VirtualFree`
     ///
     /// If caller wishes to prevent that happening, they must wrap the [`Arena`] in [`ManuallyDrop`].
     ///
-    /// The [`Arena`] returned by this function cannot grow.
+    /// The [`Arena`] returned by this function cannot add further chunks.
+    /// On Windows, its chunk can grow downwards by committing more memory,
+    /// unless `start_ptr` is aligned on `BLOCK_ALIGN`. `Arena::new_fixed_size` relies on this.
     ///
     /// # SAFETY
     ///
@@ -42,6 +45,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///   the platform-specific allocator (see list above) with that same `layout` (or caller must wrap the `Arena`
     ///   in `ManuallyDrop` and ensure the backing memory is freed correctly themselves).
     /// * `start_ptr` and `backing_alloc_ptr` must have permission for writes.
+    /// * On Windows: The chunk region must be the committed part of a block reserved by `Arena::new_fixed_size`.
+    ///   Otherwise growing the chunk would commit memory outside the backing allocation.
     ///
     /// [`System`]: std::alloc::System
     /// [`ManuallyDrop`]: std::mem::ManuallyDrop
@@ -50,6 +55,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         size: usize,
         backing_alloc_ptr: NonNull<u8>,
         layout: Layout,
+        id: u32,
     ) -> Self {
         // Debug assert that `start_ptr` and `size` fulfill size and alignment requirements
         debug_assert!(is_pointer_aligned_to(start_ptr, CHUNK_ALIGN));
@@ -75,7 +81,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // Initial cursor sits at the footer, which is the end of the allocatable region.
         // The footer is aligned on `CHUNK_ALIGN`, which is `>= MIN_ALIGN`, so this is already aligned to `MIN_ALIGN`.
         //
-        // Set `is_fixed_size` to `true` so `Drop` impl for `Arena` will free the backing memory via `System` allocator.
+        // Set `is_fixed_size` to `true` so `Drop` impl for `Arena` will release the chunk
+        // via `release_fixed_size_chunk`, which frees the backing memory if there is no other owner.
         // `is_fixed_size: true` also prevents the `Arena` from ever getting any further chunks
         // (enforced in allocation slow path `try_alloc_layout_slow_impl`).
         // `Arena::reset` only resets the cursor pointer, and doesn't deallocate the chunk,
@@ -85,16 +92,21 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
             backing_alloc_ptr,
             layout,
             previous_chunk_footer_ptr: Cell::new(None),
-            cursor_ptr: Cell::new(cursor_ptr),
+            // Start of allocatable region, not cursor (see `ChunkFooter::cursor_ptr`)
+            cursor_ptr: Cell::new(start_ptr),
             is_fixed_size: true,
+            is_double_owned: AtomicBool::new(false),
+            id,
         };
         // SAFETY: If caller has upheld safety requirements, `chunk_footer_ptr` is `CHUNK_FOOTER_SIZE` bytes
         // from the end of the chunk region, and aligned on `CHUNK_ALIGN`.
         // Therefore `chunk_footer_ptr` is valid for writing a `ChunkFooter`.
         unsafe { chunk_footer_ptr.write(chunk_footer) };
 
-        // Create `Arena`
-        Self::new_impl(start_ptr, cursor_ptr, Some(chunk_footer_ptr))
+        // Create `Arena`.
+        // Parent allocator is `None`. The `Arena` cannot get any further chunks, so it never allocates a chunk
+        // from a parent allocator.
+        Self::new_impl(start_ptr, cursor_ptr, Some(chunk_footer_ptr), None)
     }
 
     /// Get the current cursor pointer for this [`Arena`]'s current chunk.
@@ -143,18 +155,6 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     pub fn data_end_ptr(&self) -> NonNull<u8> {
         match self.current_chunk_footer_ptr.get() {
             Some(chunk_footer_ptr) => chunk_footer_ptr.cast::<u8>(),
-            None => EMPTY_ARENA_DATA_PTR,
-        }
-    }
-
-    /// Get pointer to end of this [`Arena`]'s current chunk (after the `ChunkFooter`).
-    ///
-    /// If `Arena` has not allocated any chunks, returns a dangling pointer aligned to `CHUNK_ALIGN`.
-    pub fn end_ptr(&self) -> NonNull<u8> {
-        match self.current_chunk_footer_ptr.get() {
-            // SAFETY: `chunk_footer_ptr` always points to a valid `ChunkFooter`, so stepping past it
-            // cannot be out of bounds of the chunk's allocation.
-            Some(chunk_footer_ptr) => unsafe { chunk_footer_ptr.add(1).cast::<u8>() },
             None => EMPTY_ARENA_DATA_PTR,
         }
     }

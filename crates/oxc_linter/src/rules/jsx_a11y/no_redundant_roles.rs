@@ -93,7 +93,7 @@ declare_oxc_lint!(
     jsx_a11y,
     correctness,
     recommended,
-    fix,
+    conditional_suggestion,
     config = NoRedundantRolesConfig,
     version = "0.2.1",
     short_description = "Enforces that code does not include a redundant `role` property, in the case that it's identical to the implicit `role` property of the element type.",
@@ -129,12 +129,10 @@ impl Rule for NoRedundantRoles {
             {
                 let diagnostic =
                     no_redundant_roles_diagnostic(attr.span, &component, implicit_role);
-                // Only safe-fix the whole attribute when it consists of a
-                // single valid token. With multiple tokens, deleting the
-                // attribute could change the effective role by removing
-                // fallbacks that are not redundant.
                 if value.split_whitespace().count() == 1 {
-                    ctx.diagnostic_with_fix(diagnostic, |fixer| fixer.delete_range(attr.span));
+                    ctx.diagnostic_with_suggestion(diagnostic, |fixer| {
+                        fixer.delete_range(attr.span)
+                    });
                 } else {
                     ctx.diagnostic(diagnostic);
                 }
@@ -529,7 +527,20 @@ fn test() {
         (r#"<button role="button foo" />"#, r#"<button role="button foo" />"#),
         (r#"<button role="foo button" />"#, r#"<button role="foo button" />"#),
         (r#"<button role="  button  " />"#, "<button  />"),
+        (r#"<button {...props} role="button" />"#, "<button {...props}  />"),
+        (r#"<a href={undefined} role="link" />"#, "<a href={undefined}  />"),
+        (r#"<a href="/" role="link" {...noHref} />"#, r#"<a href="/"  {...noHref} />"#),
     ];
+
+    let fix: Vec<(&str, &str, Option<serde_json::Value>, crate::fixer::FixKind)> = fix
+        .into_iter()
+        .flat_map(|(source, expected)| {
+            [
+                (source, source, None, crate::fixer::FixKind::Fix),
+                (source, expected, None, crate::fixer::FixKind::Suggestion),
+            ]
+        })
+        .collect();
 
     Tester::new(NoRedundantRoles::NAME, NoRedundantRoles::PLUGIN, pass, fail)
         .expect_fix(fix)

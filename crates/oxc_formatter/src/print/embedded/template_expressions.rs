@@ -47,6 +47,12 @@ pub(super) fn is_template_expression(expression: &Expression<'_>) -> bool {
                     | UnaryOperator::Void
             ) && is_template_expression(&unary.argument)
         }
+        // A pipe, held as `(a) | new (~"name")((x))` ([`crate::JsEmbeddedIn::pipes`]); no other `|` nor `new`
+        Expression::BinaryExpression(binary) if binary.operator == BinaryOperator::BitwiseOR => {
+            is_template_expression(&binary.left)
+                && matches!(&binary.right, Expression::NewExpression(new)
+                    if super::host_pipe::is_pipe_name(new) && new.arguments.iter().all(is_template_argument))
+        }
         Expression::BinaryExpression(binary) => {
             !binary.operator.is_bitwise()
                 && is_template_expression(&binary.left)
@@ -71,6 +77,11 @@ pub(super) fn is_template_expression(expression: &Expression<'_>) -> bool {
                 && assignment.left.as_member_expression().is_none_or(is_template_member)
                 && is_template_expression(&assignment.right)
         }
+        // Angular 22.3's `++` and `--`, on what an assignment takes
+        Expression::UpdateExpression(update) => match &update.argument {
+            SimpleAssignmentTarget::AssignmentTargetIdentifier(_) => true,
+            target => target.as_member_expression().is_some_and(is_template_member),
+        },
         Expression::ArrayExpression(array) => array.elements.iter().all(|element| match element {
             ArrayExpressionElement::SpreadElement(spread) => {
                 is_template_expression(&spread.argument)
@@ -84,11 +95,9 @@ pub(super) fn is_template_expression(expression: &Expression<'_>) -> bool {
                     is_template_expression(&spread.argument)
                 }
                 ObjectPropertyKind::ObjectProperty(property) => {
-                    property.kind == PropertyKind::Init
-                        && !property.method
-                        && !property.key.is_computed()
-                        && is_template_expression(&property.value)
+                    !property.key.is_computed() && is_template_expression(&property.value)
                 }
+                ObjectPropertyKind::MethodProperty(_) => false,
             })
         }
         Expression::ArrowFunctionExpression(arrow) => {

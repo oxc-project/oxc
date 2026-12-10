@@ -1,9 +1,9 @@
-commit: 16a2d671
+commit: ab263aa5
 
 parser_babel Summary:
-AST Parsed     : 2357/2358 (99.96%)
-Positive Passed: 2336/2358 (99.07%)
-Negative Passed: 1931/1947 (99.18%)
+AST Parsed     : 2379/2383 (99.83%)
+Positive Passed: 2357/2383 (98.91%)
+Negative Passed: 1934/1953 (99.03%)
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-assert-and-assign/input.ts
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/cast/unparenthesized-type-assertion-and-assign/input.ts
@@ -34,7 +34,13 @@ Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/ty
 
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/module-namespace/module-identifier-invalid/input.ts
 
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-from-closed-module/input.ts
+
 Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/export-import-in-declare-module-after/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-exported-import-across-modules/input.ts
+
+Expect Syntax Error: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-private-import-forward-export/input.ts
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
 
@@ -74,6 +80,45 @@ Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/en
    ·                      ──
  3 │   for (var y = yield yield in z);
    ╰────
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-await-after-async-do/input.js:1:16]
+ 1 │ const p = async do {};
+   ·                ▲
+ 2 │ const result = do { await p; };
+   ╰────
+  help: Try inserting a semicolon here
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-import-meta-in-async-do/input.js:1:16]
+ 1 │ const p = async do {
+   ·                ▲
+ 2 │   await import.meta;
+   ╰────
+  help: Try inserting a semicolon here
+
+Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js
+
+  × 'using' declarations are not allowed at the top level of a script
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/module-using/input.js:1:1]
+ 1 │ using x = y;
+   · ────────────
+   ╰────
+  help: Wrap this code in a block or use a module
+
+Fatal error: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[babel/packages/babel-parser/test/fixtures/core/sourcetype-unambiguous/script-await-in-async-do/input.js:1:16]
+ 1 │ const p = async do {
+   ·                ▲
+ 2 │   for await (const x of xs) {}
+   ╰────
+  help: Try inserting a semicolon here
 
 Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/es2015/let/export-default-let-with-linebreak-and-keyword/input.js
 
@@ -5442,14 +5487,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let [x]
    ·     ───
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Missing initializer in destructuring declaration
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/325/input.js:1:5]
  1 │ var [x]
    ·     ───
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Invalid Character `𖫵`
    ╭─[babel/packages/babel-parser/test/fixtures/es2015/uncategorised/326/input.js:1:6]
@@ -6298,6 +6341,38 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │   "use strict";
    ·   ─────────────
  3 │ }
+   ╰────
+  help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
+
+  × Numeric separators must appear between digits
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:1:36]
+ 1 │ function f(a, a) { "use strict" } 1_;
+   ·                                    ─
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ╰────
+  help: Remove the separator or place it between two digits
+
+  × Invalid characters after number
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:2:39]
+ 1 │ function f(a, a) { "use strict" } 1_;
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ·                                       ─
+   ╰────
+
+  × Identifier `a` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:1:12]
+ 1 │ function f(a, a) { "use strict" } 1_;
+   ·            ┬  ┬
+   ·            │  ╰── It can not be redeclared here
+   ·            ╰── `a` has already been declared here
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ╰────
+
+  × Illegal 'use strict' directive in function with non-simple parameter list
+   ╭─[babel/packages/babel-parser/test/fixtures/es2016/simple-parameter-list/use-strict-checks-before-next-token/input.js:2:21]
+ 1 │ function f(a, a) { "use strict" } 1_;
+ 2 │ function g(b = 1) { "use strict" } 0b12;
+   ·                     ────────────
    ╰────
   help: Wrap this function with an IIFE with a 'use strict' directive that returns this function
 
@@ -11766,7 +11841,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let []
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × for-in loop variable declaration may not have an initializer
    ╭─[babel/packages/babel-parser/test/fixtures/esprima/es2015-lexical-declaration/invalid_const_forin/input.js:1:6]
@@ -14092,7 +14166,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ var []
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Invalid characters after number
    ╭─[babel/packages/babel-parser/test/fixtures/estree/bigInt/invalid-float/input.js:1:4]
@@ -14314,7 +14387,7 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
 
   × Unexpected token. Did you mean `{'>'}` or `&gt;`?
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/arrow-function/generic-tsx/input.ts:2:15]
- 1 │ // Generics without trailing comma are disallowed in JSX
+ 1 │ // One bare type parameter needs a trailing comma in TSX
  2 │ <T>(a: T): T => a;
    ·               ▲
  3 │ 
@@ -15884,7 +15957,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  2 │ const { x, y }: { x: number, y: number };
    ·       ────────
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × TS(1183): An implementation cannot be declared in ambient contexts.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/function/input.ts:1:24]
@@ -16042,10 +16114,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:2:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:2:3]
  1 │ declare namespace invalid_namespace_var {
  2 │   await using A;
-   ·               ─
+   ·   ─────────────
  3 │   await using A1 = 0;
    ╰────
 
@@ -16059,10 +16131,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:3:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:3:3]
  2 │   await using A;
  3 │   await using A1 = 0;
-   ·               ──
+   ·   ──────────────────
  4 │   await using A2: number = 0;
    ╰────
 
@@ -16076,10 +16148,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:4:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:4:3]
  3 │   await using A1 = 0;
  4 │   await using A2: number = 0;
-   ·               ──
+   ·   ──────────────────────────
  5 │   await using B, C;
    ╰────
 
@@ -16093,10 +16165,10 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
   help: Either remove this `await` or add the `async` keyword to the enclosing function
 
   × TS(1546): 'await using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:5:15]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-await-using/input.ts:5:3]
  4 │   await using A2: number = 0;
  5 │   await using B, C;
-   ·               ─
+   ·   ────────────────
  6 │ }
    ╰────
 
@@ -16109,34 +16181,34 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:2:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:2:3]
  1 │ declare namespace invalid_namespace_var {
  2 │   using A;
-   ·         ─
+   ·   ───────
  3 │   using A1 = 0;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:3:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:3:3]
  2 │   using A;
  3 │   using A1 = 0;
-   ·         ──
+   ·   ────────────
  4 │   using A2: number = 0;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:4:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:4:3]
  3 │   using A1 = 0;
  4 │   using A2: number = 0;
-   ·         ──
+   ·   ────────────────────
  5 │   using B, C;
    ╰────
 
   × TS(1545): 'using' declarations are not allowed in ambient contexts.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:5:9]
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/declare/invalid-namespace-using/input.ts:5:3]
  4 │   using A2: number = 0;
  5 │   using B, C;
-   ·         ─
+   ·   ──────────
  6 │ }
    ╰────
 
@@ -17038,6 +17110,13 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  4 │ type T = typeof var.bar;
    ╰────
 
+  × Identifier expected. 'if' is a reserved word that cannot be used here.
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:1:14]
+ 1 │ import X = Y.if;
+   ·              ──
+ 2 │ import A = this.A;
+   ╰────
+
   × Identifier expected. 'this' is a reserved word that cannot be used here.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:2:12]
  1 │ import X = Y.if;
@@ -17045,13 +17124,17 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·            ────
    ╰────
 
-  × Expected a semicolon or an implicit semicolon after a statement, but found none
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/regression/keyword-qualified-type-disallowed/input.ts:2:16]
- 1 │ import X = Y.if;
- 2 │ import A = this.A;
-   ·                ▲
+  × Identifier `Collator` has already been declared
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-alias-errors/input.ts:4:10]
+ 3 │ declare global {
+ 4 │   import Collator = Intl.Collator;
+   ·          ────┬───
+   ·              ╰── `Collator` has already been declared here
+ 5 │   import Collator = Intl.Collator;
+   ·          ────┬───
+   ·              ╰── It can not be redeclared here
+ 6 │ }
    ╰────
-  help: Try inserting a semicolon here
 
   × Identifier `A` has already been declared
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/scope/redeclaration-class-class/input.ts:1:7]
@@ -17546,14 +17629,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ╰────
 
   × TS(1477): An instantiation expression cannot be followed by a property access.
-   ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-arguments/instantiation-expression-property-access/input.ts:4:1]
- 3 │ a<b>?.c;
- 4 │ a<b>?.[c];
-   · ──────
- 5 │ 
-   ╰────
-
-  × TS(1477): An instantiation expression cannot be followed by a property access.
     ╭─[babel/packages/babel-parser/test/fixtures/typescript/type-arguments/instantiation-expression-property-access/input.ts:13:1]
  12 │ // longer, invalid
  13 │ a?.b<c>.d
@@ -17781,6 +17856,12 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let x: typeof import("foo.json", )
    ·                                  ┬
    ·                                  ╰── `{` expected
+   ╰────
+
+  × Unexpected token
+   ╭─[babel/packages/babel-parser/test/fixtures/typescript/types/literal-number-invalid-decrement/input.ts:1:10]
+ 1 │ type T = --0["toString"][];
+   ·          ──
    ╰────
 
   × '0'-prefixed octal literals and octal escape sequences are deprecated
@@ -18058,7 +18139,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·               ──
  3 │ }
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Using declarations may not have binding patterns.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-await-using/input.ts:2:15]
@@ -18082,7 +18162,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ const {}! = {};
    ·       ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-const/input.ts:1:9]
@@ -18096,7 +18175,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ let {}! = {};
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-let/input.ts:1:7]
@@ -18112,7 +18190,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
    ·         ──
  3 │ }
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Using declarations may not have binding patterns.
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-using/input.ts:2:9]
@@ -18136,7 +18213,6 @@ Expect to Parse: tasks/coverage/babel/packages/babel-parser/test/fixtures/typesc
  1 │ var {}! = {};
    ·     ──
    ╰────
-  help: Add an initializer (e.g. ` = undefined`) here
 
   × Expected a semicolon or an implicit semicolon after a statement, but found none
    ╭─[babel/packages/babel-parser/test/fixtures/typescript/variable-declarator/invalid-definite-pattern-assignment-var/input.ts:1:7]

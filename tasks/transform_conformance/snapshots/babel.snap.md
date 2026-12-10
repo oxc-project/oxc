@@ -1,15 +1,13 @@
-commit: 16a2d671
+commit: ab263aa5
 
-Passed: 759/1190
+Passed: 755/1247
 
 # All Passed:
-* babel-plugin-transform-logical-assignment-operators
-* babel-plugin-transform-export-namespace-from
 * babel-plugin-transform-optional-catch-binding
 * babel-plugin-transform-react-display-name
 
 
-# babel-preset-env (36/85)
+# babel-preset-env (36/86)
 * dynamic-import/auto-esm-unsupported-import-unsupported/input.mjs
 x Output mismatch
 
@@ -112,6 +110,9 @@ x Output mismatch
 * preset-options/ios-6/input.mjs
 x Output mismatch
 
+* preset-options/object-spread-ie-11/input.js
+x Output mismatch
+
 * preset-options/regexp-modifiers-chrome-121/input.js
 x Output mismatch
 
@@ -158,8 +159,23 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-explicit-resource-management (26/29)
+# babel-plugin-transform-explicit-resource-management (26/34)
 * integration/commonjs-transform/input.js
+x Output mismatch
+
+* integration/for-statement-block-scoping/input.js
+x Output mismatch
+
+* integration/for-statement-nested-loop-block-scoping/input.js
+x Output mismatch
+
+* transform-await/for-statement-head/input.js
+x Output mismatch
+
+* transform-sync/for-statement-head/input.js
+x Output mismatch
+
+* transform-sync/for-statement-head-labeled/input.js
 x Output mismatch
 
 * transform-sync/named-evaluation/input.js
@@ -186,7 +202,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-class-properties (213/269)
+# babel-plugin-transform-class-properties (214/276)
 * assumption-constantSuper/complex-super-class/input.js
 x Output mismatch
 
@@ -235,6 +251,9 @@ x Output mismatch
 * private/class-shadow-builtins/input.mjs
 x Output mismatch
 
+* private/instance-new-target/input.js
+x Output mismatch
+
 * private/optional-chain-cast-to-boolean/input.js
 x Output mismatch
 
@@ -254,6 +273,9 @@ x Output mismatch
 x Output mismatch
 
 * private/parenthesized-optional-member-call-with-transform/input.js
+x Output mismatch
+
+* private/parenthesized-optional-member-tagged-template/input.js
 x Output mismatch
 
 * private/static-shadow/input.js
@@ -310,6 +332,12 @@ x Output mismatch
 * private-loose/parenthesized-optional-member-call-with-transform/input.js
 x Output mismatch
 
+* public/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
+* public/arrow-static-this-without-transform/input.js
+x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
+
 * public/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
@@ -320,6 +348,9 @@ x Output mismatch
 x Output mismatch
 
 * public/delete-super-property/input.js
+x Output mismatch
+
+* public/instance-new-target/input.js
 x Output mismatch
 
 * public/super-destructuring-array-pattern/input.js
@@ -333,6 +364,9 @@ x Expected transform error, but transformation succeeded: Destructuring to a sup
 
 * public/super-destructuring-object-pattern-1/input.js
 x Expected transform error, but transformation succeeded: Destructuring to a super field is not supported yet.
+
+* public-loose/arrow-static-this-without-transform/input.js
+x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
 
 * public-loose/arrow-this-without-transform/input.js
 x Expected transform error, but transformation succeeded: Unable to transform arrow inside class property
@@ -360,33 +394,33 @@ x Output mismatch
 * integration/in-class-heritage/input.js
 x Output mismatch
 
-* integration-loose/in-class-heritage/input.js
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/in-class-heritage/input.js
 x Output mismatch
 
-* integration-loose/super-static-block/input.js
+* integration-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/super-static-block/input.js
 x Output mismatch
 
 
-# babel-plugin-transform-private-methods (41/148)
-* accessors-loose/basic/input.js
+# babel-plugin-transform-private-methods (41/150)
+* accessors-assumption-privateFieldsAsProperties/basic/input.js
 x Output mismatch
 
-* accessors-loose/class-binding/input.js
+* accessors-assumption-privateFieldsAsProperties/class-binding/input.js
 x Output mismatch
 
-* accessors-loose/get-only-setter/input.js
+* accessors-assumption-privateFieldsAsProperties/get-only-setter/input.js
 x Output mismatch
 
-* accessors-loose/preserve-comments/input.js
+* accessors-assumption-privateFieldsAsProperties/preserve-comments/input.js
 x Output mismatch
 
-* accessors-loose/reassignment/input.js
+* accessors-assumption-privateFieldsAsProperties/reassignment/input.js
 x Output mismatch
 
-* accessors-loose/set-only-getter/input.js
+* accessors-assumption-privateFieldsAsProperties/set-only-getter/input.js
 x Output mismatch
 
-* accessors-loose/updates/input.js
+* accessors-assumption-privateFieldsAsProperties/updates/input.js
 x Output mismatch
 
 * accessors-privateFieldsAsProperties/basic/input.js
@@ -449,40 +483,46 @@ x Expected transform error, but transformation succeeded: Duplicate private name
 * duplicated-names/set-set/input.js
 x Expected transform error, but transformation succeeded: Duplicate private name #getSet
 
+* private-method/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please make sure that "@babel/plugin-proposal-decorators" comes *before* the other class features plugins.
+
+* private-method/parenthesized-optional-tagged-template/input.js
+x Output mismatch
+
 * private-method/super/input.js
 x Output mismatch
 
-* private-method-loose/assignment/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/assignment/input.js
 x Output mismatch
 
-* private-method-loose/async/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/async/input.js
 x Output mismatch
 
-* private-method-loose/before-fields/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/before-fields/input.js
 x Output mismatch
 
-* private-method-loose/class-binding/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/class-binding/input.js
 x Output mismatch
 
-* private-method-loose/class-expression/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/class-expression/input.js
 x Output mismatch
 
-* private-method-loose/context/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/context/input.js
 x Output mismatch
 
-* private-method-loose/exfiltrated/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/exfiltrated/input.js
 x Output mismatch
 
-* private-method-loose/generator/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/generator/input.js
 x Output mismatch
 
-* private-method-loose/preserve-comments/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/preserve-comments/input.js
 x Output mismatch
 
-* private-method-loose/reassignment/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/reassignment/input.js
 x Output mismatch
 
-* private-method-loose/super/input.js
+* private-method-assumption-privateFieldsAsProperties-setPublicClassFields-constantSuper/super/input.js
 x Output mismatch
 
 * private-method-privateFieldsAsProperties/assignment/input.js
@@ -553,10 +593,10 @@ x Output mismatch
 * private-static-method/read-only/input.js
 x Output mismatch
 
-* private-static-method-loose/async/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/async/input.js
 
   x TS(1108): A 'return' statement can only be used within a function body.
-    ,-[tasks/coverage/babel/packages/babel-plugin-transform-private-methods/test/fixtures/private-static-method-loose/async/input.js:11:1]
+    ,-[tasks/coverage/babel/packages/babel-plugin-transform-private-methods/test/fixtures/private-static-method-assumption-privateFieldsAsProperties-constantSuper/async/input.js:11:1]
  10 | 
  11 | return new Cl().test().then(val => {
     : ^^^^^^
@@ -564,31 +604,31 @@ x Output mismatch
     `----
 
 
-* private-static-method-loose/basic/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/basic/input.js
 x Output mismatch
 
-* private-static-method-loose/class-check/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/class-check/input.js
 x Output mismatch
 
-* private-static-method-loose/class-expression/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/class-expression/input.js
 x Output mismatch
 
-* private-static-method-loose/exfiltrated/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/exfiltrated/input.js
 x Output mismatch
 
-* private-static-method-loose/generator/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/generator/input.js
 x Output mismatch
 
-* private-static-method-loose/preserve-comments/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/preserve-comments/input.js
 x Output mismatch
 
-* private-static-method-loose/reassignment/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/reassignment/input.js
 x Output mismatch
 
-* private-static-method-loose/super/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/super/input.js
 x Output mismatch
 
-* private-static-method-loose/this/input.js
+* private-static-method-assumption-privateFieldsAsProperties-constantSuper/this/input.js
 x Output mismatch
 
 * private-static-method-privateFieldsAsProperties/async/input.js
@@ -667,22 +707,22 @@ x Output mismatch
 * static-accessors/set-only-getter/input.js
 x Output mismatch
 
-* static-accessors-loose/basic/input.js
+* static-accessors-assumption-privateFieldsAsProperties-setPublicClassFields/basic/input.js
 x Output mismatch
 
-* static-accessors-loose/destructure-set/input.js
+* static-accessors-assumption-privateFieldsAsProperties-setPublicClassFields/destructure-set/input.js
 x Output mismatch
 
-* static-accessors-loose/get-only-setter/input.js
+* static-accessors-assumption-privateFieldsAsProperties-setPublicClassFields/get-only-setter/input.js
 x Output mismatch
 
-* static-accessors-loose/preserve-comments/input.js
+* static-accessors-assumption-privateFieldsAsProperties-setPublicClassFields/preserve-comments/input.js
 x Output mismatch
 
-* static-accessors-loose/set-only-getter/input.js
+* static-accessors-assumption-privateFieldsAsProperties-setPublicClassFields/set-only-getter/input.js
 x Output mismatch
 
-* static-accessors-loose/updates/input.js
+* static-accessors-assumption-privateFieldsAsProperties-setPublicClassFields/updates/input.js
 x Output mismatch
 
 * static-accessors-privateFieldsAsProperties/basic/input.js
@@ -722,7 +762,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-private-property-in-object (24/60)
+# babel-plugin-transform-private-property-in-object (25/61)
 * assumption-noUninitializedPrivateFieldAccess/static-field/input.js
 x Output mismatch
 
@@ -789,38 +829,38 @@ x Output mismatch
 * private/static-shadow/input.js
 x Output mismatch
 
-* private-loose/accessor/input.js
+* private-assumption-privateFieldsAsProperties/accessor/input.js
 x Output mismatch
 
-* private-loose/field/input.js
+* private-assumption-privateFieldsAsProperties/field/input.js
 x Output mismatch
 
-* private-loose/method/input.js
+* private-assumption-privateFieldsAsProperties/method/input.js
 x Output mismatch
 
-* private-loose/native-classes/input.js
+* private-assumption-privateFieldsAsProperties/nested-class/input.js
 x Output mismatch
 
-* private-loose/nested-class/input.js
+* private-assumption-privateFieldsAsProperties/nested-class-other-redeclared/input.js
 x Output mismatch
 
-* private-loose/nested-class-other-redeclared/input.js
+* private-assumption-privateFieldsAsProperties/nested-class-redeclared/input.js
 x Output mismatch
 
-* private-loose/nested-class-redeclared/input.js
+* private-assumption-privateFieldsAsProperties/static-accessor/input.js
 x Output mismatch
 
-* private-loose/static-accessor/input.js
+* private-assumption-privateFieldsAsProperties/static-field/input.js
 x Output mismatch
 
-* private-loose/static-field/input.js
+* private-assumption-privateFieldsAsProperties/static-method/input.js
 x Output mismatch
 
-* private-loose/static-method/input.js
+* private-assumption-privateFieldsAsProperties/static-shadow/input.js
 x Output mismatch
 
-* private-loose/static-shadow/input.js
-x Output mismatch
+* to-native-fields/accessor-property-unsupported/input.js
+x Expected transform error, but transformation succeeded: Class accessor properties are not compiled by this transform. Please add "@babel/plugin-proposal-decorators" to your configuration.
 
 * to-native-fields/class-expression-in-default-param/input.js
 x Output mismatch
@@ -829,6 +869,25 @@ x Output mismatch
 x Output mismatch
 
 * to-native-fields/static-shadowed-binding/input.js
+x Output mismatch
+
+
+# babel-plugin-transform-logical-assignment-operators (9/10)
+* logical-assignment/imported-binding/input.mjs
+x Output mismatch
+
+
+# babel-plugin-transform-export-namespace-from (4/6)
+* export-namespace/default-and-namespace-attributes/input.mjs
+
+  x Unexpected token
+   ,-[tasks/coverage/babel/packages/babel-plugin-transform-export-namespace-from/test/fixtures/export-namespace/default-and-namespace-attributes/input.mjs:1:8]
+ 1 | export v, * as ns from "mod" with { type: "json" };
+   :        ^
+   `----
+
+
+* export-namespace/namespace-attributes/input.mjs
 x Output mismatch
 
 
@@ -869,7 +928,7 @@ x Output mismatch
 * nullish-coalescing/logical-assignment-undeclared/input.js
 x Output mismatch
 
-* nullish-coalescing/transform-loose/input.js
+* nullish-coalescing/transform-assumption-noDocumentAll/input.js
 x Output mismatch
 
 * nullish-coalescing/transform-static-refs-in-function/input.js
@@ -879,20 +938,62 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-optional-chaining (45/47)
+# babel-plugin-transform-optional-chaining (37/49)
+* general/function-call-assumption-noDocumentAll-pureGetters/input.js
+x Output mismatch
+
 * general/iife-rest-param/input.js
+x Output mismatch
+
+* general/imported-binding/input.mjs
+x Output mismatch
+
+* general/in-function-params-assumption-noDocumentAll/input.js
+x Output mismatch
+
+* general/memoize-assumption-noDocumentAll-pureGetters/input.js
+x Output mismatch
+
+* general/optional-eval-call-assumption-noDocumentAll-pureGetters/input.js
+x Output mismatch
+
+* general/parenthesized-member-call-assumption-noDocumentAll-pureGetters/input.js
+x Output mismatch
+
+* general/parenthesized-member-tagged-template/input.js
+x Output mismatch
+
+* general/reassigned-binding/input.js
+x Output mismatch
+
+* general/super-method-call-assumption-noDocumentAll-pureGetters/input.js
+x Output mismatch
+
+* transparent-expr-wrappers/ts-as-function-call-assumption-noDocumentAll-pureGetters/input.ts
 x Output mismatch
 
 * transparent-expr-wrappers/ts-instantiation-call-context/input.ts
 x Output mismatch
 
 
-# babel-plugin-transform-async-generator-functions (19/20)
+# babel-plugin-transform-async-generator-functions (19/24)
 * async-generators/class-private-method/input.js
 x Output mismatch
 
+* async-generators/object-method-strict-directive/input.js
+x Output mismatch
 
-# babel-plugin-transform-object-rest-spread (28/39)
+* for-await/lhs-parenthesized/input.js
+x Output mismatch
+
+* for-await/lhs-typescript-wrapper/input.ts
+x Output mismatch
+
+* for-await/lhs-typescript-wrapper-parenthesized/input.ts
+x Output mismatch
+
+
+# babel-plugin-transform-object-rest-spread (28/50)
 * object-rest/for-x/input.js
 x Output mismatch
 
@@ -955,15 +1056,135 @@ Unresolved references mismatch:
 after transform: ["b", "babelHelpers", "f", "q"]
 rebuilt        : ["R", "Y", "b", "babelHelpers", "f", "q"]
 
+* object-rest/remove-unused-excluded-keys-assumption-objectRestNoSymbols-pureGetters/input.js
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
 * object-rest/symbol/input.js
 x Output mismatch
+
+* object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties/assignment/input.js
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties/expression/input.js
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties/parameters-object-rest-used-in-default/input.js
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties/side-effect/input.js
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties/targets-support-object-assign/input.js
+x Output mismatch
+
+* object-spread-assumption-ignoreFunctionLength-pureGetters-setSpreadProperties/variable-declaration/input.js
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-pureGetters-setSpreadProperties-builtins/assignment/input.js
+
+  x Option `useBuiltIns` is not implemented for object-rest-spread.
+
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-pureGetters-setSpreadProperties-builtins/expression/input.js
+
+  x Option `useBuiltIns` is not implemented for object-rest-spread.
+
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-pureGetters-setSpreadProperties-builtins/side-effect/input.js
+
+  x Option `useBuiltIns` is not implemented for object-rest-spread.
+
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
+
+* object-spread-assumption-pureGetters-setSpreadProperties-builtins/variable-declaration/input.js
+
+  x Option `useBuiltIns` is not implemented for object-rest-spread.
+
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
+
 
 * regression/gh-17274/input.js
 x Output mismatch
 
 * regression/gh-8323/input.js
 
-  x Option `loose` is not implemented for object-rest-spread.
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
 
 
 
@@ -978,7 +1199,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-async-to-generator (9/31)
+# babel-plugin-transform-async-to-generator (10/32)
 * assumption-ignoreFunctionLength-true/basic/input.mjs
 
   x Compiler assumption `ignoreFunctionLength` is not implemented for object-
@@ -1072,7 +1293,7 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-arrow-functions (1/11)
+# babel-plugin-transform-arrow-functions (1/21)
 * arrow-functions/implicit-var-arguments/input.js
 x Output mismatch
 
@@ -1096,7 +1317,38 @@ x Output mismatch
 * assumption-newableArrowFunctions-false/naming/input.js
 x Output mismatch
 
+* assumption-newableArrowFunctions-false/parameter-default/input.js
+x Output mismatch
+
+* assumption-newableArrowFunctions-false/parameter-default-derived-constructor/input.js
+x Output mismatch
+
+* assumption-newableArrowFunctions-false/parameter-default-derived-constructor-arguments/input.js
+x Output mismatch
+
 * assumption-newableArrowFunctions-false/self-referential/input.js
+x Output mismatch
+
+* in-parameter-default/arguments/input.js
+x Output mismatch
+
+* in-parameter-default/derived-constructor-arguments/input.js
+x Output mismatch
+
+* in-parameter-default/derived-constructor-this/input.js
+x Expected transform error, but transformation succeeded: When using '@babel/plugin-transform-arrow-functions', it's not possible to compile `this` or `super` in an arrow function in the parameters of a derived class constructor without compiling parameters.
+Please add '@babel/plugin-transform-parameters' to your Babel configuration.
+
+* in-parameter-default/destructuring/input.js
+x Output mismatch
+
+* in-parameter-default/mixed-with-body/input.js
+x Output mismatch
+
+* in-parameter-default/new-target/input.js
+x Output mismatch
+
+* in-parameter-default/this/input.js
 x Output mismatch
 
 * spec/newableArrowFunction-default/input.js
@@ -1123,7 +1375,21 @@ x Output mismatch
 x Output mismatch
 
 
-# babel-plugin-transform-typescript (113/161)
+# babel-plugin-transform-typescript (114/171)
+* class/accessor-abstract-after-accessor-wrong-order/input.ts
+x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
+If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
+ - @babel/plugin-transform-class-properties
+ - @babel/plugin-transform-private-methods
+ - @babel/plugin-proposal-decorators
+
+* class/accessor-abstract-wrong-order/input.ts
+x Expected transform error, but transformation succeeded: TypeScript 'abstract' accessors must first be removed by @babel/plugin-transform-typescript.
+If you have already enabled that plugin (or '@babel/preset-typescript'), make sure that it runs before any plugin related to additional class features:
+ - @babel/plugin-transform-class-properties
+ - @babel/plugin-transform-private-methods
+ - @babel/plugin-proposal-decorators
+
 * class/accessor-allowDeclareFields-false/input.ts
 
   x TS(18010): An accessibility modifier cannot be used with a private
@@ -1245,7 +1511,21 @@ Symbol redeclarations mismatch for "E":
 after transform: SymbolId(0): [Span { start: 12, end: 13 }, Span { start: 40, end: 41 }]
 rebuilt        : SymbolId(0): []
 
+* enum/merging-block-scoping/input.ts
+x Output mismatch
+
 * enum/mix-references/input.ts
+x Output mismatch
+
+* enum/negative-auto-increment/input.ts
+Symbol reference IDs mismatch for "G":
+after transform: SymbolId(3): [ReferenceId(0), ReferenceId(15)]
+rebuilt        : SymbolId(2): [ReferenceId(13)]
+Symbol reference IDs mismatch for "H":
+after transform: SymbolId(7): [ReferenceId(1), ReferenceId(23)]
+rebuilt        : SymbolId(4): [ReferenceId(21)]
+
+* enum/nested-same-name/input.ts
 x Output mismatch
 
 * enum/non-constant-member-reference/input.ts
@@ -1326,6 +1606,22 @@ rebuilt        : SymbolId(0): Span { start: 29, end: 30 }
 Symbol redeclarations mismatch for "f":
 after transform: SymbolId(0): [Span { start: 9, end: 10 }, Span { start: 29, end: 30 }]
 rebuilt        : SymbolId(0): []
+
+* imports/elide-ambient-declarations/input.ts
+x Output mismatch
+
+* imports/elide-declare-class/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["B"]
+rebuilt        : ScopeId(0): []
+
+* imports/elide-import-equals-entity-declare-class/input.ts
+Bindings mismatch:
+after transform: ScopeId(0): ["C"]
+rebuilt        : ScopeId(0): []
+
+* imports/elide-import-equals-require-declare-class/input.ts
+x Output mismatch
 
 * imports/import=-module/input.ts
 x Expected transform error, but transformation succeeded: `import lib = require(...);` is only supported when compiling modules to CommonJS.
@@ -1591,15 +1887,25 @@ x Expected transform error, but transformation succeeded: transform-react-jsx: S
 
 * spread-transform/transform-to-babel-extend/input.js
 
-  x Option `loose` is not implemented for object-rest-spread.
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
 
 
 * spread-transform/transform-to-object-assign/input.js
 
-  x Option `loose` is not implemented for object-rest-spread.
-
-
   x Option `useBuiltIns` is not implemented for object-rest-spread.
+
+
+  x Compiler assumption `objectRestNoSymbols` is not implemented for object-
+  | rest-spread.
+
+
+  x Compiler assumption `ignoreFunctionLength` is not implemented for object-
+  | rest-spread.
 
 
 

@@ -1,68 +1,121 @@
 use std::{
-    alloc::Layout,
     mem::{self, ManuallyDrop},
-    ptr::{self, NonNull},
-    str,
+    ptr,
+    sync::atomic::Ordering,
 };
 
-use napi::{
-    Task,
-    bindgen_prelude::{AsyncTask, Uint8Array},
-};
+use napi::{Env, Task, Unknown, bindgen_prelude::AsyncTask};
 use napi_derive::napi;
 
 use oxc::{
     allocator::{Allocator, ArenaVec, FromIn},
     ast_visit::utf8_to_utf16::Utf8ToUtf16,
+    parser::Source,
     semantic::SemanticBuilder,
 };
+use oxc_allocator::fixed_size::RawTransferMetadata;
+use oxc_napi::{
+    get_source_type,
+    raw_transfer::{self, RawTransferBuffer},
+};
+
 #[cfg(feature = "tokens")]
 use oxc_estree_tokens::{ESTreeTokenOptions, update_tokens};
-use oxc_napi::get_source_type;
 
 use crate::{
     AstType, ParserOptions, get_ast_type, parse_impl,
-    raw_transfer_constants::{ACTIVE_SIZE, BLOCK_ALIGN, BLOCK_SIZE, CURSOR_MIN_ALIGN},
-    raw_transfer_types::{EcmaScriptModule, Error, RawTransferData, RawTransferMetadata},
+    raw_transfer_types::{EcmaScriptModule, Error, RawTransferData},
 };
 
-// For raw transfer, use a buffer 2 GiB in size, with 4 GiB alignment.
-// This ensures that all 64-bit pointers have the same value in upper 32 bits,
-// so JS only needs to read the lower 32 bits to get an offset into the buffer.
-//
-// Buffer size only 2 GiB so 32-bit offsets don't have the highest bit set.
-// This is advantageous for 2 reasons:
-//
-// 1. V8 stores small integers ("SMI"s) inline, rather than on heap, which is more performant.
-//    But 31 bits is the max positive integer considered an SMI.
-//
-// 2. JS bitwise operators work only on signed 32-bit integers, with 32nd bit as sign bit.
-//    So avoiding the 32nd bit being set enables using `>>` bitshift operator,
-//    which is cheaper than `>>>`, and does not risk offsets being interpreted as negative.
-
-/// Layout describing the JS-owned buffer (`BLOCK_SIZE` bytes, aligned on `BLOCK_ALIGN`).
-const BLOCK_LAYOUT: Layout = match Layout::from_size_align(BLOCK_SIZE, BLOCK_ALIGN) {
-    Ok(layout) => layout,
-    Err(_) => unreachable!(),
-};
-
-/// Get offset within a `Uint8Array` which is aligned on `BLOCK_ALIGN`.
+/// Create a buffer for raw transfer, and return it as an `ArrayBuffer`.
 ///
-/// Does not check that the offset is within bounds of `buffer`.
-/// To ensure it always is, provide a `Uint8Array` of at least `BLOCK_SIZE + BLOCK_ALIGN` bytes.
+/// See [`raw_transfer::create_buffer`].
+///
+/// # Errors
+///
+/// Returns an error if allocating the buffer fails, or the JS runtime does not support
+/// external `ArrayBuffer`s.
 #[napi(skip_typescript)]
-#[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
-pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
-    let buffer = &*buffer;
-    // The final `% BLOCK_ALIGN` is to handle where `buffer` is already aligned on `BLOCK_ALIGN`.
-    // In that case, `buffer.as_ptr().addr() % BLOCK_ALIGN == 0`, so without the final `% BLOCK_ALIGN`,
-    // `offset` would be `BLOCK_ALIGN`. The final `% BLOCK_ALIGN` reduces it to `0`.
-    let offset = (BLOCK_ALIGN - (buffer.as_ptr().addr() % BLOCK_ALIGN)) % BLOCK_ALIGN;
-    #[expect(clippy::cast_possible_truncation)]
-    return offset as u32;
+pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
+    raw_transfer::create_buffer(env)
 }
 
-/// Parse AST into provided `Uint8Array` buffer, synchronously.
+/// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
+///
+/// See [`raw_transfer::commit_buffer`].
+///
+/// # SAFETY
+///
+/// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer is not in use by a call to `parseRaw` which has not resolved yet.
+///
+/// # Panics
+///
+/// Panics if `offset` is after `ACTIVE_SIZE`, or if committing memory fails.
+#[napi(skip_typescript)]
+pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`, and is not in use by `parseRaw`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    unsafe { raw_transfer::commit_buffer(buffer, offset) };
+}
+
+/// Async task for [`parse_raw`].
+pub struct ParseRawTask {
+    /// File path.
+    filename: String,
+    /// `Allocator` which uses the buffer containing the source text, and which the AST is written into.
+    ///
+    /// The task is one of the block's 2 owners, alongside the JS `ArrayBuffer` (`is_double_owned` flag is set).
+    /// So the block is not freed while the task exists, even if the `ArrayBuffer` is garbage collected.
+    /// Dropping the task releases its ownership of the block.
+    allocator: Allocator,
+    /// Offset of start of source text within the buffer.
+    source_start: u32,
+    /// Length of source text, in UTF-8 bytes.
+    source_len: u32,
+    /// Options. `None` if no options provided, or if `compute` has run.
+    options: Option<ParserOptions>,
+}
+
+#[napi]
+impl Task for ParseRawTask {
+    type JsValue = ();
+    type Output = ();
+
+    fn compute(&mut self) -> napi::Result<()> {
+        // Move filename and options out of the task, so they're dropped here on worker thread
+        let filename = mem::take(&mut self.filename);
+        let mut options = self.options.take();
+
+        // SAFETY: Caller of `parse_raw` guarantees to uphold invariants of `parse_raw_impl`,
+        // including not accessing the buffer until the `AsyncTask` resolves.
+        // `parse_raw` created `self.allocator` with `RawTransferBuffer::to_allocator`.
+        // The task is one of the owners of the buffer's block, so the block is not freed while this function runs.
+        // No references to data in the block exist - the block contains only the source text which JS
+        // has written into it, and no reference to it has been taken yet.
+        unsafe {
+            parse_raw_impl(
+                &filename,
+                &self.allocator,
+                self.source_start,
+                self.source_len,
+                &mut options,
+            );
+        }
+        Ok(())
+    }
+
+    fn resolve(&mut self, _: napi::Env, _result: ()) -> napi::Result<()> {
+        Ok(())
+    }
+}
+
+/// Parse AST into provided `ArrayBuffer`, asynchronously on a separate thread.
+///
+/// Note: This function can be slower than `parseRawSync`,
+/// due to the overhead of running on another thread.
 ///
 /// Source text must be written into the buffer, starting at offset `source_start`,
 /// and its length (in UTF-8 bytes) provided as `source_len`.
@@ -76,9 +129,75 @@ pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
+/// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
+///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
+/// * Buffer must not be accessed by caller until the `AsyncTask` returned by this function resolves.
+///
+/// If source text is originally a JS string on JS side, and converted to a buffer with
+/// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
+///
+/// # Panics
+///
+/// Panics if source text is too long, or AST takes more memory than is available in the buffer.
+#[napi(skip_typescript)]
+pub fn parse_raw(
+    filename: String,
+    buffer: RawTransferBuffer,
+    source_start: u32,
+    source_len: u32,
+    options: Option<ParserOptions>,
+) -> AsyncTask<ParseRawTask> {
+    // Create `Allocator` which uses the buffer's block.
+    // It becomes one of the block's owners below, so it's OK for it to be dropped.
+    //
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`,
+    // and that its not accessed until the `AsyncTask` resolves.
+    // No references to data in the block exist - the block contains only the source text which JS
+    // has written into it, and no reference to it has been taken yet.
+    let allocator = unsafe { buffer.to_allocator() };
+
+    // Make the task one of the block's 2 owners, alongside the JS `ArrayBuffer`.
+    // The block is not freed until both have released it - the `ArrayBuffer` when it's garbage collected,
+    // and the task when it's dropped. So the block is not freed while the task runs,
+    // even if the `ArrayBuffer` is garbage collected in the meantime.
+    //
+    // SAFETY: `allocator` was created with `RawTransferBuffer::to_allocator`,
+    // which creates it with `Allocator::from_fixed_size_block`
+    let is_double_owned_flag = unsafe { allocator.fixed_size_is_double_owned_flag() };
+    let was_double_owned = is_double_owned_flag.swap(true, Ordering::SeqCst);
+    debug_assert!(!was_double_owned, "Buffer is already being used by another `parseRaw` call");
+
+    AsyncTask::new(ParseRawTask { filename, allocator, source_start, source_len, options })
+}
+
+/// Parse AST into provided `ArrayBuffer`, synchronously on current thread.
+///
+/// Source text must be written into the buffer, starting at offset `source_start`,
+/// and its length (in UTF-8 bytes) provided as `source_len`.
+///
+/// This function will parse the source, and write the AST into the buffer, starting at the end.
+///
+/// It also writes to the very end of the buffer the offset of `Program` within the buffer.
+///
+/// Caller can deserialize data from the buffer on JS side.
+///
+/// # SAFETY
+///
+/// Caller must ensure:
+/// * The buffer was created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
+/// * Source text is written into buffer starting at offset `source_start`.
+/// * Source text's UTF-8 byte length is `source_len`.
+/// * The bytes comprising the source text form a valid UTF-8 string.
+/// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
+///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
 ///
 /// If source text is originally a JS string on JS side, and converted to a buffer with
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
@@ -90,92 +209,27 @@ pub fn get_buffer_offset(buffer: Uint8Array) -> u32 {
 #[allow(clippy::needless_pass_by_value, clippy::allow_attributes)]
 pub unsafe fn parse_raw_sync(
     filename: String,
-    mut buffer: Uint8Array,
+    buffer: RawTransferBuffer,
     source_start: u32,
     source_len: u32,
-    options: Option<ParserOptions>,
+    mut options: Option<ParserOptions>,
 ) {
-    // SAFETY: This function is called synchronously, so buffer cannot be mutated outside this function
-    // during the time this `&mut [u8]` exists
-    let buffer = unsafe { buffer.as_mut() };
+    // Create `Allocator` which uses the buffer's block.
+    // The block is owned by the JS `ArrayBuffer`, and its finalizer frees it.
+    // So this `Allocator` must not free the block - hence `ManuallyDrop`.
+    //
+    // SAFETY: Caller guarantees the buffer was created by `createBuffer`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    // No references to data in the block exist - the block contains only the source text which JS
+    // has written into it, and no reference to it has been taken yet.
+    let allocator = unsafe { buffer.to_allocator() };
+    let allocator = ManuallyDrop::new(allocator);
 
-    // SAFETY: `parse_raw_impl` has same safety requirements as this function
-    unsafe { parse_raw_impl(&filename, buffer, source_start, source_len, options) };
-}
-
-/// Parse AST into provided `Uint8Array` buffer, asynchronously.
-///
-/// Note: This function can be slower than `parseRawSync` due to the overhead of spawning a thread.
-///
-/// Source text must be written into the buffer, starting at offset `source_start`,
-/// and its length (in UTF-8 bytes) provided as `source_len`.
-///
-/// This function will parse the source, and write the AST into the buffer, starting at the end.
-///
-/// It also writes to the very end of the buffer the offset of `Program` within the buffer.
-///
-/// Caller can deserialize data from the buffer on JS side.
-///
-/// # SAFETY
-///
-/// Caller must ensure:
-/// * Source text is written into buffer starting at offset `source_start`.
-/// * Source text's UTF-8 byte length is `source_len`.
-/// * The bytes comprising the source text form a valid UTF-8 string.
-/// * Contents of buffer must not be mutated by caller until the `AsyncTask` returned by this
-///   function resolves.
-///
-/// If source text is originally a JS string on JS side, and converted to a buffer with
-/// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
-///
-/// # Panics
-///
-/// Panics if source text is too long, or AST takes more memory than is available in the buffer.
-#[napi(skip_typescript)]
-pub fn parse_raw(
-    filename: String,
-    buffer: Uint8Array,
-    source_start: u32,
-    source_len: u32,
-    options: Option<ParserOptions>,
-) -> AsyncTask<ResolveTask> {
-    AsyncTask::new(ResolveTask { filename, buffer, source_start, source_len, options })
-}
-
-pub struct ResolveTask {
-    filename: String,
-    buffer: Uint8Array,
-    source_start: u32,
-    source_len: u32,
-    options: Option<ParserOptions>,
-}
-
-#[napi]
-impl Task for ResolveTask {
-    type JsValue = ();
-    type Output = ();
-
-    fn compute(&mut self) -> napi::Result<()> {
-        // SAFETY: Caller of `parse_async` guarantees not to mutate the contents of buffer
-        // between calling `parse_async` and the `AsyncTask` it returns resolving.
-        // Therefore, this is a valid exclusive `&mut [u8]`.
-        let buffer = unsafe { self.buffer.as_mut() };
-        // SAFETY: Caller of `parse_async` guarantees to uphold invariants of `parse_raw_impl`
-        unsafe {
-            parse_raw_impl(
-                &self.filename,
-                buffer,
-                self.source_start,
-                self.source_len,
-                self.options.take(),
-            );
-        }
-        Ok(())
-    }
-
-    fn resolve(&mut self, _: napi::Env, _result: ()) -> napi::Result<()> {
-        Ok(())
-    }
+    // SAFETY: Caller guarantees the other safety requirements of `parse_raw_impl`.
+    // This function is called synchronously, so JS cannot access the buffer during this call,
+    // and the buffer is kept alive by being an argument of this call.
+    unsafe { parse_raw_impl(&filename, &allocator, source_start, source_len, &mut options) };
 }
 
 /// Parse AST into buffer.
@@ -183,166 +237,136 @@ impl Task for ResolveTask {
 /// # SAFETY
 ///
 /// Caller must ensure:
+/// * `allocator` was created with `RawTransferBuffer::to_allocator`, from a buffer created by `createBuffer`.
+/// * The buffer's committed region starts at or before `source_start`.
+///   On Windows, that may require calling `commitBuffer` first.
+/// * The buffer is not freed, and is not accessed by anything other than this function,
+///   until this function returns.
+/// * No references to data in the buffer exist.
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
+/// * The `SOURCE_PADDING` bytes after the source text are within the active region of the buffer
+///   (before offset `ACTIVE_SIZE`), and unused. This function overwrites them with zeros.
 ///
 /// If source text is originally a JS string on JS side, and converted to a buffer with
 /// `Buffer.from(str)` or `new TextEncoder().encode(str)`, this guarantees it's valid UTF-8.
-#[allow(clippy::items_after_statements, clippy::allow_attributes)]
 unsafe fn parse_raw_impl(
     filename: &str,
-    buffer: &mut [u8],
+    allocator: &Allocator,
     source_start: u32,
     source_len: u32,
-    options: Option<ParserOptions>,
+    options: &mut Option<ParserOptions>,
 ) {
-    // Check buffer has expected size and alignment
-    assert_eq!(buffer.len(), BLOCK_SIZE);
-    let buffer_ptr = NonNull::from_mut(buffer).cast::<u8>();
-    assert!(buffer_ptr.addr().get().is_multiple_of(BLOCK_ALIGN));
-
-    const _: () = {
-        assert!(BLOCK_SIZE.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-        assert!(BLOCK_SIZE >= Allocator::RAW_MIN_SIZE);
-        assert!(BLOCK_ALIGN.is_multiple_of(Allocator::RAW_MIN_ALIGN));
-    };
-
-    // Create `Allocator`.
-    //
-    // Wrap in `ManuallyDrop` so the allocation doesn't get freed at end of function, or if panic.
-    // The buffer is owned by JS, so Rust must not free it - hence `ManuallyDrop`.
-    // The `backing_alloc_ptr` and `layout` we pass to `from_raw_parts` aren't used (the `Allocator` is never dropped),
-    // but the safety contract requires the chunk region to lie within them, so we describe the buffer itself.
-    //
-    // SAFETY: `buffer_ptr` and `BLOCK_SIZE` outline the entirety of `buffer`.
-    // `buffer_ptr` and `BLOCK_SIZE` are multiples of `ARENA_ALIGN`.
-    // `BLOCK_SIZE` is `>= Allocator::RAW_MIN_SIZE`.
-    // `buffer_ptr` is derived from a `&mut [u8]` slice, so has permission for writes.
-    let allocator =
-        unsafe { Allocator::from_raw_parts(buffer_ptr, BLOCK_SIZE, buffer_ptr, BLOCK_LAYOUT) };
-    let allocator = ManuallyDrop::new(allocator);
-    let allocator = &*allocator;
-
-    // Check source text is in bounds of active data region of buffer.
-    // Caller guarantees it is, but as this is critical to avoid reading/writing out of bounds,
-    // we add this defensive runtime check.
-    let source_start = source_start as usize;
-    let source_end = source_start + (source_len as usize);
-    assert!(source_end <= ACTIVE_SIZE);
-
-    // Set cursor to before start of source text. AST will be written into the buffer before the source text.
-    // Round down the pointer, so it's aligned on `CURSOR_MIN_ALIGN`.
-    // SAFETY: Caller guarantees that source text starts at `source_start` bytes from start of buffer.
-    unsafe {
-        let cursor_pos = source_start & !(CURSOR_MIN_ALIGN - 1);
-        debug_assert!(cursor_pos <= ACTIVE_SIZE);
-        let cursor_ptr = buffer_ptr.add(cursor_pos);
-        allocator.set_cursor_ptr(cursor_ptr);
-    }
-
-    // Parse source.
-    // Enclose parsing logic in a scope to make 100% sure no references to within `Allocator`
-    // exist after this.
-    let options = options.unwrap_or_default();
+    let options = &*options.get_or_insert_default();
     let source_type =
         get_source_type(filename, options.lang.as_deref(), options.source_type.as_deref());
-    let is_ts = get_ast_type(source_type, &options) == AstType::TypeScript;
 
-    let (data_offset, tokens_offset, tokens_len) = {
-        // Get source text from buffer.
-        // Use zero-cost unchecked conversion to `&str` in release builds, full UTF-8 validation in debug builds.
-        let source_text = if cfg!(debug_assertions) {
-            let source_bytes = &buffer[source_start..source_end];
-            str::from_utf8(source_bytes).expect("Source text is not valid UTF-8")
-        } else {
-            // SAFETY: Caller guarantees source occupies this region of the buffer and is valid UTF-8
-            unsafe {
-                let source_bytes = buffer.get_unchecked(source_start..source_end);
-                str::from_utf8_unchecked(source_bytes)
-            }
-        };
+    // Parse source, and write AST into buffer.
+    // SAFETY: Caller guarantees the same requirements as `parse_into_buffer` has.
+    // `parse` only accesses the buffer via the `Source` it's passed.
+    unsafe {
+        raw_transfer::parse_into_buffer(
+            allocator,
+            source_start,
+            source_len,
+            source_type,
+            |source| parse_source(source, filename, options),
+        );
+    }
+}
 
-        // Parse
-        let ret = parse_impl(allocator, source_type, source_text, &options);
-        let mut program = ret.program;
-        let mut module_record = ret.module_record;
+/// Parse source, and write AST into buffer.
+///
+/// Returns metadata, to be written into end of buffer.
+fn parse_source(
+    source: Source<'_>,
+    filename: &str,
+    options: &ParserOptions,
+) -> RawTransferMetadata {
+    let is_ts = get_ast_type(source.source_type(), options) == AstType::TypeScript;
+    let allocator = source.allocator();
 
-        // Convert errors.
-        // Run `SemanticBuilder` if requested.
-        //
-        // Note: Avoid calling `Error::from_diagnostics_in` unless there are some errors,
-        // because it's fairly expensive (it copies whole of source text into a `String`).
-        let mut errors = if options.show_semantic_errors == Some(true) {
-            let semantic_ret = SemanticBuilder::new_compiler().build(&program);
+    // Parse
+    let ret = parse_impl(source, options);
+    let mut program = ret.program;
+    let mut module_record = ret.module_record;
+    // Same bytes in the buffer which `source` was created from
+    let source_text = program.source_text;
 
-            if !ret.diagnostics.is_empty() || !semantic_ret.diagnostics.is_empty() {
-                Error::from_diagnostics_in(
-                    ret.diagnostics.into_iter().chain(semantic_ret.diagnostics),
-                    source_text,
-                    filename,
-                    allocator,
-                )
-            } else {
-                ArenaVec::new_in(&allocator)
-            }
-        } else if !ret.diagnostics.is_empty() {
-            Error::from_diagnostics_in(ret.diagnostics, source_text, filename, allocator)
+    // Convert errors.
+    // Run `SemanticBuilder` if requested.
+    //
+    // Note: Avoid calling `Error::from_diagnostics_in` unless there are some errors,
+    // because it's fairly expensive (it copies whole of source text into a `String`).
+    let mut errors = if options.show_semantic_errors == Some(true) {
+        let semantic_ret = SemanticBuilder::new_compiler().build(&program);
+
+        if !ret.diagnostics.is_empty() || !semantic_ret.diagnostics.is_empty() {
+            Error::from_diagnostics_in(
+                ret.diagnostics.into_iter().chain(semantic_ret.diagnostics),
+                source_text,
+                filename,
+                allocator,
+            )
         } else {
             ArenaVec::new_in(&allocator)
-        };
-
-        let span_converter = Utf8ToUtf16::new(source_text);
-
-        // Convert tokens.
-        // `experimentalTokens` option is only honored when `tokens` Cargo feature is enabled.
-        // Otherwise, parser doesn't collect tokens, and `tokens_offset` / `tokens_len` are 0.
-        #[cfg(feature = "tokens")]
-        let (tokens_offset, tokens_len) = if options.tokens == Some(true) {
-            let mut tokens = ret.tokens;
-            update_tokens(&mut tokens, &program, &span_converter, ESTreeTokenOptions::new(is_ts));
-
-            let tokens_offset = tokens.as_ptr() as u32;
-            #[expect(clippy::cast_possible_truncation)]
-            let tokens_len = tokens.len() as u32;
-            (tokens_offset, tokens_len)
-        } else {
-            (0, 0)
-        };
-        #[cfg(not(feature = "tokens"))]
-        let (tokens_offset, tokens_len) = (0, 0);
-
-        // Convert spans to UTF-16
-        span_converter.convert_program_and_comments(&mut program);
-        span_converter.convert_module_record(&mut module_record);
-        if let Some(mut converter) = span_converter.converter() {
-            for error in &mut errors {
-                for label in &mut error.labels {
-                    converter.convert_span(&mut label.span);
-                }
-            }
         }
-
-        let comments = mem::replace(&mut program.comments, ArenaVec::new_in(&allocator));
-
-        // Convert module record
-        let module = EcmaScriptModule::from_in(module_record, allocator);
-
-        // Write `RawTransferData` to arena, and return pointer to it
-        let data = RawTransferData { program, comments, module, errors };
-        let data = allocator.alloc(data);
-        let data_offset = ptr::from_ref(data).cast::<u8>() as u32;
-
-        (data_offset, tokens_offset, tokens_len)
+    } else if !ret.diagnostics.is_empty() {
+        Error::from_diagnostics_in(ret.diagnostics, source_text, filename, allocator)
+    } else {
+        ArenaVec::new_in(&allocator)
     };
 
-    // Write metadata into end of buffer
-    let metadata = RawTransferMetadata::new(data_offset, is_ts, tokens_offset, tokens_len);
-    const RAW_METADATA_OFFSET: usize = ACTIVE_SIZE;
-    // SAFETY: `RAW_METADATA_OFFSET` is less than length of `buffer`, and aligned for `RawTransferMetadata`
-    unsafe {
-        let metadata_ptr = buffer_ptr.add(RAW_METADATA_OFFSET).cast::<RawTransferMetadata>();
-        debug_assert!(metadata_ptr.addr().get().is_multiple_of(align_of::<RawTransferMetadata>()));
-        metadata_ptr.write(metadata);
+    let span_converter = Utf8ToUtf16::new(source_text);
+
+    // Convert tokens.
+    // `experimentalTokens` option is only honored when `tokens` Cargo feature is enabled.
+    // Otherwise, parser doesn't collect tokens, and `tokens_offset` / `tokens_len` are 0.
+    #[cfg(feature = "tokens")]
+    let (tokens_offset, tokens_len) = if options.tokens == Some(true) {
+        let mut tokens = ret.tokens;
+        update_tokens(&mut tokens, &program, &span_converter, ESTreeTokenOptions::new(is_ts));
+
+        let tokens_offset = tokens.as_ptr() as u32;
+        #[expect(clippy::cast_possible_truncation)]
+        let tokens_len = tokens.len() as u32;
+        (tokens_offset, tokens_len)
+    } else {
+        (0, 0)
+    };
+    #[cfg(not(feature = "tokens"))]
+    let (tokens_offset, tokens_len) = (0, 0);
+
+    // Convert spans to UTF-16
+    span_converter.convert_program_and_comments(&mut program);
+    span_converter.convert_module_record(&mut module_record);
+    if let Some(mut converter) = span_converter.converter() {
+        for error in &mut errors {
+            for label in &mut error.labels {
+                converter.convert_span(&mut label.span);
+            }
+        }
+    }
+
+    let comments = mem::replace(&mut program.comments, ArenaVec::new_in(&allocator));
+
+    // Convert module record
+    let module = EcmaScriptModule::from_in(module_record, allocator);
+
+    // Write `RawTransferData` to arena, and return pointer to it
+    let data = RawTransferData { program, comments, module, errors };
+    let data = allocator.alloc(data);
+    let data_offset = ptr::from_ref(data).cast::<u8>() as u32;
+
+    // Return metadata, to be written into end of buffer.
+    // `is_jsx` and `has_bom` are only used by Oxlint, so they're always `false` here.
+    RawTransferMetadata {
+        data_offset,
+        tokens_offset,
+        tokens_len,
+        is_ts,
+        is_jsx: false,
+        has_bom: false,
     }
 }

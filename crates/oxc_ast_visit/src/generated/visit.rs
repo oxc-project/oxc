@@ -106,6 +106,11 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_object_method_property(&mut self, it: &ObjectMethodProperty<'a>) {
+        walk_object_method_property(self, it);
+    }
+
+    #[inline]
     fn visit_property_key(&mut self, it: &PropertyKey<'a>) {
         walk_property_key(self, it);
     }
@@ -238,6 +243,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_assignment_target_rest(&mut self, it: &AssignmentTargetRest<'a>) {
         walk_assignment_target_rest(self, it);
+    }
+
+    #[inline]
+    fn visit_array_assignment_target_element(&mut self, it: &ArrayAssignmentTargetElement<'a>) {
+        walk_array_assignment_target_element(self, it);
     }
 
     #[inline]
@@ -469,6 +479,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_array_pattern(&mut self, it: &ArrayPattern<'a>) {
         walk_array_pattern(self, it);
+    }
+
+    #[inline]
+    fn visit_array_pattern_element(&mut self, it: &ArrayPatternElement<'a>) {
+        walk_array_pattern_element(self, it);
     }
 
     #[inline]
@@ -1265,6 +1280,14 @@ pub trait Visit<'a>: Sized {
     }
 
     #[inline]
+    fn visit_array_assignment_target_elements(
+        &mut self,
+        it: &ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        walk_array_assignment_target_elements(self, it);
+    }
+
+    #[inline]
     fn visit_assignment_target_properties(
         &mut self,
         it: &ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -1285,6 +1308,11 @@ pub trait Visit<'a>: Sized {
     #[inline]
     fn visit_binding_properties(&mut self, it: &ArenaVec<'a, BindingProperty<'a>>) {
         walk_binding_properties(self, it);
+    }
+
+    #[inline]
+    fn visit_array_pattern_elements(&mut self, it: &ArenaVec<'a, ArrayPatternElement<'a>>) {
+        walk_array_pattern_elements(self, it);
     }
 
     #[inline]
@@ -1547,6 +1575,7 @@ pub mod walk {
         // No `AstKind` for this type
         match it {
             ObjectPropertyKind::ObjectProperty(it) => visitor.visit_object_property(it),
+            ObjectPropertyKind::MethodProperty(it) => visitor.visit_object_method_property(it),
             ObjectPropertyKind::SpreadProperty(it) => visitor.visit_spread_element(it),
         }
     }
@@ -1558,6 +1587,22 @@ pub mod walk {
         visitor.visit_span(&it.span);
         visitor.visit_property_key(&it.key);
         visitor.visit_expression(&it.value);
+        visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_object_method_property<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ObjectMethodProperty<'a>,
+    ) {
+        let kind = AstKind::ObjectMethodProperty(visitor.alloc(it));
+        visitor.enter_node(kind);
+        visitor.visit_span(&it.span);
+        visitor.visit_property_key(&it.key);
+        {
+            let flags = ScopeFlags::Function;
+            visitor.visit_function(&it.value, flags);
+        }
         visitor.leave_node(kind);
     }
 
@@ -1860,9 +1905,7 @@ pub mod walk {
         let kind = AstKind::ArrayAssignmentTarget(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        for el in it.elements.iter().flatten() {
-            visitor.visit_assignment_target_maybe_default(el);
-        }
+        visitor.visit_array_assignment_target_elements(&it.elements);
         if let Some(rest) = &it.rest {
             visitor.visit_assignment_target_rest(rest);
         }
@@ -1894,6 +1937,19 @@ pub mod walk {
         visitor.visit_span(&it.span);
         visitor.visit_assignment_target(&it.target);
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_assignment_target_element<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArrayAssignmentTargetElement<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            ArrayAssignmentTargetElement::Elision(it) => visitor.visit_elision(it),
+            match_assignment_target_maybe_default!(ArrayAssignmentTargetElement) => visitor
+                .visit_assignment_target_maybe_default(it.to_assignment_target_maybe_default()),
+        }
     }
 
     #[inline]
@@ -2444,13 +2500,25 @@ pub mod walk {
         let kind = AstKind::ArrayPattern(visitor.alloc(it));
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
-        for el in it.elements.iter().flatten() {
-            visitor.visit_binding_pattern(el);
-        }
+        visitor.visit_array_pattern_elements(&it.elements);
         if let Some(rest) = &it.rest {
             visitor.visit_binding_rest_element(rest);
         }
         visitor.leave_node(kind);
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_element<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArrayPatternElement<'a>,
+    ) {
+        // No `AstKind` for this type
+        match it {
+            ArrayPatternElement::Elision(it) => visitor.visit_elision(it),
+            match_binding_pattern!(ArrayPatternElement) => {
+                visitor.visit_binding_pattern(it.to_binding_pattern())
+            }
+        }
     }
 
     #[inline]
@@ -3919,6 +3987,9 @@ pub mod walk {
         visitor.enter_node(kind);
         visitor.visit_span(&it.span);
         visitor.visit_string_literal(&it.id);
+        if let Some(attributes) = &it.attributes {
+            visitor.visit_with_clause(attributes);
+        }
         visitor.enter_scope(
             {
                 let mut flags = ScopeFlags::TsModuleBlock;
@@ -4383,6 +4454,16 @@ pub mod walk {
     }
 
     #[inline]
+    pub fn walk_array_assignment_target_elements<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArenaVec<'a, ArrayAssignmentTargetElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_assignment_target_element(el);
+        }
+    }
+
+    #[inline]
     pub fn walk_assignment_target_properties<'a, V: Visit<'a>>(
         visitor: &mut V,
         it: &ArenaVec<'a, AssignmentTargetProperty<'a>>,
@@ -4416,6 +4497,16 @@ pub mod walk {
     ) {
         for el in it {
             visitor.visit_binding_property(el);
+        }
+    }
+
+    #[inline]
+    pub fn walk_array_pattern_elements<'a, V: Visit<'a>>(
+        visitor: &mut V,
+        it: &ArenaVec<'a, ArrayPatternElement<'a>>,
+    ) {
+        for el in it {
+            visitor.visit_array_pattern_element(el);
         }
     }
 

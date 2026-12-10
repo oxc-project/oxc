@@ -11,7 +11,7 @@ use crate::{
 
 impl FunctionKind {
     pub(crate) fn is_id_required(self) -> bool {
-        matches!(self, Self::Declaration)
+        matches!(self, Self::Declaration | Self::TSDeclaration)
     }
 
     pub(crate) fn is_expression(self) -> bool {
@@ -44,10 +44,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // may become.
         let cover_depth = std::mem::replace(&mut self.state.cover_depth, 0);
 
-        // Add Return context, remove TopLevel context
-        let (directives, statements) = self.context(Context::Return, Context::TopLevel, |p| {
-            p.parse_directives_and_statements(/* in_ts_namespace_body */ false)
-        });
+        let (directives, statements) =
+            self.context(Context::Return, Context::TopLevel | Context::Decorator, |p| {
+                p.parse_directives_and_statements(/* in_ts_namespace_body */ false)
+            });
 
         self.state.cover_depth = cover_depth;
 
@@ -63,6 +63,18 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         let opening_span = self.cur_token().span();
         self.expect(Kind::LParen);
+        if self.eat(Kind::RParen) {
+            return (
+                None,
+                FormalParameters::boxed(
+                    self.end_span(start),
+                    params_kind,
+                    ArenaVec::new_in(self),
+                    None,
+                    self,
+                ),
+            );
+        }
         let this_param = if self.is_ts && self.at(Kind::This) {
             let param = self.parse_ts_this_parameter();
             if !self.at(Kind::RParen) {
@@ -139,9 +151,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     let comma_span = p.cur_token().span();
                     if kind != Kind::Comma {
                         let error = diagnostics::expect_closing_or_separator(
-                            Kind::RParen.to_str(),
-                            Kind::Comma.to_str(),
-                            kind.to_str(),
+                            Kind::RParen,
+                            Kind::Comma,
+                            kind,
                             comma_span,
                             opening_span,
                         );
@@ -178,8 +190,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
                     if p.at(Kind::Dot3) {
                         let rest_element = p.parse_rest_element_for_formal_parameter();
-                        let type_annotation =
-                            if p.is_ts { p.parse_ts_type_annotation() } else { None };
+                        let type_annotation = p.parse_ts_type_annotation();
 
                         let are_decorators_allowed = matches!(
                             func_kind,
@@ -370,13 +381,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         } else {
             None
         };
-        self.ctx = self
-            .ctx
-            .and_in(ctx.has_in())
-            .and_await(ctx.has_await())
-            .and_yield(ctx.has_yield())
-            .and_new_target(ctx.has_new_target())
-            .and_top_level(ctx.has_top_level());
+        self.ctx = ctx;
         if (!self.is_ts || matches!(func_kind, FunctionKind::ObjectMethod)) && body.is_none() {
             return self.fatal_error(diagnostics::expect_function_body(self.end_span(start)));
         }
@@ -591,7 +596,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                     | Kind::Comma
             );
             if !not_assignment_expr || delegate {
-                self.ctx = self.ctx.union_yield_if(true);
+                self.ctx = self.ctx.and_yield(true);
                 argument = Some(self.parse_assignment_expression_or_higher());
                 self.ctx = self.ctx.and_yield(has_yield);
             }
@@ -622,12 +627,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             Some(BindingIdentifier::new(span, name, self))
         } else {
             if func_kind.is_id_required() {
-                match self.cur_kind() {
-                    Kind::LParen => {
-                        self.error(diagnostics::expect_function_name(self.cur_token().span()));
-                    }
-                    kind if kind.is_reserved_keyword() => self.expect_without_advance(Kind::Ident),
-                    _ => {}
+                if kind == Kind::LParen || (kind == Kind::LAngle && self.is_ts) {
+                    self.error(diagnostics::expect_function_name(self.cur_token().span()));
+                } else if kind.is_reserved_keyword() {
+                    self.expect_without_advance(Kind::Ident);
                 }
             }
 

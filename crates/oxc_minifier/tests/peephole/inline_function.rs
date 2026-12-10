@@ -1,0 +1,460 @@
+use oxc_span::SourceType;
+
+use crate::{
+    CompressOptions, CompressOptionsKeepNames, CompressOptionsUnused, TreeShakeOptions,
+    default_options, test, test_options, test_options_source_type, test_same, test_same_options,
+    test_same_options_source_type, test_same_smallest, test_smallest,
+};
+
+#[test]
+fn test_inline_single_use_function_declaration() {
+    test(
+        "function o() { function filter() {} r.filter = (filter); }",
+        "function o() { r.filter = function() {}; }",
+    );
+    test(
+        "function c() { function b() { return 1; } function e() { return b(); } r.e = e; }",
+        "function c() { function b() { return 1; } r.e = function() { return b(); }; }",
+    );
+    test(
+        "function c() { function f() {} r.a = f; r.b = f; }",
+        "function c() { function f() {} r.a = f, r.b = f; }",
+    );
+    test(
+        "function c() { function a() { g() } function b() { h() } r.a = a; r.b = b; }",
+        "function c() { r.a = function() { g(); }, r.b = function() { h(); }; }",
+    );
+    test(
+        "function c() { function a() { g() } function b() { h() } r.b = b; r.a = a; }",
+        "function c() { r.b = function() { h(); }, r.a = function() { g(); }; }",
+    );
+    test(
+        "function c() { function f() { g() } k(); r.f = f; }",
+        "function c() { k(), r.f = function() { g(); }; }",
+    );
+    test(
+        "function c() { function f() {} r.a = r.b = f; }",
+        "function c() { r.a = r.b = function() {}; }",
+    );
+    test(
+        "function c() { function a() { g() } function b() { a() } r.b = b; }",
+        "function c() { function a() { g(); } r.b = function() { a(); }; }",
+    );
+    test(
+        "function c() { function f() { g() } for (const x of k()) h(x); r.f = f; }",
+        "function c() { for (let x of k()) h(x); r.f = function() { g(); }; }",
+    );
+    test("function c() { r.f = f; function f() {} }", "function c() { r.f = function() {}; }");
+    test("function c() { function f() {} r.f += f; }", "function c() { r.f += function() {}; }");
+    test_same("function c(o) { function f() {} with (o) r.f = f; }");
+    test_same("function c() { function f() {} function n() { eval('f'); } r.f = f; }");
+    test("function c() { { function f() {} r.f = f; } }", "function c() { r.f = function() {}; }");
+    test("function f() {} r.f = f;", "r.f = function() {};");
+    test_smallest(
+        "(function(a) { var b = function() { return 1; }; function moved() { return b(); } a.moved = moved; })(a);",
+        "(function(a) { var b = function() { return 1; }; a.moved = function() { return b(); }; })(a);",
+    );
+    // regression test for symbol liveliness
+    test_options_source_type(
+        "(function (f) { function a(p) { return {}; } function b(p) { return c(p); } f['a'] = b; })(); (function() { function r() { return r(); } })()",
+        "(function(f) { f.a = function(p) { return c(p); }; })();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    // regression test script mode
+    test_same_options_source_type(
+        "function f() {} r.f = f;",
+        SourceType::script(),
+        &CompressOptions::default(),
+    );
+    test_options_source_type(
+        "function c() { { function f() {} r.f = f; } }",
+        "function c() { r.f = function() {}; }",
+        SourceType::script(),
+        &CompressOptions::default(),
+    );
+    // Sloppy block functions with another name, or inside a nested function body,
+    // do not write this var binding.
+    test_options_source_type(
+        "function main(x) { function f() { return 1; } if (x) { function g() { return 2; } } r.f = f; }",
+        "function main(x) { r.f = function() { return 1; }; }",
+        SourceType::script(),
+        &CompressOptions::default(),
+    );
+    test_options_source_type(
+        "function main() { function f() { return 1; } function h() { { function f() { return 2; } } } r.h = h; r.f = f; }",
+        "function main() { r.h = function() {}, r.f = function() { return 1; }; }",
+        SourceType::script(),
+        &CompressOptions::default(),
+    );
+}
+
+#[test]
+fn test_inline_function_declaration_preserves_annex_b_aliases() {
+    let cases = [
+        (
+            "function main() { var f; { function f() { return 1; } r.f = f; } return f(); } main();",
+            "(function() { var f; { function f() { return 1; } r.f = f; } return f(); })();",
+        ),
+        (
+            "function main() { { function f() { return 1; } r.a = f; } { function f() { return 2; } r.b = f; } return f(); } main();",
+            "(function() { { function f() { return 1; } r.a = f; } { function f() { return 2; } r.b = f; } return f(); })();",
+        ),
+        // The block declaration overwrites the outer `f` before the assignment reads it.
+        (
+            "function main() { function f() { return 1; } { function f() { return 2; } } r.f = f; } main();",
+            "(function() { function f() { return 1; } { function f() { return 2; } } r.f = f; })();",
+        ),
+        (
+            "function main(x) { function f() { return 1; } if (x) { function f() { return 2; } } r.f = f; } main(1);",
+            "(function(x) { function f() { return 1; } if (x) { function f() { return 2; } } r.f = f; })(1);",
+        ),
+        (
+            "function main(x) { function f() { return 1; } for (;;) { if (x === 1) { function f() { return 2; } } break; } r.f = f; } main(1);",
+            "(function(x) { function f() { return 1; } for (;;) { if (x === 1) { function f() { return 2; } } break; } r.f = f; })(1);",
+        ),
+        (
+            "function main(x) { function f() { return 1; } l: for (; x;) { try { function f() { return 2; } } catch {} for (; x;) break l; } r.f = f; } main(1);",
+            "(function(x) { function f() { return 1; } l: for (; x;) { try { function f() { return 2; } } catch {} for (; x;) break l; } r.f = f; })(1);",
+        ),
+        // A direct eval outside the block can read the hoisted var binding.
+        (
+            "function main() { { function f() { return 1; } r.f = f; } return eval('typeof f'); } main();",
+            "function main() { { function f() { return 1; } r.f = f; } return eval('typeof f'); } main();",
+        ),
+    ];
+    for unused in [
+        CompressOptionsUnused::Keep,
+        CompressOptionsUnused::KeepAssign,
+        CompressOptionsUnused::Remove,
+    ] {
+        let options = CompressOptions { unused, ..CompressOptions::smallest() };
+        for (source, cjs_expected) in cases {
+            test_same_options_source_type(source, SourceType::script(), &options);
+            test_options_source_type(source, cjs_expected, SourceType::cjs(), &options);
+        }
+    }
+}
+
+#[test]
+fn same_scope_basic() {
+    test_smallest(
+        "function f(a) { return g(a); } console.log(f(1));",
+        "console.log(function(a) { return g(a); }(1));",
+    );
+    test_smallest(
+        "function Foo(x) { this.x = x; } console.log(new Foo(1));",
+        "console.log(new function(x) { this.x = x; }(1));",
+    );
+    test_smallest(
+        "function cb(x) { return x + 1; } arr.map(cb);",
+        "arr.map(function(x) { return x + 1; });",
+    );
+    test_smallest(
+        "function f() { sideEffect(); } export const x = f;",
+        "export const x = function() { sideEffect(); };",
+    );
+    test_smallest(
+        "export function outer() { function f() { return g(); } return f; }",
+        "export function outer() { return function() { return g(); }; }",
+    );
+    test_smallest(
+        "console.log(f(1)); function f(a) { return g(a); }",
+        "console.log(function(a) { return g(a); }(1));",
+    );
+    test_smallest(
+        "async function f(a) { return await g(a); } console.log(f(1));",
+        "console.log(async function(a) { return await g(a); }(1));",
+    );
+    test_smallest(
+        "function* f(a) { yield g(a); } console.log(f(1));",
+        "console.log(function*(a) { yield g(a); }(1));",
+    );
+    test_smallest(
+        "async function* f(a) { yield await g(a); } console.log(f(1));",
+        "console.log(async function*(a) { yield await g(a); }(1));",
+    );
+    test_smallest(
+        "function f({ a = 1 }, ...rest) { return g(a, rest); } console.log(f(x, 2));",
+        "console.log(function({ a = 1 }, ...rest) { return g(a, rest); }(x, 2));",
+    );
+    test_smallest(
+        "function f() { return g(); } console.log({ f });",
+        "console.log({ f: function() { return g(); } });",
+    );
+}
+
+#[test]
+fn same_scope_skips() {
+    // Multiple uses stay as declaration.
+    test_same_smallest("function f() { return g(); } console.log(f(), f());");
+
+    // Reassigned function binding cannot be inlined.
+    test_same_smallest("function f() { return g(); } f = h, console.log(f());");
+
+    // Exported bindings are externally observable.
+    test_same_smallest("export function f() { return g(); } console.log(f());");
+    test_same_smallest("export default function f() { return g(); } console.log(f());");
+    test_same_smallest("function f() { return g(); } export { f };");
+    test_same_smallest("function f() { return g(); } export default f;");
+
+    // Shorthand `__proto__` defines an own property; expanding it to `__proto__: expr`
+    // would instead mutate `[[Prototype]]`.
+    test_same_smallest("function __proto__() { return g(); } console.log({ __proto__ });");
+
+    // `delete f` cannot take a FunctionExpression operand.
+    test_same_options_source_type(
+        "function outer() { function f() { return g(); } return delete f; } console.log(outer());",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+
+    // Direct eval in the declaration scope can reference or overwrite `f`.
+    test_same_smallest("function f() { return g(); } eval('x'), console.log(f());");
+
+    // Script-root declarations are globals observable across scripts.
+    test_same_options_source_type(
+        "function f() { return g(); } console.log(f());",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+    // Inside a function body in script mode, the declaration is local and safe to inline.
+    test_options_source_type(
+        "function outer() { function f() { return g(); } return f(); } console.log(outer());",
+        "function outer() { return function() { return g(); }(); } console.log(outer());",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+    // CommonJS top-level is wrapper-scoped, not global.
+    test_options_source_type(
+        "function f() { return g(); } console.log(f());",
+        "console.log(function() { return g(); }());",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+
+    // Sloppy block function declarations with Annex B outer var-binding side effects.
+    test_same_options_source_type(
+        "function outer() { var f = 1; { function f() { return g(); } console.log(f()); } return f; }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+    test_same_options_source_type(
+        "{ function f() { return g(); } console.log(f()); }",
+        SourceType::script(),
+        &CompressOptions::smallest(),
+    );
+
+    // Self-recursion and cross-scope uses are not inlined in same-scope mode.
+    test_same_smallest(
+        "function fact(n) { return n <= 1 ? 1 : n * fact(n - 1); } console.log(fact(5));",
+    );
+    test_same_smallest("function f(x) { return g(x); } export function outer(a) { return f(a); }");
+    test_same_smallest(
+        "function f() { return g(); } for (let i = 0; i < 10; i++) console.log(f());",
+    );
+}
+
+#[test]
+fn keep_names_and_annotations() {
+    let keep_fn = CompressOptions {
+        keep_names: CompressOptionsKeepNames::function_only(),
+        ..CompressOptions::smallest()
+    };
+    test_options(
+        "function foo() { return g(); } console.log(foo());",
+        "console.log(function foo() { return g(); }());",
+        &keep_fn,
+    );
+    // `async function await() {}` and `function* yield() {}` are valid sloppy declarations
+    // but SyntaxErrors as named FunctionExpressions.
+    test_same_options_source_type(
+        "async function await() { return g(); } console.log(await());",
+        SourceType::cjs(),
+        &keep_fn,
+    );
+    test_same_options_source_type(
+        "function* yield() { yield g(); } console.log(yield());",
+        SourceType::cjs(),
+        &keep_fn,
+    );
+
+    // `manual_pure_functions` matches by callee identifier name; keep declaration intact.
+    let manual_pure = CompressOptions {
+        treeshake: TreeShakeOptions {
+            manual_pure_functions: vec!["foo".into()],
+            ..TreeShakeOptions::default()
+        },
+        ..CompressOptions::smallest()
+    };
+    test_same_options("function foo() { return g(); } console.log(foo());", &manual_pure);
+    test_options("function foo() { return g(); } foo();", "", &manual_pure);
+
+    // `/*#__NO_SIDE_EFFECTS__*/` propagates purity to the inlined call/new site.
+    test_smallest("/*#__NO_SIDE_EFFECTS__*/ function f() { return g(); } f();", "");
+    test_smallest("/*#__NO_SIDE_EFFECTS__*/ function f() { this.x = g(); } new f();", "");
+    test_smallest(
+        "/*#__NO_SIDE_EFFECTS__*/ function f(x) { return g(x); } f(sideEffect());",
+        "sideEffect();",
+    );
+    test_smallest(
+        "/*#__NO_SIDE_EFFECTS__*/ function f() { return g(); } export const x = f();",
+        "export const x = /* @__PURE__ */ function() { return g(); }();",
+    );
+    test_smallest(
+        "/*#__NO_SIDE_EFFECTS__*/ function f() { return g(); } export const x = f;",
+        "export const x = /*#__NO_SIDE_EFFECTS__*/ function() { return g(); };",
+    );
+
+    // Pure function summary is preserved when inlined into an unused IIFE.
+    test_smallest("function f() {} f();", "");
+    test_smallest("function f(a) { return a; } f(sideEffect());", "sideEffect();");
+    test_smallest("function f() { return 1; } f();", "");
+}
+
+#[test]
+fn unused_keep_still_inlines_single_use() {
+    test(
+        "function f() { return g(); } console.log(f());",
+        "console.log(function() { return g(); }());",
+    );
+    let options = CompressOptions { unused: CompressOptionsUnused::Keep, ..default_options() };
+    test_options(
+        "function f() { return g(); } console.log(f());",
+        "console.log(function() { return g(); }());",
+        &options,
+    );
+}
+
+#[test]
+fn inline_into_unwrapped_block_statement() {
+    // Unwrapping `if (cond) { r.x = f; }` leaves `f`'s Reference::scope_id on
+    // the removed block scope; inlining must still fire so a second pass is
+    // idempotent.
+    test(
+        "function f() { return this; } if (cond) { r.x = f; }",
+        "cond && (r.x = function() { return this; });",
+    );
+}
+
+#[test]
+fn same_scope_positions_and_scoping() {
+    // Class positions are not entered in same-scope mode.
+    test_same_smallest("function f() { return g(); } export class A extends f {}");
+    test_same_smallest("function f() { return g(); } export class A { static x = f; }");
+    test_same_smallest(
+        "function f() { return g(); } export class A { static { console.log(f()); } }",
+    );
+    test_same_smallest("function f() { return g(); } export class A { [f()]() {} }");
+
+    // Statement heads: switch discriminant and with object are same-scope; loops and finally stay.
+    test_smallest(
+        "function f() { return g(); } switch (f()) { case 1: h(); break; case 2: k(); }",
+        "switch (function() { return g(); }()) { case 1: h(); break; case 2: k(); }",
+    );
+    test_options_source_type(
+        "function outer() { function f() { return g(); } with (f()) h(); } outer();",
+        "(function() { with (function() { return g(); }()) h(); })();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    test_same_smallest("function f() { return g(); } for (var i = f; cond();) h(i);");
+    test_same_smallest("function f() { return g(); } do h(f); while (cond());");
+    test_same_smallest(
+        "function f() { return g(); } loop: for (; cond();) for (; cond2();) { h(f); break loop; }",
+    );
+    test_same_smallest("function f() { return g(); } try { a(); } finally { h(f); }");
+
+    // Expression forms.
+    test_smallest(
+        "function f() { return g(); } console.log(f?.());",
+        "console.log(function() { return g(); }());",
+    );
+    test_smallest(
+        "function f(s) { return g(s); } console.log(f`a`);",
+        "console.log(function(s) { return g(s); }`a`);",
+    );
+    test_smallest(
+        "function f() { return g(); } console.log(typeof f);",
+        "console.log('function');",
+    );
+    test_same_smallest("function f() { return g(); } export const x = () => f;");
+    test_same_smallest("function f() { return g(); } export const x = { m() { return f; } };");
+    test_same_smallest("function f() { return g(); } f ||= 1, console.log(f);");
+
+    // Scoping edge cases.
+    test_smallest(
+        "export function c(a = f) { function f() { return g(); } return a; }",
+        "export function c(a = f) { return a; }",
+    );
+    test_same_smallest("function f() { return g(); } export function c(a = f) { return a; }");
+    test_same_smallest(
+        "export function c(x) { switch (x) { case 1: function f() { return g(); } break; case 2: console.log(f()); } }",
+    );
+    test_options_source_type(
+        "function c() { function arguments() { return g(); } return arguments(); } c();",
+        "(function() { return function() { return g(); }(); })();",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+    test_options_source_type(
+        "function c(o) { with (o) { function f() { return g(); } console.log(f()); } } c(x);",
+        "(function(o) { with (o) console.log(function() { return g(); }()); })(x);",
+        SourceType::cjs(),
+        &CompressOptions::smallest(),
+    );
+}
+
+#[test]
+fn many_candidates_map_lookup_and_partial_placement() {
+    // > INLINE_LOOKUP_LIMIT (8) candidates exercises the FxHashMap lookup branch,
+    // including a mix of placed and unplaced declarations.
+    test_smallest(
+        "function f0() { return g(0); }
+         function f1() { return g(1); }
+         function f2() { return g(2); }
+         function f3() { return g(3); }
+         function f4() { return g(4); }
+         function f5() { return g(5); }
+         function f6() { return g(6); }
+         function f7() { return g(7); }
+         function f8() { return g(8); }
+         console.log(f0(), f1(), f2(), f3(), f4(), f5(), f6(), f7(), f8());",
+        "console.log(
+             function() { return g(0); }(),
+             function() { return g(1); }(),
+             function() { return g(2); }(),
+             function() { return g(3); }(),
+             function() { return g(4); }(),
+             function() { return g(5); }(),
+             function() { return g(6); }(),
+             function() { return g(7); }(),
+             function() { return g(8); }()
+         );",
+    );
+    test_smallest(
+        "function f0() { return g(0); }
+         function f1() { return g(1); }
+         function f2() { return g(2); }
+         function f3() { return g(3); }
+         function f4() { return g(4); }
+         function f5() { return g(5); }
+         function f6() { return g(6); }
+         function f7() { return g(7); }
+         function f8() { return g(8); }
+         console.log(f0(), f1(), f2(), f3(), f4(), f5(), f6(), f7());
+         export default f8;",
+        "function f8() { return g(8); }
+         console.log(
+             function() { return g(0); }(),
+             function() { return g(1); }(),
+             function() { return g(2); }(),
+             function() { return g(3); }(),
+             function() { return g(4); }(),
+             function() { return g(5); }(),
+             function() { return g(6); }(),
+             function() { return g(7); }()
+         );
+         export default f8;",
+    );
+}

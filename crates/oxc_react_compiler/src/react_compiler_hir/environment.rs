@@ -124,7 +124,7 @@ pub struct Environment<'a> {
     // yet (currently `using`/`await using`, whose disposal semantics aren't
     // preserved). Signals the pipeline to skip compiling this function silently —
     // no diagnostic — while other functions in the file still compile.
-    pub skip_compilation: bool,
+    pub skip_compilation_reason: Option<&'static str>,
 
     // Function type classification (Component, Hook, Other)
     pub fn_type: ReactFunctionType,
@@ -153,6 +153,12 @@ pub struct Environment<'a> {
     // Hoisted identifiers: tracks which bindings have already been hoisted
     // via DeclareContext to avoid duplicate hoisting.
     hoisted_identifiers: FxHashSet<SymbolId>,
+
+    // Unlike the TS implementation, track declarations whose pre-rename
+    // identifier was `IdentifierName::Promoted` during `rename_variables` so
+    // codegen can distinguish compiler temporaries from user declarations in
+    // `for` initializers.
+    pub(crate) promoted_declarations: FxHashSet<DeclarationId>,
 
     // Config flags for validation passes (kept for backwards compat with existing pipeline code)
     pub validate_preserve_existing_memoization_guarantees: bool,
@@ -251,7 +257,7 @@ impl<'a> Environment<'a> {
             aliasing_diagnostic_dedup: RefCell::new(FxHashMap::default()),
             aliasing_diagnostic_instances: RefCell::new(IndexVec::new()),
             aliasing_diagnostic_instance_dedup: RefCell::new(FxHashMap::default()),
-            skip_compilation: false,
+            skip_compilation_reason: None,
             fn_type: ReactFunctionType::Other,
             output_mode: OutputMode::Client,
             allow_outer_lexical_outlining: false,
@@ -261,6 +267,7 @@ impl<'a> Environment<'a> {
             memo_cache_name: None,
             renames: FxHashMap::default(),
             hoisted_identifiers: FxHashSet::default(),
+            promoted_declarations: FxHashSet::default(),
             validate_preserve_existing_memoization_guarantees: config
                 .validate_preserve_existing_memoization_guarantees,
             validate_no_set_state_in_render: config.validate_no_set_state_in_render,
@@ -282,6 +289,10 @@ impl<'a> Environment<'a> {
         let id = BlockId::from_usize(self.next_block_id_counter as usize);
         self.next_block_id_counter += 1;
         id
+    }
+
+    pub(crate) fn is_promoted_declaration(&self, declaration_id: DeclarationId) -> bool {
+        self.promoted_declarations.contains(&declaration_id)
     }
 
     /// Create a new MutableRange with a unique ID.

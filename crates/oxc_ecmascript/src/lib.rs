@@ -7,6 +7,7 @@
 
 // [Syntax-Directed Operations](https://tc39.es/ecma262/#sec-syntax-directed-operations)
 mod bound_names;
+mod contains_super;
 mod is_simple_parameter_list;
 mod private_bound_identifiers;
 mod prop_name;
@@ -46,6 +47,7 @@ pub mod side_effects;
 pub use self::{
     array_join::ArrayJoin,
     bound_names::BoundNames,
+    contains_super::ContainsSuper,
     global_context::{GlobalContext, WithoutGlobalReferenceInformation},
     is_simple_parameter_list::IsSimpleParameterList,
     number_literal::with_number_literal,

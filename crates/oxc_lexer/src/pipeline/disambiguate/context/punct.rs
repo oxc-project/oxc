@@ -17,6 +17,15 @@ use super::{
     walker::{Expect, Walk},
 };
 
+/// Is the significant token from `end` on the word `from`?
+#[cpu_version(Generic)]
+fn from_follows(tokens: &TokensView, end: usize) -> bool {
+    let cpu = BASELINE;
+
+    let nx = tokens.peek(end, cpu);
+    nx.kind == tk!(Ident) && tokens.ident_is(nx.pos, b"from", cpu)
+}
+
 impl Walk {
     #[cpu_version(Generic)]
     pub(super) fn step_op(&mut self, tokens: &TokensView, pos: usize, newline: bool) -> usize {
@@ -35,13 +44,13 @@ impl Walk {
             if c == b'<' && c1 == b'<' {
                 len = 1;
             }
-            return self.type_op(pos, c, len);
+            return self.type_op(tokens, pos, c, len);
         }
 
         let postfix = !self.operand_allowed() && !newline;
         match c {
             b'{' => self.open_brace(),
-            b'}' => self.close_brace(),
+            b'}' => self.close_brace(tokens, pos),
             b'(' => self.open_paren(),
             b')' => self.close_paren(),
             b'[' => self.open_bracket(),
@@ -86,8 +95,6 @@ impl Walk {
                 self.top_mut().mods |= MOD_GEN;
                 self.operand_done();
             }
-            // The star of yield*.
-            b'*' if len == 1 && self.prev_kw == tk!(KwYield) => self.set_operand(),
             b'<' if len == 1 => self.less_than(tokens, pos),
             // Two openers, not a shift.
             b'<' if c1 == b'<'
@@ -100,13 +107,11 @@ impl Walk {
                 return pos + 1;
             }
             b'@' => {
-                if self.decorator == 0 {
-                    // A decorator after export or export default decorates a declaration.
-                    let decl = self.at_stmt_start()
-                        || !self.operand_allowed()
-                        || self.prev_kw == tk!(KwExport)
-                        || self.export_default;
-                    self.decorator = if decl { 1 } else { 2 };
+                // A member's decorators decide nothing; a class expression's wait for its `class`.
+                let member =
+                    self.top_kind() == FrameKind::ClassBody && self.top().member == Member::KeyPos;
+                if !member && self.expression_start() {
+                    self.top_mut().decorated = true;
                 }
                 self.operand_done();
             }
@@ -183,6 +188,11 @@ impl Walk {
             return;
         }
         match top {
+            // `{ k: (a): T => a }`: a return type after the parameters of an arrow value.
+            FrameKind::Object if tokens.is_ts && self.closed_group => {
+                self.arrow_return_type();
+                return;
+            }
             FrameKind::Object => {
                 self.top_mut().member = Member::Value;
                 self.operand_done();
@@ -223,20 +233,26 @@ impl Walk {
             self.open_region(RegionRule::Inline);
             return;
         }
-        if tokens.is_ts && self.closed_group && top != FrameKind::Head {
-            // `(a): T =>` arrow return type; remember the group's `async`.
-            let is_async = self.closed_group_async;
-            self.open_region(RegionRule::ArrowRet);
-            self.top_mut().mods = if is_async { MOD_ASYNC } else { 0 };
+        if tokens.is_ts && self.closed_group {
+            self.arrow_return_type();
             return;
         }
         if top.is_stmt_holder() {
             // Any other colon among statements ends a label.
             self.after_statement();
             self.clear_prev();
+            self.stmt_body = true;
             return;
         }
         self.operand_done();
+    }
+
+    /// `(a): T =>`: the return type of an arrow, which takes the parameter group's `async`.
+    #[cpu_version(Generic)]
+    fn arrow_return_type(&mut self) {
+        let is_async = self.closed_group_async;
+        self.open_region(RegionRule::ArrowRet);
+        self.top_mut().mods = if is_async { MOD_ASYNC } else { 0 };
     }
 
     #[cpu_version(Generic)]
@@ -244,7 +260,10 @@ impl Walk {
         self.pop_concise();
         match self.top_kind() {
             FrameKind::Head => {
-                self.top_mut().open_questions = 0;
+                let f = self.top_mut();
+                f.open_questions = 0;
+                f.declarator = Declarator::None;
+                f.of_closed = true;
                 self.operand_done();
             }
             _ => {
@@ -284,7 +303,6 @@ impl Walk {
                 self.pop();
                 self.push(FrameKind::TypeLit).is_interface = true;
                 self.operand_done();
-                self.decorator = 0;
                 return;
             }
             // Object literal as heritage.
@@ -325,11 +343,10 @@ impl Walk {
         f.is_async = body.is_async;
         self.expect = if kind.is_stmt_holder() { Expect::Statement } else { Expect::Operand };
         self.clear_prev();
-        self.decorator = 0;
     }
 
     #[cpu_version(Generic)]
-    pub(super) fn close_brace(&mut self) {
+    pub(super) fn close_brace(&mut self, tokens: &TokensView, pos: usize) {
         // Virtual frames above the brace end with it.
         let Some(f) = self.pop_to(|k| k.closer() == b'}') else {
             // Unbalanced: treat as a block end.
@@ -342,6 +359,14 @@ impl Walk {
                 self.member_done();
             }
             FrameKind::Container => {
+                self.clear_prev();
+            }
+            // `export { x }` ends here unless `from` follows, on any line.
+            FrameKind::ModuleSpec
+                if self.stmt_reg() == StmtReg::Export && !from_follows(tokens, pos + 1) =>
+            {
+                self.stmt_done = true;
+                self.after_statement();
                 self.clear_prev();
             }
             // An attributes clause ends its declaration, like a body.
@@ -392,7 +417,12 @@ impl Walk {
         } else if matches_tk!(kw, KwIf | KwWhile | KwFor | KwWith | KwSwitch | KwCatch)
             && self.frames[self.stmt_frame()].kind.is_stmt_holder()
         {
-            self.push(FrameKind::Head).of_closed = kw != tk!(KwFor);
+            let f = self.push(FrameKind::Head);
+            f.of_closed = kw != tk!(KwFor);
+            // `catch (e: T)`: the binding takes an annotation.
+            if kw == tk!(KwCatch) {
+                f.declarator = Declarator::Binding;
+            }
         } else if self.operand_allowed() || kw == tk!(KwNew) {
             // The async of async (...) waits for a => rather than making an await context.
             self.push(FrameKind::Group).mods = if kw == tk!(KwAsync) { MOD_ASYNC } else { 0 };
@@ -413,6 +443,7 @@ impl Walk {
                 // A statement (or `{`) follows.
                 self.expect = Expect::Statement;
                 self.clear_prev();
+                self.stmt_body = true;
             }
             FrameKind::Group => {
                 self.value_done();

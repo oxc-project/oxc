@@ -86,11 +86,11 @@ where
 {
     fn fmt(&self, f: &mut Formatter<'_, 'a, C>) {
         use Tag::{
-            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndIndent,
-            EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix, EndMarkAsRoot, EndPrefix,
-            StartAlign, StartConditionalContent, StartDedent, StartEntry, StartFill, StartGroup,
-            StartIndent, StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot,
-            StartPrefix,
+            EndAlign, EndConditionalContent, EndDedent, EndEntry, EndFill, EndGroup, EndHostFrame,
+            EndHostPart, EndIndent, EndIndentIfGroupBreaks, EndLabelled, EndLineSuffix,
+            EndMarkAsRoot, EndPrefix, StartAlign, StartConditionalContent, StartDedent, StartEntry,
+            StartFill, StartGroup, StartHostFrame, StartHostPart, StartIndent,
+            StartIndentIfGroupBreaks, StartLabelled, StartLineSuffix, StartMarkAsRoot, StartPrefix,
         };
 
         w!(f, [ContentArrayStart]);
@@ -166,6 +166,9 @@ where
                     }
                     LineMode::Empty => {
                         w!(f, [token("empty_line")]);
+                    }
+                    LineMode::EmptyWithoutExpand => {
+                        w!(f, [token("empty_line_without_expand_parent")]);
                     }
                     LineMode::ExactLineBreaks(count) => {
                         w!(
@@ -421,8 +424,21 @@ where
                             w!(f, [token("fill(")]);
                         }
 
-                        StartMarkAsRoot => {
-                            w!(f, [token("mark_as_root(")]);
+                        StartMarkAsRoot(embedded) => {
+                            w!(
+                                f,
+                                [token(if *embedded { "embedded_root(" } else { "mark_as_root(" })]
+                            );
+                        }
+
+                        StartHostFrame(depth) => {
+                            let depth = f.allocator().alloc_str(&depth.to_string());
+                            w!(f, [token("host_frame("), text(depth), token(","), space()]);
+                        }
+
+                        StartHostPart(depth) => {
+                            let depth = f.allocator().alloc_str(&depth.to_string());
+                            w!(f, [token("host_part("), text(depth), token(","), space()]);
                         }
 
                         StartEntry => {
@@ -440,6 +456,8 @@ where
                         | EndGroup
                         | EndLineSuffix
                         | EndMarkAsRoot
+                        | EndHostFrame
+                        | EndHostPart
                         | EndDedent(_) => {
                             w!(f, [ContentArrayEnd, token(")")]);
                         }

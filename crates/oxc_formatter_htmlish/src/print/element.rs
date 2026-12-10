@@ -6,18 +6,19 @@ use oxc_formatter_core::{
         dedent_to_root, expand_parent, group, hard_line_break, if_group_breaks, indent,
         indent_if_group_breaks, soft_line_break, soft_line_break_or_space, space, text,
     },
-    dispatch_fragment_ir, write,
+    dispatch_fragment_ir, format_args, write,
 };
 use oxc_htmlish_parser::ast::{NodeId, NodeKind};
 
 use super::{
     HtmlishFormatter,
     children::{has_leading_line_break, has_trailing_line_break, write_children},
-    embed::content_language,
+    embed::{content_language, embedded_content},
     format_ir, format_with,
     tag::{
         closing_end_borrowed, closing_end_marker, closing_start_borrowed, closing_start_marker,
-        opening_end_borrowed, opening_end_marker, write_closing_tag, write_opening_tag,
+        closing_tag_suffix, opening_end_borrowed, opening_end_marker, opening_tag_prefix,
+        write_closing_tag, write_opening_tag,
     },
     text::trim_preserving_indentation,
 };
@@ -30,7 +31,11 @@ use crate::{
 pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'_, 'a>) {
     let item = &t[id];
 
-    if should_preserve_content(t, id) {
+    // A `<script>` / `<style>` body formatted in its language, tried before the layout around it:
+    // one that does not format prints as written with the element (DIVERGENCES.md#verbatim-embedded-body)
+    let body = item.only_child().filter(|&child| item.script_like && t.is_text(child));
+    let body_content = body.and_then(|child| embedded_content(t, id, t.text(child), f));
+    if (body.is_some() && body_content.is_none()) || should_preserve_content(t, id) {
         let content = node_content(t, id);
         // A Vue block that is no markup (`<i18n lang="json">`): its content formatted in its language,
         // on lines of its own and not indented, as Prettier does
@@ -51,17 +56,26 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         return;
     }
 
+    let hug = item.only_child().is_some_and(|only| {
+        t.is_interpolation(only) && t[only].glued_before() && t[only].glued_after()
+    });
+    // No attributes: the opening tag cannot break, so it needs a group only for `hug` to read its id
+    let attr_group = hug || t.element(id).is_some_and(|el| !el.attributes.is_empty());
     let attr_group_id = f.state().group_id("htmlAttributes");
     let print_tag = |f: &mut HtmlishFormatter<'_, 'a>,
                      body: &dyn Format<'a, HtmlishFormatContext<'a>>| {
         write!(
             f,
             group(&format_with(|f| {
-                write!(
-                    f,
-                    group(&format_with(|f| write_opening_tag(t, id, f)))
-                        .with_group_id(Some(attr_group_id))
-                );
+                if attr_group {
+                    write!(
+                        f,
+                        group(&format_with(|f| write_opening_tag(t, id, f)))
+                            .with_group_id(Some(attr_group_id))
+                    );
+                } else {
+                    write_opening_tag(t, id, f);
+                }
                 write!(f, body);
                 write_closing_tag(t, id, f);
             }))
@@ -81,12 +95,47 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         return;
     };
 
-    let hug = item.only_child().is_some_and(|only| {
-        t.is_interpolation(only) && t[only].glued_before() && t[only].glued_after()
-    });
+    // Angular's `i18n`: the content as written in place of the children (DIVERGENCES.md#angular-i18n-content-as-written);
+    // a line break only before a borrowed marker, which is outside the content (`⏎>text`, `text</span⏎>`).
+    // The message ID hashes its text (whitespace included) and `{{ }}`, but a tag by its name only (`{$START_LINK}`),
+    // so the whitespace inside its tags (`<a⏎>`, `<x⏎/>`) could be formatted without changing the ID.
+    // It prints as written too: formatting it would split the content into its text, as written,
+    // and its tags, printed as children are, with each part checked against `parseTemplate`'s message ID
+    // (`{{ }}`, an ICU expression and an `i18n-x` value are placeholders or messages of their own)
+    if t.keeps_angular_content(id) {
+        let content = node_content(t, id);
+        let opening = opening_end_borrowed(t, id).then_some(soft_line_break());
+        // `<pre>` keeps `</pre>` whole, as its children do
+        let closing = (!item.pre_like
+            && (closing_start_borrowed(t, id) || item.borrows.last_child_closing_end))
+            .then_some(
+                // `<x />` as the children print it
+                if item.borrows.last_child_closing_end && t[last].self_closing {
+                    soft_line_break_or_space()
+                } else {
+                    soft_line_break()
+                },
+            );
+        print_tag(
+            f,
+            &format_args!(
+                indent(&format_args!(opening, text(content).without_expand_parent())),
+                closing
+            ),
+        );
+        // Its line breaks are content: they break the ancestors, as a `<pre>`'s do,
+        // but not its own tag, which breaks by its first line only
+        if content.contains('\n') {
+            write!(f, expand_parent());
+        }
+        return;
+    }
 
     let line_before = format_with(|f| {
-        if hug {
+        if t[first].has_leading_spaces && item.pre_like {
+            // Astro's `<pre>⏎{x}`, the one whitespace a `pre`'s first child has (the tree's `children`): as written
+            write!(f, dedent_to_root(&hard_line_break()));
+        } else if hug {
             write!(f, if_group_breaks(&soft_line_break()).with_group_id(Some(attr_group_id)));
         } else if t[first].has_leading_spaces && t[first].leading_sensitive {
             write!(f, soft_line_break_or_space());
@@ -119,15 +168,21 @@ pub fn write_element<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatter<'
         }
     });
 
-    let force_break = force_break_children(t, id);
+    // Its comments glued to its edges, it has no items to break onto lines of their own (`<ul><!-- c --></ul>`)
+    let glued_comments = item.glued_comments && t[first].leading_sensitive;
+    let force_break = !glued_comments && force_break_children(t, id);
     let children = format_with(|f| {
         write!(f, line_before);
-        write_children(t, id, force_break, f);
+        if let (Some(child), Some(content)) = (body, &body_content) {
+            write!(f, [opening_tag_prefix(t, child), content, closing_tag_suffix(t, child)]);
+        } else {
+            write_children(t, id, force_break, f);
+        }
     });
     print_tag(
         f,
         &format_with(|f| {
-            if force_break || force_break_content(t, id) {
+            if force_break || (!glued_comments && force_break_content(t, id)) {
                 write!(f, expand_parent());
             }
             if hug {
@@ -168,10 +223,10 @@ fn ends_at_indentation(
     if !tail.bytes().all(|b| b == unit) {
         return false;
     }
-    // The element's own indentation: one level per ancestor below the document
+    // The element's own indentation: one level per ancestor below the document (an Astro chunk's, at its code's)
     let mut depth = 0;
     let mut ancestor = t.parent(id);
-    while ancestor != NodeId::DOCUMENT {
+    while !t.is_flow_root(ancestor) {
         depth += 1;
         ancestor = t.parent(ancestor);
     }
@@ -179,6 +234,8 @@ fn ends_at_indentation(
 }
 
 /// Children Prettier prints as written between the tags.
+/// Only for Prettier's own cases, glued to the tags: no line break at the content's edges.
+/// Content kept as written in an element otherwise formatted (Angular's `i18n`) prints in `write_element`'s own branch.
 fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
     let item = &t[id];
     match t.kind(id) {
@@ -187,11 +244,11 @@ fn should_preserve_content(t: &Tree<'_>, id: NodeId) -> bool {
                 // `<!--[if lt IE 9]><html><![endif]-->`: an unclosed element inside
                 || item.last_child.is_some_and(|last| t.is_unclosed(last))
         }
-        // `<pre>` with markup inside, a Vue block that is no markup, Angular's `i18n`
+        // `<pre>` with markup inside, a Vue block that is no markup, Astro's `is:raw`
         _ => {
             (item.pre_like && t.children(id).any(|child| !t.is_text_content(child)))
+                || item.raw
                 || t.is_non_html_sfc_block(id)
-                || (item.first_child.is_some() && t.keeps_angular_content(id))
         }
     }
 }
@@ -208,7 +265,14 @@ fn node_content<'a>(t: &'a Tree<'a>, id: NodeId) -> &'a str {
     if closing_start_borrowed(t, id) {
         end += closing_start_marker(t, id).len();
     } else if t[id].borrows.last_child_closing_end {
-        end -= closing_end_marker(t, item.last_child.expect("borrowed by the last child")).len();
+        let last = item.last_child.expect("borrowed by the last child");
+        end -= closing_end_marker(t, last).len();
+        if !t.is_unclosed(last) {
+            // The whitespace before the marker is inside the last child's tag (`</a⏎>`, `<x />`), not content:
+            // the line before the marker prints it, and kept as written, that line would add to it every pass
+            // (as a suppressed node's source drops it too, `write_child`)
+            return t.source()[start..end].trim_ascii_end();
+        }
     }
     &t.source()[start..end]
 }
@@ -231,7 +295,7 @@ fn force_break_content(t: &Tree<'_>, id: NodeId) -> bool {
         && (item.script_like
             || t.tag(id) == "body"
             || t.children(id)
-                .filter(|&child| !matches!(t.kind(child), NodeKind::Icu(_)))
+                .filter(|&child| !t.is_icu(child))
                 .any(|child| t.children(child).any(|grandchild| !t.is_text_content(grandchild))))
     {
         return true;

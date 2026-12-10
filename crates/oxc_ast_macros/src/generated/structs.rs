@@ -8,97 +8,89 @@ use crate::ast::StructDetails;
 pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
     key: 16287231350648472473,
     disps: &[
-        (0, 18),
+        (0, 17),
         (0, 1),
         (0, 13),
         (0, 8),
         (0, 0),
-        (0, 0),
+        (0, 6),
         (0, 2),
-        (0, 21),
+        (0, 82),
         (0, 0),
-        (0, 10),
+        (0, 13),
         (0, 5),
         (0, 40),
-        (0, 29),
+        (0, 19),
         (0, 6),
         (0, 13),
-        (0, 24),
-        (0, 47),
+        (0, 74),
+        (0, 16),
         (0, 1),
         (0, 5),
-        (0, 58),
+        (0, 57),
         (0, 5),
         (0, 23),
         (0, 3),
-        (0, 14),
+        (0, 59),
         (0, 8),
         (0, 8),
         (0, 36),
         (0, 0),
-        (0, 81),
+        (0, 82),
         (0, 0),
-        (0, 119),
-        (0, 26),
+        (0, 57),
+        (0, 2),
         (0, 1),
         (0, 22),
-        (0, 81),
-        (0, 11),
-        (0, 20),
+        (0, 109),
+        (0, 35),
+        (0, 19),
         (0, 13),
         (0, 21),
         (0, 0),
-        (0, 17),
+        (0, 9),
         (0, 3),
         (0, 3),
         (0, 26),
         (1, 0),
-        (0, 119),
+        (0, 37),
         (0, 0),
-        (0, 91),
+        (0, 24),
         (0, 13),
-        (0, 42),
-        (0, 220),
+        (0, 77),
+        (0, 35),
         (0, 18),
         (0, 7),
-        (0, 92),
-        (0, 38),
+        (0, 47),
+        (0, 36),
         (0, 2),
-        (0, 205),
+        (0, 18),
         (0, 1),
         (0, 43),
-        (0, 9),
+        (0, 72),
         (0, 10),
-        (0, 11),
+        (0, 6),
         (0, 5),
-        (0, 0),
+        (0, 41),
         (0, 16),
-        (0, 27),
+        (0, 62),
         (0, 1),
-        (0, 189),
+        (0, 142),
         (0, 18),
-        (0, 66),
-        (0, 25),
+        (0, 46),
+        (0, 110),
         (0, 14),
-        (0, 109),
+        (0, 77),
         (0, 31),
         (0, 0),
-        (0, 73),
-        (1, 29),
+        (0, 76),
+        (0, 134),
         (0, 53),
-        (0, 39),
-        (0, 2),
-        (2, 120),
+        (0, 4),
+        (0, 113),
+        (0, 11),
     ],
     entries: &[
-        (
-            "BigIntLiteral",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
-        ),
         (
             "UpdateExpression",
             StructDetails {
@@ -108,9 +100,17 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSNamespaceDeclaration",
+            "JSDocNonNullableType",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 5, 6, 2]),
+                field_order: Some(&[1, 0, 3, 2]),
+                is_node: true,
+                is_transparent: false,
+            },
+        ),
+        (
+            "IfStatement",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3, 4]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -144,6 +144,10 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
+            "BoundaryAssertion",
+            StructDetails { field_order: None, is_node: false, is_transparent: false },
+        ),
+        (
             "TSNamedTupleMember",
             StructDetails {
                 field_order: Some(&[1, 0, 3, 4, 2]),
@@ -152,12 +156,12 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "ArrayExpression",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
-        ),
-        (
-            "BoundaryAssertion",
-            StructDetails { field_order: None, is_node: false, is_transparent: false },
+            "TSIndexSignatureName",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         (
             "TSIntersectionType",
@@ -178,7 +182,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         (
             "Error",
             StructDetails {
-                field_order: Some(&[4, 0, 1, 2, 3]),
+                field_order: Some(&[5, 0, 1, 2, 3, 4]),
                 is_node: false,
                 is_transparent: false,
             },
@@ -204,17 +208,15 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "JSXSpreadAttribute",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            "TSTypePredicate",
+            StructDetails {
+                field_order: Some(&[1, 0, 3, 2, 4]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
-        (
-            "PrivateIdentifier",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
-        ),
-        (
-            "TSTypeLiteral",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
-        ),
+        ("IgnoreGroup", StructDetails { field_order: None, is_node: false, is_transparent: false }),
+        ("ErrorCode", StructDetails { field_order: None, is_node: false, is_transparent: false }),
         (
             "TemplateLiteral",
             StructDetails {
@@ -228,16 +230,16 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
-            "TryStatement",
+            "TSTypeLiteral",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+        ),
+        (
+            "JSXAttribute",
             StructDetails {
-                field_order: Some(&[1, 0, 2, 3, 4]),
+                field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
-        ),
-        (
-            "JSXOpeningFragment",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
             "TSTypeAnnotation",
@@ -256,14 +258,13 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
-            "ObjectPattern",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "TSObjectKeyword",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
-        ("IgnoreGroup", StructDetails { field_order: None, is_node: false, is_transparent: false }),
+        (
+            "TSNeverKeyword",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
+        ),
         (
             "FormalParameter",
             StructDetails {
@@ -273,12 +274,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "FunctionBody",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "LookAroundAssertion",
+            StructDetails { field_order: Some(&[0, 2, 1]), is_node: false, is_transparent: false },
         ),
         (
             "JSXOpeningElement",
@@ -301,7 +298,14 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             "DynamicImport",
             StructDetails { field_order: None, is_node: false, is_transparent: false },
         ),
-        ("SourceType", StructDetails { field_order: None, is_node: false, is_transparent: false }),
+        (
+            "TSNamespaceDeclaration",
+            StructDetails {
+                field_order: Some(&[1, 0, 3, 4, 5, 6, 2]),
+                is_node: true,
+                is_transparent: false,
+            },
+        ),
         (
             "JSXElement",
             StructDetails {
@@ -311,8 +315,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSUndefinedKeyword",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
+            "NameSpan",
+            StructDetails { field_order: Some(&[1, 0]), is_node: false, is_transparent: false },
         ),
         (
             "AssignmentTargetPropertyIdentifier",
@@ -323,9 +327,9 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSTemplateLiteralType",
+            "ExportFromDeclaration",
             StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
+                field_order: Some(&[1, 0, 3, 4, 2, 5]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -334,21 +338,18 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             "Hashbang",
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
+        ("SourceType", StructDetails { field_order: None, is_node: false, is_transparent: false }),
         (
-            "Super",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
-        ),
-        (
-            "NameSpan",
-            StructDetails { field_order: Some(&[1, 0]), is_node: false, is_transparent: false },
-        ),
-        (
-            "JSXNamespacedName",
+            "TSTemplateLiteralType",
             StructDetails {
                 field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
+        ),
+        (
+            "TSParenthesizedType",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "TSImportEqualsDeclaration",
@@ -387,12 +388,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
-            "RawTransferMetadata2",
-            StructDetails {
-                field_order: Some(&[0, 3, 4, 5, 1, 2]),
-                is_node: false,
-                is_transparent: false,
-            },
+            "JSXOpeningFragment",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
             "TaggedTemplateExpression",
@@ -421,12 +418,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ("Dot", StructDetails { field_order: None, is_node: false, is_transparent: true }),
         ("ImportEntry", StructDetails { field_order: None, is_node: false, is_transparent: false }),
         (
-            "Program",
-            StructDetails {
-                field_order: Some(&[1, 0, 8, 3, 4, 5, 6, 7, 2]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "JSXClosingElement",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "TSBooleanKeyword",
@@ -449,21 +442,17 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
-            "JSXClosingElement",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
-        ),
-        (
-            "IfStatement",
+            "ObjectPattern",
             StructDetails {
-                field_order: Some(&[1, 0, 2, 3, 4]),
+                field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
         ),
         (
-            "TSTypePredicate",
+            "TSMappedType",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 2, 4]),
+                field_order: Some(&[1, 0, 3, 4, 5, 6, 7, 8, 2]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -471,6 +460,10 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         (
             "TSArrayType",
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+        ),
+        (
+            "NewTarget",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
             "ExportEntry",
@@ -490,12 +483,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         ),
         ("I32Dummy", StructDetails { field_order: None, is_node: false, is_transparent: true }),
         (
-            "ForOfStatement",
-            StructDetails {
-                field_order: Some(&[1, 0, 6, 3, 4, 5, 2]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "PrivateIdentifier",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "TSConstructSignatureDeclaration",
@@ -506,24 +495,16 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSMappedType",
-            StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 5, 6, 7, 8, 2]),
-                is_node: true,
-                is_transparent: false,
-            },
-        ),
-        (
-            "SwitchCase",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "JSXSpreadAttribute",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "TSLiteralType",
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+        ),
+        (
+            "TSUndefinedKeyword",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
             "TSModuleBlock",
@@ -550,14 +531,18 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "CharacterClassRange",
-            StructDetails { field_order: None, is_node: false, is_transparent: false },
+            "ObjectMethodProperty",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3, 4]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         (
-            "RawTransferMetadata",
+            "TryStatement",
             StructDetails {
-                field_order: Some(&[0, 3, 4, 5, 1, 2]),
-                is_node: false,
+                field_order: Some(&[1, 0, 2, 3, 4]),
+                is_node: true,
                 is_transparent: false,
             },
         ),
@@ -609,7 +594,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
         (
             "ObjectProperty",
             StructDetails {
-                field_order: Some(&[1, 0, 2, 5, 6, 3, 4]),
+                field_order: Some(&[1, 0, 3, 4, 2]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -741,8 +726,12 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
-            "TSObjectKeyword",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
+            "WhileStatement",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         ("LabelId", StructDetails { field_order: None, is_node: false, is_transparent: true }),
         (
@@ -759,9 +748,9 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSConstructorType",
+            "VariableDeclaration",
             StructDetails {
-                field_order: Some(&[1, 0, 6, 3, 4, 5, 2]),
+                field_order: Some(&[1, 0, 2, 4, 3]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -779,12 +768,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "ImportExpression",
-            StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 2]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "SpreadElement",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "TSIndexSignature",
@@ -795,32 +780,32 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "WhileStatement",
+            "TSEnumBody",
             StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
+                field_order: Some(&[1, 0, 3, 2]),
                 is_node: true,
                 is_transparent: false,
             },
         ),
         (
-            "CallExpression",
+            "Program",
             StructDetails {
-                field_order: Some(&[1, 0, 4, 5, 6, 2, 3]),
+                field_order: Some(&[1, 0, 8, 3, 4, 5, 6, 7, 2]),
                 is_node: true,
                 is_transparent: false,
             },
         ),
         (
-            "FixedSizeAllocatorMetadata",
+            "TSPropertySignature",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3, 4, 5]),
+                is_node: true,
+                is_transparent: false,
+            },
+        ),
+        (
+            "CharacterClassRange",
             StructDetails { field_order: None, is_node: false, is_transparent: false },
-        ),
-        (
-            "JSXAttribute",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
         ),
         ("ReferenceId", StructDetails { field_order: None, is_node: false, is_transparent: true }),
         (
@@ -852,6 +837,22 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
+            "RawTransferMetadata",
+            StructDetails { field_order: None, is_node: false, is_transparent: false },
+        ),
+        (
+            "JSXNamespacedName",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3]),
+                is_node: true,
+                is_transparent: false,
+            },
+        ),
+        (
+            "Span",
+            StructDetails { field_order: Some(&[1, 2, 0]), is_node: false, is_transparent: false },
+        ),
+        (
             "SwitchStatement",
             StructDetails {
                 field_order: Some(&[1, 0, 3, 4, 2]),
@@ -860,32 +861,20 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "WithStatement",
+            "ForOfStatement",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 2]),
+                field_order: Some(&[1, 0, 6, 3, 4, 5, 2]),
                 is_node: true,
                 is_transparent: false,
             },
         ),
         (
-            "JSDocNonNullableType",
+            "TSEnumDeclaration",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 2]),
+                field_order: Some(&[1, 0, 4, 5, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
-        ),
-        (
-            "TSParenthesizedType",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
-        ),
-        (
-            "NewTarget",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
-        ),
-        (
-            "TSStringKeyword",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
             "ImportNamespaceSpecifier",
@@ -911,14 +900,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
                 is_transparent: false,
             },
         ),
-        (
-            "TSEnumBody",
-            StructDetails {
-                field_order: Some(&[1, 0, 3, 2]),
-                is_node: true,
-                is_transparent: false,
-            },
-        ),
+        ("RegExp", StructDetails { field_order: None, is_node: false, is_transparent: false }),
         (
             "TSExportAssignment",
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
@@ -989,13 +971,17 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "SpreadElement",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
-        ),
-        (
             "ConditionalExpression",
             StructDetails {
                 field_order: Some(&[1, 0, 2, 3, 4]),
+                is_node: true,
+                is_transparent: false,
+            },
+        ),
+        (
+            "WithStatement",
+            StructDetails {
+                field_order: Some(&[1, 0, 3, 4, 2]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1009,8 +995,12 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "LookAroundAssertion",
-            StructDetails { field_order: Some(&[0, 2, 1]), is_node: false, is_transparent: false },
+            "CallExpression",
+            StructDetails {
+                field_order: Some(&[1, 0, 4, 5, 6, 2, 3]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         (
             "TSTypeQuery",
@@ -1049,9 +1039,9 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "VariableDeclaration",
+            "ArrayPattern",
             StructDetails {
-                field_order: Some(&[1, 0, 2, 4, 3]),
+                field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1069,12 +1059,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSTypeAssertion",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "ErrorLabel",
+            StructDetails { field_order: Some(&[1, 0]), is_node: false, is_transparent: false },
         ),
         (
             "ImportAttribute",
@@ -1116,7 +1102,14 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             "TSRestType",
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
-        ("RegExp", StructDetails { field_order: None, is_node: false, is_transparent: false }),
+        (
+            "PrivateInExpression",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3]),
+                is_node: true,
+                is_transparent: false,
+            },
+        ),
         (
             "Quantifier",
             StructDetails {
@@ -1150,9 +1143,9 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: None, is_node: false, is_transparent: false },
         ),
         (
-            "TSEnumDeclaration",
+            "ImportExpression",
             StructDetails {
-                field_order: Some(&[1, 0, 4, 5, 2, 3]),
+                field_order: Some(&[1, 0, 3, 4, 2]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1182,9 +1175,9 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSFunctionType",
+            "SwitchCase",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 5, 6, 2]),
+                field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1214,12 +1207,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSPropertySignature",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3, 4, 5]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "TSTypeParameterDeclaration",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "Elision",
@@ -1245,22 +1234,15 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
                 is_transparent: false,
             },
         ),
+        ("NonMaxU32", StructDetails { field_order: None, is_node: false, is_transparent: true }),
         (
-            "Span",
-            StructDetails { field_order: Some(&[1, 2, 0]), is_node: false, is_transparent: false },
+            "TSStringKeyword",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
             "TSExternalModuleDeclaration",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 5, 2]),
-                is_node: true,
-                is_transparent: false,
-            },
-        ),
-        (
-            "PrivateInExpression",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
+                field_order: Some(&[1, 0, 3, 4, 5, 6, 2]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1290,7 +1272,10 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
                 is_transparent: false,
             },
         ),
-        ("NonMaxU32", StructDetails { field_order: None, is_node: false, is_transparent: true }),
+        (
+            "Super",
+            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
+        ),
         (
             "ExportDefaultDeclaration",
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
@@ -1300,7 +1285,7 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
-            "TSIndexSignatureName",
+            "FunctionBody",
             StructDetails {
                 field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
@@ -1332,8 +1317,12 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "ErrorLabel",
-            StructDetails { field_order: Some(&[1, 0]), is_node: false, is_transparent: false },
+            "BigIntLiteral",
+            StructDetails {
+                field_order: Some(&[1, 0, 2, 3]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         (
             "WithClause",
@@ -1356,8 +1345,8 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSNeverKeyword",
-            StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
+            "ArrayExpression",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "TSNullKeyword",
@@ -1413,20 +1402,20 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "ArrayPattern",
-            StructDetails {
-                field_order: Some(&[1, 0, 2, 3]),
-                is_node: true,
-                is_transparent: false,
-            },
+            "JSXExpressionContainer",
+            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
         ),
         (
             "JSDocUnknownType",
             StructDetails { field_order: Some(&[1, 0]), is_node: true, is_transparent: false },
         ),
         (
-            "JSXExpressionContainer",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            "TSConstructorType",
+            StructDetails {
+                field_order: Some(&[1, 0, 6, 3, 4, 5, 2]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         (
             "ExportNamedDeclaration",
@@ -1437,9 +1426,9 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "ExportFromDeclaration",
+            "TSTypeAssertion",
             StructDetails {
-                field_order: Some(&[1, 0, 3, 4, 2, 5]),
+                field_order: Some(&[1, 0, 2, 3]),
                 is_node: true,
                 is_transparent: false,
             },
@@ -1481,8 +1470,12 @@ pub static STRUCTS: phf::Map<&'static str, StructDetails> = ::phf::Map {
             },
         ),
         (
-            "TSTypeParameterDeclaration",
-            StructDetails { field_order: Some(&[1, 0, 2]), is_node: true, is_transparent: false },
+            "TSFunctionType",
+            StructDetails {
+                field_order: Some(&[1, 0, 3, 4, 5, 6, 2]),
+                is_node: true,
+                is_transparent: false,
+            },
         ),
         (
             "EcmaScriptModule",

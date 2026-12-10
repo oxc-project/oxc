@@ -8,10 +8,13 @@ use crate::{
 
 #[test]
 fn catch_var_preserves_enclosing_binding() {
-    test_same_smallest("function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);");
+    test_smallest(
+        "function f() { try { throw 0 } catch (y) { var y = 1 } return y } use(f);",
+        "use(function() { try { throw 0 } catch (y) { var y = 1 } return y });",
+    );
     test_smallest(
         "function f() { while (false) { try {} catch (y) { var y = 1 } } return y } use(f);",
-        "function f() { var y; return y } use(f);",
+        "use(function() { var y; return y });",
     );
 }
 
@@ -27,7 +30,7 @@ fn catch_var_shadows_named_function_expression() {
 fn regenerated_var_links_enclosing_catch() {
     test_smallest(
         "function f() { try {} catch (a) { try { throw 2 } catch (a) { var a = 3 } a = 4 } return a } use(f);",
-        "function f() { try {} catch (a) { var a } return a } use(f);",
+        "use(function() { try {} catch (a) { var a } return a });",
     );
 }
 
@@ -35,7 +38,7 @@ fn regenerated_var_links_enclosing_catch() {
 fn regenerated_var_preserves_surviving_catch_binding() {
     test_smallest(
         "function f() { try { throw 0 } catch (y) { while (0) { try {} catch (y) { var y } } y = 2; use(y) } return y } use(f);",
-        "function f() { try { throw 0 } catch (y) { var y = 2; use(y) } return y } use(f);",
+        "use(function() { try { throw 0 } catch (y) { var y = 2; use(y) } return y });",
     );
 }
 
@@ -145,7 +148,7 @@ fn remove_unused_variable_declaration() {
     );
     test_options(
         "function foo() {return (()=>{ var []=arguments })()};foo()",
-        "function foo() {arguments;} foo();",
+        "(function() { arguments; })();",
         &options,
     );
     test_same_options_source_type(
@@ -302,9 +305,45 @@ fn remove_unused_pure_iife_init() {
 fn remove_unused_function_declaration() {
     let options = CompressOptions::smallest();
     test_options("function foo() {}", "", &options);
-    test_same_options("function foo() { bar } foo()", &options);
+    test_options("function foo() { bar } foo()", "(function() { bar; })()", &options);
     test_same_options("export function foo() {} foo()", &options);
     test_same_options("function foo() { bar } eval('foo()')", &options);
+    test_options("function foo() { eval('foo()') }", "", &options);
+    test_options("function foo(a = eval('foo()')) {}", "", &options);
+    test_options("function foo() { if (cond) eval('foo()') }", "", &options);
+    test_options(
+        "export function outer() { function foo() { eval('foo()') } }",
+        "export function outer() {}",
+        &options,
+    );
+    test_options("function a() { b() } function b() { eval('a()') }", "", &options);
+    test_options(
+        "import { dep } from 'pkg'; function foo() { eval('dep()') }",
+        "import 'pkg';",
+        &options,
+    );
+    test_same_options(
+        "function foo() { eval('1') } function bar() { eval('foo()') } bar()",
+        &options,
+    );
+    test_options(
+        "function foo() { eval('1') } if (x) { eval('foo()') }",
+        "function foo() {\n\teval('1');\n}\nx && eval('foo()');\n",
+        &options,
+    );
+    test_same_options("export { foo }; function foo() { eval('1') }", &options);
+    test_options("function f() { eval('1') } if (false) f()", "", &options);
+    test_options_source_type(
+        "function outer(c) { var foo = 1; if (c) { function foo() { function bar() { console.log(1); } eval('bar()'); } } return foo; } outer(true)();",
+        "function outer(c) { var foo = 1; if (c) { function foo() { function bar() { console.log(1); } eval('bar()'); } } return foo; } outer(!0)();",
+        SourceType::cjs(),
+        &options,
+    );
+    test_same_options("function foo() {} console.log(eval('foo()'))", &options);
+    test_same_options(
+        "function outer() { function foo() {} eval('foo()') } eval('outer()')",
+        &options,
+    );
 }
 
 #[test]
@@ -462,7 +501,7 @@ fn remove_recursive_unused_nested_in_live_function() {
     // here.
     test_smallest(
         "function live() { function inner() { inner() } return 1; } g(live());",
-        "function live() { return 1; } g(live());",
+        "g(function() { return 1; }());",
     );
 }
 
@@ -539,7 +578,10 @@ fn keep_recursive_multi_declarator_cycle() {
 // a bare statement slot.
 #[test]
 fn keep_declarator_cycle_in_bare_statement_slot() {
-    test_same_smallest("function a() {\n\tb();\n}\nif (g) var b = a;");
+    test_smallest(
+        "function a() {\n\tb();\n}\nif (g) var b = a;",
+        "if (g) var b = function() {\n\tb();\n};",
+    );
 }
 
 // Future extension: mutual declarator cycles need graph participation rather
@@ -891,10 +933,18 @@ fn keep_sloppy_duplicate_block_functions() {
 fn keep_sloppy_annex_b_alias_member_write_after_cycle_removed() {
     let options = CompressOptions::smallest();
     let source = "function outer() { { function f() {} } { function f() {} f.x = 1; function d1() { consume(f); d2() } function d2() { d1() } } console.log(f.x); } outer();";
-    let expected = "function outer() { { function f() {} } { function f() {} f.x = 1; } console.log(f.x); } outer();";
-    for source_type in [SourceType::script(), SourceType::cjs()] {
-        test_options_source_type(source, expected, source_type, &options);
-    }
+    test_options_source_type(
+        source,
+        "function outer() { { function f() {} } { function f() {} f.x = 1; } console.log(f.x); } outer();",
+        SourceType::script(),
+        &options,
+    );
+    test_options_source_type(
+        source,
+        "(function() { { function f() {} } { function f() {} f.x = 1; } console.log(f.x); })();",
+        SourceType::cjs(),
+        &options,
+    );
 }
 
 #[test]
@@ -985,11 +1035,13 @@ fn for_head_reachability_uses_ordinary_references() {
 // reachability; no separate pin is needed.
 #[test]
 fn keep_using_declarator_cycle() {
-    test_same_smallest(
+    test_smallest(
         "function o() { using u = p; var p = function() { u() }; return 1 } g(o());",
+        "g(function() { using u = p; var p = function() { u() }; return 1; }());",
     );
-    test_same_smallest(
+    test_smallest(
         "async function o() { await using u = p; var p = function() { u() }; return 1 } g(o());",
+        "g(async function() { await using u = p; var p = function() { u() }; return 1; }());",
     );
     test_same_smallest("function f() {\n\tf();\n}\nusing resource = f;");
 }
@@ -1113,7 +1165,7 @@ fn remove_unused_import_specifiers() {
     test_same_options("import { a } from 'a'; eval('a');", &options);
     test_same_options("import a from 'a'; eval('a');", &options);
     test_same_options("import * as a from 'a'; eval('a');", &options);
-    test_same_options("import { a } from 'a'; function f() { eval('a'); }", &options);
+    test_same_options("import { a } from 'a'; function f() { eval('a'); } f();", &options);
 }
 
 #[test]

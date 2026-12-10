@@ -6,8 +6,8 @@ use oxc_span::{GetSpan, Span};
 use oxc_str::Str;
 
 use crate::{
-    ParserConfig as Config, ParserImpl, cursor::ParserCheckpoint, diagnostics, js::Tristate,
-    lexer::Kind,
+    Context, ParserConfig as Config, ParserImpl, cursor::ParserCheckpoint, diagnostics,
+    js::Tristate, lexer::Kind,
 };
 
 /// Represents either a closing JSX element or fragment.
@@ -58,8 +58,6 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// Parse the JSX element or fragment, or the arrow function with type parameters,
     /// that the `<` at the start of an `AssignmentExpression` begins in a TSX file.
     ///
-    /// JSX files have no type parameters, so use [`Self::parse_jsx_expression`] instead.
-    ///
     /// ```text
     /// JSXFragment       : `<` `>` JSXChildren? `<` `/` `>`
     /// JSXOpeningElement : `<` JSXElementName TypeArguments? JSXAttributes? `/`? `>`
@@ -69,8 +67,9 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///
     /// The two differ at the token after the name, which a JSX element reads anyway, see
     /// [`Self::is_generic_arrow_function_expression_after_jsx_name`]. So parse `<` and the name
-    /// as JSX, and go back to `<` only if `,`, `=` or `extends` follows the name. Every other
-    /// JSX element or fragment is parsed without reading a token twice.
+    /// as JSX, and go back to `<` only if `,`, `=` or `extends` follows the name and the name
+    /// can be an identifier here, which a reserved `await` or `yield` can't. Every other JSX
+    /// element or fragment is parsed without reading a token twice.
     ///
     /// Returns the expression, and whether it is an arrow function.
     pub(crate) fn parse_jsx_expression_or_generic_arrow_function(
@@ -87,7 +86,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         if kind.is_binding_identifier() {
             let (name_span, name, contains_dash) = self.bump_jsx_identifier();
             // Only these tokens can follow the name of a type parameter and not that of an element.
-            if matches!(self.cur_kind(), Kind::Comma | Kind::Eq | Kind::Extends) && !contains_dash {
+            if matches!(self.cur_kind(), Kind::Comma | Kind::Eq | Kind::Extends)
+                && !contains_dash
+                && kind.is_identifier_reference(self.ctx.has_yield(), self.ctx.has_await())
+            {
                 let arrow = self.is_generic_arrow_function_expression_after_jsx_name();
                 return self.parse_generic_arrow_function_or_jsx_expression(
                     checkpoint,
@@ -96,8 +98,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 );
             }
             // It is an element name. No node has been created for it until now.
-            let identifier = JSXIdentifier::new(name_span, name, self);
-            let name = self.parse_jsx_element_name_rest(name_span.start, identifier, contains_dash);
+            let name = self.parse_jsx_element_name_rest(name_span, name, contains_dash);
             let element = self.parse_jsx_element_rest(start, name, false);
             self.check_adjacent_jsx_elements();
             return (Expression::JSXElement(element), false);
@@ -246,27 +247,30 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ///   `JSXNamespacedName`
     ///   `JSXMemberExpression`
     fn parse_jsx_element_name(&mut self) -> JSXElementName<'a> {
-        let start = self.cur_start();
-        let (identifier, contains_dash) = self.parse_jsx_identifier();
-        self.parse_jsx_element_name_rest(start, identifier, contains_dash)
+        let kind = self.cur_kind();
+        if kind != Kind::Ident && !kind.is_any_keyword() {
+            return self.unexpected();
+        }
+        let (span, name, contains_dash) = self.bump_jsx_identifier();
+        self.parse_jsx_element_name_rest(span, name, contains_dash)
     }
 
-    /// Parse the rest of a `JSXElementName` after its first `JSXIdentifier`, which starts
-    /// at `start`.
+    /// Parse the rest of a `JSXElementName` after its first `JSXIdentifier`.
     #[expect(clippy::inline_always)]
     #[inline(always)] // One body for the two ways the first identifier is read.
     fn parse_jsx_element_name_rest(
         &mut self,
-        start: u32,
-        identifier: JSXIdentifier<'a>,
+        span: Span,
+        name: &'a str,
         contains_dash: bool,
     ) -> JSXElementName<'a> {
         // <namespace:property />
         if self.eat(Kind::Colon) {
+            let namespace = JSXIdentifier::new(span, name, self);
             let (property, _) = self.parse_jsx_identifier();
             return JSXElementName::new_namespaced_name(
-                self.end_span(start),
-                identifier,
+                self.end_span(span.start),
+                namespace,
                 property,
                 self,
             );
@@ -274,9 +278,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
 
         // <member.foo.bar />
         if self.at(Kind::Dot) {
-            return JSXElementName::MemberExpression(
-                self.parse_jsx_member_expression(start, &identifier),
-            );
+            return JSXElementName::MemberExpression(self.parse_jsx_member_expression(span, name));
         }
 
         // Determine if this JSX element name is a reference (component) or an intrinsic element.
@@ -286,14 +288,10 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         // - Names without hyphens (hyphenated names like `<my-element>` are custom elements)
         // https://babeljs.io/repl#?code_lz=DwMQ9mAED0B8DcAoYAzCMHIPpqnJwAJLhkkA&presets=react
         //
-        // In case of a fatal error in `parse_jsx_identifier`, `name` is an empty string,
-        // so `!contains_dash` check must be first to avoid a panic in `name.as_bytes()[0]`.
-        //
-        // The identifier has already been validated by `parse_jsx_identifier`,
-        // so for ASCII characters we know it can only be `a-z`, `A-Z`, `_` or `$`.
+        // The identifier has already been validated by `bump_jsx_identifier`,
+        // so it is non-empty and for ASCII characters we know it can only be `a-z`, `A-Z`, `_` or `$`.
         // The 3-arm match below compiles down to a single `cmp` instruction.
         // https://godbolt.org/z/jq3Gd7YrP
-        let name = identifier.name.as_str();
         let is_reference = !contains_dash // Exclude hyphenated custom elements
             && match name.as_bytes()[0] {
                 // Non-ASCII characters are always treated as references
@@ -305,15 +303,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             };
 
         if is_reference {
-            JSXElementName::new_identifier_reference(
-                identifier.span,
-                self.ident(identifier.name.as_str()),
-                self,
-            )
+            JSXElementName::new_identifier_reference(span, self.ident(name), self)
         } else if name == "this" {
-            JSXElementName::new_this_expression(identifier.span, self)
+            JSXElementName::new_this_expression(span, self)
         } else {
-            JSXElementName::Identifier(self.alloc(identifier))
+            JSXElementName::new_identifier(span, name, self)
         }
     }
 
@@ -322,20 +316,20 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `JSXMemberExpression` . `JSXIdentifier`
     fn parse_jsx_member_expression(
         &mut self,
-        start: u32,
-        object: &JSXIdentifier<'a>,
+        object_span: Span,
+        object_name: &'a str,
     ) -> ArenaBox<'a, JSXMemberExpression<'a>> {
-        let mut object = if object.name == "this" {
-            JSXMemberExpressionObject::new_this_expression(object.span, self)
+        let mut object = if object_name == "this" {
+            JSXMemberExpressionObject::new_this_expression(object_span, self)
         } else {
             JSXMemberExpressionObject::new_identifier_reference(
-                object.span,
-                self.ident(object.name.as_str()),
+                object_span,
+                self.ident(object_name),
                 self,
             )
         };
 
-        let mut span = Span::new(start, 0);
+        let mut span = Span::new(object_span.start, 0);
         let mut property = None;
 
         while self.eat(Kind::Dot) && self.fatal_error.is_none() {
@@ -484,7 +478,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             JSXExpression::new_empty_expression(Span::new(span.start + 1, span.end - 1), self)
         } else {
             let expr_start = self.cur_start();
-            let expr = JSXExpression::from(self.parse_expr());
+            let expr = JSXExpression::from(self.context_add(Context::In, Self::parse_expr));
             // JSX expressions may not use an unparenthesized comma operator.
             if matches!(&expr, JSXExpression::SequenceExpression(sequence) if sequence.span.start == expr_start)
             {
@@ -506,7 +500,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     /// `JSXChildExpression` :
     ///   { ... `AssignmentExpression` }
     fn parse_jsx_spread_child(&mut self, start: u32) -> ArenaBox<'a, JSXSpreadChild<'a>> {
-        let expr = self.parse_expr();
+        let expr = self.context_add(Context::In, Self::parse_expr);
         self.expect_jsx_child(Kind::RCurly);
         JSXSpreadChild::boxed(self.end_span(start), expr, self)
     }
@@ -549,7 +543,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let start = self.cur_start();
         self.bump_any(); // bump `{`
         self.expect(Kind::Dot3);
-        let argument = self.parse_expr();
+        let argument = self.context(
+            Context::In,
+            Context::Decorator,
+            Self::parse_assignment_expression_or_higher,
+        );
         self.expect(Kind::RCurly);
         JSXSpreadAttribute::boxed(self.end_span(start), argument, self)
     }
@@ -609,9 +607,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     ) {
         let kind = self.cur_kind();
         if kind != Kind::Ident && !kind.is_any_keyword() {
-            // Return `contains_dash = true`, so that `parse_jsx_element_name` does not read the first byte
-            // of the dummy identifier's empty name. `parse_jsx_member_expression` treats a dash as an error,
-            // but on this path its `fatal_error` call is a no-op, because a fatal error has already been recorded.
+            // Return `contains_dash = true` so `parse_jsx_member_expression` takes its error path,
+            // where its `fatal_error` call is a no-op because a fatal error has already been recorded.
             return (self.unexpected(), true);
         }
         let (span, name, contains_dash) = self.bump_jsx_identifier();
@@ -625,10 +622,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
     #[inline(always)] // A piece of `parse_jsx_identifier`, not a call from it.
     fn bump_jsx_identifier(&mut self) -> (Span, &'a str, bool) {
         debug_assert!(self.at(Kind::Ident) || self.cur_kind().is_any_keyword());
+        // Re-lexing a dashed name replaces the token, so read its escaped flag first
+        let escaped = self.cur_token().escaped();
         // Currently at a valid normal Ident or Keyword, keep on lexing for `-` in `<component-name />`
         let contains_dash = self.continue_lex_jsx_identifier();
         let span = self.cur_token().span();
         let name = self.cur_src();
+        // `bump_any` reports an escaped keyword
+        if escaped && !self.cur_kind().is_any_keyword() {
+            self.error(diagnostics::escaped_jsx_identifier(span));
+        }
         self.bump_any();
         (span, name, contains_dash)
     }
@@ -637,7 +640,7 @@ impl<'a, C: Config> ParserImpl<'a, C> {
         let span = self.cur_token().span();
         // `JSXText` has no escapes, so its value is its source text.
         let raw = Str::from(self.cur_src());
-        self.bump_any();
+        self.advance(Kind::JSXText);
         JSXText::boxed(span, raw, Some(raw), self)
     }
 

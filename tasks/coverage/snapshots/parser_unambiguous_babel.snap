@@ -1,0 +1,7 @@
+commit: ab263aa5
+
+parser_unambiguous_babel Summary:
+AST Parsed     : 4336/4336 (100.00%)
+Positive Passed: 4335/4336 (99.98%)
+AST: tasks/coverage/babel/packages/babel-parser/test/fixtures/annex-b/enabled/1.1-html-comments-open-export-default-from/input.js
+

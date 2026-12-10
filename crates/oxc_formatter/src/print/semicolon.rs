@@ -17,7 +17,7 @@ use crate::{
 };
 
 use super::{
-    format_with, function::function_content_end, import_declaration::module_source_end,
+    function::function_content_end, import_declaration::module_source_end,
     write_leading_comments_with_asi_guard,
 };
 
@@ -236,6 +236,20 @@ pub fn write_comments_before_closing_paren<'a>(
 ///
 /// Own-line comments before the semicolon are left for the next node's leading-comments pass,
 /// also like Prettier.
+/// A statement's `;`: the separator an embedded program writes (`TopLevelSemicolons::Separated`)
+/// when the statement ends where it goes, with or without a source one; otherwise per `semi`
+struct StatementTerminator(bool);
+
+impl<'a> Format<'a, JsFormatContext<'a>> for StatementTerminator {
+    fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
+        if self.0 {
+            write!(f, ";");
+        } else {
+            write!(f, OptionalSemicolon);
+        }
+    }
+}
+
 pub struct FormatContentWithSemicolon<'b, T> {
     content: &'b T,
     /// End position of the content; comments between it and the semicolon
@@ -256,16 +270,8 @@ where
     T: Format<'a, JsFormatContext<'a>>,
 {
     fn fmt(&self, f: &mut JsFormatter<'_, 'a>) {
-        // The separator an embedded program writes (`TopLevelSemicolons::Separated`) is this statement's `;`,
-        // with or without a source one
         let separator = f.context_mut().take_separator_at(self.node_end);
-        let semicolon = format_with(|f| {
-            if separator {
-                write!(f, ";");
-            } else {
-                write!(f, OptionalSemicolon);
-            }
-        });
+        let semicolon = StatementTerminator(separator);
         let trailing_comments = if separator {
             end_of_line_comments_behind_semicolon(f, self.content_end)
         } else {
@@ -286,11 +292,11 @@ where
 
 /// Prints a statement when it is suppressed (`oxfmt-ignore` / `prettier-ignore`, leading or trailing comment)
 /// and returns whether it was: its leading comments, then the source text up to its content end,
-/// then the formatter's terminator per `semi` like every other statement (the token-class table in AGENTS.md).
+/// then the formatter's terminator like every other statement (`StatementTerminator`, the token-class table in AGENTS.md).
 /// A statement without a terminator of its own prints its whole span.
 /// Any site printing a statement outside the generated `Statement` fmt (an `if` consequent before `else`)
 /// must call this first, or the generic verbatim path prints the source `;` regardless of `semi`.
-/// Same-line comments between the content end and a later-line source `;` stay on the content's line,
+/// Same-line comments after the content print behind the terminator (`write_suppressed_content`),
 /// own-line ones are left for the next node's leading pass;
 /// the caller (the generated `Statement` fmt) prints the trailing comments.
 pub fn write_suppressed_statement<'a>(
@@ -310,9 +316,10 @@ pub fn write_suppressed_statement<'a>(
         }
         _ => format_leading_comments(span).fmt(f),
     }
-    if write_suppressed_content(span, suppressed_statement_content_end(stmt.as_ref(), f), f) {
-        OptionalSemicolon.fmt(f);
-    }
+    let content_end = suppressed_statement_content_end(stmt.as_ref(), f);
+    // A statement without a terminator of its own leaves the separator to the program
+    let separator = content_end.is_some() && f.context_mut().take_separator_at(stmt.span().end);
+    write_suppressed_content(span, content_end, StatementTerminator(separator), f);
     true
 }
 
@@ -396,7 +403,8 @@ pub fn suppressed_statement_content_end(
 }
 
 /// [`suppressed_statement_content_end`] for a declaration (also behind `export`):
-/// the last declarator, a type alias's type, a bodyless (`declare`) function's signature, a bodyless `declare module "m"`.
+/// the last declarator, a type alias's type, a bodyless (`declare`) function's signature,
+/// a bodyless `declare module "m"` (through its `with { ... }` attributes, if any).
 fn declaration_content_end(declaration: &Declaration<'_>, f: &JsFormatter<'_, '_>) -> Option<u32> {
     match declaration {
         // `VariableDeclaration` always has at least one declarator
@@ -404,7 +412,9 @@ fn declaration_content_end(declaration: &Declaration<'_>, f: &JsFormatter<'_, '_
         Declaration::FunctionDeclaration(function) => function_content_end(function, f),
         Declaration::TSTypeAliasDeclaration(s) => Some(s.type_annotation.span().end),
         Declaration::TSImportEqualsDeclaration(s) => Some(s.module_reference.span().end),
-        Declaration::TSExternalModuleDeclaration(s) if s.body.is_none() => Some(s.id.span.end),
+        Declaration::TSExternalModuleDeclaration(s) if s.body.is_none() => {
+            Some(module_source_end(&s.id, s.attributes.as_deref()))
+        }
         _ => None,
     }
 }

@@ -1,0 +1,36 @@
+---
+source: crates/oxc_formatter_json/tests/fixtures/mod.rs
+---
+==================== Input ====================
+{
+  // The strings contain a raw U+2028 and U+2029, which are valid in a JSON string
+  // prettier-ignore
+  "suppressed": [" "," "],
+
+  "formatted": [" "," "]
+}
+
+==================== Output ====================
+------------------
+{ printWidth: 80 }
+------------------
+{
+  // The strings contain a raw U+2028 and U+2029, which are valid in a JSON string
+  // prettier-ignore
+  "suppressed": [" "," "],
+
+  "formatted": [" ", " "]
+}
+
+-------------------
+{ printWidth: 100 }
+-------------------
+{
+  // The strings contain a raw U+2028 and U+2029, which are valid in a JSON string
+  // prettier-ignore
+  "suppressed": [" "," "],
+
+  "formatted": [" ", " "]
+}
+
+===================== End =====================

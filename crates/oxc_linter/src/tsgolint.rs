@@ -52,24 +52,6 @@ pub struct TsGoLintState {
 }
 
 impl TsGoLintState {
-    pub fn new(cwd: &Path, config_store: ConfigStore, fix_kind: FixKind) -> Self {
-        let executable_path =
-            try_find_tsgolint_executable(cwd).unwrap_or(PathBuf::from("tsgolint"));
-
-        TsGoLintState {
-            config_store,
-            executable_path,
-            cwd: cwd.to_path_buf(),
-            silent: false,
-            fix: fix_kind.contains(FixKind::Fix),
-            fix_suggestions: fix_kind.contains(FixKind::Suggestion),
-            type_check: false,
-            type_check_only: false,
-            timings: false,
-            with_ignore_fixes: false,
-        }
-    }
-
     /// Try to create a new TsGoLintState, returning an error if the executable cannot be found.
     ///
     /// # Errors
@@ -136,34 +118,6 @@ impl TsGoLintState {
     pub fn with_ignore_fixes(mut self, yes: bool) -> Self {
         self.with_ignore_fixes = yes;
         self
-    }
-
-    /// Runs `tsgolint` on `paths` to completion. Equivalent to [`Self::start`] followed by
-    /// [`TsGoLintRun::finish`].
-    ///
-    /// # Panics
-    /// - when `stdin` of subprocess cannot be opened
-    /// - when `stdout` of subprocess cannot be opened
-    /// - when `tsgolint` process cannot be awaited
-    ///
-    /// # Errors
-    /// A human-readable error message indicating why the linting failed.
-    pub fn lint(
-        self,
-        paths: &[Arc<OsStr>],
-        disable_directives_map: Arc<Mutex<FxHashMap<PathBuf, DisableDirectives>>>,
-        error_sender: DiagnosticSender,
-        file_system: &(dyn crate::RuntimeFileSystem + Sync + Send),
-        diff_manager: &Arc<DiffManager>,
-        rule_timing_store: Option<&RuleTimingStore>,
-    ) -> Result<(), String> {
-        self.start(paths).finish(
-            disable_directives_map,
-            error_sender,
-            file_system,
-            diff_manager,
-            rule_timing_store,
-        )
     }
 
     /// Spawns `tsgolint` for `paths` and decodes its output on a background thread, so it can
@@ -451,8 +405,8 @@ impl TsGoLintRun {
                 }
                 Ok(())
             }
-            Ok(Err(err)) => Err(format!("Error running tsgolint: {err:?}")),
-            Err(err) => Err(format!("Error running tsgolint: {err:?}")),
+            Ok(Err(err)) => Err(format!("Error running type-aware linter: {err:?}")),
+            Err(err) => Err(format!("Error running type-aware linter: {err:?}")),
         }
     }
 }
@@ -506,7 +460,7 @@ impl TsGoLintState {
             Ok(c) => c,
             Err(e) => {
                 return Err(format!(
-                    "Failed to spawn tsgolint from path `{}`, with error: {e}",
+                    "Failed to spawn type-aware linter from path `{}`, with error: {e}",
                     self.executable_path.display()
                 ));
             }
@@ -518,7 +472,7 @@ impl TsGoLintState {
         if let Err(e) = stdin.write_all(json.as_bytes())
             && e.kind() != ErrorKind::BrokenPipe
         {
-            return Err(format!("Failed to write to tsgolint stdin: {e}"));
+            return Err(format!("Failed to write to type-aware linter stdin: {e}"));
         }
         drop(stdin);
 
@@ -549,7 +503,12 @@ impl TsGoLintState {
         // Read all sources into overrides
         for path in paths {
             let path_ref = Path::new(path.as_ref());
-            let Ok(source_text) = file_system.read_to_arena_str(path_ref, &allocator) else {
+            // Source type is irrelevant, because the `Source` is only used to get the file's text
+            let source_text = file_system
+                .read_source(path_ref, SourceType::default(), &allocator)
+                .ok()
+                .and_then(|source| source.into_str().ok());
+            let Some(source_text) = source_text else {
                 return Err(format!(
                     "Failed to read source text for file: {}",
                     path.to_string_lossy()
@@ -1121,7 +1080,7 @@ impl Iterator for TsGoLintMessageStream {
                     self.buffer.extend_from_slice(&read_buf[..n]);
                 }
                 Err(e) => {
-                    return Some(Err(format!("Failed to read from tsgolint stdout: {e}")));
+                    return Some(Err(format!("Failed to read from type-aware linter stdout: {e}")));
                 }
             }
         }
@@ -1142,13 +1101,13 @@ impl std::fmt::Display for TsGoLintMessageParseError {
             TsGoLintMessageParseError::IncompleteData => write!(f, "Incomplete data"),
             TsGoLintMessageParseError::InvalidMessageType(e) => write!(f, "{e}"),
             TsGoLintMessageParseError::InvalidErrorPayload(e) => {
-                write!(f, "Failed to parse tsgolint error payload: {e}")
+                write!(f, "Failed to parse type-aware linter error payload: {e}")
             }
             TsGoLintMessageParseError::InvalidDiagnosticPayload(e) => {
-                write!(f, "Failed to parse tsgolint diagnostic payload: {e}")
+                write!(f, "Failed to parse type-aware linter diagnostic payload: {e}")
             }
             TsGoLintMessageParseError::InvalidTimingPayload(e) => {
-                write!(f, "Failed to parse tsgolint timing payload: {e}")
+                write!(f, "Failed to parse type-aware linter timing payload: {e}")
             }
         }
     }
@@ -1523,7 +1482,7 @@ pub fn try_find_tsgolint_executable(cwd: &Path) -> Result<PathBuf, String> {
             return Ok(path);
         }
         return Err(format!(
-            "Failed to find tsgolint executable: OXLINT_TSGOLINT_PATH points to '{path_str}' which does not exist"
+            "Failed to find type-aware linter executable: OXLINT_TSGOLINT_PATH points to '{path_str}' which does not exist"
         ));
     }
 

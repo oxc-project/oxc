@@ -21,7 +21,7 @@ use crate::{
     generated::ancestor::Ancestor,
     options::CompressOptions,
     state::MinifierState,
-    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue},
+    symbol_value::{FreshValueKind, ReferenceCounts, SymbolValue, ValueOrigin},
 };
 
 use oxc_ast_visit::Visit;
@@ -172,6 +172,7 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     ///
     /// This follows [`oxc_compat::EngineTargets::has_feature`] semantics. Side-effect analysis uses
     /// the stricter [`oxc_compat::EngineTargets::supports_es_feature`] capability query instead.
+    #[inline]
     pub fn supports_feature(&self, feature: ESFeature) -> bool {
         !self.options().target.has_feature(feature)
     }
@@ -304,7 +305,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         kind: FreshValueKind,
         falsy_init: bool,
         implicit_undefined_source: bool,
-    ) -> &mut SymbolValue<'a> {
+        origin: ValueOrigin,
+    ) {
         let references = self.current_reference_counts(symbol_id);
 
         let scope_id = self.scoping().symbol_scope_id(symbol_id);
@@ -351,15 +353,23 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let implicit_undefined = implicit_undefined_source
             && initialized_constant.as_ref().is_some_and(ConstantValue::is_undefined);
 
+        let origin = match origin {
+            ValueOrigin::InertClass { .. }
+                if references.has_writes() || scope_flags.contains_direct_eval() =>
+            {
+                ValueOrigin::Other
+            }
+            _ => origin,
+        };
         let symbol_value = SymbolValue {
+            origin,
             initialized_constant,
-            allow_constant_inlining: true,
             implicit_undefined,
             references,
             kind: if has_multiple_value_declarations { FreshValueKind::None } else { kind },
             boolean_falsy,
         };
-        self.state.symbols.init_value(symbol_id, symbol_value)
+        self.state.symbols.init_value(symbol_id, symbol_value);
     }
 
     /// Count the resolved references to `symbol_id` that are still live.
@@ -421,7 +431,6 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         let bytes = s.as_bytes();
         if bytes[0] == b'-' && s.len() > 1 {
             is_negative = true;
-            int_value = -int_value;
             start += 1;
         }
         if bytes[start] == b'0' && s.len() > 1 {

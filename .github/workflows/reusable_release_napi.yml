@@ -51,7 +51,7 @@ jobs:
       - uses: taiki-e/checkout-action@7d1e50e93dc4fb3bba58f85018fadf77898aee8b # v1.4.2
       - uses: oxc-project/setup-node@f46a72f95efdc55273fcd042d61c84e723b2892c # v1.4.1
       - name: Prepare ecosystem and npm corpus
-        run: pnpm node tasks/pgo/pgo.mjs prepare
+        run: pnpm node tasks/pgo/pgo.ts prepare
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pgo-corpus
@@ -203,7 +203,7 @@ jobs:
         if: matrix.pgo && contains(fromJSON('["parser", "transform", "minify"]'), inputs.name)
         run: |
           rustup component add llvm-tools-preview
-          pnpm node tasks/pgo/pgo.mjs "$name" --target ${{ matrix.target }} --corpus target/pgo/corpus
+          pnpm node tasks/pgo/pgo.ts "$name" --target ${{ matrix.target }} --corpus target/pgo/corpus
         env:
           TARGET_CC: ${{ !contains(matrix.target, 'pc-windows-msvc') && 'clang' || '' }}
 
@@ -307,7 +307,7 @@ jobs:
         if: ${{ inputs.name == 'parser' }}
 
       - name: Check Publish
-        run: node .github/scripts/check-npm-packages.js "${npm_dir}/*" "${package_path}"
+        run: node .github/scripts/check-npm-packages.mts "${npm_dir}/*" "${package_path}"
 
       - name: Prepare release packages without publishing
         if: github.event_name == 'workflow_dispatch' || inputs.dry-run
@@ -334,5 +334,5 @@ jobs:
           # Publish sub-packages and adds `optionalDependencies` to `package_path`.
           pnpm napi pre-publish --no-gh-release -t npm --package-json-path ${package_path}/package.json --npm-dir ${npm_dir}
           # npm publish can finish before package metadata and tarballs are available.
-          node .github/scripts/wait-for-npm-packages.mjs ${npm_dir}/*
+          node .github/scripts/wait-for-npm-packages.mts ${npm_dir}/*
           bash .github/scripts/publish-if-needed.sh ${package_path} ${PUBLISH_FLAGS}

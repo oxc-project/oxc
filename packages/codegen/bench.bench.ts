@@ -97,7 +97,7 @@ async function loadFixture(url: string): Promise<{ filename: string; code: strin
   return { filename, code };
 }
 
-// Dummy var to prevent dead code removal in benchmark functions (see below).
+// oxlint-disable-next-line no-unused-vars -- Dummy var to prevent dead code removal in benchmark functions (see below).
 let flattenSink = 0;
 
 // `tiny.js` is one line long, so its result is a comparison of the two printers' fixed overhead

@@ -28,6 +28,16 @@ impl ESTree for Error<'_> {
         state.serialize_field("labels", &self.labels);
         state.serialize_field("helpMessage", &self.help_message);
         state.serialize_field("codeframe", &self.codeframe);
+        state.serialize_field("code", &self.code);
+        state.end();
+    }
+}
+
+impl ESTree for ErrorCode<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) {
+        let mut state = serializer.serialize_struct();
+        state.serialize_field("scope", &self.scope);
+        state.serialize_field("name", &self.name);
         state.end();
     }
 }

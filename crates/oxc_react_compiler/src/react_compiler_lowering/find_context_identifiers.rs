@@ -278,6 +278,14 @@ impl<'a> VisitJs<'a> for ContextIdentifierVisitor<'a> {
         self.visit_expression(&it.value);
     }
 
+    fn visit_object_method_property(&mut self, it: &ObjectMethodProperty<'a>) {
+        // Non-computed object keys were never visited.
+        if it.key.is_computed() {
+            self.visit_property_key(&it.key);
+        }
+        self.visit_function(&it.value, ScopeFlags::Function);
+    }
+
     fn visit_class(&mut self, _it: &Class<'a>) {
         // The original walker did not recurse into a class's `super_class`
         // (extends) clause nor its body members; only the type-bearing parts
@@ -309,7 +317,11 @@ impl<'a> ContextIdentifierVisitor<'a> {
                 self.handle_reassignment_identifier(&ident.name, current_scope);
             }
             AssignmentTarget::ArrayAssignmentTarget(pat) => {
-                for element in pat.elements.iter().flatten() {
+                for element in pat
+                    .elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                {
                     self.walk_maybe_default_for_reassignment(element, current_scope);
                 }
                 if let Some(rest) = &pat.rest {

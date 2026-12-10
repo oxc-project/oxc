@@ -85,6 +85,7 @@ pub fn opening_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
         NodeKind::ConditionalStart(start) => Marker::two("<!--[if ", t.collapsed(start.condition)),
         NodeKind::ConditionalEnd => Marker::one("<!--<!"),
         NodeKind::Interpolation(_) => Marker::one("{{"),
+        NodeKind::AngularIcu(_) | NodeKind::AstroExpression(_) => Marker::one("{"),
         // `<!doctype html>` where `DialectRules::lowercase_doctype`, otherwise as written
         // (DIVERGENCES.md#doctype-case, DIVERGENCES.md#doctype-html-in-one-pass)
         NodeKind::DocType(doctype) => {
@@ -97,12 +98,18 @@ pub fn opening_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
                 Marker::one(Span::new(start, start + 9).slice(t.source()))
             }
         }
-        NodeKind::Element(_) => match t[id].condition.map(|start| t.kind(start)) {
-            Some(NodeKind::ConditionalStart(start)) => {
-                Marker(["<!--[if ", t.collapsed(start.condition), "]><!--><", t.name(id)])
+        NodeKind::Element(el) => {
+            if let Some(NodeKind::ConditionalStart(start)) =
+                t[id].condition.map(|start| t.kind(start))
+            {
+                return Marker(["<!--[if ", t.collapsed(start.condition), "]><!--><", t.name(id)]);
             }
-            _ => Marker::two("<", t.name(id)),
-        },
+            if t.name_prints_as_written(id, el.name.slice(t.source())) {
+                Marker::one(Span::new(el.start_tag.start, el.name.end).slice(t.source()))
+            } else {
+                Marker::two("<", t.name(id))
+            }
+        }
         _ => Marker::two("<", t.name(id)),
     }
 }
@@ -126,11 +133,11 @@ pub fn closing_start_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
         // lowercase names print only in a `.html` file, embedded in nothing.
         NodeKind::Element(el) => el.end_tag.map_or(Marker::default(), |tag| {
             let written = tag.name.slice(t.source());
-            let name = t.printed_name(id, el, written);
             let end = tag.ignored.map_or(tag.name.end, |ignored| ignored.end);
-            if std::ptr::eq(name, written) {
+            if t.name_prints_as_written(id, written) {
                 Marker::one(Span::new(tag.span.start, end).slice(t.source()))
             } else {
+                let name = t.printed_name(id, el, written);
                 Marker(["</", name, Span::new(tag.name.end, end).slice(t.source()), ""])
             }
         }),
@@ -144,11 +151,24 @@ pub fn closing_end_marker<'a>(t: &'a Tree<'a>, id: NodeId) -> Marker<'a> {
         NodeKind::ConditionalComment(_) | NodeKind::ConditionalEnd => Marker::one("[endif]-->"),
         NodeKind::ConditionalStart(_) => Marker::one("]><!-->"),
         NodeKind::Interpolation(_) => Marker::one("}}"),
+        NodeKind::AstroExpression(_) => Marker::one("}"),
         // A void element prints `/>` too
         NodeKind::Element(_) if item.self_closing => Marker::one("/>"),
         NodeKind::Element(el) if el.end_tag.is_none() => Marker::default(),
         _ => Marker::one(">"),
     }
+}
+
+/// The whole end tag `</name>` as written, when it prints so with nothing borrowed:
+/// the name as written, with the `>` right after it (or after what HTML ignores, as [`closing_start_marker`] keeps).
+fn written_end_tag<'a>(t: &'a Tree<'a>, id: NodeId) -> Option<&'a str> {
+    let el = t.element(id)?;
+    let tag = el.end_tag?;
+    let end = tag.ignored.map_or(tag.name.end, |ignored| ignored.end);
+    (tag.span.end == end + 1
+        && !closing_end_borrowed(t, id)
+        && t.name_prints_as_written(id, tag.name.slice(t.source())))
+    .then(|| tag.span.slice(t.source()))
 }
 
 /// What follows a leading `html` word in a doctype's value (`HTML PUBLIC …`), which HTML reads case-insensitively.
@@ -199,6 +219,10 @@ pub fn write_closing_tag<'a>(t: &'a Tree<'a>, id: NodeId, f: &mut HtmlishFormatt
     if !t[id].self_closing && !closing_start_borrowed(t, id) {
         if t[id].borrows.last_child_closing_end {
             write!(f, closing_end_marker(t, t[id].last_child.expect("borrowed by the last child")));
+        }
+        if let Some(tag) = written_end_tag(t, id) {
+            write!(f, [text(tag), closing_tag_suffix(t, id)]);
+            return;
         }
         write!(f, closing_start_marker(t, id));
     }

@@ -43,6 +43,13 @@ impl Walk {
     pub(super) fn at_stmt_start(&self) -> bool {
         self.expect == Expect::Statement
     }
+
+    /// Does a `function`, `class` or decorator here begin an expression rather than a declaration?
+    #[cpu_version(Generic)]
+    #[inline]
+    pub(super) fn expression_start(&self) -> bool {
+        !self.at_stmt_start() && !self.export_default && self.operand_allowed()
+    }
 }
 
 #[derive(Default)]
@@ -73,10 +80,11 @@ pub(super) struct Walk {
     /// Previous token closed a Group (`)`), and whether `async` preceded it.
     pub(super) closed_group: bool,
     pub(super) closed_group_async: bool,
-    /// `export default` was just seen.
+    /// Previous token was the `default` of `export default`, or an `async` after it.
     pub(super) export_default: bool,
-    /// Decorator at statement level / operand level (0 none).
-    pub(super) decorator: u8,
+    /// Previous token began a single-statement body (`if (a)`, `else`, `do`, a label), where
+    /// JavaScript reads `let` then a line break as a name.
+    pub(super) stmt_body: bool,
     /// A closing JSX tag is being skipped until its tk!(JsxTagEnd).
     pub(super) jsx_closing: bool,
     /// Set by the last processed token when the statement it completed cannot be continued by
@@ -259,8 +267,7 @@ impl Walk {
         f.declarator = Declarator::None;
         f.reg = StmtReg::None;
         f.open_questions = 0;
-        self.export_default = false;
-        self.decorator = 0;
+        f.decorated = false;
     }
 
     /// Statement boundary reached (`;`, ASI, block end).
@@ -272,7 +279,6 @@ impl Walk {
             // A class body holds members, so the next one starts.
             self.top_mut().next_member();
             self.set_operand();
-            self.decorator = 0;
             return;
         }
         self.after_statement();
@@ -399,12 +405,7 @@ impl Walk {
 
     #[cpu_version(Generic)]
     pub(super) fn site(&self) -> Site {
-        let in_type = self.in_type();
-        Site {
-            in_type,
-            operand: self.operand_allowed() && !in_type && !self.stmt_done,
-            type_params: self.type_params_expected(),
-        }
+        Site { in_type: self.in_type(), type_params: self.type_params_expected() }
     }
 
     /// Would a `<` at the next token open a type-parameter list of a declaration head or member?
@@ -451,6 +452,8 @@ impl Walk {
         self.prev_arrow = false;
         self.arrow_async = false;
         self.closed_group = false;
+        self.export_default = false;
+        self.stmt_body = false;
     }
 
     #[cpu_version(Generic)]

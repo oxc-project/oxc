@@ -1,15 +1,17 @@
-use crate::{
-    AstNode,
-    context::LintContext,
-    rule::{DefaultRuleConfig, Rule},
-    utils::is_react_function_call,
-};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use oxc_ast::{AstKind, ast::BindingPattern};
 use oxc_diagnostics::OxcDiagnostic;
 use oxc_macros::declare_oxc_lint;
 use oxc_span::{GetSpan, Span};
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+
+use crate::{
+    AstNode,
+    context::LintContext,
+    rule::{DefaultRuleConfig, Rule},
+    utils::is_react_function_call_resolved,
+};
 
 fn require_to_destruct(span: Span) -> OxcDiagnostic {
     OxcDiagnostic::warn("useState call is not destructured into value + setter pair")
@@ -94,7 +96,7 @@ impl Rule for HookUseState {
     fn run<'a>(&self, node: &AstNode<'a>, ctx: &LintContext<'a>) {
         let AstKind::CallExpression(call) = node.kind() else { return };
 
-        let is_use_state = is_react_function_call(call, "useState");
+        let is_use_state = is_react_function_call_resolved(call, "useState", ctx);
         if !is_use_state {
             return;
         }
@@ -120,11 +122,11 @@ impl Rule for HookUseState {
             return;
         }
 
-        let Some(value_node) = &array_pattern.elements[0] else {
+        let Some(value_node) = array_pattern.elements[0].as_binding_pattern() else {
             return;
         };
 
-        let Some(setter_node) = &array_pattern.elements[1] else {
+        let Some(setter_node) = array_pattern.elements[1].as_binding_pattern() else {
             return;
         };
 
@@ -244,6 +246,52 @@ fn test() {
             }",
             Some(serde_json::json!([{"allowDestructuredState": true }])),
         ),
+        (
+            r#"
+            import { useState as useStateAlternativeName } from "react";
+            export default function useColor() {
+                const [color, setColor] = useStateAlternativeName();
+                return [color, setColor];
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import { useState } from "react";
+            export function useColor() {
+                function useState() { return null; }
+                const result = useState();
+                return result;
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import React from "react";
+            export function useColor() {
+                const React = { useState: () => null };
+                const result = React.useState();
+                return result;
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import React from "react";
+            import useState from "someOtherUseState";
+            const [color, setFlavor] = useState();
+            "#,
+            None,
+        ),
+        (
+            r#"
+            import { useState as myState } from "react";
+            export function useColor() {
+                const result = myState();
+                return result;
+            }"#,
+            None,
+        ),
     ];
 
     let fail = vec![
@@ -299,6 +347,24 @@ fn test() {
                 const [res, {}] = React.useState('');
                 return [res, {}];
             }",
+            None,
+        ),
+        (
+            r#"
+            import { useState as useStateAlternativeName } from "react";
+            export function useColor() {
+                const result = useStateAlternativeName();
+                return result;
+            }"#,
+            None,
+        ),
+        (
+            r#"
+            import ReactAlias from "react";
+            export function useColor() {
+                const result = ReactAlias.useState();
+                return result;
+            }"#,
             None,
         ),
     ];

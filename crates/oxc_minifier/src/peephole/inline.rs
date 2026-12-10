@@ -5,7 +5,7 @@ use oxc_span::GetSpan;
 use oxc_syntax::symbol::SymbolId;
 
 use crate::TraverseCtx;
-use crate::symbol_value::FreshValueKind;
+use crate::symbol_value::{FreshValueKind, ValueOrigin};
 
 use super::PeepholeOptimizations;
 
@@ -50,8 +50,14 @@ impl<'a> PeepholeOptimizations {
             if let Some(value) = argument.to_expression().evaluate_value(ctx) {
                 // `init_value` and its consumers reject direct eval and writes,
                 // including writes from nested closures.
-                ctx.init_value(symbol_id, Some(value), FreshValueKind::None, false, false)
-                    .allow_constant_inlining = false;
+                ctx.init_value(
+                    symbol_id,
+                    Some(value),
+                    FreshValueKind::None,
+                    false,
+                    false,
+                    ValueOrigin::IifeArgument,
+                );
             }
         }
     }
@@ -72,8 +78,8 @@ impl<'a> PeepholeOptimizations {
         // `init_value`, which turns it into the `boolean_falsy` fact (see
         // `SymbolValue::boolean_falsy`).
         let falsy_init = init_constant.as_ref().is_some_and(Self::is_falsy_constant);
-        let declaration_in_body_statement_list =
-            !declaration_kind.is_var() || Self::is_declaration_in_body_statement_list(ctx);
+        let is_body_statement = Self::is_declaration_in_body_statement_list(ctx);
+        let declaration_in_body_statement_list = !declaration_kind.is_var() || is_body_statement;
         let value = if Self::is_for_statement_init(ctx) {
             // for-statement initializers have their value set by the for statement itself.
             None
@@ -106,7 +112,43 @@ impl<'a> PeepholeOptimizations {
             .init
             .as_ref()
             .is_none_or(|init| Self::is_direct_implicit_undefined_alias(init, ctx));
-        ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined);
+        let origin = Self::inert_constructor_origin(
+            decl,
+            declaration_kind,
+            is_body_statement,
+            symbol_id,
+            ctx,
+        );
+        ctx.init_value(symbol_id, value, kind, falsy_init, implicit_undefined, origin);
+    }
+
+    /// Only direct body statements give traversal order the same meaning as execution order.
+    fn inert_constructor_origin(
+        decl: &VariableDeclarator<'a>,
+        declaration_kind: VariableDeclarationKind,
+        is_body_statement: bool,
+        symbol_id: SymbolId,
+        ctx: &TraverseCtx<'a>,
+    ) -> ValueOrigin {
+        let Some(Expression::ClassExpression(class)) = &decl.init else {
+            return ValueOrigin::Other;
+        };
+        let body_scope = ctx.state.body_frames.last().scope_id;
+        if ctx.current_scope_id() != body_scope
+            || ctx.scoping().symbol_scope_id(symbol_id) != body_scope
+            || !is_body_statement
+            || declaration_kind.is_using()
+            || Self::is_script_root_scope(ctx)
+            || !ctx.scoping().symbol_redeclarations(symbol_id).is_empty()
+        {
+            return ValueOrigin::Other;
+        }
+        // Check heritage at the initializer, while only earlier facts are available.
+        // This builds the proof one superclass at a time, so a cycle cannot seed a fact.
+        if !Self::class_construction_is_inert(class, ctx) {
+            return ValueOrigin::Other;
+        }
+        ValueOrigin::InertClass { derived: class.heritage.is_some() }
     }
 
     /// Preserve the provenance of an implicit `undefined` through direct
@@ -216,17 +258,15 @@ impl<'a> PeepholeOptimizations {
                 // Setters trigger side effects on property writes.
                 // Getter-only properties throw TypeError in strict mode on write.
                 // Also check property values for nested setters/getters.
-                let has_side_effects = obj.properties.iter().any(|prop| {
-                    matches!(
-                        prop,
-                        ObjectPropertyKind::ObjectProperty(p)
-                            if p.kind.is_accessor()
-                                || Self::expression_has_setter_or_getter(&p.value)
-                                // `{ __proto__: ... }` sets the prototype chain and could
-                                // install setters that make property writes side-effectful.
-                                || (p.kind == PropertyKind::Init
-                                    && p.key.is_specific_literal_name("__proto__"))
-                    )
+                let has_side_effects = obj.properties.iter().any(|prop| match prop {
+                    ObjectPropertyKind::ObjectProperty(p) => {
+                        Self::expression_has_setter_or_getter(&p.value)
+                            // `{ __proto__: ... }` sets the prototype chain and could
+                            // install setters that make property writes side-effectful.
+                            || p.key.is_specific_literal_name("__proto__")
+                    }
+                    ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
+                    ObjectPropertyKind::SpreadProperty(_) => false,
                 });
                 if has_side_effects { FreshValueKind::None } else { FreshValueKind::Object }
             }
@@ -286,13 +326,12 @@ impl<'a> PeepholeOptimizations {
     /// Check if an expression contains setter or getter definitions (recursively).
     fn expression_has_setter_or_getter(expr: &Expression<'a>) -> bool {
         match expr {
-            Expression::ObjectExpression(obj) => obj.properties.iter().any(|prop| {
-                matches!(
-                    prop,
-                    ObjectPropertyKind::ObjectProperty(p)
-                        if p.kind.is_accessor()
-                            || Self::expression_has_setter_or_getter(&p.value)
-                )
+            Expression::ObjectExpression(obj) => obj.properties.iter().any(|prop| match prop {
+                ObjectPropertyKind::ObjectProperty(p) => {
+                    Self::expression_has_setter_or_getter(&p.value)
+                }
+                ObjectPropertyKind::MethodProperty(p) => p.kind.is_accessor(),
+                ObjectPropertyKind::SpreadProperty(_) => false,
             }),
             Expression::ClassExpression(class) => Self::class_may_have_property_side_effects(class),
             _ => false,
@@ -307,7 +346,7 @@ impl<'a> PeepholeOptimizations {
     ) {
         let Some(id) = id else { return };
         let Some(symbol_id) = id.symbol_id.get() else { return };
-        ctx.init_value(symbol_id, None, FreshValueKind::Function, false, false);
+        ctx.init_value(symbol_id, None, FreshValueKind::Function, false, false, ValueOrigin::Other);
     }
 
     /// Initialize symbol value for class declarations.
@@ -321,7 +360,7 @@ impl<'a> PeepholeOptimizations {
         } else {
             FreshValueKind::Class
         };
-        ctx.init_value(symbol_id, None, kind, false, false);
+        ctx.init_value(symbol_id, None, kind, false, false, ValueOrigin::Other);
     }
 
     fn is_for_statement_init(ctx: &TraverseCtx<'a>) -> bool {

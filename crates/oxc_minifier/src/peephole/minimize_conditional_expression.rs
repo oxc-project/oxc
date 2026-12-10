@@ -320,17 +320,14 @@ impl<'a> PeepholeOptimizations {
             return Some(e);
         }
 
-        // Try using the "??" or "?." operators
+        // Try using the "??" or "?." operators.
+        // `!=` was already normalized to `==` with swapped branches above.
         if (ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
             || ctx.supports_feature(ESFeature::ES2020OptionalChaining))
             && let Expression::BinaryExpression(test_binary) = &mut expr.test
-            && let Some(is_negate) = match test_binary.operator {
-                BinaryOperator::Inequality => Some(true),
-                BinaryOperator::Equality => Some(false),
-                _ => None,
-            }
+            && test_binary.operator == BinaryOperator::Equality
         {
-            // a == null / a != null / (a = foo) == null / (a = foo) != null
+            // a == null / (a = foo) == null
             let value_expr_with_id_name = if test_binary.left.is_null() {
                 if let Some(id) = Self::extract_id_or_assign_to_id(&test_binary.right)
                     .filter(|id| !ctx.is_global_reference(id))
@@ -351,46 +348,31 @@ impl<'a> PeepholeOptimizations {
                 None
             };
             if let Some((target_id_name, value_expr)) = value_expr_with_id_name {
-                if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator) {
+                if ctx.supports_feature(ESFeature::ES2020NullishCoalescingOperator)
+                    && expr.alternate.is_specific_id(target_id_name)
+                {
                     // `a == null ? b : a` -> `a ?? b`
-                    // `a != null ? a : b` -> `a ?? b`
                     // `(a = foo) == null ? b : a` -> `(a = foo) ?? b`
-                    // `(a = foo) != null ? a : b` -> `(a = foo) ?? b`
-                    let maybe_same_id_expr =
-                        if is_negate { &mut expr.consequent } else { &mut expr.alternate };
-                    if maybe_same_id_expr.is_specific_id(target_id_name) {
-                        return Some(Expression::new_logical_expression(
-                            expr.span,
-                            value_expr.take_in(ctx),
-                            LogicalOperator::Coalesce,
-                            if is_negate {
-                                expr.alternate.take_in(ctx)
-                            } else {
-                                expr.consequent.take_in(ctx)
-                            },
-                            ctx,
-                        ));
-                    }
+                    return Some(Expression::new_logical_expression(
+                        expr.span,
+                        value_expr.take_in(ctx),
+                        LogicalOperator::Coalesce,
+                        expr.consequent.take_in(ctx),
+                        ctx,
+                    ));
                 }
-                if ctx.supports_feature(ESFeature::ES2020OptionalChaining) {
+                if ctx.supports_feature(ESFeature::ES2020OptionalChaining)
+                    && ctx.is_expression_undefined(&expr.consequent)
+                    && Self::inject_optional_chaining_if_matched(
+                        target_id_name,
+                        value_expr,
+                        &mut expr.alternate,
+                        ctx,
+                    )
+                {
                     // "a == null ? undefined : a.b.c[d](e)" => "a?.b.c[d](e)"
-                    // "a != null ? a.b.c[d](e) : undefined" => "a?.b.c[d](e)"
                     // "(a = foo) == null ? undefined : a.b.c[d](e)" => "(a = foo)?.b.c[d](e)"
-                    // "(a = foo) != null ? a.b.c[d](e) : undefined" => "(a = foo)?.b.c[d](e)"
-                    let maybe_undefined_expr =
-                        if is_negate { &expr.alternate } else { &expr.consequent };
-                    if ctx.is_expression_undefined(maybe_undefined_expr) {
-                        let expr_to_inject_optional_chaining =
-                            if is_negate { &mut expr.consequent } else { &mut expr.alternate };
-                        if Self::inject_optional_chaining_if_matched(
-                            target_id_name,
-                            value_expr,
-                            expr_to_inject_optional_chaining,
-                            ctx,
-                        ) {
-                            return Some(expr_to_inject_optional_chaining.take_in(ctx));
-                        }
-                    }
+                    return Some(expr.alternate.take_in(ctx));
                 }
             }
         }
@@ -603,12 +585,18 @@ impl<'a> PeepholeOptimizations {
             return None;
         };
 
-        // NOTE: if the right hand side is an anonymous function, applying this compression will
-        // set the `name` property of that function.
-        // Since codes relying on the fact that function's name is undefined should be rare,
-        // we do this compression even if `keep_names` is enabled.
-
         if consequent.operator != alternate.operator || consequent.left.content_ne(&alternate.left)
+        {
+            return None;
+        }
+
+        // `f = () => {}` names the function `f`, but `f = x ? () => {} : ...` does not,
+        // because name inference does not apply through a conditional.
+        // Keep the assignments separate when that name must be preserved.
+        if matches!(consequent.left, AssignmentTarget::AssignmentTargetIdentifier(_))
+            && (consequent.operator.is_assign() || consequent.operator.is_logical())
+            && (ctx.is_expression_whose_name_needs_to_be_kept(&consequent.right)
+                || ctx.is_expression_whose_name_needs_to_be_kept(&alternate.right))
         {
             return None;
         }
@@ -712,109 +700,43 @@ impl<'a> PeepholeOptimizations {
         expr: &mut Expression<'a>,
         ctx: &mut TraverseCtx<'a>,
     ) -> bool {
-        match expr {
+        let (optional, base) = match expr {
             Expression::StaticMemberExpression(e) => {
-                if e.object.is_specific_id(target_id_name) {
-                    e.optional = true;
-                    let new_object = expr_to_inject.take_in(ctx);
-                    ctx.replace_expression(&mut e.object, new_object);
-                    return true;
-                }
-                if Self::inject_optional_chaining_if_matched_inner(
-                    target_id_name,
-                    expr_to_inject,
-                    &mut e.object,
-                    ctx,
-                ) {
-                    return true;
-                }
+                let e = &mut **e;
+                (&mut e.optional, &mut e.object)
             }
             Expression::ComputedMemberExpression(e) => {
-                if e.object.is_specific_id(target_id_name) {
-                    e.optional = true;
-                    let new_object = expr_to_inject.take_in(ctx);
-                    ctx.replace_expression(&mut e.object, new_object);
-                    return true;
-                }
-                if Self::inject_optional_chaining_if_matched_inner(
-                    target_id_name,
-                    expr_to_inject,
-                    &mut e.object,
-                    ctx,
-                ) {
-                    return true;
-                }
+                let e = &mut **e;
+                (&mut e.optional, &mut e.object)
             }
             Expression::CallExpression(e) => {
-                if e.callee.is_specific_id(target_id_name) {
-                    e.optional = true;
-                    let new_callee = expr_to_inject.take_in(ctx);
-                    ctx.replace_expression(&mut e.callee, new_callee);
-                    return true;
-                }
-                if Self::inject_optional_chaining_if_matched_inner(
-                    target_id_name,
-                    expr_to_inject,
-                    &mut e.callee,
-                    ctx,
-                ) {
-                    return true;
-                }
+                let e = &mut **e;
+                (&mut e.optional, &mut e.callee)
             }
             Expression::ChainExpression(e) => match &mut e.expression {
                 ChainElement::StaticMemberExpression(e) => {
-                    if e.object.is_specific_id(target_id_name) {
-                        e.optional = true;
-                        let new_object = expr_to_inject.take_in(ctx);
-                        ctx.replace_expression(&mut e.object, new_object);
-                        return true;
-                    }
-                    if Self::inject_optional_chaining_if_matched_inner(
-                        target_id_name,
-                        expr_to_inject,
-                        &mut e.object,
-                        ctx,
-                    ) {
-                        return true;
-                    }
+                    let e = &mut **e;
+                    (&mut e.optional, &mut e.object)
                 }
                 ChainElement::ComputedMemberExpression(e) => {
-                    if e.object.is_specific_id(target_id_name) {
-                        e.optional = true;
-                        let new_object = expr_to_inject.take_in(ctx);
-                        ctx.replace_expression(&mut e.object, new_object);
-                        return true;
-                    }
-                    if Self::inject_optional_chaining_if_matched_inner(
-                        target_id_name,
-                        expr_to_inject,
-                        &mut e.object,
-                        ctx,
-                    ) {
-                        return true;
-                    }
+                    let e = &mut **e;
+                    (&mut e.optional, &mut e.object)
                 }
                 ChainElement::CallExpression(e) => {
-                    if e.callee.is_specific_id(target_id_name) {
-                        e.optional = true;
-                        let new_callee = expr_to_inject.take_in(ctx);
-                        ctx.replace_expression(&mut e.callee, new_callee);
-                        return true;
-                    }
-                    if Self::inject_optional_chaining_if_matched_inner(
-                        target_id_name,
-                        expr_to_inject,
-                        &mut e.callee,
-                        ctx,
-                    ) {
-                        return true;
-                    }
+                    let e = &mut **e;
+                    (&mut e.optional, &mut e.callee)
                 }
-                _ => {}
+                _ => return false,
             },
-            _ => {}
+            _ => return false,
+        };
+        if base.is_specific_id(target_id_name) {
+            *optional = true;
+            let new_base = expr_to_inject.take_in(ctx);
+            ctx.replace_expression(base, new_base);
+            return true;
         }
-        false
+        Self::inject_optional_chaining_if_matched_inner(target_id_name, expr_to_inject, base, ctx)
     }
 
     /// Returns `true` when negating `test` does not add parentheses compared to

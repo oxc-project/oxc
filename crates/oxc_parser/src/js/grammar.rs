@@ -3,7 +3,7 @@
 
 use oxc_allocator::{ArenaBox, ArenaVec, Dummy, GetAllocator};
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 
 use super::cover::{Cover, CoverCheck, CoverElement};
 use crate::{ParserConfig as Config, ParserImpl, diagnostics};
@@ -114,7 +114,7 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                 match_expression!(ArrayExpressionElement) => {
                     let expr = elem.into_expression();
                     let target = AssignmentTargetMaybeDefault::cover(expr, p);
-                    elements.push(Some(target));
+                    elements.push(ArrayAssignmentTargetElement::from(target));
                 }
                 ArrayExpressionElement::SpreadElement(elem) => {
                     if i == len - 1 {
@@ -131,7 +131,10 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         ) {
                             p.error(diagnostics::invalid_rest_assignment_target(argument.span()));
                         }
-                        let target = AssignmentTarget::cover(argument, p);
+                        let target = match p.parenthesized_target_error_span(&argument) {
+                            Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
+                            None => AssignmentTarget::cover(argument, p),
+                        };
                         rest = Some(AssignmentTargetRest::boxed(span, target, p));
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
@@ -141,7 +144,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
                         return p.fatal_error(error);
                     }
                 }
-                ArrayExpressionElement::Elision(_) => elements.push(None),
+                ArrayExpressionElement::Elision(elision) => {
+                    elements.push(ArrayAssignmentTargetElement::Elision(elision));
+                }
             }
         }
 
@@ -151,6 +156,9 @@ impl<'a, C: Config> CoverGrammar<'a, ArrayExpression<'a>, C> for ArrayAssignment
 
 impl<'a, C: Config> CoverGrammar<'a, Expression<'a>, C> for AssignmentTargetMaybeDefault<'a> {
     fn cover(expr: Expression<'a>, p: &mut ParserImpl<'a, C>) -> Self {
+        if let Some(span) = p.parenthesized_target_error_span(&expr) {
+            return p.fatal_error(diagnostics::invalid_assignment(span));
+        }
         match expr {
             Expression::AssignmentExpression(assignment_expr) => {
                 if assignment_expr.operator != AssignmentOperator::Assign {
@@ -198,6 +206,11 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
                     let target = AssignmentTargetProperty::cover(property.unbox(), p);
                     properties.push(target);
                 }
+                ObjectPropertyKind::MethodProperty(property) => {
+                    let target =
+                        p.fatal_error(diagnostics::invalid_assignment(property.value.span));
+                    properties.push(target);
+                }
                 ObjectPropertyKind::SpreadProperty(spread) => {
                     if i == len - 1 {
                         let span = spread.span;
@@ -214,7 +227,10 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectExpression<'a>, C> for ObjectAssignme
                         if let Some(span) = p.state.trailing_commas.remove(&expr.span.start) {
                             p.error(diagnostics::rest_element_trailing_comma(span));
                         }
-                        let target = AssignmentTarget::cover(argument, p);
+                        let target = match p.parenthesized_target_error_span(&argument) {
+                            Some(span) => p.fatal_error(diagnostics::invalid_assignment(span)),
+                            None => AssignmentTarget::cover(argument, p),
+                        };
                         rest = Some(AssignmentTargetRest::boxed(span, target, p));
                     } else {
                         return p.fatal_error(diagnostics::spread_last_element(spread.span));
@@ -259,6 +275,17 @@ impl<'a, C: Config> CoverGrammar<'a, ObjectProperty<'a>, C> for AssignmentTarget
 }
 
 impl<'a, C: Config> ParserImpl<'a, C> {
+    /// The span to report if `expr` is in `ParserState::parenthesized_targets`.
+    fn parenthesized_target_error_span(&self, expr: &Expression<'a>) -> Option<Span> {
+        let targets = &self.state.parenthesized_targets;
+        if targets.is_empty() {
+            return None;
+        }
+        let start = expr.span().start;
+        let index = targets.binary_search_by_key(&start, |&(start, _)| start).ok()?;
+        Some(targets[index].1)
+    }
+
     // `ObjectLiteral`, `ArrayLiteral` and `IdentifierReference` cover the matching binding
     // patterns. A conversion must only be given an expression that passed its check.
 
@@ -323,15 +350,15 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 for (index, property) in object.properties.iter().enumerate() {
                     match property {
                         ObjectPropertyKind::ObjectProperty(property) => {
-                            // Methods and accessors are not properties of a pattern.
-                            if property.kind != PropertyKind::Init || property.method {
-                                return Err(diagnostics::invalid_arrow_function_parameter(
-                                    property.span,
-                                ));
-                            }
                             if !property.shorthand {
                                 self.check_cover_binding_element(&property.value)?;
                             }
+                        }
+                        ObjectPropertyKind::MethodProperty(property) => {
+                            // Methods and accessors are not properties of a pattern.
+                            return Err(diagnostics::invalid_arrow_function_parameter(
+                                property.span,
+                            ));
                         }
                         ObjectPropertyKind::SpreadProperty(spread) => {
                             if index != last {
@@ -408,7 +435,11 @@ impl<'a, C: Config> ParserImpl<'a, C> {
             AssignmentTarget::ArrayAssignmentTarget(array)
                 if !self.is_cover_parenthesized(array.span.start) =>
             {
-                for element in array.elements.iter().flatten() {
+                for element in array
+                    .elements
+                    .iter()
+                    .filter_map(ArrayAssignmentTargetElement::as_assignment_target_maybe_default)
+                {
                     self.check_cover_binding_target_maybe_default(element)?;
                 }
                 match &array.rest {
@@ -496,6 +527,8 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                             };
                             list.push(BindingProperty::new(span, key, value, shorthand, self));
                         }
+                        // The check rejects methods and accessors.
+                        ObjectPropertyKind::MethodProperty(_) => {}
                         ObjectPropertyKind::SpreadProperty(spread) => {
                             rest = Some(self.cover_spread_to_binding_rest(spread, span.start));
                         }
@@ -512,13 +545,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let mut rest = None;
                 for element in elements {
                     match element {
-                        ArrayExpressionElement::Elision(_) => list.push(None),
+                        ArrayExpressionElement::Elision(elision) => {
+                            list.push(ArrayPatternElement::Elision(elision));
+                        }
                         ArrayExpressionElement::SpreadElement(spread) => {
                             rest = Some(self.cover_spread_to_binding_rest(spread, span.start));
                         }
                         element => {
                             let element = element.into_expression();
-                            list.push(Some(self.cover_expression_to_binding_element(element)));
+                            let element = self.cover_expression_to_binding_element(element);
+                            list.push(ArrayPatternElement::from(element));
                         }
                     }
                 }
@@ -601,9 +637,16 @@ impl<'a, C: Config> ParserImpl<'a, C> {
                 let ArrayAssignmentTarget { span, elements, rest, .. } = array.unbox();
                 let mut list = ArenaVec::with_capacity_in(elements.len(), self);
                 for element in elements {
-                    list.push(element.map(|element| {
-                        self.cover_assignment_target_maybe_default_to_binding_element(element)
-                    }));
+                    list.push(match element {
+                        ArrayAssignmentTargetElement::Elision(elision) => {
+                            ArrayPatternElement::Elision(elision)
+                        }
+                        element => ArrayPatternElement::from(
+                            self.cover_assignment_target_maybe_default_to_binding_element(
+                                element.into_assignment_target_maybe_default(),
+                            ),
+                        ),
+                    });
                 }
                 let rest = rest.map(|rest| self.cover_assignment_target_rest_to_binding_rest(rest));
                 BindingPattern::new_array_pattern(span, list, rest, self)

@@ -111,16 +111,26 @@ impl ReferenceCounts {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum ValueOrigin {
+    Other,
+    /// IIFE arguments stay at the call site, so their constants guide folding but are not inlined.
+    IifeArgument,
+    /// Inert class initializer at a straight-line declarator in its own binding scope.
+    /// Only later reads in that body during the in-order walk may use this fact.
+    /// `derived` records that the default constructor also calls its current superclass.
+    InertClass {
+        derived: bool,
+    },
+}
+
 #[derive(Debug)]
 pub struct SymbolValue<'a> {
+    pub origin: ValueOrigin,
+
     /// Initialized constant value evaluated from expressions.
     /// `None` when the value is not a constant evaluated value.
     pub initialized_constant: Option<ConstantValue<'a>>,
-
-    /// Whether bare reads may be replaced with the constant. IIFE parameter
-    /// constants guide folding, but their arguments remain at the call site,
-    /// so replacing bare reads would duplicate the argument's text.
-    pub allow_constant_inlining: bool,
 
     /// The `initialized_constant` originates from the implicit `undefined` of
     /// a declaration with no initializer, possibly through direct aliases.
@@ -162,7 +172,9 @@ impl SymbolValue<'_> {
     /// [esbuild]: https://github.com/evanw/esbuild/blob/f6058f8364fe7ab91ca57a83e02577ed74c9cae4/internal/js_ast/js_ast.go#L1650-L1685
     /// [swc]: https://github.com/swc-project/swc/blob/6c778430811853d4feee2ab3af1473669deb7b2a/crates/swc_ecma_minifier/src/compress/optimize/inline.rs#L277-L295
     pub fn can_inline_initialized_constant(&self) -> bool {
-        if !self.allow_constant_inlining || self.references.has_writes() || self.implicit_undefined
+        if matches!(self.origin, ValueOrigin::IifeArgument)
+            || self.references.has_writes()
+            || self.implicit_undefined
         {
             return false;
         }

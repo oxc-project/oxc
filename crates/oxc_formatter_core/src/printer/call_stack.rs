@@ -234,6 +234,16 @@ pub(super) trait IndentStack {
     fn end_mark_root(&mut self) {
         self.root_stack_mut().pop();
     }
+    /// `Tag::StartHostPart`: `root` (a host frame's) becomes the root, `indention` the indention, until [Self::end_host_part].
+    fn start_host_part(&mut self, root: Indention, indention: Indention) {
+        self.root_stack_mut().push(root);
+        self.current_stack_mut().push(indention);
+    }
+    /// `Tag::EndHostPart`.
+    fn end_host_part(&mut self) {
+        self.root_stack_mut().pop();
+        self.current_stack_mut().pop();
+    }
     /// The marked root indention; zero-indent when no `mark_as_root` is active.
     fn root(&self) -> Indention {
         self.root_stack().top().copied().unwrap_or_default()
@@ -309,63 +319,5 @@ impl SuffixStack for PrintIndentStack {
 
     fn suffix_stack_mut(&mut self) -> &mut Self::SuffixStack {
         &mut self.suffix_indentions
-    }
-}
-/// Indent stack used for storing the history of indention when measuring fits on the line.
-///
-/// The stack is a view on top of the [PrintIndentStack] because the stack frames are still necessary when printing.
-pub(super) struct FitsIndentStack<'print> {
-    indentions: StackedStack<'print, Indention>,
-    history_indentions: StackedStack<'print, Indention>,
-    root_indentions: StackedStack<'print, Indention>,
-}
-
-impl<'print> FitsIndentStack<'print> {
-    pub(super) fn new(
-        print: &'print PrintIndentStack,
-        saved_indent_stack: Vec<Indention>,
-        saved_history_indent_stack: Vec<Indention>,
-        saved_root_indent_stack: Vec<Indention>,
-    ) -> Self {
-        let indentions = StackedStack::with_vec(&print.indentions, saved_indent_stack);
-        let history_indentions =
-            StackedStack::with_vec(&print.history_indentions, saved_history_indent_stack);
-        let root_indentions =
-            StackedStack::with_vec(&print.root_indentions, saved_root_indent_stack);
-
-        Self { indentions, history_indentions, root_indentions }
-    }
-
-    pub(super) fn finish(self) -> (Vec<Indention>, Vec<Indention>, Vec<Indention>) {
-        (
-            self.indentions.into_vec(),
-            self.history_indentions.into_vec(),
-            self.root_indentions.into_vec(),
-        )
-    }
-}
-
-impl<'a> IndentStack for FitsIndentStack<'a> {
-    type HistoryStack = StackedStack<'a, Indention>;
-    type Stack = StackedStack<'a, Indention>;
-
-    fn current_stack(&self) -> &Self::Stack {
-        &self.indentions
-    }
-
-    fn current_stack_mut(&mut self) -> &mut Self::Stack {
-        &mut self.indentions
-    }
-
-    fn history_stack_mut(&mut self) -> &mut Self::HistoryStack {
-        &mut self.history_indentions
-    }
-
-    fn root_stack(&self) -> &Self::Stack {
-        &self.root_indentions
-    }
-
-    fn root_stack_mut(&mut self) -> &mut Self::Stack {
-        &mut self.root_indentions
     }
 }

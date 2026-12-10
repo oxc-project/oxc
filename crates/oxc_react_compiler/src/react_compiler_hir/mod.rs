@@ -204,6 +204,10 @@ pub struct HirFunction<'a> {
     pub instructions: ArenaVec<'a, Instruction<'a>>,
     pub generator: bool,
     pub is_async: bool,
+    /// The callback was invoked by a useMemo call during render.
+    pub is_memo_callback: bool,
+    /// Inlining would change the scope of locals captured by a returned closure.
+    pub preserve_memo_callback_scope: bool,
     pub directives: ArenaVec<'a, FunctionDirective<'a>>,
     pub aliasing_effects: Option<ArenaVec<'a, AliasingEffect<'a>>>,
 }
@@ -1586,6 +1590,8 @@ impl<'a> CloneIn<'a> for HirFunction<'a> {
             instructions: self.instructions.clone_in_impl(sem, alloc),
             generator: self.generator,
             is_async: self.is_async,
+            is_memo_callback: self.is_memo_callback,
+            preserve_memo_callback_scope: self.preserve_memo_callback_scope,
             directives: self.directives.clone_in_impl(sem, alloc),
             aliasing_effects: self.aliasing_effects.as_ref().map(|v| v.clone_in_impl(sem, alloc)),
         }

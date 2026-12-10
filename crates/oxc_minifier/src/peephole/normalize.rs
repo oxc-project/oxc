@@ -6,6 +6,7 @@ use oxc_ecmascript::{
     side_effects::{MayHaveSideEffects, is_pure_global_constructor, is_typed_array_constructor},
 };
 use oxc_semantic::IsGlobalReference;
+use oxc_span::GetSpan;
 use oxc_syntax::scope::ScopeFlags;
 
 use super::PeepholeOptimizations;
@@ -143,10 +144,16 @@ impl<'a> Traverse<'a> for Normalize {
         // argument subtrees may contain resolved references) into `PassChanges`.
         if ctx.options().drop_console
             && let Expression::CallExpression(call_expr) = &*expr
-            && Self::is_console_call_expression(call_expr)
+            && Self::is_console_call_expression(call_expr, ctx)
         {
             let new_expr = Expression::new_void_0(call_expr.span, ctx);
             ctx.replace_expression(expr, new_expr);
+            return;
+        }
+        if ctx.options().drop_console
+            && let Expression::CallExpression(call_expr) = &mut *expr
+            && Self::replace_bound_console_method(call_expr, ctx)
+        {
             return;
         }
         if let Some(e) = match expr {
@@ -249,11 +256,50 @@ impl<'a> Normalize {
         Self { options }
     }
 
-    fn is_console_call_expression(call_expr: &CallExpression<'_>) -> bool {
+    fn is_console_call_expression(call_expr: &CallExpression<'_>, ctx: &TraverseCtx<'a>) -> bool {
         let Some(member_expr) = call_expr.callee.as_member_expression() else { return false };
         let obj = member_expr.object();
         let Some(ident) = obj.get_identifier_reference() else { return false };
-        ident.name == "console"
+        ident.name == "console" && ident.is_global_reference(ctx.scoping())
+    }
+
+    fn replace_bound_console_method(
+        call_expr: &mut CallExpression<'a>,
+        ctx: &mut TraverseCtx<'a>,
+    ) -> bool {
+        let Some(bind_member) = call_expr.callee.as_member_expression_mut() else {
+            return false;
+        };
+        if !bind_member.static_property_name().is_some_and(|name| name == "bind") {
+            return false;
+        }
+        let bound_method = bind_member.object_mut();
+        let Some(console_member) = bound_method.as_member_expression() else {
+            return false;
+        };
+        let Some(console) = console_member.object().get_identifier_reference() else {
+            return false;
+        };
+        if console.name != "console" || !console.is_global_reference(ctx.scoping()) {
+            return false;
+        }
+
+        let span = bound_method.span();
+        let params = FormalParameters::boxed(
+            span,
+            FormalParameterKind::ArrowFormalParameters,
+            [],
+            None,
+            ctx,
+        );
+        let body = ArrowFunctionBody::new_function_body(span, [], [], ctx);
+        let scope_id = ctx.create_child_scope_of_current(ScopeFlags::Arrow | ScopeFlags::Function);
+        let empty_function =
+            Expression::new_arrow_function_expression_with_scope_id_and_pure_and_pife(
+                span, false, None, params, None, body, scope_id, true, false, ctx,
+            );
+        ctx.replace_expression(bound_method, empty_function);
+        true
     }
 
     fn convert_while_to_for(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
@@ -301,33 +347,21 @@ impl<'a> Normalize {
         ident: &IdentifierReference<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
-        match ident.name.as_str() {
-            "undefined" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete undefined` returns `false`
-                // `delete void 0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_void_0(ident.span, ctx))
-            }
-            "Infinity" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete Infinity` returns `false`
-                // `delete 1/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx))
-            }
-            "NaN" if ident.is_global_reference(ctx.scoping()) => {
-                // `delete NaN` returns `false`
-                // `delete 0/0` returns `true`
-                if Self::is_unary_delete_ancestor(ctx.ancestors()) {
-                    return None;
-                }
-                Some(Expression::new_nan(ident.span, ctx))
-            }
-            _ => None,
+        let name = ident.name.as_str();
+        if !matches!(name, "undefined" | "Infinity" | "NaN")
+            || !ident.is_global_reference(ctx.scoping())
+            // `delete undefined` / `delete Infinity` / `delete NaN` returns `false`,
+            // whereas `delete void 0` / `delete (1/0)` / `delete (0/0)` returns `true`.
+            || Self::is_unary_delete_ancestor(ctx.ancestors())
+        {
+            return None;
         }
+        Some(match name {
+            "undefined" => Expression::new_void_0(ident.span, ctx),
+            "Infinity" => Expression::new_numeric_literal(ident.span, f64::INFINITY, None, ctx),
+            "NaN" => Expression::new_nan(ident.span, ctx),
+            _ => unreachable!(),
+        })
     }
 
     fn is_unary_delete_ancestor<'t>(ancestors: impl Iterator<Item = Ancestor<'a, 't>>) -> bool {
@@ -452,7 +486,6 @@ impl<'a> Normalize {
                     ValueType::Boolean,
                     ValueType::BigInt,
                     ValueType::String,
-                    ValueType::Boolean,
                     ValueType::Object,
                 ],
             ),

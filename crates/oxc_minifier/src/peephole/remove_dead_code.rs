@@ -123,7 +123,6 @@ impl<'a> PeepholeOptimizations {
             let var_stmt = keep_var
                 .get_variable_declaration_statement(ctx)
                 .and_then(|stmt| Self::remove_unused_variable_declaration(stmt, ctx));
-            let has_var_stmt = var_stmt.is_some();
             if let Some(var_stmt) = var_stmt {
                 // Idempotency: skip when the target slot is already in canonical KeepVar
                 // output shape (a `var` declaration whose declarators all lack initializers).
@@ -150,18 +149,16 @@ impl<'a> PeepholeOptimizations {
                 return;
             }
             if test_has_side_effects {
-                if !has_var_stmt {
-                    if boolean {
-                        // Idempotent: `Option::take` only fires when the slot still holds a value.
-                        if let Some(old) = if_stmt.alternate.take() {
-                            ctx.drop_statement(&old);
-                        }
-                    } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
-                        // Idempotency: skip when consequent is already empty.
-                        let new_consequent =
-                            Statement::new_empty_statement(if_stmt.consequent.span(), ctx);
-                        ctx.replace_statement(&mut if_stmt.consequent, new_consequent);
+                if boolean {
+                    // Idempotent: `Option::take` only fires when the slot still holds a value.
+                    if let Some(old) = if_stmt.alternate.take() {
+                        ctx.drop_statement(&old);
                     }
+                } else if !matches!(&if_stmt.consequent, Statement::EmptyStatement(_)) {
+                    // Idempotency: skip when consequent is already empty.
+                    let new_consequent =
+                        Statement::new_empty_statement(if_stmt.consequent.span(), ctx);
+                    ctx.replace_statement(&mut if_stmt.consequent, new_consequent);
                 }
                 return;
             }
@@ -244,33 +241,19 @@ impl<'a> PeepholeOptimizations {
                 Some(ForStatementInit::VariableDeclaration(_)) => {
                     let mut keep_var = KeepVar::new();
                     keep_var.visit_statement(&for_stmt.body);
-                    let mut var_decl = keep_var.get_variable_declaration(ctx);
-                    let init_is_var = matches!(
-                        &for_stmt.init,
-                        Some(ForStatementInit::VariableDeclaration(var_init)) if var_init.kind.is_var()
-                    );
-                    if init_is_var {
-                        if let Some(var_decl) = &mut var_decl {
-                            let Some(ForStatementInit::VariableDeclaration(var_init)) =
-                                &mut for_stmt.init
-                            else {
-                                unreachable!()
-                            };
-                            var_decl.declarations.splice(0..0, var_init.declarations.take_in(ctx));
+                    let Some(ForStatementInit::VariableDeclaration(var_init)) =
+                        for_stmt.init.take()
+                    else {
+                        unreachable!()
+                    };
+                    let var_decl =
+                        if let Some(mut var_decl) = keep_var.get_variable_declaration(ctx) {
+                            var_decl.declarations.splice(0..0, var_init.unbox().declarations);
+                            var_decl
                         } else {
-                            let Some(ForStatementInit::VariableDeclaration(var_init)) =
-                                for_stmt.init.take()
-                            else {
-                                unreachable!()
-                            };
-                            var_decl = Some(var_init);
-                        }
-                    }
-                    let new_stmt = var_decl.map_or_else(
-                        || Statement::new_empty_statement(for_stmt.span, ctx),
-                        Statement::VariableDeclaration,
-                    );
-                    ctx.replace_statement(stmt, new_stmt);
+                            var_init
+                        };
+                    ctx.replace_statement(stmt, Statement::VariableDeclaration(var_decl));
                 }
                 None => {
                     let mut keep_var = KeepVar::new();
@@ -448,8 +431,8 @@ impl<'a> PeepholeOptimizations {
 
     pub fn try_fold_try(stmt: &mut Statement<'a>, ctx: &mut TraverseCtx<'a>) {
         let Statement::TryStatement(s) = stmt else { return };
-        if let Some(handler) = &s.handler
-            && s.block.body.is_empty()
+        if s.block.body.is_empty()
+            && let Some(handler) = &mut s.handler
         {
             let body = &handler.body.body;
             let is_canonical_body =
@@ -457,7 +440,6 @@ impl<'a> PeepholeOptimizations {
             if !is_canonical_body {
                 let mut var = KeepVar::new();
                 var.visit_block_statement(&handler.body);
-                let Some(handler) = &mut s.handler else { return };
 
                 for dropped in handler.body.body.take_in(ctx) {
                     ctx.drop_statement(&dropped);
@@ -577,7 +559,20 @@ impl<'a> PeepholeOptimizations {
             Statement::VariableDeclaration(decl) => {
                 for d in &decl.declarations {
                     if let BindingPattern::BindingIdentifier(id) = &d.id {
-                        match &d.init {
+                        let init = match &d.init {
+                            // The value of `(0, () => {})` is still the function. Other items
+                            // can call a `var` before it is assigned, or throw and leave it
+                            // `undefined`.
+                            Some(Expression::SequenceExpression(e))
+                                if decl.kind.is_lexical()
+                                    || e.expressions.len() == 2
+                                        && e.expressions[0].is_number_0() =>
+                            {
+                                e.expressions.last()
+                            }
+                            init => init.as_ref(),
+                        };
+                        match init {
                             Some(Expression::ArrowFunctionExpression(a)) => {
                                 Self::try_save_pure_function(
                                     Some(id),
@@ -622,6 +617,37 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    fn is_pure_function_params(params: &FormalParameters<'a>, ctx: &TraverseCtx<'a>) -> bool {
+        // Destructuring can throw. Default initializers run for missing or `undefined`
+        // arguments, and function summaries are call-independent, so reject an initializer
+        // that may have side effects. TDZ-only throws follow the minifier's documented
+        // `No TDZ Violation` assumption.
+        params.items.iter().all(|param| {
+            param.pattern.is_binding_identifier()
+                && param.initializer.as_ref().is_none_or(|init| !init.may_have_side_effects(ctx))
+        }) && params.rest.as_ref().is_none_or(|rest| rest.rest.argument.is_binding_identifier())
+    }
+
+    pub(super) fn classify_function_expression_summary(
+        f: &Function<'a>,
+        ctx: &TraverseCtx<'a>,
+    ) -> FunctionSummary {
+        if f.r#async || f.generator || !Self::is_pure_function_params(&f.params, ctx) {
+            return FunctionSummary::Unknown;
+        }
+        let Some(body) = &f.body else {
+            return FunctionSummary::Unknown;
+        };
+        if body.statements.iter().any(|stmt| stmt.may_have_side_effects(ctx)) {
+            return FunctionSummary::Unknown;
+        }
+        if body.is_empty() {
+            FunctionSummary::SideEffectFreeReturnsUndefined
+        } else {
+            FunctionSummary::SideEffectFree
+        }
+    }
+
     fn try_save_pure_function(
         id: Option<&BindingIdentifier<'a>>,
         params: &FormalParameters<'a>,
@@ -631,21 +657,7 @@ impl<'a> PeepholeOptimizations {
         returns_undefined: bool,
         ctx: &mut TraverseCtx<'a>,
     ) {
-        if r#async || generator {
-            return;
-        }
-        // Destructuring can throw. Default initializers run for missing or `undefined`
-        // arguments, and function summaries are call-independent, so reject an initializer
-        // that may have side effects. TDZ-only throws follow the minifier's documented
-        // `No TDZ Violation` assumption.
-        if !params.items.iter().all(|param| {
-            param.pattern.is_binding_identifier()
-                && param.initializer.as_ref().is_none_or(|init| !init.may_have_side_effects(ctx))
-        }) || params
-            .rest
-            .as_ref()
-            .is_some_and(|rest| !rest.rest.argument.is_binding_identifier())
-        {
+        if r#async || generator || !Self::is_pure_function_params(params, ctx) {
             return;
         }
         if body_has_side_effects {
@@ -685,33 +697,47 @@ impl<'a> PeepholeOptimizations {
 
     pub fn remove_dead_code_call_expression(expr: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {
         let Expression::CallExpression(e) = expr else { return };
-        if let Expression::Identifier(ident) = &e.callee {
-            let reference_id = ident.reference_id();
-            if let Some(symbol_id) = ctx.scoping().get_reference(reference_id).symbol_id()
-                && ctx.state.symbols.function_summary(symbol_id).returns_undefined()
-            {
-                let mut exprs = Self::fold_arguments_into_needed_expressions(&mut e.arguments, ctx);
-                if exprs.is_empty() {
-                    let new_expr = Expression::new_void_0(e.span, ctx);
-                    ctx.replace_expression(expr, new_expr);
-                    return;
-                }
-                exprs.push(Expression::new_void_0(e.span, ctx));
-                let new_expr = Expression::new_sequence_expression(e.span, exprs, ctx);
-                ctx.replace_expression(expr, new_expr);
+        let returns_undefined = match &e.callee {
+            Expression::Identifier(ident) => {
+                ctx.scoping().get_reference(ident.reference_id()).symbol_id().is_some_and(
+                    |symbol_id| ctx.state.symbols.function_summary(symbol_id).returns_undefined(),
+                )
             }
+            Expression::FunctionExpression(f) if !ctx.is_tree_shake_only() => {
+                Self::classify_function_expression_summary(f, ctx).returns_undefined()
+            }
+            _ => false,
+        };
+        if returns_undefined {
+            let mut exprs = Self::fold_arguments_into_needed_expressions(&mut e.arguments, ctx);
+            if exprs.is_empty() {
+                let new_expr = Expression::new_void_0(e.span, ctx);
+                ctx.replace_expression(expr, new_expr);
+                return;
+            }
+            exprs.push(Expression::new_void_0(e.span, ctx));
+            let new_expr = Expression::new_sequence_expression(e.span, exprs, ctx);
+            ctx.replace_expression(expr, new_expr);
         }
     }
 
     /// Whether the indirect access should be kept.
     /// For example, `(0, foo.bar)()` should not be transformed to `foo.bar()`.
     /// Example case: `let o = { f() { assert.ok(this !== o); } }; (true && o.f)(); (true && o.f)``;`
+    /// Also applies to decorators: `@((0, foo.bar))` should not be
+    /// transformed to `@(foo.bar)`, as the decorator's `this` differs.
     ///
     /// * `access_value` - The expression that may need to be kept as indirect reference (`foo.bar` in the example above)
     pub fn should_keep_indirect_access(
         access_value: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> bool {
+        // Example case: `x = (0, class {})` (`x.name === ""`) -> `x = class {}` (`x.name === "x"`)
+        if ctx.is_expression_whose_name_needs_to_be_kept(access_value)
+            && Self::is_named_evaluation_position(ctx)
+        {
+            return true;
+        }
         match ctx.parent() {
             Ancestor::CallExpressionCallee(call)
                 if !call.optional()
@@ -731,6 +757,17 @@ impl<'a> PeepholeOptimizations {
                     _ => false,
                 }
             }
+            Ancestor::DecoratorExpression(_) => match access_value {
+                // Example case: `@((0, foo.bar))` (decorator `this` is `undefined`)
+                // -> `@(foo.bar)` (decorator `this` is `foo`)
+                match_member_expression!(Expression) => true,
+                // Example case: `@((0, foo?.bar))` (decorator `this` is `undefined`)
+                // -> `@(foo?.bar)` (decorator `this` is `foo`)
+                Expression::ChainExpression(chain) => {
+                    matches!(&chain.expression, match_member_expression!(ChainElement))
+                }
+                _ => false,
+            },
             Ancestor::UnaryExpressionArgument(unary) => match unary.operator() {
                 UnaryOperator::Typeof => {
                     // Example case: `typeof (0, foo)` (error) -> `typeof foo` (no error)
@@ -762,13 +799,38 @@ impl<'a> PeepholeOptimizations {
         }
     }
 
+    /// Whether an anonymous function or class in the current position would be
+    /// named by NamedEvaluation, e.g. `x = class {}` names the class `x`.
+    ///
+    /// Destructuring targets and member assignments do not name the value.
+    /// `__proto__: class {}` does not either, but it is kept for simplicity.
+    fn is_named_evaluation_position(ctx: &TraverseCtx<'a>) -> bool {
+        match ctx.parent() {
+            Ancestor::AssignmentExpressionRight(assign) => {
+                let operator = *assign.operator();
+                (operator.is_assign() || operator.is_logical())
+                    && matches!(assign.left(), AssignmentTarget::AssignmentTargetIdentifier(_))
+            }
+            Ancestor::VariableDeclaratorInit(decl) => decl.id().is_binding_identifier(),
+            Ancestor::AssignmentPatternRight(pattern) => pattern.left().is_binding_identifier(),
+            Ancestor::FormalParameterInitializer(param) => param.pattern().is_binding_identifier(),
+            Ancestor::AssignmentTargetWithDefaultInit(target) => {
+                matches!(target.binding(), AssignmentTarget::AssignmentTargetIdentifier(_))
+            }
+            Ancestor::AssignmentTargetPropertyIdentifierInit(_)
+            | Ancestor::ObjectPropertyValue(_)
+            | Ancestor::PropertyDefinitionValue(_)
+            | Ancestor::AccessorPropertyValue(_)
+            | Ancestor::ExportDefaultDeclarationDeclaration(_) => true,
+            _ => false,
+        }
+    }
+
     /// Wrap `expr` as `(0, expr)` so an access that
     /// [`Self::should_keep_indirect_access`] flagged stays indirect.
     ///
     /// The shape is load-bearing: `remove_sequence_expression`'s idempotency
     /// gate recognizes exactly a 2-element sequence whose head `is_number_0`.
-    /// Sibling fold sites in `fold_constants.rs` / `try_fold_conditional_expression`
-    /// still build it inline; migrating them here is welcome.
     pub fn preserve_indirect_access(
         span: Span,
         expr: Expression<'a>,

@@ -1,17 +1,15 @@
 use std::{borrow::Cow, fmt::Write, mem};
 
-use cow_utils::CowUtils;
-
 use oxc_allocator::{ArenaBox, ArenaVec, GetAllocator, StringBuilder, TakeIn};
 use oxc_ast::{ast::*, builder::AstBuilder};
 use oxc_compat::ESFeature;
 use oxc_ecmascript::{
     ArrayJoin, ToBigInt, ToIntegerIndex, ToJsString,
-    constant_evaluation::{ConstantEvaluation, DetermineValueType, ValueType},
+    constant_evaluation::{ConstantEvaluation, ConstantValue, DetermineValueType, ValueType},
     side_effects::{MayHaveSideEffects, is_regexp_syntax_supported},
 };
-use oxc_span::SPAN;
-use oxc_str::{JSStr, JSStrBuilder};
+use oxc_span::{GetSpan, SPAN};
+use oxc_str::{JSChar, JSStr, JSStrBuilder};
 
 use crate::{TraverseCtx, generated::ancestor::Ancestor};
 
@@ -27,6 +25,12 @@ impl<'a> PeepholeOptimizations {
 
         // Use constant evaluation for known method calls
         if let Some(constant_value) = ce.evaluate_value(ctx) {
+            // A folded string can print longer than the call, e.g. `'aa'.replaceAll('a', 'aaaa')`.
+            if let ConstantValue::String(s) = &constant_value
+                && s.len() + 2 > Self::call_size_lower_bound(ce)
+            {
+                return;
+            }
             let new_expr = ctx.value_to_expr(ce.span, constant_value);
             ctx.replace_expression(node, new_expr);
             return;
@@ -53,12 +57,36 @@ impl<'a> PeepholeOptimizations {
             "concat" => Self::try_fold_concat(*span, arguments, callee, ctx),
             "join" => Self::try_fold_array_join(*span, arguments, object, ctx),
             "pow" => Self::try_fold_pow(*span, arguments, object, ctx),
-            "of" => Self::try_fold_array_of(*span, arguments, name, object, ctx),
+            "of" => Self::try_fold_array_of(*span, arguments, object, ctx),
             _ => None,
         };
         if let Some(replacement) = replacement {
             ctx.replace_expression(node, replacement);
         }
+    }
+
+    /// Lower bound for the minified size of a call, measured from its parts rather than its
+    /// span, which is stale after an operand is inlined and includes source whitespace.
+    pub(super) fn call_size_lower_bound(ce: &CallExpression<'a>) -> usize {
+        fn size(e: &Expression) -> usize {
+            match e {
+                Expression::StringLiteral(s) => s.value.len() + 2,
+                Expression::NumericLiteral(n) => {
+                    PeepholeOptimizations::number_literal_source_len(n.value).unwrap_or(1)
+                }
+                Expression::Identifier(ident) => ident.name.len(),
+                Expression::StaticMemberExpression(m) => {
+                    size(&m.object) + 1 + m.property.name.len()
+                }
+                Expression::ComputedMemberExpression(m) => {
+                    size(&m.object) + 2 + size(&m.expression)
+                }
+                _ => e.span().size() as usize,
+            }
+        }
+        let args =
+            ce.arguments.iter().map(|arg| arg.as_expression().map_or(1, size)).sum::<usize>();
+        size(&ce.callee) + 2 + args + ce.arguments.len().saturating_sub(1)
     }
 
     /// `Math.pow(a, b)` -> `+(a) ** +b`
@@ -101,14 +129,10 @@ impl<'a> PeepholeOptimizations {
     fn try_fold_array_of(
         span: Span,
         arguments: &mut Arguments<'a>,
-        name: &str,
         object: &Expression<'a>,
         ctx: &TraverseCtx<'a>,
     ) -> Option<Expression<'a>> {
         if !Self::validate_global_reference(object, "Array", ctx) {
-            return None;
-        }
-        if name != "of" {
             return None;
         }
         Some(Expression::new_array_expression(
@@ -569,35 +593,63 @@ impl<'a> PeepholeOptimizations {
 
     /// Escape a string value as template literal raw text.
     /// Raw text is source, so a lone surrogate is written as a `\u` escape.
-    pub fn escape_string_for_template_literal(value: JSStr<'_>) -> Cow<'_, str> {
-        let Some(s) = value.as_str() else {
-            let mut raw = String::with_capacity(value.len());
-            for c in value.chars() {
-                match c.to_char() {
-                    Some(c @ ('\\' | '`' | '$')) => {
-                        raw.push('\\');
-                        raw.push(c);
-                    }
-                    Some('\r') => raw.push_str("\\r"),
-                    Some(c) => raw.push(c),
-                    None => {
-                        let _ = write!(raw, "\\u{:04x}", c.to_u32());
-                    }
-                }
-            }
-            return Cow::Owned(raw);
-        };
-        if s.contains(['\\', '`', '$', '\r']) {
-            Cow::Owned(
-                s.cow_replace("\\", "\\\\")
-                    .cow_replace("`", "\\`")
-                    .cow_replace("$", "\\$")
-                    .cow_replace('\r', "\\r")
-                    .into_owned(),
-            )
-        } else {
-            Cow::Borrowed(s)
+    pub fn escape_string_for_template_literal(value: JSStr<'a>) -> Cow<'a, str> {
+        if let Some(s) = value.as_str()
+            && !s.contains(['\\', '`', '\r'])
+            && !s.contains("${")
+        {
+            return Cow::Borrowed(s);
         }
+        let len =
+            Self::template_literal_raw_pieces(value).map(Self::template_literal_raw_len).sum();
+        let mut raw = String::with_capacity(len);
+        for (c, escape) in Self::template_literal_raw_pieces(value) {
+            if let Some(escape) = escape {
+                raw.push_str(escape);
+            } else if let Some(c) = c.to_char() {
+                raw.push(c);
+            } else {
+                let _ = write!(raw, "\\u{:04x}", c.to_u32());
+            }
+        }
+        Cow::Owned(raw)
+    }
+
+    /// Whether escaping `value` as template literal raw text yields fewer than `limit` bytes.
+    /// Stops counting once the length reaches `limit`.
+    pub fn is_escaped_template_literal_shorter(value: JSStr<'a>, limit: usize) -> bool {
+        Self::template_literal_raw_pieces(value)
+            .map(Self::template_literal_raw_len)
+            .try_fold(0, |len, piece_len| {
+                let len = len + piece_len;
+                (len < limit).then_some(len)
+            })
+            // An empty value skips the closure, so check the limit here too.
+            .is_some_and(|len| len < limit)
+    }
+
+    /// Each code unit of `value`, with the escape sequence that replaces it in raw text.
+    fn template_literal_raw_pieces(
+        value: JSStr<'a>,
+    ) -> impl Iterator<Item = (JSChar, Option<&'static str>)> + 'a {
+        let mut chars = value.chars().peekable();
+        std::iter::from_fn(move || {
+            let c = chars.next()?;
+            let escape = match c.to_char() {
+                Some('\\') => Some("\\\\"),
+                Some('`') => Some("\\`"),
+                Some('\r') => Some("\\r"),
+                Some('$') if chars.peek().is_some_and(|&next| next == '{') => Some("\\$"),
+                _ => None,
+            };
+            Some((c, escape))
+        })
+    }
+
+    /// Byte length of one piece from [`Self::template_literal_raw_pieces`].
+    fn template_literal_raw_len((c, escape): (JSChar, Option<&'static str>)) -> usize {
+        // A lone surrogate is written as `\uXXXX`.
+        escape.map_or_else(|| c.to_char().map_or(6, char::len_utf8), str::len)
     }
 
     pub fn replace_known_property_access(node: &mut Expression<'a>, ctx: &mut TraverseCtx<'a>) {

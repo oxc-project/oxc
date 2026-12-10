@@ -1,7 +1,9 @@
-commit: 16a2d671
+commit: ab263aa5
 
 transformer_babel Summary:
-AST Parsed     : 2358/2358 (100.00%)
-Positive Passed: 2357/2358 (99.96%)
+AST Parsed     : 2383/2383 (100.00%)
+Positive Passed: 2381/2383 (99.92%)
 Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/core/opts/allowYieldOutsideFunction-true-2/input.js
+
+Mismatch: tasks/coverage/babel/packages/babel-parser/test/fixtures/typescript/scope/global-augmentation-import-aliases/input.ts
 
