@@ -13,15 +13,11 @@ use super::super::{Arena, ChunkFooter};
 // <https://github.com/rust-lang/rust/blob/556d20a834126d2d0ac20743b9792b8474d6d03c/library/std/src/sys/alloc/unix.rs#L16-L27>
 // <https://github.com/rust-lang/rust/issues/30170>
 //
-// On Linux MUSL, allocation requests with 4 GiB alignment succeed, but then produce a segfault when the allocation
-// is freed. So we use the same trick as on Mac OS - over-allocate with 2 GiB alignment.
+// Other platforms which use this implementation (all except Linux, Android, and Windows) use the same strategy.
+// Some allocators don't handle allocations with 4 GiB alignment correctly, so this is the safest option.
+// e.g. Linux MUSL accepts them, but then segfaults when the allocation is freed.
 // <https://github.com/oxc-project/oxc/issues/22339>
 // <https://www.openwall.com/lists/musl/2026/05/12/>
-//
-// On Linux GLIBC, allocation requests with 4 GiB alignment work correctly, so we could request exactly what we need.
-// But it makes little difference in practice - because all allocations are aligned on 4 GiB, the effective limit
-// on number of fixed-size arenas is the same either way.
-// For simplicity, we just use the same allocation strategy on all Linux variants.
 
 const TWO_GIB: usize = 1 << 31;
 const FOUR_GIB: usize = 1 << 32;
@@ -96,7 +92,8 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// If the chunk could not be grown in place to accommodate the request, returns `None`.
     ///
-    /// On Linux and Mac OS, fixed size chunks cannot currently be grown in place, so always returns `None`.
+    /// On platforms which use this implementation (Mac OS and others), fixed size chunks cannot
+    /// currently be grown in place, so always returns `None`.
     ///
     /// # SAFETY
     ///

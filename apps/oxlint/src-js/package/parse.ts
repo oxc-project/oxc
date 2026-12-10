@@ -68,8 +68,9 @@ export function parse(path: string, sourceText: string, options?: ParseOptions) 
   if (maxSourceByteLen > ONE_GIB) throw new Error("Source text is too long");
   const sourceStartPos = ACTIVE_SIZE - SOURCE_PADDING - maxSourceByteLen;
 
-  // On Windows, memory in the buffer is committed lazily, and the committed region grows downwards
-  // from end of the buffer. Memory before the start of the committed region must not be written to.
+  // On Linux and Windows, memory in the buffer is committed lazily, and the committed region
+  // grows downwards from end of the buffer. Memory before the start of the committed region
+  // must not be written to.
   // If the source text would start before the committed region, commit more memory.
   // On other platforms, start of the committed region is always 0, so this branch is never taken.
   const committedStartPos = committedStartView[0];

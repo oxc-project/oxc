@@ -250,7 +250,7 @@ fn external_array_buffers_supported(env: Env) -> bool {
 /// The `ArrayBuffer` owns the block. The block is freed when the `ArrayBuffer` is garbage collected,
 /// or, if an async task also owns the block at that time, when the task is dropped.
 ///
-/// On Windows, memory in the buffer is committed lazily. Initially only the end of the buffer is committed.
+/// On Linux and Windows, memory in the buffer is committed lazily. Initially only the end of the buffer is committed.
 /// JS must not read or write memory in the buffer before the start of the committed region.
 /// JS can read the start of the committed region from the buffer (see `COMMITTED_START_POINTER_POS`),
 /// and call [`commit_buffer`] to commit more memory.
@@ -274,7 +274,7 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
     //
     // Don't use NAPI-RS's `ArrayBuffer::from_external`. If the JS runtime doesn't support external buffers,
     // it falls back to copying the data into a new `ArrayBuffer`. That would read all of the block,
-    // including uncommitted memory on Windows. It also creates a `&[u8]` covering the whole block.
+    // including uncommitted memory on Linux and Windows. It also creates a `&[u8]` covering the whole block.
     let mut array_buffer = ptr::null_mut();
     // SAFETY: `env` is a valid `napi_env`.
     // `block_ptr` points to the start of a block which is `BLOCK_SIZE` bytes long,
@@ -304,8 +304,8 @@ pub fn create_buffer(env: &Env) -> napi::Result<Unknown<'_>> {
     check_status!(status, "Failed to create raw transfer buffer")?;
 
     // Return `Unknown`, not NAPI-RS's `ArrayBuffer`. Every way of creating an `ArrayBuffer` creates
-    // a `&[u8]` covering the whole buffer, which would be UB. On Windows, most of the buffer's memory
-    // is not committed, and on other platforms it's uninitialized.
+    // a `&[u8]` covering the whole buffer, which would be UB. On Linux and Windows, most of the buffer's
+    // memory is not committed, and on other platforms it's uninitialized.
     // `Unknown` just wraps the `napi_value`, without touching the buffer's memory.
     //
     // SAFETY: `array_buffer` is a valid `napi_value` belonging to `env`.
@@ -335,7 +335,7 @@ unsafe extern "C" fn finalize_buffer(_env: napi_env, data: *mut c_void, _hint: *
 
 /// Commit memory in a raw transfer buffer, so JS can write to the buffer from `offset` to the end.
 ///
-/// On Windows, memory in the buffer is committed lazily (see [`create_buffer`]).
+/// On Linux and Windows, memory in the buffer is committed lazily (see [`create_buffer`]).
 /// JS must call this function before writing to memory before the start of the committed region.
 ///
 /// On other platforms, the OS commits memory on demand, and this function does nothing.
@@ -394,7 +394,7 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 ///   until this function returns.
 /// * No references to data in the buffer exist.
 /// * The buffer's committed region starts at or before offset `source_start`.
-///   On Windows, that may require calling [`commit_buffer`] first (see [`create_buffer`]).
+///   On Linux and Windows, that may require calling [`commit_buffer`] first (see [`create_buffer`]).
 /// * Source text is written into buffer starting at offset `source_start`.
 /// * Source text's UTF-8 byte length is `source_len`.
 /// * The bytes comprising the source text form a valid UTF-8 string.
@@ -410,7 +410,7 @@ pub unsafe fn commit_buffer(buffer: RawTransferBuffer, offset: u32) {
 /// Panics if:
 /// * Source text and the `SOURCE_PADDING` bytes after it are not within the active region of the buffer.
 /// * The AST takes more memory than is available in the buffer, or committing memory for it fails
-///   (Windows only).
+///   (Linux and Windows only).
 pub unsafe fn parse_into_buffer(
     allocator: &Allocator,
     source_start: u32,
