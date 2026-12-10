@@ -1,4 +1,4 @@
-name: Oxc instruction-count pilot
+name: Oxc DynamoRIO and CodSpeed comparison
 
 on:
   push:
@@ -12,10 +12,6 @@ jobs:
   probe:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        vm: [1, 2]
     env:
       DR_RELEASE: 11.92.20791
       DR_SHA256: 8f01aea39c060ab4cfa390fd5d421b0d78d133473928d4b723cd1b8a75e908d9
@@ -34,11 +30,6 @@ jobs:
           tar -xzf "$archive" -C "$dr_root" --strip-components=1
           cmake -S "$dr_root/samples" -B "$RUNNER_TEMP/dr-client" \
             -DDynamoRIO_DIR="$dr_root/cmake" -DSHOW_RESULTS=ON -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$RUNNER_TEMP/dr-client" --target inscount --parallel 2
-          dr_client=$(find "$RUNNER_TEMP/dr-client" -name libinscount.so -type f -print -quit)
-          test -n "$dr_client"
-          stock_client="$(dirname "$dr_client")/libinscount-stock.so"
-          cp "$dr_client" "$stock_client"
           python3 - "$dr_root/samples" <<'PY'
           from pathlib import Path
           import re
@@ -77,9 +68,10 @@ jobs:
           cmake.write_text(cmake_text)
           PY
           cmake --build "$RUNNER_TEMP/dr-client" --target inscount --parallel 2
-          printf 'DRRUN=%s\nDR_CLIENT=%s\nDR_STOCK_CLIENT=%s\n' \
-            "$dr_root/bin64/drrun" "$dr_client" "$stock_client" >> "$GITHUB_ENV"
-          printf 'DynamoRIO cold setup and both client builds: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
+          dr_client=$(find "$RUNNER_TEMP/dr-client" -name libinscount.so -type f -print -quit)
+          test -n "$dr_client"
+          printf 'DRRUN=%s\nDR_CLIENT=%s\n' "$dr_root/bin64/drrun" "$dr_client" >> "$GITHUB_ENV"
+          printf 'DynamoRIO cold setup: %ss\n' "$((SECONDS - start))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build fixed-work parser benchmark
         shell: bash
         run: |
@@ -115,7 +107,53 @@ jobs:
           RS
           cargo build --locked --release -p oxc_parser --example dr_parse_probe
           wc -c packages/codegen/src-js/print/expression.ts
-      - name: Count instructions and measure overhead
+      - name: Install CodSpeed Callgrind
+        shell: bash
+        run: |
+          version=3.26.0-0codspeed14
+          package="$RUNNER_TEMP/valgrind-codspeed.deb"
+          url="https://github.com/CodSpeedHQ/valgrind-codspeed/releases/download/$version/valgrind_${version}_ubuntu-24.04_arm64.deb"
+          curl --fail --silent --show-error --location --retry 3 "$url" -o "$package"
+          printf '%s  %s\n' d17958652ede7cc8d46da883c058cdd414805ee5b67b1d0da13fb1857a4da24c "$package" | sha256sum --check
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "$package" libc6-dbg
+          valgrind --version
+      - name: Build the cache-locality control
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/locality.c" <<'C'
+          #include <stddef.h>
+          #include <stdint.h>
+
+          enum { N = 256, REPEATS = 128 };
+          _Alignas(64) static volatile uint64_t matrix[N * N];
+
+          static __attribute__((noipa)) uint64_t
+          scan(size_t outer_stride, size_t inner_stride) {
+              uint64_t sum = 0;
+              for (size_t i = 0; i < N; ++i)
+                  for (size_t j = 0; j < N; ++j)
+                      sum += matrix[i * outer_stride + j * inner_stride];
+              return sum;
+          }
+
+          int main(int argc, char **argv) {
+              if (argc != 2)
+                  return 2;
+              int column = argv[1][0] == 'c';
+              size_t outer_stride = column ? 1 : N;
+              size_t inner_stride = column ? N : 1;
+              for (size_t i = 0; i < N * N; ++i)
+                  matrix[i] = 1;
+              uint64_t sum = 0;
+              for (int i = 0; i < REPEATS; ++i)
+                  sum += scan(outer_stride, inner_stride);
+              return sum != (uint64_t)N * N * REPEATS;
+          }
+          C
+          gcc -std=c11 -O2 -g -Wall -Wextra -fno-pie -no-pie "$RUNNER_TEMP/locality.c" \
+            -o "$RUNNER_TEMP/locality"
+      - name: Compare native time and both instrumentation methods
         shell: bash
         run: |
           python3 - <<'PY'
@@ -125,49 +163,73 @@ jobs:
           import statistics
           import subprocess
           import time
+          from pathlib import Path
 
-          binary = "target/release/examples/dr_parse_probe"
+          temp = Path(os.environ["RUNNER_TEMP"])
+          raw_profile = temp / "comparison.callgrind"
+          dr = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
+          callgrind = [
+              "valgrind", "-q", "--tool=callgrind", "--cache-sim=yes",
+              "--I1=32768,8,64", "--D1=32768,8,64", "--LL=8388608,16,64",
+              "--deterministic-rng=yes", "--cycle-estimation=yes",
+              "--read-inline-info=yes", "--collect-systime=nsec", "--compress-strings=no",
+              "--combine-dumps=yes", "--dump-line=no", f"--callgrind-out-file={raw_profile}",
+          ]
+          modes = {"native": [], "dynamorio": dr, "callgrind": callgrind}
+          commands = {
+              "oxc-64": ["target/release/examples/dr_parse_probe", "64"],
+              "oxc-65": ["target/release/examples/dr_parse_probe", "65"],
+              "matrix-row": [str(temp / "locality"), "row"],
+              "matrix-column": [str(temp / "locality"), "column"],
+          }
+          event_names = ("Ir", "Ct", "Cl", "I1mr", "D1mr", "D1mw", "ILmr", "DLmr", "DLmw")
 
-          def run(prefix, iterations):
-              started = time.perf_counter()
+          def run(mode, command):
+              start = time.perf_counter_ns()
               proc = subprocess.run(
-                  [*prefix, binary, str(iterations)], check=True, text=True,
+                  [*modes[mode], *command], text=True,
                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90,
               )
-              elapsed_ms = (time.perf_counter() - started) * 1000
-              if not prefix:
-                  return elapsed_ms, None
-              matches = re.findall(r"Instrumentation results: (\d+) instructions executed", proc.stdout)
-              if len(matches) != 1:
-                  raise RuntimeError(f"Expected one instruction count, got {proc.stdout!r}")
-              return elapsed_ms, int(matches[0])
+              elapsed_ms = (time.perf_counter_ns() - start) / 1e6
+              if proc.returncode:
+                  raise RuntimeError(f"{mode} / {command}: {proc.returncode}\n{proc.stdout}")
+              if mode == "native":
+                  return elapsed_ms, {}
+              if mode == "dynamorio":
+                  matches = re.findall(r"Instrumentation results: (\d+) instructions executed", proc.stdout)
+                  if len(matches) != 1:
+                      raise RuntimeError(proc.stdout)
+                  return elapsed_ms, {"instructions": int(matches[0])}
+              data = raw_profile.read_text()
+              events = next(line.split()[1:] for line in data.splitlines() if line.startswith("events:"))
+              totals = next(line.split()[1:] for line in data.splitlines() if line.startswith("totals:"))
+              totals += ["0"] * (len(events) - len(totals))
+              counts = dict(zip(events, map(int, totals), strict=True))
+              if counts["Ct"] == 0 or counts["Cl"] == 0:
+                  raise RuntimeError(f"Cycle counters are empty: {counts}")
+              return elapsed_ms, {name: counts[name] for name in event_names}
 
-          def instrument(client):
-              return [os.environ["DRRUN"], "-c", os.environ[client], "-only_from_app", "--"]
-
-          modes = {
-              "native": [],
-              "stock": instrument("DR_STOCK_CLIENT"),
-              "inline": instrument("DR_CLIENT"),
-          }
-          rows = []
-          for iterations in (0, 64, 65, 512):
-              measurements = {mode: [] for mode in modes}
-              for trial in range(3):
-                  order = list(modes)
-                  order = order[trial:] + order[:trial]
-                  for mode in order:
-                      measurements[mode].append(run(modes[mode], iterations))
-              medians = {mode: statistics.median(ms for ms, _ in runs)
-                         for mode, runs in measurements.items()}
-              counts = {mode: [count for _, count in measurements[mode]]
-                        for mode in ("stock", "inline")}
-              rows.append({"parses": iterations, "median_ms": medians, "counts": counts})
-              if len(set(counts["stock"] + counts["inline"])) != 1:
-                  raise SystemExit(f"Stock and inline counters disagree: {rows[-1]}")
-
-          report = json.dumps(rows, indent=2)
-          print(report, flush=True)
+          samples = {case: {mode: [] for mode in modes} for case in commands}
+          order = list(modes)
+          for trial in range(3):
+              cases = list(commands)
+              if trial % 2:
+                  cases.reverse()
+              for case in cases:
+                  for mode in order[trial:] + order[:trial]:
+                      samples[case][mode].append(run(mode, commands[case]))
+          report = {}
+          for case, measurements in samples.items():
+              row = {}
+              for mode, records in measurements.items():
+                  row[mode] = {
+                      "median_ms": round(statistics.median(ms for ms, _ in records), 3),
+                      "counters": records[0][1],
+                      "identical_counts": all(counts == records[0][1] for _, counts in records),
+                  }
+              report[case] = row
+          rendered = json.dumps(report, indent=2)
+          print(rendered, flush=True)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              summary.write("\n" + "".join("    " + line + "\n" for line in report.splitlines()))
+              summary.write("\n" + "".join("    " + line + "\n" for line in rendered.splitlines()))
           PY
