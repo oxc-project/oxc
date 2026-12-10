@@ -175,6 +175,8 @@ pub fn run_peephole_pass<'a>(
     ctx: &mut ReusableTraverseCtx<'a>,
 ) -> PassOutcome {
     debug_assert_pass_changes_clean(ctx.get_mut());
+    #[cfg(debug_assertions)]
+    ctx.state_mut().oracle_journal.next_peephole_pass();
     ctx.state_mut().symbols.reset_values();
     traverse_mut_with_ctx(&mut PeepholeOptimizations, program, ctx);
 

@@ -48,6 +48,10 @@ pub struct Normalize {
 
 impl<'a> Normalize {
     pub fn build(&mut self, program: &mut Program<'a>, ctx: &mut ReusableTraverseCtx<'a>) {
+        // Debug-only: remember where every reference starts, so the semantic
+        // oracle can still name the span of one dropped without a helper.
+        #[cfg(debug_assertions)]
+        crate::semantic_oracle::record_reference_spans(program, ctx.get_mut());
         traverse_mut_with_ctx(self, program, ctx);
     }
 }

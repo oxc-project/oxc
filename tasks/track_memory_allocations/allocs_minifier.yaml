@@ -1,9 +1,9 @@
 checker.ts:
   file size: 2922154 # 2.92 MB
-  sys allocs: 39
+  sys allocs: 49
   sys reallocs: 5
-  sys deallocs: 39
-  sys alloc bytes: 14996708 # 15.00 MB
+  sys deallocs: 49
+  sys alloc bytes: 15490608 # 15.49 MB
   sys peak growth: 10169664 # 10.17 MB
   arena allocs: 35189
   arena reallocs: 2170
@@ -11,10 +11,10 @@ checker.ts:
 
 App.tsx:
   file size: 415342 # 415.34 kB
-  sys allocs: 37
+  sys allocs: 44
   sys reallocs: 8
-  sys deallocs: 37
-  sys alloc bytes: 2127257 # 2.13 MB
+  sys deallocs: 44
+  sys alloc bytes: 2186789 # 2.19 MB
   sys peak growth: 1612528 # 1.61 MB
   arena allocs: 5230
   arena reallocs: 414
@@ -22,9 +22,9 @@ App.tsx:
 
 RadixUIAdoptionSection.jsx:
   file size: 2520 # 2.52 kB
-  sys allocs: 23
+  sys allocs: 24
   sys reallocs: 0
-  sys deallocs: 23
+  sys deallocs: 24
   sys alloc bytes: 18056 # 18.06 kB
   sys peak growth: 11700 # 11.70 kB
   arena allocs: 36
@@ -33,10 +33,10 @@ RadixUIAdoptionSection.jsx:
 
 pdf.mjs:
   file size: 567296 # 567.30 kB
-  sys allocs: 1935
-  sys reallocs: 205
-  sys deallocs: 1935
-  sys alloc bytes: 5288811 # 5.29 MB
+  sys allocs: 1944
+  sys reallocs: 206
+  sys deallocs: 1944
+  sys alloc bytes: 5506031 # 5.51 MB
   sys peak growth: 3693601 # 3.69 MB
   arena allocs: 13625
   arena reallocs: 1350
@@ -44,10 +44,10 @@ pdf.mjs:
 
 antd.js:
   file size: 6686316 # 6.69 MB
-  sys allocs: 145
-  sys reallocs: 28
-  sys deallocs: 145
-  sys alloc bytes: 29619591 # 29.62 MB
+  sys allocs: 160
+  sys reallocs: 29
+  sys deallocs: 160
+  sys alloc bytes: 33242995 # 33.24 MB
   sys peak growth: 19934797 # 19.93 MB
   arena allocs: 120136
   arena reallocs: 9205
@@ -55,10 +55,10 @@ antd.js:
 
 binder.ts:
   file size: 193077 # 193.08 kB
-  sys allocs: 27
+  sys allocs: 33
   sys reallocs: 1
-  sys deallocs: 27
-  sys alloc bytes: 963582 # 963.58 kB
+  sys deallocs: 33
+  sys alloc bytes: 994258 # 994.26 kB
   sys peak growth: 657476 # 657.48 kB
   arena allocs: 2320
   arena reallocs: 191
@@ -66,10 +66,10 @@ binder.ts:
 
 kitchen-sink.tsx:
   file size: 732898 # 732.90 kB
-  sys allocs: 364
-  sys reallocs: 174
-  sys deallocs: 364
-  sys alloc bytes: 5287571 # 5.29 MB
+  sys allocs: 379
+  sys reallocs: 175
+  sys deallocs: 379
+  sys alloc bytes: 6009707 # 6.01 MB
   sys peak growth: 3707674 # 3.71 MB
   arena allocs: 18662
   arena reallocs: 835

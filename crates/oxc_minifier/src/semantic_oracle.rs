@@ -48,6 +48,10 @@
 //!    counts of each symbol's resolved references. A violation means a site
 //!    minted a reference, changed its flags or dropped it without the
 //!    `TraverseCtx` helpers that update the table.
+//!
+//! Every failure names the pass being flushed, the span of the offending node
+//! (or where a vanished reference was last seen), and the helper call that last
+//! minted, re-flagged or dropped it, from [`crate::oracle_journal`].
 
 use oxc_allocator::BitSet;
 use oxc_ast::ast::*;
@@ -67,6 +71,7 @@ use rustc_hash::FxHashSet;
 use crate::{
     TraverseCtx,
     compression_pass::has_unique_span,
+    oracle_journal::{At, OracleJournal, PassLabel},
     state::MinifierState,
     symbol_value::ReferenceCounts,
     traverse_context::{
@@ -82,11 +87,20 @@ use crate::{
 /// references and pruned declarations. See the module docs for the checks.
 pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) {
     let scoping = ctx.scoping.scoping();
-    let MinifierState { pass_changes, oracle_live_references: live, symbols, .. } = &mut ctx.state;
+    let MinifierState {
+        pass_changes,
+        oracle_live_references: live,
+        oracle_journal: journal,
+        symbols,
+        ..
+    } = &mut ctx.state;
+    let pass = journal.pass();
     live.clear();
     let initial_references_len = live.capacity();
     let mut oracle = SemanticOracle {
         scoping,
+        journal: &mut *journal,
+        pass,
         removed_references: &pass_changes.removed_references,
         pruned_declarations: &pass_changes.removed_declarations,
         live: &mut *live,
@@ -122,9 +136,11 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
                 assert!(
                     !has_unique_span(scoping, symbol_id, declaration.1)
                         || live_declarations.contains(&declaration),
-                    "semantic oracle: stale redeclaration: {declaration:?} is still in \
-                     `Scoping::symbol_redeclarations` but its binding is gone from the program — \
-                     a drop site bypassed the `drop_*` / `replace_*` helpers",
+                    "semantic oracle ({pass}): stale redeclaration: `{}` ({symbol_id:?}) declared \
+                     at {} is still in `Scoping::symbol_redeclarations` but its binding is gone \
+                     from the program — a drop site bypassed the `drop_*` / `replace_*` helpers",
+                    scoping.symbol_name(symbol_id),
+                    At(declaration.1),
                 );
             }
         }
@@ -136,22 +152,28 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
         for &reference_id in reference_ids {
             counts.record(scoping.get_reference(reference_id).flags());
         }
-        assert_eq!(
-            symbols.usage(symbol_id),
-            counts,
-            "semantic oracle: the usage table is out of step with the resolved references of \
-             `{}` — a site minted, re-flagged or dropped a reference without the `TraverseCtx` \
-             helpers",
+        let usage = symbols.usage(symbol_id);
+        assert!(
+            usage == counts,
+            "semantic oracle ({pass}): the usage table is out of step with the resolved \
+             references of `{}` (declared at {}): table {usage:?}, references {counts:?} — a \
+             site minted, re-flagged or dropped a reference without the `TraverseCtx` helpers. \
+             Its references:{}",
             scoping.symbol_name(symbol_id),
+            At(scoping.symbol_span(symbol_id)),
+            journal.describe_symbol_references(scoping, symbol_id),
         );
-        for reference_id in reference_ids {
+        for &reference_id in reference_ids {
             let idx = reference_id.index();
             assert!(
                 idx >= initial_references_len || live.has_bit(idx),
-                "semantic oracle: under-prune: reference {idx} is still in a symbol's \
-                 resolved-references list but its node is gone from the program — a drop site \
+                "semantic oracle ({pass}): under-prune: reference {idx} to `{}`{} is still in its \
+                 resolved-references list but its node is gone from the program{} — a drop site \
                  bypassed the `drop_*` / `replace_*` helpers, or the caller passed a `scoping` \
                  inconsistent with `program`",
+                scoping.symbol_name(symbol_id),
+                journal.describe_span(reference_id),
+                journal.describe_reference(reference_id),
             );
         }
     }
@@ -159,6 +181,10 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
 
 struct SemanticOracle<'s, 'b> {
     scoping: &'s Scoping,
+    /// Records where each live reference is, and names the helper call that
+    /// last touched a reference in failure messages.
+    journal: &'s mut OracleJournal,
+    pass: PassLabel,
     removed_references: &'s BitSet<'b>,
     pruned_declarations: &'s FxHashSet<(SymbolId, Span)>,
     live: &'s mut BitSet<'b>,
@@ -188,11 +214,14 @@ impl SemanticOracle<'_, '_> {
         }
         assert!(
             flags.contains(required),
-            "semantic oracle: stale reference flags: `{}` (reference {}) is in a position that \
-             needs {required:?} but has {flags:?} — a rewrite moved the reference without \
-             updating its flags",
+            "semantic oracle ({}): stale reference flags: `{}` (reference {}) at {} is in a \
+             position that needs {required:?} but has {flags:?}{} — a rewrite moved the \
+             reference without updating its flags",
+            self.pass,
             ident.name,
             reference_id.index(),
+            At(ident.span),
+            self.journal.describe_reference(reference_id),
         );
     }
 
@@ -213,10 +242,12 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
     fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
         let Some(reference_id) = it.reference_id.get() else {
             panic!(
-                "semantic oracle: missing reference id: `{}` at {:?} has none — a site built it with a \
-                 plain `clone_in`, which leaves it out of every reference count; move the node \
-                 or mint a reference instead",
-                it.name, it.span,
+                "semantic oracle ({}): missing reference id: `{}` at {} has none — a site built \
+                 it with a plain `clone_in`, which leaves it out of every reference count; move \
+                 the node or mint a reference instead",
+                self.pass,
+                it.name,
+                At(it.span),
             );
         };
         let idx = reference_id.index();
@@ -225,19 +256,28 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
             !flags.is_member_write_target()
                 || self.in_member_write_object
                 || flags.intersects(ReferenceFlags::Type | ReferenceFlags::ValueAsType),
-            "semantic oracle: stale member-write flag: `{}` (reference {idx}) has \
-             `MemberWriteTarget` but is not in the object of a member write target — a rewrite \
-             moved it into a plain read without clearing the flag, so its reads are discounted",
+            "semantic oracle ({}): stale member-write flag: `{}` (reference {idx}) at {} has \
+             `MemberWriteTarget` but is not in the object of a member write target{} — a \
+             rewrite moved it into a plain read without clearing the flag, so its reads are \
+             discounted",
+            self.pass,
             it.name,
+            At(it.span),
+            self.journal.describe_reference(reference_id),
         );
         // `contains` is false past capacity — the capacity guard
         // (see `PassChanges::removed_references`).
         assert!(
             !self.removed_references.contains(idx),
-            "semantic oracle: over-prune: reference {idx} (`{}`) is marked removed but still \
-             appears in the live program",
+            "semantic oracle ({}): over-prune: reference {idx} (`{}`) at {} is marked removed \
+             but still appears in the live program{} — the drop helper was given a subtree \
+             that stays in the program, or the node was moved out of it first",
+            self.pass,
             it.name,
+            At(it.span),
+            self.journal.describe_reference(reference_id),
         );
+        self.journal.record_span(reference_id, it.span);
         if idx < self.live.capacity() {
             self.live.set_bit(idx);
         }
@@ -346,10 +386,12 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
                 for scope_id in self.scoping.scope_ancestors(reference.scope_id()) {
                     assert!(
                         self.scoping.scope_flags(scope_id).contains_direct_eval(),
-                        "semantic oracle: stale direct-eval flags: scope {scope_id:?} is missing \
-                         `ScopeFlags::DirectEval` for a live direct `eval(...)` call — a pass \
-                         formed a new direct eval call without dropping one — see \
-                         `PassChanges::direct_eval_dropped`",
+                        "semantic oracle ({}): stale direct-eval flags: scope {scope_id:?} is \
+                         missing `ScopeFlags::DirectEval` for the live direct `eval(...)` call \
+                         at {} — a pass formed a new direct eval call without dropping one — \
+                         see `PassChanges::direct_eval_dropped`",
+                        self.pass,
+                        At(it.span),
                     );
                 }
             }
@@ -368,10 +410,14 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
             }
             assert!(
                 !self.pruned_declarations.contains(&declaration),
-                "semantic oracle: revived declaration: {declaration:?} was removed from \
-                 `Scoping::symbol_redeclarations` but is still in the program — a site moved \
+                "semantic oracle ({}): revived declaration: `{}` at {} was removed from \
+                 `Scoping::symbol_redeclarations` but is still in the program{} — a site moved \
                  or cloned a binding out of a subtree it dropped without `KeepVar` \
                  re-emitting it — see `PassChanges::reemitted_declarations`",
+                self.pass,
+                it.name,
+                At(it.span),
+                self.journal.describe_declaration(declaration),
             );
         }
     }
@@ -381,4 +427,19 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
         walk_catch_parameter(self, it);
         self.catch_parameter = previous;
     }
+}
+
+/// Record where every reference in `program` is, so a later failure can name
+/// the span of a reference that was dropped without a helper. Run before
+/// Normalize; every oracle walk refreshes the spans after that.
+pub fn record_reference_spans(program: &Program<'_>, ctx: &mut TraverseCtx<'_>) {
+    struct SpanRecorder<'j>(&'j mut OracleJournal);
+    impl<'a> Visit<'a> for SpanRecorder<'_> {
+        fn visit_identifier_reference(&mut self, it: &IdentifierReference<'a>) {
+            if let Some(reference_id) = it.reference_id.get() {
+                self.0.record_span(reference_id, it.span);
+            }
+        }
+    }
+    SpanRecorder(&mut ctx.state.oracle_journal).visit_program(program);
 }

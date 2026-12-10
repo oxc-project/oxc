@@ -53,6 +53,8 @@ mod is_terminated;
 mod keep_var;
 mod minifier_traverse;
 mod options;
+#[cfg(debug_assertions)]
+mod oracle_journal;
 mod peephole;
 mod property_mangler;
 #[cfg(debug_assertions)]

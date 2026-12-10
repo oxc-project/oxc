@@ -227,6 +227,13 @@ declarations in both directions, and the usage table holds each symbol's
 resolved-reference counts. These checks cover bookkeeping, not arbitrary runtime
 equivalence.
 
+A failure names the pass being flushed (Normalize or peephole pass N), the span
+of the offending node, and the `ctx` helper call that last minted, re-flagged or
+dropped the reference. The helpers in `src/traverse_context/ecma_context.rs`
+record their caller through `#[track_caller]` (see `src/oracle_journal.rs`), so
+when a peephole function wraps a helper, the message points at the line inside
+the wrapper.
+
 Function liveness also asserts that no dead function becomes reachable and that
 no direct `eval` appears after deadness is published. Nothing checks a missed
 change signal yet, so cover that with tests and `--twice`.
