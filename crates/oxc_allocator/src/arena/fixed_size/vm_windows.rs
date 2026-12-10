@@ -179,7 +179,7 @@ impl VirtualMemory {
 
     /// Free a reservation made via [`reserve`].
     ///
-    /// Releases both committed and uncommitted pages within the reserved region in a single call.
+    /// Frees both committed and uncommitted pages within the reserved region in a single call.
     ///
     /// Returns `Err` carrying the OS error if `VirtualFree(MEM_RELEASE)` fails.
     ///
@@ -202,7 +202,7 @@ impl VirtualMemory {
         // `MEM_RELEASE` requires `size = 0`. Docs state:
         // > If the `dwFreeType` parameter is `MEM_RELEASE`, this parameter must be 0 (zero).
         //
-        // This releases both committed and uncommitted regions. Docs state:
+        // This frees both committed and uncommitted regions. Docs state:
         // > The function does not fail if you attempt to release pages that are in different states,
         // > some reserved and some committed. This means that you can release a range of pages
         // > without first determining the current commitment state.

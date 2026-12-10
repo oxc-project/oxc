@@ -185,7 +185,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
     ///
     /// # Panics
     ///
-    /// Panics if `VirtualFree` fails while releasing the reservation after a failed commit (should never happen).
+    /// Panics if `VirtualFree` fails while freeing the reservation after a failed commit (should never happen).
     pub fn new_fixed_size(id: u32) -> Option<Self> {
         // Reserve `CONTAINER_SIZE + CONTAINER_ALIGN` bytes of address space, without committing any pages
         let reservation_ptr = VirtualMemory::reserve(RESERVED_SIZE).ok()?;
@@ -224,7 +224,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
         // SAFETY: `committed_ptr` is page-aligned and within the reservation we just made.
         let commit_result = unsafe { VirtualMemory::commit(committed_ptr, FIRST_ALLOCATION_GOAL) };
         if commit_result.is_err() {
-            // Commit failed - release the reservation before returning.
+            // Commit failed - free the reservation before returning.
             // SAFETY: `reservation_ptr` was just returned by `VirtualMemory::reserve(RESERVED_SIZE)`.
             unsafe { VirtualMemory::free(reservation_ptr, RESERVED_SIZE) }.unwrap_or_else(|err| {
                 panic!("`VirtualFree` failed during cleanup: {err}");
@@ -383,7 +383,7 @@ impl<const MIN_ALIGN: usize> Arena<MIN_ALIGN> {
 ///
 /// `release_fixed_size_chunk` calls this function when the last owner of the chunk releases it.
 ///
-/// This releases the entire reservation (committed and uncommitted parts) via `VirtualFree`.
+/// This frees the entire reservation (committed and uncommitted parts) via `VirtualFree`.
 ///
 /// # SAFETY
 ///
@@ -505,7 +505,7 @@ mod tests {
         assert_eq!(*byte_a, 0xAA);
         assert_eq!(*byte_b, 0xBB);
 
-        // 5. Dropping releases the reservation via `VirtualMemory::free` and doesn't panic
+        // 5. Dropping frees the reservation via `VirtualMemory::free` and doesn't panic
         drop(arena);
     }
 
