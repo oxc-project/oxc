@@ -115,15 +115,18 @@ jobs:
                       black_box(parsed.program);
                   }
               }
-              println!("statements={statements}");
+              println!("revision={}\nstatements={statements}", env!("OXCBENCH_REVISION"));
           }
           RS
           for revision in before after; do
             source="$bench_dir/$revision"
             cp "$bench_dir/dr_parse_probe.rs" "$source/crates/oxc_parser/examples/dr_parse_probe.rs"
-            (cd "$source" && cargo build --locked --release --example dr_parse_probe \
-              -p oxc_parser --target-dir "$bench_dir/target")
-            cp "$bench_dir/target/release/examples/dr_parse_probe" "$bench_dir/$revision-bin"
+            hash=$(git -C "$source" rev-parse HEAD)
+            (cd "$source" && OXCBENCH_REVISION="$hash" cargo build --locked --release \
+              --example dr_parse_probe -p oxc_parser --target-dir "$bench_dir/target-$revision")
+            cp "$bench_dir/target-$revision/release/examples/dr_parse_probe" "$bench_dir/$revision-bin"
+            sha256sum "$bench_dir/$revision-bin"
+            printf '%s\n' "$hash" > "$bench_dir/$revision-sha"
           done
           printf 'OXCBENCH=%s\n' "$bench_dir" >> "$GITHUB_ENV"
       - name: Compare instruction counts and native wall time
@@ -160,6 +163,8 @@ jobs:
               ))),
           }
           dr = [os.environ["DRRUN"], "-c", os.environ["DR_CLIENT"], "-only_from_app", "--"]
+          hashes = {revision: (directory / f"{revision}-sha").read_text().strip()
+                    for revision in ("before", "after")}
 
           def run(revision, files, iterations, count=False):
               command = [str(directory / f"{revision}-bin"), str(iterations), *map(str, files)]
@@ -167,7 +172,7 @@ jobs:
               proc = subprocess.run((dr if count else []) + command, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
               elapsed_ms = (time.perf_counter_ns() - started) / 1e6
-              if proc.returncode:
+              if proc.returncode or f"revision={hashes[revision]}" not in proc.stdout.splitlines():
                   raise RuntimeError(f"{command}: {proc.returncode}\n{proc.stdout}")
               match = re.search(r"(?m)^statements=(\d+)$", proc.stdout)
               if not match:
@@ -185,7 +190,9 @@ jobs:
               instruction_counts = {}
               count_ms = {}
               statements = set()
+              empty_counts = {}
               for revision in ("before", "after"):
+                  empty_counts[revision] = run(revision, files, 0, count=True)[2]
                   samples = [run(revision, files, 64, count=True) for _ in range(3)]
                   instruction_counts[revision] = [count for _, _, count in samples]
                   count_ms[revision] = round(statistics.median(ms for ms, _, _ in samples), 3)
@@ -210,6 +217,7 @@ jobs:
                   "input_bytes": sum(file.stat().st_size for file in files),
                   "statements_per_count_run": statements.pop(),
                   "instruction_counts": instruction_counts,
+                  "zero_iteration_counts": empty_counts,
                   "instructions_delta_percent": round(100 * (after / before - 1), 4),
                   "count_run_median_ms": count_ms,
                   "native_before_median_ms": round(statistics.median(pair["before"] for pair in paired), 3),
