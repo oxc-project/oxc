@@ -29,6 +29,9 @@ which changes what `pre` renders and what `textarea` submits.
 
 - Why: semantics (an element of comments only and no whitespace matches `:empty`)
 - Pin: `tests/fixtures/html/comment-only-element-edges.html`
+- Conformance:
+  - `externals/plugin-astro/other/slot-empty-container-html/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container/input.astro`
 
 ```html
 <!-- input -->
@@ -57,6 +60,13 @@ in `"jsx"`, JS lays out the template, and its compiler drops the line breaks pri
 
 - Why: uniform-rule (whitespace the compiler drops prints as none, as an HTML element's lone whitespace under `astro.compressHTML: "html"`, which `prettier-plugin-astro` drops too)
 - Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+- Conformance:
+  - `externals/plugin-astro/basic/html-custom-elements/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-html/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-none/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container-html/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container/input.astro`
+  - `externals/plugin-astro/other/slots/input.astro`
 
 ```astro
 <!-- input, `astro.compressHTML: "html"` -->
@@ -79,6 +89,10 @@ under `"jsx"`, whitespace with a line break renders nothing either (`<slot>⏎</
 
 - Why: uniform-rule (whitespace at a block's edge is free by its CSS display, in every mode and dialect)
 - Pin: `tests/fixtures/astro/compress-html/whitespace.astro`
+- Conformance:
+  - `externals/plugin-astro/other/slot-empty-container-html/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container-jsx/input.astro`
+  - `externals/plugin-astro/other/slot-empty-container/input.astro`
 
 ```astro
 <!-- input, `astro.compressHTML: "html"` -->
@@ -103,6 +117,9 @@ the element matches `:empty` then, in both outputs alike, and keeping the whites
 
 - Why: uniform-rule (a tag prints in the form written, in every mode and dialect)
 - Pin: `tests/fixtures/astro/compress-html/tag-form.astro`
+- Conformance:
+  - `externals/plugin-astro/other/directive/input.astro`
+  - `externals/plugin-astro/other/preserve-tag-case/input.astro`
 
 ```astro
 <!-- input, `astro.compressHTML: "html"` -->
@@ -133,6 +150,8 @@ Prettier's JSX and HTML printers keep the form as written, the layouts of `"jsx"
 
 - Why: uniform-rule (an attribute value formats by the language it holds, in every mode and dialect)
 - Pin: `tests/fixtures/astro/compress-html/class.astro`
+- Conformance:
+  - `externals/plugin-astro/basic/html-class-attribute-with-line-breaks/input.astro`
 
 ```astro
 <!-- input, `astro.compressHTML: "html"` -->
@@ -149,7 +168,7 @@ Prettier's JSX and HTML printers keep the form as written, the layouts of `"jsx"
 ></div>
 ```
 
-A class list prints its names one space apart, in every mode as in every dialect and as Prettier prints a `.html` or `.vue` file's (DIVERGENCES.md#class-ascii-whitespace).
+A class list prints its names one space apart, in every mode as in every dialect and as Prettier prints a `.html` or `.vue` file's (DIVERGENCES.md#class-ascii-whitespace, apps/oxfmt/DIVERGENCES.md#astro-jsx-attribute-values-formatted).
 `prettier-plugin-astro` joins each line's names and keeps the line breaks, in every mode. HTML reads both lists alike.
 
 ## astro-expression-comment-prettier-ignore
@@ -220,6 +239,21 @@ A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file,
 
 - Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, as Prettier prints a `.html` file; a `{}` as Vue's `{{ }}`)
 - Pin: `tests/fixtures/astro/compress-html/html-printer.astro`
+- Conformance:
+  - `externals/astro-starlight/src/components/AnchorHeading.astro`
+  - `externals/astrowind/pages/homes/mobile-app.astro`
+  - `externals/astrowind/pages/homes/personal.astro`
+  - `externals/astrowind/pages/homes/saas.astro`
+  - `externals/astrowind/pages/index.astro`
+  - `externals/fulldev-ui/components/ui/textarea/textarea.astro`
+  - `externals/plugin-astro/basic/inline-whitespace/input.astro`
+  - `externals/plugin-astro/options/option-astro-allow-shorthand-false/input.astro`
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-css/input.astro`
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-ignore/input.astro`
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-strict/input.astro`
+  - `externals/plugin-astro/other/binary-expression/input.astro`
+  - `externals/plugin-astro/other/clean-self-closing/input.astro`
+  - `externals/plugin-astro/other/format-with-cursor-position/input.astro`
 
 ```astro
 <!-- input, `astro.compressHTML: "html"` -->
@@ -246,7 +280,7 @@ A `<caption>` lays out as Prettier's HTML printer lays it out in a `.html` file,
 </textarea>
 ```
 
-In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML, which this crate prints as for a `.html` file.
+In `astro.compressHTML: "html"` and `"none"`, the markup lays out as HTML (apps/oxfmt/DIVERGENCES.md#astro-expression-markup-by-mode), which this crate prints as for a `.html` file.
 `prettier-plugin-astro` lays it out by a printer of its own, older than Prettier's HTML printer:
 a line break after a `<br />` that whitespace follows, one before a lone child after a line break (an element, or a `{}` as Vue's `{{ }}`), line breaks kept between inline siblings,
 an end tag's `>` borrowed onto the next line after an inline child glued to its end (`c.</span⏎>`), an element of comments only glued to them (DIVERGENCES.md#comment-only-element-edges),
@@ -362,6 +396,8 @@ Markdown keeps it the same way (crates/oxc_formatter_markdown/DIVERGENCES.md#cj-
 
 - Why: uniform-rule (same construct, same output: the doctype of a `.html` file, which Prettier lowercases)
 - Pin: `tests/fixtures/html/doctype-case.hta`, `tests/fixtures/vue/doctype-in-vue.vue`
+- Conformance:
+  - `externals/plugin-astro/other/doctype-with-extra-attributes/input.astro`
 
 ```html
 <!-- input (an .hta file) -->
@@ -527,6 +563,7 @@ Prettier prints `class` and `srcset` in its embed step, which `off` skips togeth
   - `externals/prettier/misc/embedded-language-formatting/in-html/test.html`
   - `externals/prettier/vue/multiparser/unknown/unknown.vue`
   - `externals/prettier/vue/vue/interpolations.vue`
+  - `externals/plugin-astro/styles/format-nested-style-tag-content/input.astro`
 
 ```html
 <!-- input (a body that does not format: `embeddedLanguageFormatting: off`, an unknown type, a parse failure) -->
@@ -767,6 +804,8 @@ where Prettier prints the parent's `/>` after it too (`<b><!-- prettier-ignore -
 
 - Why: invariant
 - Pin: `tests/fixtures/html/line-break-before-borrowed-end.html`, `tests/fixtures/html/strict/line-break-before-borrowed-end.html`
+- Conformance:
+  - `externals/astro-examples/basics/src/components/Welcome.astro`
 
 ```html
 <!-- input -->

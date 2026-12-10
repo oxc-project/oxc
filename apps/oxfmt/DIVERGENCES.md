@@ -1625,6 +1625,34 @@ article {
 A multi-line text in a code block measures as in its standalone file, which Prettier also prints as ours.
 Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, and a line fits where a multi-line string does not.
 
+## astro-sequence-in-call-arguments-as-written
+
+- Why: semantics (Astro's compiler puts an HTML element's attribute value and a spread's argument in a call's arguments)
+- Pin: `conformance/fixtures/astro/sequence.astro`
+
+```astro
+<!-- input -->
+<p>{a, b}</p>
+<C x={a, b} />
+<i x={a, b} {...a, b}></i>
+
+<!-- ours -->
+<p>{(a, b)}</p>
+<C x={(a, b)} />
+<i x={a, b} {...a, b}></i>
+
+<!-- prettier -->
+<p>{(a, b)}</p>
+<C x={(a, b)} />
+<i x={(a, b)} {...(a, b)}></i>
+```
+
+Astro's compiler writes an HTML element's attribute value and a spread's argument into a call's arguments as written
+(`$$addAttribute(a, b, "x")`, `$$spreadAttributes(a, b)`), where `a, b` is two arguments; in parens it is one (`$$addAttribute((a, b), "x")`).
+A child's and a prop's code is one value either way (`${a, b}`, `{ "x": (a, b) }`), so it prints in parens there, as Prettier's JSX printer prints it.
+The editor's type check (`astro check`, the TSX `@astrojs/compiler` converts to) rejects a sequence with no parens in a child, a prop and an attribute value (TypeScript's 18007):
+the parens clear it in a child and a prop; in an attribute value, where they would change the build, it stays as the source has it.
+
 ## astro-style-lang-sass
 
 - Why: cost
@@ -1658,6 +1686,414 @@ Prettier's `replaceEndOfLine()` turns the child's strings into literal lines, an
 `prettier-plugin-astro` formats it with bundled `sass-formatter`, which we do not bundle (patched out).
 Rare in Astro projects (GitHub code search, 2026-10: about 350 files in 72 repos, vs 29k for `lang="scss"`).
 Not tested but `oxc-css-parser` already parses it, so we can add Sass support for `oxc_formatter_css` in the future.
+
+## astro-jsx-style-between-inline-whitespace
+
+- Why: semantics (the whitespace around a `<style>` Astro's compiler extracts renders between its siblings)
+- Pin: `conformance/fixtures/astro/jsx/style-between-inline.astro`
+
+```astro
+<!-- input -->
+<span>a</span> <style>p{color:red}</style> <span>b</span>
+
+<!-- ours -->
+<span>a</span>{" "}
+<style>
+  p {
+    color: red;
+  }
+</style>{" "}
+<span>b</span>
+
+<!-- prettier -->
+<span>a</span>
+<style>
+  p {
+    color: red;
+  }
+</style>
+<span>b</span>
+```
+
+Astro's compiler extracts a `<style>` and joins the whitespace around it (`<span>a</span>  <span>b</span>`), so a `<style>` is transparent to the whitespace rules:
+under `astro.compressHTML: "jsx"`, where a line break's whitespace renders nothing, a same-line space around it stays, written `{" "}` where the line breaks.
+`prettier-plugin-astro` lays a `<style>` out as a block, dropping that whitespace (`<span>a</span><span>b</span>`).
+
+## astro-jsx-whitespace-sensitivity-ignore
+
+- Why: semantics (Astro's compiler keeps a same-line space under `astro.compressHTML: "jsx"`; withastro/prettier-plugin-astro#500)
+- Pin: `conformance/fixtures/astro/jsx/whitespace-sensitivity-ignore/expression-spaces.astro`
+
+```astro
+<!-- input, `htmlWhitespaceSensitivity: "ignore"` -->
+<p>Get {credits} credits</p>
+<p>Hi {name}, welcome</p>
+
+<!-- ours -->
+<p>Get {credits} credits</p>
+<p>Hi {name}, welcome</p>
+
+<!-- prettier -->
+<p>Get{credits}credits</p>
+<p>Hi{name}, welcome</p>
+```
+
+Under `"jsx"` the template lays out as JSX (DIVERGENCES.md#astro-expression-markup-by-mode), where `htmlWhitespaceSensitivity` does not apply: a same-line space is content its compiler keeps.
+`prettier-plugin-astro` drops one around an expression under `"ignore"`, which renders "Get2500credits".
+
+## astro-jsx-multiple-roots
+
+- Why: semantics
+- Pin: `conformance/fixtures/astro/jsx/multiple-roots.astro`, `conformance/fixtures/astro/compress-html/multiple-roots.astro`
+- Conformance:
+  - `externals/plugin-astro/other/expression-multiple-roots-stress/input.astro`
+  - `externals/plugin-astro/other/expression-multiple-roots/input.astro`
+
+```astro
+<!-- input -->
+{list.map((x) => <li>{x}</li><li>{x}</li>)}
+
+<!-- ours -->
+{list.map((x) => (
+  <li>{x}</li>
+  <li>{x}</li>
+))}
+
+<!-- prettier -->
+{list.map((x) => (
+  <>
+    <li>{x}</li>
+    <li>{x}</li>
+  </>
+))}
+```
+
+`prettier-plugin-astro` wraps the roots of markup in a `{}` in `<>`, as Prettier's JSX printer needs one root (in `astro.compressHTML: "html"` too), a comment's alone too (`{<!-- c -->}` prints `{<><!-- c --></>}`),
+but Astro's compiler reads `<>` as its `Fragment` component, which the roots then render through, in every mode:
+under `"html"` its slot keeps the whitespace at its edges, so each item renders with a space before and after it (`<b>${x}</b> <i>${x}</i>` becomes ` <b>${x}</b> <i>${x}</i> `).
+JS lays them out as the children of an element printing no tags (`JsxMarkup::children`), the template's own as well.
+
+## astro-jsx-component-text-edges
+
+- Why: semantics (withastro/compiler-rs#216, withastro/compiler-rs#222)
+- Pin: `conformance/fixtures/astro/jsx/component-text-edges.astro`
+- Conformance:
+  - `externals/plugin-astro/options/option-html-whitespace-sensitivity-ignore-component/input.astro`
+  - `externals/plugin-astro/other/dotted-component-name/input.astro`
+
+```astro
+<!-- input -->
+<Button>
+  Code
+</Button>
+<Comp> a <b>x</b></Comp>
+
+<!-- ours -->
+<Button>
+  Code
+</Button>
+<Comp>
+  a <b>x</b>
+</Comp>
+
+<!-- prettier -->
+<Button>Code</Button>
+<Comp>
+  {" "}
+  a <b>x</b>
+</Comp>
+```
+
+In `astro.compressHTML: "jsx"`, Astro's compiler passes a component's direct text to its slot as written, whitespace with a line break included,
+where JSX drops it: `<Button>` gets `⏎  Code⏎`, not `Code`, and a component reading its slot as a string sees the difference.
+JS keeps a text's edges as written by the element's name (`JsxMarkup::reads_raw_text`): none stays none, whitespace stays whitespace, a line break where it breaks.
+It keeps whether an edge has whitespace, not its kind: a space may print as a line break where the text breaks, as between its words.
+That is the rule for a text in every dialect and mode: whether whitespace is there renders, its kind does not under CSS's default `white-space`,
+so a text wraps between its words but in an element known by its name to keep it (`pre`, `textarea`).
+Astro's compiler passes a text as written in an element too under `"html"` and `"none"`, and so does HTML (Angular under `preserveWhitespaces`);
+Vue, Angular by default and JSX collapse it. A slot a component puts in a `<pre>`, as an element styled `white-space: pre`, is one no formatter sees.
+`prettier-plugin-astro`'s draft withastro/prettier-plugin-astro#499 (for withastro/prettier-plugin-astro#498) keeps a component's text as written where its children are text only,
+the one place of these it would keep the kind in.
+
+## astro-expression-shorthand-as-written
+
+- Why: semantics (Astro's compiler makes the shorthand's source its attribute's name)
+- Pin: `conformance/fixtures/astro/shorthand-expression.astro`
+
+```astro
+<!-- input -->
+<div {{a:1}}></div>
+<Comp {{ a:1 }} />
+
+<!-- ours -->
+<div {{a:1}}></div>
+<Comp {{ a:1 }} />
+
+<!-- prettier -->
+<div {{ a: 1 }}></div>
+<Comp {{ a: 1 }} />
+```
+
+A shorthand whose code is no identifier reads as an attribute named by its source, trimmed (`$$addAttribute({ a: 1 }, "{a:1}")`), which Astro's compilers accept:
+formatting the code renames the attribute, so it prints as written, as a shorthand of an identifier does (but `astro.allowShorthand`).
+On an HTML element, Astro's runtime renders no attribute whose name holds whitespace, so the formatted `<div>` loses its `{a:1}` attribute;
+a component gets the prop under the other key (`"{ a: 1 }"`).
+`prettier-plugin-astro` formats the code.
+The editor's TSX (`convertToTSX`) reads no such shorthand (`<div {...{"{a:1}}} ></div>`, a syntax error).
+
+## astro-script-unknown-type-as-written
+
+- Why: semantics (Astro's compiler writes the body of a `<script>` of an unknown `type` into the page as written, a data block a script reads)
+- Pin: `conformance/fixtures/astro/script-unknown-type.astro`
+
+```astro
+<!-- input -->
+<script type="text/x-template">a  =  1</script>
+
+<!-- ours -->
+<script type="text/x-template">a  =  1</script>
+
+<!-- prettier -->
+<script type="text/x-template">
+  a = 1;
+</script>
+```
+
+A `<script>` of a `type` no language names is raw text to Astro's compiler and to the browser, which runs nothing of it: its text is the value a script reads (`textContent`),
+so it is no code to format, and its body prints as written as any that does not format (crates/oxc_formatter_htmlish/DIVERGENCES.md#verbatim-embedded-body).
+`prettier-plugin-astro` formats it as JS.
+
+## astro-jsx-mode-decides-layout-only
+
+- Why: uniform-rule (`astro.compressHTML` decides how whitespace reads and the markup's layout only: an option and a comment's directive as in `"html"` and `"none"`)
+- Pin: `conformance/fixtures/astro/jsx/allow-shorthand/shorthand.astro`, `conformance/fixtures/astro/jsx/prettier-ignore.astro`
+
+```astro
+<!-- input, `astro.allowShorthand: true` -->
+<div a={a} c={d} />
+<!-- prettier-ignore-attribute class -->
+<div class="a   b"   id="x" />
+
+<!-- ours -->
+<div {a} c={d} />
+<!-- prettier-ignore-attribute class -->
+<div class="a   b" id="x" />
+
+<!-- prettier -->
+<div a={a} c={d} />
+<!-- prettier-ignore-attribute class -->
+<div class="a b" id="x" />
+```
+
+The file is Astro's in every mode (crates/oxc_formatter_htmlish/AGENTS.md "What Astro reads"): under `"jsx"`, as under `"html"` and `"none"`,
+`astro.allowShorthand` decides a shorthand both ways and `<!-- prettier-ignore-attribute -->` keeps the attributes it names as written,
+as `<!-- prettier-ignore -->` keeps a node in every mode in both outputs. What JSX cannot express of them is a hole the host writes (`print/astro/jsx.rs`).
+`prettier-plugin-astro` lays out `"jsx"` by Prettier's JSX printer, which reads neither: it keeps `a={a}` and `{a}` as written there, and formats an ignored attribute.
+
+## astro-html-mode-jsx-single-quote
+
+- Why: uniform-rule (markup lays out in its mode's language: HTML's attribute quotes under `astro.compressHTML: "html"` / `"none"`, which Prettier picks with no regard to `jsxSingleQuote` in a `.html` or `.vue` file)
+- Pin: `conformance/fixtures/astro/compress-html/jsx-single-quote/attribute-quotes.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"`, `jsxSingleQuote: true` -->
+<div a="x">t</div>
+<Card b="y" />
+
+<!-- ours -->
+<div a="x">t</div>
+<Card b="y" />
+
+<!-- prettier -->
+<div a='x'>t</div>
+<Card b='y' />
+```
+
+Under `"html"` and `"none"` an attribute's quote is HTML's rule's, `"` unless the value holds more of it, a component's prop's too (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written);
+`jsxSingleQuote` applies under `"jsx"`, where the template lays out as JSX (DIVERGENCES.md#astro-expression-markup-by-mode).
+`prettier-plugin-astro` follows `jsxSingleQuote` in every mode.
+
+## astro-expression-markup-by-mode
+
+- Why: uniform-rule (markup lays out in its mode's language: HTML's under `astro.compressHTML: "html"` / `"none"`, JSX's under `"jsx"`)
+- Pin: `conformance/fixtures/astro/compress-html/markup-parens.astro`, `conformance/fixtures/astro/jsx/script-in-expression.astro`
+- Conformance:
+  - `externals/astro-examples/starlog/src/pages/index.astro`
+  - `externals/astro-starlight/src/components/Head.astro`
+  - `externals/astro-starlight/src/components/Hero.astro`
+  - `externals/astro-starlight/src/components/PageSidebar.astro`
+  - `externals/astro-starlight/src/components/Select.astro`
+  - `externals/astro-starlight/src/components/SiteTitle.astro`
+  - `externals/astro-starlight/src/components/SocialIcons.astro`
+  - `externals/astro-starlight/src/user-components/Tabs.astro`
+  - `externals/astrowind/components/blog/Grid.astro`
+  - `externals/astrowind/components/blog/Headline.astro`
+  - `externals/astrowind/components/blog/ListItem.astro`
+  - `externals/astrowind/components/blog/SinglePost.astro`
+  - `externals/astrowind/components/blog/Tags.astro`
+  - `externals/astrowind/components/common/Image.astro`
+  - `externals/astrowind/components/ui/Headline.astro`
+  - `externals/astrowind/components/ui/Timeline.astro`
+  - `externals/astrowind/components/widgets/Content.astro`
+  - `externals/astrowind/components/widgets/Footer.astro`
+  - `externals/astrowind/components/widgets/Header.astro`
+  - `externals/astrowind/components/widgets/Hero.astro`
+  - `externals/astrowind/components/widgets/Hero2.astro`
+  - `externals/astrowind/components/widgets/HeroText.astro`
+  - `externals/fulldev-ui/components/blocks/header-4.astro`
+  - `externals/fulldev-ui/components/blocks/header-5.astro`
+  - `externals/fulldev-ui/components/blocks/sidebar-1.astro`
+  - `externals/fulldev-ui/components/style-preview.astro`
+  - `externals/fulldev-ui/components/ui/avatar/avatar-image.astro`
+  - `externals/fulldev-ui/components/ui/combobox/combobox-input.astro`
+  - `externals/fulldev-ui/components/ui/icon/icon.astro`
+  - `externals/fulldev-ui/components/ui/resizable/resizable-handle.astro`
+  - `externals/fulldev-ui/components/ui/slider/slider.astro`
+  - `externals/fulldev-ui/components/ui/tabs/tabs-list.astro`
+  - `externals/fulldev-ui/components/ui/video/video.astro`
+  - `externals/plugin-astro/other/expression-multiple-roots-stress/input.astro`
+  - `externals/plugin-astro/other/expression-multiple-roots/input.astro`
+  - `externals/plugin-astro/other/non-jsx-compatible-characters/input.astro`
+  - `externals/plugin-astro/other/self-closing-script-expression/input.astro`
+  - `externals/plugin-astro/other/shorthand-in-expression/input.astro`
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+{cond && <Component client:load name="a" value="something long enough to break the line" />}
+
+<!-- ours -->
+{cond && <Component
+  client:load
+  name="a"
+  value="something long enough to break the line"
+/>}
+
+<!-- prettier -->
+{cond && (
+  <Component
+    client:load
+    name="a"
+    value="something long enough to break the line"
+  />
+)}
+```
+
+```astro
+<!-- input, `astro.compressHTML: "jsx"` -->
+{c && <script is:inline>foo()</script>}
+
+<!-- ours -->
+{c && (
+  <script is:inline>
+    foo();
+  </script>
+)}
+
+<!-- prettier -->
+{c && <script is:inline>
+  foo();
+</script>}
+```
+
+The template lays out in the language its mode reads it in, HTML under `"html"` / `"none"` and JSX under `"jsx"`, and so does the markup in a `{}`, every element alike:
+under `"html"` / `"none"` it hugs the code around it, in no parens, as HTML has none (`JsEmbeddedIn::markup_as_html`; its `<` stays on the line of the code before it, `return <div`),
+but where a comment ending its line leads it, which goes in parens so that the comment keeps its line and its next node (a `// prettier-ignore` the markup);
+under `"jsx"` it goes in parens when it breaks, as JSX's does.
+`prettier-plugin-astro` picks a printer by node instead: under `"html"` / `"none"`, an element with children by Prettier's HTML printer, in no parens,
+an element of no children or a fragment `<>` by its JSX printer, in parens when it breaks, and in parens in an arrow's body even where it fits (`(t) => (⏎<Tag {...t} />⏎)`);
+under `"jsx"`, a `<script>` or `<style>` by its embedding path, in no parens.
+
+## astro-jsx-attribute-values-formatted
+
+- Why: uniform-rule (an attribute value formats by the language it holds, in every mode and dialect)
+- Pin: `conformance/fixtures/astro/jsx/attribute-values.astro`, `conformance/fixtures/astro/compress-html/attribute-values.astro`
+- Conformance:
+  - `externals/fulldev-ui/components/ui/sheet/sheet-content.astro`
+  - `externals/plugin-astro/basic/html-class-attribute-with-line-breaks/input.astro`
+  - `externals/plugin-astro/basic/html-srcset-attribute/input.astro`
+  - `externals/plugin-astro/basic/html-style-attribute/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-html/input.astro`
+  - `externals/plugin-astro/options/option-astro-compress-html-none/input.astro`
+  - `externals/plugin-astro/other/srcset-commas/input.astro`
+  - `externals/plugin-astro/other/style-attribute-quotes/input.astro`
+
+```astro
+<!-- input -->
+<div style="color:red" onclick="f( )" class="  a   b
+		c  ">x</div>
+
+<!-- ours -->
+<div style="color: red" onclick="f()" class="a b c">
+  x
+</div>
+
+<!-- prettier -->
+<div
+  style="color:red"
+  onclick="f( )"
+  class="a b
+		c"
+>
+  x
+</div>
+```
+
+The mode decides how markup lays out (DIVERGENCES.md#astro-expression-markup-by-mode), not what a value holds: Astro's compiler writes an HTML element's attribute as HTML in every mode.
+So an HTML element's attribute values format in every mode, as in every dialect and as Prettier formats a `.html` file's (crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-class-on-one-line):
+`style` as CSS, `on*` as JS, `srcset` and `allow` by their rules; in `astro.compressHTML: "jsx"` each an attribute hole JS writes the HTML printer's output at.
+`prettier-plugin-astro` prints them as written in `jsx` (JSX strings), and in `html` / `none` formats `style` and `srcset` but not `on*` and `allow`.
+A string in a `style` value prints in `"`, as `&quot;` in the attribute (`style="font-family: &quot;Foo Bar&quot;"`), as Prettier prints a `.html` file's.
+A prop prints as written in every mode (`<Card style="color:red" />`, crates/oxc_formatter_htmlish/DIVERGENCES.md#astro-component-prop-as-written).
+
+## astro-expression-code-as-js
+
+- Why: uniform-rule (a `{}`'s code lays out as JS wherever it is, in every mode, its braces glued to the tags where whitespace renders)
+- Pin: `conformance/fixtures/astro/jsx/pre-expression.astro`, `conformance/fixtures/astro/compress-html/markup-parens.astro`
+- Conformance:
+  - `externals/astro-examples/framework-alpine/src/components/Counter.astro`
+  - `externals/plugin-astro/other/expression-in-inline-tag/input.astro`
+
+```astro
+<!-- input -->
+<pre x-text="count">{ initialCount }</pre>
+
+<!-- ours -->
+<pre x-text="count">{initialCount}</pre>
+
+<!-- prettier -->
+<pre x-text="count">{ initialCount }</pre>
+```
+
+```astro
+<!-- input, `astro.compressHTML: "html"` -->
+<span class="class">{["long", "long", "long", "long", "long", "long", "long", "long"].join("")}</span>
+
+<!-- ours -->
+<span class="class">{[
+  "long",
+  "long",
+  "long",
+  "long",
+  "long",
+  "long",
+  "long",
+  "long",
+].join("")}</span>
+
+<!-- prettier -->
+<span class="class"
+  >{["long", "long", "long", "long", "long", "long", "long", "long"].join(
+    "",
+  )}</span
+>
+```
+
+A `{}`'s code is JS, which JS lays out by JSX's container rule in every mode (`oxc_formatter_htmlish`'s AGENTS.md "What Astro reads"), its braces hugging the code:
+in `pre`-like content (`pre`, `textarea`) too, whose text, not code, it keeps (Astro's compiler outputs `${initialCount}` either way),
+and in an inline element, where the whitespace around it renders, glued to the tags.
+Prettier prints Vue's `{{ }}` alike, formatted in `pre` and `textarea`, its delimiters glued to the tags of a `<span>` (`<span>{{⏎  code⏎}}</span>`).
+`prettier-plugin-astro` prints the code in `pre`-like content as written, and under `"html"` / `"none"` reads a `{}` in an inline element as text, borrowing the tag's `>`;
+under `"jsx"` it lays such code out by JSX's container rule too.
 
 ## front-matter-indented-delimiter
 
