@@ -115,10 +115,12 @@ pub struct DroppedSubtreeCollector<'a, 's> {
     symbols: &'s mut SymbolState<'a>,
     scoping: &'s Scoping,
     catch_parameter: Option<SymbolId>,
-    /// The journal and the helper call that is dropping this subtree, so the
-    /// semantic oracle can name it.
+    /// Records the drops for the semantic oracle's error messages.
     #[cfg(debug_assertions)]
-    journal: (&'s mut OracleJournal, &'static Location<'static>),
+    journal: &'s mut OracleJournal,
+    /// The helper call that is dropping this subtree.
+    #[cfg(debug_assertions)]
+    caller: &'static Location<'static>,
 }
 
 impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
@@ -126,7 +128,8 @@ impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
         pass_changes: &'s mut PassChanges<'a>,
         symbols: &'s mut SymbolState<'a>,
         scoping: &'s Scoping,
-        #[cfg(debug_assertions)] journal: (&'s mut OracleJournal, &'static Location<'static>),
+        #[cfg(debug_assertions)] journal: &'s mut OracleJournal,
+        #[cfg(debug_assertions)] caller: &'static Location<'static>,
     ) -> Self {
         Self {
             pass_changes,
@@ -135,6 +138,8 @@ impl<'a, 's> DroppedSubtreeCollector<'a, 's> {
             catch_parameter: None,
             #[cfg(debug_assertions)]
             journal,
+            #[cfg(debug_assertions)]
+            caller,
         }
     }
 }
@@ -156,11 +161,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         {
             self.pass_changes.removed_references.set_bit(idx);
             #[cfg(debug_assertions)]
-            self.journal.0.record_reference(
-                reference_id,
-                ReferenceEventKind::Dropped,
-                self.journal.1,
-            );
+            self.journal.record_reference(reference_id, ReferenceEventKind::Dropped, self.caller);
             let reference = self.scoping.get_reference(reference_id);
             if let Some(symbol_id) = reference.symbol_id() {
                 self.symbols.forget_reference(symbol_id, reference.flags());
@@ -175,7 +176,7 @@ impl<'a> Visit<'a> for DroppedSubtreeCollector<'a, '_> {
         {
             self.pass_changes.removed_declarations.insert((symbol_id, it.span));
             #[cfg(debug_assertions)]
-            self.journal.0.record_declaration_drop((symbol_id, it.span), self.journal.1);
+            self.journal.record_declaration_drop((symbol_id, it.span), self.caller);
         }
     }
 

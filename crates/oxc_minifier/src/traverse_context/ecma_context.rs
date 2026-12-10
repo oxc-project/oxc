@@ -1,3 +1,6 @@
+#[cfg(debug_assertions)]
+use std::panic::Location;
+
 use oxc_allocator::{GetAllocator, ReplaceWith};
 use oxc_ast::ast::*;
 use oxc_compat::{ESFeature, EngineTargets};
@@ -29,6 +32,8 @@ use crate::{
 use oxc_ast_visit::Visit;
 
 use super::{TraverseCtx, dropped_subtree_collector::DroppedSubtreeCollector};
+#[cfg(debug_assertions)]
+use crate::{oracle_journal::ReferenceEventKind, symbol_value::ReferenceCounts};
 
 impl<'a> GlobalContext<'a> for TraverseCtx<'a, MinifierState<'a>> {
     fn is_global_reference(&self, ident: &IdentifierReference<'_>) -> bool {
@@ -380,11 +385,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
     /// Scoping keeps references dropped earlier in this pass until the pass
     /// finishes, so skip them here.
     #[cfg(debug_assertions)]
-    fn current_reference_counts(
-        &self,
-        symbol_id: SymbolId,
-    ) -> crate::symbol_value::ReferenceCounts {
-        let mut references = crate::symbol_value::ReferenceCounts::default();
+    fn current_reference_counts(&self, symbol_id: SymbolId) -> ReferenceCounts {
+        let mut references = ReferenceCounts::default();
         let removed_references = &self.state.pass_changes.removed_references;
         for &reference_id in self.scoping().get_resolved_reference_ids(symbol_id) {
             if !removed_references.contains(reference_id.index()) {
@@ -489,7 +491,9 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
             &mut self.state.symbols,
             self.scoping.scoping(),
             #[cfg(debug_assertions)]
-            (&mut self.state.oracle_journal, std::panic::Location::caller()),
+            &mut self.state.oracle_journal,
+            #[cfg(debug_assertions)]
+            Location::caller(),
         )
     }
 
@@ -518,8 +522,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         #[cfg(debug_assertions)]
         self.state.oracle_journal.record_reference(
             reference_id,
-            crate::oracle_journal::ReferenceEventKind::MarkedRead,
-            std::panic::Location::caller(),
+            ReferenceEventKind::MarkedRead,
+            Location::caller(),
         );
         reference.flags_mut().insert(ReferenceFlags::Read);
         if let Some(symbol_id) = reference.symbol_id() {
@@ -556,8 +560,8 @@ impl<'a> TraverseCtx<'a, MinifierState<'a>> {
         #[cfg(debug_assertions)]
         self.state.oracle_journal.record_reference(
             reference_id,
-            crate::oracle_journal::ReferenceEventKind::Minted,
-            std::panic::Location::caller(),
+            ReferenceEventKind::Minted,
+            Location::caller(),
         );
         if let Some(symbol_id) = symbol_id {
             self.state.symbols.record_reference(symbol_id, flags);

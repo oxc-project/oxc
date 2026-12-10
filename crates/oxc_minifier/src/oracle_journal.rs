@@ -14,6 +14,7 @@ use std::{
 
 use rustc_hash::FxHashMap;
 
+use oxc_index::IndexVec;
 use oxc_semantic::Scoping;
 use oxc_span::Span;
 use oxc_syntax::{reference::ReferenceId, symbol::SymbolId};
@@ -75,17 +76,17 @@ pub struct OracleJournal {
     /// Where each reference was last seen in the program, indexed by
     /// `ReferenceId`. Seeded before Normalize and refreshed by every oracle
     /// walk, so a reference that vanished without a helper still has a span.
-    reference_spans: Vec<Span>,
+    reference_spans: IndexVec<ReferenceId, Span>,
     reference_events: FxHashMap<ReferenceId, ReferenceEvent>,
     /// Helper calls that dropped a declaration of a redeclared symbol.
-    declaration_drops: FxHashMap<(SymbolId, Span), (PassLabel, &'static Location<'static>)>,
+    declaration_drops: FxHashMap<(SymbolId, Span), ReferenceEvent>,
 }
 
 impl OracleJournal {
     pub fn new(references_len: usize) -> Self {
         Self {
             pass: PassLabel::Normalize,
-            reference_spans: vec![Span::default(); references_len],
+            reference_spans: IndexVec::from_vec(vec![Span::default(); references_len]),
             reference_events: FxHashMap::default(),
             declaration_drops: FxHashMap::default(),
         }
@@ -118,20 +119,22 @@ impl OracleJournal {
         declaration: (SymbolId, Span),
         location: &'static Location<'static>,
     ) {
-        self.declaration_drops.insert(declaration, (self.pass, location));
+        self.declaration_drops.insert(
+            declaration,
+            ReferenceEvent { kind: ReferenceEventKind::Dropped, pass: self.pass, location },
+        );
     }
 
     pub fn record_span(&mut self, reference_id: ReferenceId, span: Span) {
-        let index = reference_id.index();
-        if index >= self.reference_spans.len() {
-            self.reference_spans.resize(index + 1, Span::default());
+        if reference_id.index() >= self.reference_spans.len() {
+            self.reference_spans.resize(reference_id.index() + 1, Span::default());
         }
-        self.reference_spans[index] = span;
+        self.reference_spans[reference_id] = span;
     }
 
     /// `at <span>` where the reference was last seen, if it ever was.
     pub fn describe_span(&self, reference_id: ReferenceId) -> String {
-        match self.reference_spans.get(reference_id.index()) {
+        match self.reference_spans.get(reference_id) {
             Some(&span) if !span.is_unspanned() => format!(" at {}", At(span)),
             _ => String::new(),
         }
@@ -145,9 +148,9 @@ impl OracleJournal {
     }
 
     pub fn describe_declaration(&self, declaration: (SymbolId, Span)) -> String {
-        self.declaration_drops.get(&declaration).map_or_else(String::new, |(pass, location)| {
-            format!("; dropped in {pass} at {location}")
-        })
+        self.declaration_drops
+            .get(&declaration)
+            .map_or_else(String::new, |event| format!("; {event}"))
     }
 
     /// One line per resolved reference of `symbol_id` with its last span and

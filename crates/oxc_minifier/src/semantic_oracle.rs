@@ -71,7 +71,7 @@ use rustc_hash::FxHashSet;
 use crate::{
     TraverseCtx,
     compression_pass::has_unique_span,
-    oracle_journal::{At, OracleJournal, PassLabel},
+    oracle_journal::{At, OracleJournal},
     state::MinifierState,
     symbol_value::ReferenceCounts,
     traverse_context::{
@@ -100,7 +100,6 @@ pub fn assert_semantic_consistent(program: &Program<'_>, ctx: &mut TraverseCtx<'
     let mut oracle = SemanticOracle {
         scoping,
         journal: &mut *journal,
-        pass,
         removed_references: &pass_changes.removed_references,
         pruned_declarations: &pass_changes.removed_declarations,
         live: &mut *live,
@@ -184,7 +183,6 @@ struct SemanticOracle<'s, 'b> {
     /// Records where each live reference is, and names the helper call that
     /// last touched a reference in failure messages.
     journal: &'s mut OracleJournal,
-    pass: PassLabel,
     removed_references: &'s BitSet<'b>,
     pruned_declarations: &'s FxHashSet<(SymbolId, Span)>,
     live: &'s mut BitSet<'b>,
@@ -217,7 +215,7 @@ impl SemanticOracle<'_, '_> {
             "semantic oracle ({}): stale reference flags: `{}` (reference {}) at {} is in a \
              position that needs {required:?} but has {flags:?}{} — a rewrite moved the \
              reference without updating its flags",
-            self.pass,
+            self.journal.pass(),
             ident.name,
             reference_id.index(),
             At(ident.span),
@@ -245,7 +243,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
                 "semantic oracle ({}): missing reference id: `{}` at {} has none — a site built \
                  it with a plain `clone_in`, which leaves it out of every reference count; move \
                  the node or mint a reference instead",
-                self.pass,
+                self.journal.pass(),
                 it.name,
                 At(it.span),
             );
@@ -260,7 +258,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
              `MemberWriteTarget` but is not in the object of a member write target{} — a \
              rewrite moved it into a plain read without clearing the flag, so its reads are \
              discounted",
-            self.pass,
+            self.journal.pass(),
             it.name,
             At(it.span),
             self.journal.describe_reference(reference_id),
@@ -272,7 +270,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
             "semantic oracle ({}): over-prune: reference {idx} (`{}`) at {} is marked removed \
              but still appears in the live program{} — the drop helper was given a subtree \
              that stays in the program, or the node was moved out of it first",
-            self.pass,
+            self.journal.pass(),
             it.name,
             At(it.span),
             self.journal.describe_reference(reference_id),
@@ -390,7 +388,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
                          missing `ScopeFlags::DirectEval` for the live direct `eval(...)` call \
                          at {} — a pass formed a new direct eval call without dropping one — \
                          see `PassChanges::direct_eval_dropped`",
-                        self.pass,
+                        self.journal.pass(),
                         At(it.span),
                     );
                 }
@@ -414,7 +412,7 @@ impl<'a> Visit<'a> for SemanticOracle<'_, '_> {
                  `Scoping::symbol_redeclarations` but is still in the program{} — a site moved \
                  or cloned a binding out of a subtree it dropped without `KeepVar` \
                  re-emitting it — see `PassChanges::reemitted_declarations`",
-                self.pass,
+                self.journal.pass(),
                 it.name,
                 At(it.span),
                 self.journal.describe_declaration(declaration),
