@@ -633,7 +633,7 @@ type: `"eslint" | "react" | "unicorn" | "typescript" | "oxc" | "import" | "jsdoc
 type: `object`
 
 
-See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html)
+See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of rules.
 
 
 ## plugins
@@ -685,8 +685,6 @@ Example
 
 See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html) for the list of
 rules.
-
-See [Oxlint Rules](https://oxc.rs/docs/guide/usage/linter/rules.html)
 
 
 ## settings
