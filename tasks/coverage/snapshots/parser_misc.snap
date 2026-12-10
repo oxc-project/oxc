@@ -1,7 +1,7 @@
 parser_misc Summary:
-AST Parsed     : 212/212 (100.00%)
-Positive Passed: 212/212 (100.00%)
-Negative Passed: 357/357 (100.00%)
+AST Parsed     : 214/214 (100.00%)
+Positive Passed: 214/214 (100.00%)
+Negative Passed: 359/359 (100.00%)
 
   × TS(1029): 'declare' modifier must precede 'abstract' modifier.
    ╭─[misc/fail/abstract-declare-property-order.ts:2:14]
@@ -2182,6 +2182,29 @@ Negative Passed: 357/357 (100.00%)
  1 │ const foo = 1 ? 2
    ·               ┬
    ·               ╰── Conditional starts here
+   ╰────
+
+  × Invalid Character ` `
+   ╭─[misc/fail/nul-character-after-token.js:1:10]
+ 1 │ var a = 1 ;
+   ·          ─
+ 2 │ var b = a ;
+   ╰────
+
+  × Expected a semicolon or an implicit semicolon after a statement, but found none
+   ╭─[misc/fail/nul-character-after-token.js:1:10]
+ 1 │ var a = 1 ;
+   ·          ▲
+ 2 │ var b = a ;
+   ╰────
+  help: Try inserting a semicolon here
+
+  × Invalid Character ` `
+   ╭─[misc/fail/nul-character.js:2:1]
+ 1 │ var before = 1;
+ 2 │  
+   · ─
+ 3 │ var after = 2;
    ╰────
 
   × Invalid characters after number
