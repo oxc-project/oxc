@@ -1713,6 +1713,44 @@ the parens clear it in a child and a prop; in an attribute value, where they wou
 Rare in Astro projects (GitHub code search, 2026-10: about 350 files in 72 repos, vs 29k for `lang="scss"`).
 Not tested but `oxc-css-parser` already parses it, so we can add Sass support for `oxc_formatter_css` in the future.
 
+## astro-style-comment-as-written
+
+- Why: uniform-rule (same construct, same output: a block comment in a `.css` file, and in a `<style>` body of a `.vue` or `.html` file)
+- Pin: `conformance/fixtures/astro/style-comment-as-written.astro`
+
+```astro
+<!-- input, indented with tabs -->
+<style>
+	.a {
+		/* one
+		two */
+		color: red;
+	}
+</style>
+
+<!-- ours -->
+<style>
+  .a {
+    /* one
+		two */
+    color: red;
+  }
+</style>
+
+<!-- prettier -->
+<style>
+  .a {
+    /* one
+  	two */
+    color: red;
+  }
+</style>
+```
+
+A block comment's lines after its first print as written, as Prettier prints them in a `.css` file and in a `<style>` body of a `.vue` or `.html` file.
+`prettier-plugin-astro` takes the body's common indentation off before the CSS formats it (its `manualDedent`, by character count) and indents the output again,
+which moves those lines by the difference: the tab-indented body above gets a line of two spaces and a tab.
+
 ## astro-jsx-style-between-inline-whitespace
 
 - Why: semantics (the whitespace around a `<style>` Astro's compiler extracts renders between its siblings)
@@ -1813,6 +1851,7 @@ JS lays them out as the children of an element printing no tags (`JsxMarkup::chi
   Code
 </Button>
 <Comp> a <b>x</b></Comp>
+<AnchorHeading level="2" id="a">A heading</AnchorHeading>
 
 <!-- ours -->
 <Button>
@@ -1821,6 +1860,7 @@ JS lays them out as the children of an element printing no tags (`JsxMarkup::chi
 <Comp>
   a <b>x</b>
 </Comp>
+<AnchorHeading level="2" id="a">A heading</AnchorHeading>
 
 <!-- prettier -->
 <Button>Code</Button>
@@ -1828,10 +1868,14 @@ JS lays them out as the children of an element printing no tags (`JsxMarkup::chi
   {" "}
   a <b>x</b>
 </Comp>
+<AnchorHeading level="2" id="a">
+  A heading
+</AnchorHeading>
 ```
 
 In `astro.compressHTML: "jsx"`, Astro's compiler passes a component's direct text to its slot as written, whitespace with a line break included,
 where JSX drops it: `<Button>` gets `⏎  Code⏎`, not `Code`, and a component reading its slot as a string sees the difference.
+Prettier's JSX printer breaks the children of an element of two attributes or more onto lines of their own, which gives `<AnchorHeading>` edges it had none of (`⏎  A heading⏎`).
 JS keeps a text's edges as written by the element's name (`JsxMarkup::reads_raw_text`): none stays none, whitespace stays whitespace, a line break where it breaks.
 It keeps whether an edge has whitespace, not its kind: a space may print as a line break where the text breaks, as between its words.
 That is the rule for a text in every dialect and mode: whether whitespace is there renders, its kind does not under CSS's default `white-space`,
