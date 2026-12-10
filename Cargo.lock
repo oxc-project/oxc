@@ -2399,7 +2399,6 @@ version = "0.162.0"
 dependencies = [
  "cow-utils",
  "insta",
- "itoa",
  "javascript-globals",
  "lazy-regex",
  "oxc_allocator",
@@ -2417,7 +2416,6 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "oxc_syntax",
- "oxc_traverse",
  "pico-args",
  "rustc-hash",
 ]

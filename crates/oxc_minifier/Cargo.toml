@@ -32,8 +32,6 @@ oxc_semantic = { workspace = true }
 oxc_span = { workspace = true }
 oxc_str = { workspace = true }
 oxc_syntax = { workspace = true }
-oxc_traverse = { workspace = true }
-itoa = { workspace = true }
 lazy-regex = { workspace = true }
 rustc-hash = { workspace = true }
 
