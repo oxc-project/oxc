@@ -145,7 +145,8 @@ pub struct MinifierState<'a> {
     /// consumed by `compression_pass` after Normalize and every peephole pass.
     pub(crate) pass_changes: PassChanges<'a>,
 
-    /// Reused statement indices for retrying declarations dirtied this pass.
+    /// Reused statement indices for retrying declarations dirtied while the
+    /// current statement list was minimized.
     pub(crate) dirty_statement_scratch: ArenaVec<'a, usize>,
 
     /// Scratch set of live references for the semantic oracle (see
