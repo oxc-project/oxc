@@ -174,9 +174,11 @@ jobs:
               if mode == "callgrind":
                   command = callgrind + command
               if mode == "codspeed_cli":
+                  profile_dir = temp / f"cli-{iterations}-{sample}"
+                  profile_dir.mkdir()
                   command = [
                       os.environ["CODSPEED_BIN"], "exec", "--mode", "simulation",
-                      "--skip-upload", "--profile-folder", str(temp / f"cli-{iterations}-{sample}"),
+                      "--skip-upload", "--profile-folder", str(profile_dir),
                       "--", *command,
                   ]
               start = time.perf_counter_ns()
